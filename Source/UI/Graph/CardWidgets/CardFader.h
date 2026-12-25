@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
+#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -13,10 +14,11 @@ namespace synth::ui {
  * (CardControlGestures: modulation-amount drag, cable pickup, hover, keyboard steps) plus the mixer
  * fader's Shift-fine drag and Cmd-click / double-click reset to the parameter's default (set with
  * setDoubleClickReturnValue). A right click is left to the card's mouse listener (the control menu).
+ * Its value is plain text on the card, with no box behind it.
  * docs/layout/module-card.md#faders-switches-and-steppers.
  */
 class CardFader
-    : public juce::Slider
+    : public RestoreGlidingSlider
     , public CardControlGestures {
 public:
     enum class Orientation { Vertical, Horizontal };
@@ -77,6 +79,7 @@ protected:
 
 private:
     void lookAndFeelChanged() override;
+    void styleBareValueBox();
     void styleCompactValueBox();
     void reanchor(juce::Point<float> mouse);
 

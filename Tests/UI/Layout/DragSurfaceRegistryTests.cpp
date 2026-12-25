@@ -77,8 +77,13 @@ const std::vector<Registered> kRegistered = {
     {"CardLayoutAddRow", {kOnCardRows}},
     {"CardLayoutGroupHandle", {"test:OnCardGroupMoveEditor.WhatTheDragShowsIsWhatTheDropWrites"}},
     {"DrumMachineComponent",
-     {"test:DrumMachineEdgeDragTest.DraggingPreviewsTheGhostsAndCommitsExactlyThePreviewAsOneUndoStep"}},
-    {"DrumHitLane", {"test:DrumMachineLanesTest.ADragAcrossAnyLaneSetsARampAsOneUndoStepAndCommitsWhatItPreviewed"}},
+     {"test:DrumMachineEdgeDragTest.DraggingPreviewsTheGhostsAndCommitsExactlyThePreviewAsOneUndoStep",
+      "test:DrumMachineLinkTest.AHitDragMovesItsBarAndReleaseCommitsWhatBothShowed"}},
+    {"DrumHitLane",
+     {"test:DrumMachineLanesTest.ADragAcrossAnyLaneSetsARampAsOneUndoStepAndCommitsWhatItPreviewed",
+      "test:DrumMachineLinkTest.ALaneDragShowsOnTheGridBeforeReleaseInEveryLane"}},
+    {"AudioClipEditorComponent",
+     {"test:TimelinePanelAudioClipEditor.AFadeInDragInTheEditorChangesTheDocumentOnReleaseAsOneUndoStep"}},
     {"MixerInsertList",
      {"test:MixerInsertListReorderTests.ARealDragReordersAsOneUndoStepAndThePreviewIsWhatTheDropCommits"}},
     {"CardLayoutEditorGrip", {"test:CardLayoutEditorGripPreviewCommit.ADropCommitsTheRowOrderTheLastDragEventShowed"}},
@@ -100,7 +105,13 @@ const std::vector<Registered> kRegistered = {
      {"exempt: the colour is written live through one selector change, the release only ends the drag"}},
     {"SamplerMapBlocks", {"exempt: the drag only moves which key sounds, there is no preview to commit"}},
     {"SamplerKeyStrip", {"exempt: the drag only moves which key sounds, there is no preview to commit"}},
+    {"TakeBody",
+     {"exempt: the shaded range is the very range the release commits, one snapped value with no second geometry"}},
     {"HueBar", {"exempt: the hue is written live through one selector change, the release only ends the drag"}},
+    {"SelectableChatText",
+     {"exempt: a drag selects text as the text editor always did; a press on a name link only "
+      "waits to see whether it becomes that selection"}},
+    {"PointOverlay", {"exempt: a drag only draws the box; the release commits that same box, no second geometry"}},
     {"RangeSlider", {"exempt: a slider that writes its value live while it drags"}},
     {"CardFader", {"exempt: a fader that writes its value live while it drags"}},
     {"CardXYPad", {"exempt: a pad that writes both values live inside one open gesture while it drags"}},
@@ -132,13 +143,17 @@ const std::vector<Registered> kRegistered = {
     {"MacroCardComponent", {"test:CardMoveDragPreviewCommit.AMacroCardLandsWhereTheDragShowedIt"}},
     {"ModuleLibraryComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"SoundBrowserComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
+    {"AiCardDragSource", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"DrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
+    {"MetronomeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"ShapeDrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"ClipSizingButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"SnapModeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"MixerColourDot", {"exempt: forwards the drag to MixerColumnHeader (guarded there)"}},
+    {"PolarityChip", {"exempt: a drag moves nothing; the override only keeps a right press from lighting the chip"}},
     {"SwatchButton", {"exempt: forwards the drag to TimelineTrackHeaderComponent (guarded there)"}},
     {"ContextMenuForwardingLabel", {"exempt: forwards the drag to TimelineTrackHeaderComponent (guarded there)"}},
+    {"DrumLaneScrollBar", {"exempt: a scroll bar; the drag scrolls the lanes, nothing to commit"}},
 };
 
 // A real preview/commit split with no guard that compares the two. Each needs one; the list may only shrink.
@@ -160,9 +175,15 @@ const char* const kCanvasCards =
     "follow:CanvasEdgeScroll.ACardHeldAtTheRightEdgeScrollsTheCanvasAndKeepsTrackingUnderThePointer";
 
 const std::vector<Follows> kFollow = {
+    {"AiCardDragSource", kDragAndDrop},
     {"SamplerMapBlocks", "follow-exempt: the keyboard is a fixed strip, the drag never scrolls or zooms the view"},
     {"SamplerKeyStrip", "follow-exempt: the card's key strip is fixed, the drag never scrolls or zooms the view"},
+    {"PointOverlay", "follow-exempt: a box drawn over the work area, which the wheel still scrolls and zooms; the box "
+                     "is cut to the area"},
+    {"SelectableChatText", "follow-exempt: a text selection inside one chat message, which is sized to its whole text"},
     {"TimelineClipLaneArea", "follow:TimelineClipLaneAutoScrollTimerTest.GatedOnDragAndEdgeZoneOnly"},
+    {"TakeBody", "follow-exempt:a swipe stays inside one take, clamped to its span; a range past the view edge is "
+                 "reached with the keys"},
     {"PianoRollComponent",
      "follow:PianoRollAutoScrollTest.EachTickAdvancesTheViewAndReDerivesThePreviewFromTheLastPointer"},
     {"AutomationLaneEditor",
@@ -177,6 +198,8 @@ const std::vector<Follows> kFollow = {
     {"DrumMachineComponent",
      "follow:DrumMachineEdgeScroll.AStrokeHeldAtTheRightEdgeScrollsTheGridAndPaintsTheCellsThatScrollIn"},
     {"DrumHitLane", "follow:DrumMachineEdgeScroll.ALaneRampHeldAtTheRightEdgeScrollsTheGridAndSetsTheHitsThatScrollIn"},
+    {"AudioClipEditorComponent",
+     "follow-exempt: the whole clip is always in view (fitted to the width), a handle drag never leaves it"},
     {"ModuleComponent", kCanvasCards},
     {"MacroCardComponent", kCanvasCards},
     {"MorphMap", "follow-exempt: the dot is clamped inside a pad that is drawn whole"},
@@ -197,12 +220,14 @@ const std::vector<Follows> kFollow = {
     {"BpmDragLabel", kValueInRange},
     {"EdgeResizeHandle", kResizer},
     {"PanelResizeHandle", kResizer},
+    {"PolarityChip", "follow-exempt: a button on its control, a drag moves nothing"},
     {"GrabEdge", kResizer},
     {"MixerSectionDivider", kResizer},
     {"MinimapComponent", "follow-exempt: the drag is the scroll itself"},
     {"TopBar", "follow-exempt: moves the help window on screen"},
     {"CommandPaletteComponent", "follow-exempt: moves the search bar on screen"},
     {"DrawPenButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
+    {"MetronomeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ShapeDrawPenButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ClipSizingButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"SnapModeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
@@ -251,6 +276,7 @@ const std::vector<Follows> kFollow = {
     {"CardLayoutAddRow",
      "follow:OnCardEditorEdgeScroll.ARowFromTheAddPanelHeldAtTheViewEdgeScrollsAndItsGhostFollowsDownTheCard"},
     {"CardLayoutGroupHandle", "follow:OnCardEditorEdgeScroll.AGroupHeldAtTheViewEdgeScrollsTheCanvasAndEscapeStopsIt"},
+    {"DrumLaneScrollBar", "follow-exempt: it is the scroll bar, the drag itself moves the view"},
 };
 
 // A drag that can carry something out of a view that scrolls and does not follow yet. The list may only shrink: each

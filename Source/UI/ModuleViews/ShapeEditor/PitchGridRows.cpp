@@ -26,12 +26,12 @@ constexpr int kKeyLabelWidth = 34 + kCaptionGap;
 constexpr int kKeyWidth = 240;
 constexpr int kRootLabelWidth = 38 + kCaptionGap;
 constexpr int kRootWidth = 170;
-// The Root box lists C1 to B6. Until a note is picked the root is the song key's (A2, 110 Hz, with no song key);
-// Playing note falls back to A2 before the first note is heard.
+// The Root box lists C0 to B5. Until a note is picked the root is the song key's (A1, 110 Hz, with no song key);
+// Playing note falls back to A1 before the first note is heard.
 constexpr int kFirstRootNote = 24;
 constexpr int kLastRootNote = 95;
 constexpr int kDefaultRootNote = 45;
-// "Song key root" sits in the octave of A2, where a bass note's harmonics ring.
+// "Song key root" sits in the octave of A1, where a bass note's harmonics ring.
 constexpr int kSongRootOctaveBase = 36;
 constexpr const char* kNoScale = "none";
 
@@ -233,7 +233,7 @@ void PitchGridRows::setRootId(int id) {
 
 std::optional<MusicalScale> PitchGridRows::activeKey() const { return followSongKey_ ? songKey_ : ownKey_; }
 
-// Playing note: the last pitch the Filter heard, holding the last one between notes (and A2 before the first).
+// Playing note: the last pitch the Filter heard, holding the last one between notes (and A1 before the first).
 double PitchGridRows::rootHz() const {
     const int id = root_.getSelectedId();
     if (id == kRootPlaying)
@@ -326,23 +326,27 @@ void PitchGridRows::lookAndFeelChanged() {
 }
 
 void PitchGridRows::resized() {
-    auto row1 = getLocalBounds().removeFromTop(kRowHeight);
-    auto row2 = getLocalBounds().withTrimmedTop(kRowHeight + kRowGap).withHeight(kRowHeight);
+    const auto firstRow = getLocalBounds().removeFromTop(kFirstRowHeight);
+    auto row1 = firstRow.withSizeKeepingCentre(firstRow.getWidth(), kRowHeight);
+    auto row2 = getLocalBounds().withTrimmedTop(kSecondRowTop).withHeight(kRowHeight);
     // The caption "Snap" shows only while the button with it fits the row; otherwise it is icon only (its tooltip
     // starts with the name).
-    snap_.setLabel("Snap", false);
-    const int pickerWidth = kPillGap / 2 + snapMode_.getFixedWidth();
-    if (kRow1WithoutSnap + snap_.getPreferredWidthFor("Snap") + pickerWidth <= getWidth())
-        snap_.setButtonText("Snap");
+    const int pickerWidth = kPillGap + snapMode_.getFixedWidth();
+    snap_.setLabel("Snap", kRow1WithoutSnap + snap_.getPreferredWidthFor("Snap") + pickerWidth <= getWidth());
     gridLabel_.setBounds(row1.removeFromLeft(kRowsGridLabelWidth).withTrimmedRight(kCaptionGap));
     kind_.setBounds(row1.removeFromLeft(kKindWidth));
     row1.removeFromLeft(kGroupGap);
     levelLabel_.setBounds(row1.removeFromLeft(kLevelLabelWidth).withTrimmedRight(kCaptionGap));
     level_.setBounds(row1.removeFromLeft(kLevelWidth));
     row1.removeFromLeft(kPillGap);
-    snap_.setBounds(row1.removeFromLeft(snap_.getPreferredWidth()));
-    row1.removeFromLeft(kPillGap / 2);
-    snapMode_.setBounds(row1.removeFromLeft(snapMode_.getFixedWidth()));
+    // The two chips paint their 24 px in the middle of the whole first row.
+    const auto chipRow = [&](juce::Rectangle<int>& from, int width) {
+        auto cell = from.removeFromLeft(width);
+        return cell.withY(firstRow.getY()).withHeight(firstRow.getHeight());
+    };
+    snap_.setBounds(chipRow(row1, snap_.getPreferredWidth()));
+    row1.removeFromLeft(kPillGap);
+    snapMode_.setBounds(chipRow(row1, snapMode_.getFixedWidth()));
 
     auto steps = row2;
     stepsLabel_.setBounds(steps.removeFromLeft(kStepsLabelWidth).withTrimmedRight(kCaptionGap));

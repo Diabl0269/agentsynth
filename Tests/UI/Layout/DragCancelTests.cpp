@@ -12,6 +12,7 @@
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/TransportService.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <functional>
 #include <gtest/gtest.h>
@@ -218,6 +219,16 @@ const std::vector<Gesture>& kGestures() {
              const auto at = moved(centreOf(bed.lane().getClipRect(bed.clipB)), 160.0f);
              return Plan{at, moved(at, 160.0f), 0, nullptr};
          }},
+        {"TimelineClipLaneArea", "Handle", "drag an audio clip's gain handle", false, synth::ui::EditTool::Select,
+         [](Bed& bed) {
+             const auto track = bed.doc.addTrack(synth::TrackKind::Audio, "Audio");
+             const auto audio = bed.doc.addClip(track, 20.0, 8.0, "Tone");
+             bed.doc.setClipAsset(audio, "Audio/tone.wav", 0.0);
+             bed.panel.getClipSelection().setSelection({audio});
+             const auto handle = centreOf(bed.lane().getHandlesForTest().rectsForClipForTest(audio).gain);
+             return Plan{handle, moved(handle, 0.0f, -40.0f), 0, nullptr};
+         },
+         false},
         // ---- The piano roll ----
         {"PianoRollComponent", "Move", "move a note", true, synth::ui::EditTool::Select,
          [](Bed& bed) {
@@ -340,7 +351,7 @@ bool sameObserved(const Observed& a, const Observed& b) {
 // The drag-mode enumerators a header declares, read from the source text.
 std::set<std::string> enumeratorsOf(const char* header, const char* enumName) {
     std::set<std::string> names;
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     const auto it = texts.find(header);
     if (it == texts.end())
         return names;

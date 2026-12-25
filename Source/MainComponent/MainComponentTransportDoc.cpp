@@ -69,7 +69,7 @@ bool MainComponent::setTempoAsUndoStep(double bpm, bool& changed) {
 }
 
 // The AI's song key, recorded exactly like setTempoAsUndoStep (see there).
-bool MainComponent::setSongKeyAsUndoStep(const synth::MusicalScale& key, bool& changed) {
+bool MainComponent::setSongKeyAsUndoStep(const std::optional<synth::MusicalScale>& key, bool& changed) {
     auto& transport = audioEngine.getTransport();
     transport.setSongKey(key);
     const synth::TransportDoc cur = transport.getDocumentState();

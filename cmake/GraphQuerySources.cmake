@@ -22,11 +22,18 @@ target_sources(Core PRIVATE
     Source/Mixer/MixerModel/MixerModel.h
     Source/Mixer/StereoPanMode.h
     Source/Modules/ChannelStripModulePan.cpp
+    Source/Modules/FrozenPlayback.cpp
+    Source/AudioEngine/AudioEngineFrozenTracks.cpp
+    Source/Mixer/FreezeChain.cpp
+    Source/Mixer/FreezeChain.h
+    Source/Modules/FrozenPlayback.h
     Source/Mixer/MixerModel/MixerModelInternal.h
     Source/Mixer/MixerModel/MixerModelColumns.cpp
     Source/Mixer/MixerModel/MixerModelGraphView.cpp
     Source/Mixer/MixerModel/MixerModelInserts.cpp
     Source/Mixer/MixerModel/MixerModelSends.cpp
+    Source/Mixer/MixerSends/MixerBusHead.h
+    Source/Mixer/MixerSends/MixerBusHead.cpp
 )
 
 # The multi-core render: the track cut above rendered as jobs on a real-time worker pool
@@ -42,4 +49,10 @@ target_sources(Core PRIVATE
     Source/AudioEngine/RenderCores.h
     Source/AudioEngine/TrackWorkerRender.h
     Source/AudioEngine/TrackWorkerRender.cpp
+)
+
+# The live signal of the one cable being looked at (docs/architecture/audio-engine.md#cable-probe).
+target_sources(Core PRIVATE
+    Source/AudioEngine/CableProbe.h
+    Source/AudioEngine/CableProbe.cpp
 )

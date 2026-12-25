@@ -2,19 +2,26 @@
 
 The app's frame — toolbar strip, library sidebar, AI panel, status bar, the timeline and mixer
 docks, and the mod-matrix overlay — is carved out of `MainComponent::resized()`, the single
-canonical layout method. It slices top to bottom:
+canonical layout method:
 
 ```
-+---------------------------------+  <- toolbar strip  (Metrics::toolbarHeight = 44 px)
-|  [Lib] [Save][Load][Cfg][<][>]      ...      [AI][Panel][ ]  |
-+----------+----------------------+
-|  Library |                      |  <- library sidebar (Metrics::librarySidebarWidth = 200 px,
-| (200 px) |    Graph canvas      |                      or 0 when hidden)
-|          |                      |  <- AI panel clips right (Metrics::aiPanelWidth = 300 px,
-+----------+----------------------+                          or 0 when hidden)
-|  [Patch Name]  CPU  RT  Voices  |  <- status bar (Metrics::statusBarHeight = 24 px)
-+---------------------------------+
++--------------------------------------------+  <- toolbar strip  (Metrics::toolbarHeight = 44 px)
+|  [Lib] [Save][Load]...        [AI][Panel]  |
++----------+---------------------+-----------+
+|  Library |    Graph canvas     | AI panel  |  <- library sidebar (Metrics::librarySidebarWidth = 200 px,
+| (200 px) |                     | (300 px)  |     or 0 when hidden)
+|          +---------------------+           |  <- bottom panel (timeline / mixer), and the mixer's
+|          |    Bottom panel     |           |     Own panel; both stop at the AI panel
++----------+---------------------+-----------+
+|  [Patch Name]  CPU  RT  Voices             |  <- status bar (Metrics::statusBarHeight = 24 px)
++--------------------------------------------+
 ```
+
+The AI panel (`Metrics::aiPanelWidth` = 300 px) runs from the toolbar to the status bar and is outermost on
+the right; the [Undo History](undo-history.md), when open, is the same height just left of it. Both are carved
+right after the status bar, then the mixer's Own panel, the bottom panel, the library and the canvas, so the
+Library reaches down to the mixer or bottom panel only. Each side panel draws a 1 px `panelEdgeColour` edge
+where it meets the canvas.
 
 Every dimension above is a `Metrics` field; the full table, including which fields a user theme may
 override, is in [theming](theming.md#metrics).
@@ -183,22 +190,24 @@ screen reader and a hover still name each button. Tests: `Tests/UI/Chrome/Canvas
 ### Inline buttons
 
 The Timeline and Mixer toolbars have no room for a caption under the chip, so their buttons are `ToolbarButton`s in an
-inline layout (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
-no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 34 px bar and its Add Track
-strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 24 px bar). The look-and-feel paints them
+inline layout. The buttons of the bar above the timeline, the Mixer's bar and the curve windows' grid rows also wear the
+[neutral look](#neutral-chips), which has its own sizes and colours; the rest of this section is the group-coloured one
+(Add Track, Tempo, the canvas strip). Layouts (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
+no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's Add Track
+strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`). Every inline chip, captioned or not, stands in a button `kChipRingPad` (11 px) larger than it both ways, so its focus ring has permanent room (`kChipRingRoom` 4.5 px plus the ring's 1 px inset on every side) and a lit chip's fill is the same box focused after a click, focused by key and unfocused. The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
 faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
 chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
 full name) and the caption (the name, or empty when labels are off); `getPreferredWidth()` is the width the caption
 needs, and `setContentCentred(true)` (Add Track) centres chip and caption in a wider button.
 
-| Button | Glyph (`Icon`) | Group colour | Lit |
+| Button | Glyph (`Icon`) | Look | Lit |
 |---|---|---|---|
 | Timeline "Add Track" | `ToolbarAddTrack` | amber | no |
-| Timeline "Snap" | `ToolbarSnap` | amber | while snapping is on |
-| Mixer "Inserts" / "Sends" / "EQ" | `MixerInserts` / `MixerSends` / `MixerEq` | accent | while the section is shown |
-| Mixer "Reset Meters" | `MixerResetMeters` | violet | no |
-| Mixer "Add Bus" | `MixerAddBus` | amber | no |
+| Timeline "Snap" | `ToolbarSnap` | neutral | while snapping is on |
+| Mixer "Inserts" / "Sends" / "EQ" | `MixerInserts` / `MixerSends` / `MixerEq` | neutral | while the section is shown |
+| Mixer "Reset Meters" | `MixerResetMeters` | neutral | no |
+| Mixer "Add Bus" | `MixerAddBus` | neutral | no |
 
 The glyphs are multi-role SVGs ([icons](icons.md#multi-role-icons)). `MainComponent::applyToolbarLabels` pushes the
 preference to `TimelinePanelComponent::setToolbarLabelsShown` and `MixerPanelComponent::setToolbarLabelsShown`; the
@@ -207,11 +216,44 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 `Tests/UI/Chrome/ToolbarButton/ToolbarButtonPaintTests.cpp`, `TimelinePanelResizeTests.cpp`,
 `MixerSectionPanelTests.cpp`.
 
+### Neutral chips
+
+`ToolbarButton::setLook(ToolbarButtonLook::Neutral)` is the look of the bar above the timeline and its siblings: the
+Mixer's bar, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
+toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.cpp`, the painter is
+`AppLookAndFeelNeutralButton.cpp`.
+
+- **One chip** holds glyph and caption (`neutralChipSpec`): 24 px high with 7 px corners, 28 px wide with no caption
+  (`Inline`), or 20 px high, 6 px corners and 24 px wide (`InlineCompact`, the Mixer's bar). Icons draw at 18 px (14
+  compact), which keeps their ink under 15 px. A button may be taller than its chip; the chip sits in the middle.
+- **Spacing**: 4 px between two chips of a group, 12 px between groups.
+- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for them, before it cuts a
+  playback button, the tempo or the time signature (`TimelinePanelComponent::barCaptionsFit`).
+  Narrower still, the snap value's field gives up width so the playback buttons stay (never less than its
+  longest value needs), and a control that no longer fits goes as a whole: none is ever cut.
+  A detached panel's window opens 960 px wide, room for the whole bar.
+- **Colours**: the ground is the theme's text colour at 10% (9% on a light theme), hovered 19% (17%), pressed 26%
+  (24%). Lit is the accent with the ink that reads best on it (`bestInkOn`), whatever the button's group; hovering a lit
+  chip leans its fill towards that ink. Only Record has a lit colour of its own (`setLitColour`).
+- **The focus ring runs inside the chip**, along its edge, and a lit fill steps in from it (`focusSteppedFill`), so
+  nothing is ever painted outside the chip. A [key ring](../development/accessibility.md#key-rings) marks the button
+  (`KeyRingStop`) and the button draws the ring.
+- **Motion**: colours only, no lift or squash. Hover 110 ms in, 90 ms out; press 80 ms; lit 160 ms in, 110 ms out; the
+  ring fades like a hover. Turning Show button labels off or on slides each chip's width over 160 ms while the caption
+  fades (`getEasedWidth`, `onWidthChanged`); under Reduce Motion the width changes at once and only the colours fade.
+- **A joined strip** (the [edit tools](../timeline/edit-tools.md#the-tool-strip)) sets `setStripCell` on its buttons and
+  paints the ground and dividers itself.
+- **Own glyphs**: a button whose glyph is a `Path` (play, record, the side-pane window, the Draw pen's shape) overrides
+  `paintsOwnGlyph` and `paintOwnGlyph`.
+
+Tests: `TimelineBarPaintTests.cpp` (every control and its ring inside the bar, sizes, gaps, the strip), the mixer's in
+`MixerTopBarRingTests.cpp`.
+
 ### Snap mode picker
 
 `SnapModeButton` (`Source/UI/Chrome/ToolbarButton/SnapModeButton.h`) sits immediately right of the Snap button in the
 modulation curve window (`modCurveSnapMode`) and the Filter shape editor's grid row (`shapeSnapMode`). It is a
-menu button in the Sizing field's pattern: an icon-only `Inline` chip (Edit group) whose glyph is the mode
+menu button in the Sizing field's pattern: an icon-only [neutral](#neutral-chips) chip whose glyph is the mode
 (`Icon::SnapModeBoth`, `SnapModeTime` with vertical lines, `SnapModeLevel` with horizontal lines), the corner notch that
 marks a menu (`paintToolbarMenuNotch`, the 12 px side-menu notch shared with `ClipSizingButton`, in the theme's `menuNotch` ink, set against the toolbar, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
 it has focus, opens a menu of **Time and level** (the default), **Time only** and **Level only** with the current one
@@ -233,8 +275,8 @@ is a `MainComponent` child like the canvas, and is laid out by `MainComponent::l
 `CanvasToolbar::kHeight` (44 px, the top bar's height, so a captioned button gets the same room as on the top bar) of the main area when the
 canvas is the main view. In a rectangle so short that 44 px would be over half of it, the strip takes half, so the canvas never vanishes.
 **When the canvas is a panel tab there is one header, not two:** the three buttons shrink to caption-less
-`ToolbarButtonLayout::InlineStrip` chips (28 px each, names and shortcuts in the tooltips and screen-reader titles) and sit at the right end of the dock's tab
-strip, as 19 px chips centred in the 23 px row under the resize handle (`CanvasToolbar::setInStrip`, `stripWidth()`). The dock reserves that end
+`ToolbarButtonLayout::InlineStrip` chips (35 px each, names and shortcuts in the tooltips and screen-reader titles) and sit at the right end of the dock's tab
+strip, as 35 x 28 px buttons (a 24 x 17 chip and its ring room) filling the 28 px row under the resize handle (`CanvasToolbar::setInStrip`, `stripWidth()`). The dock reserves that end
 (`BottomDockComponent::setStripAccessoryWidth`, `getStripAccessoryBounds`: the tabs share what is left) and the canvas takes the
 whole tab body. The strip is raised directly above the dock in the child order (`raiseAboveBottomDock`) so the tab strip does not paint over it, and the strip draws no ground or rule of its own there.
 Swapping the canvas into the main area gives the captions and the 44 px row back (`applyToolbarLabels`). It is
@@ -672,8 +714,16 @@ into the new (140 ms `easeOutCubic`, no second slide-in; a plain 80 ms cross-fad
 Motion, at once under Animations Off), and an action that goes is not pressable while it fades. It slides up 10 px while fading in (170 ms, `easeOutCubic`) and fades out in 130 ms; under Reduce Motion it only
 fades (80 ms), under Animations Off or while its parent is not on screen it lands at once. It hides itself 4 s after
 the last `show()` unless the pointer is over it or its action holds the keyboard focus; Esc dismisses it. The action
-is a real `TextLinkButton`: focusable, titled "Undo", with a tooltip ("Undo this change"); it dismisses the toast, then
-runs. The Poly pill's Undo only undoes while its step is still the last edit (`AppUndoManager::getEditSerial()`).
+is a real `TextLinkButton` in its primary role (an accent pill, so it reads as a button before the pointer reaches it),
+focusable, titled "Undo", with a tooltip ("Undo this change"); it dismisses the toast, then
+runs. A toast never takes focus by itself. While one with an action shows, Tab or Shift+Tab from any region puts the
+focus ring on its button (the toast stays up while it holds focus), Return presses it, Esc dismisses the toast, and
+pressing, dismissing or replacing it with an action-less toast hands focus back to the component that had it; Tab from
+the button goes on to the region after the one it came from. The button is a transient stop of the region cycle
+(`FocusRegionRegistry::setTransientStop`, registered once where `MainComponent` creates the toast, so rebuilding the regions
+keeps it; `ToastComponent::hasFocusableAction` and `focusAction`). This follows the toast guidance of WAI-ARIA, Red Hat,
+eBay and Primer (non-modal, no focus steal, actions reachable by Tab, focus restored on dismiss, no auto-dismiss while
+focused); no better key than Tab was found. The Poly pill's Undo only undoes while its step is still the last edit (`AppUndoManager::getEditSerial()`).
 Colours are theme tokens only.
 
 A toast has a severity (`ToastComponent::Severity`: `info` by default, `warning`, `error`). Info keeps the plain pill. A
@@ -684,17 +734,18 @@ it reads in every theme; the text stays `textPrimary`. Every severity also leads
 as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status messages stay on the status bar.
 
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
-playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to `toast_->show(message)`
-where the toast is created (`MainComponentSetup.cpp`); only key presses call it (a click on the button already shows the new
-state).
+playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
+`MainComponent::showTimelineMessage`: plain over the timeline while it is on screen (docked, in the main area or popped
+out), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
+state). One key shows one toast.
 
 **A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off
 screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
-the word read from the button's toggle state after the click (never inverted locally), and a timeline-only key (the snap
-grid values and cycle, Select Next / Previous Track) shows "Timeline is closed". Both carry the action "Show timeline",
-which opens it. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
+the word read from the button's toggle state after the click (never inverted locally), and a key that changes only what the timeline shows (the snap
+grid values and cycle, Select Next / Previous Track, a tool, a locator jump, a draw shape, snap, follow, Make Section) acts and shows what it did ("Grid: 1/8", "Track: Bass", "Tool: Range", "Cursor: locator 1"). All carry the action "Show timeline",
+which opens the dock on the Timeline tab. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing (a popped-out window counts), no such toast appears, because the control
 already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
-(`MainComponentHiddenTimelineToast.cpp`); `HiddenTimelineToastTests` walks every Transport and Timeline command.
+(`MainComponentTransportCommandRows.cpp`; the surface keys' toasts come from `forwardGlobalSurfaceKey`); `HiddenTimelineToast` walks every Transport and Timeline command and every global surface key.
 
 **Where it sits.** `MainComponent` owns a `ToastHost` (`Source/MainComponent/ToastHost.{h,cpp}`), and every source calls
 `toast_->show(ToastSurface, ...)`, naming the surface where its action happened: a timeline hotkey, and a sound loaded as a

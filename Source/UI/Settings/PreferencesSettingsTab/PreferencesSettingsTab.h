@@ -10,6 +10,7 @@
 #include "UI/Layout/FoldAllButton.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include <array>
 #include <functional>
@@ -27,6 +28,7 @@ class ToastComponent;
 class SearchPillField;
 class TextLinkButton;
 class UsageStatsCardSlot;
+class AgentServerToggle;
 class UsageStatsPromptComponent;
 } // namespace synth::ui
 
@@ -77,12 +79,13 @@ public:
     bool isDoubleClickPortDisconnectEnabled() const;
     void setDoubleClickPortDisconnectEnabled(bool enabled);
     bool isShowCurvesOnCablesEnabled() const;
+    bool isShowShapedOutputsEnabled() const;
+    void setShowShapedOutputsEnabled(bool enabled);
     void setShowCurvesOnCablesEnabled(bool enabled);
     bool isCablesOnTopEnabled() const;
     void setCablesOnTopEnabled(bool enabled);
     // Plain on/off, ON by default
     // (see docs/layout/module-card.md#deleting-a-module-reconnect-the-chain-fro23).
-    bool isReconnectChainOnDeleteEnabled() const;
     void setReconnectChainOnDeleteEnabled(bool enabled);
     // Plain on/off, unlike getMacroAutoPortPreference() below — these are automations that are ON by default with
     // a plain escape hatch, not a replacement for pre-existing silent behaviour (which is why that one is a
@@ -145,6 +148,7 @@ public:
     // Where Smooth follow pins the playhead, 10-90 percent of the visible width (a digits-only field), applied live.
     int getFollowPointPercent() const;
     void setFollowPointPercent(int percent);
+    void setHandWaitSeconds(double seconds); // "Automation: take the knob back after", 0-2 s, applied live
     bool isNaturalScrollingEnabled() const;
     void setNaturalScrollingEnabled(bool enabled);
     bool isZoomScrollUpZoomsInEnabled() const;
@@ -199,6 +203,9 @@ public:
     // and applies it to the whole app at once (synth::ui::setAnimationMode).
     synth::ui::AnimationMode getAnimationMode() const;
     void setAnimationMode(synth::ui::AnimationMode mode);
+    // The "Chord symbols" combo (Standard / Lead sheet): persists and applies at once to every Poly Sequencer card.
+    synth::ui::stepgrid::ChordSymbolStyle getChordSymbolStyle() const;
+    void setChordSymbolStyle(synth::ui::stepgrid::ChordSymbolStyle style);
     // "Duplicate points" (Timeline): where Cmd+D puts the copies of selected automation or curve points. Setting it
     // persists the choice and applies it to every editor at once (synth::ui::setDuplicatePlacement).
     synth::ui::DuplicatePlacement getDuplicatePlacement() const;
@@ -220,6 +227,21 @@ public:
     // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
     bool isShowFollowUpSuggestionsEnabled() const;
     void setShowFollowUpSuggestionsEnabled(bool enabled);
+    juce::ToggleButton& applyPlansToggleForTesting() { return applyPlansToggle; }
+    bool isAgentServerEnabled() const;
+    void setAgentServerEnabled(bool enabled); // as a click on the switch: starts or stops the server, saves the choice
+    juce::ToggleButton& agentServerToggleForTest();
+    juce::TextButton& agentServerCopyButtonForTest() { return agentServerCopyButton; }
+    juce::ComboBox& agentKeyLifetimeComboForTest() { return agentKeyLifetimeCombo; }
+    juce::TextEditor& agentKeyDaysEditorForTest() { return agentKeyDaysEditor; }
+    juce::TextButton& agentKeyNewButtonForTest() { return agentKeyNewButton; }
+    juce::ComboBox& agentSetupComboForTest() { return agentSetupCombo; }
+    const juce::Label& agentServerStatusForTest() const { return agentServerStatusLabel; }
+    // "Let agents use Agent Synth's AI": shown only while the server switch is on; off by default.
+    bool isAgentAiEnabled() const { return agentAiToggle.getToggleState(); }
+    void setAgentAiEnabled(bool enabled); // as a click on the switch: saves the choice and tells the server
+    juce::ToggleButton& agentAiToggleForTest() { return agentAiToggle; }
+    const juce::Label& agentAiPlainLineForTest() const { return agentAiPlainLine; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
@@ -262,9 +284,6 @@ public:
     // the same key; this checkbox follows it while the tab is open.
     bool isPlayScaleOnBrowseEnabled() const;
     void setPlayScaleOnBrowseEnabled(bool enabled);
-    // "Hear notes while editing" (default ON): the note editors' toggle, the same setting.
-    bool isHearNotesEnabled() const;
-    void setHearNotesEnabled(bool enabled);
     bool isPianoRollKeyLabelModeAll() const;
     void setPianoRollKeyLabelModeAll(bool labelEveryKey);
 
@@ -404,6 +423,7 @@ private:
     void persistSideBySideMode(SmartConnectionEngine::SideBySideMode mode);
     void persistDoubleClickPortDisconnect(bool enabled);
     void persistShowCurvesOnCables(bool enabled);
+    void persistShowShapedOutputs(bool enabled);
     void persistCablesOnTop(bool enabled);
     void setupCanvasDisplayToggles();
     void persistReconnectChainOnDelete(bool enabled);
@@ -429,6 +449,7 @@ private:
     void initTimelineEditingToggles();
     void setupDuplicatePointsControls();
     void setupToolHintDurationControls(); // ...ToolHint.cpp
+    void setupHandWaitControls();
     void persistDuplicatePlacement(synth::ui::DuplicatePlacement placement);
     void persistNaturalScrolling(bool enabled);
     void persistZoomScrollUpZoomsIn(bool enabled);
@@ -442,6 +463,7 @@ private:
     void persistShowInfoTooltips(bool enabled);
     void persistShowToolbarLabels(bool enabled);
     void persistAnimationMode(synth::ui::AnimationMode mode);
+    void persistChordSymbolStyle(synth::ui::stepgrid::ChordSymbolStyle style);
     void persistPianoRollKeyLabelMode(bool labelEveryKey);
     void persistPlayScaleOnBrowse(bool enabled);
     void persistHearNotes(bool enabled);
@@ -454,6 +476,28 @@ private:
     void syncFollowUpSuggestionsFromSettings();
     void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
     void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
+    // The agent server rows (...AgentServer.cpp), chained from setupAiControls() and layoutAiGroup().
+    void setupAgentServerControls();
+    void layoutAgentServerGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches,
+                                const SetVisibleFn& setGroupVisible);
+    void applyAgentServerSwitch(bool on);
+    // The key rows (...AgentServerKey.cpp): how long the key lasts, New key, and the agent menu with Copy setup.
+    void setupAgentKeyControls();
+    struct AgentKeyRowFades {
+        bool lifetime = false, custom = false, buttons = false;
+    };
+    AgentKeyRowFades fadeAgentKeyRows(bool on);
+    void layoutAgentKeyRows(int& y, int contentWidth, int left, const AgentKeyRowFades& rows);
+    void syncAgentKeyControls();
+    void applyAgentKeyLifetime(int days);
+    void commitAgentKeyDays();
+    void pressAgentNewKey();
+    void pressAgentCopySetup();
+    void refreshAgentServerStatus(const juce::String& error);
+    // The second switch (...AgentAi.cpp), under the key rows: an agent may ask Agent Synth's own AI.
+    void setupAgentAiControls();
+    void layoutAgentAiRows(int& y, int contentWidth, int left, bool rowsShown);
+    void applyAgentAiSwitch(bool on);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -494,6 +538,9 @@ private:
     void setupPanelDetachModeControls();
     // The "Animations" combo, chained from the tail of setupPanelDetachModeControls() before the info tooltips row.
     void setupAnimationModeControls();
+    // The "Chord symbols" row (...ChordSymbolStyle.cpp), chained from the tail of setupAnimationModeControls() before
+    // the info tooltips row.
+    void setupChordSymbolStyleControls();
     // The "Show info tooltips" row, chained from the tail of setupAnimationModeControls() before the MIDI Remote
     // group.
     void setupInfoTooltipsControls();
@@ -573,7 +620,14 @@ private:
                              const std::function<bool(std::initializer_list<juce::Component*>)>& groupMatches,
                              const std::function<void(std::initializer_list<juce::Component*>, bool)>& setGroupVisible);
 
-    // Lays out the "Show info tooltips" row, chained from layoutAnimationModeGroup() and chaining on to the MIDI
+    // Lays out the "Chord symbols" row, chained from layoutAnimationModeGroup() and chaining on to the info tooltips
+    // row.
+    void layoutChordSymbolStyleGroup(
+        int& y, int contentWidth, bool previousGroupWasVisible,
+        const std::function<bool(std::initializer_list<juce::Component*>)>& groupMatches,
+        const std::function<void(std::initializer_list<juce::Component*>, bool)>& setGroupVisible);
+
+    // Lays out the "Show info tooltips" row, chained from layoutChordSymbolStyleGroup() and chaining on to the MIDI
     // Remote group.
     void
     layoutInfoTooltipsGroup(int& y, int contentWidth, bool previousGroupWasVisible,
@@ -652,8 +706,10 @@ private:
     // shows snap guides while dragging), the same family as the two toggles above it, not an
     // appearance/theme setting. Persistence key ("alignmentGuidesEnabled") is unchanged.
     juce::ToggleButton showCurvesOnCablesToggle{"Show curves on cables"};
+    juce::ToggleButton showShapedOutputsToggle{"Show shaped outputs"};
     juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
+    juce::ToggleButton padTargetCableToggle; // named by kPadTargetCableName
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
     // button below shares this row (see resized()) rather than stacking under it — the two are one
@@ -675,8 +731,7 @@ private:
     juce::ToggleButton macroAutoDeletePortsOnLastCableToggle{"Auto-delete macro ports when their last cable is "
                                                              "removed"};
     // OFF by default, unlike the macro auto-port pair above — see its getter/setter declarations for why.
-    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"When deleting a macro port by hand, splice the cable "
-                                                          "back together instead of dropping it"};
+    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"Deleting a macro port by hand reconnects its cable"};
     juce::ToggleButton macroDragWithoutCmdToggle{"Drag modules into and out of macros without Cmd"};
     juce::ToggleButton moveMacroOnHullDragToggle{"Drag inside a macro's outline to move the macro instead of panning"};
     juce::ToggleButton packMacrosOnCollapseToggle{"Collapsing also packs macros together"};
@@ -705,6 +760,9 @@ private:
     juce::Label followPointLabel;
     juce::TextEditor followPointEditor;
     juce::Label followPointUnitLabel;
+    juce::Label handWaitLabel;
+    juce::TextEditor handWaitEditor;
+    juce::Label handWaitUnitLabel;
     juce::ToggleButton naturalScrollingToggle{"Natural scrolling"};
     // The one preference whose label needs a second line to explain WHICH surfaces it touches — a
     // bare "Natural scrolling" toggle in an app that also has a pannable canvas would read as
@@ -758,6 +816,8 @@ private:
     // "Animations" -- Follow system (default, combo id 1) / Full / Reduced / Off.
     juce::Label animationModeLabel;
     juce::ComboBox animationModeCombo;
+    juce::Label chordSymbolStyleLabel;
+    juce::ComboBox chordSymbolStyleCombo;
     // "Show info tooltips" (default on) and its one-line hint.
     juce::ToggleButton showInfoTooltipsToggle{"Show info tooltips"};
     juce::Label showInfoTooltipsHint;
@@ -780,6 +840,16 @@ private:
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
+    juce::ToggleButton applyPlansToggle{"Apply plans by themselves"};
+    std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
+    juce::Label agentServerPlainLine, agentServerStatusLabel;
+    juce::TextButton agentServerCopyButton{"Copy setup"};
+    juce::Label agentKeyLabel{{}, "Key lasts"}, agentKeyDaysUnit{{}, "days"};
+    juce::ComboBox agentKeyLifetimeCombo, agentSetupCombo;
+    juce::TextEditor agentKeyDaysEditor;
+    juce::TextButton agentKeyNewButton{"New key"};
+    juce::ToggleButton agentAiToggle{"Let agents use Agent Synth's AI (counts against your AI uses)"};
+    juce::Label agentAiPlainLine;
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;

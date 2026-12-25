@@ -2,6 +2,7 @@
 #include "CustomFilterDrive.h"
 #include <algorithm>
 #include <cmath>
+#include <juce_dsp/juce_dsp.h>
 
 namespace synth {
 

@@ -11,6 +11,7 @@
 #include "../../TestSettingsHelpers.h"
 #include "AI/AIProvider.h"
 #include "MainComponent/MainComponent.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include <gtest/gtest.h>
@@ -378,4 +379,41 @@ TEST(BottomDockMixerMirrorTests, PreferencePersistsAcrossApplicationPropertiesRe
     MainComponent mc2(std::make_unique<MockProviderBDMMT>());
     mc2.setSize(1400, 900);
     EXPECT_TRUE(mc2.getBottomDock().isDetachBothPlacesEnabledForTest());
+}
+
+// (docs/timeline/track-folders.md) The strips of a muted folder's tracks show the dimmer by-folder M.
+TEST(BottomDockMixerMirrorTests, TheStripsOfAMutedFoldersTracksShowTheirMAsMutedByTheFolder) {
+    PersistedKeysGuard guard(keysUnderTest());
+    MainComponent mc(std::make_unique<MockProviderBDMMT>());
+    mc.setSize(1400, 900);
+    mc.newPatchForTest();
+    for (int i = 0; i < 3; ++i)
+        mc.simulateAddAudioTrackClick();
+    auto& doc = mc.getTimelineDoc();
+    const auto& tracks = doc.getTracks();
+    ASSERT_EQ(tracks.size(), 3u);
+    const auto folder = doc.groupTracks({tracks[0].id, tracks[1].id}, "Drums", 0xff3fb6a8);
+    ASSERT_TRUE(folder.isValid());
+
+    auto& mixer = mc.getBottomDock().getMixerPanel();
+    mixer.setSize(1400, 300);
+    const auto litStrips = [&mixer] {
+        int lit = 0;
+        for (int i = 0; i < mixer.getColumnCount(); ++i)
+            if (auto* column = mixer.getStripColumnForTest(i); column != nullptr)
+                lit += (bool)column->getMuteButtonForTest().getProperties()[synth::ui::ButtonStateEase::kRingProperty]
+                           ? 1
+                           : 0;
+        return lit;
+    };
+    mixer.rebuild();
+    ASSERT_EQ(litStrips(), 0);
+
+    doc.setTrackMuted(folder, true);
+    mixer.rebuild();
+    // Regression test for FRO2911: the strips showed a lit M, the same as their own mute.
+    EXPECT_EQ(litStrips(), 2) << "the two tracks in the folder show the ringed M; the third track's strip does not";
+    doc.setTrackMuted(folder, false);
+    mixer.rebuild();
+    EXPECT_EQ(litStrips(), 0);
 }

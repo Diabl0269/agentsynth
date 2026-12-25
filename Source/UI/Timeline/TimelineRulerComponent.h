@@ -142,8 +142,13 @@ inline RulerTickPlan rulerTickPlanFor(double pixelsPerBeat, double beatsPerBar) 
 }
 
 class RestoredColourGlide;
+struct TweenColour;
+template <typename T>
+class KeyedTween;
 
-class TimelineRulerComponent : public juce::Component {
+class TimelineRulerComponent
+    : public juce::Component
+    , public juce::SettableTooltipClient {
 public:
     // Which interaction the pointer's height in the strip selects. Top half drives the loop
     // range, bottom half drives the playhead. Decided once from the mouseDown y and held for the
@@ -165,7 +170,11 @@ public:
     /** The Esc a real drag receives from the window (cancels a marker or loop drag); false when idle. */
     bool sendEscapeForTest();
 
-    void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
+    void setTransport(synth::TransportService* transport) noexcept {
+        transport_ = transport;
+        syncTempoChips();
+        adoptPunchState();
+    }
     synth::TransportService* getTransport() const noexcept { return transport_; }
 
     // ---- Markers ----
@@ -269,6 +278,56 @@ public:
     // hasMappingOverrideForTest() is what actually gates whether that 0 means anything).
     int getMappingOverrideOffsetForTest() const noexcept { return overrideOffsetPx_; }
 
+    // ---- Tempo and time signature changes (TimelineRulerTempo.cpp) ----
+    /** One change's flag, painted and clickable, in this component's coordinates. */
+    struct TempoChip {
+        int bar = 0; // counts from 0
+        juce::Rectangle<float> bounds;
+        juce::String text;
+        int slope = 0;      // a ramp's glyph: +1 speeding up into the change, -1 slowing down, 0 none (a jump)
+        float glyph = 0.0f; // how far the glyph is shown, 0 to 1 (it fades in and out with the ramp)
+    };
+    /** Every change whose flag is in view, by bar. */
+    std::vector<TempoChip> buildTempoChips() const;
+    /** The bar of the flag at `pos`, or -1. */
+    int tempoChipBarAt(juce::Point<float> pos) const;
+    /** Re-reads the song's changes after an edit, fading flags in and out. */
+    void syncTempoChips();
+    void stepTempoChipFadesForTest(double ms);
+    /** Opens the editor for bar `bar` (from 0); nothing without a transport. */
+    void openTempoEditor(int bar);
+    void openTempoEditorAtPlayhead();
+    void removeTempoChange(int bar);
+
+    // ---- Punch range (TimelineRulerPunch.cpp; docs/timeline/punch.md) ----
+    //
+    // Two flags in the marker band, "In" (its tab to the right of its line) and "Out" (to the left), over a faint wash
+    // of the range. They are the transport document's punch range, drawn red like the Record button; with punch off
+    // they stay, greyed like a disarmed loop brace. A drag moves one, snapped through the shared view state, and the
+    // transport poll records the move as one undo step. A click on a greyed flag switches punch on, Cmd+click on one
+    // switches it off, Esc mid-drag puts the flag back. A change that did not come from the flag's own drag (a key,
+    // undo, a project load) glides the flags there.
+    enum class PunchEdge { In, Out };
+    struct PunchFlag {
+        PunchEdge edge = PunchEdge::In;
+        double beat = 0.0;
+        juce::Rectangle<float> bounds; // the painted AND clickable tab
+        juce::String text;
+        float level = 0.0f; // 1 = greyed (punch off), 2 = lit; the drawn one rides the tween between them
+    };
+    /** The flags at their RESTING beats (the drawn ones trail them while a glide runs); empty with no range. */
+    std::vector<PunchFlag> buildPunchFlags() const;
+    std::optional<PunchEdge> punchFlagAt(juce::Point<float> pos) const;
+    /** Re-reads the transport's punch range and glides the flags to it; the panel's poll calls it, and a gesture of
+     *  this strip never needs to (a drag moves the flags itself). */
+    void syncPunchFlags();
+    /** The key that toggles punch, shown in the flags' tooltip ("Ctrl+P"); empty when unbound. */
+    void setPunchShortcut(const juce::String& toggleKey);
+    std::optional<PunchEdge> getDraggingPunchForTest() const noexcept { return draggingPunch_; }
+    std::optional<PunchEdge> getHoveredPunchForTest() const noexcept { return hoveredPunch_; }
+    /** Tests: the glide (keys 0 = In, 1 = Out; a point's x is the beat, its y the level) and its clock. */
+    KeyedTween<juce::Point<float>>& punchGlide() noexcept { return *punchTween_; }
+
     void paint(juce::Graphics& g) override;
 
     // Loop zone (top half): press-drag-release sets the loop to the snapped
@@ -348,7 +407,15 @@ private:
     // which case the loop/playhead gesture below it must not also run.
     bool handleMarkerMouseDown(const juce::MouseEvent& e);
     void paintMarkers(juce::Graphics& g) const;
+    void paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& font,
+                        juce::Colour labelColour) const;
 
+    juce::Rectangle<float> tempoChipBounds(int bar, const juce::String& text, float glyph = 0.0f) const;
+    void paintTempoChips(juce::Graphics& g) const;
+    void syncRampGlyphs();
+    void setHoveredTempoBar(int bar);
+    bool handleTempoMouseDown(const juce::MouseEvent& e);
+    void openTempoMenu(int bar);
     Zone zoneAtY(float y) const noexcept;
     // The beat<->x mapping every paint/gesture site goes through: the shared view state normally,
     // the override (offset by overrideOffsetPx_) while one is installed.
@@ -357,10 +424,22 @@ private:
     double mapPixelsPerBeat() const noexcept;
     double mapFirstVisibleBeat() const noexcept;
     double snappedBeatAtX(double x) const noexcept;
+    double snappedBeatInView(double x, double grab = 0.0, double reservePx = 0.0) const noexcept;
     double currentBeatsPerBar() const noexcept;
     void postLoopIfChanged(double x);
     void postSeekIfChanged(double x);
     void previewMarkerAt(double x);
+
+    // Punch flags (TimelineRulerPunch.cpp).
+    bool handlePunchMouseDown(const juce::MouseEvent& e);
+    void previewPunchAt(double x);
+    void finishPunchDrag(bool moved);
+    void cancelPunchDrag();
+    void paintPunch(juce::Graphics& g) const;
+    void paintPunchWash(juce::Graphics& g) const;
+    void setHoveredPunch(std::optional<PunchEdge> edge);
+    void adoptPunchState();
+    juce::Rectangle<float> punchTabBounds(PunchEdge edge, double beat) const;
 
     // Edge scroll and Esc (TimelineRulerEdgeScroll.cpp).
     bool dragFollowsView() const noexcept;
@@ -419,6 +498,31 @@ private:
     bool markerDragMoved_ = false;
 
     synth::MarkerId hoveredMarker_;
+
+    // The punch range's flags: one in flight under the pointer, what the transport held before the drag (Esc puts it
+    // back), what is drawn from (`punchResting_`, one point per edge: x the beat, y the level) and the glide between.
+    struct PunchState {
+        double start = 0.0, end = 0.0;
+        bool on = false;
+        bool operator==(const PunchState&) const = default;
+    };
+    std::optional<PunchEdge> draggingPunch_;
+    std::optional<PunchEdge> hoveredPunch_;
+    PunchState punchBefore_;
+    double punchGrabOffsetBeats_ = 0.0;
+    bool punchDragMoved_ = false;
+    PunchState punchKnown_;
+    juce::Point<float> punchResting_[2];
+    std::unique_ptr<KeyedTween<juce::Point<float>>> punchTween_;
+    juce::String punchShortcut_;
+
+    // Tempo flags: the hovered and pressed one (-1 none), and what was last shown, for the fades.
+    int hoveredTempoBar_ = -1;
+    int pressedTempoBar_ = -1;
+    std::unique_ptr<KeyedTween<TweenColour>> chipFade_;
+    std::map<int, juce::String> knownChips_;
+    std::map<int, juce::String> leavingChips_;
+    std::map<int, int> rampSlopes_, fadingSlopes_; // the ramps' glyph slopes by bar, now and fading out
 
     // The inline rename editor (see beginRenameMarker) — null when no rename is open.
     std::unique_ptr<juce::TextEditor> renameEditor_;

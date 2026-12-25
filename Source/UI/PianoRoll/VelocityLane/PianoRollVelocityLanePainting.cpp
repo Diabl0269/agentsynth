@@ -32,32 +32,49 @@ juce::Font monoFont(float px) {
 }
 } // namespace
 
+// Every lane gets its gutter and separators; only the velocity lane its guides, scale and sticks. A lane that is
+// leaving is its own picture, sinking in the slot it left (top edge fixed, cut by the slot), so it never pops out.
 void PianoRollVelocityLane::paint(juce::Graphics& g) {
     const auto palette = paletteFor(*this);
     const int gutter = juce::jlimit(0, getWidth(), gutterWidth());
     g.fillAll(palette.plot);
-    resizeHandle_.setPaintInset((int)std::floor(focusRingInset(synth::theme::themeOf(*this))));
-    {
-        // Everything the strip shows stays inside the focus ring's band (stroke plus gap): the gutter, the guides, the
-        // separator and the sticks all stop at the plot's edge.
+    const int velocity = velocityRow();
+    for (int i = 0; i < (int)rowBounds_.size(); ++i)
+        paintRowChrome(g, rowBounds_[(size_t)i], gutter, i == velocity);
+    if (velocity >= 0) {
         juce::Graphics::ScopedSaveState plotState(g);
-        const auto plot = plotRect().getSmallestIntegerContainer();
-        g.reduceClipRegion(plot);
-        g.setColour(palette.gutter);
-        g.fillRect(plot.getX(), plot.getY(), gutter - plot.getX(), plot.getHeight());
-
-        // Faint guides at the three scale values, then the separator from the grid above.
-        g.setColour(palette.border.withAlpha(0.45f));
-        for (const int v : {velocitylane::kMaxVelocity, 64, velocitylane::kMinVelocity})
-            g.drawHorizontalLine((int)std::lround(yForVelocity(v)), (float)gutter, (float)plot.getRight());
-        g.setColour(palette.border);
-        g.drawHorizontalLine(plot.getY(), (float)plot.getX(), (float)plot.getRight());
-        g.drawVerticalLine(gutter - 1, (float)plot.getY(), (float)plot.getBottom());
-
+        g.reduceClipRegion(plotRect().getSmallestIntegerContainer());
         paintScale(g, gutter);
         paintSticks(g, gutter);
     }
-    paintFocusRing(g, getLocalBounds().toFloat(), *this);
+    if (leaving_ != nullptr && leaving_->picture.isValid() && !leavingBounds_.isEmpty()) {
+        juce::Graphics::ScopedSaveState slotState(g);
+        g.reduceClipRegion(leavingBounds_);
+        g.drawImage(leaving_->picture,
+                    juce::Rectangle<float>((float)leavingBounds_.getX(), (float)leavingBounds_.getY(),
+                                           (float)getWidth(), (float)leaving_->height));
+    }
+    if (velocity >= 0)
+        paintFocusRing(g, velocityRowBounds().toFloat(), *this);
+}
+
+// Everything a lane shows stays inside the focus ring's band (stroke plus gap): the gutter, the guides and the
+// separator all stop at the plot's edge.
+void PianoRollVelocityLane::paintRowChrome(juce::Graphics& g, juce::Rectangle<int> row, int gutter, bool velocity) {
+    const auto palette = paletteFor(*this);
+    const int inset = (int)std::floor(focusRingInset(synth::theme::themeOf(*this)));
+    const auto plot = row.getHeight() > 2 * inset + 8 ? row.reduced(inset) : row;
+    juce::Graphics::ScopedSaveState rowState(g);
+    g.reduceClipRegion(plot);
+    g.setColour(palette.gutter);
+    g.fillRect(plot.getX(), plot.getY(), gutter - plot.getX(), plot.getHeight());
+    g.setColour(palette.border.withAlpha(0.45f));
+    if (velocity)
+        for (const int v : {velocitylane::kMaxVelocity, 64, velocitylane::kMinVelocity})
+            g.drawHorizontalLine((int)std::lround(yForVelocity(v)), (float)gutter, (float)plot.getRight());
+    g.setColour(palette.border);
+    g.drawHorizontalLine(plot.getY(), (float)plot.getX(), (float)plot.getRight());
+    g.drawVerticalLine(gutter - 1, (float)plot.getY(), (float)plot.getBottom());
 }
 
 // "127 / 64 / 1" right-aligned against the gutter's edge, i.e. under the keys column, the same way
@@ -91,7 +108,7 @@ void PianoRollVelocityLane::paintSticks(juce::Graphics& g, int gutter) {
         const auto it = preview_.find(s.id);
         const int velocity = it != preview_.end() ? it->second : s.velocity;
         const float headY = yForVelocity(velocity);
-        g.setColour(s.selected ? palette.selected : s.colour);
+        g.setColour((s.selected ? palette.selected : s.colour).withMultipliedAlpha(velocityAlpha(s.id)));
         g.fillRect((float)s.x - 1.0f, headY, 2.0f, bottom - headY);
         g.fillEllipse((float)s.x - 3.0f, headY - 3.0f, 6.0f, 6.0f);
         if (s.id == readout_)

@@ -13,7 +13,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentKnowledge.cpp
     Source/UI/Assistant/KnowledgeCard/KnowledgeCard.cpp
     Source/UI/Assistant/KnowledgeCard/KnowledgeCardRow.cpp
+    Source/UI/Assistant/KnowledgeCard/KnowledgeImport.cpp
     Source/UI/Assistant/KnowledgeCard/KnowledgeSwitch.cpp
     Source/UI/Assistant/KnowledgeCard/NoteTextEditor.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabKnowledge.cpp
 )
+
+# The chord symbol style setting (kept in its own file, the root CMakeLists.txt is at the file-size cap).
+include(${CMAKE_CURRENT_LIST_DIR}/ChordSymbolStyleSources.cmake)

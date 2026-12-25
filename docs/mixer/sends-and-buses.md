@@ -39,7 +39,8 @@ hazard never reopens; see [`docs/mixer/track-presets.md#a-third-kind-bus`](track
 
 `ChannelStripModule` declares `kMaxSends = 4` fixed slots, each a stereo pair of real output channels,
 and **a send is a plain `AudioProcessorGraph` connection** from those channels into the target strip's
-`ch0`/`kRightBase`.
+`ch0`/`kRightBase` — or, for a bus, into the first module of the bus's own insert chain (`busChainHead`,
+`MixerBusHead.h`), so the bus's inserts process the send; an empty chain's head is the strip itself.
 
 **Why a real graph edge and not a module.** Only a real edge is visible to the three things that must
 see it: JUCE's parallel-path delay compensation, stem export, and the canvas cable renderer. On the
@@ -286,7 +287,7 @@ On a source column a compact `MixerSendList` sits under the insert list: one row
 target-bus button, a rotary level knob attached straight onto `sendNLevel`, a rotary **pan knob**
 (FRO294) attached straight onto `sendNPan`, a **bypass icon toggle** (see
 [Bypassing a send](#bypassing-a-send)), an **"M" mute toggle** (FRO295), a `Pre`/`Post` toggle and
-an `x` — plus a `+ Send` row while a slot is free. The bypass button's width came out of the row's other parts (the
+a delete cross (the icons hide at rest, [icons at rest](edit-on-canvas.md#icons-at-rest)) — plus a `+ Send` row while a slot is free. The bypass button's width came out of the row's other parts (the
 knobs, M and Pre/Post each gave up a few pixels), so a target name keeps about 28 px of a 140 px column and ellipsises. **FRO301: a screen reader names each level knob by
 its target** — "Send to Bus 1", or "Send 2 (no target)" once its cable is cut — and speaks its value
 the same "-6.0 dB" format as the fader and pan knob
@@ -333,7 +334,7 @@ just before committing, the list reports `{final row, y it was drawn at}` (`onSe
 `columnReorder_` does for columns); at the end of `rebuild()` it calls `startSettleFrom()` on the new
 column of that strip, and the dropped row glides from the drop y into its slot (140 ms `easeOutCubic`,
 `ReorderDragSession::settleInto`; its neighbours already sit in their final places). The pending settle
-is cleared whether or not a column is found, and by a refused move. Not showing, it lands at once. The knobs, M button, Pre/Post and `x` all keep working exactly as before: only a press that
+is cleared whether or not a column is found, and by a refused move. Not showing, it lands at once. The knobs, M button, Pre/Post and the delete cross all keep working exactly as before: only a press that
 lands on the name area itself, past the menu-vs-drag threshold, is claimed by the drag.
 
 **FRO292: an active send's level can carry its own automation lane.** Right-click the send knob
@@ -363,7 +364,10 @@ same holds for every other refusal (a non-strip target, self, out of slots).
 
 **"Add bus"** — `Add Bus` on the mixer panel's toolbar, and "New bus..." in every send menu — builds a
 bypassed Gate, bypassed EQ, bypassed Compressor, Stereo Strip, Master(Mix) chain via the shared chain
-builder, boxed in a macro named "Bus N". A boxed bus takes its macro's name.
+builder, boxed in a macro named "Bus N". A boxed bus takes its macro's name. Nothing feeds the bus's Gate;
+`wireSlot` lands every send into a bus on `busChainHead` (the bypassed Gate here, the strip once the chain is
+emptied) with `busHeadInputChannels`, so the inserts process the sends. `routeAllBusFeedsThroughChains` moves the
+sends of a project saved with them on the strip, once, at bundle load, autosave load and plugin state restore.
 
 ## Sending to a Key input
 

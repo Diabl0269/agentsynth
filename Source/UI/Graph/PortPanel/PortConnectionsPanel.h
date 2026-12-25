@@ -33,6 +33,7 @@
 namespace synth::ui {
 
 class PortPanelController;
+class PortAllCablesRow;
 
 class PortConnectionsPanel final
     : public ModDotPage
@@ -97,6 +98,8 @@ public:
     PortConnectionRow* rowAt(int index) const;
     PortConnectionRow* rowFor(const GraphEditor::CableId& id) const;
     juce::String titleText() const;
+    /** The "All cables" row of a Macros output (the knob's own curve); null on every other jack. */
+    PortAllCablesRow* allCablesRow() const noexcept { return allCables_.get(); }
     juce::Button& disconnectAllButton() noexcept { return disconnectAll_; }
     bool isDisconnectAllShown() const noexcept { return disconnectFade_.to > 0.0f; }
     /** "Delete port": shown when the jack is a macro's port (collapsed card or expanded boundary node). */
@@ -163,6 +166,9 @@ private:
     ModDotLinkButton disconnectAll_;
     ModDotLinkButton deletePort_;
     bool isMacroPort_ = false;
+    std::unique_ptr<PortAllCablesRow> allCables_; // a Macros output only: first row, under the title
+    int allCablesHeight() const;
+    void addAllCablesRowIfMacroOutput();
     juce::String macroId_, portNodeUuid_; // the macro and port node "Delete port" removes
     std::unique_ptr<PortTargetSearchPage> searchPage_;
     std::unique_ptr<ModDotCanvasPicker> picker_;

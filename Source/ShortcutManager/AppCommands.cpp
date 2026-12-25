@@ -4,6 +4,60 @@
 #include "ShortcutManager/SnapNoteValueActions.h"
 
 namespace AppCommands {
+// The commands that act on the card holding focus.
+static juce::CommandID cardCommandFor(const juce::String& actionId) {
+    if (actionId == "cardOpenEditor")
+        return openCardEditor;
+    if (actionId == "cardTogglePolarity")
+        return toggleMacroPolarity;
+    if (actionId == "cardTogglePolarityY")
+        return toggleMacroPolarityY;
+    return kNoCommand;
+}
+
+namespace {
+
+// The transport family of getCommandForAction; kNoCommand for any other action.
+juce::CommandID transportCommandFor(const juce::String& actionId) {
+    if (actionId == "transportPlay")
+        return transportPlay;
+    if (actionId == "transportStop")
+        return transportStop;
+    if (actionId == "transportTogglePlayStop")
+        return togglePlayback;
+    if (actionId == "transportToggleLoop")
+        return transportToggleLoop;
+    if (actionId == "transportRecord")
+        return transportRecord;
+    if (actionId == "transportToggleMetronome")
+        return transportToggleMetronome;
+    if (actionId == "transportReturnToStart")
+        return transportReturnToStart;
+    if (actionId == "setSongKey")
+        return setSongKey;
+    if (actionId == "transportNudgeBackBeat")
+        return transportNudgeBackBeat;
+    if (actionId == "transportNudgeForwardBeat")
+        return transportNudgeForwardBeat;
+    if (actionId == "transportNudgeBackBar")
+        return transportNudgeBackBar;
+    if (actionId == "transportNudgeForwardBar")
+        return transportNudgeForwardBar;
+    if (actionId == "transportJumpToLoopStart")
+        return transportJumpToLoopStart;
+    if (actionId == "transportJumpToLoopEnd")
+        return transportJumpToLoopEnd;
+    if (actionId == "transportEditTempoAtPlayhead")
+        return editTempoAtPlayhead;
+    if (actionId == "transportJumpToNextMarker")
+        return transportJumpToNextMarker;
+    if (actionId == "transportJumpToPreviousMarker")
+        return transportJumpToPreviousMarker;
+    return kNoCommand;
+}
+
+} // namespace
+
 /** Maps an action id to the command it dispatches. Rationale per command, for whoever adds or
  *  changes a mapping below.
  *
@@ -138,6 +192,29 @@ namespace AppCommands {
  *    timeline. Two pairs rather than one focus-routed pair: a controller press must land the same
  *    way wherever the last mouse click was, and moving track focus itself changes which surface
  *    resolveEditSurface() reports. Appended last so no existing enumerator's value moves. */
+// The actions added after the long chain in getCommandForAction, so that function stays under the size cap.
+static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
+    if (actionId == "transportMetronomeOptions")
+        return transportMetronomeOptions;
+    if (actionId == "toggleUndoHistory")
+        return toggleUndoHistory;
+    if (actionId == "transportTogglePunch")
+        return transportTogglePunch;
+    if (actionId == "transportPunchToLoop")
+        return transportPunchToLoop;
+    if (actionId == "transportPunchToSelection")
+        return transportPunchToSelection;
+    if (actionId == "transportClearPunch")
+        return transportClearPunch;
+    if (actionId == "transportToggleTempoLane")
+        return toggleTempoLane;
+    if (actionId == "saveProjectAsTemplate")
+        return saveProjectAsTemplate;
+    if (actionId == "newFromTemplate")
+        return newFromTemplate;
+    return kNoCommand;
+}
+
 juce::CommandID getCommandForAction(const juce::String& actionId) {
     if (actionId == "openSettings")
         return openSettings;
@@ -149,6 +226,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return exportAudio;
     if (actionId == "exportPatchOnly")
         return exportPatchOnly;
+    if (actionId == "importMidi")
+        return importMidi;
     if (actionId == "openProject")
         return openProject;
     if (actionId == "newPatch")
@@ -290,41 +369,10 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return renameSelectedModule; // the second key is an alias of the one command
     if (actionId == "replaceSelectedModule")
         return replaceSelectedModule;
-    if (actionId == "cardOpenEditor")
-        return openCardEditor;
-    if (actionId == "transportPlay")
-        return transportPlay;
-    if (actionId == "transportStop")
-        return transportStop;
-    // The alias -- see its enum-side comment above.
-    if (actionId == "transportTogglePlayStop")
-        return togglePlayback;
-    if (actionId == "transportToggleLoop")
-        return transportToggleLoop;
-    if (actionId == "transportRecord")
-        return transportRecord;
-    if (actionId == "transportToggleMetronome")
-        return transportToggleMetronome;
-    if (actionId == "transportReturnToStart")
-        return transportReturnToStart;
-    if (actionId == "setSongKey")
-        return setSongKey;
-    if (actionId == "transportNudgeBackBeat")
-        return transportNudgeBackBeat;
-    if (actionId == "transportNudgeForwardBeat")
-        return transportNudgeForwardBeat;
-    if (actionId == "transportNudgeBackBar")
-        return transportNudgeBackBar;
-    if (actionId == "transportNudgeForwardBar")
-        return transportNudgeForwardBar;
-    if (actionId == "transportJumpToLoopStart")
-        return transportJumpToLoopStart;
-    if (actionId == "transportJumpToLoopEnd")
-        return transportJumpToLoopEnd;
-    if (actionId == "transportJumpToNextMarker")
-        return transportJumpToNextMarker;
-    if (actionId == "transportJumpToPreviousMarker")
-        return transportJumpToPreviousMarker;
+    if (const auto card = cardCommandFor(actionId); card != kNoCommand)
+        return card;
+    if (const auto transport = transportCommandFor(actionId); transport != kNoCommand)
+        return transport;
     if (actionId == "selectNextModule")
         return selectNextModule;
     if (actionId == "selectPreviousModule")
@@ -335,7 +383,6 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return selectPreviousTrack;
     if (actionId == "openCommandPalette")
         return openCommandPalette;
-    // Every SURFACE action lands here — see kNoCommand.
-    return kNoCommand;
+    return getLaterCommandForAction(actionId);
 }
 } // namespace AppCommands

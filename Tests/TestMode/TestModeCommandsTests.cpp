@@ -95,6 +95,50 @@ TEST(TestModeCommands, ClickDefaultsToTheCentreAndReportsThePoint) {
     EXPECT_EQ(rig.left.ups, 1);
 }
 
+namespace {
+// Destroys itself inside its own press or release, as a chip's x does, and leaves another component in the freed block.
+struct Doomed : juce::Component {
+    std::unique_ptr<Doomed>& holder;
+    const bool onPress;
+    Doomed(std::unique_ptr<Doomed>& h, bool press, const juce::String& id)
+        : holder(h)
+        , onPress(press) {
+        setComponentID(id);
+    }
+    void die() {
+        auto& slot = holder;
+        const bool press = onPress;
+        slot.reset(); // nothing of this is touched past here
+        slot = std::make_unique<Doomed>(slot, press, "successor");
+    }
+    void mouseDown(const juce::MouseEvent&) override {
+        if (onPress)
+            die();
+    }
+    void mouseUp(const juce::MouseEvent&) override {
+        if (!onPress)
+            die();
+    }
+};
+} // namespace
+
+// Regression test for FRO2812: a click on a control that its own click destroys read the freed component afterwards,
+// and the app died with a segfault mid-scenario.
+TEST(TestModeCommands, AClickThatDestroysItsTargetStillReportsItsId) {
+    for (const bool onPress : {false, true}) {
+        Rig rig;
+        std::unique_ptr<Doomed> doomed;
+        doomed = std::make_unique<Doomed>(doomed, onPress, "doomed");
+        rig.addAndMakeVisible(*doomed);
+        doomed->setBounds(260, 10, 40, 40);
+        if (!rig.show())
+            GTEST_SKIP() << "no native window in this environment";
+        const auto r = run("click", args({{"id", "doomed"}}));
+        ASSERT_EQ(r.state, StepResult::State::done) << (onPress ? "on press: " : "on release: ") << r.error;
+        EXPECT_EQ(r.value["id"].toString(), "doomed") << (onPress ? "on press" : "on release");
+    }
+}
+
 TEST(TestModeCommands, WheelReachesTheComponentUnderThePointerWithItsDelta) {
     Rig rig;
     if (!rig.show())

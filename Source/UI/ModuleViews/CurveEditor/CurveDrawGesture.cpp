@@ -99,11 +99,12 @@ bool CurveDrawGesture::drag(const juce::MouseEvent& e) {
     return true;
 }
 
-/** The release writes what the last drag frame showed; it does not read the release position again. */
+/** The release writes the stroke the last drag frame showed (Free: fitted to fewer points, within 3% of that
+ *  line); it does not read the release position again. */
 bool CurveDrawGesture::release(const juce::MouseEvent&) {
     if (!active_)
         return false;
-    const auto drawn = result();
+    const auto drawn = pen_.has_value() ? commitOnCurve(s_->start, stroke(a_, b_)) : result();
     active_ = false;
     pointerChip_->endDrag();
     glide_->clear();

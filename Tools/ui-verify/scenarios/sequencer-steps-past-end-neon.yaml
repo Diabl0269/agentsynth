@@ -18,9 +18,9 @@ steps:
   - wait: {settleMs: 600}
   - screenshot: {id: "card:Sequencer", name: 1-steps-8}
   - mark: {check: 1, name: neon-steps-8}
-  - mouseDown: {id: "card:Sequencer > Steps", x: 70, y: 12}
+  - mouseDown: {id: "card:Sequencer > Steps", x: 84, y: 12}
   - expect: {id: "card:Sequencer > Steps state", value: 12, within_ms: 3000}
-  - mouseUp: {id: "card:Sequencer > Steps", x: 70, y: 12}
+  - mouseUp: {id: "card:Sequencer > Steps", x: 84, y: 12}
   - wait: {settleMs: 600}
   - screenshot: {id: "card:Sequencer", name: 2-steps-12}
   - mark: {check: 2, name: neon-steps-12}

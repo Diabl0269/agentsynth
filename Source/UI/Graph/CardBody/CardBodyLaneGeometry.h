@@ -19,6 +19,7 @@ struct LaneCellShape {
     bool pill = false;
     /** Kept out of the columns: placed under them, centred, the block of both centred in the band. */
     bool under = false;
+    bool fullInk = false; ///< Its widget's ink spans the whole cell (a menu, a stepper, a horizontal fader).
 };
 
 /** One lane: its cells in order, then (filled by shapeLaneGrid) the columns they pack into. */
@@ -48,7 +49,8 @@ struct LaneGridShape {
  *  tallest cell when no column stacks two. */
 LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes);
 
-/** What each lane needs: its content and kLaneClear beside each hairline it has. */
+/** What each lane needs: its content and kLaneClear beside each hairline it has (more before the Out lane when the
+ *  lane ends in a column of full-ink cells). */
 std::vector<int> laneNeeds(const LaneGridShape& grid);
 /** The width the lanes, their clear space and their hairlines take together. */
 int laneGridWidthNeeded(const LaneGridShape& grid);
@@ -73,8 +75,10 @@ struct LaneGridPlace {
 
 /** The one placement of a lane grid: spare width is shared evenly among the lanes, each lane's columns are centred in
  *  its usable width and each column's block is centred in the band (a full-band lane's starts at its top; a lane with
- *  under cells centres the columns and those cells as one block). A nudge is not applied here. */
-LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y);
+ *  under cells centres the columns and those cells as one block). A nudge is not applied here. Lane `roomLane` (when
+ *  0 or more) is shared out as if it needed `room` px more. */
+LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y, int roomLane = -1,
+                            int room = 0);
 
 /** `nudge` cut so that `packed`, moved by it, stays inside `area` (a cell larger than `area` sits at its left or top);
  *  unchanged for a zero nudge or an empty area. */

@@ -175,7 +175,9 @@ void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, 
         paintTextPill(g, button, theme, highlighted, down, role);
         return;
     }
-    const auto& accent = theme.colors.accent;
+    const auto* link = dynamic_cast<const synth::ui::TextLinkButton*>(&button);
+    const bool upgrade = link != nullptr && link->isUpgradeHue();
+    const auto& accent = upgrade ? theme.colors.hueViolet : theme.colors.accent;
     const bool enabled = button.isEnabled();
     const bool hot = enabled && highlighted;
     const juce::Font font = synth::ui::textLinkFont();
@@ -202,8 +204,9 @@ void paintTextLink(juce::Graphics& g, juce::Button& button, const Theme& theme, 
                                                                width + 2.0f * (float)pad, (float)bounds.getHeight())
                                             .getIntersection(bounds.toFloat());
     synth::ui::paintFocusRing(g, ring, button);
-    if (!hot)
+    if (!hot && !upgrade)
         return;
+    g.setColour(hot ? accent.brighter(kTextLinkHoverBrighten) : accent);
     g.fillRect(x, textRect.getBottom(), width, 1.0f);
 }
 

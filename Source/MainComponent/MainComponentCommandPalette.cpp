@@ -2,7 +2,12 @@
 // time it opens (a module added since shows up), ranked by CommandPaletteRows, and every pick runs the code the same
 // thing runs elsewhere: an action its command, a view its toggle, a "+" row the Add list's own pick.
 #include "MainComponentCommandPalette.h"
+#include "MainComponentProjectTemplates.h"
+#include "Project/ProjectTemplates.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/HandWaitSetting.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -12,6 +17,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/MidiFunctions.h"
 #include "Transport/TransportNudge.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
@@ -23,11 +29,14 @@
 #include "UI/Library/LibrarySidebarSwitch.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineTransportBar.h"
+#include "UI/Timeline/TimelineViewFit.h"
 #include "UserSettings.h"
 
 using synth::ui::PaletteEntry;
@@ -373,6 +382,105 @@ void MainComponentCommandPalette::addActionEntries() {
         entries_.push_back(entry);
         runners_.push_back([this, command] { mc_.commandManager.invokeDirectly(command, true); });
     }
+    addSplitAtPlayheadEntry();
+    addAudioClipProcessEntries();
+    addZoomFitEntries();
+    addMidiFunctionEntries();
+}
+
+// The timeline's zoom-to-fit verbs: not commands (they act on the timeline's own view), so their own rows with the
+// key's text. A pick shows the timeline first, then fits as the key does (the view glides there).
+void MainComponentCommandPalette::addZoomFitEntries() {
+    using synth::ui::ViewFitKind;
+    for (const auto kind : {ViewFitKind::Song, ViewFitKind::Selection, ViewFitKind::Loop, ViewFitKind::Previous}) {
+        const juce::String actionId = synth::ui::viewfit::actionIdFor(kind);
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = "action:" + actionId;
+        entry.text = ShortcutManager::getActionDescription(actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+        entry.keywords = "zoom fit view whole song arrangement selection loop range back previous";
+        entries_.push_back(entry);
+        runners_.push_back([this, kind] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.viewFit().run(kind);
+        });
+    }
+}
+
+// The piano roll's note fixes (legato, fixed length, velocity, delete overlapping or duplicate notes): not commands
+// (they act on the open roll), so their own rows with the key's text. Greyed out unless a clip is open in the roll.
+void MainComponentCommandPalette::addMidiFunctionEntries() {
+    const bool rollOpen = mc_.timelinePanel.clipEditorOpen() && mc_.timelinePanel.getPianoRoll().isOpen();
+    for (const auto& verb : synth::midifn::verbs()) {
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = juce::String("action:") + verb.actionId;
+        entry.text = ShortcutManager::getActionDescription(verb.actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(verb.actionId));
+        entry.keywords = "midi notes piano roll legato length velocity overlap duplicate doubles function";
+        entry.enabled = rollOpen;
+        entries_.push_back(entry);
+        runners_.push_back([this, request = verb.request] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.getPianoRoll().performMidiFunction(request);
+        });
+    }
+}
+
+// Not a command (it acts on the timeline's clips, like its key, which only the timeline takes): its own row, with the
+// key's text. A pick shows the timeline first so the cut is seen, then cuts as the key does.
+void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
+    constexpr auto actionId = "timelineSplitAtPlayhead";
+    PaletteEntry entry;
+    entry.kind = PaletteKind::Action;
+    entry.key = juce::String("action:") + actionId;
+    entry.text = ShortcutManager::getActionDescription(actionId);
+    entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+    entry.keywords = "cut slice clips playhead cursor";
+    entries_.push_back(entry);
+    runners_.push_back([this] {
+        auto& m = mc_;
+        m.showBottomDockTabFromShortcut(Tab::Timeline);
+        auto& lane = m.timelinePanel.getClipLaneArea();
+        if (auto* doc = lane.getTimelineDoc()) {
+            const auto result = synth::ui::splitatplayhead::splitAt(
+                *doc, m.timelinePanel.getClipSelection().getSelected(),
+                m.audioEngine.getTransport().getPositionSnapshot().ppq, lane.secondsPerBeat(), lane.getUndoManager(),
+                &m.timelinePanel.freezeUi());
+            if (m.timelinePanel.onShowMessage && synth::ui::splitatplayhead::messageFor(result).isNotEmpty())
+                m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
+        }
+    });
+}
+
+// Reverse and Normalize act on the selected audio clips, like their keys, which only the timeline takes: their own rows
+// with the key's text, greyed out while no audio clip is selected. A pick shows the timeline first, then acts.
+void MainComponentCommandPalette::addAudioClipProcessEntries() {
+    auto& lane = mc_.timelinePanel.getClipLaneArea();
+    const auto* doc = lane.getTimelineDoc();
+    bool anyAudio = false;
+    if (doc != nullptr)
+        for (const auto id : mc_.timelinePanel.getClipSelection().getSelected())
+            if (const auto* clip = doc->getClip(id); clip != nullptr && !clip->assetRef.isEmpty())
+                anyAudio = true;
+    const auto add = [&](const char* actionId, const char* keywords, bool reverse) {
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = juce::String("action:") + actionId;
+        entry.text = ShortcutManager::getActionDescription(actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+        entry.keywords = keywords;
+        entry.enabled = anyAudio;
+        entries_.push_back(entry);
+        runners_.push_back([this, reverse] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            auto& clips = mc_.timelinePanel.getClipLaneArea();
+            reverse ? clips.clipProcess().reverseSelected() : clips.clipProcess().normalizeSelected();
+        });
+    };
+    add("timelineClipReverse", "audio clip backwards riser process", true);
+    add("timelineClipNormalize", "audio clip level loudest peak gain volume process", false);
 }
 
 void MainComponentCommandPalette::addPlaceEntries() {
@@ -490,13 +598,13 @@ void MainComponentCommandPalette::addTrackAndMarkerEntries() {
             });
         });
     }
-    const double beatsPerBar = synth::beatsPerBarOf(mc_.audioEngine.getTransport().getPositionSnapshot());
+    const auto& tempoMap = mc_.audioEngine.getTransport().getTempoMap();
     for (const auto& marker : mc_.timelineDoc.getMarkers()) {
         PaletteEntry entry;
         entry.kind = PaletteKind::Marker;
         entry.key = "marker:" + juce::String(marker.id.value);
         entry.text = marker.text.isEmpty() ? juce::String("Marker") : marker.text;
-        entry.detail = "Bar " + juce::String((int)std::floor(marker.beat / beatsPerBar) + 1);
+        entry.detail = "Bar " + juce::String(tempoMap.barAtBeat(marker.beat) + 1);
         entry.keywords = "jump playhead locate go to";
         entries_.push_back(entry);
         const double beat = marker.beat;
@@ -535,6 +643,8 @@ void MainComponentCommandPalette::addSettingEntries() {
           // The Preferences rows with no in-bar form: a number field, a per-type list, a folder, or a
           // choice that asks for consent. They open Settings > Preferences.
           TabSetting{"Follow playhead point", "timeline smooth follow percent", "Preferences"},
+          TabSetting{synth::ui::kHandWaitName, "hand wins lane read release glide wait seconds timeline",
+                     "Preferences"},
           TabSetting{"Autosave backups to keep", "autosave history snapshots", "Preferences"},
           TabSetting{"Default Audio track preset", "mixer new track chain", "Preferences"},
           TabSetting{"Default Instrument track preset", "mixer new track chain", "Preferences"},
@@ -556,6 +666,19 @@ void MainComponentCommandPalette::addSettingEntries() {
 }
 
 void MainComponentCommandPalette::addFileEntries() {
+    if (MainComponentProjectTemplates::available(mc_)) {
+        for (const auto& info :
+             synth::ProjectTemplates::list(synth::ProjectTemplates::getDefaultTemplatesDirectory())) {
+            PaletteEntry entry;
+            entry.kind = PaletteKind::Project;
+            entry.key = "template:" + info.name;
+            entry.text = "New from template: " + info.name;
+            entry.detail = "Template";
+            entry.keywords = "new project start template";
+            entries_.push_back(entry);
+            runners_.push_back([this, dir = info.dir] { MainComponentProjectTemplates::newFromTemplate(mc_, dir); });
+        }
+    }
     for (const auto& file : mc_.getRecentProjects().getEntries()) {
         PaletteEntry entry;
         entry.kind = PaletteKind::Project;
@@ -587,11 +710,18 @@ static const std::vector<SwitchSpec>& switchSpecs() {
              m.getGraphEditor().showCurvesOnCables = on;
              m.getGraphEditor().notifyModuleContentChanged();
          }},
+        {"showShapedOutputs", "Show shaped outputs", "ring output jack bent curve macro knob", true,
+         [](MainComponent& m, bool on) {
+             m.getGraphEditor().showShapedOutputs = on;
+             m.getGraphEditor().notifyModuleContentChanged();
+         }},
         {"cablesOnTop", "Draw cables on top of modules", "cables front behind cards", false,
          [](MainComponent& m, bool on) {
              m.getGraphEditor().cablesOnTop = on;
              m.getGraphEditor().repaint();
          }},
+        {synth::ui::kPadTargetCableKey, synth::ui::kPadTargetCableName, "drum pad instrument link ring glow cables",
+         false, nullptr},
         {"alignmentGuidesEnabled", "Show alignment guides", "snap guides drag canvas", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setAlignmentGuidesEnabled(on); }},
         {"doubleClickPortDisconnect", "Double-click port to disconnect", "jack cable unplug", true,
@@ -626,9 +756,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {"macroAutoDeletePortsOnLastCable", "Auto-delete macro ports when their last cable is removed",
          "macro ports cable remove", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setAutoDeleteMacroPortsOnLastCableEnabled(on); }},
-        {"macroSpliceCableOnPortDelete",
-         "When deleting a macro port by hand, splice the cable back together instead of dropping it",
-         "macro port delete splice", false,
+        {"macroSpliceCableOnPortDelete", "Deleting a macro port by hand reconnects its cable",
+         "macro port delete splice cable back together instead of dropping", false,
          [](MainComponent& m, bool on) { m.getGraphEditor().setSpliceCableOnMacroPortDeleteEnabled(on); }},
         {"macroDragWithoutCmd", "Drag modules into and out of macros without Cmd", "macro membership reparent", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setMacroDragWithoutCmdEnabled(on); }},
@@ -664,6 +793,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::ui::kSoundRowShowBarsKey, "Sound list: show bars", "sounds browser loop row", true, nullptr},
         {synth::ui::kSoundRowShowLengthKey, "Sound list: show length", "sounds browser duration row", true, nullptr},
         {synth::ui::kSoundRowShowKeyKey, "Sound list: show key", "sounds browser loop scale row", true, nullptr},
+        {synth::kApplyPlansByThemselvesSettingKey, "Apply plans by themselves",
+         "ai assistant chat auto apply edit plan automatically", false, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
         // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.

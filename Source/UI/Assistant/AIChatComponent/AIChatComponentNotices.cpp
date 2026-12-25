@@ -1,9 +1,13 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AccountUsage.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentCardReply.h"
+#include "AIChatComponentSelection.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "Branding.h"
 #include "ChatCrossFade.h"
+#include "UI/Assistant/AccountSignIn.h"
 #include <algorithm>
 
 namespace synth {
@@ -41,7 +45,7 @@ void AIChatComponent::startSignIn() {
     if (signInStarter)
         signInStarter();
     else
-        accountRow.startSignIn();
+        accountSignIn_->start(*this);
 }
 
 std::shared_ptr<ChatNotice> AIChatComponent::makeLimitNotice() const {
@@ -52,12 +56,13 @@ std::shared_ptr<ChatNotice> AIChatComponent::makeLimitNotice() const {
     return notice;
 }
 
-// Quota is a notice whatever the provider; the other kinds only for the hosted service (a local server's own error
-// text says what to fix, so it stays a plain bubble). Null: no notice for this error.
+// Quota and a wait that ran out are notices whatever the provider; the other kinds only for the hosted service (a
+// local server's own error text says what to fix, so it stays a plain bubble). Null: no notice for this error.
 std::shared_ptr<ChatNotice> AIChatComponent::noticeFor(const AIProvider::AIError& error) const {
     if (error.kind == AIProvider::AIErrorKind::Quota)
         return makeLimitNotice();
-    if (!aiService.isCurrentProviderHosted())
+    const bool noAnswer = error.kind == AIProvider::AIErrorKind::Timeout;
+    if (!noAnswer && !aiService.isCurrentProviderHosted())
         return {};
     auto notice = std::make_shared<ChatNotice>();
     if (error.kind == AIProvider::AIErrorKind::Auth) {
@@ -65,6 +70,7 @@ std::shared_ptr<ChatNotice> AIChatComponent::noticeFor(const AIProvider::AIError
         notice->reason = "Nothing was spent. Your request is sent again once you are signed in.";
     } else if (isRetryable(error.kind)) {
         notice->kind = Kind::failed;
+        notice->noAnswer = noAnswer;
         notice->reason = plainReason(error);
     } else {
         return {};
@@ -187,7 +193,9 @@ void AIChatComponent::resendNotice(const std::shared_ptr<ChatNotice>& notice) {
         notice->busy = true;
     else
         removeNotices([&notice](const ChatNotice& n) { return &n == notice.get(); });
-    sendRequest(notice->resendText, false);
+    wordReplies_->arm(notice->resendWords);
+    selection_->arm(notice->resendSelection);
+    sendRequest(notice->resendText, false, notice->resendReplyId);
 }
 
 // On a sign-in or sign-out the failures belong to the account that was: notices and plan cards' error lines go, and a
@@ -242,10 +250,16 @@ bool AIChatComponent::askToSignInForSong(const juce::String& text) {
     if (!song)
         return false;
     removeNotices([](const ChatNotice&) { return true; });
-    messages.push_back({"user", text, ""});
+    messages.push_back({"user", wordReplies_->bubbleText(text), ""});
+    cardReply_->stamp(messages.back());
+    wordReplies_->stamp(messages.back());
+    selection_->stamp(messages.back());
     auto notice = std::make_shared<ChatNotice>();
     notice->kind = Kind::signInRequest;
     notice->resendText = text;
+    notice->resendReplyId = cardReply_->anchorId();
+    notice->resendWords = wordReplies_->snapshot();
+    notice->resendSelection = selection_->snapshot();
     pushNotice(std::move(notice));
     updateChatDisplay();
     return true;
@@ -292,7 +306,9 @@ void AIChatComponent::resumeAfterSignIn() {
     const auto notice = messages.back().notice;
     messages.pop_back();
     pushNotice(signedInLine());
-    sendRequest(notice->resendText, false);
+    wordReplies_->arm(notice->resendWords);
+    selection_->arm(notice->resendSelection);
+    sendRequest(notice->resendText, false, notice->resendReplyId);
 }
 
 } // namespace synth

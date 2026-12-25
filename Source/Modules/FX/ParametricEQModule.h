@@ -13,7 +13,9 @@
  *  Every band starts off, so a fresh EQ is a straight wire. Saved ids, the append order of the
  *  parameters and the slope set: docs/modules/fx-modules.md#parametric-eq-module.
  */
-class ParametricEQModule : public ModuleBase {
+class ParametricEQModule
+    : public ModuleBase
+    , private juce::AudioProcessorParameter::Listener {
 public:
     using BandType = synth::eq::BandType;
 
@@ -41,6 +43,8 @@ public:
     struct BandSnapshot {
         BandType type = BandType::Peak;
         bool enabled = false;
+        /** True while the band has a chip: it is on, or switched off and kept (setBandSwitchedOff). */
+        bool shown = false;
         float freqHz = 1000.0f;
         float gainDb = 0.0f;
         float q = kDefaultQ;
@@ -49,6 +53,7 @@ public:
     using BandSnapshots = std::array<BandSnapshot, kMaxBands>;
 
     ParametricEQModule();
+    ~ParametricEQModule() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
@@ -61,6 +66,7 @@ public:
     bool hasStereoAudioInputPair() const override { return true; }
     LogicalPort mapOutputChannel(int raw) const override { return mapStereoPairOutput(raw); }
     std::vector<ModulationTarget> getModulationTargets() const override;
+    float cvForModulatedValue(const juce::RangedAudioParameter&, float base, float value) const override;
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     ModulationCategory getModulationCategory() const override { return ModulationCategory::Filter; }
@@ -71,12 +77,18 @@ public:
     /** Parameter values, with a jack's CV-resolved value overlaid while that jack drives it. */
     BandSnapshots getBandSnapshots() const;
     bool isBandEnabled(int band) const { return isValidBand(band) && bands[(size_t)band].on->get(); }
+    /** True while band `band` is on or switched off and kept; false for a free slot. */
+    bool isBandShown(int band) const;
     int getEnabledBandCount() const;
     BandType getBandType(int band) const;
     int getBandSlope(int band) const;
 
     // Setters take real-world units and notify the host; an out-of-range band is ignored.
+    /** On, or off as a deletion: either way the band is no longer kept (true plays it, false frees its slot). Any other
+     *  write of a band's On parameter to off (automation, MIDI, a patch) keeps the band, as setBandSwitchedOff does. */
     void setBandEnabled(int band, bool enabled);
+    /** Off but kept: the band stays shown (dimmed) with its settings and its slot is not reused. */
+    void setBandSwitchedOff(int band);
     void setBandFreq(int band, float freqHz);
     void setBandGain(int band, float gainDb);
     void setBandQ(int band, float q);
@@ -84,9 +96,9 @@ public:
     /** `slopeDbPerOct` snaps to the nearest listed slope. */
     void setBandSlope(int band, int slopeDbPerOct);
 
-    /** The shown slot (1-4) a new curve point at `freqHz` takes, or -1 when all four are on. */
+    /** The free slot (1-4) a new curve point at `freqHz` takes, or -1 when all four are taken. */
     int findBandForNewPoint(float freqHz) const;
-    /** The lowest slot of all 24 that is off, or -1 when every slot is on. */
+    /** The lowest slot of all 24 that is free (not shown), or -1 when every slot is taken. */
     int findFreeBand() const;
     /** Turns the lowest free slot on at `freqHz` as `type` (gain 0, default Q); returns it, or -1. */
     int addBand(float freqHz, BandType type);
@@ -97,6 +109,11 @@ public:
     void setSoloBand(int band) { soloBand.store(isValidBand(band) ? band : -1, std::memory_order_relaxed); }
     void clearSolo() { soloBand.store(-1, std::memory_order_relaxed); }
     int getSoloBand() const { return soloBand.load(std::memory_order_relaxed); }
+
+    /** The bands switched off but kept, {"keptOff": [band numbers]}; void when there are none. */
+    juce::var getExtraState() const override;
+    /** Trusted only: a void or unknown state keeps no band. */
+    void setExtraState(const juce::var& state) override;
 
     float getOutputGainDb() const { return outputGainParam->get(); }
     double getLastSampleRate() const { return lastSampleRate; }
@@ -145,6 +162,8 @@ private:
     };
 
     static bool isValidBand(int band) noexcept { return band >= 0 && band < kMaxBands; }
+    void parameterValueChanged(int parameterIndex, float newValue) override;
+    void parameterGestureChanged(int, bool) override {}
     void addBandParameters(int band);
     void addTypeAndSlopeParameters(int band);
     BandType typeOf(int band) const noexcept;
@@ -188,6 +207,8 @@ private:
     GainSmoother smoothedOutputGain{1.0f};
 
     std::array<BandParams, kMaxBands> bands{};
+    std::array<std::atomic<bool>, kMaxBands> kept{};
+    std::array<std::atomic<bool>, kMaxBands> wasOn{};
     juce::AudioParameterFloat* outputGainParam = nullptr;
 
     // Written by the audio thread each block, read by getBandSnapshots on the message thread.

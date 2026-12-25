@@ -1,0 +1,61 @@
+# In Edit Layout the lane a dragged control hovers makes room: on the Delay, Feedback held over the Time column widens
+# that column (its title spreads, the lane Feedback left narrows; the card is drawn wider while held), and the chip
+# names the lane with no slot number.
+# Back over its own lane the Time column returns to its width; the release over Time eases from the hover to the
+# written layout, and Esc during a hover glides every width back. Slowed twice so the 160 ms glides have frames.
+# Checks 1 widen and narrow back, 2 the chip, 3 the drop, 4 Esc.
+#
+# What a user does: opens a project with a Delay, right-clicks its title, picks Edit Layout..., drags Feedback slowly
+# over the Time column and back, reads the chip, drags it over Time again and lets go; presses Cmd+Z, drags again and
+# presses Esc while holding it.
+record: true
+motion: true
+# The runner's own undo and redo would undo the steps this scenario films; it drives them itself.
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: FRO2639 column makes room
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - remember: {id: "card:Delay", field: bounds, as: delay_rest}
+  - slow_motion: {factor: 2}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: column-widens, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - mark: {check: 1, name: column-widens, before_s: 4}
+  - expect: {id: "card:Delay", bounds: {differsFrom: delay_rest}}
+  - expect: {id: layoutDropChip, contains: {text: "Time lane"}}
+  - mark: {check: 2, name: chip-names-lane}
+  # Back over the Motion lane where it stands at rest (a fixed point on the card: the outlines move while held).
+  - glide: {name: column-narrows-back, frames: 30, do: {mouseMoveHeld: {id: "card:Delay", x: 141, y: 200}}}
+  - mark: {check: 1, name: column-narrows-back, before_s: 4}
+  - expect: {id: "card:Delay", bounds: {remembered: delay_rest}}
+  - glide: {name: column-widens-again, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - glide: {name: drop-eases-back, frames: 30, do: {mouseUp: {id: "layoutOutline:time"}}}
+  - wait: {settleMs: 1500}
+  - hover: {id: window, x: 400, y: 700}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: drop-eases-back, before_s: 4}
+  - key: {keys: "cmd+z", instant: "the drop is undone; its glide is filmed by edit-layout-lane-chrome-glide"}
+  - wait: {settleMs: 1500}
+  - mouseDown: {id: "layoutOutline:feedback"}
+  - glide: {name: column-widens-for-esc, frames: 30, do: {mouseMoveHeld: {id: "layoutOutline:time"}}}
+  - glide: {name: esc-glides-back, frames: 30, do: {key: {keys: "escape"}}}
+  - mark: {check: 4, name: esc-glides-back, before_s: 4}
+  - mouseUp: {id: "layoutOutline:time", instant: "Esc already ended the drag; nothing is written"}
+  - wait: {settleMs: 1000}
+  - expect: {id: "card:Delay", bounds: {remembered: delay_rest}}

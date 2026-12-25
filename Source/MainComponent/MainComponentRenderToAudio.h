@@ -11,7 +11,8 @@
 
 namespace synth {
 struct StemResult;
-}
+class TimelineDoc;
+} // namespace synth
 
 class MainComponent;
 
@@ -22,7 +23,15 @@ struct MainComponentRenderToAudio {
     /** Starts the render of `spans` and returns true, or refuses with a status-bar message and returns false (a take
      *  or an export is running, or no span has a mixer channel). The tracks are added when the render completes, so
      *  callers watch isExportAvailable() for the end. */
-    static bool request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans);
+    static bool request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans, bool freeze = false);
+
+    // ---- Freeze (docs/timeline/freeze.md): the same render, taken before the channel strip and kept on the track ----
+    /** Why `track` cannot freeze right now, or an empty string when it can: a plain sentence for the status bar. */
+    static juce::String freezeProblem(MainComponent& mc, synth::TrackId track);
+    /** Starts rendering `track`'s whole span for a freeze, or refuses with `freezeProblem` in the status bar. */
+    static bool freezeTrack(MainComponent& mc, synth::TrackId track);
+    /** Unfreezes `track` as one undo step; the rendered file stays in the project. False when it was not frozen. */
+    static bool unfreezeTrack(MainComponent& mc, synth::TrackId track);
 
     /** A scratch folder no other process or render shares, created before it is returned. The Linux CI runs test
      *  shards in parallel against one temp directory, and a name that was only checked as free let two renders pick the
@@ -38,9 +47,12 @@ struct MainComponentRenderToAudio {
     static bool placeRenderedFiles(MainComponent& mc, Plan& plan, const synth::StemResult& result);
     static int addRenderedTracks(MainComponent& mc, const Plan& plan);
     static bool addRenderedTrack(MainComponent& mc, const Item& item);
+    static bool canTakeDrop(const synth::TimelineDoc& doc, synth::TrackId track);
+    static bool addRenderedClip(synth::TimelineDoc& doc, const Item& item, synth::TrackId track, double startBeat);
     static void commitRender(Safe safe, std::shared_ptr<Plan> plan);
+    static void commitFreeze(Safe safe, std::shared_ptr<Plan> plan);
     static void finishRender(Safe safe, Window window, std::shared_ptr<Plan> plan, const synth::StemResult& result);
-    static Window openProgressWindow(MainComponent& mc);
+    static Window openProgressWindow(MainComponent& mc, const juce::String& title);
 
     /** Test seam: false skips the modal progress window, which a display-less runner cannot open. */
     static void setProgressDialogEnabledForTest(bool enabled);

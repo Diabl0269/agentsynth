@@ -30,6 +30,16 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Return to Start";
     if (actionId == "setSongKey")
         return "Set Song Key";
+    if (actionId == "transportMetronomeOptions")
+        return "Metronome Options";
+    if (actionId == "transportTogglePunch")
+        return "Toggle Punch In/Out";
+    if (actionId == "transportPunchToLoop")
+        return "Set Punch Range to Loop";
+    if (actionId == "transportPunchToSelection")
+        return "Set Punch Range to Selection";
+    if (actionId == "transportClearPunch")
+        return "Clear Punch Range";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";
@@ -43,6 +53,10 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Jump to Loop Start";
     if (actionId == "transportJumpToLoopEnd")
         return "Jump to Loop End";
+    if (actionId == "transportEditTempoAtPlayhead")
+        return "Tempo / Time Signature Change at Playhead";
+    if (actionId == "transportToggleTempoLane")
+        return "Show / Hide Tempo Lane";
     // Jump to the next/previous timeline marker relative to the current position.
     if (actionId == "transportJumpToNextMarker")
         return "Jump to Next Marker";
@@ -131,8 +145,10 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Show or Hide Mixer Sends";
     if (actionId == "mixerToggleEq")
         return "Show or Hide Mixer EQ";
+    if (actionId == "mixerResetLoudness")
+        return "Reset Whole-Song Loudness";
     if (actionId == "mixerEnterRows")
-        return "Enter Mixer Insert, Send and EQ Rows";
+        return "Enter Mixer Insert, Send, EQ and Loudness Rows";
     if (actionId == "mixerOpenEq")
         return "Open Mixer EQ";
     if (actionId == "mixerOpenColour")
@@ -143,6 +159,8 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Pan Mixer Channel Right";
     if (actionId == "mixerToggleChannelHidden")
         return "Hide or Show Mixer Channel";
+    if (actionId == "mixerToggleChannelLink")
+        return "Link or Unlink Mixer Channels";
     if (actionId == "mixerToggleRowBypass")
         return "Bypass Mixer Send or Insert";
     if (actionId == "mixerToggleEqBypass")
@@ -230,7 +248,11 @@ juce::String canvasCardActionName(const juce::String& actionId) {
     if (actionId == "canvasEnterCard")
         return "Enter Card / Knob's Modulation Menu";
     if (actionId == "cardOpenEditor")
-        return "Open Card Editor";
+        return "Open Card Editor / Macros Controller Settings";
+    if (actionId == "cardTogglePolarity")
+        return "Switch Macro Between Unipolar and Bipolar";
+    if (actionId == "cardTogglePolarityY")
+        return "Switch XY Pad Y Axis Between Unipolar and Bipolar";
     return {};
 }
 
@@ -245,6 +267,12 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "AI Panel: Open or Close History";
     if (actionId == "aiExportChat")
         return "AI Panel: Export Chat";
+    if (actionId == "aiAskAboutSelection")
+        return "AI Panel: Ask About Selection";
+    if (actionId == "aiPoint")
+        return "AI Panel: Point at Something";
+    if (actionId == "aiEditLastMessage")
+        return "AI Panel: Edit Last Message";
     if (actionId == "trackHeaderTogglePoly")
         return "Poly On or Off for Focused Track";
     // Deliberately NOT "Mute"/"Solo"/"Arm" — the Settings tab's search matches this text,
@@ -270,6 +298,24 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select All Tracks";
     if (actionId == "timelinePasteTracks")
         return "Paste Tracks";
+    if (actionId == "timelineGroupTracks")
+        return "Group Tracks into Folder";
+    if (actionId == "timelineUngroupFolder")
+        return "Ungroup Folder";
+    if (actionId == "timelineFreezeTrack")
+        return "Freeze or Unfreeze Track";
+    if (actionId == "timelineToggleTakeLanes")
+        return "Show or Hide Take Lanes";
+    if (actionId == "timelineTakeLaneUp")
+        return "Select Take Lane Above";
+    if (actionId == "timelineTakeLaneDown")
+        return "Select Take Lane Below";
+    if (actionId == "timelineSoloTake")
+        return "Solo Focused Take";
+    if (actionId == "timelineCompBar")
+        return "Swipe Bar into Composite";
+    if (actionId == "timelineKeepComposite")
+        return "Keep Composite";
     if (actionId == "timelineShowFocusedTrackModule")
         return "Show Focused Track Module";
     if (actionId == "timelineToggleFocusedTrackPluginWindow")
@@ -369,6 +415,17 @@ juce::String addRenameReplaceActionName(const juce::String& actionId) {
 }
 
 // Clip keyboard mode. "Next Clip" also carries a track header into that track's clips.
+// Show Undo History and the two project-template actions.
+juce::String historyAndTemplateActionName(const juce::String& actionId) {
+    if (actionId == "toggleUndoHistory")
+        return "Show Undo History";
+    if (actionId == "saveProjectAsTemplate")
+        return "Save Project as Template";
+    if (actionId == "newFromTemplate")
+        return "New Project from Template";
+    return {};
+}
+
 juce::String clipKeyboardActionName(const juce::String& actionId) {
     if (actionId == "timelineClipPrevious")
         return "Previous Clip";
@@ -384,19 +441,68 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Move Clip Earlier by One Grid Step";
     if (actionId == "timelineClipMoveLater")
         return "Move Clip Later by One Grid Step";
+    if (actionId == "timelineClipFadeInShorter")
+        return "Shorten Clip Fade In";
+    if (actionId == "timelineClipFadeInLonger")
+        return "Lengthen Clip Fade In";
+    if (actionId == "timelineClipFadeOutLonger")
+        return "Lengthen Clip Fade Out";
+    if (actionId == "timelineClipFadeOutShorter")
+        return "Shorten Clip Fade Out";
+    if (actionId == "timelineClipGainUp")
+        return "Raise Clip Gain";
+    if (actionId == "timelineClipGainDown")
+        return "Lower Clip Gain";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
+    if (actionId == "pianoRollMidiFunctions")
+        return "MIDI Functions Menu";
+    if (actionId == "pianoRollLegato")
+        return "Legato (Notes Reach the Next Note)";
+    if (actionId == "pianoRollFixedLength")
+        return "Fixed Length (Notes One Grid Step Long)";
+    if (actionId == "pianoRollDeleteOverlaps")
+        return "Delete Overlapping Notes";
+    if (actionId == "pianoRollDeleteDuplicates")
+        return "Delete Duplicate Notes";
+    if (actionId == "pianoRollVelocityUp")
+        return "Velocity Louder (110 Percent)";
+    if (actionId == "pianoRollVelocityDown")
+        return "Velocity Softer (90 Percent)";
+    if (actionId == "timelineSplitAtPlayhead")
+        return "Split Clips at Playhead";
+    if (actionId == "timelineZoomToSelection")
+        return "Zoom to Selection";
+    if (actionId == "timelineZoomToSong")
+        return "Zoom to Song";
+    if (actionId == "timelineZoomToLoop")
+        return "Zoom to Loop";
+    if (actionId == "timelineZoomPrevious")
+        return "Previous Zoom";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
+    if (actionId == "timelineClipReverse")
+        return "Reverse Selected Audio Clips";
+    if (actionId == "timelineClipNormalize")
+        return "Normalize Selected Audio Clips";
     if (actionId == "timelineRenderToAudioTrack")
         return "Render Range or Selected Clips to Audio Track";
+    return {};
+}
+
+// The strip under the piano roll's notes.
+juce::String noteStripActionName(const juce::String& actionId) {
+    if (actionId == "pianoRollToggleVelocityLane")
+        return "Show or Hide Velocity Strip";
+    if (actionId == "pianoRollNextLane")
+        return "Next Lane Under Notes (Velocity, CC)";
     return {};
 }
 
 // The Drum Machine, Mixer, Layout Editor and EQ categories, tried in turn.
 juce::String nonTimelineActionName(const juce::String& actionId) {
     for (const auto& name : {drumMachineActionName(actionId), mixerActionName(actionId),
-                             layoutEditorActionName(actionId), eqActionName(actionId)})
+                             layoutEditorActionName(actionId), eqActionName(actionId), noteStripActionName(actionId)})
         if (name.isNotEmpty())
             return name;
     return {};
@@ -418,6 +524,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Export Audio";
     if (actionId == "exportPatchOnly")
         return "Export Patch Only";
+    if (actionId == "importMidi")
+        return "Import MIDI";
     if (actionId == "openProject")
         return "Open Project";
     if (actionId == "newPatch")
@@ -450,9 +558,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Toggle Module Library";
     if (actionId == "toggleSoundBrowser")
         return "Toggle Sound Browser";
-    // Kept as "selectAllModules" (both the actionId string and the AppCommands name) so a
-    // binding a user already persisted under that key keeps working — the label is what
-    // widened when the command grew per-surface routing, not the identity.
+    // Kept as "selectAllModules" (actionId and AppCommands name) so a binding saved under it keeps working; only
+    // the label widened.
     if (actionId == "selectAllModules")
         return "Select All in Focused Editor";
     if (actionId == "saveSnippet")
@@ -477,6 +584,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return name;
     if (actionId == "toggleSidePane")
         return "Show/Hide Side Pane";
+    if (const auto name = historyAndTemplateActionName(actionId); name.isNotEmpty())
+        return name;
     if (actionId == "zoomInHorizontal")
         return "Zoom In";
     if (actionId == "zoomOutHorizontal")
@@ -544,9 +653,9 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
     if (const auto clip = clipKeyboardActionName(actionId); clip.isNotEmpty())
         return clip;
     if (actionId == "timelineMoveLaneUp")
-        return "Move Automation Lane Up";
+        return "Move Track or Lane Up";
     if (actionId == "timelineMoveLaneDown")
-        return "Move Automation Lane Down";
+        return "Move Track or Lane Down";
     // Labelled with the same note values the snap combo shows ("1", "1/2", …) rather than
     // "Whole"/"Half", so the shortcut list and the selector name the grid identically.
     if (actionId == "snapSetWhole")
@@ -589,14 +698,14 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Quantise Selected Notes";
     if (actionId == "pianoRollQuantiseLength")
         return "Quantise Selected Note Lengths";
+    if (actionId == "pianoRollQuantiseGroove")
+        return "Quantise with Groove (Swing, Drift, Feel)";
     if (actionId == "pianoRollQuantisePitches")
         return "Fit Notes to Key";
     if (actionId == "pianoRollToggleScaleFilter")
         return "Show Only Scale Notes";
     if (actionId == "pianoRollToggleScalePanel")
         return "Toggle Scale Panel";
-    if (actionId == "pianoRollToggleVelocityLane")
-        return "Show or Hide Velocity Strip";
     if (const auto other = nonTimelineActionName(actionId); other.isNotEmpty())
         return other;
     return actionId;

@@ -3,11 +3,13 @@
 // One of the two range handles on the left edge of the curve box: a vertical track with a draggable marker, 0 at the
 // bottom and 100 percent at the top. Up and Down step it by one percent (Shift: ten) for the keyboard.
 
-#include "UI/Controls/FineDrag/FineDrag.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth::ui {
+
+class FineDrag; // UI/Controls/FineDrag/FineDrag.h
 
 class ModCurveRangeHandle final
     : public juce::Component
@@ -15,6 +17,7 @@ class ModCurveRangeHandle final
 public:
     /** `name` is "Curve minimum" or "Curve maximum"; the screen-reader name appends the value. */
     explicit ModCurveRangeHandle(const juce::String& name);
+    ~ModCurveRangeHandle() override;
 
     float value() const noexcept { return value_; }
     /** Moves the marker without telling anyone. */
@@ -43,7 +46,7 @@ private:
     juce::String name_;
     float value_ = 0.0f;
     bool dragging_ = false;
-    FineDrag fine_; // Shift slows the drag
+    std::unique_ptr<FineDrag> fine_; // Shift slows the drag
 };
 
 } // namespace synth::ui

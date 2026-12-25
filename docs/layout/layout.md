@@ -118,6 +118,10 @@ drags (they edit a value), and the minimap drag (it moves the view itself). A ne
 canvas gets a row here and a gesture in `CanvasEdgeScrollGestureTests.cpp`, which presses, drags, holds and releases
 each one through its real mouse handlers.
 
+- **Pointer.** The scroller reads the pointer itself (`synth::ui::pointerPosition()`), never `getScreenPosition()` of an
+  event that reached a card: the card's handler has already moved the card under the event by the time the canvas's
+  global listener hears it, so that position lies one drag step past the pointer and a quick move across the view read as
+  being in the edge zone. Guard: `CanvasEdgeScrollRealPointer.*` (real events through a native window's peer).
 - **Speed.** `canvasEdgePanTarget` (`CanvasEdgeScroll.h`, pure) gives zero in the middle of the view and a speed that
   grows linearly over the outer 48 px (a third of a small view at most) up to `kCanvasEdgeMaxPxPerSec` (660 screen px a
   second) at the edge or past it, one axis at a time, on the timeline's `edgeScrollVelocity` curve. The pan runs on the
@@ -202,7 +206,11 @@ the window (`mouseMoveHeld`, [test-mode](../development/test-mode.md)). Each sur
   `track` starts or stops it from the pointer, `scrollView` moves a `TimelineViewState` and says how far). An owner
   that sets `onDragFrame` gets every display frame of a live drag, the pointer still or not, without scrolling: the
   clip lanes, the piano roll and the Sections strip read the held keys there (`currentModifiers()`), because macOS does
-  not always deliver a modifier change to the component holding a still drag. A drag that
+  not always deliver a modifier change to the component holding a still drag. A coarse snap never rounds the dragged
+  edge to a grid line past the view's edge: a clip's grabbed spot or edge, a note's, a ruler marker's flag (whole), the
+  loop end and the scrubbed playhead snap through `snapBeatWithin` (`Source/UI/Timeline/SnapWithinView.h`), the
+  nearest line when it is in view, else the last line in view, else (no line in view at this zoom) the edge itself,
+  as the lane editor's dot does. A drag that
   only changes one value (a velocity stick, a drum hit's loudness) never scrolls. The view stops at beat 0 and never
   stops to the right.
 - **Timeline, keys.** `kScrollIntoViewMargin` (`Source/UI/Timeline/ScrollIntoView.h`, a tenth of the view) is how far

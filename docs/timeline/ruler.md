@@ -1,7 +1,7 @@
 # Timeline Ruler and Markers
 
 `Source/UI/Timeline/TimelineRulerComponent.h/.cpp` (`synth::ui::TimelineRulerComponent`) is a thin
-strip (`Metrics::timelineRulerHeight` = 30) docked at the top of the lanes region, under the 24 px [Sections strip](sections.md) (the strip and
+strip (`Metrics::timelineRulerHeight` = 35) docked at the top of the lanes region, under the 24 px [Sections strip](sections.md) (the strip and
 the ruler share one x and width): bar and beat
 ticks, the loop brace, marker flags, and the two drag gestures that seek the playhead and set the
 loop range.
@@ -26,6 +26,10 @@ arrangement must not turn the strip into a grey smear.
 3. **Close in** — those beat ticks also earn a small, dim `"bar.beat"` sub-label (`"80.2"`, 1-based
    on both halves, faded to 65% alpha and two points smaller than the bar number) once
    `pixelsPerBeat >= 48` (`kMinBeatLabelSpacingPx`).
+
+4. **Finer than a beat** — past 512 px per beat (only the timeline gets there) ticks and lane grid lines subdivide the
+   beat in milliseconds, then in samples, at least 80 px apart, labelled with the bar.beat and the offset (`"3.2 +100 ms"`,
+   `"3.2 +64 smp"`). `fineTickPlanFor()` / `fineTicksIn()` (`TimelineZoomDepth.h`) decide both the ruler's and the lanes'.
 
 `rulerTickPlanFor(pixelsPerBeat, beatsPerBar)` (`TimelineRulerComponent.h`) is the ONE pure
 decision behind bands 2 and 3 (`RulerTickPlan{drawBeatTicks, drawBeatLabels}`): a label implies a
@@ -152,7 +156,7 @@ less than `kMinNumbersRowHeight`), and everything below it belongs to markers. T
 ONE place the split lives — `paint()` centres its labels in it and `buildMarkerFlags()` starts the
 band where it ends, so a number and a flag can never be handed overlapping rows.
 
-**Why the strip is 30 px rather than 24.** At 24 the two rows had to share a strip sized for one,
+**Why the strip is 35 px rather than 24.** (30 until FRO2698 gave the Add Track chip beside it its focus ring room: the 5 px went to the numbers row, now 22 px, the band stays 13.) At 24 the two rows had to share a strip sized for one,
 which squeezed the flag to 9 px with a 9 pt label — barely visible. At 30 the numbers get 17 px
 (comfortable for the 11 pt bar font) and the band gets 13. `Metrics::timelineRulerHeight` has
 exactly one production consumer, `TimelinePanelComponent::resized`, which carries the same literal
@@ -280,3 +284,7 @@ someone writes that test. Those two are the only real-window creations under the
 ruler; the marker colour picker's `CallOutBox` is launched from inside `openMarkerContextMenu`'s
 own menu item, so the override covers it too, and both inline rename editors are ordinary child
 components with no window of their own.
+
+## Punch flags
+
+The punch range's two edges are flags in the marker band (the bottom 13 px): **In** right of its line, **Out** left of its line, with a 2 px stem and a faint wash across the range. They hit-test before markers, tempo chips and the zone split. Red when punch is on, grey when it is off with a range kept. Drag snaps to the grid (`snappedBeatInView`), clamps to 1/16 beat apart and joins the edge scroll; Esc cancels; click on a grey flag switches punch on, Cmd+click switches it off; right-click is swallowed. Moves by key, undo or load glide (`KeyedTween`). Behaviour of the range itself: [punch.md](punch.md). Code: `TimelineRulerPunch.cpp`.

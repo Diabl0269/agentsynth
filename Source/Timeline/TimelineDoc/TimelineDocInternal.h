@@ -40,6 +40,10 @@ inline bool noteLess(const MidiNote& a, const MidiNote& b) {
     return a.id.value < b.id.value;
 }
 
+// -- controller curves (TimelineDocControllers.cpp) ----------------------------
+void writeClipControllerFields(juce::DynamicObject& out, const Clip& clip);
+bool readClipControllerFields(const juce::DynamicObject& in, Clip& clip);
+
 // -- note partitioning --------------------------------------------------------
 // THE rule for cutting a clip's notes at a clip-relative beat, shared by splitClip and every
 // range edit (trimClipStart/trimClipEnd/clipToRange) so a cut can never mean two different things.
@@ -178,6 +182,31 @@ juce::var writeBreakpointVar(const AutomationLane::Breakpoint& point);
 bool readBreakpointVar(const juce::var& pointVar, const AutomationLane::RangeSnapshot& range,
                        AutomationLane::Breakpoint& out);
 
+// -- the grid each drum setting was written on (TimelineDocDrumStep.cpp) ---------
+// The step a setting stores: none when it is at its default, else `step`, else the clip's grid now.
+OwnStep settledStep(const OwnStep& step, bool inEffect, const Clip& clip) noexcept;
+void settleNoteSteps(MidiNote& note, const Clip& clip) noexcept;
+// Written only where a step is not the clip's own grid. A reader runs after the settings and the grid it belongs to; an
+// absent step is the clip's grid (what every file saved before own steps played), a malformed one fails the load.
+void writeNoteSteps(juce::DynamicObject& obj, const MidiNote& note, const Clip& clip);
+bool readNoteSteps(const juce::DynamicObject& obj, MidiNote& note, const Clip& clip);
+void writeRowSteps(juce::DynamicObject& obj, const Clip::DrumRow& row, const Clip& clip);
+bool readRowSteps(const juce::DynamicObject& obj, Clip::DrumRow& row, const Clip& clip);
+void writeClipSteps(juce::DynamicObject& obj, const Clip& clip);
+bool readClipSteps(const juce::DynamicObject& obj, Clip& clip);
+
+// -- track inputs (TimelineDocTrackInputSerialization.cpp) ----------------------
+// Follows the loader rule: absent = default, present but malformed fails. The writer covers the audio input, monitor
+// mode and voice snap, each left out at its default; toVar writes the MIDI input keys itself.
+bool readTrackInputFields(const juce::DynamicObject& trackObj, Track& track);
+void writeTrackInputFields(juce::DynamicObject& trackObj, const Track& track);
+
+// -- track freeze (TimelineDocFreeze.cpp) ---------------------------------------
+// Writes "freeze" only for a frozen track. The reader is tolerant: a malformed freeze loads as not frozen and never
+// fails the load, so it always returns true.
+void writeTrackFreeze(juce::DynamicObject& trackObj, const Track& track);
+bool readTrackFreeze(const juce::DynamicObject& trackObj, Track& track);
+
 // -- clip stretch origin (TimelineDocStretchOriginSerialization.cpp) -------------
 // A stretch origin the format accepts: a non-empty bundle-relative ref (the same rule as Clip::assetRef), a finite
 // offset >= 0 and a finite ratio > 0.
@@ -198,6 +227,12 @@ std::optional<synth::MusicalScale> normaliseClipScale(const std::optional<synth:
 
 // A note range in its one normal form (0..127, low <= high).
 std::optional<std::pair<int, int>> normaliseNoteRange(const std::optional<std::pair<int, int>>& range);
+
+// A track's take sets (TimelineDocTakes.cpp): the saved form, its reader (false on anything malformed) and the one
+// rule setTakeSets and the reader share.
+bool validTakeSets(const std::vector<TakeSet>& sets);
+juce::var writeTakeSets(const std::vector<TakeSet>& sets);
+bool readTakeSets(const juce::var& v, std::vector<TakeSet>& out);
 
 } // namespace detail
 } // namespace synth

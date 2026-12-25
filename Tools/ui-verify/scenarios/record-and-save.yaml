@@ -9,4 +9,4 @@ steps:
   - expect: {id: "card:Oscillator 2", selected: true}
   - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 1200, fromY: 300, toX: 1200, toY: 500}
   - wait: {}
-  - expect: {id: "card:Oscillator 2", bounds: {x: 760, y: 562, w: 280, h: 593}}
+  - expect: {id: "card:Oscillator 2", bounds: {x: 760, y: 562, w: 448, h: 415}}

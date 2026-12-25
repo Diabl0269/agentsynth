@@ -65,6 +65,13 @@ public:
     juce::Point<float> emptySpot() override {
         return {(float)panel.getViewState().beatToX(3.4), (float)editor_->valueToY(50.0)};
     }
+    // Snap is on: a time tap is one grid division (a beat here); a value tap is a hundredth of the lane's range
+    // (lane_key::kFineValueStep).
+    TapLimit tapLimit() const override {
+        const auto* lane = doc.getLane(lane_);
+        const double range = lane != nullptr ? (double)(lane->range.maxValue - lane->range.minValue) : 100.0;
+        return {1.0 + 1e-6, range * synth::ui::lane_key::kFineValueStep + 1e-6};
+    }
     int editSteps() const override { return LanesPanel::undo.getEditSerial(); }
     bool undo() override { return LanesPanel::undo.undo(); }
     bool redo() override { return LanesPanel::undo.redo(); }

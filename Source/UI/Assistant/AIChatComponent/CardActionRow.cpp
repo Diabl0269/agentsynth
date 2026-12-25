@@ -32,19 +32,26 @@ void layout(juce::Rectangle<int> rowRect, const Row& row) {
 }
 
 int fitWidth(const juce::TextButton& button, int pad, int minWidth) {
+    return fitWidth(button, button.getButtonText(), pad, minWidth);
+}
+
+int fitWidth(const juce::TextButton& button, const juce::String& text, int pad, int minWidth) {
     // The font the button is drawn with, asked of its own look and feel. The height is the row's, not the button's:
     // widths are measured before bounds are set.
     auto& drawn = const_cast<juce::TextButton&>(button); // getTextButtonFont only reads it
     const auto font = drawn.getLookAndFeel().getTextButtonFont(drawn, kButtonHeight);
-    return juce::jmax(minWidth,
-                      juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, button.getButtonText())) + 2 * pad);
+    return juce::jmax(minWidth, juce::roundToInt(juce::GlyphArrangement::getStringWidth(font, text)) + 2 * pad);
 }
 
-void applyOutlinedStyle(juce::TextButton& button, const synth::theme::Colors& colours) {
-    button.setColour(juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
-    button.setColour(juce::TextButton::textColourOffId, colours.textPrimary);
-    button.setColour(juce::TextButton::textColourOnId, colours.textPrimary);
-    // The 1 px border is the look-and-feel's own (colours.border); a transparent fill leaves just the outline.
+juce::String fitText(juce::TextButton& button, const juce::String& text, int room) {
+    const auto font = button.getLookAndFeel().getTextButtonFont(button, kButtonHeight);
+    const auto width = [&font](const juce::String& s) { return juce::GlyphArrangement::getStringWidth(font, s); };
+    if (width(text) <= (float)room)
+        return text;
+    int n = text.length();
+    while (n > 0 && width(text.substring(0, n).trimEnd() + "...") > (float)room)
+        --n;
+    return text.substring(0, n).trimEnd() + "...";
 }
 
 } // namespace synth::ui::cardactions

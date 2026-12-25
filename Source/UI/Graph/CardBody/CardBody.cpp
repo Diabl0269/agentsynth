@@ -12,13 +12,14 @@
 #include "CardBodyViews.h"
 #include "CardLayoutOverride.h"
 #include "LaneHairline.h"
-#include "MacroCurveGlyph.h"
+#include "ModuleCardBodyHost.h"
 #include "ModuleCardLayoutResolver.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
 #include "PolarityMarks.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -32,6 +33,8 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
@@ -52,6 +55,8 @@ juce::String explainedChoiceTooltip(const juce::String& paramId) {
         return "Rate. Follow notes: the note's pitch. Fixed: the Fixed rate in Hz, whatever note plays.";
     if (paramId == "resonanceMode")
         return "Resonance Mode. Peak: a peak at the cutoff. Whole Shape: sharpens the drawn shape.";
+    if (paramId == "grainShape")
+        return "Grain Shape. Hann round, Smooth soft, Sharp rhythmic";
     return {};
 }
 
@@ -70,6 +75,12 @@ juce::String explainedKnobTooltip(juce::AudioProcessor& module, const juce::Rang
         return param.getName(100) + ". How much the instrument's body resonance rings under the note";
     if (mb->getModuleType() == ModuleType::Mallet && paramId == "tremolo")
         return param.getName(100) + ". How deep the volume wobbles, about 5 times a second, like a vibraphone's motor.";
+    if (mb->getModuleType() == ModuleType::Sampler && paramId == "pitchSpread")
+        return param.getName(100) + ". Random pitch for each new grain";
+    if (mb->getModuleType() == ModuleType::Sampler && paramId == "stereoSpread")
+        return param.getName(100) + ". Random pan for each new grain";
+    if (mb->getModuleType() == ModuleType::Sampler && paramId == "scan")
+        return param.getName(100) + ". Read speed through the sample; 0 freezes";
     if (mb->getModuleType() != ModuleType::Oscillator && mb->getModuleType() != ModuleType::Wavetable)
         return {};
     if (paramId == "phase")
@@ -172,10 +183,24 @@ void fillWaveformItems(juce::ComboBox& combo, const juce::StringArray& choices, 
 
 CardBody::CardBody(ModuleComponent& card, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
                    const std::vector<CardDimRule>& dimRules)
-    : card_(card)
-    , module_(module)
+    : CardBody(std::make_unique<ModuleCardBodyHost>(card), module, layout, dimRules) {}
+
+CardBody::CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& module,
+                   const std::optional<CardLayout>& layout, const std::vector<CardDimRule>& dimRules)
+    : host_(std::move(host))
+    , module_(&module)
     , plan_(CardBodyPlan::forModule(module, layout, dimRules))
     , layout_(layout) {}
+
+CardBody::CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve)
+    : host_(std::move(host))
+    , plan_(CardBodyPlan::forFace(face, resolve))
+    , layout_(face) {}
+
+// An item's own node, or the host's when the item is the body's own module's.
+juce::AudioProcessorGraph::NodeID CardBody::nodeOf(const CardBodyItem& item) const {
+    return item.node.uid != 0 ? item.node : host_->ownNode();
+}
 
 // The layout chain (docs/layout/module-card-layout.md#where-a-layout-comes-from): the node's own
 // override, then the type's stored default in `store` (the app binds one per GraphEditor,
@@ -207,7 +232,8 @@ bool CardBody::isStaleFor(const juce::AudioProcessorGraph::Node& node) const {
     if (current != builtFromOverride_)
         return true;
     const auto* store = store_.get();
-    return store != nullptr && store->getRevision(AIStateMapper::getFactoryTypeName(&module_)) != builtFromRevision_;
+    return store != nullptr && module_ != nullptr &&
+           store->getRevision(AIStateMapper::getFactoryTypeName(module_)) != builtFromRevision_;
 }
 
 void CardBody::createViews() {
@@ -217,8 +243,8 @@ void CardBody::createViews() {
         if (item.kind != CardBodyItem::Kind::View)
             continue;
         if (const auto* factory = findCardViewFactory(item.view)) {
-            if (auto view = factory->create(module_)) {
-                card_.addAndMakeVisible(view.get());
+            if (auto view = module_ != nullptr ? factory->create(*module_) : nullptr) {
+                host_->hostComponent().addAndMakeVisible(view.get());
                 view->setVisible(item.open);
                 item.widget = views_.add(view.release());
                 attachViewFade(i);
@@ -251,6 +277,7 @@ void CardBody::createParameterWidgets() {
             createStepper(item, *static_cast<juce::AudioParameterInt*>(item.param));
     }
     startPolarityMarks();
+    refreshPolarityChips(); // a face has no marks to say which way its chips are set
     styleFooterItems();
     createSectionHeaders();
     createTabStrips();
@@ -312,7 +339,7 @@ void CardBody::createSectionHeaders() {
         if ((section.row || section.lane) && !section.footer) {
             auto* rule = new cardbody::LaneHairline();
             widgets_.add(rule);
-            card_.addAndMakeVisible(rule);
+            host_->hostComponent().addAndMakeVisible(rule);
             section.divider = rule;
         }
         if (!section.hasHeader())
@@ -327,7 +354,7 @@ void CardBody::createSectionHeaders() {
             cardbody::styleLaneTitle(*header);
             auto* titleRule = new cardbody::LaneHairline();
             widgets_.add(titleRule);
-            card_.addAndMakeVisible(titleRule);
+            host_->hostComponent().addAndMakeVisible(titleRule);
             section.titleRule = titleRule;
         }
         if (!lane) {
@@ -339,7 +366,7 @@ void CardBody::createSectionHeaders() {
             header->setInterceptsMouseClicks(false, false);
             header->setWantsKeyboardFocus(false);
         }
-        card_.addAndMakeVisible(header);
+        host_->hostComponent().addAndMakeVisible(header);
         section.header = header;
         mergeRepeatedCaption(section);
     }
@@ -369,27 +396,26 @@ void CardBody::createChoice(CardBodyItem& item, juce::AudioParameterChoice& para
         combo = new juce::ComboBox();
     widgets_.add(combo);
     combo->setComponentID(param.getName(100)); // test mode finds a choice by its name, like a knob
-    card_.comboBoxes.add(combo);
     if (auto* noteLength = dynamic_cast<synth::ui::NoteLengthBox*>(combo)) {
         noteLength->setChoices(param.choices);
         noteLength->setCompact(item.swapGroup >= 0 &&
                                CardBodyItem::isVerticalFader(plan_.swapGroups[(size_t)item.swapGroup].cellKind));
     } else if (isWaveformChoice(param.choices))
-        fillWaveformItems(*combo, param.choices, card_.getLookAndFeel());
+        fillWaveformItems(*combo, param.choices, host_->hostComponent().getLookAndFeel());
     else
         combo->addItemList(param.choices, 1);
-    card_.addAndMakeVisible(combo);
+    host_->hostComponent().addAndMakeVisible(combo);
     combo->setTooltip(explainedChoiceTooltip(param.paramID));
-    combo->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*combo, &param);
+    host_->bindLearnableControl(
+        *combo, &param, item.node,
+        true); // its text is a child label that takes the press // its text is a child label that takes the press
     comboAttachments_.add(new juce::ComboBoxParameterAttachment(param, *combo));
-    card_.comboParams.add(&param);
 
     auto* label = new juce::Label(param.getName(100), item.captionText());
     nameRenamedCaption(*label, item, param);
     widgets_.add(label);
-    card_.comboLabels.add(label);
-    card_.addAndMakeVisible(label);
+    host_->addCombo(*combo, param, *label, item.node);
+    host_->hostComponent().addAndMakeVisible(label);
     item.widget = combo;
     item.label = label;
 }
@@ -398,17 +424,17 @@ void CardBody::createChoice(CardBodyItem& item, juce::AudioParameterChoice& para
 // parameter (a pick writes Key, Scale and Follow Song Key together), so it gets no attachment and no MIDI Learn; the
 // card wires its transport and undo record on its 15 Hz tick (ModuleComponentSequencerCard.cpp).
 void CardBody::createKeyField(CardBodyItem& item, juce::AudioParameterChoice& param) {
-    auto* sequencer = dynamic_cast<SequencerModuleBase*>(&module_);
+    auto* sequencer = dynamic_cast<SequencerModuleBase*>(item.module);
     jassert(sequencer != nullptr);
     auto* field = new synth::ui::SequencerKeyField(*sequencer);
     widgets_.add(field);
-    card_.addAndMakeVisible(field);
+    host_->hostComponent().addAndMakeVisible(field);
 
     auto* label = new juce::Label(param.getName(100), item.captionText());
     nameRenamedCaption(*label, item, param);
     widgets_.add(label);
-    card_.comboLabels.add(label);
-    card_.addAndMakeVisible(label);
+    host_->addComboCaption(*label, item.node);
+    host_->hostComponent().addAndMakeVisible(label);
     item.widget = field;
     item.label = label;
 }
@@ -420,10 +446,9 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     const bool isFloat = dynamic_cast<juce::AudioParameterFloat*>(&param) != nullptr;
     auto* knob = new synth::ui::CardKnobSlider();
     widgets_.add(knob);
-    card_.sliders.add(knob);
     knob->setComponentID(param.getName(100));
     if (isFloat) {
-        setFloatKnobStyle(*knob, isAdsrCard(module_));
+        setFloatKnobStyle(*knob, isAdsrCard(*item.module));
     } else {
         knob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         knob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 50, 20);
@@ -431,34 +456,31 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     if (item.small) // the lane grid's Out lane: a smaller dial with a shorter value box
         knob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, cardbody::kSmallKnobTextBoxWidth,
                               cardbody::kSmallKnobTextBoxHeight);
-    card_.addAndMakeVisible(knob);
+    host_->hostComponent().addAndMakeVisible(knob);
     knob->setTooltip(item.small && cardbody::isOutputControlId(param.paramID)
                          ? item.captionText() + ". " + cardbody::kOutputControlTip // an Out lane's output control
-                         : explainedKnobTooltip(module_, param));
-    knob->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*knob, &param);
-    card_.wireCardControlGestures(*knob, *knob, &param);
+                         : explainedKnobTooltip(*item.module, param));
+    host_->bindLearnableControl(*knob, &param, item.node);
+    host_->wireKnobGestures(*knob, *knob, &param, item.node);
     sliderAttachments_.add(new juce::SliderParameterAttachment(param, *knob));
+    knob->glideOnRestore(synth::ui::restoreGlideKey(*item.module, param));
     if (isFloat)
         applyAdsrTimeSkew(*knob, param);
     applyLayoutRange(*knob, param, item.range);
-    card_.sliderParams.add(&param);
 
     auto* label = new juce::Label(param.getName(100), item.captionText());
     nameRenamedCaption(*label, item, param);
     widgets_.add(label);
-    card_.sliderLabels.add(label);
+    host_->addSlider(*knob, param, *label, item.node);
     label->setJustificationType(juce::Justification::centred);
-    card_.addAndMakeVisible(label);
+    host_->hostComponent().addAndMakeVisible(label);
     item.widget = knob;
     item.label = label;
-    // A Macros knob carries its response curve as a tiny glyph beside its value.
-    if (const auto* macros = dynamic_cast<const MacroControlModule*>(&module_); macros != nullptr) {
+    // A Macros knob's own response curve shows as the ring round its output jack, not on the knob.
+    if (const auto* macros = dynamic_cast<const MacroControlModule*>(item.module); macros != nullptr) {
         if (const int index = macroIndexOf(param.paramID); index >= 0) {
-            auto* glyph = new MacroCurveGlyph(*knob);
-            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(card_.getNodeId(), index),
-                            macros->getMacroCurve(index));
-            showBipolarValues(*knob, index);
+            showBipolarValues(*knob, item, index);
+            addPolarityChip(*knob, index, item.node);
         }
     }
 }
@@ -467,24 +489,28 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
 void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param) {
     auto* toggle = new LearnableToggle(item.captionText());
     widgets_.add(toggle);
-    card_.toggles.add(toggle);
+    host_->addToggle(*toggle, item.node);
     toggle->setComponentID(param.getName(100));
     if (item.caption.has_value()) // the caption's own spelling when it only differs from the name in case
         toggle->setTooltip(item.captionText().equalsIgnoreCase(param.getName(100)) ? item.captionText()
                                                                                    : param.getName(100));
-    if (item.sync) { // the word says "Sync"; the tooltip says to what
-        toggle->setButtonText("Sync");
-        toggle->setTitle("Sync");
-        toggle->setTooltip(synth::cardbody::kSyncTooltip);
+    if (item.sync) { // the word is not drawn (the glyph is), but it still sizes the pill and names it
+        toggle->setButtonText(synth::ui::actiontext::kSync);
+        toggle->setTitle(synth::ui::actiontext::kSync);
+        toggle->setTooltip(synth::ui::actiontext::kSyncTip);
+        synth::ui::setTogglePillGlyph(*toggle, synth::theme::kSyncGlyph);
     }
     // Master's Safety limiter says what it does, not just its name.
-    if (param.paramID == MasterModule::kSafetyLimiterId && dynamic_cast<MasterModule*>(&module_) != nullptr)
+    if (param.paramID == MasterModule::kSafetyLimiterId && dynamic_cast<MasterModule*>(item.module) != nullptr)
         toggle->setTooltip(MasterModule::kSafetyLimiterTooltip);
-    card_.addAndMakeVisible(toggle);
-    toggle->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*toggle, &param);
+    // The Sampler's Chords says what it changes: one cloud per held note instead of one for the last note.
+    if (auto* mb = dynamic_cast<ModuleBase*>(item.module);
+        param.paramID == "chords" && mb != nullptr && mb->getModuleType() == ModuleType::Sampler)
+        toggle->setTooltip("Chords. A grain cloud per held note; off follows the last note");
+    host_->hostComponent().addAndMakeVisible(toggle);
+    host_->bindLearnableControl(*toggle, &param, item.node);
     if (param.paramID == "poly")
-        installPolyPill(*toggle, param);
+        installPolyPill(*toggle, param, item.node);
     else
         buttonAttachments_.add(new juce::ButtonParameterAttachment(param, *toggle));
     item.widget = toggle;
@@ -497,12 +523,14 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
 // runs onClick for every programmatic change too (undo restore, the AI, MIDI Learn, automation) and would propagate
 // them. The pill follows the parameter through a plain ParameterAttachment (marshalled to the message thread), so a
 // cancelled question leaves it as it was. Return/Space reach the same onClick through the button's own key handling.
-void CardBody::installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param) {
+void CardBody::installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param,
+                               juce::AudioProcessorGraph::NodeID node) {
     toggle.setClickingTogglesState(false);
     toggle.setTooltip("Play several notes at once. Switches every connected module in this track.");
-    toggle.onClick = [card = juce::Component::SafePointer<ModuleComponent>(&card_), &param] {
+    toggle.onClick = [host = host_.get(), card = juce::Component::SafePointer<juce::Component>(&host_->hostComponent()),
+                      node, &param] {
         if (card != nullptr)
-            card->owner.getPolyChain().polyPillClicked(card->getNodeId(), !param.get());
+            host->polyPillClicked(node.uid != 0 ? node : host->ownNode(), !param.get());
     };
     auto* follow = new juce::ParameterAttachment(
         param, [&toggle](float value) { toggle.setToggleState(value >= 0.5f, juce::dontSendNotification); });
@@ -517,7 +545,7 @@ juce::Label* CardBody::addCaption(CardBodyItem& item, juce::RangedAudioParameter
     nameRenamedCaption(*label, item, param);
     widgets_.add(label);
     label->setJustificationType(justification);
-    card_.addAndMakeVisible(label);
+    host_->hostComponent().addAndMakeVisible(label);
     item.label = label;
     return label;
 }
@@ -536,28 +564,30 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
                              : new synth::ui::CardFader(vertical ? synth::ui::CardFader::Orientation::Vertical
                                                                  : synth::ui::CardFader::Orientation::Horizontal);
     widgets_.add(fader);
-    card_.sliders.add(fader);
     fader->setComponentID(param.getName(100));
-    card_.addAndMakeVisible(fader);
-    fader->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*fader, &param);
-    card_.wireCardControlGestures(*fader, *fader, &param);
+    host_->hostComponent().addAndMakeVisible(fader);
+    host_->bindLearnableControl(*fader, &param, item.node);
+    host_->wireKnobGestures(*fader, *fader, &param, item.node);
     sliderAttachments_.add(new juce::SliderParameterAttachment(param, *fader));
+    fader->glideOnRestore(synth::ui::restoreGlideKey(*item.module, param));
     if (dynamic_cast<juce::AudioParameterFloat*>(&param) != nullptr)
         applyAdsrTimeSkew(*fader, param);
     applyLayoutRange(*fader, param, item.range);
     if (vertical) // 40 px wide: "1.00 s" would truncate, "1.00s" fits
         fader->useCompactValueText(param);
-    if (const int index = macroIndexOf(param.paramID); index >= 0)
-        showBipolarValues(*fader, index);
+    if (const int index = macroIndexOf(param.paramID); index >= 0) {
+        showBipolarValues(*fader, item, index);
+        addPolarityChip(*fader, index, item.node);
+    }
     if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(fader)) {
         paramAttachments_.add(lengths->bindTo(*divisions, widgetsAlive_).release());
-        lengths->addMouseListener(&card_, true); // a right click on the picker opens the control menu too
+        host_->listenToMouse(*lengths, item.node, true); // a right click on the picker opens the control menu too
     }
     fader->setDoubleClickReturnValue(true, param.convertFrom0to1(param.getDefaultValue()));
-    card_.sliderParams.add(&param);
-    card_.sliderLabels.add(
-        addCaption(item, param, vertical ? juce::Justification::centred : juce::Justification::centredLeft));
+    host_->addSlider(
+        *fader, param,
+        *addCaption(item, param, vertical ? juce::Justification::centred : juce::Justification::centredLeft),
+        item.node);
     item.widget = fader;
 }
 
@@ -568,9 +598,8 @@ void CardBody::createSegmented(CardBodyItem& item, juce::RangedAudioParameter& p
     widgets_.add(segmented);
     segmented->setComponentID(param.getName(100));
     segmented->setTooltip(param.getName(100));
-    card_.addAndMakeVisible(segmented);
-    segmented->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*segmented, &param);
+    host_->hostComponent().addAndMakeVisible(segmented);
+    host_->bindLearnableControl(*segmented, &param, item.node);
     auto* attachment =
         paramAttachments_.add(new juce::ParameterAttachment(param, [segmented, alive = widgetsAlive_](float value) {
             if (*alive)
@@ -588,9 +617,8 @@ void CardBody::createStepper(CardBodyItem& item, juce::AudioParameterInt& param)
     auto* stepper = new synth::ui::CardStepper(param.getName(100));
     widgets_.add(stepper);
     stepper->setComponentID(param.getName(100));
-    card_.addAndMakeVisible(stepper);
-    stepper->addMouseListener(&card_, true);
-    card_.registerMidiLearnable(*stepper, &param);
+    host_->hostComponent().addAndMakeVisible(stepper);
+    host_->bindLearnableControl(*stepper, &param, item.node, true);
     auto* attachment =
         paramAttachments_.add(new juce::ParameterAttachment(param, [stepper, &param, alive = widgetsAlive_](float) {
             if (!*alive)
@@ -606,6 +634,11 @@ void CardBody::createStepper(CardBodyItem& item, juce::AudioParameterInt& param)
 
 juce::Component* CardBody::findWidget(const juce::String& paramId) const {
     const int index = plan_.findParam(paramId);
+    return index >= 0 ? plan_.items[(size_t)index].widget : nullptr;
+}
+
+juce::Component* CardBody::findWidget(const juce::String& paramId, const juce::String& faceNode) const {
+    const int index = plan_.findParam(paramId, faceNode);
     return index >= 0 ? plan_.items[(size_t)index].widget : nullptr;
 }
 
@@ -626,8 +659,7 @@ void CardBody::setViewOpen(CardView view, bool open) {
             continue;
         // The view fades and the card's height follows; neighbours make room once (CardBlockFade).
         viewFades_[(size_t)i].setShown(
-            open, settlingFootprint_, [this] { card_.updateLayout(); },
-            [this] { card_.owner.handleModuleResized(&card_); });
+            open, settlingFootprint_, [this] { host_->updateLayout(); }, [this] { host_->moduleResized(); });
     }
 }
 
@@ -668,8 +700,8 @@ void CardBody::releaseViews(bool processorAlive) {
 void CardBody::releaseBindings(bool processorAlive) {
     *widgetsAlive_ = false;
     stopWatchingConditions(processorAlive);
-    if (polarity_ != nullptr)
-        polarity_->release(processorAlive);
+    for (auto& entry : polarity_)
+        entry.marks->release(processorAlive);
     if (processorAlive) {
         sliderAttachments_.clear();
         comboAttachments_.clear();
@@ -700,7 +732,7 @@ float positionOf(const juce::RangedAudioParameter& param) { return param.getValu
 // The axes the pad names: each macro's own name, and whether the macro is bipolar (the pad then reads -1..1).
 void CardBody::refreshXYPad(CardBodyItem& item) {
     auto* pad = dynamic_cast<synth::ui::CardXYPad*>(item.widget);
-    const auto* macros = dynamic_cast<const MacroControlModule*>(&module_);
+    const auto* macros = dynamic_cast<const MacroControlModule*>(item.module);
     if (pad == nullptr || item.param == nullptr || item.partner == nullptr)
         return;
     const int x = macroIndexOf(item.param->paramID);
@@ -718,10 +750,9 @@ void CardBody::createXYPad(CardBodyItem& item, juce::RangedAudioParameter& xPara
     auto* pad = new synth::ui::CardXYPad();
     widgets_.add(pad);
     pad->setComponentID("XY pad");
-    card_.addAndMakeVisible(pad);
-    pad->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*pad, &xParam);
-    card_.registerMidiLearnable(*pad, &yParam);
+    host_->hostComponent().addAndMakeVisible(pad);
+    host_->bindLearnableControl(*pad, &xParam, item.node);
+    host_->registerLearnable(*pad, &yParam, item.node);
 
     juce::Component::SafePointer<synth::ui::CardXYPad> safePad(pad);
     const auto alive = widgetsAlive_;
@@ -748,7 +779,12 @@ void CardBody::createXYPad(CardBodyItem& item, juce::RangedAudioParameter& xPara
         xAttachment->endGesture();
         yAttachment->endGesture();
     };
-    pad->refusesEdit = [this] { return card_.owner.getLoadReveal().refuseEdit(); };
+    pad->refusesEdit = [this] { return host_->refusesEdit(); };
+
+    if (const int x = macroIndexOf(xParam.paramID); x >= 0)
+        addPolarityChip(*pad, x, item.node);
+    if (const int y = macroIndexOf(yParam.paramID); y >= 0)
+        addPolarityChip(*pad, y, item.node, true);
 
     auto* label = addCaption(item, xParam, juce::Justification::centred);
     label->setTooltip(xParam.getName(100) + " and " + yParam.getName(100));
@@ -765,12 +801,11 @@ void CardBody::createButton(CardBodyItem& item, juce::RangedAudioParameter& para
     auto* button = new synth::ui::CardButton();
     widgets_.add(button);
     button->setComponentID(param.getName(100));
-    card_.addAndMakeVisible(button);
-    button->addMouseListener(&card_, false);
-    card_.registerMidiLearnable(*button, &param);
+    host_->hostComponent().addAndMakeVisible(button);
+    host_->bindLearnableControl(*button, &param, item.node);
     button->setMomentary(item.momentary);
     button->setDisplayName(item.captionText());
-    button->refusesEdit = [this] { return card_.owner.getLoadReveal().refuseEdit(); };
+    button->refusesEdit = [this] { return host_->refusesEdit(); };
 
     juce::Component::SafePointer<synth::ui::CardButton> safeButton(button);
     const auto alive = widgetsAlive_;
@@ -808,7 +843,7 @@ CardBody::xyPadParams(const juce::Component& widget) const {
 }
 
 std::optional<CardBodyItem::LaneSpot> CardBody::laneSpotOf(const juce::Component* component) const {
-    for (const auto* c = component; c != nullptr && c != &card_; c = c->getParentComponent())
+    for (const auto* c = component; c != nullptr && c != &host_->hostComponent(); c = c->getParentComponent())
         for (const auto& item : plan_.items)
             if (item.laneSpot.lane >= 0 && c == item.widget)
                 return item.laneSpot;

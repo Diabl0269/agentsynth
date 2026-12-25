@@ -15,8 +15,10 @@ enum class BadgeKind {
     Marketplace,
     FromYou,    ///< a Knowledge note the user wrote (accent)
     Learned,    ///< a Knowledge note the assistant learned (green)
+    Imported,   ///< a Knowledge note read from a notes file (rose)
     Everywhere, ///< a Knowledge note that applies to every song (muted)
-    ThisSong    ///< a Knowledge note that applies to one song (violet)
+    ThisSong,   ///< a Knowledge note that applies to one song (violet)
+    FromAgent   ///< an AI chat message an outside agent sent (amber)
 };
 
 /** The badge's text and its spoken name: "Yours", "Factory", "Pack", "Marketplace". */

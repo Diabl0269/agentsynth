@@ -1,6 +1,7 @@
 #include "AI/ProjectGenerate/LocalProjectPrompt.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/ModuleRequest.h"
 #include "AI/ProjectGenerate/SongLayout.h"
 #include <gtest/gtest.h>
 
@@ -112,4 +113,41 @@ TEST(LocalProjectPromptTest, AnEditRequestIsToldTheDrumPitchesAndThatAPatternIsO
     for (const char* mustTeach : {"36 kick", "38 snare", "42 closed hat", "ONE clip", "at least 4 notes"})
         EXPECT_TRUE(rules.contains(mustTeach)) << mustTeach;
     EXPECT_TRUE(localProjectRules("Agent Synth", true).contains("every bar"));
+}
+
+TEST(LocalProjectPromptTest, ARequestForOneModuleAddsTheModuleRuleAndItsExampleAndNothingElseDoes) {
+    EXPECT_TRUE(asksForOneModule("make me a wobble bass as one module with cutoff on the front"));
+    EXPECT_TRUE(asksForOneModule("a custom module please"));
+    EXPECT_FALSE(asksForOneModule("make a wobble bass"));
+    EXPECT_FALSE(asksForOneModule("add a modulation to the filter"));
+
+    const juce::String plain = localProjectRules("Agent Synth");
+    const juce::String module = localProjectRules("Agent Synth", false, true);
+    EXPECT_FALSE(plain.contains("\"module\""));
+    EXPECT_TRUE(module.startsWith(plain.substring(0, 200)));
+    EXPECT_TRUE(module.contains("One custom module"));
+    EXPECT_TRUE(module.contains("\"members\""));
+    EXPECT_EQ(localProjectRules("Agent Synth", true, true), localProjectRules("Agent Synth", true))
+        << "a whole song is never one module";
+    for (auto c : module)
+        EXPECT_LT((int)c, 128);
+}
+
+// The worked answer is what a small model copies: it must be a plan the module gate accepts.
+TEST(LocalProjectPromptTest, TheWorkedModuleAnswerPassesTheModuleGate) {
+    const juce::String rules = localProjectRules("Agent Synth", false, true);
+    const int example = rules.indexOf("### Example: \"make me a wobble bass as one module");
+    ASSERT_GE(example, 0);
+    const juce::String line =
+        rules.substring(rules.indexOf(example, "\n") + 1).upToFirstOccurrenceOf("\n", false, false);
+    const juce::var plan = juce::JSON::parse(line);
+    ASSERT_TRUE(plan.isObject()) << line;
+    std::set<juce::uint32> ids;
+    for (const auto& node : *plan.getProperty("nodes", {}).getArray())
+        ids.insert((juce::uint32)(int)node.getProperty("id", 0));
+    std::optional<ModuleRequest> request;
+    EXPECT_EQ(readPlanModule(plan, ids, request), juce::String());
+    ASSERT_TRUE(request.has_value());
+    EXPECT_EQ(request->members.size(), 3u);
+    EXPECT_EQ(request->controlCount(), 3);
 }

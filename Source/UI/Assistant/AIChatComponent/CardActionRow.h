@@ -1,6 +1,5 @@
 #pragma once
 
-#include "UI/Theme/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace synth::ui::cardactions {
@@ -25,8 +24,10 @@ void layout(juce::Rectangle<int> rowRect, const Row& row);
 /** Width of `button`'s text in the font its look and feel draws it with, plus `pad` on each side, at least `minWidth`.
  */
 int fitWidth(const juce::TextButton& button, int pad, int minWidth = 0);
+/** The same for `text` in place of the button's own (a chip showing its text cut). */
+int fitWidth(const juce::TextButton& button, const juce::String& text, int pad, int minWidth = 0);
 
-/** Transparent fill with a 1 px theme border, for the second action; call again after a theme change. */
-void applyOutlinedStyle(juce::TextButton& button, const synth::theme::Colors& colours);
+/** `text` cut with "..." so it fits `room` px in the font `button` draws with: a chip is cut, never squeezed. */
+juce::String fitText(juce::TextButton& button, const juce::String& text, int room);
 
 } // namespace synth::ui::cardactions

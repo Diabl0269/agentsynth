@@ -1,0 +1,21 @@
+# Feature: the modulation ring on a folded macro's face knob moves with the LFO on the module inside.
+#
+# What a user does:
+#   1. Opens a project with the folded macro "Wobble Bass", where an LFO moves the Filter's cutoff.
+#   2. Watches the Cutoff knob on the face: its ring sweeps while the knob itself stays put.
+record: true
+motion: true
+pop_check: {undo: false}   # nothing here changes the project
+save_project: "FRO2790 face ring"
+steps:
+  - copyFixture: {name: faced-macro-controls.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro-controls.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4}
+  - remember: {id: "macroCard:Wobble Bass > faceState", field: rings, as: ringBefore}
+  - remember: {id: "macroCard:Wobble Bass > Cutoff", field: value, as: knobBefore}
+  - glide: {name: cutoff-ring, frames: 20, do: {hover: {id: window, x: 1000, y: 888}}}
+  - expect: {id: "macroCard:Wobble Bass > faceState", rings: {differsFrom: ringBefore}}
+  - expect: {id: "macroCard:Wobble Bass > Cutoff", value: {remembered: knobBefore}}
+  - mark: {check: 1, name: face-ring-moves}
+  - wait: {settleMs: 1500}

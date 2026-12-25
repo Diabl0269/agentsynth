@@ -15,37 +15,8 @@
 
 namespace synth {
 
-// One note inside a clip. startBeat is CLIP-RELATIVE (offset from the clip's own startBeat),
-// so moving a clip moves its notes with it and never rewrites them. `id` is a stable,
-// doc-assigned handle — never reused, and it survives a toVar/fromVar round trip the
-// same way Track/Clip/Lane ids do.
-struct MidiNote {
-    NoteId id;
-    double startBeat = 0.0;
-    double lengthBeats = 1.0;
-    int pitch = 60;
-    int velocity = 100;
-    int channel = 1;
-
-    // Skipped when the clip is flattened; keeps its id and fields. Additive: absent in a file loads as false.
-    bool muted = false;
-
-    // Per-hit drum settings, named and ranged like the Poly Sequencer's step settings. Applied only when the
-    // snapshot is built (and by Track In), never written into the notes' timing. Additive; each is saved only
-    // when not its default.
-    static constexpr bool isValidChance(int chance) noexcept { return chance >= 0 && chance <= 100; }
-    static constexpr bool isValidRepeat(int repeat) noexcept { return repeat >= 1 && repeat <= 8; }
-    static constexpr bool isValidNudge(double nudge) noexcept { return nudge >= -0.5 && nudge <= 0.5; }
-    static constexpr bool isValidCondition(int hit, int of) noexcept {
-        return of >= 1 && of <= 8 && hit >= 1 && hit <= of;
-    }
-    int chance = 100;   // percent chance the hit plays, rolled per pass
-    int repeat = 1;     // hits spread evenly over one grid step (a roll / ratchet)
-    bool flam = false;  // a softer grace hit just before the hit
-    double nudge = 0.0; // of the clip's grid step; negative = early
-    int condHit = 1;    // plays on pass condHit of every condOf passes; 1/1 = always
-    int condOf = 1;
-};
+struct TrackRow;  // TrackFolderNesting.h
+struct TrackSpot; // likewise
 
 // Notes stay sorted by (startBeat, pitch, id). A new field must be added to sameClipContent
 // (TimelineDocSectionSync.cpp), or sections will not notice it changed. One Clip type covers MIDI and audio; the
@@ -58,15 +29,15 @@ struct Clip {
     double lengthBeats = 4.0;
     std::vector<MidiNote> notes;
 
-    // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected: a security
-    // boundary.
+    std::vector<CcLane> ccLanes; // drawn controller curves, sorted by controller
+
+    // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected (security).
     juce::String assetRef;
 
-    // Playback gain applied to the asset, in dB. 0 dB = unity, and the value is deliberately
-    // unbounded here (the model does not know what a sane ceiling is for a given renderer).
+    // Playback gain applied to the asset, in dB; unbounded here (no model-level ceiling).
     double gainDb = 0.0;
 
-    // Fades measured in beats from the clip's own start / end. 0 = no fade. Never negative.
+    // Fades in beats from the clip's own start / end; never negative.
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
 
@@ -87,22 +58,26 @@ struct Clip {
     // A muted clip contributes nothing to TimelineSnapshot. Independent of Track::muted. Additive.
     bool muted = false;
 
-    // Drum-machine view of the clip: grid resolution and per-pitch mute/solo. Mute/solo is applied
-    // when the snapshot is built and never touches MidiNote::muted. Additive; written only when
-    // non-default.
+    // Drum-machine view of the clip: grid and per-pitch mute/solo (applied when the snapshot is built, never written to
+    // MidiNote::muted). Additive; written only when non-default.
     static constexpr int kDefaultStepsPerBar = 16;
     static constexpr bool isValidStepsPerBar(int steps) noexcept {
         return steps == 8 || steps == 16 || steps == 32 || steps == 64;
     }
-    int stepsPerBar = kDefaultStepsPerBar; // 8, 16, 32 or 64
-    // Swing: every second step of the grid (the odd ones, counting from 0) starts later. 0.5 is straight, 0.75 a
-    // shuffle; applied in TimelineSnapshot::buildFrom, never written into the notes.
+    int stepsPerBar = kDefaultStepsPerBar; // 8, 16, 32 or 64; ignored while drumStep is set
+    DrumStep drumStep;                     // the cell as a note length; read the grid through stepBeats()
+    double stepBeats(double beatsPerBar) const noexcept;
+    OwnStep gridStep() const noexcept; // the grid as the own step a setting written now takes
+    // Swing: every second step of swingStep's grid (the odd ones, counting from 0) starts later. 0.5 is straight, 0.75
+    // a shuffle; applied in TimelineSnapshot::buildFrom, never written into the notes.
     static constexpr double kStraightSwing = 0.5;
     static constexpr double kMaxSwing = 0.75;
     static constexpr bool isValidSwing(double swing) noexcept { return swing >= kStraightSwing && swing <= kMaxSwing; }
     double swing = kStraightSwing;
+    OwnStep swingStep;
     // Humanise: small deterministic random loudness and timing per hit, applied in the snapshot only.
     double humanise = 0.0; // 0..1
+    OwnStep humaniseStep;
     // The genre the Ideas popover last filled this clip with (an index of the Ideas styles); -1 = none. Shown nowhere
     // on the clip or timeline; it only keeps the popover's chip lit and leans the popover's takes. Never played.
     static constexpr int kNoDrumStyle = -1;
@@ -118,6 +93,9 @@ struct Clip {
         int pitch = 0;
         int lengthSteps = 0; // 0 = the clip's length
         double swing = -1.0; // < 0 = the clip's swing
+        OwnStep lengthStep;
+        OwnStep swingStep;
+        bool operator==(const DrumRow&) const = default;
     };
     static constexpr bool isValidHumanise(double amount) noexcept { return amount >= 0.0 && amount <= 1.0; }
     static constexpr bool isValidRowLength(int steps) noexcept { return steps >= 0 && steps <= kMaxRowLengthSteps; }
@@ -197,7 +175,8 @@ struct AutomationLane {
     static constexpr double kMinHeightScale = 0.5;
     static constexpr double kMaxHeightScale = 4.0;
     double heightScale = 1.0;
-    // Each modulator row's own height, by modulatorOrder key, within [kMinHeightScale, kMaxHeightScale]; saved.
+    // Each modulator row's own height, by modulatorOrder key; saved. At its smallest a row is one line at every zoom.
+    static constexpr double kMinModulatorHeightScale = 0.18;
     std::map<juce::String, double> modulatorHeightScales;
     // The height of a modulator row with no entry above; a file without it loads it as heightScale.
     double modulatorHeightScale = 1.0;
@@ -225,6 +204,9 @@ struct Track {
     bool muted = false;
     bool soloed = false;
     bool armed = false;
+    // Track folders (docs/timeline/track-folders.md). A member names its folder row; the members sit right below it.
+    TrackId folder;         // invalid = top level; a Folder row may name the folder that holds it
+    bool collapsed = false; // Folder rows only: everything inside is hidden
     // The clip row's height relative to the timeline's shared row height (1 = default). Display
     // data only, saved with the project; always within [kMinHeightScale, kMaxHeightScale].
     static constexpr double kMinHeightScale = 0.5;
@@ -249,20 +231,14 @@ struct Track {
         return kind == TrackKind::Midi && audioInput.kind == AudioInputChoice::Kind::Device;
     }
     std::vector<Clip> clips;
+    std::vector<TakeSet> takeSets; // Audio tracks: recorded takes and their comps (Timeline/TakeComp.h)
     std::vector<AutomationLane> lanes;
+    TrackFreeze freeze; // frozen playback (docs/timeline/freeze.md); a frozen track's clips and notes are locked
 
     // RUNTIME-ONLY: same contract as AutomationLane::orphaned, but for bindingUuid — see
     // that field's comment for the full unbound-vs-orphaned distinction. Never written by toVar,
     // always false after fromVar, and the only writer is TimelineDoc::reconcileBindings.
     bool orphaned = false;
-};
-
-// One named position in the arrangement, drawn as a flag on the ruler.
-struct Marker {
-    MarkerId id;
-    double beat = 0.0;
-    juce::String text;
-    juce::uint32 colourArgb = 0xffE0A33D; // amber; the editor overwrites this from the theme
 };
 
 // A placement's music, relative to its start and ignoring ids: clips by track, breakpoints by lane.
@@ -289,24 +265,6 @@ struct Section {
     double lengthBeats = 16.0;
     std::vector<SectionVariation> variations = std::vector<SectionVariation>(1); // never empty; [0] is letter 0
 };
-
-// One place a section plays: [startBeat, startBeat + the section's length). Placements never overlap.
-struct SectionPlacement {
-    PlacementId id;
-    SectionId section;
-    double startBeat = 0.0;
-    int variation = 0; // a letter present in its section
-};
-
-// Time opened at one placement's end when a section grows to hold a clip (TimelineDoc::growSectionsToFit): everything
-// from `atBeat` on moved later by `lengthBeats`.
-struct SectionGrowth {
-    double atBeat = 0.0;
-    double lengthBeats = 0.0;
-};
-
-// What to do with the music already at a drop target.
-enum class SectionDropMode { MakeRoom, Cover };
 
 // True when two clips hold the same music and settings, ignoring ids and link groups; startBeat is compared as given.
 bool sameClipContent(const Clip& a, const Clip& b);
@@ -384,8 +342,23 @@ public:
     // at any time. newIndex is clamped to the non-Automation slots (an Automation track never
     // moves). No-op (no revision bump, no notification) when id doesn't resolve or is at newIndex.
     bool moveTrack(TrackId id, int newIndex);
+    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one, or when it
+    // tears a moved folder from its block. `moved` are the tracks the user dragged: where they landed decides their
+    // folder (planTrackOrder, TrackFolderNesting.h).
+    bool setTrackOrder(const std::vector<TrackId>& order, const std::vector<TrackId>& moved = {});
+    // Track folders (TimelineDocFolders.cpp), each one step. placeTracks puts `moved` in the folder and at the place
+    // named; stepTracks moves each one place up (-1) or down (+1); both false when nothing can move. groupTracks puts
+    // `members` (tracks and folders) in a new Folder row where the first of them stood; invalid TrackId when nothing
+    // qualifies. ungroupFolder removes the row and leaves its members in the folder that held it. A Folder's own
+    // muted/soloed (setTrackMuted/Soloed) apply at play to everything inside it.
+    bool placeTracks(const std::vector<TrackId>& moved, const TrackSpot& spot);
+    bool stepTracks(const std::vector<TrackId>& moved, int direction, bool pastTracks = false);
+    TrackId groupTracks(const std::vector<TrackId>& members, const juce::String& name, juce::uint32 colourArgb);
+    bool ungroupFolder(TrackId folder);
+    bool setFolderCollapsed(TrackId folder, bool collapsed);
     // Removes every lane-less, clip-less Automation track as one mutation; false when none.
     bool removeEmptyAutomationTracks();
+    bool setTakeSets(TrackId track, std::vector<TakeSet> sets); // Audio tracks; validated (TimelineDocTakes.cpp)
     bool setTrackName(TrackId id, const juce::String& name);
     bool setTrackColour(TrackId id, juce::uint32 colourArgb);
     bool setTrackMuted(TrackId id, bool muted);
@@ -406,6 +379,13 @@ public:
     bool setTrackVoiceSnap(TrackId id, bool snapToKey);
     // Binds the track to a graph node by its "uuid" property. Pass an empty string to unbind.
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
+    bool setTrackFreeze(TrackId id, const TrackFreeze& freeze); // freeze.md; an inactive one unfreezes
+    bool hasFrozenTrack() const noexcept;                       // true while any track plays frozen
+    // Why time and sections cannot move now ("Unfreeze <track> to ..."), or empty. Every op that would move them
+    // refuses then and keeps this line until takeRefusal() reads it.
+    juce::String timeEditRefusal() const;
+    juce::String takeRefusal();
+    bool hasRefusal() const noexcept { return pendingRefusal.isNotEmpty(); }
     // Copies `source` directly below it with fresh ids; `uuidRemap` rebinds the copy (see the definition).
     TrackId duplicateTrack(TrackId source, const juce::String& name, juce::uint32 colourArgb,
                            const std::map<juce::String, juce::String>& uuidRemap);
@@ -452,30 +432,29 @@ public:
     // muted flag and every audio field. One mutation.
     bool moveClipToTrack(ClipId id, TrackId destTrack, double newStartBeat);
     bool resizeClip(ClipId id, double newLengthBeats);
-    // Renames the clip. The name is TRIMMED first and a name that is empty after trimming is
-    // REJECTED (no mutation) rather than stored — a blank clip title is indistinguishable from a
-    // rendering bug in the lane, and the rename UI's cancel path is a cancel, not an erase. No
-    // length cap and no other sanitisation, matching setTrackName exactly. Setting the name the
-    // clip already has (post-trim) is a no-op, like every other setter here.
+    // Renames the clip. The name is TRIMMED first and a name that is empty after trimming is REJECTED (no mutation)
+    // rather than stored: a blank title looks like a rendering bug in the lane. No length cap and no other
+    // sanitisation, matching setTrackName. Setting the name the clip already has (post-trim) is a no-op.
     bool setClipName(ClipId id, const juce::String& name);
     // Mutes / un-mutes the clip: a muted clip is excluded WHOLESALE from TimelineSnapshot (see
     // Clip::muted). Setting the flag it already has is a no-op — no revision bump, no notification.
     bool setClipMuted(ClipId id, bool muted);
-    // Drum-machine settings. stepsPerBar must be 8, 16, 32 or 64 and pitch 0..127, else false; a
-    // no-op change returns true without bumping the revision.
+    // Drum-machine settings; a no-op change returns true, a value out of range false. The two grids replace each other
+    // and are a view: every setting below keeps the grid it was written on, `step` or, when unset, the clip's now.
     bool setClipStepsPerBar(ClipId id, int stepsPerBar);
+    bool setClipDrumStep(ClipId id, DrumStep step);
     // Swing must be 0.5 to 0.75, else false.
-    bool setClipSwing(ClipId id, double swing);
+    bool setClipSwing(ClipId id, double swing, OwnStep step = {});
     // Humanise 0..1.
-    bool setClipHumanise(ClipId id, double amount);
+    bool setClipHumanise(ClipId id, double amount, OwnStep step = {});
     // The Ideas genre (-1 clears, else 0..Clip::kMaxDrumStyle).
     bool setClipDrumStyle(ClipId id, int style);
-    // A drum's own length in steps (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else
-    // Clip::isValidSwing). pitch 0..127.
-    bool setClipRowLength(ClipId id, int pitch, int lengthSteps);
-    bool setClipRowSwing(ClipId id, int pitch, double swing);
+    // A drum's own length (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else isValidSwing).
+    bool setClipRowLength(ClipId id, int pitch, int lengthSteps, OwnStep step = {});
+    bool setClipRowSwing(ClipId id, int pitch, double swing, OwnStep step = {});
     bool setClipScale(ClipId id, std::optional<synth::MusicalScale> scale, bool visible);
     bool setClipNoteRange(ClipId id, std::optional<std::pair<int, int>> range);
+    bool setClipControllerLane(ClipId id, int controller, std::vector<CcPoint> points); // empty points remove it
     bool setClipPitchMuted(ClipId id, int pitch, bool muted);
     bool setClipPitchSoloed(ClipId id, int pitch, bool soloed);
 
@@ -798,6 +777,10 @@ public:
     void forEachStoredVariationClip(const std::function<void(const Clip&)>& visit) const;
     // Rewrites the audio refs of those clips (and their stretch origins) through `rewrite`; false when none matched.
     bool remapStoredAssetRefs(const std::map<juce::String, juce::String>& rewrite);
+    // Calls `visit` for every audio file ref the document holds, wherever it sits; a ref may come more than once.
+    void forEachAssetRef(const std::function<void(const juce::String&)>& visit) const;
+    // Rewrites every one of those refs through `rewrite`, frozen tracks included; false when none matched.
+    bool remapAssetRefs(const std::map<juce::String, juce::String>& rewrite);
     // Turns each marker into a section up to the next marker (the last up to endBeat); returns placements made.
     int makeSectionsFromMarkers(double endBeat, const std::function<juce::uint32(int index)>& colourFor,
                                 double secondsPerBeat);
@@ -940,6 +923,7 @@ private:
     void finishSectionEdit() noexcept;
     // Section variations (TimelineDocSectionVariations.cpp).
     void refreshStoredVariations(Section& section);
+    bool refuseTimeEdit(); // true, keeping the reason for takeRefusal(), while a track is frozen
     PlacementContent variationContent(const Section& section, int letter) const;
     bool switchPlacementVariation(PlacementId placement, int letter);
     int newVariation(const SectionPlacement& placement, const std::set<std::int64_t>& ownTracks);
@@ -947,6 +931,11 @@ private:
     void forgetLaneInVariations(LaneId lane);
     void eraseLanePoints(double startBeat, double endBeat);
     std::vector<TrackId> trackIds(bool includeAutomation) const;
+    bool applyTrackRows(const std::vector<TrackRow>& rows); // a plan (TrackFolderNesting.h) as one edit
+    void arrangeTracks(const std::vector<TrackRow>& rows);
+    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
+    void settleFolderMembership();
+    void handMembersToParent(TrackId folder);
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
     void openRoomAt(double atBeat, double length, double secondsPerBeat);
@@ -969,6 +958,7 @@ private:
     int sectionSyncSuspended = 0;
     std::int64_t sectionStampCount = 0;
     std::vector<PlacementId> lastStampedPlacements;
+    juce::String pendingRefusal; // runtime only
     std::int64_t sectionEditCount = 0;
     bool sectionEditOpen = false;
     std::set<std::int64_t> storedStale; // runtime only: sections whose variations' stored music needs a refresh

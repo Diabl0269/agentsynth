@@ -8,16 +8,29 @@
 // owns the single instance and hands a reference to TimelineRulerComponent (getViewState() exposes
 // it), so every consumer maps beats to pixels identically and there is exactly one place
 // zoom/scroll/snap state lives.
+namespace synth {
+class TempoMapData;
+}
+
 namespace synth::ui {
 
 struct TimelineViewState {
     // Zoom clamp bounds (pixels per beat). 1.5 keeps a many-minute arrangement scrollable in a
-    // panel-width view; 512 is close enough to sample-accurate editing for a beat-grid timeline.
+    // panel-width view; 512 is the default ceiling (maxPixelsPerBeat), enough for a note grid.
     static constexpr double kMinPixelsPerBeat = 1.5;
     static constexpr double kMaxPixelsPerBeat = 512.0;
 
-    double pixelsPerBeat = 24.0;   // zoom; always clamped to [kMinPixelsPerBeat, kMaxPixelsPerBeat]
+    // The song's bar lines when its time signature changes along the way; null or unchanged means every bar is the
+    // `beatsPerBar` a caller passes. Non-owning (the transport's map).
+    const synth::TempoMapData* meter = nullptr;
+    // True when the song's time signature changes, so bar lines are not a whole number of `beatsPerBar` apart.
+    bool barsVary() const noexcept;
+
+    double pixelsPerBeat = 24.0;   // zoom; clamped to [kMinPixelsPerBeat, maxPixelsPerBeat]
     double firstVisibleBeat = 0.0; // scroll; the beat at local x == 0, always clamped >= 0
+    // This instance's zoom-in ceiling. Only the timeline raises it (TimelineZoomDepth.h); the piano roll and the drum
+    // machine keep the default.
+    double maxPixelsPerBeat = kMaxPixelsPerBeat;
 
     double beatToX(double beat) const noexcept { return (beat - firstVisibleBeat) * pixelsPerBeat; }
     double xToBeat(double x) const noexcept { return firstVisibleBeat + x / pixelsPerBeat; }
@@ -30,9 +43,42 @@ struct TimelineViewState {
     // to the clamp by design — there is no valid firstVisibleBeat that satisfies both.
     void zoomAroundX(double factor, double anchorX) noexcept {
         const double anchorBeat = xToBeat(anchorX);
-        pixelsPerBeat = std::clamp(pixelsPerBeat * factor, kMinPixelsPerBeat, kMaxPixelsPerBeat);
+        // A tempo change can lower the ceiling under a zoom already past it: that zoom stays until zoomed out.
+        const double ceiling = std::max(maxPixelsPerBeat, pixelsPerBeat);
+        pixelsPerBeat = std::clamp(pixelsPerBeat * factor, kMinPixelsPerBeat, ceiling);
         firstVisibleBeat = std::max(0.0, anchorBeat - anchorX / pixelsPerBeat);
     }
+
+    // The horizontal view as one value (zoom and scroll), for a fit, a glide and "back to the previous zoom".
+    struct View {
+        double pixelsPerBeat = 24.0;
+        double firstVisibleBeat = 0.0;
+        bool operator==(const View&) const = default;
+    };
+    View view() const noexcept { return {pixelsPerBeat, firstVisibleBeat}; }
+    // Sets the view through the same clamps as every zoom and scroll (zoom within [min, ceiling], origin >= 0).
+    void setView(const View& v) noexcept {
+        // As zoomAroundX: a zoom already past a lowered ceiling may stay, never grow.
+        pixelsPerBeat = std::clamp(v.pixelsPerBeat, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, pixelsPerBeat));
+        firstVisibleBeat = std::max(0.0, v.firstVisibleBeat);
+    }
+    // The view that shows [startBeat, endBeat] across `widthPx` with `marginPx` of air each side. The zoom is clamped
+    // like every zoom (a span too short for the ceiling is centred at it; one too long stops at the floor), and the
+    // origin never goes below beat 0.
+    View viewFitting(double startBeat, double endBeat, double widthPx, double marginPx = kFitMarginPx) const noexcept {
+        const double span = std::max(endBeat - startBeat, 1.0e-6);
+        const double usable = std::max(widthPx - 2.0 * marginPx, 1.0);
+        const double zoom = std::clamp(usable / span, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, kMinPixelsPerBeat));
+        const double centre = 0.5 * (startBeat + endBeat);
+        const double first = centre - widthPx / (2.0 * zoom);
+        if (first >= 0.0 || zoom <= kMinPixelsPerBeat)
+            return {zoom, std::max(0.0, first)};
+        // A span that starts at the very beginning cannot be given air on its left (the origin stops at beat 0): the
+        // margin goes to the right edge only, so it still fills the width.
+        const double fromZero = std::max(widthPx - marginPx, 1.0) / std::max(endBeat, 1.0e-6);
+        return {std::clamp(fromZero, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, kMinPixelsPerBeat)), 0.0};
+    }
+    static constexpr double kFitMarginPx = 12.0;
 
     // The pixel a line at `x` is drawn on. A line exactly halfway between two pixels would round either way depending
     // on float error in the origin, so a scrolling grid flickered; the nudge makes those ties always round up.
@@ -241,9 +287,14 @@ private:
 
     // floor(beat / step + offset) * step, with the step an exact fraction of a beat when it has one so a triplet
     // step (a third of a beat) never drifts.
+    // onGrid under a meter change: the grid restarts at every bar line, and never steps past the next one.
+    double onBarGrid(double beat, double offset) const noexcept;
+
     double onGrid(double beat, double beatsPerBar, double offset) const noexcept {
         if (!snapEnabled)
             return beat;
+        if (barsVary() && snap != Snap::Off)
+            return onBarGrid(beat, offset);
         long long num = 0;
         long long den = 1;
         if (exactStep(snap, num, den))

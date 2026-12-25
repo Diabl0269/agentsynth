@@ -2,6 +2,7 @@
 // (Up/Down/Left/Right/Enter, including the searchEditor KeyListener interception) and starting a
 // drag-and-drop session for a row.
 #include "ModuleLibraryComponent.h"
+#include "ModuleLibrarySnippetRow.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/SearchPillField.h"
@@ -20,19 +21,23 @@ void ModuleLibraryComponent::mouseMove(const juce::MouseEvent& e) {
     // The help button shares the strip's row, so its own hover is a sub-check within it —
     // shares getHelpButtonBounds() with paint() and mouseDown() (see that method's comment).
     helpButtonHovered = topStripHovered && getHelpButtonBounds().contains(e.getPosition());
+    const bool wasImportHovered = importHovered;
+    importHovered = isOnImportControl(e.getPosition());
 
     const int entryUnderMouse = getEntryIndexAtComponentY(e.y);
     // Only interactive rows can be hovered; headers and hints clamp to -1.
     const int newIndex = isInteractiveEntry(entryUnderMouse) ? entryUnderMouse : -1;
 
     if (newIndex != hoveredIndex || topStripHovered != wasTopStripHovered ||
-        helpButtonHovered != wasHelpButtonHovered) {
+        helpButtonHovered != wasHelpButtonHovered || importHovered != wasImportHovered) {
         hoveredIndex = newIndex;
 
         // Update tooltip: the shared TooltipWindow (owned by MainComponent) reads
         // this component's tooltip string on each hover. Setting it here on hover
         // change means each draggable row surfaces its per-module description.
-        if (helpButtonHovered) {
+        if (importHovered) {
+            setTooltip("Add a snippet file (.agsnip) to your library.");
+        } else if (helpButtonHovered) {
             setTooltip("Open a quick guide to using the module library.");
         } else if (topStripHovered) {
             setTooltip("Collapse or expand every category in the library.");
@@ -49,7 +54,7 @@ void ModuleLibraryComponent::mouseMove(const juce::MouseEvent& e) {
     // An unavailable row is not draggable, so it must not advertise the grab hand.
     if (hoveredIndex >= 0 && isDraggableEntry(hoveredIndex) && isEntryEnabled(hoveredIndex))
         setMouseCursor(synth::ui::dragGrabCursor());
-    else if (topStripHovered || isHeaderEntry(entryUnderMouse) || isSubHeaderEntry(entryUnderMouse) ||
+    else if (importHovered || topStripHovered || isHeaderEntry(entryUnderMouse) || isSubHeaderEntry(entryUnderMouse) ||
              isActionEntry(hoveredIndex))
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     else
@@ -57,8 +62,9 @@ void ModuleLibraryComponent::mouseMove(const juce::MouseEvent& e) {
 }
 
 void ModuleLibraryComponent::mouseExit(const juce::MouseEvent&) {
-    if (hoveredIndex != -1 || topStripHovered || helpButtonHovered) {
+    if (hoveredIndex != -1 || topStripHovered || helpButtonHovered || importHovered) {
         hoveredIndex = -1;
+        importHovered = false;
         topStripHovered = false;
         helpButtonHovered = false;
         setTooltip(kDefaultTooltip);
@@ -86,6 +92,15 @@ void ModuleLibraryComponent::mouseDown(const juce::MouseEvent& e) {
     const auto& entry = entries[(size_t)index];
 
     if (entry.kind == RowKind::Header) {
+        if (entry.text == kSnippetsHeader && pressSuppressesRowDrag(e.mods)) {
+            showSnippetsHeaderMenu();
+            return;
+        }
+        if (isOnImportControl(e.getPosition())) {
+            if (onSnippetImportRequested)
+                onSnippetImportRequested();
+            return;
+        }
         toggleSection(entry.text);
         return;
     }
@@ -131,6 +146,10 @@ void ModuleLibraryComponent::mouseDown(const juce::MouseEvent& e) {
 void ModuleLibraryComponent::showSnippetContextMenu(int index, std::optional<juce::Rectangle<int>> screenAnchor) {
     const auto name = entries[(size_t)index].text;
     juce::PopupMenu m;
+    m.addItem("Export...", [this, name] {
+        if (onSnippetExportRequested)
+            onSnippetExportRequested(name);
+    });
     m.addItem("Delete Snippet", [this, name] {
         if (onSnippetDeleteRequested)
             onSnippetDeleteRequested(name);
@@ -143,15 +162,43 @@ void ModuleLibraryComponent::showSnippetContextMenu(int index, std::optional<juc
     m.showMenuAsync(options);
 }
 
+void ModuleLibraryComponent::showSnippetsHeaderMenu(std::optional<juce::Rectangle<int>> screenAnchor) {
+    juce::PopupMenu m;
+    m.addItem("Import...", [this] {
+        if (onSnippetImportRequested)
+            onSnippetImportRequested();
+    });
+    if (showContextMenuHook_) {
+        showContextMenuHook_(m);
+        return;
+    }
+    m.showMenuAsync(synth::ui::contextMenuOptions(screenAnchor));
+}
+
+bool ModuleLibraryComponent::isOnImportControl(juce::Point<int> p) const {
+    for (const auto& row : buildRows())
+        if (entries[(size_t)row.entryIndex].kind == RowKind::Header &&
+            entries[(size_t)row.entryIndex].text == kSnippetsHeader)
+            return !isInPinnedChrome(p.y) &&
+                   synth::ui::snippetImportRect(getRowContentWidth(), row.y).contains(p.x, p.y + scrollOffset);
+    return false;
+}
+
 bool ModuleLibraryComponent::showContextMenuForKeyboardFocus() {
-    if (keyboardFocusedIndex < 0 || keyboardFocusedIndex >= (int)entries.size() ||
-        entries[(size_t)keyboardFocusedIndex].kind != RowKind::Snippet)
+    if (keyboardFocusedIndex < 0 || keyboardFocusedIndex >= (int)entries.size())
+        return false;
+    const auto& focused = entries[(size_t)keyboardFocusedIndex];
+    const bool snippetsHeader = focused.kind == RowKind::Header && focused.text == kSnippetsHeader;
+    if (focused.kind != RowKind::Snippet && !snippetsHeader)
         return false;
     for (const auto& row : buildRows()) {
         if (row.entryIndex != keyboardFocusedIndex)
             continue;
         const juce::Rectangle<int> rowBounds(0, row.y - scrollOffset, getWidth(), row.height);
-        showSnippetContextMenu(keyboardFocusedIndex, localAreaToGlobal(rowBounds));
+        if (snippetsHeader)
+            showSnippetsHeaderMenu(localAreaToGlobal(rowBounds));
+        else
+            showSnippetContextMenu(keyboardFocusedIndex, localAreaToGlobal(rowBounds));
         return true;
     }
     return false;

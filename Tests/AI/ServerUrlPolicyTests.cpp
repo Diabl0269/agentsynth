@@ -75,8 +75,14 @@ TEST(CredentialSentToUnverifiedHostGuard, EveryAuthorizationHeaderSiteGatesOnThe
     static const std::regex attach(R"re("Authorization"|"Bearer )re");
     static const std::regex authClientBuild(R"re(AuthClient\s*\(([^;]*))re");
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
-        if (std::regex_search(text, attach)) {
-            if (file == "Source/AI/RemoteProvider.cpp" || file == "Source/AI/RemoteProviderAuth.cpp") {
+        using synth::test::source_scan::mentionsAny;
+        if (mentionsAny(text, {"\"Authorization\"", "\"Bearer "}) && std::regex_search(text, attach)) {
+            if (file.rfind("Source/AI/Mcp/", 0) == 0) {
+                // The local agent server checks (and its connect command names) its OWN per-start key on requests
+                // it receives; it never sends a header anywhere, and the account token must never reach it.
+                EXPECT_EQ(text.find("accessToken"), std::string::npos) << file << " must not touch the account token";
+                EXPECT_EQ(text.find("AccountService"), std::string::npos) << file;
+            } else if (file == "Source/AI/RemoteProvider.cpp" || file == "Source/AI/RemoteProviderAuth.cpp") {
                 EXPECT_NE(text.find("isOfficialServer"), std::string::npos)
                     << file << " attaches the token without checking isOfficialServer";
             } else {
@@ -86,7 +92,8 @@ TEST(CredentialSentToUnverifiedHostGuard, EveryAuthorizationHeaderSiteGatesOnThe
             }
         }
         if (file == "Source/AI/AuthClient.cpp" || file == "Source/AI/AuthClient.h" ||
-            file == "Source/AI/AccountService.cpp" || file == "Source/AI/AccountService.h")
+            file == "Source/AI/AccountService.cpp" || file == "Source/AI/AccountService.h" ||
+            !mentionsAny(text, {"AuthClient"}))
             continue;
         for (std::sregex_iterator it(text.begin(), text.end(), authClientBuild), end; it != end; ++it) {
             const std::string args = (*it)[1].str().substr(0, 80);

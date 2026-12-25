@@ -10,6 +10,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 class ClipWarp;
 
 /**
@@ -152,7 +154,7 @@ public:
 
         // The open file's length in PLAYBACK frames (0 when nothing is open). Published by the
         // prefetch thread before `clipId`; read by waitUntilPrimed(), which must not wait for frames
-        // that do not exist. Nothing on the audio path reads it.
+        // that do not exist. The audio thread reads it for the clip edge ramp (AudioClipEdgeDeclick.h).
         std::atomic<std::int64_t> playbackLengthFrames{0};
 
         // The opened file's header sample rate (0 until open). Diagnostics only; nothing in the
@@ -165,15 +167,13 @@ public:
 
     // ---- Message thread ----
 
-    /** Where asset refs resolve. Either file may be invalid, which simply makes the refs that would
-     *  have resolved against it unresolvable (and therefore silent — a separate "missing media"
-     *  placeholder owns the UI for that). `bundleRoot` is the `.agsproj` directory; `recordingsRoot`
+    /** Where asset refs resolve. An invalid file makes the refs that would resolve against it unresolvable
+     *  (silent; a "missing media" placeholder owns the UI). `bundleRoot` is the `.agsproj` directory; `recordingsRoot`
      *  is the `<app data>/<settings folder>/Recordings` directory unsaved-project takes are written
      *  into. Safe to call at any time; it affects the NEXT `syncToSnapshot`. */
     void setAssetRoots(const juce::File& bundleRoot, const juce::File& recordingsRoot);
 
     juce::File getBundleRoot() const;
-    juce::File getRecordingsRoot() const;
 
     /** Opens / keeps / closes streams so that every audio clip in `snapshot` that resolves to a
      *  real file has one, up to `kMaxStreams` (see the class comment's pool-cap policy). Called by
@@ -196,6 +196,8 @@ public:
 
     /** The header sample rate of `file`, or 0 when unreadable. Opens the file: message thread only. */
     static double readFileSampleRate(const juce::File& file);
+    /** The length of `file` in seconds, or 0 when unreadable. Opens the file: message thread only. */
+    static double readFileSeconds(const juce::File& file);
 
     /** Called from `AudioEngine::handleStreamFormatChange` (`audioDeviceAboutToStart` /
      *  `prepareForHost`) whenever the engine's sample rate or block size changes. Every ring's
@@ -234,7 +236,8 @@ public:
      *
      *  With the prefetch thread paused for a test this fills synchronously on the calling thread,
      *  exactly like `pumpForTest()`, so an offline render stays deterministic and sleep-free. */
-    bool waitUntilPrimed(double beat, double bpm, double sampleRate, int framesAhead, int timeoutMs = 2000);
+    bool waitUntilPrimed(double beat, double bpm, double sampleRate, int framesAhead, int timeoutMs = 2000,
+                         const TempoMapData* map = nullptr);
 
     // ---- Audio thread (lock-free, allocation-free, never blocks) ----
 
@@ -266,9 +269,6 @@ public:
 
     /** True when `clipId` has a slot AND its reader is open. */
     bool isClipReady(std::int64_t clipId) const noexcept;
-
-    /** The header sample rate of the file `clipId` streams from, or 0. Diagnostics only. */
-    double getStreamFileSampleRate(std::int64_t clipId) const noexcept;
 
     /** Frames of audio this service holds resident for `clipId`: `kRingFrames` once its ring has
      *  been allocated, 0 before that — and NEVER the file's length, however long the take is. The
@@ -390,7 +390,8 @@ private:
     };
     using PrimeTargets = std::array<PrimeTarget, kMaxStreams>;
 
-    PrimeTargets primeTargetsForBeat(double beat, double bpm, double sampleRate, int framesAhead) const;
+    PrimeTargets primeTargetsForBeat(double beat, double bpm, double sampleRate, int framesAhead,
+                                     const TempoMapData* map) const;
     static std::int64_t warpedFramesAhead(double sourceBpm, double bpm, double sampleRate, int framesAhead) noexcept;
     void publishWantedFrames(const PrimeTargets& targets);
     bool isPrimed(const PrimeTargets& targets) const;

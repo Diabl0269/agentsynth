@@ -2,7 +2,7 @@
 // functions below) so the mixer column and the transport bar call the SAME code instead
 // of a second implementation. Deliberately holds only the pieces that need no registry of their
 // own -- each surface keeps its OWN MidiLearnableRegistry-shaped type
-// (ModuleComponent::MidiLearnableRegistry, MixerColumnComponent's, TimelineTransportBar's),
+// (synth::ui::MidiLearnableRegistry, MixerColumnComponent's, TimelineTransportBar's),
 // because what a registry entry keys on differs per surface (a juce::RangedAudioParameter* for a
 // parameter target, a juce::String actionId for an action target) and a shared generic registry
 // would cost more in indirection than the ~20 lines of add()/find()/refreshBadges() it would save
@@ -44,7 +44,7 @@ void appendMidiLearnMenuItems(juce::PopupMenu& menu, const MenuContent& content)
         return;
     }
 
-    menu.addItem(-1, "MIDI: " + content.mappingLabel, false, false); // disabled title row
+    menu.addItem(-1, midiMappingTooltipLine(content.mappingLabel), false, false); // disabled title row
 
     if (content.editAssignment)
         menu.addItem("Edit MIDI assignment...", content.editAssignment);
@@ -78,6 +78,15 @@ juce::Rectangle<int> midiMappedDotRect(juce::Rectangle<int> controlBounds) {
 void paintMidiMappedDot(juce::Graphics& g, juce::Rectangle<int> controlBounds, juce::Colour badgeColour) {
     g.setColour(badgeColour);
     g.fillEllipse(midiMappedDotRect(controlBounds).toFloat());
+}
+
+juce::String midiMappingTooltipLine(const juce::String& label) { return "MIDI: " + label; }
+
+juce::String tooltipWithMidiMapping(const juce::String& base, const juce::String& label) {
+    if (label.isEmpty())
+        return base;
+    const auto line = midiMappingTooltipLine(label);
+    return base.isNotEmpty() ? base + "\n" + line : line;
 }
 
 float midiLearnArmedOutlineAlpha(double elapsedMs) {

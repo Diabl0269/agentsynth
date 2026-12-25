@@ -11,6 +11,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 add_executable(Tests
     TestMain.cpp
+    WindowsCrashReportTests.cpp
     UI/Layout/LayoutUtilTests.cpp
     UI/Layout/LayoutUtilDisplacementTests.cpp
     UI/Layout/LayoutUtilOutputDockTests.cpp
@@ -47,14 +48,6 @@ add_executable(Tests
     Modules/NameCaseSweepTests.cpp
     Modules/Pluck/PluckModuleTests.cpp
     Modules/Mallet/MalletModuleTests.cpp
-    Modules/Sampler/SamplerRegionTests.cpp
-    Modules/Sampler/SamplerNoteNamesTests.cpp
-    Modules/Sampler/SamplerInstrumentTests.cpp
-    Modules/Sampler/SfzReaderTests.cpp
-    Modules/Sampler/SamplerVoicePoolTests.cpp
-    Modules/Sampler/SamplerInstrumentModeTests.cpp
-    Modules/Sampler/SamplerMapEditTests.cpp
-    Modules/Sampler/SoundPackLibraryTests.cpp
     SoundPacks/SoundPackIndexTests.cpp
     SoundPacks/CoreSoundsTests.cpp
     SoundPacks/StarterPackTests.cpp
@@ -158,7 +151,6 @@ add_executable(Tests
     Timeline/RecordTapTests.cpp
     Mixer/ChannelStripTests.cpp
     Mixer/MixerPanLawTests.cpp
-    Mixer/PeakMeterLatchTests.cpp
     Mixer/MixerSoloTests.cpp
     Mixer/SidechainKeyGraphTests.cpp
     Mixer/ProjectLoadStripGainTests.cpp
@@ -200,6 +192,7 @@ add_executable(Tests
     Mixer/Sends/MixerSendLevelTests.cpp
     Mixer/Sends/MixerSendBypassTests.cpp
     Mixer/Sends/MixerSendFlowTests.cpp
+    Mixer/Sends/BusInsertsProcessSendsTests.cpp
     Mixer/Sends/MixerBusSoloTests.cpp
     Mixer/Sends/MixerSendLatencyTests.cpp
     Mixer/Sends/MixerSendAutomationLaneTests.cpp
@@ -210,7 +203,7 @@ add_executable(Tests
     Mixer/Sends/MixerKeySendTests.cpp
     Mixer/Sends/MixerKeySendDuckingTests.cpp
     Engine/LatencyAlignmentTests.cpp
-    Timeline/AudioClipPlaybackTests.cpp
+    Timeline/AudioClipPlaybackTests.cpp Timeline/AudioClipEdgeDeclickTests.cpp
     Plugin/PluginCardLayoutStoreTests.cpp
     Plugin/ModuleCardLayoutStoreTests.cpp
     Plugin/PluginScan/PluginScanLifecycleTests.cpp
@@ -321,12 +314,13 @@ add_executable(Tests
     UI/Graph/GraphEditor/GraphEditorPolyLinkTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyOutputTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyChainTests.cpp
+    UI/Graph/GraphEditor/GraphEditorCableChipLayoutTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyBadgeTooltipTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripOutputDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripInputDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOFxRightLegTests.cpp
-    UI/Graph/ModuleComponent/DualIOJackGlideTests.cpp Macros/MacroCardPortGlideTests.cpp
+    UI/Graph/ModuleComponent/DualIOJackGlideTests.cpp UI/Graph/ModuleComponent/DualIOFollowsLeftTests.cpp Macros/MacroCardPortGlideTests.cpp
     UI/Graph/GraphEditor/GraphEditorIntegrationTests.cpp
     UI/Graph/GraphEditor/GraphEditorViewportTests.cpp
     UI/Graph/GraphEditor/GraphEditorMinimapSlideTests.cpp
@@ -469,6 +463,7 @@ add_executable(Tests
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabPanelDetachModeTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabInfoTooltipsTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabToolbarLabelsTests.cpp
+    UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabSwitchTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAnimationModeTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabMidiRemoteTests.cpp
     UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabUsageStatsTests.cpp
@@ -501,6 +496,7 @@ add_executable(Tests
     UI/Theme/FaderRenderTests.cpp
     UI/Theme/UiTextWidthTests.cpp
     UI/Theme/MenuCornerTests.cpp
+    UI/Theme/GlyphInkCentreTests.cpp
     UI/Theme/AlertIconBoundsTests.cpp
     UI/Theme/IconLibraryTests.cpp
     UI/Chrome/StatusBarTests.cpp
@@ -621,6 +617,7 @@ add_executable(Tests
     UI/PianoRoll/PianoRollVelocitySlideTests.cpp
     Music/MusicalScaleTests.cpp
     Music/MusicalScaleChordTests.cpp
+    Music/NoteNamesTests.cpp
     UI/PianoRoll/NoteColourTests.cpp
     Modules/ModuleMidiFlagsTests.cpp
     App/FocusArbitration/FocusArbitrationClipboardTests.cpp
@@ -822,7 +819,6 @@ add_executable(Tests
     Mixer/MixerModel/MixerModelMasterInsertTests.cpp
     Mixer/MixerModel/MixerModelMasterRecTapTests.cpp
     UI/Mixer/MixerMasterColumnInsertTests.cpp
-    Engine/OutputMeterTapTests.cpp
     UI/Layout/KeyboardContextMenuTests.cpp
     UI/Layout/MenuPlacementTests.cpp
     # Piano roll focused note, spoken value, names and keyboard reach
@@ -877,6 +873,7 @@ add_executable(Tests
     UI/Graph/CardLayoutEditor/OnCard/OnCardEditorSessionTests.cpp
     UI/Graph/CardLayoutEditor/OnCard/OnCardEditorUndoTests.cpp
     UI/Graph/CardLayoutEditor/OnCard/OnCardAddControlTests.cpp
+    UI/Graph/CardLayoutEditor/OnCard/OnCardFullWidthBlocksTests.cpp
     UI/Graph/CardLayoutEditor/OnCard/OnCardControlMotionTests.cpp
     UI/Graph/CardLayoutEditor/OnCard/OnCardScopeTests.cpp
     UI/Graph/CardLayoutEditor/OnCard/OnCardPanelOnlyTests.cpp
@@ -923,14 +920,12 @@ if(WIN32)
         COMMENT "Copying WinSparkle.dll next to Tests"
     )
 endif()
-
 # Writes Tests.pdb (MSVC) so the in-process crash reporter (WindowsCrashReport.h) can print function names.
 # Off by default; the Windows CI job turns it on. /DEBUG turns off the linker's default /OPT, so restore it.
 option(AGENTSYNTH_TEST_PDB "Link Tests with /DEBUG so crash stacks are symbolized (MSVC)" OFF)
 if(MSVC AND AGENTSYNTH_TEST_PDB)
     target_link_options(Tests PRIVATE /DEBUG /OPT:REF /OPT:ICF)
 endif()
-
 target_link_libraries(Tests PRIVATE
     GTest::gtest
     # AppUI links Core PUBLIC. Linking the library instead of recompiling its sources here halves
@@ -963,6 +958,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/TimelineTests.cmake) # the timeline UI tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SongLayoutTests.cmake) # the song-layout expansion and sequencer repair tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/RecordingTests.cmake) # MIDI and audio recording, each track's input
 include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge notes: store, request, project file, card
+include(${CMAKE_CURRENT_SOURCE_DIR}/McpServerTests.cmake) # the opt-in local agent server (MCP)
 include(${CMAKE_CURRENT_SOURCE_DIR}/ShortcutFoldTests.cmake) # the Keyboard Shortcuts fold motion tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/WelcomeScreenTests.cmake) # the Welcome screen and its Help build strip tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundPackRowGlideTests.cmake) # the Sound packs row glide tests
@@ -978,6 +974,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/MacroFoldTests.cmake) # the macro fold motio
 include(${CMAKE_CURRENT_SOURCE_DIR}/MacroCardCableDropTests.cmake) # a cable dragged onto a folded macro card
 include(${CMAKE_CURRENT_SOURCE_DIR}/InsertBetweenTests.cmake) # a module dropped between cards
 include(${CMAKE_CURRENT_SOURCE_DIR}/SharedOutputCvTests.cmake) # cables on Level, Pan and the shared Mix
+include(${CMAKE_CURRENT_SOURCE_DIR}/OutputMeterTests.cmake) # the master output's peak and loudness
 include(${CMAKE_CURRENT_SOURCE_DIR}/MixerRowTests.cmake) # mixer insert/send rows and focusable controls
 include(${CMAKE_CURRENT_SOURCE_DIR}/ParametricEQTests.cmake) # the Parametric EQ engine, saved model and hidden bands
 include(${CMAKE_CURRENT_SOURCE_DIR}/MotionPolishTests.cmake) # the last instant changes that now animate
@@ -988,12 +985,14 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/HostedPluginTests.cmake) # the hosted plugin
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowserTests.cmake) # the sound index and the Sounds view
 include(${CMAKE_CURRENT_SOURCE_DIR}/StartupGuardTests.cmake) # window placement, unhandled-exception log
 include(${CMAKE_CURRENT_SOURCE_DIR}/LoopWrapTests.cmake) # Track In across a loop wrap, every block size
+include(${CMAKE_CURRENT_SOURCE_DIR}/MidiControllerTests.cmake) # controller curves and the MIDI CC module
 include(${CMAKE_CURRENT_SOURCE_DIR}/ControlStyleTests.cmake) # knob and fader styles, per module and per type
 include(${CMAKE_CURRENT_SOURCE_DIR}/CustomFilterTests.cmake) # the Filter's Custom type and its per-note modes
 include(${CMAKE_CURRENT_SOURCE_DIR}/ThemeSweepTests.cmake) # the theme sweep: every dialog, window, card and the shell in all themes
 include(${CMAKE_CURRENT_SOURCE_DIR}/DrumKitPadSoundTests.cmake) # Drum Kit pads playing other modules, sounds and drops
 include(${CMAKE_CURRENT_SOURCE_DIR}/CableFoldTests.cmake) # the More row a cable drag opened folds away again
 include(${CMAKE_CURRENT_SOURCE_DIR}/MidiRemoteTests.cmake) # the MIDI Remote model, engine and MIDI Learn pages
+include(${CMAKE_CURRENT_SOURCE_DIR}/SamplerTests.cmake) # the Sampler engine: instruments, regions, granular
 include(GoogleTest)
 # The post-build discovery step runs the binary with --gtest_list_tests. CMake's default budget for
 # that is 5 s, which the suite outgrew somewhere past ~1250 tests: discovery times out, the build

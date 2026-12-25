@@ -339,3 +339,66 @@ TEST(TimelineSectionStripFreeGapTest, ALooseClipInTheSpanStillMakesRoom) {
     EXPECT_DOUBLE_EQ(f.doc.getPlacements()[1].startBeat, 24.0);
     EXPECT_GT(f.startOf(f.two), 32.0) << "the copy at 24..32 met the loose clip, so what follows moved";
 }
+
+namespace {
+
+struct StartStripRig : sectionstrip_test::StripFixture {
+    synth::PlacementId intro, verse;
+    juce::Point<float> down;
+
+    StartStripRig() {
+        doc.addClip(track, 4.0, 4.0, "Intro clip");
+        doc.addClip(track, 12.0, 4.0, "Verse clip");
+        doc.makeSection(4.0, 12.0, "Intro", 0xff56D4C0, 0.5);
+        doc.makeSection(12.0, 20.0, "Verse", 0xff4FC1FF, 0.5);
+        strip.refresh();
+        intro = doc.getPlacements()[0].id;
+        verse = doc.getPlacements()[1].id;
+    }
+    void press(double beat, int flags = 0) {
+        down = {x(beat), 12.0f};
+        strip.mouseDown(event(down, down, false, flags));
+    }
+    void dragTo(float px) { strip.mouseDrag(event({px, 12.0f}, down, true)); }
+    void release(float px) { strip.mouseUp(event({px, 12.0f}, down, true)); }
+};
+
+// Regression test for FRO2779: the dragged section's picture ran on past the start while its landing stayed at beat 0.
+TEST(TimelineSectionStripDragTest, ASectionDraggedPastTheStartIsDrawnAtBeatZero) {
+    for (const double scrolled : {0.0, 2.0}) {
+        SCOPED_TRACE(scrolled);
+        StartStripRig f;
+        f.state.firstVisibleBeat = scrolled;
+        f.press(8.0);
+        f.dragTo(2.0f);
+        EXPECT_GE(f.strip.getDragGhostBoundsForTest().getX(), (float)f.state.beatToX(0.0));
+        if (scrolled == 0.0)
+            EXPECT_EQ(f.strip.getDropHintTextForTest(), "Starts at bar 1");
+        f.dragTo(f.x(9.0));
+        EXPECT_NE(f.strip.getDropHintTextForTest(), "Starts at bar 1");
+        f.dragTo(2.0f);
+        f.release(2.0f);
+        EXPECT_DOUBLE_EQ(f.doc.getPlacement(f.intro)->startBeat, 0.0);
+    }
+}
+
+TEST(TimelineSectionStripDragTest, ASectionGroupIsClampedByItsLeftmostBlock) {
+    StartStripRig f;
+    f.press(8.0);
+    f.release(f.x(8.0));
+    f.press(16.0, juce::ModifierKeys::commandModifier);
+    f.release(f.x(16.0));
+    ASSERT_EQ(f.strip.getSelectedPlacements().size(), 2u);
+    f.press(16.0); // grabbed by the one that is NOT leftmost
+    f.dragTo(f.x(17.0));
+    ASSERT_EQ(f.strip.getDragMembersForTest().size(), 2u);
+    const float spacing =
+        f.strip.getDragMemberGhostBoundsForTest(1).getX() - f.strip.getDragMemberGhostBoundsForTest(0).getX();
+    f.dragTo(2.0f);
+    for (int i = 0; i < 2; ++i)
+        EXPECT_GE(f.strip.getDragMemberGhostBoundsForTest(i).getX(), (float)f.state.beatToX(0.0)) << i;
+    EXPECT_FLOAT_EQ(
+        f.strip.getDragMemberGhostBoundsForTest(1).getX() - f.strip.getDragMemberGhostBoundsForTest(0).getX(), spacing);
+}
+
+} // namespace

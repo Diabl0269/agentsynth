@@ -1,0 +1,55 @@
+# The 3D morph map on the LFO card: the 3D pill widens the card and grows the Morph Z slider out of
+# the plot's right edge; the slider moves the cursor's depth and the dots answer with size and brightness; off puts the
+# flat map back; undo runs the switch backwards.
+record: true
+save_project: fro916 3d morph lfo
+steps:
+  - look: {motion: full}
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1 > 3D", showing: true, within_ms: 3000}
+  - screenshot: {id: "card:LFO 1", name: flat}
+  - glide: {name: 3d-on, frames: 16, do: {click: {id: "card:LFO 1 > 3D"}}}
+  - wait: {settleMs: 600}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - expect: {id: "card:LFO 1 > 3D", toggleState: true}
+  - screenshot: {id: "card:LFO 1", name: deep}
+  - mark: {check: 1, name: 3d-on}
+  # A selected dot: the slider shows and sets that dot's depth, so the dots differ in size and brightness.
+  - click: {id: "card:LFO 1 > morphDot1"}
+  - wait: {settleMs: 400}
+  - glide: {name: dot-depth, frames: 20, do: {drag: {from: "card:LFO 1 > morphStripZ", to: "card:LFO 1 > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 115}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:LFO 1", name: dot-depth}
+  - mark: {check: 2, name: dot-depth}
+  - click: {id: "card:LFO 1 > morphCursor"}
+  - wait: {settleMs: 400}
+  # The Morph Z slider: drag it down, then back up, filmed; the dots answer by size and brightness.
+  - glide: {name: depth-drag, frames: 24, do: {drag: {from: "card:LFO 1 > morphStripZ", to: "card:LFO 1 > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 110}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:LFO 1", name: depth-low}
+  - mark: {check: 3, name: depth-low}
+  - glide: {name: undo-depth, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - glide: {name: 3d-off, frames: 16, do: {click: {id: "card:LFO 1 > 3D"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1 > 3D", toggleState: false}
+  - screenshot: {id: "card:LFO 1", name: flat-again}
+  - click: {id: "card:LFO 1 > 3D"}
+  - wait: {settleMs: 600}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:LFO 1", name: deep-daylight}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:LFO 1", name: deep-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:LFO 1", name: deep-warm}
+  - look: {theme: obsidian, instant: "back to the default"}
+  # The sibling: the shape window's map in 3D.
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - screenshot: {id: "LFO shapes: LFO 1", name: window-deep}

@@ -3,9 +3,11 @@
 #include "TestMode/TestModeComponents.h"
 #include "MainComponent/MainComponent.h"
 #include "Modules/ModuleBase.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Theme/BipolarMark.h"
 #include <functional>
 #if !JUCE_WINDOWS
@@ -88,6 +90,21 @@ Lookup findJack(juce::Component& owner, const juce::String& part) {
     return out;
 }
 
+// "fold" on a macro card: the open macro's own fold control, painted on the canvas hull. The answer is the card plus
+// the control's centre in the card's coordinates (the card is hidden while the macro is open, its position is not).
+Lookup findFoldControl(juce::Component& owner) {
+    Lookup out;
+    const auto* card = dynamic_cast<MacroCardComponent*>(&owner);
+    const auto bounds = card != nullptr ? card->getFoldControlBoundsForTest() : juce::Rectangle<int>();
+    if (bounds.isEmpty()) {
+        out.error = "\"" + owner.getComponentID() + "\" has no fold control: it is not an open macro";
+        return out;
+    }
+    out.component = &owner;
+    out.anchor = bounds.getCentre();
+    return out;
+}
+
 juce::var rectToVar(juce::Rectangle<int> r) {
     auto* o = new juce::DynamicObject();
     o->setProperty("x", r.getX());
@@ -160,6 +177,11 @@ juce::Component* findOne(const juce::String& id, juce::Component* within) {
         },
         [&](const juce::Component& c) { return c.getName() == id; },
         [&](const juce::Component& c) { return c.getTitle() == id; },
+        // Last: what a screen reader says, the only name a pop-up menu row has.
+        [&](const juce::Component& c) {
+            auto* handler = c.isShowing() ? const_cast<juce::Component&>(c).getAccessibilityHandler() : nullptr;
+            return handler != nullptr && handler->getTitle() == id;
+        },
     };
     for (const auto& matcher : matchers)
         if (auto* found = firstMatch(scan, matcher))
@@ -191,6 +213,8 @@ Lookup findComponent(const juce::String& id) {
     }
     juce::Component* current = nullptr;
     for (const auto& part : parts) {
+        if (current != nullptr && part == "fold" && part == parts[parts.size() - 1])
+            return findFoldControl(*current);
         if (current != nullptr && part.startsWith("jack:") && part == parts[parts.size() - 1])
             return findJack(*current, part);
         juce::Component* next = nullptr;
@@ -245,6 +269,26 @@ juce::var describeTree(const juce::Component& root, int depth, bool all) {
     return out;
 }
 
+namespace {
+const juce::Identifier kStateProviderKey("testModeStateProvider");
+
+struct StateProviderHolder final : juce::ReferenceCountedObject {
+    explicit StateProviderHolder(std::function<void(juce::DynamicObject&)> f)
+        : fill(std::move(f)) {}
+    std::function<void(juce::DynamicObject&)> fill;
+};
+} // namespace
+
+void setStateProvider(juce::Component& component, std::function<void(juce::DynamicObject&)> fill) {
+    component.getProperties().set(kStateProviderKey, juce::var(new StateProviderHolder(std::move(fill))));
+}
+
+void addProvidedState(const juce::Component& component, juce::DynamicObject& into) {
+    if (const auto* holder =
+            dynamic_cast<StateProviderHolder*>(component.getProperties()[kStateProviderKey].getObject()))
+        holder->fill(into);
+}
+
 juce::var describeState(const juce::Component& c) {
     juce::var out = describeComponent(c);
     auto* o = out.getDynamicObject();
@@ -279,6 +323,7 @@ juce::var describeState(const juce::Component& c) {
         o->setProperty("tooltip", client->getTooltip());
     if (const auto* source = dynamic_cast<const StateSource*>(&c))
         source->addTestModeState(*o);
+    addProvidedState(c, *o);
     return out;
 }
 

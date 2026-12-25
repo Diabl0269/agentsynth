@@ -146,7 +146,7 @@ public:
     void updateModulePosition(ModuleComponent* module);
 
     // Preset Management
-    void savePreset(juce::File file);
+    bool savePreset(juce::File file); // false when the write failed; the old file is then untouched
     juce::String loadPreset(juce::File file, bool append = false); // empty on success, else why not
     bool loadFactoryPreset(int index);
     void newPatch();
@@ -255,6 +255,7 @@ public:
                                 bool growAdded = false) override;
     void
     morphCablesSince(const std::vector<graph_editor_types::VisibleCable>& before); // an insert's split, a delete's join
+    void noteCardExits(const std::vector<juce::AudioProcessorGraph::NodeID>& ids);
     /** The expanded macro borders as drawn now; hand it to glideHullsFrom() after a change that may move them. */
     MacroHullGlide::Hulls snapshotPaintedHulls() const;
     /** Glides every border that moved since `before` (a snapshotPaintedHulls()) to its live bounds. */
@@ -683,8 +684,8 @@ public:
     void advanceMacroCrossingAnimForTest(float t);
     /** Lands the tween at its final state, same as the real driver's onComplete. */
     void finishMacroCrossingAnimForTest();
-    /** Lands every macro border glide (MacroHullGlide.h), as the real driver's onComplete does. */
-    void finishHullGlideForTest();
+    void finishHullGlideForTest(); // lands every macro border glide (MacroHullGlide.h), as its driver's onComplete does
+    void advanceHullGlideForTest(double ms); // steps one `ms` after the edit
     bool isHullGlideLiveForTest() const noexcept { return hullGlide_.isLive(); }
     // ---- Cable-retract test seams (CableRetractAnimator.h) ----
     CableRetractAnimator& getCableRetractForTest() noexcept { return cableRetract_; }
@@ -866,12 +867,12 @@ private:
     // replaceModule()'s undo-recording step (graph-only, or combined with the MIDI Remote doc).
     void recordReplaceModuleUndo(juce::AudioProcessorGraph& graph, const std::function<void()>& doReplace);
     AppUndoManager* undoManager = nullptr;
-    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_; // never null
+    AppUndoManager::Gesture modAmountUndo_, macroDragUndo_; // open while that drag runs
+    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_;      // never null
     synth::PluginCardLayoutStore* pluginCardLayoutStore_ = nullptr;
     synth::MidiRemoteProjectDoc* midiRemoteDocForUndo_ = nullptr; // see setMidiRemoteProjectDocForUndo
 
-    // See setPropertiesFile.
-    juce::PropertiesFile* propertiesFile_ = nullptr;
+    juce::PropertiesFile* propertiesFile_ = nullptr; // see setPropertiesFile
 
     // Unknown top-level JSON keys stashed on load and re-merged on save; only savePreset/loadPreset
     // touch it (newPatch() clears it).
@@ -940,7 +941,6 @@ private:
     synth::ui::WheelScrollRouter wheelPan_;
     void panByWheel(int axis, float amountPx, bool eased);
     void configureCardGlide();
-    void noteCardExits(const std::vector<juce::AudioProcessorGraph::NodeID>& ids);
     void configureCanvasFrame();
     void applyContentBounds();
     void beginCanvasEdgeDrag();
@@ -994,7 +994,7 @@ private:
 public:
     const std::vector<ModulationDisplayInfo>& getCachedModDisplayInfo() const { return cachedModDisplayInfo; }
     const std::vector<ModulationRouting>& getCachedModRoutings() const { return cachedModRoutings; }
-    bool cablesOnTop = false, showCurvesOnCables = false; // docs/layout/cables.md#cable-layer, #right-click-menu
-    synth::ui::FadeAmount emptyCanvasHint{*this};         // the first-run hint's fade, steered by updateComponents()
+    bool cablesOnTop = false, showCurvesOnCables = false, showShapedOutputs = true; // docs/layout/cables.md#cable-layer
+    synth::ui::FadeAmount emptyCanvasHint{*this}; // the first-run hint's fade, steered by updateComponents()
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GraphEditor)
 };

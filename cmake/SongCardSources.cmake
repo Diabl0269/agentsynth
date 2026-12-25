@@ -8,6 +8,15 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/DetailsPanelStyle.cpp
     Source/UI/Assistant/AIChatComponent/CardActionRow.h
     Source/UI/Assistant/AIChatComponent/CardActionRow.cpp
+    Source/UI/Assistant/AIChatComponent/CardUndoState.h
+    Source/UI/Assistant/AIChatComponent/CardUndoConflict.h
+    Source/UI/Assistant/AIChatComponent/PlanRowView.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentCardUndo.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentPlacement.cpp
+    Source/UI/Assistant/AIChatComponent/PlaceRow.h
+    Source/UI/Assistant/AIChatComponent/PlaceRow.cpp
+    Source/UI/Assistant/AIChatComponent/PlaceState.h
+    Source/UI/Assistant/AIChatComponent/SegmentLook.h
     Source/UI/Assistant/AIChatComponent/StudioGlow.h
     Source/UI/Assistant/AIChatComponent/StudioGlow.cpp
     Source/UI/Assistant/AIChatComponent/ThinkingDots.h
@@ -16,6 +25,12 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/SongCardSummary.cpp
     Source/UI/Assistant/AIChatComponent/SongSectionStrip.h
     Source/UI/Assistant/AIChatComponent/SongSectionStrip.cpp
+    Source/UI/Assistant/AIChatComponent/SongSectionDetails.h
+    Source/UI/Assistant/AIChatComponent/SongSectionDetails.cpp
+    Source/UI/Assistant/AIChatComponent/SongSectionDetailsText.h
+    Source/UI/Assistant/AIChatComponent/PictureFadeOut.h
+    Source/UI/Assistant/AIChatComponent/SongDetailsRows.h
+    Source/UI/Assistant/AIChatComponent/SongDetailsRows.cpp
     Source/UI/Assistant/AIChatComponent/SongTrackDots.h
     Source/UI/Assistant/AIChatComponent/SongTrackDots.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentEmptyState.cpp

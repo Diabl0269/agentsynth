@@ -10,7 +10,6 @@
 #pragma once
 
 #include <array>
-#include <juce_dsp/juce_dsp.h>
 #include <memory>
 #include <vector>
 

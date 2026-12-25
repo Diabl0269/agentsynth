@@ -1,4 +1,5 @@
 #include "TestMode/TestModeScriptedProvider.h"
+#include <algorithm>
 #include <juce_events/juce_events.h>
 #include <set>
 
@@ -24,16 +25,16 @@ public:
         : script_(std::move(script)) {}
 
     juce::String getProviderName() const override { return "Scripted server"; }
-    bool isHosted() const override { return true; }
+    bool isHosted() const override { return script_->hosted; }
     void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
         callback({}, true);
     }
     RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&,
                          std::function<void(const juce::String&)>) override {
-        return answer(std::move(callback), script_->text);
+        return answer(std::move(callback), nextText());
     }
     RequestId sendCapabilityRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
-        return answer(std::move(callback), script_->text);
+        return answer(std::move(callback), nextText());
     }
     RequestId sendRouteRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
         return answer(std::move(callback), kPlan);
@@ -57,10 +58,20 @@ public:
     int getRequestTimeoutMs() const override { return timeoutMs_; }
 
 private:
+    // The answer to the request now going out: the script's `text`, or the next of its `texts`.
+    juce::String nextText() const {
+        if (script_->texts.isEmpty())
+            return script_->text;
+        const auto index = std::min(script_->requestsSeen++, (size_t)script_->texts.size() - 1);
+        return script_->texts[(int)index];
+    }
+
     RequestId answer(CompletionCallback callback, const juce::String& content) {
         const RequestId id{++lastId_};
         auto script = script_;
         auto cancelled = cancelled_;
+        if (script->mode == "stall")
+            return id; // the request stays open until the chat gives up on it
         juce::Timer::callAfterDelay(kAnswerDelayMs, [script, cancelled, callback, content, id] {
             if (cancelled->count(id.value) != 0)
                 return;

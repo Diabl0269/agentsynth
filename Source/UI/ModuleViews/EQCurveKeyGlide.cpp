@@ -4,6 +4,7 @@
 // The curve is declared in EQCurveComponent.h.
 
 #include "EQCurveHoldState.h"
+#include "EQCurveKeyStep.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include <cmath>
@@ -11,13 +12,13 @@
 namespace {
 using Module = ParametricEQModule;
 namespace lane_key = synth::ui::lane_key;
-// A fifth of the axis range per second at first, up to 1.2 ranges a second: the pace of every other editor's glide.
+// A held arrow starts slowly (eq_key_step::kHoldStartRangePerSecond) and ramps up to 1.2 ranges a second, as every
+// other editor's glide does.
 const float kFrequencyRangeOctaves = std::log2(Module::kMaxFreq / Module::kMinFreq);
 const float kGainRangeDb = 2.0f * Module::kMaxGainDb;
-// One tap step: a semitone, one dB; Shift shrinks it to this fraction (as the keyboard step does).
-constexpr float kHoldSemitoneOctaves = 1.0f / 12.0f;
-constexpr float kHoldGainStepDb = 1.0f;
-constexpr float kHoldFineFactor = 0.25f;
+using eq_key_step::kFineFactor;
+using eq_key_step::kTapGainDb;
+using eq_key_step::kTapOctaves;
 } // namespace
 
 // The bands the keys move: those of the selection that are on (with nothing selected, the first one that is on).
@@ -35,9 +36,9 @@ bool EQCurveComponent::handleFineMoveKey(const juce::KeyPress& key) {
     const auto action = synth::ui::pointKeyAction(key);
     if (action.kind != synth::ui::PointKeyAction::Kind::move || action.size != synth::ui::PointKeyAction::Size::fine)
         return false;
-    const float side = (float)action.side * kHoldFineFactor;
-    return pressMove(key.getKeyCode(), action.time ? side * kHoldSemitoneOctaves : 0.0f,
-                     action.time ? 0.0f : side * kHoldGainStepDb, true);
+    const float side = (float)action.side * kFineFactor;
+    return pressMove(key.getKeyCode(), action.time ? side * kTapOctaves : 0.0f, action.time ? 0.0f : side * kTapGainDb,
+                     true);
 }
 
 // A press is one step; if its key is physically down the step becomes the start of a hold, whose frames carry on. A
@@ -66,12 +67,12 @@ bool EQCurveComponent::beginKeyHold(int keyCode, bool fine) {
     hold_->start.clear();
     for (const int band : bands)
         hold_->start.push_back({band, {lastBands[(size_t)band].freqHz, lastBands[(size_t)band].gainDb}});
-    const float scale = fine ? kHoldFineFactor : 1.0f;
-    hold_->unitOctaves = kHoldSemitoneOctaves * scale;
-    hold_->unitDb = kHoldGainStepDb * scale;
+    const float scale = fine ? kFineFactor : 1.0f;
+    hold_->unitOctaves = kTapOctaves * scale;
+    hold_->unitDb = kTapGainDb * scale;
     hold_->gestureOpen = false;
     const auto motion = [](double step, double range) {
-        return synth::ui::KeyAxisMotion{{lane_key::kValueStartRangePerSecond * range,
+        return synth::ui::KeyAxisMotion{{eq_key_step::kHoldStartRangePerSecond * range,
                                          lane_key::kValueMaxRangePerSecond * range, lane_key::kTapMs,
                                          lane_key::kRampMs},
                                         step,

@@ -227,3 +227,58 @@ TEST(MidiRecorderVoiceTakeTest, AKeyboardTargetNeverAsksTheVoiceTakeSource) {
     EXPECT_FALSE(asked);
     EXPECT_EQ(h.pitches(), (std::vector<int>{60}));
 }
+
+// The source hands a take out once, so a preview that asked would leave the commit with the live lane's notes.
+TEST(MidiRecorderVoiceTakeTest, TheLivePreviewDrawsTheLiveLaneAndNeverAsksTheVoiceTakeSource) {
+    Harness h;
+    int asked = 0;
+    h.recorder.setVoiceTakeSource([&asked](synth::TrackId, std::vector<MidiRecorder::VoiceTakeNote>& out) {
+        ++asked;
+        out.push_back({1.0, 1.0, 62, 100});
+        return true;
+    });
+    h.recorder.startRecording({{h.track, 3, 0, true}}, 0.0);
+    h.liveNote(3, 60);
+    h.recorder.drainLive();
+    const auto preview = h.recorder.livePreview();
+    ASSERT_EQ(preview.size(), 1u);
+    ASSERT_EQ(preview[0].notes.size(), 1u);
+    EXPECT_EQ(preview[0].notes[0].pitch, 60);
+    EXPECT_EQ(asked, 0);
+    ASSERT_TRUE(h.recorder.stopAndCommit(h.doc, h.undo));
+    EXPECT_EQ(asked, 1);
+    EXPECT_EQ(h.pitches(), (std::vector<int>{62}));
+}
+
+TEST(MidiRecorderVoiceTakeTest, APunchedVoiceTakeIsCutToTheRangeAndReplacesWhatItHeld) {
+    Harness h;
+    const auto old = h.doc.addClip(h.track, 0.0, 4.0, "Old");
+    synth::MidiNote kept, replaced;
+    kept.startBeat = 0.0;
+    kept.lengthBeats = replaced.lengthBeats = 0.5;
+    kept.pitch = 40;
+    replaced.startBeat = 2.5;
+    replaced.pitch = 41;
+    h.doc.addNote(old, kept);
+    h.doc.addNote(old, replaced);
+
+    h.recorder.setVoiceTakeSource([](synth::TrackId, std::vector<MidiRecorder::VoiceTakeNote>& out) {
+        out.push_back({1.0, 0.5, 50, 100});          // before the range
+        out.push_back({2.0 - 1.0e-5, 0.5, 52, 100}); // on its start, a fraction of a sample early
+        out.push_back({3.5, 2.0, 53, 100});          // held past its end
+        out.push_back({4.5, 0.5, 54, 100});          // after it
+        return true;
+    });
+    h.recorder.startRecording({{h.track, 3, 0, true}}, 0.0, synth::PunchWindow{2.0, 4.0, 0.5, true});
+    h.transport.locateBeat(5.0);
+    h.recorder.captureBlock({}, h.transport.tick(kBlock));
+    ASSERT_TRUE(h.recorder.stopAndCommit(h.doc, h.undo));
+
+    EXPECT_EQ(h.pitches(), (std::vector<int>{40, 52, 53}));
+    const auto& take = h.doc.getTrack(h.track)->clips.back();
+    EXPECT_DOUBLE_EQ(take.startBeat, 2.0);
+    EXPECT_DOUBLE_EQ(take.lengthBeats, 2.0);
+    ASSERT_EQ(take.notes.size(), 2u);
+    EXPECT_DOUBLE_EQ(take.notes[0].startBeat, 0.0);
+    EXPECT_DOUBLE_EQ(take.notes[1].lengthBeats, 0.5) << "a held note ends at the range's end";
+}

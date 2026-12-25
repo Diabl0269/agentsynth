@@ -37,9 +37,16 @@ void CanvasEdgeScrollDriver::notePointer(const juce::MouseEvent& e) {
 
 // Any component on the canvas, not only the canvas itself: a press on empty space can land on a child laid over it
 // (a hull, a grid layer) that hands the gesture to GraphEditor, and that child is the event's component.
+//
+// The position is the pointer itself (PointerState), never the event's own: a card that is dragged has already moved
+// under the event by the time this global listener hears it (the card's handler runs first), so
+// `getScreenPosition()` of that event lies one drag step beyond the pointer, and a quick move read as being in the edge
+// zone far from it (the canvas then scrolled under a card held mid-view).
 void CanvasEdgeScrollDriver::noteIfOnCanvas(const juce::MouseEvent& e) {
+    if (inSyntheticDrag_)
+        return;
     if (e.eventComponent == &editor_ || editor_.isParentOf(e.eventComponent))
-        notePointer(e);
+        lastScreenPosition_ = synth::ui::pointerPosition().toFloat();
 }
 
 juce::Point<int> CanvasEdgeScrollDriver::keepInView(juce::Point<int> p) const {

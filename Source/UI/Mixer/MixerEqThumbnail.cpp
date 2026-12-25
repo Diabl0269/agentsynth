@@ -6,6 +6,8 @@
 #include "UI/ModuleViews/EqBandGlide.h"
 #include "UI/ModuleViews/FrequencyGrid.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -52,6 +54,7 @@ void MixerEqThumbnail::setEqModule(ParametricEQModule* eq, juce::AudioProcessorG
     if (eq_ == nullptr) {
         cachedMagnitudesDb_.clear();
         bandCount_ = 0;
+        curveFlat_ = true;
         setVisible(false);
         return;
     }
@@ -143,6 +146,13 @@ void MixerEqThumbnail::recompute() {
             onBypassedChanged();
     }
     refreshBandCount();
+    const bool flat = std::all_of(cachedMagnitudesDb_.begin(), cachedMagnitudesDb_.end(),
+                                  [](float db) { return std::abs(db) < 0.05f; });
+    if (flat != curveFlat_) {
+        curveFlat_ = flat;
+        if (onFlatChanged)
+            onFlatChanged();
+    }
     ++recomputeCount_;
 }
 

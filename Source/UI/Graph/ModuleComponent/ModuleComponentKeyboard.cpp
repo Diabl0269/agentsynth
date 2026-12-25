@@ -12,6 +12,7 @@
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/ModuleViews/EQBandChip.h"
 #include <algorithm>
 #include <tuple>
 
@@ -23,7 +24,8 @@ bool isKeyboardStop(const juce::Component& c) {
 }
 
 // A stock control is one stop: its own parts (a slider's value box, a combo's label) are not. The note-division
-// fader's S | T | D picker is a control of its own inside it, so it is a stop too.
+// fader's S | T | D picker is a control of its own inside it, so it is a stop too, and so are the open EQ band chip's
+// power and headphones buttons.
 void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
     for (auto* child : parent.getChildren()) {
         if (!child->isVisible() || !child->isEnabled() || child->getBounds().isEmpty())
@@ -31,6 +33,9 @@ void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
         if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(child)) {
             out.push_back(lengths);
             out.push_back(&lengths->getPicker());
+        } else if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(child)) {
+            out.push_back(chip);
+            collectStops(*chip, out);
         } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
@@ -60,6 +65,11 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             c = lengths;
             afterOwner = 1;
         }
+        // The open chip's power and headphones buttons sort as their chip, power then headphones.
+        if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(c->getParentComponent())) {
+            afterOwner = c->getX() < chip->getWidth() / 2 ? 1 : 2;
+            c = chip;
+        }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
         // The lane grid is read lane by lane, column by column, top to bottom: all its stops share the grid's own
         // top-left place (so the grid as a whole sits at its place in reading order) and then rank by that order.
@@ -86,7 +96,9 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
                 y = band->getStart();
         // The header is one line too: the scope chip is shorter than the buttons beside it, so its top edge is lower.
         const bool inHeader = area.getY() < kHeaderHeight;
-        return std::make_tuple(inHeader ? 1 : 0, inHeader ? 0 : y, x, laneRank, afterOwner);
+        // The jacks come after every body control and before the header's buttons, which close the cycle.
+        const bool isJack = portAccessibles_.contains(c);
+        return std::make_tuple(isJack ? 1 : inHeader ? 2 : 0, inHeader && !isJack ? 0 : y, x, laneRank, afterOwner);
     };
     std::stable_sort(stops.begin(), stops.end(),
                      [&key](juce::Component* a, juce::Component* b) { return key(a) < key(b); });

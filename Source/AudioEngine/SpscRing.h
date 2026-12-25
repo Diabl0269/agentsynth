@@ -16,7 +16,7 @@
 //
 // Several sequential producers on different threads are fine as long as they never overlap (the
 // release write index orders a later producer after the earlier one); two concurrent producers are
-// not. Tests/AudioEngine/SpscRingTests.cpp is the TSan-run contract test.
+// not. Tests/Timeline/SpscRingTests.cpp is the TSan-run contract test.
 
 #include <atomic>
 #include <cstddef>

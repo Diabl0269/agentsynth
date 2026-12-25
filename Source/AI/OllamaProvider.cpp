@@ -196,10 +196,22 @@ OllamaProvider::OllamaProvider(const juce::String& host)
     }) {}
 
 OllamaProvider::~OllamaProvider() {
+    std::vector<std::shared_ptr<RequestState>> accepted;
     {
         const juce::ScopedLock sl(queueLock);
         isShuttingDown = true;
+        for (auto& entry : inFlight) {
+            entry.second->cancelled.store(true);
+            accepted.push_back(entry.second);
+        }
     }
+    discoveryState.cancelled.store(true);
+
+    // A blocking read never looks at the thread's exit flag. Unblock it, or stopThread() below force-kills the worker
+    // inside the system's network code, whose lock then stays held for every later web request of the process.
+    for (auto& state : accepted)
+        abortActiveStream(*state);
+    abortActiveStream(discoveryState);
 
     // Wakes run() (stopThread signals the exit flag and notify()s the thread's event),
     // then blocks until run() has returned. run() retires through failAllPending(),
@@ -212,10 +224,9 @@ OllamaProvider::~OllamaProvider() {
     failAllPending(AIErrorKind::Cancelled, kShuttingDownMessage);
 
     // Join the discovery worker so it cannot touch our members after we are
-    // destroyed (it captures `this`). With the short 4s connection timeout
-    // and the in-flight guard ensuring at most ONE worker exists, this join
-    // can block for at most ~4s in the worst case (server unreachable), never
-    // the old 120s. We never reassign a joinable thread (the worker is only
+    // destroyed (it captures `this`). Its request was aborted above, so this
+    // returns promptly; a stream type that cannot be aborted still ends at the
+    // 4s connection timeout. We never reassign a joinable thread (the worker is only
     // launched when none is in flight), so std::terminate cannot fire here.
     if (discoveryThread.joinable())
         discoveryThread.join();
@@ -340,6 +351,23 @@ void OllamaProvider::abortActiveStream(RequestState& state) {
     const juce::ScopedLock sl(state.streamLock);
     if (state.activeStream != nullptr)
         abortStream(*state.activeStream);
+}
+
+void OllamaProvider::publishStream(RequestState& state, juce::InputStream* stream) {
+    // Every store and load of activeStream is under streamLock, which is the only thing standing between cancel() and
+    // a dangling pointer. streamLock is never held while taking queueLock, so the two cannot deadlock each other.
+    const juce::ScopedLock sl(state.streamLock);
+    state.activeStream = stream;
+
+    // A cancel that arrived before this point found nothing to abort, so apply it now that the stream is visible.
+    // Without this, such a request would run to completion.
+    if (stream != nullptr && state.cancelled.load())
+        abortStream(*stream);
+}
+
+OllamaProvider::ScopedActiveStream::~ScopedActiveStream() {
+    if (state != nullptr)
+        publishStream(*state, nullptr);
 }
 
 bool OllamaProvider::claimDelivery(const Request& req) {
@@ -555,27 +583,20 @@ void OllamaProvider::fetchAvailableModels(std::function<void(const juce::StringA
         juce::StringArray models;
         bool success = false;
 
-        // Model discovery is not cancellable (bounded by its own 4 s connection timeout and with
-        // no user-visible Cancel), so it publishes nothing.
-        if (auto stream = createStream(
-                url,
-                juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(4000),
-                [](juce::InputStream*) {})) {
+        // No user-visible Cancel: the stream is published only so the destructor can abort it.
+        std::unique_ptr<juce::InputStream> stream;
+        const ScopedActiveStream activeStreamScope{&discoveryState};
+        stream = createStream(
+            url, juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(4000),
+            [this](juce::InputStream* published) { publishStream(discoveryState, published); });
+        if (stream != nullptr && !discoveryState.cancelled.load()) {
             juce::String responseText = stream->readEntireStreamAsString();
-            // DBG("AI Discovery Response (before JSON parse): [" + responseText + "]"); // Potentially expensive
-            // DBG("AI Discovery Response: " + responseText); // Redundant
 
             juce::var jsonResponse = juce::JSON::parse(responseText);
 
-            DBG("AI Discovery Debug: jsonResponse.isObject() = " +
-                juce::String(jsonResponse.isObject() ? "true" : "false"));
             if (jsonResponse.isObject()) {
-                DBG("AI Discovery Debug: hasProperty(\"models\") = " +
-                    juce::String(jsonResponse.getDynamicObject()->hasProperty("models") ? "true" : "false"));
                 if (jsonResponse.getDynamicObject()->hasProperty("models")) {
                     auto modelsArray = jsonResponse["models"];
-                    DBG("AI Discovery Debug: modelsArray.isArray() = " +
-                        juce::String(modelsArray.isArray() ? "true" : "false"));
                     if (modelsArray.isArray()) {
                         for (int i = 0; i < modelsArray.size(); ++i) {
                             models.add(modelsArray[i]["name"].toString());
@@ -738,37 +759,13 @@ void OllamaProvider::processRequest(const Request& req) {
     // destroyed object.
     std::unique_ptr<juce::InputStream> stream;
 
-    // Retracts the published pointer however this scope is left. Every store and load of
-    // activeStream is under streamLock, which is the only thing standing between cancel() and a
-    // dangling pointer. streamLock is never held while taking queueLock, so the two cannot
-    // deadlock against each other.
-    struct ScopedActiveStream {
-        RequestState* state;
-        ~ScopedActiveStream() {
-            if (state == nullptr)
-                return;
-            const juce::ScopedLock sl(state->streamLock);
-            state->activeStream = nullptr;
-        }
-    };
-
     ScopedActiveStream activeStreamScope{req.state.get()};
 
     // Handed to the factory, which calls it as soon as the stream exists and before it blocks —
     // see StreamPublisher for why publishing has to happen that early.
     auto publish = [&req](juce::InputStream* published) {
-        if (req.state == nullptr)
-            return;
-
-        {
-            const juce::ScopedLock sl(req.state->streamLock);
-            req.state->activeStream = published;
-        }
-
-        // A cancel() that arrived before this point found nothing to abort, so apply it now that
-        // the stream is visible. Without this, such a request would run to completion.
-        if (published != nullptr && req.state->cancelled.load())
-            abortStream(*published);
+        if (req.state != nullptr)
+            publishStream(*req.state, published);
     };
 
     stream = createStream(url.withPOSTData(jsonString),

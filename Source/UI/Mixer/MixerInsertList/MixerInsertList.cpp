@@ -9,6 +9,8 @@
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerRowLookGlide.h"
+#include "UI/Mixer/MixerRowRemoveButton.h"
+#include "UI/Mixer/MixerRowReveal.h"
 #include "UI/Mixer/MixerRowsMotion.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
 #include "UI/Mixer/MixerStripText.h"
@@ -43,7 +45,11 @@ void MixerInsertList::resetSplitOpenStateForTest() { openSplits().clear(); }
 MixerInsertList::MixerInsertList()
     : lookGlide_(std::make_unique<MixerRowLookGlide>(*this, [this] { placeRows(); })) {
     setComponentID("mixerInsertList");
-    setInterceptsMouseClicks(true, false);
+    setInterceptsMouseClicks(true, true);
+    // The mixer panel holds the keys for a row: JUCE would otherwise hand a press here on to the colour dot.
+    setMouseClickGrabsKeyboardFocus(false);
+    reveal_ = std::make_unique<MixerRowReveal>(
+        *this, [this](juce::Point<int> p) { return rowIndexAt(p); }, [this] { placeRows(); });
 }
 
 MixerInsertList::~MixerInsertList() {
@@ -69,6 +75,7 @@ void MixerInsertList::setEntries(const std::vector<synth::MixerInsertEntry>& ent
     lookGlide_->finishNow(); // its rows are keyed by index, and the index space is about to change
     rowDrag_.discard();      // a lifted row cannot outlive the rows it was lifted from
     animatingSplit_ = -1;
+    reveal_->reset();
     entries_ = entries;
     dangling_ = dangling;
     linear_ = linear;
@@ -117,10 +124,6 @@ void MixerInsertList::rebuildVisibleRows() {
             slot = v;
         danglingSlot_.push_back(slot);
     }
-}
-
-int MixerInsertList::danglingAfterSlot(int slot) const noexcept {
-    return (int)std::count(danglingSlot_.begin(), danglingSlot_.end(), slot);
 }
 
 bool MixerInsertList::danglingWithin(int first, int last) const noexcept {
@@ -178,7 +181,7 @@ juce::String MixerInsertList::describeDangling(int index) const {
     return d.name + ", not connected" + (d.bypassed ? ", bypassed" : "");
 }
 
-// The listed rows, or the "(no inserts)" placeholder when there are none and nothing to add either.
+// The listed rows, or the "No inserts" placeholder when there are none and nothing to add either.
 int MixerInsertList::listedRowsHeight() const {
     if (visible_.empty() && dangling_.empty())
         return hasAddRow() ? 0 : kRowHeight;
@@ -310,36 +313,75 @@ juce::Rectangle<int> MixerInsertList::splitIconBounds(int rowIndex) const {
 void MixerInsertList::rebuildBypassButtons() {
     bypassButtons_.clear();
     showButtons_.clear();
-    for (int i = 0; i < (int)visible_.size(); ++i) {
-        const auto& entry = entries_[(size_t)visible_[(size_t)i]];
-        if (entry.kind == Kind::Module) {
-            auto show = std::make_unique<TrackShowModuleButton>();
-            show->setTexts("Show " + entry.name + " on canvas",
-                           "Show " + entry.name + " on the canvas: selects its card there and brings it into view");
-            show->onClick = [this, uuid = entry.uuid] {
-                if (onFocusModule)
-                    onFocusModule(uuid);
-            };
-            addAndMakeVisible(*show);
-            showButtons_.push_back(std::move(show));
-        } else {
-            showButtons_.push_back(nullptr);
-        }
-        if (entry.kind == Kind::DryPath) {
-            bypassButtons_.push_back(nullptr); // nothing to bypass: the slot keeps the buttons indexed by row
-            continue;
-        }
-        const bool bypassed = entry.kind == Kind::Split ? isSplitBypassed(visible_[(size_t)i]) : entry.bypassed;
-        auto button = std::make_unique<MixerIconButton>("mixerInsertBypass");
-        button->setIcon(synth::theme::Icon::ModuleBypass);
-        button->setToggleState(bypassed, juce::dontSendNotification);
-        button->setTitle(entry.name + " bypass, " + (bypassed ? "on" : "off"));
-        button->tooltipProvider = [this, i] { return bypassTooltip(i); };
-        button->onClick = [this, i] { toggleBypassForRow(i); };
-        addAndMakeVisible(*button);
-        bypassButtons_.push_back(std::move(button));
-    }
+    removeButtons_.clear();
+    for (int i = 0; i < (int)visible_.size(); ++i)
+        addRowButtons(i, entries_[(size_t)visible_[(size_t)i]]);
 }
+
+// One slot per row in each vector, null where the row has no such button. A press never takes the keys (the panel
+// does, for the row); Tab still reaches each.
+void MixerInsertList::addRowButtons(int rowIndex, const synth::MixerInsertEntry& entry) {
+    std::unique_ptr<TrackShowModuleButton> show;
+    std::unique_ptr<MixerRowRemoveButton> remove;
+    std::unique_ptr<MixerIconButton> bypass;
+    const auto add = [this](juce::Button& button) {
+        button.setMouseClickGrabsKeyboardFocus(false);
+        button.getProperties().set(mixer_columns::kRowIconProperty, true);
+        addAndMakeVisible(button);
+    };
+    if (entry.kind == Kind::Module) {
+        show = std::make_unique<TrackShowModuleButton>();
+        show->setTexts("Show " + entry.name + " on canvas",
+                       "Show " + entry.name + " on the canvas: selects its card there and brings it into view");
+        show->onClick = [this, uuid = entry.uuid] {
+            if (onFocusModule)
+                onFocusModule(uuid);
+        };
+        add(*show);
+        if (isEditable()) {
+            remove = std::make_unique<MixerRowRemoveButton>();
+            remove->setSubject(entry.name);
+            remove->onClick = [this, rowIndex] {
+                pressFromButton(rowIndex);
+                removeRow(rowIndex);
+            };
+            add(*remove);
+        }
+    }
+    if (entry.kind != Kind::DryPath) { // nothing to bypass: the slot keeps the buttons indexed by row
+        const bool bypassed = entry.kind == Kind::Split ? isSplitBypassed(visible_[(size_t)rowIndex]) : entry.bypassed;
+        bypass = std::make_unique<MixerIconButton>("mixerInsertBypass");
+        bypass->setIcon(synth::theme::Icon::ModuleBypass);
+        bypass->setToggleState(bypassed, juce::dontSendNotification);
+        bypass->setTitle(entry.name + " bypass, " + (bypassed ? "on" : "off"));
+        bypass->tooltipProvider = [this, rowIndex] { return bypassTooltip(rowIndex); };
+        bypass->onClick = [this, rowIndex] {
+            if (bypassButtons_[(size_t)rowIndex]->hasKeyboardFocus(false))
+                pressFromButton(rowIndex); // the rebuild would drop the keys onto the colour dot
+            toggleBypassForRow(rowIndex);
+        };
+        add(*bypass);
+    }
+    showButtons_.push_back(std::move(show));
+    removeButtons_.push_back(std::move(remove));
+    bypassButtons_.push_back(std::move(bypass));
+}
+
+void MixerInsertList::pressFromButton(int rowIndex) {
+    if (onRowPressed)
+        onRowPressed(rowIndex);
+}
+
+int MixerInsertList::rowNameTrim(int rowIndex) const {
+    const auto* entry = entryForRow(rowIndex);
+    if (entry == nullptr)
+        return 0;
+    return juce::roundToInt(reveal_->amount(rowIndex) * (float)rowButtonsWidth(*entry));
+}
+
+int MixerInsertList::getRowNameRightForTest(int rowIndex) const { return getWidth() - rowNameTrim(rowIndex); }
+
+float MixerInsertList::getRowRevealForTest(int rowIndex) const { return reveal_->amount(rowIndex); }
 
 juce::String MixerInsertList::bypassTooltip(int rowIndex) const {
     const auto* entry = entryForRow(rowIndex);
@@ -473,6 +515,7 @@ juce::Rectangle<int> MixerInsertList::getRowBounds(int rowIndex) const {
 
 void MixerInsertList::setFocusedRow(int rowIndex) {
     focusedRow_ = rowIndex >= 0 && rowIndex < getRowCount() ? rowIndex : -1;
+    reveal_->setFocusedRow(focusedRow_);
     if (focusedRow_ >= 0)
         if (auto* viewport = findParentComponentOfClass<MixerSectionViewport>()) {
             const auto row = getRowBounds(focusedRow_);
@@ -536,8 +579,8 @@ juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {
 int MixerInsertList::getPreferredHeight() const noexcept { return contentHeight(); }
 
 int MixerInsertList::rowButtonsWidth(const synth::MixerInsertEntry& entry) const noexcept {
-    return entry.kind == Kind::Module ? mixer_columns::kToggleColumnWidth + mixer_columns::kShowColumnWidth
-                                      : mixer_columns::kToggleColumnWidth;
+    juce::ignoreUnused(entry); // every row keeps its bypass in the same column, left of the show and delete ones
+    return 2 * mixer_columns::kToggleColumnWidth + mixer_columns::kShowColumnWidth;
 }
 
 int MixerInsertList::rowIndexAt(juce::Point<int> position) const {
@@ -587,7 +630,7 @@ void MixerInsertList::paintRow(juce::Graphics& g, int i, float lift) {
         g.setColour(pathColour(theme, path).withAlpha(0.6f));
         g.fillRect(2 + (level - 1) * kIndent + 4, full.getY(), 2, kRowHeight);
     }
-    auto content = full.withTrimmedLeft(2 + entry.depth * kIndent).withTrimmedRight(rowButtonsWidth(entry));
+    auto content = full.withTrimmedLeft(2 + entry.depth * kIndent).withTrimmedRight(rowNameTrim(i));
     if (entry.kind == Kind::Split) {
         const float openness = entryIndex == animatingSplit_ ? animatingAmount_ : (isEntryOpen(entryIndex) ? 1.f : 0.f);
         auto arrow = content.removeFromLeft(kArrowWidth).toFloat().withSizeKeepingCentre(7.0f, 7.0f);
@@ -625,7 +668,13 @@ void MixerInsertList::paintRow(juce::Graphics& g, int i, float lift) {
 std::vector<MixerRowLook> MixerInsertList::drawnRowLooks() const { return lookGlide_->drawn(rowLooks()); }
 
 bool MixerInsertList::startLookGlide(const std::vector<MixerRowLook>& before, bool dimOnly) {
-    return lookGlide_->start(before, rowLooks(), dimOnly);
+    const auto resting = rowLooks();
+    // The rebuild replaced the list under the pointer: a row whose icons were out keeps them, never a blink.
+    for (int i = 0; i < (int)resting.size(); ++i)
+        for (const auto& old : before)
+            if (old.key == resting[(size_t)i].key && old.reveal > 0.5f)
+                reveal_->snapShown(i);
+    return lookGlide_->start(before, resting, dimOnly);
 }
 
 // The rows as they rest now; an undo glides the next list's rows from the drawn version of these.
@@ -636,7 +685,8 @@ std::vector<MixerRowLook> MixerInsertList::rowLooks() const {
         const int entryIndex = visible_[(size_t)i];
         const auto& entry = entries_[(size_t)entryIndex];
         const bool dimmed = entry.kind == Kind::Split ? isSplitBypassed(entryIndex) : entry.bypassed;
-        looks.push_back({MixerRowsMotion::insertKey(entry), (float)rowTop(i), dimmed ? 1.0f : 0.0f, entry.name});
+        looks.push_back({MixerRowsMotion::insertKey(entry), (float)rowTop(i), dimmed ? 1.0f : 0.0f, entry.name,
+                         reveal_->amount(i)});
     }
     return looks;
 }
@@ -723,8 +773,12 @@ void MixerInsertList::paint(juce::Graphics& g) {
 
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
     if (visible_.empty() && dangling_.empty() && !hasAddRow()) {
-        g.setColour(readableOnStrip(*this, theme.colors.textMuted));
-        g.drawText("(no inserts)", getLocalBounds().removeFromTop(kRowHeight), juce::Justification::centredLeft, true);
+        // The note a section with nothing to show paints (MixerEmptySectionNote), so it reads like "No sends".
+        g.setColour(theme.colors.textDisabled);
+        g.setFont(juce::Font(juce::FontOptions(10.5f)));
+        g.drawText("No inserts", getLocalBounds().removeFromTop(kRowHeight).reduced(4, 0),
+                   juce::Justification::centredLeft, true);
+        g.setFont(juce::Font(juce::FontOptions(12.0f)));
     }
     // The lifted row is drawn last, so it sits over the rows gliding past it.
     const int lifted = liftedRow();
@@ -766,26 +820,30 @@ void MixerInsertList::placeRows() {
         danglingProxies_[(size_t)i]->setBounds(getDanglingBounds(i));
     const int lifted = liftedRow();
     for (int i = 0; i < (int)bypassButtons_.size(); ++i) {
-        if (bypassButtons_[(size_t)i] == nullptr)
-            continue;
         const auto row = drawBounds(i);
-        bypassButtons_[(size_t)i]->setBounds(
-            row.withHeight(kRowHeight).removeFromRight(mixer_columns::kToggleColumnWidth).reduced(1));
-        bypassButtons_[(size_t)i]->setAlpha(lookGlide_->alphaFor(i));
-        bypassButtons_[(size_t)i]->setVisible(row.getHeight() >= kRowHeight / 2);
-        if (i == lifted)
-            bypassButtons_[(size_t)i]->toFront(false);
-        if (auto* show = showButtons_[(size_t)i].get()) {
-            show->setBounds(row.withHeight(kRowHeight)
-                                .withTrimmedRight(mixer_columns::kToggleColumnWidth)
-                                .removeFromRight(mixer_columns::kShowColumnWidth)
-                                .reduced(0, 1));
-            show->setVisible(row.getHeight() >= kRowHeight / 2);
+        auto columns = row.withHeight(kRowHeight);
+        const auto removeColumn = columns.removeFromRight(mixer_columns::kToggleColumnWidth);
+        const auto showColumn = columns.removeFromRight(mixer_columns::kShowColumnWidth);
+        const auto bypassColumn = columns.removeFromRight(mixer_columns::kToggleColumnWidth);
+        const float shown = reveal_->amount(i);
+        const auto place = [&](juce::Button* button, juce::Rectangle<int> bounds, float alpha) {
+            if (button == nullptr)
+                return;
+            button->setBounds(bounds);
+            button->setAlpha(lookGlide_->alphaFor(i) * alpha);
+            button->setVisible(row.getHeight() >= kRowHeight / 2);
             if (i == lifted)
-                show->toFront(false);
-        }
+                button->toFront(false);
+        };
+        place(bypassButtons_[(size_t)i].get(), bypassColumn.reduced(1), shown);
+        place(showButtons_[(size_t)i].get(), showColumn.reduced(0, 1), shown);
+        place(removeButtons_[(size_t)i].get(), removeColumn.reduced(1), shown);
     }
     repaint();
+}
+
+juce::Button* MixerInsertList::getRemoveButtonForTest(int rowIndex) const {
+    return rowIndex >= 0 && rowIndex < (int)removeButtons_.size() ? removeButtons_[(size_t)rowIndex].get() : nullptr;
 }
 
 } // namespace synth::ui

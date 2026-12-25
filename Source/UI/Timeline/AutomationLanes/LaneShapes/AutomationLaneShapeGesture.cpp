@@ -456,8 +456,10 @@ void AutomationLaneShapeGesture::paintUnderCurve(juce::Graphics& g) {
     if (!rangeIsOnThisLane() || !laneRange_->hasWidth())
         return;
     const auto p = paletteFor(editor_);
-    const float x0 = (float)viewState_.beatToX(laneRange_->getStartBeat());
-    const float x1 = (float)viewState_.beatToX(laneRange_->getEndBeat());
+    // Edges far off screen are kept just past it: at full zoom they are past what the rasteriser takes.
+    const auto near = [this](double x) { return (float)juce::jlimit(-8.0, (double)editor_.getWidth() + 8.0, x); };
+    const float x0 = near(viewState_.beatToX(laneRange_->getStartBeat()));
+    const float x1 = near(viewState_.beatToX(laneRange_->getEndBeat()));
     const float h = (float)editor_.getHeight();
     g.setColour(p.wash.withAlpha(0.16f));
     g.fillRect(juce::Rectangle<float>(x0, 0.0f, x1 - x0, h));

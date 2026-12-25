@@ -6,8 +6,11 @@
 // zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/PianoRoll/NoteGlide.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
+#include "Music/NoteNames.h"
 #include "Music/SongKey.h"
 #include "PianoRollInternal.h"
 #include "Timeline/FitToKey.h"
@@ -40,8 +43,14 @@ void PianoRollComponent::setPropertiesFile(juce::PropertiesFile* props) {
     // The velocity strip's remembered visibility (absent = shown). Without a properties file the
     // current, session-only state is kept.
     if (props != nullptr) {
-        setVelocityLaneHeight(
-            props->getIntValue(detail::velocityLaneHeightKey(), PianoRollVelocityLane::kDefaultHeight));
+        // The stacked lanes as last left; without them, one Velocity lane at the remembered strip height.
+        const int height = props->getIntValue(detail::velocityLaneHeightKey(), PianoRollVelocityLane::kDefaultHeight);
+        auto lanes = ControllerLaneSet::fromString(props->getValue(detail::controllerLanesKey()),
+                                                   PianoRollVelocityLane::kMinHeight);
+        if (lanes.size() == 0)
+            lanes = ControllerLaneSet({{ControllerLaneSet::kVelocity, height}});
+        velocityLane_->restoreLanes(lanes);
+        setVelocityLaneHeight(velocityLane_->desiredHeight());
         // Like the scale panel, a restore lands at once.
         setVelocityLaneVisible(props->getBoolValue(detail::velocityLaneVisibleKey(), true), /*animate=*/false);
     }
@@ -310,16 +319,14 @@ juce::String PianoRollComponent::keyLabelFor(int pitch, KeyLabelMode mode, int r
     if (pitch < 0 || pitch > 127)
         return {};
     const int pitchClass = ((pitch % 12) + 12) % 12;
-    const int octave = pitch / 12 - 1;
     // Below the readability floor, or in OctavesOnly, only the C rows get a label at all — the
     // pre-scale-feature behaviour.
     if (rowHeightPx < 9 || mode == KeyLabelMode::OctavesOnly) {
         if (pitchClass != 0)
             return {};
-        return "C" + juce::String(octave);
+        return synth::noteNameWithOctave(pitch);
     }
-    static const char* const kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    return juce::String(kNoteNames[pitchClass]) + juce::String(octave);
+    return synth::noteNameWithOctave(pitch);
 }
 
 juce::Rectangle<int> PianoRollComponent::gridRegion() const noexcept {
@@ -376,16 +383,7 @@ std::optional<PianoRollComponent::NoteHit> PianoRollComponent::hitTestNote(juce:
     return std::nullopt;
 }
 
-double PianoRollComponent::currentBeatsPerBar() const {
-    double beatsPerBar = 4.0;
-    if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        const double tsBeatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-        if (tsBeatsPerBar > 0.0)
-            beatsPerBar = tsBeatsPerBar;
-    }
-    return beatsPerBar;
-}
+double PianoRollComponent::currentBeatsPerBar() const { return synth::ui::beatsPerBarFor(transport_); }
 
 double PianoRollComponent::currentGridBeats() const { return viewState_.divisionBeats(currentBeatsPerBar()); }
 
@@ -429,8 +427,14 @@ PianoRollComponent::NoteGeometry PianoRollComponent::effectiveGeometryFor(const 
     // A velocity-strip gesture's live value (see PianoRollVelocity.cpp) — so the note recolours
     // while its stick is dragged, through the same resolveNoteColourFor every note paints with.
     const auto preview = velocityPreview_.find(note.id);
-    const int velocity = preview != velocityPreview_.end() ? preview->second : note.velocity;
-    return {note.startBeat, note.lengthBeats, note.pitch, velocity};
+    // At rest, or while an undo's glide eases it, the velocity a note is drawn at
+    // (PianoRollVelocityLane::syncVelocities).
+    const int velocity = preview != velocityPreview_.end() ? preview->second
+                         : velocityLane_ != nullptr        ? velocityLane_->drawnVelocity(note.id, note.velocity)
+                                                           : note.velocity;
+    // A function's or an undo's glide: the geometry is final, the drawn start and length trail it.
+    const auto glide = noteGlide_->isGliding() ? noteGlide_->offsetFor(note.id) : pianoroll::NoteGlide::Offset{};
+    return {note.startBeat + glide.start, std::max(note.lengthBeats + glide.length, 0.0), note.pitch, velocity};
 }
 
 //==============================================================================
@@ -439,7 +443,6 @@ void PianoRollComponent::setNoteColourOverrides(const synth::ui::NoteColourOverr
     overrides_ = overrides;
     repaint();
 }
-const synth::ui::NoteColourOverrides& PianoRollComponent::getNoteColourOverrides() const noexcept { return overrides_; }
 
 synth::ui::ScaleAssistPanel& PianoRollComponent::getScaleAssistPanel() noexcept { return scalePanel_; }
 const synth::ui::ScaleAssistPanel& PianoRollComponent::getScaleAssistPanel() const noexcept { return scalePanel_; }

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "CardUndoConflict.h"
 #include "SongCardBase.h"
 #include "SongCardSummary.h"
 #include "SongCardThumbs.h"
+#include "SongDetailsRows.h"
 #include "SongPlayButton.h"
 #include "SongSession.h"
 #include "StepBlocks.h"
@@ -30,8 +32,16 @@ public:
         std::function<void()> onPlay;
         // "Apply again" on a built song whose result is kept.
         std::function<void()> onApplyAgain;
+        // "Undo" on a built song that is in the project: what it would overwrite (empty = nothing), then the undo.
+        std::function<std::vector<planrevert::Conflict>()> probeUndo;
+        std::function<void(bool keepMine)> onUndo;
         // The colour the timeline gives the built track of this name, for the finished card's dots.
         SongTrackDots::ColourLookup trackColour;
+        // Whether the melody the song was built around still has its clip in the open project (the Details row then
+        // offers Show clip), and Show clip itself: the host scrolls the timeline to the clip and selects it. It returns
+        // false when the clip is gone, and the row then says so.
+        std::function<bool()> melodyClipPresent;
+        std::function<bool()> onShowMelodyClip;
         std::function<void(bool open)> onListToggled;
         // A thumbs pick (1 up, 2 down, 0 none) or a sent comment on the built song.
         std::function<void(int rating, const juce::String& comment)> onRate;
@@ -69,11 +79,14 @@ public:
     void pressCancelForTesting() { cancelButton.onClick(); }
     juce::TextButton& applyAgainButtonForTesting() { return applyAgainButton; }
     juce::String applyAgainNoteForTesting() const { return applyAgainNote.getText(); }
+    juce::String statusForTesting() const { return statusLabel.getText(); }
+    bool conflictShownForTesting() const { return conflictFade_.isShown(); }
     synth::ui::StepIconView& nowIcon() { return nowIconView; }
     bool detailsButtonShownForTesting() const { return detailsFold.isVisible(); }
     bool detailsOpenForTesting() const { return session.detailsOpen; }
     void toggleDetailsForTesting() { detailsFold.onClick(); }
-    juce::String detailsShownTextForTesting() const { return detailsDisplay.getText(); }
+    juce::String detailsShownTextForTesting() const { return detailsRows.plainText(); }
+    SongDetailsRows& detailsRowsForTesting() { return detailsRows; }
     synth::ui::FoldSectionHeader& stepsFoldForTesting() { return stepsFold; }
     synth::ui::FoldSectionHeader& detailsFoldForTesting() { return detailsFold; }
     ThumbButton& thumbForTesting(bool up) { return up ? thumbsUpButton : thumbsDownButton; }
@@ -96,7 +109,10 @@ private:
     void styleFeedbackControls();
     void parentHierarchyChanged() override;
     void lookAndFeelChanged() override;
-    int feedbackHeight() const;
+    int feedbackHeight(int inner) const;
+    int detailsPanelHeight(int inner) const;
+    void fillDetails();
+    void showMelodyClip();
 
     SongSession& session;
     Actions actions;
@@ -108,7 +124,12 @@ private:
     synth::ui::StopButton cancelButton{"Cancel"};
     // Once built: the song can go in again; the line under it says what that did.
     juce::TextButton applyAgainButton{"Apply again"};
-    juce::Label applyAgainNote;
+    juce::Label applyAgainNote, statusLabel;
+    CardUndoConflict conflict;
+    bool undoModeShown_ = false;
+    void showApplyAgainMode(bool undoMode);
+    void pressApplyAgainOrUndo();
+    int conflictSlot(int width) const;
     float progressShown = 0.0f;
     juce::Rectangle<int> barBounds, ledBounds, nowRowBounds;
     SongPlayButton playButton;
@@ -124,18 +145,21 @@ private:
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
     synth::ui::FadeVisibility applyAgainFade_{&applyAgainButton};
     synth::ui::FadeVisibility applyAgainNoteFade_{&applyAgainNote};
+    synth::ui::FadeVisibility statusFade_{&statusLabel};
+    synth::ui::FadeVisibility conflictFade_{&conflict};
 
     // Once built: the Details fold, and under it the thumbs row, which fades in when the build ends; the comment row
     // and the details panel open with a fade and a height tween, like the edit-plan card's.
     synth::ui::FoldSectionHeader detailsFold{"Details"};
     ThumbButton thumbsUpButton{true}, thumbsDownButton{false};
     juce::TextButton commentSaveButton;
-    juce::TextEditor commentField, detailsDisplay;
+    juce::TextEditor commentField;
+    SongDetailsRows detailsRows;
     bool detailsFilled = false;
     synth::ui::FadeVisibility detailsFoldFade_{&detailsFold};
     synth::ui::FadeVisibility thumbsFade_{&thumbsUpButton, &thumbsDownButton};
     synth::ui::FadeVisibility commentFade_{&commentField, &commentSaveButton};
-    synth::ui::FadeVisibility detailsFade_{&detailsDisplay};
+    synth::ui::FadeVisibility detailsFade_{&detailsRows};
 };
 
 } // namespace synth

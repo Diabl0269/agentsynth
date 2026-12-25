@@ -73,7 +73,8 @@ TEST(IconButtonTest, EveryGlyphPaintsSomething) {
          {Glyph::Play,          Glyph::Stop,      Glyph::RecordIdle,  Glyph::RecordOn,    Glyph::Loop,
           Glyph::ReturnToStart, Glyph::Metronome, Glyph::Close,       Glyph::Pin,         Glyph::PinOn,
           Glyph::Delete,        Glyph::MenuDots,  Glyph::EyeOpen,     Glyph::EyeHidden,   Glyph::ShapeSine,
-          Glyph::ShapeTriangle, Glyph::ShapeSaw,  Glyph::ShapeSquare, Glyph::ShapeRandom, Glyph::ShapeCustom}) {
+          Glyph::ShapeTriangle, Glyph::ShapeSaw,  Glyph::ShapeSquare, Glyph::ShapeRandom, Glyph::ShapeCustom,
+          Glyph::Knowledge}) {
         IconButton button("b", glyph);
         button.setLookAndFeel(&lf);
         EXPECT_TRUE(hasAnyPixel(render(button))) << "glyph " << (int)glyph;

@@ -255,3 +255,70 @@ TEST(TransportBarMidiLearnTests, UpdateFromTransportKeepsRepaintingTheArmedOutli
     bar.updateFromTransport(snapshot);
     EXPECT_EQ(bar.getMidiLearnArmedRepaintCountForTest(), 3) << "no longer armed -- must stop repainting";
 }
+
+// A mapped glyph button's tooltip names the assignment on its own line (the dot's meaning), and goes back to its own
+// text when the mapping is forgotten; a button with no mapping keeps its old tooltip.
+TEST(TransportBarMidiLearnTests, MappedButtonTooltipNamesTheAssignmentAndForgetRestoresIt) {
+    synth::ui::TimelineTransportBar bar;
+    bar.setSize(500, 28);
+    const juce::String playBase = bar.getPlayStopButton().getTooltip();
+    const juce::String loopBase = bar.getLoopButton().getTooltip();
+    ASSERT_TRUE(playBase.isNotEmpty());
+
+    std::map<juce::String, juce::String> mappings{{"transportTogglePlayStop", "Pad 1 on Launchkey Mini"}};
+    bar.onQueryMidiMappingsForActions = [&] { return mappings; };
+    synth::TransportService::PositionSnapshot snapshot;
+    bar.updateFromTransport(snapshot);
+
+    EXPECT_EQ(bar.getPlayStopButton().getTooltip(), playBase + "\nMIDI: Pad 1 on Launchkey Mini");
+    EXPECT_EQ(bar.getLoopButton().getTooltip(), loopBase) << "an unmapped button keeps its own tooltip";
+
+    mappings["transportTogglePlayStop"] = "Pad 2 on Launchkey Mini"; // re-learned: the line follows, base not doubled
+    bar.updateFromTransport(snapshot);
+    EXPECT_EQ(bar.getPlayStopButton().getTooltip(), playBase + "\nMIDI: Pad 2 on Launchkey Mini");
+
+    mappings.clear(); // Forget MIDI
+    bar.updateFromTransport(snapshot);
+    EXPECT_EQ(bar.getPlayStopButton().getTooltip(), playBase);
+}
+
+TEST(TransportBarMidiLearnTests, EveryLearnableGlyphButtonGetsTheMappingLineInItsTooltip) {
+    synth::ui::TimelineTransportBar bar;
+    bar.setSize(500, 28);
+    bar.onQueryMidiMappingsForActions = [] {
+        return std::map<juce::String, juce::String>{{"transportTogglePlayStop", "A"},
+                                                    {"transportRecord", "B"},
+                                                    {"transportToggleLoop", "C"},
+                                                    {"transportToggleMetronome", "D"}};
+    };
+    synth::TransportService::PositionSnapshot snapshot;
+    bar.updateFromTransport(snapshot);
+    EXPECT_TRUE(bar.getPlayStopButton().getTooltip().endsWith("\nMIDI: A"));
+    EXPECT_TRUE(bar.getRecordButton().getTooltip().endsWith("\nMIDI: B"));
+    EXPECT_TRUE(bar.getLoopButton().getTooltip().endsWith("\nMIDI: C"));
+    EXPECT_TRUE(bar.getMetronomeButton().getTooltip().endsWith("\nMIDI: D"));
+}
+
+// The wording is one function the module cards, the menu title and the transport bar share.
+TEST(TransportBarMidiLearnTests, SharedTooltipWordingJoinsBaseAndLabel) {
+    using namespace synth::ui::midilearn;
+    EXPECT_EQ(midiMappingTooltipLine("Pad 1"), "MIDI: Pad 1");
+    EXPECT_EQ(tooltipWithMidiMapping("Loop", "Pad 1"), "Loop\nMIDI: Pad 1");
+    EXPECT_EQ(tooltipWithMidiMapping("Loop", ""), "Loop");
+    EXPECT_EQ(tooltipWithMidiMapping("", "Pad 1"), "MIDI: Pad 1");
+}
+
+// The timeline panel rewrites these tooltips when a shortcut changes: the mapping line must survive that.
+TEST(TransportBarMidiLearnTests, RewritingTheBaseTooltipKeepsTheMappingLine) {
+    synth::ui::TimelineTransportBar bar;
+    bar.setSize(500, 28);
+    bar.onQueryMidiMappingsForActions = [] {
+        return std::map<juce::String, juce::String>{{"transportTogglePlayStop", "Pad 1"}};
+    };
+    synth::TransportService::PositionSnapshot snapshot;
+    bar.updateFromTransport(snapshot);
+    bar.setGlyphTooltip(bar.getPlayStopButton(), "Play / Stop  (Space)");
+    EXPECT_EQ(bar.getPlayStopButton().getTooltip(), "Play / Stop  (Space)\nMIDI: Pad 1");
+    bar.setGlyphTooltip(bar.getLoopButton(), "Loop  (L)");
+    EXPECT_EQ(bar.getLoopButton().getTooltip(), "Loop  (L)");
+}

@@ -146,3 +146,21 @@ TEST(ShortcutScope, TheGlobalKeysOfTheTimelineIncludeTheToolDigitsAndJPF) {
     EXPECT_TRUE(synth::globalActionsForKey(manager, juce::KeyPress('m', juce::ModifierKeys(), 'm')).isEmpty())
         << "Mute Focused Track acts on a focused row and stays in the timeline";
 }
+
+// Regression test for FRO2699: no global key refuses with its area closed. Every one acts on the hidden owner, except
+// the AI panel's, whose result lives inside the panel, so those open it first.
+TEST(ShortcutScope, NoGlobalKeyRefusesWithItsAreaClosed) {
+    int globals = 0;
+    for (const auto& id : synth::taggedSurfaceActions()) {
+        const auto scope = synth::shortcutScopeOf(id);
+        if (scope->scope != KeyScope::global)
+            continue;
+        ++globals;
+        const bool ai = scope->owner == synth::KeyOwner::aiPanel;
+        EXPECT_EQ(synth::whenOwnerClosed(id), ai ? synth::WhenOwnerClosed::opensOwner : synth::WhenOwnerClosed::acts)
+            << id;
+    }
+    EXPECT_GE(globals, 30);
+    for (const juce::String id : {"timelineToolRange", "timelineGlideBack", "timelineJumpToLocator1"})
+        EXPECT_EQ(synth::whenOwnerClosed(id), synth::WhenOwnerClosed::acts) << id;
+}

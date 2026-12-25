@@ -9,13 +9,19 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/EditToolStrip.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/ScrollPolicy.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 namespace synth::ui {
 
@@ -36,9 +42,10 @@ constexpr const char* kPianoRollKeyLabelsPropertyKey = "pianoRollKeyLabels";
 // below it scroll, the button never does.
 constexpr int kAddTrackButtonHeight = 22;
 
-// 28 (was 24): timeline-panel button-size sweep — .reduced(2) at the setBounds() call site takes
-// the effective width from 20 to 24 px.
-constexpr int kEditToolButtonWidth = 28;
+// The transport row's spacing: the same gaps as the transport bar's own buttons (TimelineTransportBar.cpp).
+constexpr int kBarEdge = 4;
+constexpr int kButtonGap = 4;
+constexpr int kGroupGap = 12;
 
 // Same adaptive-density beat-tick threshold TimelineRulerComponent uses for its own beat ticks —
 // duplicated (not shared) because it's a one-line, purely-cosmetic constant and the grid lives on
@@ -50,6 +57,7 @@ constexpr double kMinBeatLinePixelsPerBeat = 8.0;
 // per wheel unit, converted to beats at the CURRENT zoom ("natural": the same physical gesture
 // covers less musical time when zoomed in).
 constexpr double kZoomWheelSensitivity = 2.0;
+constexpr float kFineGridLineAlpha = 0.7f; // fainter than the snap grid it sits among
 constexpr double kScrollPixelsPerWheelUnit = 200.0;
 
 constexpr int kSnapComboWidth = 90;
@@ -57,7 +65,6 @@ constexpr int kSnapComboWidth = 90;
 // A marker's stem where it crosses the CLIPS, well under the ruler flag's own alpha: it has to
 // locate the marker against the arrangement without competing with the clips for attention.
 constexpr float kMarkerLaneStemAlpha = 0.40f;
-constexpr int kFollowPlayheadButtonWidth = 30;
 } // namespace
 
 // Restores/persists the snap-selector choice under the "timelineSnap" key, same pattern as
@@ -69,6 +76,7 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     automationLanes_.setApplicationProperties(props); // the chips every lane header shows
     // Closed until first opened (unlike the Mixer's pane): the routing view is opt-in.
     sidePane_.setPersistence(props != nullptr ? props->getUserSettings() : nullptr, "timeline", /*defaultOpen=*/false);
+    tempoLane_->setSettings(props != nullptr ? props->getUserSettings() : nullptr);
     // Forwarded even when there is no user-settings file: both of these degrade to "in-memory
     // only" / "read the default" rather than needing one, and the early return below would
     // otherwise leave them holding a stale pointer.
@@ -76,6 +84,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     clipSizingButton_->setApplicationProperties(props); // the clip edge sizing mode, kept across projects
     pianoRoll_.getHearNotes().setSettings(props);
     drum_->grid.getHearNotes().setSettings(props);
+    drum_->grid.getStepsCombo().setApplicationProperties(props);
+    snapCombo_.setApplicationProperties(props);
     if (appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr) {
         ruler_.setPropertiesFile(nullptr);
         sectionStrip_->setPropertiesFile(nullptr);
@@ -199,6 +209,7 @@ void TimelinePanelComponent::setSnapEnabled(bool enabled) {
     snapToggleButton_.setToggleState(enabled, juce::dontSendNotification);
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint();
 }
 
@@ -345,9 +356,18 @@ void TimelinePanelComponent::mouseMagnify(const juce::MouseEvent& e, float scale
 void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX) {
     if (!std::isfinite(factor) || factor <= 0.0)
         return;
+    // The ceiling is a number of pixels per sample, so it follows the tempo under the anchor and the rate in force.
+    synth::ConstantTempoMap tempo;
+    if (transport_ != nullptr) {
+        const double bpm = transport_->getTempoMap().bpmAtBeat(viewState_.xToBeat(anchorX));
+        if (const auto snap = transport_->getPositionSnapshot(); snap.sampleRate > 0.0)
+            tempo = {bpm, snap.sampleRate};
+    }
+    viewState_.maxPixelsPerBeat = synth::ui::timelineMaxPixelsPerBeat(tempo, viewState_.xToBeat(anchorX));
     viewState_.zoomAroundX(factor, anchorX);
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint();
 }
 
@@ -411,8 +431,8 @@ void TimelinePanelComponent::resized() {
     trackListMotion_.finishNow(); // its picture is of the old geometry
     // Themed metrics with literal fallbacks for the headless test path (same pattern as
     // MainComponent::resized()).
-    int transportBarHeight = 34;
-    int rulerHeight = 30; // keep in step with Theme::Metrics::timelineRulerHeight
+    int transportBarHeight = 35; // keep in step with Theme::Metrics::timelineTransportBarHeight
+    int rulerHeight = 35;        // keep in step with Theme::Metrics::timelineRulerHeight
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
         const auto& m = lf->getTheme().metrics;
         transportBarHeight = m.timelineTransportBarHeight;
@@ -443,6 +463,12 @@ void TimelinePanelComponent::resized() {
     sectionStrip_->setBounds(lanes.removeFromTop(stripHeight));
     sectionStrip_->setVisible(stripHeight > 0);
     ruler_.setBounds(lanes.removeFromTop(rulerHeight));
+    // The tempo lane hangs from the ruler's bottom edge across the header column and the lanes; 0 px while a clip
+    // editor covers the lanes (it maps the ruler through its own zoom).
+    const int tempoHeight = rollOpen ? 0 : tempoLane_->drawnHeight();
+    tempoLane_->setHeaderWidth(trackHeaderWidth);
+    tempoLane_->setBounds(trackHeaderBounds_.getX(), lanes.getY(), trackHeaderWidth + lanes.getWidth(), tempoHeight);
+    lanes.removeFromTop(tempoHeight);
     gridLanesBounds_ = lanes;
     // The width handle runs down the column's right edge beside the track rows, inside the column and 1 px short of
     // the lanes, so it never overlaps the ruler, the lanes or the strip above them.
@@ -457,10 +483,19 @@ void TimelinePanelComponent::resized() {
     auto headerColumn = trackHeaderBounds_;
     const auto strip = headerColumn.removeFromTop(
         std::max(kAddTrackButtonHeight, gridLanesBounds_.getY() - trackHeaderBounds_.getY()));
-    // The button is as tall as its 24 px chip needs; the strip itself does not grow.
-    // ... and stops one pixel short of the width handle that runs down the column's right edge.
-    auto addArea = strip.withTrimmedTop(stripHeight).reduced(2);
+    // The button is as tall as the ruler (35 px: its 24 px chip and the ring room, kChipRingPad); the strip itself does
+    // not grow. ... and stops one pixel short of the width handle that runs down the column's right edge.
+    auto addArea = strip.withTrimmedTop(stripHeight).withTrimmedBottom(tempoHeight).reduced(2, 0);
     addArea.setRight(std::min(addArea.getRight(), trackHeaderWidthHandle_.getX() - 1));
+    // The Tempo button shares the Add row, left of Add, the same chip in the same row (both ToolbarButtons), so the two
+    // line up exactly; the lane grows from under this row. The two chips keep the row's 4 px apart so they never touch.
+    auto& tempoButton = tempoLane_->toggleButton();
+    tempoButton.setVisible(!rollOpen);
+    if (!rollOpen) {
+        tempoButton.setBounds(
+            addArea.removeFromLeft(std::min(tempoButton.getPreferredWidth(), addArea.getWidth() / 2)));
+        addArea.removeFromLeft(4);
+    }
     addTrackButton_.setBounds(addArea);
     trackHeaderViewport_.setBounds(headerColumn);
     layoutTrackHeaders();
@@ -479,11 +514,14 @@ void TimelinePanelComponent::resized() {
     // roll is invisible, so a canvasTop() describing the open geometry costs nothing meanwhile.
     pianoRoll_.setRulerBandHeight(rulerHeight);
     drum_->grid.setRulerBandHeight(rulerHeight);
+    audioEditor_->editor.setRulerBandHeight(rulerHeight);
     // The rect, by contrast, IS two-mode: closed, the roll is exactly the clip-lane rect (the two are
     // interchangeable there, and leaving an invisible component sitting over the ruler is the kind of
     // thing that reads as a bug); open, it also covers its toolbar row and the ruler band.
     pianoRoll_.setBounds(pianoRoll_.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     drum_->grid.setBounds(drum_->grid.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
+    auto& audioEditor = audioEditor_->editor;
+    audioEditor.setBounds(audioEditor.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     placeRollViewSwitch(); // after the grid: its toolbar says where the switch goes
     // The ruler is a SIBLING drawn inside the band the roll reserves for it, and the roll was added to
     // this panel after the ruler — so without this the roll would paint over it. Re-asserted here
@@ -504,13 +542,17 @@ void TimelinePanelComponent::resized() {
     // The roll's OWN rect, not gridLanesBounds_, so the toolbar row it added above the ruler is in
     // the skipped region too — otherwise the overlay would draw its line straight across the chips.
     // Closed, pianoRoll_.getBounds() IS gridLanesBounds_, so this is unchanged there.
-    const auto editorBounds = drum_->grid.isOpen() ? drum_->grid.getBounds() : pianoRoll_.getBounds();
+    const auto editorBounds = drum_->grid.isOpen()   ? drum_->grid.getBounds()
+                              : audioEditor.isOpen() ? audioEditor.getBounds()
+                                                     : pianoRoll_.getBounds();
     playhead_.setLocalPlayheadRegion(ruler_.getBounds().getUnion(editorBounds) - playhead_.getBounds().getPosition());
 
     // The automation lane editors cover the clip lanes' rect (each sits at its lane row); the piano
     // roll takes that rect over while it is open, so they hide with the clip lanes.
     automationLanes_.getBodies().setBounds(gridLanesBounds_);
     automationLanes_.setBodiesOpen(!rollOpen);
+    takeLanes().getBodies().setBounds(gridLanesBounds_);
+    takeLanes().setBodiesOpen(!rollOpen);
     placeLaneBodies();
 
     layoutTransportRow();
@@ -519,36 +561,74 @@ void TimelinePanelComponent::resized() {
 // The Add Track, Snap and clip sizing buttons share the "Show button labels" preference with the top bar. The names
 // stay their screen-reader titles either way; icon-only, the tooltips carry them.
 void TimelinePanelComponent::setToolbarLabelsShown(bool shown) {
-    for (ToolbarButton* button : std::initializer_list<ToolbarButton*>{&addTrackButton_, &snapToggleButton_}) {
-        button->setLayout(ToolbarButtonLayout::Inline);
-        button->setContentCentred(button == &addTrackButton_);
-        button->setLabel(button->getName(), shown);
-    }
-    clipSizingButton_->setCaptionShown(shown);
+    addTrackButton_.setLayout(ToolbarButtonLayout::Inline);
+    addTrackButton_.setContentCentred(true);
+    addTrackButton_.setLabel(addTrackButton_.getName(), shown);
+    tempoLane_->toggleButton().setLabel("Tempo", shown);
+    snapToggleButton_.setLayout(ToolbarButtonLayout::Inline);
+    toolbarLabelsShown_ = shown;
+    showBarCaptions(shown && barCaptionsFit());
     layoutTransportRow();
+}
+
+// A bar too narrow for the captions drops them before it cuts a playback button or the time.
+bool TimelinePanelComponent::barCaptionsFit() const {
+    const auto widthOf = [](const ToolbarButton& button) { return button.getPreferredWidth() + kGroupGap; };
+    const auto* dockBack = dynamic_cast<const ToolbarButton*>(dockBack_);
+    const int needed = widthOf(sidePaneButton_) + transportBar_.getWidthToTimeSignature() + kGroupGap +
+                       EditToolStrip::kWidth + kGroupGap + clipSizingButton_->getWidestCaptionWidth() + kButtonGap +
+                       snapToggleButton_.getPreferredWidthFor(snapToggleButton_.getName()) + kButtonGap +
+                       kSnapComboWidth + (dockBack != nullptr ? widthOf(*dockBack) : 0) + kBarEdge;
+    return transportBarBounds_.isEmpty() || transportBarBounds_.getWidth() >= needed;
+}
+
+void TimelinePanelComponent::showBarCaptions(bool shown) {
+    snapToggleButton_.setLabel(snapToggleButton_.getName(), shown);
+    clipSizingButton_->setCaptionShown(shown);
 }
 
 // Its own step so the transport row can be re-laid out without laying out the whole panel.
 void TimelinePanelComponent::layoutTransportRow() {
-    // Snap selector: right-hand side of the transport bar. The transport controls (play/stop/
-    // record/loop + BPM/time-sig + readout) fill the rest, left-aligned.
-    auto transportBar = transportBarBounds_;
-    transportBar.removeFromLeft(SidePaneToggleButton::kWidth); // the side-pane button, laid out by layoutSidePane()
-    if (dockBack_ != nullptr)
-        dockBack_->setBounds(transportBar.removeFromRight(DockBackSlot::kButtonWidth).reduced(2));
-    snapCombo_.setBounds(transportBar.removeFromRight(kSnapComboWidth).reduced(2));
-    snapToggleButton_.setBounds(transportBar.removeFromRight(snapToggleButton_.getPreferredWidth() + 4).reduced(2));
-    // Follow-playhead sits immediately left of the snap toggle — see its member comment.
-    followPlayheadButton_.setBounds(transportBar.removeFromRight(kFollowPlayheadButtonWidth).reduced(2));
-    // The Sizing field, then the tool strip, sit immediately left of the snap controls: all are "how the next edit
-    // behaves" chrome, so they read as one group, and none pushes the transport controls off their left-aligned
-    // home. The tools are laid out left-to-right in EditTool order (1, 2, 3, 4, 5, 7, 8).
-    clipSizingButton_->setBounds(transportBar.removeFromRight(clipSizingButton_->getFixedWidth() + 4).reduced(2));
-    auto toolStrip = transportBar.removeFromRight(kEditToolButtonWidth * (int)kAllEditTools.size());
-    for (auto tool : kAllEditTools)
-        if (auto* button = getToolButton(tool))
-            button->setBounds(toolStrip.removeFromLeft(kEditToolButtonWidth).reduced(2));
-    transportBar_.setBounds(transportBar);
+    // Groups from the left: the side pane, then the transport bar (playback buttons, tempo, key, readout). From the
+    // right: dock back, then how the next edit behaves (clip sizing, Snap and its value), then the tools in EditTool
+    // order (1, 2, 3, 4, 5, 7, 8). The transport bar takes what is left. A chip may be as tall as the bar: it paints
+    // its 24 px in the middle.
+    if (const bool shown = toolbarLabelsShown_ && barCaptionsFit(); shown != clipSizingButton_->isCaptionShown())
+        showBarCaptions(shown);
+    auto row = transportBarBounds_.reduced(kBarEdge, 0);
+    const int comboHeight = (int)neutralChipSpec(ToolbarButtonLayout::Inline).height;
+    sidePaneButton_.setBounds(row.removeFromLeft(sidePaneButton_.getPreferredWidth()));
+    row.removeFromLeft(kGroupGap);
+    if (dockBack_ != nullptr) {
+        auto* chip = dynamic_cast<ToolbarButton*>(dockBack_);
+        if (chip != nullptr)
+            chip->setLayout(ToolbarButtonLayout::Inline);
+        dockBack_->setBounds(row.removeFromRight(chip != nullptr ? chip->getPreferredWidth() : row.getHeight()));
+        row.removeFromRight(kGroupGap);
+    }
+    // A bar with no room left for the playback buttons takes it from the snap combo first, down to the width at which
+    // its longest value still reads whole.
+    const int others = snapToggleButton_.getEasedWidth() + clipSizingButton_->getSlidingWidth() + 2 * kButtonGap +
+                       EditToolStrip::kWidth + 2 * kGroupGap;
+    const int missing = transportBar_.getButtonsWidth() - (row.getWidth() - kSnapComboWidth - others);
+    int comboWidth = kSnapComboWidth;
+    if (missing > 0) {
+        const int whole =
+            juce::jmin(kSnapComboWidth, synth::theme::AppLookAndFeel::comboBoxWidthToFitItems(snapCombo_));
+        comboWidth = juce::jmax(whole, kSnapComboWidth - missing);
+    }
+    // Whole or not at all, as the playback buttons are: what no longer fits goes with everything left of it.
+    const auto takeRight = [&row](int width, int gap) {
+        const auto slot = row.removeFromRight(row.getWidth() >= width ? width : 0);
+        row.removeFromRight(slot.isEmpty() ? row.getWidth() : gap);
+        return slot;
+    };
+    const auto comboSlot = takeRight(comboWidth, kButtonGap);
+    snapCombo_.setBounds(comboSlot.withSizeKeepingCentre(comboSlot.getWidth(), comboHeight));
+    snapToggleButton_.setBounds(takeRight(snapToggleButton_.getEasedWidth(), kButtonGap));
+    clipSizingButton_->setBounds(takeRight(clipSizingButton_->getSlidingWidth(), kGroupGap));
+    toolStrip_->setBounds(takeRight(EditToolStrip::kWidth, kGroupGap));
+    transportBar_.setBounds(row.isEmpty() ? row : row.expanded(kBarEdge, 0)); // its own edge padding, taken back
 }
 
 //==============================================================================
@@ -634,24 +714,6 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
     g.setColour(border);
     g.drawHorizontalLine(0, 0.0f, (float)getWidth());
 
-    // Follow-playhead toggle: an always-visible pill outline, drawn HERE in the PARENT's paint()
-    // (which always runs before the child's — same ordering the grid/clip-lane-area comment above
-    // relies on) rather than trusting either the button's own resting-state fill or its icon
-    // having loaded. AppLookAndFeel::drawDrawableButton's off/non-hovered fill is deliberately
-    // transparent for a plain DrawableButton, and applyToolStripTheme() may not have found a
-    // themed LookAndFeel by the time it first ran (see parentHierarchyChanged() above) — or this
-    // build may simply have no icon asset linked at all. Either way the button painted NOTHING at
-    // rest: present in the tree and clickable, but genuinely invisible — the reported bug.
-    // snapToggleButton_ never has this problem because a plain TextButton always gets
-    // AppLookAndFeel::drawButtonBackground's pill+border fill; this gives the one DrawableButton
-    // on the strip with no text label to fall back on that same always-on affordance.
-    if (const auto followBounds = followPlayheadButton_.getBounds().toFloat(); !followBounds.isEmpty()) {
-        g.setColour(border.withAlpha(0.35f));
-        g.fillRoundedRectangle(followBounds, 3.0f);
-        g.setColour(border.withAlpha(0.7f));
-        g.drawRoundedRectangle(followBounds.reduced(0.5f), 3.0f, 1.0f);
-    }
-
     // Bar/beat/subdivision grid across the lanes region (below the ruler), using the SAME shared
     // TimelineViewState the ruler paints from. Colours come from the shared three-level policy in
     // TimelineClipLaneArea.h (gridLineColourFor / gridLevelIsReadable) — the piano roll paints its
@@ -660,23 +722,12 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
     // alpha, because on dark themes `border` alone sits too close to bg0 to read at any alpha.
     if (gridLanesBounds_.getWidth() > 0 && gridLanesBounds_.getHeight() > 0) {
         synth::TransportService* transport = ruler_.getTransport();
-        double beatsPerBar = 4.0;
-        if (transport != nullptr) {
-            const auto snap = transport->getPositionSnapshot();
-            const double tsBeatsPerBar =
-                (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-            if (tsBeatsPerBar > 0.0)
-                beatsPerBar = tsBeatsPerBar;
-        }
+        const double beatsPerBar = synth::ui::beatsPerBarFor(transport);
 
         const double widthPx = (double)gridLanesBounds_.getWidth();
         const double startBeat = viewState_.firstVisibleBeat;
         const double endBeat = viewState_.xToBeat(widthPx);
         const bool drawBeatLines = viewState_.pixelsPerBeat >= kMinBeatLinePixelsPerBeat;
-        const int beatsPerBarRounded = std::max(1, (int)std::llround(beatsPerBar));
-
-        const juce::int64 firstBar = (juce::int64)std::floor(startBeat / beatsPerBar) - 1;
-        const juce::int64 lastBar = (juce::int64)std::ceil(endBeat / beatsPerBar) + 1;
 
         const int top = gridLanesBounds_.getY();
         const int bottom = gridLanesBounds_.getBottom();
@@ -699,53 +750,67 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
         const bool drawSubdivisionLines = drawBeatLines && TimelineViewState::linesFallOffBeats(division) &&
                                           synth::ui::gridLevelIsReadable(division, viewState_.pixelsPerBeat);
 
+        // Past the default ceiling the view holds less than a beat or two, so the grid follows the ruler's fine ticks.
+        std::vector<synth::ui::FineTick> fineTicks;
+        if (transport != nullptr) {
+            const auto snap = transport->getPositionSnapshot();
+            synth::ui::forEachFineTick(transport->getTempoMap(), viewState_.pixelsPerBeat, snap.sampleRate, startBeat,
+                                       endBeat, [&](const auto& tick, const auto&) { fineTicks.push_back(tick); });
+        }
+
         const auto barColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, border, bg);
         const auto beatColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Beat, border, bg);
         const auto subColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Subdivision, border, bg);
 
-        for (juce::int64 bar = firstBar; bar <= lastBar; ++bar) {
-            const double barBeat = (double)bar * beatsPerBar;
-            const double x = viewState_.beatToX(barBeat);
-            // Cull only the BAR LINE itself when it sits outside the view — never the whole bar.
-            // A bar whose own line has scrolled off the left edge still owns beats and
-            // subdivisions that ARE on screen; a whole-bar `continue` here is exactly the bug
-            // where every grid line left of the first visible bar line vanished while scrolling.
-            // The beat/subdivision loops below cull per line.
-            if (x >= -1.0 && x <= widthPx + 1.0) {
-                g.setColour(barColour);
-                g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(x), (float)top, (float)bottom);
-            }
+        g.setColour(subColour.withMultipliedAlpha(kFineGridLineAlpha));
+        for (const auto& tick : fineTicks)
+            g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)), (float)top,
+                               (float)bottom);
 
-            if (drawBeatLines) {
-                for (int beatInBar = 1; beatInBar < beatsPerBarRounded; ++beatInBar) {
-                    const double beatX = viewState_.beatToX(barBeat + (double)beatInBar);
-                    if (beatX < 0.0 || beatX > widthPx)
-                        continue;
-                    g.setColour(beatColour);
-                    g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(beatX), (float)top, (float)bottom);
+        synth::forEachBar(
+            viewState_.meter, beatsPerBar, startBeat, endBeat, [&](std::int64_t, double barBeat, double barLength) {
+                const int beatsInBar = std::max(1, (int)std::llround(std::ceil(barLength - 1e-9)));
+                const double x = viewState_.beatToX(barBeat);
+                // Cull only the BAR LINE itself when it sits outside the view — never the whole bar.
+                // A bar whose own line has scrolled off the left edge still owns beats and
+                // subdivisions that ARE on screen; a whole-bar `continue` here is exactly the bug
+                // where every grid line left of the first visible bar line vanished while scrolling.
+                // The beat/subdivision loops below cull per line.
+                if (x >= -1.0 && x <= widthPx + 1.0) {
+                    g.setColour(barColour);
+                    g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(x), (float)top, (float)bottom);
                 }
-            }
 
-            if (drawSubdivisionLines) {
-                g.setColour(subColour);
-                // Lines sit at whole multiples of the division counted from beat 0 (the snap grid), each worked out as
-                // k * division rather than by adding up steps, so a triplet third never drifts; a dotted grid does not
-                // restart at every bar.
-                const auto firstStep = (juce::int64)std::ceil(barBeat / division - 1e-9);
-                for (juce::int64 step = firstStep; (double)step * division < barBeat + beatsPerBar - division * 0.5;
-                     ++step) {
-                    const double beatAbs = (double)step * division;
-                    // Skip positions that already got a bar/beat line — a subdivision line under
-                    // a stronger one would just anti-alias the stronger line's edge.
-                    if (std::abs(beatAbs - std::round(beatAbs)) < 1e-6)
-                        continue;
-                    const double subX = viewState_.beatToX(beatAbs);
-                    if (subX < 0.0 || subX > widthPx)
-                        continue;
-                    g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(subX), (float)top, (float)bottom);
+                if (drawBeatLines) {
+                    for (int beatInBar = 1; beatInBar < beatsInBar; ++beatInBar) {
+                        const double beatX = viewState_.beatToX(barBeat + (double)beatInBar);
+                        if (beatX < 0.0 || beatX > widthPx)
+                            continue;
+                        g.setColour(beatColour);
+                        g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(beatX), (float)top, (float)bottom);
+                    }
                 }
-            }
-        }
+
+                if (drawSubdivisionLines) {
+                    g.setColour(subColour);
+                    // Lines sit at whole multiples of the division counted from beat 0 (the snap grid), each worked out
+                    // as k * division rather than by adding up steps, so a triplet third never drifts; a dotted grid
+                    // does not restart at every bar.
+                    const auto firstStep = (juce::int64)std::ceil(barBeat / division - 1e-9);
+                    for (juce::int64 step = firstStep; (double)step * division < barBeat + barLength - division * 0.5;
+                         ++step) {
+                        const double beatAbs = (double)step * division;
+                        // Skip positions that already got a bar/beat line — a subdivision line under
+                        // a stronger one would just anti-alias the stronger line's edge.
+                        if (std::abs(beatAbs - std::round(beatAbs)) < 1e-6)
+                            continue;
+                        const double subX = viewState_.beatToX(beatAbs);
+                        if (subX < 0.0 || subX > widthPx)
+                            continue;
+                        g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(subX), (float)top, (float)bottom);
+                    }
+                }
+            });
     }
 
     // ---- Column divider: the track-header column | lanes seam ----

@@ -5,13 +5,17 @@
 // the same fields). Reading and running a plan lives in AIIntegrationServiceProjectEditRun.cpp; the
 // whole mechanism is documented in docs/ai/timeline-ops.md#one-edit-plan.
 #include "../generated/ProjectGenerate.g.h"
+#include "AI/PartNames.h"
 #include "AI/PatchDiff.h"
 #include "AI/PatchEval.h"
+#include "AI/PlanRevert/PlanRevert.h"
 #include "AIIntegrationService.h"
 #include "AIIntegrationServiceInternal.h"
+#include "AppUndoManager.h"
 #include "Music/SongKey.h"
 
 #include <algorithm>
+#include <map>
 
 namespace synth {
 
@@ -95,9 +99,12 @@ ProjectEditResult toResult(const projectedit::RunResult& run) {
     }
     juce::StringArray sentences;
     sentences.add(describePatchPhase(run));
+    if (run.module)
+        sentences.add(describeModule(*run.module));
     if (run.opsPreview.isNotEmpty())
         sentences.add(run.opsPreview.substring(0, 1).toUpperCase() + run.opsPreview.substring(1));
     sentences.removeEmptyStrings();
+    result.patchLineCount = describePatchPhase(run).isNotEmpty() ? 1 : 0;
     result.previewText = sentences.joinIntoString(". ") + ".";
     for (const auto& sentence : sentences)
         result.previewLines.add(sentence + ".");
@@ -125,8 +132,10 @@ int nonAutomationTrackCount(const TimelineDoc& doc) {
 // runPlan the apply uses runs all three phases against the copies. Track builds go to a stand-in
 // host (StandInHost: the doc track plus unwired nodes of the right types), because the graph side
 // of an instrument track cannot be dry-run; every other check is the real one.
-ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root) const {
+ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root,
+                                                           const planplace::Request* placement) const {
     projectedit::Plan plan;
+    const auto placed = placeWith(plan, placement);
     if (const auto error = projectedit::readPlan(root, liveNodeUids(audioGraph), plan, lastUserRequest(chatHistory),
                                                  timelineDoc != nullptr ? nonAutomationTrackCount(*timelineDoc) : 0);
         error.isNotEmpty())
@@ -140,6 +149,8 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
         return rejected("This build has no timeline wired in, so timeline changes cannot be checked or applied.");
     if (plan.buildsInstrumentTracks && timelineOpsHost == nullptr)
         return rejected("This build cannot create instrument tracks from here.");
+    if (plan.module && (timelineOpsHost == nullptr || !timelineOpsHost->canBuildCustomModules()))
+        return rejected("This build cannot build a custom module from here.");
 
     TimelineDoc scratchDoc;
     if (timelineDoc != nullptr && !scratchDoc.fromVar(timelineDoc->toVar()))
@@ -149,7 +160,19 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
     replayLiveGraphTrusted(scratchGraph);
 
     projectedit::StandInHost standIn(scratchDoc, scratchGraph);
-    return toResult(projectedit::runPlan(plan, root, scratchDoc, scratchGraph, standIn, /*checkStructure=*/true));
+    const auto copied = projectedit::describeCopies(plan.copies, scratchDoc);
+    if (const auto error = projectedit::makeCopies(plan.copies, scratchDoc, standIn); error.isNotEmpty())
+        return rejected(error);
+    auto run = projectedit::runPlan(plan, root, scratchDoc, scratchGraph, standIn, /*checkStructure=*/true);
+    if (copied.isNotEmpty())
+        run.opsPreview = copied + (run.opsPreview.isNotEmpty() ? "; " + run.opsPreview : juce::String());
+    auto result = toResult(run);
+    result.placement = placed;
+    if (run.ok) {
+        result.playedPlan = plan.repairedRoot;
+        result.changeRows = projectedit::buildChangeRows(run, scratchGraph);
+    }
+    return result;
 }
 
 // Preview first (nothing live is touched by a rejection), then all three phases inside ONE
@@ -170,18 +193,21 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
 // only through a host build failing, whose graph side the preview could not dry-run. Then the doc
 // is restored from its pre-batch toVar() and the graph from a pre-batch trusted graphToJSON() replay,
 // and the failure is returned. The macro set is the host's and is not restored here (the real host
-// removes what a failed build made; an EARLIER successful build in the same plan keeps its macro).
-ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) {
+// removes what a failed build made; an EARLIER successful build in the same plan keeps its macro),
+// except for a plan with a custom module: its grouping runs last (after placeNewModules, so the members
+// have spots), and a host that cannot group them puts the macros back too, so nothing half-built stays.
+ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root, const planplace::Request* placement) {
     if (editsRefused())
         return rejected("Still loading");
     TimelineDoc* doc = timelineOpsHost != nullptr ? timelineOpsHost->editableTimelineDoc() : nullptr;
     if (doc == nullptr)
         return applyPatchOnlyPlan(root);
 
-    const auto preview = previewProjectEdit(root);
+    const auto preview = previewProjectEdit(root, placement);
     if (!preview.ok)
         return preview;
     projectedit::Plan plan;
+    placeWith(plan, placement);
     const auto uidsBefore = liveNodeUids(audioGraph);
     if (const auto error =
             projectedit::readPlan(root, uidsBefore, plan, lastUserRequest(chatHistory), nonAutomationTrackCount(*doc));
@@ -190,33 +216,62 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
     if (lastContextCollapsed_ || lastRequestMergeOnly_)
         plan.merge = true; // as in the preview above, so the apply runs the mode the preview proved
 
-    juce::WeakReference<AIIntegrationService> weakThis(this);
-    listeners.call([](Listener& l) { l.aiPatchAboutToApply(); });
-
-    const juce::var docBefore = doc->toVar();
-    const juce::var graphBefore = AIStateMapper::graphToJSON(audioGraph);
     projectedit::RunResult run;
-    const bool pushed = timelineOpsHost->recordBatch([&] {
-        run = projectedit::runPlan(plan, root, *doc, audioGraph, *timelineOpsHost, /*checkStructure=*/false,
-                                   &connectionRouter);
-        if (run.ok) {
-            timelineOpsHost->placeNewModules(nodesCreatedSince(audioGraph, uidsBefore));
-            return;
-        }
-        doc->fromVar(docBefore);
-        AIStateMapper::applyJSONToGraph(graphBefore, audioGraph, /*clearExisting=*/true, /*trusted=*/true);
-    });
-
-    if (auto* self = weakThis.get())
-        self->listeners.call([](Listener& l) { l.aiPatchApplied(); });
+    const auto liveBefore = capturePlanSnapshot();
+    bool pushed = false;
+    runWithRestoreMotion(/*nodesComeBack=*/false, [&] { pushed = runPlanLive(root, plan, *doc, uidsBefore, run); });
 
     juce::Logger::writeToLog(juce::String("applyProjectEdit ") + (run.ok ? "applied" : "rejected: " + run.message));
     if (!run.ok)
         return rejected(run.message);
     auto result = preview;
+    if (pushed && liveBefore.has_value()) {
+        result.liveBefore = std::make_shared<const planrevert::PlanSnapshot>(*liveBefore);
+        if (const auto liveAfter = capturePlanSnapshot(); liveAfter.has_value()) {
+            result.liveAfter = std::make_shared<const planrevert::PlanSnapshot>(*liveAfter);
+            timelineOpsHost->noteAppliedGraph(result.liveAfter->graph);
+        }
+    }
     result.message = pushed ? "Applied the edit plan as one undo step."
                             : "The project already matched this edit plan, so nothing changed.";
     return result;
+}
+
+// The batch of applyProjectEdit with its listeners and backstop (above). True when it pushed a step.
+bool AIIntegrationService::runPlanLive(const juce::var& root, projectedit::Plan& plan, TimelineDoc& doc,
+                                       const std::set<juce::uint32>& uidsBefore, projectedit::RunResult& run) {
+    juce::WeakReference<AIIntegrationService> weakThis(this);
+    listeners.call([](Listener& l) { l.aiPatchAboutToApply(); });
+
+    const juce::var docBefore = doc.toVar();
+    const juce::var graphBefore = AIStateMapper::graphToJSON(audioGraph);
+    const bool addsMacros = plan.module.has_value() || !plan.copies.empty(); // a copied track brings its macro
+    const juce::var macrosBefore = addsMacros ? timelineOpsHost->macroSnapshot() : juce::var();
+    if (const auto* ops = root.getProperty("timelineOps", {}).getArray(); ops != nullptr && !ops->isEmpty())
+        noteTracksLeaving();
+    const bool pushed = timelineOpsHost->recordBatch([&] {
+        run.message = projectedit::makeCopies(plan.copies, doc, *timelineOpsHost);
+        run.ok = run.message.isEmpty();
+        if (run.ok)
+            run = projectedit::runPlan(plan, root, doc, audioGraph, *timelineOpsHost, /*checkStructure=*/false,
+                                       &connectionRouter);
+        if (run.ok) {
+            timelineOpsHost->placeNewModules(nodesCreatedSince(audioGraph, uidsBefore));
+            if (!run.module ||
+                timelineOpsHost->buildCustomModule(run.module->name, run.module->memberUuids, run.module->face))
+                return;
+            run.ok = false;
+            run.message = "The custom module could not be built, so nothing was applied.";
+        }
+        doc.fromVar(docBefore);
+        AIStateMapper::applyJSONToGraph(graphBefore, audioGraph, /*clearExisting=*/true, /*trusted=*/true);
+        if (!macrosBefore.isVoid())
+            timelineOpsHost->restoreMacros(macrosBefore);
+    });
+
+    if (auto* self = weakThis.get())
+        self->listeners.call([](Listener& l) { l.aiPatchApplied(); });
+    return pushed;
 }
 
 // No host means no timeline to write and no batch to record into (a plugin build, or a test without
@@ -249,8 +304,9 @@ ProjectEditResult AIIntegrationService::applyPatchOnlyPlan(const juce::var& root
 // songKey context line and the setSongKey op), 9 new and edited Sequencers stay on Follow Song Key, 10 a part is played
 // by clip notes OR a sequencer wired to the track's instrument, never both, and accents get a real velocity spread, 11
 // the same with the sequencer cable on the MIDI sentinel and Run on, 12 an Oscillator or Wavetable track already
-// carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions.
-static constexpr int kProjectGeneratePromptVersion = 13;
+// carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions, 14 the plan
+// may carry a "module" request.
+static constexpr int kProjectGeneratePromptVersion = 14;
 // The vendored header carries the pinned version (and the song schema the local grammar uses); it can never lag it.
 static_assert(generated::kProjectGeneratePromptVersion == kProjectGeneratePromptVersion,
               "re-vendor Source/AI/generated/ProjectGenerate.g.h from synth-platform (codegen:project-prompt) when the "
@@ -281,12 +337,8 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body.getDynamicObject()->setProperty("songKey", key);
     // The user's Knowledge notes (docs/ai/knowledge.md): up to 8 lines, omitted when there are none.
-    if (const auto lines = knowledgeLines(); !lines.isEmpty()) {
-        juce::Array<juce::var> list;
-        for (const auto& line : lines)
-            list.add(line);
-        body.getDynamicObject()->setProperty("tasteProfile", juce::var(list));
-    }
+    if (const auto taste = tasteProfileVar(); !taste.isVoid())
+        body.getDynamicObject()->setProperty("tasteProfile", taste);
     // Pins the server prompt this build understands: version 2 teaches addInstrumentTrack's "envelope" and
     // "instrumentParams", 3 adds the whole-track rules, 4 the song layout the server expands into ordinary
     // clips, 5 the tempo and markers (setTempo and addMarker ops), 6 the Drum Kit track, 7 a sequencer's
@@ -322,6 +374,16 @@ juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::Stri
     return sections.joinIntoString("\n\n");
 }
 
+juce::var AIIntegrationService::tasteProfileVar() const {
+    const auto lines = knowledgeLines();
+    if (lines.isEmpty())
+        return {};
+    juce::Array<juce::var> list;
+    for (const auto& line : lines)
+        list.add(line);
+    return juce::var(list);
+}
+
 // ONE intent, two transports: hosted -> the project.generate capability
 // with buildProjectRequestBody; local -> sendPrompt with the same fields composed into the user message, the
 // production project.generate prompt (+ module table) as the system message, and getProjectEditSchema()
@@ -329,7 +391,8 @@ juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::Stri
 // previewProjectEdit/applyProjectEdit consume; a local "song" is expanded in readPlan. Same history contract as
 // sendMessage: the raw text is the user turn; the composed context exists only on the wire.
 AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::String& text,
-                                                               AIProvider::CompletionCallback callback) {
+                                                               AIProvider::CompletionCallback callback,
+                                                               bool refusedRetry) {
     chatHistory.push_back({"user", text});
     trimHistory();
 
@@ -346,8 +409,11 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
 
     if (provider->isHosted()) {
         lastRequestMergeOnly_ = false;
-        return provider->sendCapabilityRequest("project.generate", buildProjectRequestBody(text),
-                                               wrapCompletionForHistory(std::move(callback)));
+        juce::var body = buildProjectRequestBody(text);
+        // The retry of a refused plan: the server does not count it as a use (up to its daily allowance).
+        if (refusedRetry)
+            body.getDynamicObject()->setProperty("refusedRetry", true);
+        return provider->sendCapabilityRequest("project.generate", body, wrapCompletionForHistory(std::move(callback)));
     }
 
     std::vector<AIProvider::Message> request = chatHistory;
@@ -359,6 +425,271 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
     return provider->sendPrompt(request, wrapCompletionForHistory(std::move(callback)),
                                 localSongRequest ? AIStateMapper::getLocalSongSchema()
                                                  : AIStateMapper::getProjectEditSchema());
+}
+
+} // namespace synth
+
+// Concern: the change rows the chat card shows for the patch phase.
+namespace synth::projectedit {
+
+namespace {
+
+// A plan that changes more than this many things keeps its sentence: a column of fifty rows is not a review.
+constexpr size_t kMaxRows = 24;
+
+const juce::AudioProcessorParameterWithID* findParam(const juce::AudioProcessorGraph& graph, const juce::String& uuid,
+                                                     const juce::String& paramId) {
+    for (auto* node : graph.getNodes()) {
+        if (node->getProcessor() == nullptr || AIStateMapper::ensureNodeUuid(node) != uuid)
+            continue;
+        for (auto* param : node->getProcessor()->getParameters())
+            if (auto* withId = dynamic_cast<const juce::AudioProcessorParameterWithID*>(param);
+                withId != nullptr && withId->paramID == paramId)
+                return withId;
+    }
+    return nullptr;
+}
+
+// "2.0 kHz" / "35%": the parameter's own text for the value, when the value is a number it can render.
+juce::String valueText(const juce::AudioProcessorGraph& graph, const PatchChange& change, const juce::var& value,
+                       const juce::String& fallback) {
+    if (!(value.isDouble() || value.isInt() || value.isInt64()))
+        return fallback;
+    const auto* param = findParam(graph, change.nodeUuid, change.paramId);
+    const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
+    if (ranged == nullptr)
+        return fallback;
+    const auto text = ranged->getText(ranged->convertTo0to1((float)(double)value), 24);
+    const auto label = ranged->getLabel();
+    return text.isEmpty() ? fallback : (label.isNotEmpty() && !text.endsWith(label) ? text + " " + label : text);
+}
+
+// "Filter 1" and "Filter 2" whenever the project holds two nodes of one type, numbered by their order in the new
+// snapshot the way the canvas numbers its cards, so a row names the card it changes even when only one of them changed.
+class PartNames {
+public:
+    PartNames(const std::vector<PatchChange>& changes, const juce::var& after) {
+        std::set<juce::String> named;
+        for (const auto& change : changes)
+            if (change.nodeUuid.isNotEmpty())
+                named.insert(change.nodeUuid);
+        auto* nodes = after.getProperty("nodes", {}).getArray();
+        if (nodes == nullptr)
+            return;
+        std::vector<std::pair<juce::String, juce::String>> all;
+        for (const auto& node : *nodes)
+            all.emplace_back(node.getProperty("uuid", {}).toString(),
+                             node.getProperty("displayName", node.getProperty("type", {})).toString());
+        names_ = partnames::numbered(all, named);
+    }
+    juce::String of(const PatchChange& change) const {
+        const auto found = names_.find(change.nodeUuid);
+        return found != names_.end() ? found->second : change.nodeType;
+    }
+
+private:
+    std::map<juce::String, juce::String> names_;
+};
+
+PlanChangeRow rowFor(const PatchChange& change, const PartNames& names, const juce::AudioProcessorGraph& graph) {
+    using Kind = PatchChange::Kind;
+    PlanChangeRow row;
+    switch (change.kind) {
+    case Kind::NodeAdded:
+    case Kind::NodeRemoved:
+        row = {names.of(change),
+               "New module",
+               {},
+               change.kind == Kind::NodeAdded ? "added" : "removed",
+               songsteps::StepKind::module};
+        if (change.kind == Kind::NodeRemoved)
+            row.setting = "Module";
+        break;
+    case Kind::ParamChanged:
+        row = {names.of(change), change.paramName, valueText(graph, change, change.beforeValue, change.beforeText),
+               valueText(graph, change, change.afterValue, change.afterText), songsteps::StepKind::settings};
+        break;
+    case Kind::ConnectionAdded:
+    case Kind::ConnectionRemoved:
+        row = {"Cable",
+               change.srcType + " -> " + change.dstType,
+               {},
+               change.kind == Kind::ConnectionAdded ? "added" : "removed",
+               songsteps::StepKind::connect};
+        break;
+    case Kind::ModulationAdded:
+    case Kind::ModulationRemoved:
+        row = {"Modulation",
+               change.srcType + " -> " + change.dstType +
+                   (change.destParamName.isNotEmpty() ? " " + change.destParamName : juce::String()),
+               {},
+               change.kind == Kind::ModulationAdded ? "added" : "removed",
+               songsteps::StepKind::modulation};
+        break;
+    }
+    return row;
+}
+
+} // namespace
+
+std::vector<PlanChangeRow> buildChangeRows(const RunResult& run, const juce::AudioProcessorGraph& scratch) {
+    std::vector<PlanChangeRow> rows;
+    if (run.patchBefore.isVoid())
+        return rows;
+    if (!run.merge) {
+        for (const auto& type : summarizePatch(run.patchAfter).nodeTypes)
+            rows.push_back({type, "New module", {}, "added", songsteps::StepKind::module});
+        return rows.size() > kMaxRows ? std::vector<PlanChangeRow>{} : rows;
+    }
+    const auto changes = computeDiff(run.patchBefore, run.patchAfter);
+    if (changes.size() > kMaxRows)
+        return rows;
+    const PartNames names(changes, run.patchAfter);
+    for (const auto& change : changes)
+        rows.push_back(rowFor(change, names, scratch));
+    return rows;
+}
+
+} // namespace synth::projectedit
+
+// Concern: the live snapshots around an apply and the restore a card's Undo and Apply again run.
+namespace synth {
+
+namespace {
+
+ProjectEditResult failure(const juce::String& message) {
+    ProjectEditResult result;
+    result.ok = false;
+    result.message = message;
+    return result;
+}
+
+} // namespace
+
+std::optional<planrevert::PlanSnapshot> AIIntegrationService::capturePlanSnapshot() const {
+    if (timelineOpsHost == nullptr)
+        return std::nullopt;
+    const TimelineDoc* doc = timelineOpsHost->editableTimelineDoc();
+    if (doc == nullptr)
+        return std::nullopt;
+    planrevert::PlanSnapshot snapshot;
+    snapshot.graph = AIStateMapper::graphToJSON(audioGraph);
+    snapshot.timeline = doc->toVar();
+    snapshot.macros = timelineOpsHost->macroSnapshot();
+    if (transportService != nullptr) {
+        const auto& state = transportService->getDocumentState();
+        snapshot.tempo = state.bpm;
+        if (state.songKey.has_value())
+            snapshot.songKey = static_cast<juce::int64>(TransportService::packSongKey(state.songKey));
+    }
+    return snapshot;
+}
+
+std::shared_ptr<void> AIIntegrationService::addUndoSettledHook(std::function<void()> hook) {
+    if (undoManager == nullptr)
+        return nullptr;
+    // A restore or an apply this service runs settles like an undo, but its caller is still in the middle of moving the
+    // chat to match, so a card or a version that re-read the project here would act on a half-made step.
+    return undoManager->addRestoreSettledHook(
+        [weakThis = juce::WeakReference<AIIntegrationService>(this), hook = std::move(hook)] {
+            if (auto* self = weakThis.get(); self != nullptr && !self->ownEditRunning_)
+                hook();
+        });
+}
+
+// Everything on screen travels to where an edit of this service leaves it, as on undo and redo.
+void AIIntegrationService::runWithRestoreMotion(bool nodesComeBack, const std::function<void()>& edit) {
+    if (undoManager == nullptr) {
+        edit();
+        return;
+    }
+    const juce::WeakReference<AIIntegrationService> weakThis(this);
+    const bool outer = std::exchange(ownEditRunning_, true);
+    undoManager->runAsRestore(nodesComeBack ? AppUndoManager::NewNodes::comeBack : AppUndoManager::NewNodes::areNew,
+                              edit);
+    if (auto* self = weakThis.get())
+        self->ownEditRunning_ = outer;
+}
+
+// Before the timeline is written, so the rows about to leave can be pictured while they are still there.
+void AIIntegrationService::noteTracksLeaving() {
+    if (undoManager != nullptr)
+        undoManager->fireTracksLeaving();
+}
+
+int AIIntegrationService::undoEditSerial() const { return undoManager != nullptr ? undoManager->getEditSerial() : 0; }
+
+// One recordBatch (graph + timeline + macros + the transport steps it groups), so a single Cmd+Z undoes the restore
+// and a second Shift+Cmd+Z does it again. The graph goes through the node-preserving restore (nodes the plan did not
+// touch keep their processors, which keeps their UI and audio state), with the always-correct replay as the fallback.
+// The editor lets go of the modules a restore frees and of nothing else (docs/ai/engine.md), so every other card stays
+// the same component and its curves, knobs and shapes travel to the restored values as they do on Cmd+Z.
+// If any part fails, the batch is put back as it was and nothing is pushed.
+ProjectEditResult AIIntegrationService::restorePlanSnapshot(const planrevert::PlanSnapshot& target) {
+    if (editsRefused())
+        return failure("Still loading");
+    TimelineDoc* doc = timelineOpsHost != nullptr ? timelineOpsHost->editableTimelineDoc() : nullptr;
+    if (doc == nullptr)
+        return failure("This build cannot change the project from here.");
+
+    bool ok = true;
+    bool pushed = false;
+    runWithRestoreMotion(/*nodesComeBack=*/true, [&] { pushed = writePlanSnapshot(target, *doc, ok); });
+    juce::Logger::writeToLog(juce::String("restorePlanSnapshot ") + (ok ? "restored" : "failed"));
+    if (!ok)
+        return failure("The project could not be put back.");
+    ProjectEditResult result;
+    result.message = pushed ? "Done as one undo step." : "The project already matched, so nothing changed.";
+    return result;
+}
+
+// The batch of restorePlanSnapshot. True when it pushed a step; `ok` is false when it was put back instead.
+bool AIIntegrationService::writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok) {
+    juce::WeakReference<AIIntegrationService> weakThis(this);
+    listeners.call([](Listener& l) { l.aiRestoreAboutToStart(); });
+    // Replaces every node, so everything on them goes first.
+    const auto replaceGraph = [this](const juce::var& graph) {
+        listeners.call([](Listener& l) { l.aiPatchAboutToApply(); });
+        return AIStateMapper::applyJSONToGraph(graph, audioGraph, /*clearExisting=*/true, /*trusted=*/true);
+    };
+
+    const juce::var graphBefore = AIStateMapper::graphToJSON(audioGraph);
+    const juce::var docBefore = doc.toVar();
+    const juce::var macrosBefore = timelineOpsHost->macroSnapshot();
+    const bool pushed = timelineOpsHost->recordBatch([&] {
+        if (timelineRestoreChangesTracks(doc, target.timeline))
+            noteTracksLeaving();
+        ok = AIStateMapper::applySnapshotPreservingNodes(
+                 target.graph, audioGraph,
+                 [this](const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+                     listeners.call([&nodes](Listener& l) { l.aiNodesAboutToGo(nodes); });
+                 }) ||
+             replaceGraph(target.graph);
+        ok = ok && doc.fromVar(target.timeline);
+        if (ok && !target.macros.isVoid())
+            ok = timelineOpsHost->restoreMacros(target.macros);
+        if (ok && transportService != nullptr) {
+            const auto& state = transportService->getDocumentState();
+            if (std::abs(state.bpm - target.tempo) > 1e-9)
+                timelineOpsHost->setTempo(target.tempo);
+            const auto key =
+                target.songKey.isVoid()
+                    ? std::optional<MusicalScale>()
+                    : TransportService::unpackSongKey(static_cast<std::uint32_t>((juce::int64)target.songKey));
+            if (key != state.songKey)
+                timelineOpsHost->restoreSongKey(key);
+        }
+        if (!ok) {
+            replaceGraph(graphBefore);
+            doc.fromVar(docBefore);
+            if (!macrosBefore.isVoid())
+                timelineOpsHost->restoreMacros(macrosBefore);
+        }
+    });
+
+    if (auto* self = weakThis.get())
+        self->listeners.call([](Listener& l) { l.aiPatchApplied(); });
+    return pushed;
 }
 
 } // namespace synth

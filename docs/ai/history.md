@@ -58,6 +58,13 @@ lazily sets or clears a grace-period deletion date on every call
 (`ListConversationsResult::deletionScheduledAt`, empty when null), so it must never be polled or
 called speculatively — only in response to an explicit user action.
 
+**Paging.** The server returns the chat list 50 at a time (`data.nextCursor`) and a chat's messages 200 at a
+time (`conversation.nextMessagesCursor`, oldest first); `null` marks the last page. `AuthClient::listConversations()`
+and `getConversation()` follow the cursor until it is null (at most 100 pages, and a repeated cursor stops the loop),
+so callers still get the whole list or chat. A failure on a later page fails the call as a whole rather than showing
+a silently shortened history. A server that sends no cursor field (before the paging release) reads as one page, and
+the first request carries no query at all.
+
 ## Local history
 
 `Source/AI/LocalHistoryStore.h/.cpp` writes one JSON file per conversation, following
@@ -233,7 +240,7 @@ pinned order, the second line, Shift+F10 and F2) and `Tools/ui-verify/scenarios/
 `Tests/AI/LocalHistoryStoreTests.cpp` (save/list/get/delete round trips; pure JSON transforms;
 age-based pruning at each offered retention value plus "forever"; the hard cap; out-of-range
 retention falling back to the default; an unparseable `updatedAt` being kept rather than treated as
-infinitely old). `Tests/UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp` (a thousand chats build only the rows in view, Return and a click open one chat, a 500-message restore builds only the newest bubbles and scrolling up builds older ones). `Tests/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across
+infinitely old). `Tests/UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp` (a thousand chats build only the rows in view, Return and a click open one chat, a 500-message restore builds only the newest bubbles and scrolling up builds older ones). `Tests/UI/Assistant/AIChatComponent/AIChatComponentTests.cpp` (upsell and downgrade strip visibility across
 signed-out, free, pro and lapsed-with-date snapshots; history panel backend selection per plan via
 `setHistorySourcesForTesting()`; "Clear my history" wired to the plan-appropriate backend; restoring
 a conversation replaying its messages; every successful exchange saved locally regardless of plan).

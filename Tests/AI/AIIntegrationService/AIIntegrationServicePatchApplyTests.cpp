@@ -31,9 +31,10 @@ TEST_F(AIIntegrationServiceTest, GetPatchContext) {
 // A mocked 402 TRIAL_EXHAUSTED response from the provider must reach the
 // caller as a distinct AIErrorKind::TrialExhausted with the server's message intact — not
 // collapsed into a generic failure. The actual HTTP-status-to-AIErrorKind mapping is RemoteProvider's
-// job (see Tests/AI/RemoteProviderTests.cpp's TrialExhaustedMapsToDistinctKindWithServerMessageIntact
-// for that); this test locks down that AIIntegrationService::sendMessage() is a transparent
-// pass-through and never rewrites error.kind/error.message on the way to the UI-facing callback.
+// job (see Tests/AI/RemoteProvider/RemoteProviderResponseHandlingTests.cpp's
+// TrialExhaustedMapsToDistinctKindWithServerMessageIntact for that); this test locks down that
+// AIIntegrationService::sendMessage() is a transparent pass-through and never rewrites error.kind/error.message on the
+// way to the UI-facing callback.
 TEST_F(AIIntegrationServiceTest, TrialExhaustedErrorPassesThroughWithServerMessageIntact) {
     auto provider = std::make_unique<MockAIProvider>();
     provider->shouldFail = true;

@@ -66,8 +66,6 @@ public:
     // ---- Test seams --------------------------------------------------------------------------------------
     /** Blocks until no decode is running or queued; false on timeout. */
     bool waitForDecodeForTests(int timeoutMs) const;
-    /** Clips the message thread still holds (decoded buffers not yet released). */
-    int heldClipCountForTests() const;
 
 private:
     struct Clip;

@@ -8,6 +8,7 @@
 #include "MainComponentTestFixture.h"
 #include "MidiRemote/ControllerProfileStore.h"
 #include "Modules/MasterModule.h"
+#include "ShortcutManager/AppCommands.h"
 #include "UI/Assistant/AIChatComponent/FollowUpRow.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UserSettings.h"
@@ -19,8 +20,8 @@ TEST_F(MainComponentTest, AiProviderGetsModelSelectedOnStartup) {
     MainComponent mc(std::move(ownedProvider));
 
     EXPECT_GE(rawProvider->fetchCallCount, 1);
-    EXPECT_FALSE(mc.getAiServiceForTest().getCurrentModel().isEmpty());
-    EXPECT_EQ(mc.getAiServiceForTest().getCurrentModel(), "mock-model-a");
+    EXPECT_FALSE(mc.getAiService().getCurrentModel().isEmpty());
+    EXPECT_EQ(mc.getAiService().getCurrentModel(), "mock-model-a");
 }
 
 // Confirms MainComponent's no-injected-provider path goes through AIProviderRegistry
@@ -36,8 +37,8 @@ TEST_F(MainComponentTest, StartupUsesRegistryAndStillSelectsAModel) {
 
     MainComponent mc(nullptr, registry);
 
-    EXPECT_FALSE(mc.getAiServiceForTest().getCurrentModel().isEmpty());
-    EXPECT_EQ(mc.getAiServiceForTest().getCurrentModel(), "mock-model-a");
+    EXPECT_FALSE(mc.getAiService().getCurrentModel().isEmpty());
+    EXPECT_EQ(mc.getAiService().getCurrentModel(), "mock-model-a");
 }
 
 // resolveDefaultProviderId() is the pure decision MainComponent::initialiseCommon() bases
@@ -179,7 +180,11 @@ TEST_F(MainComponentTest, ShiftSpaceIsNotTheTransportsPlayKey) {
     const juce::KeyPress shiftSpace(juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, ' ');
     const juce::KeyPress plainSpace(juce::KeyPress::spaceKey, juce::ModifierKeys::noModifiers, ' ');
     ASSERT_EQ(mc.getShortcutManager().getBinding("soundPreviewToggle"), shiftSpace);
-    EXPECT_FALSE(mc.keyPressed(shiftSpace)) << "no command is bound to Shift+Space";
+    EXPECT_EQ(AppCommands::getCommandForAction("soundPreviewToggle"), AppCommands::kNoCommand)
+        << "no command is bound to Shift+Space";
+    EXPECT_FALSE(mc.getAudioEngine().getTransport().getPositionSnapshot().playing) << "it is not the play key";
+    mc.keyPressed(shiftSpace); // the Sounds preview key, which acts on the closed library
+    EXPECT_FALSE(mc.getAudioEngine().getTransport().getPositionSnapshot().playing);
     EXPECT_TRUE(mc.keyPressed(plainSpace)) << "plain Space is still the play key";
     synth::test::flushMessageQueue();
 }

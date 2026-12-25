@@ -508,7 +508,7 @@ void sweepCard(const juce::String& context, OnCardRig& rig, NodeID id, CardLayou
                 EXPECT_EQ(outlineCollision(editor, keys, baseline, {}, true), juce::String())
                     << where << " after the drop";
                 std::map<juce::String, int> droppedInto;
-                if (const auto* now = rig.card(id)) // the drop rebuilt the card
+                if (auto* now = rig.card(id)) // the drop rebuilt the card
                     for (const auto& c : synth::ui::collectCells(*now))
                         droppedInto[c.key] = c.section;
                 crowded("crowded after the drop", cellRects(editor, keys), droppedInto);

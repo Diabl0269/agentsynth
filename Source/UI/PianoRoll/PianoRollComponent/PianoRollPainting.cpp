@@ -8,6 +8,8 @@
 #include "PianoRollComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/PianoRoll/NoteGlide.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "PianoRollInternal.h"
@@ -37,6 +39,7 @@ void PianoRollComponent::paint(juce::Graphics& g) {
     // column and the header so everything is clipped by the same gutter.
     paintDrawPreview(g);
     paintCopyGhosts(g);
+    paintGrooveGhosts(g);
     paintSplitPreview(g);
     paintFocusedNoteRing(g);
     // Before the keys column and the header, so both clip the line the same way they clip a note
@@ -110,7 +113,18 @@ void PianoRollComponent::paintGridLines(juce::Graphics& g, juce::Colour lineColo
     if (TimelineViewState::linesFallOffBeats(division))
         drawLevel(division, GridLineLevel::Subdivision);
     drawLevel(1.0, GridLineLevel::Beat);
-    drawLevel(currentBeatsPerBar(), GridLineLevel::Bar);
+    if (!rollView_.barsVary()) {
+        drawLevel(currentBeatsPerBar(), GridLineLevel::Bar);
+        return;
+    }
+    g.setColour(gridLineColourFor(GridLineLevel::Bar, lineColour, background));
+    synth::forEachBar(rollView_.meter, currentBeatsPerBar(), rollView_.firstVisibleBeat,
+                      rollView_.firstVisibleBeat + (double)grid.getWidth() / rollView_.pixelsPerBeat,
+                      [&](std::int64_t, double barBeat, double) {
+                          const int x = (int)std::llround(beatToX(barBeat));
+                          if (barBeat >= 0.0 && x >= grid.getX() && x <= grid.getRight())
+                              g.drawVerticalLine(x, top, bottom);
+                      });
 }
 
 void PianoRollComponent::paintGrid(juce::Graphics& g) {
@@ -183,6 +197,8 @@ void PianoRollComponent::paintNote(juce::Graphics& g, const synth::MidiNote& not
     auto rect = computeNoteRect(clip->startBeat + geom.startBeat, geom.lengthBeats, geom.pitch);
     if (scaleFade_.active) // a scale change moving the rows: the note rides its row
         rect.setY(canvasTop() + (int)std::llround((double)shownRowFor(geom.pitch).rel * pixelsPerSemitone_));
+    else if (noteGlide_->isGliding()) // a function or an undo easing the pitch: up is a smaller y
+        rect.translate(0, -(int)std::llround(noteGlide_->offsetFor(note.id).pitch * pixelsPerSemitone_));
     if (rect.getRight() < 0 || rect.getX() > getWidth())
         return; // cheap offscreen cull, same reasoning as TimelineClipLaneArea::paintClip
 
@@ -388,7 +404,7 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     // Drum Kit track, the first chip).
     paintClipsBackChip(g, theme, backButtonBounds_, hoveredHeaderButton_ == HeaderButtonId::Back);
     if (const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr) {
-        const int left = backButtonBounds_.getRight() + 7;
+        const int left = clipEditorNameLeft(backButtonBounds_);
         const bool switchShown = drumKitTrack_ && viewSwitch_->getWidth() > 0;
         const int right = (switchShown ? viewSwitch_->getX() : quantiseButtonBounds_.getX()) - 4;
         paintClipEditorName(g, theme, {left, 0, right - left, kToolbarHeight}, clip->name);
@@ -426,6 +442,21 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
                                            hoveredHeaderButton_ == HeaderButtonId::QuantisePitches);
     drawQuantisePitchGlyph(g, quantisePitchButtonBounds_,
                            pitchFill.contrasting(0.9f).withMultipliedAlpha(isPitchQuantiseEnabled() ? 1.0f : 0.45f));
+
+    // GROOVE: a word, like Scale and Humanize (a glyph for "swing" would be a guess); an action that opens its menu.
+    const auto grooveFill =
+        paintHeaderChip(grooveButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Groove);
+    g.setColour(grooveFill.contrasting(0.9f).withMultipliedAlpha(isQuantiseEnabled() ? 1.0f : 0.45f));
+    g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
+    g.drawText("Groove", grooveButtonBounds_, juce::Justification::centred, false);
+
+    const auto* openClip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr;
+    const bool hasNotes = openClip != nullptr && !openClip->notes.empty();
+    // FUNCTIONS: a word too (the menu of everyday note fixes); an action that opens its menu.
+    const auto functionsFill =
+        paintHeaderChip(functionsButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Functions);
+    g.setColour(functionsFill.contrasting(0.9f).withMultipliedAlpha(hasNotes ? 1.0f : 0.45f));
+    g.drawText("Functions", functionsButtonBounds_, juce::Justification::centred, false);
 
     // Scale button: keeps its word, because "Scale" is the one label here that names a NOUN (a panel)
     // rather than a verb, and a glyph for "the scale picker" would be a guess. Lit state tracks the
@@ -653,6 +684,10 @@ juce::Rectangle<int> PianoRollComponent::headerButtonBoundsFor(HeaderButtonId wh
         return quantiseLengthButtonBounds_;
     case HeaderButtonId::QuantisePitches:
         return quantisePitchButtonBounds_;
+    case HeaderButtonId::Groove:
+        return grooveButtonBounds_;
+    case HeaderButtonId::Functions:
+        return functionsButtonBounds_;
     case HeaderButtonId::ScaleFilter:
         return scaleFilterButtonBounds_;
     case HeaderButtonId::Scale:
@@ -760,7 +795,7 @@ void PianoRollComponent::resized() {
     header.removeFromLeft(kClipsBackSlotWidth + 4);
     // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
     // Clips, before any control is clipped.
-    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 4 + 50 + 2 + 24; // the carve below
+    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 2 + 50 + 2 + 72 + 4 + 50 + 2 + 24; // the carve below
     constexpr int kHearNotesWidth = 24;
     constexpr int kPlayClipWidth = 72; // the drum toolbar's Play clip slot
     const int fullRest =
@@ -793,6 +828,10 @@ void PianoRollComponent::resized() {
     quantiseLengthButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
     header.removeFromLeft(2);
     quantisePitchButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
+    header.removeFromLeft(2);
+    grooveButtonBounds_ = header.removeFromLeft(50).reduced(2, 2);
+    header.removeFromLeft(2);
+    functionsButtonBounds_ = header.removeFromLeft(72).reduced(2, 2);
     header.removeFromLeft(4);
     scaleButtonBounds_ = header.removeFromLeft(50).reduced(2, 2);
     header.removeFromLeft(2);
@@ -819,7 +858,6 @@ void PianoRollComponent::resized() {
 //==============================================================================
 // ---- Simple accessors (moved out of the header — see PianoRollComponent.h for each contract) ----
 double PianoRollComponent::getPlayheadBeat() const noexcept { return playheadBeat_; }
-bool PianoRollComponent::hasPlayheadPosition() const noexcept { return hasPlayheadX_; }
 
 juce::Rectangle<int> PianoRollComponent::getBackButtonBounds() const noexcept { return backButtonBounds_; }
 juce::Rectangle<int> PianoRollComponent::getQuantiseButtonBounds() const noexcept { return quantiseButtonBounds_; }

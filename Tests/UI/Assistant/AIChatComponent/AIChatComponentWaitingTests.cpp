@@ -2,10 +2,13 @@
 // and when it ends by reply or cancel (false), so the AI toolbar button can show the assistant working.
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "AI/AccountUsage.h"
 #include "AIChatComponentTestFixture.h"
+#include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Assistant/AIChatComponent/SpinnerDot.h"
 #include "UI/Assistant/AIChatComponent/ThinkingDots.h"
+#include "UI/Assistant/AIChatComponent/UsageWidget.h"
 
 namespace {
 juce::TextEditor* findInput(synth::AIChatComponent& chat) {
@@ -425,12 +428,15 @@ TEST(AIPaneBusySweep, ASignInInProgressShowsAPulsingDotBesideSigningIn) {
                                      const juce::String&, int,
                                      const std::atomic<bool>&) { return pendingSignInAnswerInPane(url); },
                                   std::make_unique<synth::InMemoryTokenStore>()};
-    synth::AccountRow row;
-    row.setSize(300, 28);
-    row.setAccountService(&service);
+    juce::Component parent;
+    parent.setSize(300, 40);
+    synth::UsageWidget widget;
+    parent.addAndMakeVisible(widget);
+    widget.setBounds(0, 0, 100, synth::UsageWidget::kHeight);
+    widget.setSummary(synth::usageSummaryOf(service.getSnapshot()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
     juce::Component* dot = nullptr;
-    for (auto* child : row.getChildren())
+    for (auto* child : widget.getChildren())
         if (child->getComponentID() == "accountSigningDot")
             dot = child;
     ASSERT_NE(dot, nullptr);
@@ -438,13 +444,14 @@ TEST(AIPaneBusySweep, ASignInInProgressShowsAPulsingDotBesideSigningIn) {
 
     service.beginSignIn();
     synth::test::waitUntil([&] { return service.getSnapshot().state == synth::AccountState::SigningIn; });
-    row.refresh();
+    widget.setSummary(synth::usageSummaryOf(service.getSnapshot()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_EQ(widget.getTitle(), "Signing in...");
     expectPulsingInPane(*dynamic_cast<SpinnerDot*>(dot), "signing in");
 
     service.cancelSignIn();
     synth::test::waitUntil([&] { return service.getSnapshot().state == synth::AccountState::SignedOut; });
-    row.refresh();
+    widget.setSummary(synth::usageSummaryOf(service.getSnapshot()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
     EXPECT_FALSE(dot->isVisible());
 }
@@ -493,5 +500,139 @@ TEST(AIPaneBusySweep, EveryTooltipInThePaneIsInPlainWords) {
         EXPECT_FALSE(tip.containsChar(juce::juce_wchar(0x2014))) << "no em dash: " << tip;
         EXPECT_FALSE(tip.contains("  ")) << "no double space: " << tip;
         EXPECT_FALSE(tip.containsIgnoreCase("in-flight")) << "plain words: " << tip;
+    }
+}
+
+namespace {
+
+// A request that gets no answer (the wait runs out, the provider reports a timeout, or the answer is empty) leaves a
+// "No answer, try again" notice, whichever provider was asked.
+class SilentProvider : public DeferredPromptProvider {
+public:
+    explicit SilentProvider(bool hostedProvider)
+        : hosted(hostedProvider) {}
+    bool isHosted() const override { return hosted; }
+    RequestId sendPrompt(const std::vector<synth::AIProvider::Message>& conversation, CompletionCallback callback,
+                         const juce::var& schema = juce::var(),
+                         std::function<void(const juce::String&)> onDelta = {}) override {
+        ++sends;
+        return DeferredPromptProvider::sendPrompt(conversation, std::move(callback), schema, std::move(onDelta));
+    }
+    bool hosted;
+    int sends = 0;
+};
+
+struct NoAnswerRig {
+    explicit NoAnswerRig(bool hosted) {
+        auto owned = std::make_unique<SilentProvider>(hosted);
+        provider = owned.get();
+        service.setProvider(std::move(owned));
+        juce::PropertiesFile::Options options;
+        options.applicationName = "NoAnswerTest";
+        options.filenameSuffix = "test";
+        options.storageFormat = juce::PropertiesFile::storeAsXML;
+        props.setStorageParameters(options);
+        chat = std::make_unique<synth::AIChatComponent>(service, props);
+        chat->setSize(400, 600);
+    }
+
+    void send(const juce::String& text) {
+        for (auto* child : chat->getChildren())
+            if (auto* editor = dynamic_cast<juce::TextEditor*>(child))
+                editor->setText(text);
+        chat->triggerSend();
+    }
+
+    void waitForTheWaitToEnd() {
+        synth::test::waitUntil([&] { return !chat->isWaiting(); });
+        ASSERT_FALSE(chat->isWaiting());
+    }
+
+    synth::AIChatNotice* newestNotice() {
+        const auto count = chat->getMessageCountForTesting();
+        return count == 0 ? nullptr : chat->noticeViewForTesting(count - 1);
+    }
+
+    AudioEngine engine;
+    synth::AIIntegrationService service{engine.getGraph()};
+    juce::ApplicationProperties props;
+    SilentProvider* provider = nullptr;
+    std::unique_ptr<synth::AIChatComponent> chat;
+};
+
+void expectNoAnswerNotice(synth::AIChatNotice* view, const juce::String& reason) {
+    ASSERT_NE(view, nullptr) << "no notice stands where the reply would be";
+    const auto text = view->allTextForTesting();
+    EXPECT_TRUE(text.contains("No answer, try again")) << text;
+    EXPECT_TRUE(text.contains(reason)) << text;
+    EXPECT_FALSE(text.contains("could not reach")) << text;
+    EXPECT_FALSE(text.contains("Nothing was spent")) << text;
+    EXPECT_EQ(view->primaryButtonForTesting().getButtonText(), "Try again");
+    EXPECT_TRUE(view->primaryButtonForTesting().isEnabled());
+}
+
+} // namespace
+
+TEST(AIChatNoAnswerTest, ALocalModelThatStaysSilentLeavesANoticeThatSendsAgain) {
+    NoAnswerRig rig(false);
+    rig.chat->setRequestTimeoutMs(700);
+    rig.send("hello");
+    rig.waitForTheWaitToEnd();
+    auto* view = rig.newestNotice();
+    expectNoAnswerNotice(view, "No answer after 0 s");
+    ASSERT_NE(view, nullptr);
+    EXPECT_EQ(rig.chat->getMessageCountForTesting(), 2u) << "the request and one notice";
+
+    view->primaryButtonForTesting().triggerClick();
+    synth::test::waitUntil([&] { return rig.provider->sends == 2; });
+    EXPECT_EQ(rig.provider->sends, 2) << "Try again sends the kept request";
+}
+
+TEST(AIChatNoAnswerTest, TheHostedServiceThatStaysSilentSaysNoAnswerNotUnreachable) {
+    NoAnswerRig rig(true);
+    rig.chat->setRequestTimeoutMs(700);
+    rig.send("hello");
+    rig.waitForTheWaitToEnd();
+    expectNoAnswerNotice(rig.newestNotice(), "No answer after 0 s");
+}
+
+// Replacing the provider mid request (Settings) makes the old one answer Cancelled: the wait must not end in silence.
+TEST(AIChatNoAnswerTest, ARequestTheProviderDropsOnItsOwnIsNoAnswer) {
+    NoAnswerRig rig(false);
+    rig.send("hello");
+    synth::AIProvider::AIResponse dropped;
+    dropped.error = {synth::AIProvider::AIErrorKind::Cancelled, "Error: shutting down."};
+    rig.provider->resolvePrompt(dropped);
+    rig.waitForTheWaitToEnd();
+    expectNoAnswerNotice(rig.newestNotice(), "The request was dropped");
+}
+
+TEST(AIChatNoAnswerTest, ACancelledRequestsLateAnswerDoesNotEndTheNextOne) {
+    NoAnswerRig rig(false);
+    rig.send("hello");
+    rig.chat->simulateCancelClick(); // the provider answers Cancelled, delivered on a later message
+    rig.send("hello again");
+    synth::test::waitUntil([&] { return !rig.chat->isWaiting(); }, 300);
+    EXPECT_TRUE(rig.chat->isWaiting()) << "the second request is still waiting";
+    EXPECT_EQ(rig.newestNotice(), nullptr);
+}
+
+TEST(AIChatNoAnswerTest, AProviderTimeoutErrorOrAnEmptyAnswerIsNoAnswer) {
+    synth::AIProvider::AIResponse timedOut;
+    timedOut.error = {synth::AIProvider::AIErrorKind::Timeout, "Error: Request timed out."};
+    synth::AIProvider::AIResponse empty;
+    empty.success = true;
+    empty.content = "  \n";
+
+    for (const bool hosted : {false, true}) {
+        for (const auto& [response, reason] : {std::pair{timedOut, juce::String("No answer in time")},
+                                               std::pair{empty, juce::String("The answer came back empty")}}) {
+            SCOPED_TRACE((hosted ? "hosted, " : "local, ") + reason.toStdString());
+            NoAnswerRig rig(hosted);
+            rig.send("hello");
+            rig.provider->resolvePrompt(response);
+            rig.waitForTheWaitToEnd();
+            expectNoAnswerNotice(rig.newestNotice(), reason);
+        }
     }
 }

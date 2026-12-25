@@ -4,7 +4,7 @@
 # (Serum LP 12, same cutoff and resonance, Drive 0 to 100 %), at the same loudness as Ours (Ours' Filter Level knob and the take carry one common gain,
 # so both stay under the Master's safety limiter). Both clips start at beat 1 and last 4 s at 120 BPM.
 # What a user does: opens the project, presses Play to hear Ours, then mutes Ours (M) and solos/unmutes Serum to hear the Serum take.
-# Ours' compared filter is the card "Filter 2" (the track's own "Filter 1" is bypassed).
+# Ours' compared filter is the track's one card "Filter".
 # Serum takes: Tools/ui-verify/fixtures/serum-takes (16-bit, 48 kHz, mono; the file name carries 120bpm so the app plays it as recorded).
 settings:
   librarySidebarView: sounds
@@ -26,7 +26,7 @@ steps:
   - wait: {}
   - click: {id: macroCard, clicks: 2}                      # opens the Ours macro to show its cards
   - wait: {}
-  - expect: {id: "card:Filter 2 > Resonance", contains: {text: "30 %"}}
+  - expect: {id: "card:Filter > Resonance", contains: {text: "30 %"}}
   - key: {keys: cmd+j}
   - wait: {}
   - click: {id: timelineAddTrackButton}

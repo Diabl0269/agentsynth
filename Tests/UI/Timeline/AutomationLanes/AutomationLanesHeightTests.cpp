@@ -6,6 +6,7 @@
 #include "AutomationLanesMenuFixture.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/EdgeResizeHandle.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 
 using namespace lane_menu_test;
 using namespace automation_lanes_test;
@@ -365,209 +366,37 @@ std::vector<juce::String> overlapsIn(const juce::Component& parent) {
 } // namespace
 
 // Regression test for FRO1471: a lane row dragged or stepped to its limits ran its controls into each other. Guards the
-// layout-overlap kind on lane rows: every row scale x zoom, for a lane header and for an LFO and an envelope mod row,
-// open and folded.
+// layout-overlap kind on lane rows: every row scale x zoom, for a lane header and for an LFO and an envelope mod row.
 TEST(AutomationLanesHeightTest, NoTwoVisibleChildrenOfALaneRowOverlapAtAnyScaleOrZoom) {
-    const double scales[] = {0.5,        0.512,        0.64,           0.8, 1.0, 1.25, 1.5625, 1.953125,
-                             2.44140625, 3.0517578125, 3.814697265625, 4.0};
+    const double scales[] = {0.18,     0.5,        0.512,        0.64,           0.8, 1.0, 1.25, 1.5625,
+                             1.953125, 2.44140625, 3.0517578125, 3.814697265625, 4.0};
     for (const double zoom : {0.5, 1.0, 2.0})
-        for (const bool folded : {false, true})
-            for (const double scale : scales) {
-                HeightPanel f;
-                f.addModulator(2);
-                f.host.modulators[1].isLfo = false; // the second row is an envelope
-                f.host.modulators[1].isEnvelope = true;
-                f.panel.setTrackAutomationExpanded(f.bass, false);
-                f.panel.setTrackAutomationExpanded(f.bass, true);
-                f.panel.getViewState().rowHeightScale = 1.0;
-                f.panel.zoomTimelineVertical(zoom);
-                ASSERT_TRUE(f.doc.setLaneHeightScale(f.cutoff, scale));
-                ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", scale));
-                ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-2", scale));
-                if (folded)
-                    for (int i = 0; i < 2; ++i) {
-                        f.panel.getAutomationLanes().setModulatorCollapsed(f.mod(i).getInfo().key(), true);
-                        f.panel.getAutomationLanes().stepModulatorFoldForTest(1.0f);
-                    }
-                f.panel.resized();
+        for (const double scale : scales) {
+            HeightPanel f;
+            f.addModulator(2);
+            f.host.modulators[1].isLfo = false; // the second row is an envelope
+            f.host.modulators[1].isEnvelope = true;
+            f.panel.setTrackAutomationExpanded(f.bass, false);
+            f.panel.setTrackAutomationExpanded(f.bass, true);
+            f.panel.getViewState().rowHeightScale = 1.0;
+            f.panel.zoomTimelineVertical(zoom);
+            ASSERT_TRUE(f.doc.setLaneHeightScale(f.cutoff, scale));
+            ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", scale));
+            ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-2", scale));
+            f.panel.resized();
 
-                const juce::String where =
-                    "zoom " + juce::String(zoom) + ", scale " + juce::String(scale) + (folded ? ", folded" : ", open");
-                for (const auto& problem : overlapsIn(*f.panel.laneHeaderForTest(f.cutoff)))
-                    ADD_FAILURE() << "lane header, " << where << ": " << problem;
-                for (int i = 0; i < 2; ++i) {
-                    for (const auto& problem : overlapsIn(f.mod(i)))
-                        ADD_FAILURE() << "mod row " << i << ", " << where << ": " << problem;
-                    if (!folded) // a folded row is its title line, as it always was
-                        EXPECT_GE(f.mod(i).getHeight(), synth::ui::ModulatorRow::kMinHeight) << where;
-                }
+            const juce::String where = "zoom " + juce::String(zoom) + ", scale " + juce::String(scale);
+            for (const auto& problem : overlapsIn(*f.panel.laneHeaderForTest(f.cutoff)))
+                ADD_FAILURE() << "lane header, " << where << ": " << problem;
+            for (int i = 0; i < 2; ++i) {
+                for (const auto& problem : overlapsIn(f.mod(i)))
+                    ADD_FAILURE() << "mod row " << i << ", " << where << ": " << problem;
+                for (const auto& problem : overlapsIn(f.mod(i).getRateLine()))
+                    if (!problem.endsWith("leaves the row")) // the fading line runs under a short row's edge
+                        ADD_FAILURE() << "rate line " << i << ", " << where << ": " << problem;
+                EXPECT_GE(f.mod(i).getHeight(), synth::ui::ModulatorRow::kMinHeight) << where;
             }
-}
-
-TEST(AutomationLanesHeightTest, AModulatorRowTooShortForThreeLinesTakesTheFoldedLookAndKeepsItsSavedFold) {
-    HeightPanel f;
-    f.addModulator();
-    auto& row = f.mod(0);
-    ASSERT_FALSE(row.isCompactLook()) << "the default height shows every control";
-    ASSERT_TRUE(row.getShapeCombo().isVisible());
-
-    ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", synth::AutomationLane::kMinHeightScale));
-    f.panel.resized();
-    EXPECT_TRUE(row.isCompactLook());
-    EXPECT_FALSE(row.isCompact()) << "the saved fold is untouched";
-    EXPECT_FALSE(row.isCollapsed());
-    EXPECT_FALSE(row.getShapeCombo().isVisible());
-    EXPECT_FALSE(row.getSyncToggle().isVisible());
-    EXPECT_FALSE(row.getShapeIcon().isVisible());
-    EXPECT_TRUE(row.getNameButton().isVisible());
-    EXPECT_GE(row.getNameButton().getHeight(), 16) << "the title is one readable line";
-    EXPECT_GE(row.getHeight(), synth::ui::ModulatorRow::kMinHeight);
-
-    ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", 1.0));
-    f.panel.resized();
-    EXPECT_FALSE(row.isCompactLook()) << "dragged back, the full controls return";
-    EXPECT_TRUE(row.getShapeCombo().isVisible());
-    EXPECT_TRUE(row.getSyncToggle().isVisible());
-}
-
-//==============================================================================
-// Crossing the size where three lines no longer fit eases the row into (and out of) its one-line look.
-
-namespace {
-
-// The row's height from its saved scale, laid out and (when the motion runs) the ease stepped to `t`.
-void setRowScale(HeightPanel& f, double scale) {
-    ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", scale));
-    f.panel.resized();
-}
-
-void stepEase(HeightPanel& f, float t) {
-    f.panel.getAutomationLanes().stepBlockMotionForTest(t);
-    f.panel.resized();
-}
-
-} // namespace
-
-TEST(AutomationLanesHeightTest, ARowDraggedToItsSmallestEasesIntoTheOneLineLookInsteadOfPopping) {
-    FadeAnimateGuard animate;
-    HeightPanel f;
-    f.addModulator();
-    auto& row = f.mod(0);
-    row.setAmount(0.72);
-    const int openTitle = row.getNameButton().getHeight();
-    const auto openCentreY = row.getNameButton().getBounds().getCentreY();
-    ASSERT_FALSE(row.isCompactLook());
-
-    setRowScale(f, synth::AutomationLane::kMinHeightScale);
-    EXPECT_TRUE(row.isCrowdTarget());
-    EXPECT_FLOAT_EQ(row.getCrowdMix(), 0.0f) << "the first frame still shows what the user left";
-    EXPECT_FALSE(row.isCompactLook());
-    EXPECT_TRUE(row.getShapeCombo().isVisible()) << "the controls do not vanish at once";
-    EXPECT_FLOAT_EQ(row.getShapeCombo().getAlpha(), 1.0f);
-
-    stepEase(f, 0.5f);
-    EXPECT_GT(row.getCrowdMix(), 0.0f);
-    EXPECT_LT(row.getCrowdMix(), 1.0f);
-    EXPECT_FALSE(row.isCompactLook()) << "still easing: the controls are still there, fading";
-    EXPECT_TRUE(row.getShapeCombo().isVisible());
-    EXPECT_GT(row.getShapeCombo().getAlpha(), 0.0f);
-    EXPECT_LT(row.getShapeCombo().getAlpha(), 1.0f);
-    EXPECT_LT(row.getSyncToggle().getAlpha(), 1.0f);
-    EXPECT_LT(row.getShapeIcon().getAlpha(), 1.0f);
-    EXPECT_NE(row.getNameButton().getBounds().getCentreY(), openCentreY) << "the title line is on its way";
-    EXPECT_FALSE(row.isCompact()) << "the saved fold is untouched";
-    EXPECT_FALSE(row.isCollapsed());
-
-    stepEase(f, 1.0f);
-    EXPECT_FLOAT_EQ(row.getCrowdMix(), 1.0f);
-    EXPECT_TRUE(row.isCompactLook());
-    EXPECT_FALSE(row.getShapeCombo().isVisible());
-    EXPECT_FALSE(row.getSyncToggle().isVisible());
-    EXPECT_FALSE(row.isCompact());
-    EXPECT_GE(row.getNameButton().getHeight(), 16);
-    (void)openTitle;
-
-    // And back out: the controls return fading in, and land whole.
-    setRowScale(f, 1.0);
-    EXPECT_TRUE(!row.isCrowdTarget());
-    stepEase(f, 0.5f);
-    EXPECT_GT(row.getCrowdMix(), 0.0f);
-    EXPECT_LT(row.getCrowdMix(), 1.0f);
-    EXPECT_TRUE(row.getShapeCombo().isVisible());
-    EXPECT_GT(row.getShapeCombo().getAlpha(), 0.0f);
-    EXPECT_LT(row.getShapeCombo().getAlpha(), 1.0f);
-    stepEase(f, 1.0f);
-    EXPECT_FLOAT_EQ(row.getCrowdMix(), 0.0f);
-    EXPECT_FLOAT_EQ(row.getShapeCombo().getAlpha(), 1.0f);
-    EXPECT_FLOAT_EQ(row.getSyncToggle().getAlpha(), 1.0f);
-    EXPECT_TRUE(row.getSyncToggle().isVisible());
-}
-
-TEST(AutomationLanesHeightTest, ARowEasingIntoOrOutOfTheOneLineLookNeverOverlapsItsParts) {
-    FadeAnimateGuard animate;
-    for (const bool lfo : {true, false})
-        for (const float t : {0.0f, 0.1f, 0.3f, 0.5f, 0.7f, 0.9f})
-            for (const bool into : {true, false}) {
-                HeightPanel f;
-                f.addModulator();
-                f.host.modulators[0].isLfo = lfo;
-                f.host.modulators[0].isEnvelope = !lfo;
-                f.panel.setTrackAutomationExpanded(f.bass, false);
-                f.panel.setTrackAutomationExpanded(f.bass, true);
-                f.mod(0).setAmount(0.72);
-                if (!into)
-                    setRowScale(f, synth::AutomationLane::kMinHeightScale);
-                if (!into)
-                    stepEase(f, 1.0f);
-                setRowScale(f, into ? synth::AutomationLane::kMinHeightScale : 1.0);
-                stepEase(f, t);
-                const juce::String where =
-                    juce::String(lfo ? "LFO" : "envelope") + (into ? " in" : " out") + ", step " + juce::String(t);
-                for (const auto& problem : overlapsIn(f.mod(0)))
-                    ADD_FAILURE() << where << ": " << problem;
-                EXPECT_GE(f.mod(0).getHeight(), synth::ui::ModulatorRow::kMinHeight) << where;
-            }
-}
-
-TEST(AutomationLanesHeightTest, ADragAcrossTheCrowdedSizeReversesFromWhereTheEaseStands) {
-    FadeAnimateGuard animate;
-    HeightPanel f;
-    f.addModulator();
-    auto& row = f.mod(0);
-    setRowScale(f, synth::AutomationLane::kMinHeightScale);
-    stepEase(f, 0.5f);
-    const float midway = row.getCrowdMix();
-    ASSERT_GT(midway, 0.0f);
-    setRowScale(f, 1.0); // dragged back up before it landed
-    EXPECT_FLOAT_EQ(row.getCrowdMix(), midway) << "no jump at the reversal";
-    EXPECT_FALSE(row.isCrowdTarget());
-    stepEase(f, 1.0f);
-    EXPECT_FLOAT_EQ(row.getCrowdMix(), 0.0f);
-}
-
-TEST(AutomationLanesHeightTest, TheOneLineLookLandsAtOnceUnderReduceMotionAndAnimationsOff) {
-    for (const auto mode : {synth::ui::AnimationMode::reduced, synth::ui::AnimationMode::off}) {
-        FadeAnimateGuard animate(mode);
-        HeightPanel f;
-        f.addModulator();
-        auto& row = f.mod(0);
-        setRowScale(f, synth::AutomationLane::kMinHeightScale);
-        EXPECT_FLOAT_EQ(row.getCrowdMix(), 1.0f);
-        EXPECT_TRUE(row.isCompactLook());
-        EXPECT_FALSE(row.getShapeCombo().isVisible());
-        setRowScale(f, 1.0);
-        EXPECT_FLOAT_EQ(row.getCrowdMix(), 0.0f);
-        EXPECT_TRUE(row.getShapeCombo().isVisible());
-        EXPECT_FLOAT_EQ(row.getShapeCombo().getAlpha(), 1.0f);
-    }
-}
-
-TEST(AutomationLanesHeightTest, ARowBuiltAtItsSmallestShowsTheOneLineLookAtOnce) {
-    FadeAnimateGuard animate;
-    HeightPanel f;
-    ASSERT_TRUE(f.doc.setModulatorHeightScale(f.cutoff, "atten-1", synth::AutomationLane::kMinHeightScale));
-    f.addModulator();
-    EXPECT_FLOAT_EQ(f.mod(0).getCrowdMix(), 1.0f) << "a project that opens with a small row does not play the way in";
+        }
 }
 
 // Regression test for FRO2096: the strip's "Drag to resize" tip came up 0.7 s after the release, over the header of

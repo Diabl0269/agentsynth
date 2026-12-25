@@ -185,7 +185,7 @@ public:
         // "we do not use your prompts to
         // train AI models" promise in the privacy policy this deliberately doesn't touch).
         // Disabled + "sign in required" tooltip when signed out, same gating precedent as
-        // AccountRow reading AccountService's published state.
+        // AccountSignIn reading AccountService's published state.
         addAndMakeVisible(promptLearningToggle);
         promptLearningToggle.setButtonText(
             juce::String::fromUTF8("Help improve AgentSynth - share my hosted-mode prompts for product learning"));
@@ -204,7 +204,7 @@ public:
             });
 
             // Reflect the last-known snapshot immediately (synchronous, matches
-            // AccountRow::setAccountService()'s contract), then kick a fresh fetch so the checkbox
+            // AccountSignIn::setAccountService()'s contract), then kick a fresh fetch so the checkbox
             // shows the server's actual current value rather than a possibly-stale cached one.
             refreshPromptLearningFromAccountService();
             if (accountService->getSnapshot().state == synth::AccountState::SignedIn)
@@ -286,13 +286,22 @@ public:
             customServerRevealed = false;
         }
 
-        appProperties.getUserSettings()->setValue("aiProvider", providerId);
-        appProperties.getUserSettings()->setValue(hostKey, newHost);
+        // The live provider was built from the saved values, and replacing it cancels the answer it is waiting for:
+        // keep it when nothing changed (leaving the field lands here too).
+        auto* settings = appProperties.getUserSettings();
+        const bool unchanged = aiService.hasProvider() &&
+                               aiService.isCurrentProviderHosted() == (providerId == "remote") &&
+                               settings->getValue("aiProvider") == providerId &&
+                               settings->getValue(hostKey, defaultHostFor(descriptor)) == newHost;
+
+        settings->setValue("aiProvider", providerId);
+        settings->setValue(hostKey, newHost);
         appProperties.saveIfNeeded();
 
         updateHostFieldForSelectedProvider();
 
-        aiService.setProvider(providerRegistry.create(providerId, {newHost, {}}));
+        if (!unchanged)
+            aiService.setProvider(providerRegistry.create(providerId, {newHost, {}}));
         aiChatComponent.refreshModels();
     }
 

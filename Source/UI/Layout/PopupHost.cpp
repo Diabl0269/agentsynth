@@ -7,6 +7,7 @@
 #include "UI/Layout/DialogTooltip.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/PressBeneath.h"
 #include <map>
 
@@ -79,7 +80,7 @@ public:
         , lastContentBounds_(content.getBounds())
         , area_(area)
         , options_(std::move(options))
-        , triggerToFocus_(options_.trigger) {
+        , triggerToFocus_(options_.trigger != nullptr ? options_.trigger : options_.escapeFocus) {
         // The look and feel has already attached the call-out with the shared style from its constructor.
         auto style = options_.style;
         if (growsFromOpener()) {
@@ -102,9 +103,11 @@ public:
             if (editor != nullptr)
                 editor->removeKeyListener(&labelEscape_);
         // Escape puts the keyboard back where the user was: on the button that opened the popover.
-        if (closedByEscape_ && triggerToFocus_ != nullptr && triggerToFocus_->getWantsKeyboardFocus() &&
-            triggerToFocus_->isShowing())
-            triggerToFocus_->grabKeyboardFocus();
+        if (!closedByEscape_)
+            return;
+        auto* target = options_.findEscapeFocus ? options_.findEscapeFocus() : triggerToFocus_.getComponent();
+        if (target != nullptr && target->getWantsKeyboardFocus() && target->isShowing())
+            target->grabKeyboardFocus();
     }
 
     bool keyPressed(const juce::KeyPress& key) override {
@@ -318,7 +321,7 @@ juce::CallOutBox* launchPopover(std::unique_ptr<juce::Component> content, juce::
     else if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
         return nullptr; // a CallOutBox places itself on a display and crashes without one (a headless test run)
     else
-        box = &(new PopoverLaunch(std::move(content), area, std::move(options)))->box();
+        box = &(new PopoverLaunch(std::move(content), popupAnchorArea(area), std::move(options)))->box();
     if (box != nullptr && anchor != nullptr)
         relayAppShortcutsFromCallOut(*box, anchor, closeOnUndo);
     return box;

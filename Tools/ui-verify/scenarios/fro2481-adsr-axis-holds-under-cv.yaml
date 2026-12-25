@@ -44,7 +44,7 @@ steps:
   - wait: {settleMs: 800}
   - remember: {id: "card:ADSR > curveEditorState", field: gridColumns, as: restGrid}
   - remember: {id: "card:ADSR > curveEditorState", field: xs, as: restXs}
-  - mouseDown: {id: "card:LFO > CV output"}
+  - mouseDown: {id: "card:LFO > jack:out:CV"}
   - mouseMoveHeld: {id: "card:ADSR > Attack"}
   - mouseMoveHeld: {id: "card:ADSR > Attack"}
   - mouseUp: {id: "card:ADSR > Attack"}

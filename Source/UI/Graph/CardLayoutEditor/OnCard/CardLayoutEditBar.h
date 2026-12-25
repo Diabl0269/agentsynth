@@ -1,7 +1,8 @@
 #pragma once
 
 // The on-card layout editor's bar: Preset and Apply to (each opens a menu the editor builds), then Cancel and Done,
-// drawn as a tab on the card's top edge (CardLayoutEditTab), which slides out from behind it.
+// drawn as a chip floating above the card's top edge (CardLayoutEditTab), which grows out of that edge and shrinks back
+// into it (the shared grow of PopupMotion).
 // docs/layout/module-card-layout.md#editing-a-layout.
 
 #include <functional>
@@ -12,13 +13,9 @@ namespace synth::ui {
 class CardLayoutEditBar final : public juce::Component {
 public:
     static constexpr int kButtonHeight = 22;
-    /** How far the bar reaches below the card's top edge, covering under the tab every line the card draws there:
-     *  its body outline (kCardBodyInset in) and the selection's inner ring. */
-    static constexpr int kJoin = 5;
-    /** The tab above the card's top edge, then the join. */
-    static constexpr int kTabHeight = 30;
-    static constexpr int kHeight = kTabHeight + kJoin;
+    static constexpr int kHeight = 30;
     static constexpr float kCornerRadius = 10.0f;
+    static constexpr float kStroke = 1.5f;
     static constexpr int kButtonWidth = 56;
     static constexpr int kPresetWidth = 52;
     static constexpr int kApplyToWidth = 60;
@@ -32,6 +29,11 @@ public:
     std::function<void()> onApplyTo;
     std::function<void()> onCancel;
     std::function<void()> onDone;
+
+    /** Hides Preset and Apply to, leaving Cancel and Done (a folded macro's face). */
+    void setScopeButtonsShown(bool shown);
+    /** kMinWidth, or just Cancel and Done's. */
+    int preferredWidth() const;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -50,36 +52,34 @@ private:
     juce::TextButton done_{"Done"};
 };
 
-/** The room above the card the bar slides in: it clips the bar at the card's top edge, draws the tab's outline (the
- *  card's accent outline carried round the tab, open under it) and its glow. Only the bar answers the mouse. The bar
- *  must outlive it. */
+/** The room above the card the bar floats in: it places the bar and draws its glow, which fades out before the card's
+ *  top edge and this component's sides. Only the bar answers the mouse. The bar must outlive it. */
 class CardLayoutEditTab final : public juce::Component {
 public:
-    /** Room above the tab for its glow. */
+    /** Room above the bar for its glow. */
     static constexpr int kGlow = 16;
-    /** From the top of this component to the card's top edge. */
-    static constexpr int kRoom = kGlow + CardLayoutEditBar::kTabHeight;
-    static constexpr int kHeight = kRoom + CardLayoutEditBar::kJoin;
+    /** Between the bar's foot and the card's top edge. */
+    static constexpr int kCardGap = 4;
+    /** From the top of this component to the card's top edge, which is its height. */
+    static constexpr int kRoom = kGlow + CardLayoutEditBar::kHeight + kCardGap;
     static constexpr float kGlowAlpha = 0.45f;
-    static constexpr float kStroke = 1.5f;
 
     explicit CardLayoutEditTab(CardLayoutEditBar& bar);
 
-    /** 0: the bar is wholly behind the card's top edge; 1: the tab stands on it. */
-    void setShown(float shown);
-    float getShown() const noexcept { return shown_; }
-    /** Where the bar stands once the tab is fully out (this component's pixels). */
+    /** The bar's size as a fraction of its resting size (1 = at rest, a little over 1 at the end of the grow's
+     *  overshoot): the bar and its glow scale about the bottom centre of the card's top edge, so it grows out of that
+     *  edge and shrinks back into it. The fade itself is the owner's. */
+    void setGrow(float scale);
+    float getGrow() const noexcept { return grow_; }
+    /** Where the bar stands once it is fully in (this component's pixels). */
     juce::Rectangle<int> restingBarBounds() const;
 
     void paint(juce::Graphics&) override;
-    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
 
 private:
-    juce::Path outline() const;
-
     CardLayoutEditBar& bar_;
-    float shown_ = 1.0f;
+    float grow_ = 1.0f;
 };
 
 } // namespace synth::ui

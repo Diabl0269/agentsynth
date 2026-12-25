@@ -284,7 +284,7 @@ TEST_F(ProjectLoadPipelineTest, AnAiEditWaitsForTheLoadAndAppliesAfterIt) {
     ASSERT_TRUE(o.mc.openProjectForTest(bundle));
     ASSERT_TRUE(o.pipeline().isLoading());
     auto& graph = o.engine().getGraph();
-    auto& ai = o.mc.getAiServiceForTest();
+    auto& ai = o.mc.getAiService();
     const int nodes = graph.getNumNodes();
     const juce::String plan = R"({"mode": "merge", "nodes": [{"id": 9101, "type": "LFO"}]})";
     const auto envelope = juce::JSON::parse(R"({"timelineOps": []})");

@@ -2,24 +2,21 @@
 // condition, and where a swung or nudged hit really plays). docs/timeline/drum-machine.md#grid-marks.
 
 #include "DrumMachineComponent.h"
+#include "Timeline/GrooveMath.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
 namespace {
 constexpr float kMarkAlpha = 0.8f;
-constexpr float kTickBelowAccent = 4.0f;
-constexpr float kRepeatTickHeight = 3.0f;
 constexpr float kFlamTickHeight = 6.0f;
 constexpr float kPlayTickInset = 3.0f;
 constexpr float kMarkFontHeight = 8.0f;
 constexpr float kDotSize = 3.0f;
 constexpr float kConditionTextWidth = 26.0f;
-constexpr float kStackedMinWidth = 12.0f;
-constexpr float kStackedMinFont = 7.0f;
-constexpr float kStackedMaxFont = 12.0f;
 } // namespace
 
 int DrumMachineComponent::getStackedHitCount(int row, int step) const {
@@ -31,27 +28,39 @@ int DrumMachineComponent::getStackedHitCount(int row, int step) const {
 DrumCellMarks DrumMachineComponent::getCellMarks(int row, int step) const {
     const int pitch = getLanePitch(row);
     const int source = ghostSourceStep(row, step);
-    const auto it = pitch < 0 ? cells_.end() : cells_.find(drumgrid::cellKey(pitch, source >= 0 ? source : step));
-    return it == cells_.end() ? DrumCellMarks{} : describeCellMarks(it->second, getRowSwing(pitch), step);
+    const int from = source >= 0 ? source : step;
+    if (pitch < 0 || cells_.count(drumgrid::cellKey(pitch, from)) == 0)
+        return {};
+    const auto hits = shownHits(pitch, from);
+    return marksOf(pitch, step, hits);
 }
 
-// The count of notes a cell holds when it holds more than one: a small chip in the top right corner (the loudness fill
-// grows from the bottom, so the chip never covers it) in the theme's own surface and text colours, scaled with the
-// cell and left out when the cell is too small to read it.
-void DrumMachineComponent::paintStackedCount(juce::Graphics& g, juce::Rectangle<float> area, int count, float alpha) {
-    if (count < 2 || area.getWidth() < kStackedMinWidth)
-        return;
-    const auto& colors = synth::theme::themeOf(*this).colors;
-    const float fontHeight = juce::jlimit(kStackedMinFont, kStackedMaxFont, area.getHeight() * 0.4f);
-    const auto text = juce::String(count);
-    const float width = fontHeight * (0.7f * static_cast<float>(text.length()) + 0.5f);
-    const auto chip =
-        juce::Rectangle<float>(area.getRight() - width - 1.5f, area.getY() + 1.5f, width, fontHeight + 2.0f);
-    g.setColour(colors.surface.withAlpha(0.9f * alpha));
-    g.fillRoundedRectangle(chip, 2.0f);
-    g.setColour(colors.textPrimary.withMultipliedAlpha(alpha));
-    g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), fontHeight, juce::Font::bold));
-    g.drawText(text, chip, juce::Justification::centred, false);
+// The marks of a cell. Its settings are its first note's; every note of it that plays off its start gets its own tick.
+DrumCellMarks DrumMachineComponent::marksOf(int pitch, int step, const drumgrid::CellHits& hits) const {
+    auto marks = describeCellMarks(hits, swungCells(pitch, step + hits.offset));
+    if (hits.blocks.size() > 1) {
+        marks.playTicks.clear();
+        for (const auto& block : hits.blocks)
+            if (const double moved = swungCells(pitch, step + block.start) + block.nudged; std::abs(moved) > 1.0e-9)
+                marks.playTicks.push_back(block.start + moved);
+    }
+    return marks;
+}
+
+// How late swing makes a hit that starts `cells` from the clip's start, in cells: the same maths as playback, on the
+// grid the swing was written on.
+double DrumMachineComponent::swungCells(int pitch, double cells) const {
+    const auto* c = clip();
+    if (c == nullptr)
+        return 0.0;
+    const double stepLen = getStepBeats();
+    const auto row = std::find_if(c->drumRows.begin(), c->drumRows.end(), [pitch](const synth::Clip::DrumRow& r) {
+        return r.pitch == pitch && r.swing >= 0.0;
+    });
+    const bool own = row != c->drumRows.end();
+    return synth::groove::swingDelayBeats(own ? row->swing : c->swing, cells * stepLen,
+                                          ownStepBeats(own ? row->swingStep : c->swingStep), c->lengthBeats) /
+           stepLen;
 }
 
 // Draws `marks` inside `area` (the cell, already in the hit's scaled space). Nothing on a dense grid: the cells are too
@@ -62,22 +71,16 @@ void DrumMachineComponent::paintCellMarks(juce::Graphics& g, juce::Rectangle<flo
         return;
     const auto ink = juce::Colours::white.withMultipliedAlpha(kMarkAlpha * alpha);
     g.setColour(ink);
-    for (int j = 0; j < marks.repeatTicks; ++j)
-        g.fillRect(juce::Rectangle<float>(area.getX() + 1.0f +
-                                              (area.getWidth() - 3.0f) * static_cast<float>(j) /
-                                                  static_cast<float>(marks.repeatTicks),
-                                          area.getY() + kTickBelowAccent, 1.5f, kRepeatTickHeight));
     if (marks.flam)
         g.fillRect(juce::Rectangle<float>(area.getX() + 1.5f, area.getCentreY() - kFlamTickHeight * 0.5f, 2.0f,
                                           kFlamTickHeight));
-    if (marks.playsOffStart) {
+    for (const double tick : marks.playTicks) {
         const float x = juce::jlimit(area.getX(), area.getRight() - 2.0f,
-                                     area.getX() + static_cast<float>(marks.playOffset) * area.getWidth() - 1.0f);
+                                     area.getX() + static_cast<float>(tick) * area.getWidth() - 1.0f);
         g.setColour(juce::Colours::white.withMultipliedAlpha(0.45f * alpha));
         g.fillRect(juce::Rectangle<float>(x, area.getY() + kPlayTickInset, 2.0f,
                                           std::max(1.0f, area.getHeight() - 2.0f * kPlayTickInset)));
     }
-    paintStackedCount(g, area, marks.stacked, alpha);
     g.setColour(ink);
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), kMarkFontHeight, juce::Font::plain));
     const auto corner = area.reduced(2.0f, 1.0f).removeFromBottom(kMarkFontHeight + 1.0f);

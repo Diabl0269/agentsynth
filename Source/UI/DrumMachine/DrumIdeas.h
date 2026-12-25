@@ -22,10 +22,9 @@ struct Grid {
     double lengthBeats = 4.0;
     double beatsPerBar = 4.0;
     double stepBeats = 0.25;
-    int stepsPerBar() const noexcept;
 };
 
-/** The grid resolution a style needs: 16 steps per bar, 32 for Trap's hat rolls. */
+/** The cells a style cuts a bar into: 16, or 32 for Trap's hat rolls. */
 int requiredStepsPerBar(Style style) noexcept;
 
 /** The style's one-bar pattern repeated across the clip (a partial last bar is cut). Sorted by start. */
@@ -35,8 +34,8 @@ std::vector<synth::MidiNote> starter(Style style, const Grid& grid);
 enum class Fill { SnareRoll, TomFill };
 
 juce::String fillName(Fill fill);
-/** The grid resolution a fill needs: 16 steps per bar, so its sixteenths land on cells. */
-constexpr int kFillStepsPerBar = 16;
+/** The note a fill is written in: its hits need a grid that holds sixteenths. */
+constexpr int kFillDenominator = 16;
 
 /**
  * `notes` with a fill added. The bars that get one are the clip's last bar, or with `everyFourthBar` bars 4, 8, 12...
@@ -62,10 +61,11 @@ struct Variation {
 /**
  * One variation of `notes`: ghost hits on the snare and hats move, appear or go, the kick gets pushes, a closed hat
  * swaps for an open one, and some velocities are humanised. `amount` (0 subtle, 1 wild) scales how many changes are
- * made. A kick on a bar's first beat and the snare backbeats stay put unless amount is Wild (0.95 and up).
- * With a `style` the take then leans toward that style's starter: up to 1 + round(amount * 5) of its hits the take
- * lacks are added and up to half that many hits it does not have, in its drums, are dropped; only hits on a step of
- * `grid` are added. Without a style the result is exactly what it was before styles existed.
+ * made, per bar of the clip. A kick on a bar's first beat and the snare backbeats stay put unless amount is Wild (0.95
+ * and up). With a `style` the take then leans toward that style's starter: per bar, up to 1 + round(amount * 5) of its
+ * hits are added and up to half that many hits it does not have, in its drums, are dropped; only hits on a step of
+ * `grid` that `notes` does not already have are added. A one-bar clip without a style gives the same take per seed as
+ * it always did.
  */
 Variation vary(const std::vector<synth::MidiNote>& notes, const Grid& grid, double amount, int seed,
                std::optional<Style> style = std::nullopt);

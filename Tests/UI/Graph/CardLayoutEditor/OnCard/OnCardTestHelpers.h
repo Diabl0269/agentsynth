@@ -128,6 +128,14 @@ public:
         }
     }
 
+    /** Moves the pointer to `to` in one step, with the left button down. */
+    void moveTo(juce::Point<int> to) {
+        at_ = to;
+        outline_.mouseDrag(event(juce::ModifierKeys::leftButtonModifier));
+    }
+
+    juce::Point<int> at() const { return at_; }
+
     void release() { outline_.mouseUp(event(0)); }
 
 private:

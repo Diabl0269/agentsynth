@@ -194,8 +194,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
                      "tomLevel, tomRecorded, tomTune"},
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
-        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morphX, morphY, "
-                   "muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
+        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morphX, morphY, "
+                   "morphZ, muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
@@ -203,9 +203,10 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
         {"Hosted Plugin", "bypassed, dualIO, muted"},
-        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morphX, morphY, muted, phase, rateHz, rateSync, "
-                "retrig, shape"},
+        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morphX, morphY, morphZ, muted, phase, rateHz, "
+                "rateSync, retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
+        {"MIDI CC", "bypassed, controller, muted"},
         {"MIDI Keyboard", "bypassed, octave"},
         // The four Macro I/O port node types: pure pass-throughs, so the inherited
         // "bypassed" is the whole parameter set — same reasoning as Rec Tap/Track In/Track Audio,
@@ -269,8 +270,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
         {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
         {"Sampler",
-         "attack, bypassed, density, dualIO, end, feel, fine, glide, grainSize, level, loop, mono, muted, pitch, "
-         "playMode, release, releaseSound, reverse, rootNote, spray, start, tone, voices"},
+         "attack, bypassed, chords, density, dualIO, end, feel, fine, glide, grainShape, grainSize, level, loop, mono, "
+         "muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, scan, spray, start, "
+         "stereoSpread, tone, voices"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},
@@ -316,47 +318,27 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
 // any registration changes the list and MUST consciously update the golden below, either by adding
 // the new type here or by adding it to kNonAuthorableModuleTypes in AIStateMapper/AIStateMapperInternal.h.
 TEST(AIStateMapperTest, AuthorableModuleTypesGolden) {
-    const juce::StringArray golden = {"ADSR",
-                                      "Amp Env",
-                                      "Audio Input",
-                                      "Audio Output",
-                                      "Bitcrusher",
-                                      "Chorus",
-                                      "Comparator",
-                                      "Compressor",
-                                      "Delay",
-                                      "Distortion",
-                                      "Drum Kit",
-                                      "Envelope Follower",
-                                      "External MIDI",
-                                      "Filter",
-                                      "Filter Env",
-                                      "Flanger",
-                                      "Gate",
-                                      "LFO",
-                                      "Limiter",
-                                      "MIDI Keyboard",
-                                      "Macros",
-                                      "Mallet",
-                                      "Math",
-                                      "Midi Input",
-                                      "Multiband Compressor",
-                                      "Noise",
-                                      "Oscillator",
-                                      "Parametric EQ",
-                                      "Phaser",
-                                      "Pitch Shifter",
-                                      "Pluck",
-                                      "Poly MIDI",
-                                      "Poly Sequencer",
-                                      "Reverb",
-                                      "Ring Modulator",
-                                      "Sample & Hold",
-                                      "Sampler",
-                                      "Sequencer",
-                                      "VCA",
-                                      "Voice Mixer",
-                                      "Wavetable"};
+    const juce::StringArray golden = {"ADSR",          "Amp Env",
+                                      "Audio Input",   "Audio Output",
+                                      "Bitcrusher",    "Chorus",
+                                      "Comparator",    "Compressor",
+                                      "Delay",         "Distortion",
+                                      "Drum Kit",      "Envelope Follower",
+                                      "External MIDI", "Filter",
+                                      "Filter Env",    "Flanger",
+                                      "Gate",          "LFO",
+                                      "Limiter",       "MIDI CC",
+                                      "MIDI Keyboard", "Macros",
+                                      "Mallet",        "Math",
+                                      "Midi Input",    "Multiband Compressor",
+                                      "Noise",         "Oscillator",
+                                      "Parametric EQ", "Phaser",
+                                      "Pitch Shifter", "Pluck",
+                                      "Poly MIDI",     "Poly Sequencer",
+                                      "Reverb",        "Ring Modulator",
+                                      "Sample & Hold", "Sampler",
+                                      "Sequencer",     "VCA",
+                                      "Voice Mixer",   "Wavetable"};
 
     const auto actual = synth::AIStateMapper::authorableModuleTypes();
     EXPECT_EQ(actual.joinIntoString(", "), golden.joinIntoString(", "))

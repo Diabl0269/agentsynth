@@ -8,6 +8,7 @@
 
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Layout/HitLight.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Library/SoundBrowser/SoundDropAdapter.h"
@@ -15,16 +16,22 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
+class AppUndoManager;
+
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 class DrumPadGrid
     : public juce::Component
     , public juce::TooltipClient
     , public synth::testmode::StateSource
     , public KeyboardContextMenuProvider
+    , public KeyboardColourProvider
     , public SoundDropAdapter
     , public juce::FileDragAndDropTarget {
 public:
@@ -33,13 +40,13 @@ public:
     static constexpr int kTallPad = 44;
     static constexpr int kShortPad = 38;
     static constexpr int kTallPadLimit = 16; // above this many pads they are short
-    static constexpr double kFlashMs = 120.0;
+    static constexpr int kRingRoom = 6; ///< how far the grid stands out of its pads on every side, for its focus ring
     static constexpr double kRingSlideMs = 120.0;
     static constexpr double kShrinkMs = 110.0; ///< a pad leaving shrinks (ease-in)
     static constexpr double kSlideMs = 160.0;  ///< the others make room
     static constexpr double kReducedMs = 80.0; ///< Reduce Motion: the pad fades in place
 
-    /** The grid's height for `count` shown pads. */
+    /** The pads' height for `count` shown pads; the grid is kRingRoom taller above and below. */
     static int heightFor(int count);
 
     /** Asked with a local point: true lets a press there pass through to the parent (a parked cable's dot). */
@@ -60,6 +67,14 @@ public:
     static juce::Rectangle<float> parkedDotBounds(juce::Rectangle<int> tile);
     /** H on the grid: asks the owner to flip pad `index`'s Shown switch. */
     std::function<void(int index)> onToggleShown;
+    /** The recolour key on the grid: asks the owner for pad `index`'s colour picker. */
+    std::function<void(int index)> onPickColour;
+    /** Re-reads the pad colours; once per poll, so an undo or redo eases them and a later edit does not. */
+    void refreshColours();
+    /** The colour pad `index`'s dot is drawn in now. */
+    juce::Colour drawnColour(int index) const;
+    void setUndoManager(AppUndoManager* undo); // an undo or redo of a colour eases
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     /** How many pads the grid draws (the shown ones within the count). */
     int visibleCount() const noexcept { return (int)order_.size(); }
     bool isPadVisible(int index) const noexcept;
@@ -71,6 +86,12 @@ public:
     void pick(int index, bool play);
     /** Called after every pick with the pad and whether it played. */
     std::function<void(int index, bool played)> onPicked;
+    /** The pad under the pointer, or -1. */
+    int hovered() const noexcept { return hovered_; }
+    /** True when the picked pad was reached by a key and the pointer, a click or a focus loss has not taken over. */
+    bool pickedByKey() const noexcept { return pickedByKey_; }
+    /** The pointer moved onto another pad (or off the pads), a key picked a pad, or the grid lost keyboard focus. */
+    std::function<void()> onPointerOrFocusChanged;
     /** Right-click or Shift+F10 on pad `index` (already picked); `keyboard` anchors the menu at the pad. */
     std::function<void(int index, bool keyboard)> onContextMenu;
     /** A sound was dropped on pad `index`. */
@@ -111,8 +132,14 @@ public:
     /** What a screen reader says for pad `index`: "Snare pad, built-in sound, 2 of 8". */
     juce::String padTitle(int index) const;
     juce::String padTooltip(int index) const;
-    /** True for the 120 ms after pad `index` played from the card (on screen, with Animations on). */
-    bool isFlashing(int index) const;
+    /** How brightly pad `index` is lit by its last hit, 0 to 1. */
+    float lightLevel(int index) const { return lights_.level(index); }
+    /** The brightest light among the pads that are not drawn, and that pad's colour (level 0: none). */
+    std::pair<float, juce::Colour> hiddenLight() const;
+    /** A pad that is not drawn lit up, faded or went out. */
+    std::function<void()> onHiddenLightChanged;
+    /** Test seam: the watcher, to step without VBlank frames. */
+    HitLights& lightsForTest() noexcept { return lights_; }
     /** The child that stands for pad `index` to a screen reader (hidden beyond the count). */
     juce::Component& padCell(int index);
     /** Where the selection ring is drawn now (it slides between pads). */
@@ -123,11 +150,14 @@ public:
     void paintOverChildren(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
-    void focusGained(FocusChangeType) override { repaint(); }
-    void focusLost(FocusChangeType) override { repaint(); }
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    void focusGained(FocusChangeType) override;
+    void focusLost(FocusChangeType) override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     void addTestModeState(juce::DynamicObject& into) const override;
     bool showContextMenuForKeyboardFocus() override;
+    bool openColourForKeyboardFocus() override;
 
     // While a sound is dragged only the pads hit-test, so a drop in a gap reaches the card and the canvas.
     bool hitTest(int x, int y) override;
@@ -154,11 +184,12 @@ private:
     void finishSlide();
     bool pickKey(const juce::KeyPress& key);
     void retargetMarks();
+    void wireLights();
+    juce::Rectangle<int> padArea() const { return getLocalBounds().reduced(kRingRoom); }
     void stepMarks(float t);
 
     DrumKitModule& kit_;
     std::array<std::unique_ptr<Cell>, synth::drums::kMaxPads> cells_;
-    int flashing_ = -1;
     int count_ = 0;
     std::vector<int> order_; ///< the pads drawn, in order: the shown ones within the count
     bool laidOut_ = false;
@@ -168,16 +199,21 @@ private:
     std::array<std::pair<juce::Rectangle<float>, juce::Rectangle<float>>, synth::drums::kMaxPads> moves_;
     AnimationDriver slide_;
     int picked_ = 0;
+    int hovered_ = -1;
+    bool pickedByKey_ = false;
+    std::optional<juce::Point<int>> lastPointer_; // where the last pointer report was, while it is over the grid
     int auditioned_ = -1;
     int dropTarget_ = -1;
     juce::Rectangle<float> ringRect_;
     juce::VBlankAnimatorUpdater updater_{this};
     AnimationDriver ringSlide_;
-    AnimationDriver flash_;
     using MarkAlphas = std::array<std::array<float, kMarkCount>, synth::drums::kMaxPads>;
     MarkAlphas markAlpha_{}, markFrom_{}, markTarget_{};
     bool markReduced_ = false;
     AnimationDriver markFade_;
+    std::array<juce::Colour, synth::drums::kMaxPads> colours_{};
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
+    HitLights lights_{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumPadGrid)
 };

@@ -16,7 +16,7 @@ using namespace synth::test;
 namespace {
 
 constexpr int kBlock = 512;
-constexpr int kChannels = 35;
+constexpr int kChannels = 36;
 constexpr int kMorphXCh = 28;
 constexpr int kMorphYCh = 29;
 

@@ -3,7 +3,8 @@
 A popover a card opens (a sequencer's Randomize panel, its key and chord pickers, the instrument and control-style
 panels, Replace with, a hosted plugin's modulation target list) or a panel of the main window opens (the timeline's track
 colour, key, add-track, automation and MIDI destination pickers, the mixer's colour and insert pickers, the MIDI Remote
-panel's pickers, the Mod Matrix pickers, Scale assist's key picker, the pen's shape flyout, the library's help popover)
+panel's pickers, the Mod Matrix pickers, Scale assist's key picker, the transport bar's metronome options, the pen's
+shape flyout, the library's help popover)
 is a `juce::CallOutBox`, its own top-level window, so a key it does not use never reaches the main window: Cmd+Z and
 Space would die there.
 
@@ -80,7 +81,9 @@ window put on the desktop with `showOnDesktop()` must go through `launchInFrame`
 ## After an undo
 
 A popover that lists or shows project state built when it opened can go stale under an undo. Its content implements
-`AppUndoAware` (`Layout/PopupHost.h`), which the relay calls before the app runs undo or redo and after. The pickers
+`AppUndoAware` (`Layout/PopupHost.h`), which the relay calls before the app runs undo or redo and after. The main window queues the
+command, so the "after" call goes out one message later still: content that stays open and re-reads the project (the
+Macros controller's settings, the drum ideas, a hosted plugin's outputs) sees the undone state, not the step before it. The pickers
 that list modules, tracks or destinations (`ModMatrixPicker`, `KeyPicker`, `MidiDestinationPicker`, which the launch asks to close with `closeOnUndo`) close without picking.
 `ColourPickerPopup` puts its live preview back first (as Escape does, so the undo works on the project as it was), then
 closes without applying or restoring anything. Content that shows nothing from the project (the MIDI Remote popovers,
@@ -89,7 +92,9 @@ the shape flyout, the help popover) stays open; the Randomize panel re-syncs as 
 ## Escape gives the keyboard back
 
 Escape closes the popover through the live fade and then gives keyboard focus back to `PopoverOptions::trigger` when
-it takes focus. A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
+it takes focus, else to `PopoverOptions::escapeFocus` (a panel that keeps the keys but is no opening button: the
+mixer's "+ Insert" picker). `PopoverOptions::findEscapeFocus` is asked for that control once the box has gone, for a
+panel whose edits can rebuild it (the Macros controller's settings, whose look change replaces the control). A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
 wins. `ColourPickerEscapeTests` sends Escape from every control of the colour picker and records the alpha frames: one
 fall, no leaving picture on top of the live fade, the colour put back, focus on the opener.
 
@@ -118,3 +123,7 @@ flickers. It also presses, through the box's window, every corner outside the bu
 arrow for every content: the popover closes and the click lands on the window under it, while a press on the bubble or
 the arrow keeps it open. `PopupDismissPathsTests` presses the margins of the mod dot panel and the note-length popup the
 same way. The scenario `Tools/ui-verify/scenarios/main-popover-undo.yaml` shows it in the app. `popup-host-toggle-esc.yaml` and `randomize-toggle.yaml` show the toggle and Esc.
+
+A Key field opens its picker once per press, held or tapped: `juce::ComboBox` asks to open on press, drag and release, so
+`KeyField` keeps the combo's latch raised until the release once the picker is up, and a second request never toggles it
+shut (`KeyFieldTest.EveryKeyFieldOpensItsPickerOnceForAHeldPress`; `sound-key-filter-held-press.yaml`).

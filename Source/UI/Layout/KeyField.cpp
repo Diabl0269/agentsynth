@@ -1,6 +1,7 @@
 #include "UI/Layout/KeyField.h"
 #include "Music/SongKey.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -61,12 +62,34 @@ void KeyField::lookAndFeelChanged() {
 
 // The mouse path reaches here through ComboBox's own asynchronous open; there are no items, so the stock menu never
 // shows.
+//
+// ComboBox raised its "menu active" latch before calling this and only the stock menu's close lowers it; with no stock
+// menu, left raised every later click is ignored as already open. While the button is still down, though, the latch is
+// what stops the same press's drag and release from asking again (a second request toggles a popover shut), so a held
+// press lowers it on release instead.
 void KeyField::showPopup() {
-    // ComboBox raised its "menu active" latch before calling this and only the stock menu's close lowers it; with no
-    // stock menu, left raised every later click is ignored as already open.
-    hidePopup();
+    if (pressHeld_)
+        openedWhileHeld_ = true;
+    else
+        hidePopup();
     if (isEnabled() && onOpen)
         onOpen();
+}
+
+void KeyField::mouseDown(const juce::MouseEvent& e) {
+    // A press whose release never arrived would have left the latch raised.
+    if (std::exchange(openedWhileHeld_, false))
+        hidePopup();
+    pressHeld_ = true;
+    ComboBox::mouseDown(e);
+}
+
+// Wherever the release lands: the base asks to open only over the box, and then finds the latch still raised.
+void KeyField::mouseUp(const juce::MouseEvent& e) {
+    ComboBox::mouseUp(e);
+    pressHeld_ = false;
+    if (std::exchange(openedWhileHeld_, false))
+        hidePopup();
 }
 
 // Return (and Enter) opens the picker; Space is not ours, it stays the app's play key. Up and Down are not ours either

@@ -651,6 +651,19 @@ std::vector<juce::String> MacroGroupController::selectedMacroIds() const {
     return ids;
 }
 
+juce::String MacroGroupController::soleSelectedMacroName() const {
+    const synth::Macro* sole = nullptr;
+    for (const auto& id : selectedMacroIds()) {
+        const auto* macro = host_.getMacros().find(id);
+        if (macro == nullptr || !macro->parentId.isEmpty())
+            continue;
+        if (sole != nullptr)
+            return {};
+        sole = macro;
+    }
+    return sole != nullptr ? sole->name : juce::String();
+}
+
 // A step that adds or removes a member (a port row, a join or leave) leaves the old selection short of or past the
 // macro's new member set, so the macro would stop reading as selected. When it was selected before the step and no
 // longer is, select it again over its new members: the outermost of `before`, as the keyboard picks it.
@@ -707,6 +720,10 @@ void MacroGroupController::applyMacroCollapsed(const juce::String& macroId, bool
                     card != nullptr ? card->getBounds() : (grown != nullptr ? grown->bounds : juce::Rectangle<int>()));
     } else {
         restoreCardAfterCollapse(macroId);
+        // A folded macro with a face is bigger than the standard card the fold seeded: its neighbours make room.
+        if (const auto* folded = host_.getMacros().find(macroId); folded != nullptr && folded->face.has_value())
+            if (const auto* card = getMacroCard(macroId); card != nullptr && card->isShowingFace())
+                makeRoomFor("m:" + macroId, foldedCardBounds(macroId));
         retargetRecords();
         if (auto* folded = host_.getMacros().find(macroId); folded != nullptr && batchingFolds_) {
             deferredReturns_.insert(deferredReturns_.end(), folded->displaced.begin(), folded->displaced.end());

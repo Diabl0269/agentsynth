@@ -7,6 +7,7 @@
 
 #include "UI/Graph/CardBody/CardBodyLaneGeometry.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
+#include <functional>
 #include <vector>
 
 namespace synth::cardbody {
@@ -60,11 +61,18 @@ struct LanePreview {
     juce::Rectangle<int> moved;
 };
 
+/** How much wider than its share a lane is drawn while a drag from another lane hovers it. */
+inline constexpr int kLaneHoverRoom = 32;
+
 /** The grid as it would be after moving the cell of `movedParamId` (with its Sync button and swap group) into plan
  *  section `targetSection` at `visibleSlot` (counted among the cells that lane packs, the moved cell not counted),
  *  in a card whose content is `contentWidth` wide now; the card only ever widens. A control enters the Out lane only
- *  as a small knob; the Out lane itself never moves, but its cells may leave it (drawn at their own size again). */
+ *  as a small knob; the Out lane itself never moves, but its cells may leave it (drawn at their own size again).
+ *  `hoverRoom` only draws the target lane wider: `widens` and the arrangement ignore it. `fitCardWidth`, when set,
+ * turns the width the lanes need into the width the drop leaves the card at (its width step), so the preview is the
+ * commit. */
 LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedParamId, int targetSection,
-                            int visibleSlot, int contentWidth);
+                            int visibleSlot, int contentWidth, int hoverRoom = 0,
+                            const std::function<int(int)>& fitCardWidth = {});
 
 } // namespace synth::cardbody

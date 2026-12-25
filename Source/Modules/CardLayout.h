@@ -162,7 +162,7 @@ struct CardLayoutParseResult;
  * Exactly one body is in use: `slots` (the flat v1 form, also the implicit single untitled grid
  * section) or `sections` (v2). Reading v1 fills `slots`, reading v2 fills `sections`; `upgradeV1`
  * converts the former. Out-of-range numbers and unknown enum strings refuse the whole layout
- * (Malformed); unknown keys are ignored. docs/layout/module-card-layout.md.
+ * (Malformed), a width that is no step among them; unknown keys are ignored. docs/layout/module-card-layout.md.
  */
 struct CardLayout {
     static constexpr int kLegacyVersion = 1;
@@ -173,6 +173,9 @@ struct CardLayout {
     std::optional<juce::String> basedOn; ///< "<ModuleType>@<defaultRevision>"; v2 only.
     std::vector<CardSection> sections;
     juce::StringArray hidden; ///< paramIds the user hid; v2 only.
+    /** The card's width in card columns (one of `cardwidth::kSteps`: 1, 1.5, 2, 2.5), or none = the width its content
+     *  gives it. Written as "width"; v2 only. The card is never narrower than its content needs. */
+    std::optional<double> widthStep;
 
     enum class ParseStatus { Ok, Malformed, UnsupportedVersion };
 
@@ -186,7 +189,8 @@ struct CardLayout {
     std::vector<CardSlot> flatSlots() const;
 
     bool operator==(const CardLayout& other) const noexcept {
-        return slots == other.slots && basedOn == other.basedOn && sections == other.sections && hidden == other.hidden;
+        return slots == other.slots && basedOn == other.basedOn && sections == other.sections &&
+               hidden == other.hidden && widthStep == other.widthStep;
     }
 };
 

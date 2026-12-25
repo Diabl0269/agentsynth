@@ -127,9 +127,10 @@ TEST_F(SamplerModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getModuleType(), ModuleType::Sampler);
     EXPECT_EQ(module->getName(), "Sampler");
     // bypassed, dualIO, playMode, pitch, rootNote, loop, start, grainSize, density, spray, level,
-    // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono  (dualIO only changes
-    // the jack layout — the module always emits a real stereo pair)
-    EXPECT_EQ(module->getParameters().size(), 23);
+    // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono, pitchSpread,
+    // stereoSpread, scan, grainShape, chords  (dualIO only changes the jack layout — the module always emits a real
+    // stereo pair)
+    EXPECT_EQ(module->getParameters().size(), 28);
     EXPECT_EQ(module->getTotalNumInputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getTotalNumOutputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getVisibleInputPortCount(), SamplerModule::kNumChannels);
@@ -147,7 +148,8 @@ TEST_F(SamplerModuleTest, DefaultParameterValues) {
 
 TEST_F(SamplerModuleTest, ModulationTargetsExcludeTriggerJack) {
     auto targets = module->getModulationTargets();
-    EXPECT_EQ(targets.size(), 15u); // Root Note, End and Fine CV are the 7th-9th; Instrument knobs the 10th-15th
+    // Root Note, End and Fine CV are the 7th-9th; Instrument knobs the 10th-15th; the Granular motion knobs the last 3
+    EXPECT_EQ(targets.size(), 18u);
     for (const auto& t : targets)
         EXPECT_NE(t.channelIndex, SamplerModule::kTriggerCh) << "the gate jack must never be auto-attenuverted";
 
@@ -160,6 +162,8 @@ TEST_F(SamplerModuleTest, PortRolesAndLabels) {
     EXPECT_EQ(module->mapInputChannel(SamplerModule::kPitchCVCh).role, PortRole::ModCV);
     EXPECT_EQ(module->mapOutputChannel(0).role, PortRole::Audio);
     EXPECT_EQ(module->getInputPortLabel(SamplerModule::kTriggerCh), "Trig");
+    EXPECT_EQ(module->getInputPortLabel(SamplerModule::kScanCVCh), "Scan");
+    EXPECT_EQ(module->mapInputChannel(SamplerModule::kScanCVCh).role, PortRole::ModCV);
     EXPECT_EQ(module->getOutputPortLabel(0), "Audio L");
     EXPECT_EQ(module->getOutputPortLabel(1), "Audio R");
 }
@@ -775,6 +779,18 @@ TEST_F(SamplerModuleTest, ExtraStateCarriesTheLoadedFile) {
     EXPECT_EQ(restored.getSample()->audio.getNumSamples(), 1024);
 
     file.deleteFile();
+}
+
+// Regression test for FRO3266: a restore that could not open its file forgot the path.
+TEST_F(SamplerModuleTest, ARestoredStateWithAMissingFileKeepsItsPath) {
+    auto missing = synth::test::uniqueTempFile("sampler-unplugged.wav");
+    missing.deleteFile();
+    juce::DynamicObject::Ptr state = new juce::DynamicObject();
+    state->setProperty("sampleFile", missing.getFullPathName());
+
+    module->setExtraState(juce::var(state.get()));
+
+    EXPECT_EQ(module->getExtraState().getProperty("sampleFile", {}).toString(), missing.getFullPathName());
 }
 
 TEST_F(SamplerModuleTest, TrustedGraphJSONRestoresTheSample) {

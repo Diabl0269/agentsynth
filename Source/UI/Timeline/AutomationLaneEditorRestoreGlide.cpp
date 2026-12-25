@@ -17,7 +17,8 @@
 namespace synth::ui {
 
 bool AutomationLaneEditor::restoreSinceLastSync() {
-    return undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
+    const auto* source = undoManager_ != nullptr ? undoManager_ : restoreSource_;
+    return source != nullptr && restoreWatch_.take(source->isRestoring(), source->getRestoreSerial());
 }
 
 // Only a same-count change is a move; adding or removing points is LanePointGlide's. Every start is read before any

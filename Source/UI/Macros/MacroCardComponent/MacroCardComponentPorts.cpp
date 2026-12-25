@@ -6,8 +6,13 @@
 // hit-testing and boundary-cable anchoring share (docs/macros/ports.md#how-a-port-is-drawn).
 // MacroCardComponent is declared in MacroCardComponent.h; MacroCardComponent.cpp holds the rest.
 
+#include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
+#include "MacroFaceGeometry.h"
+#include "Modules/ModuleBase.h"
+#include "UI/Graph/AccentGlow.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/JackInset.h"
@@ -34,6 +39,8 @@ bool MacroCardComponent::portNameIsTruncated(const juce::String& name) const {
 }
 
 juce::Rectangle<float> MacroCardComponent::getAddPortButtonBounds(bool isInput) const {
+    if (isShowingFace())
+        return {}; // a face has no '+': ports are added from the open macro or by dropping a cable on the card
     // At the strip's foot: kMacroPortStripFooter below the last row a card of this height holds, so
     // the button can never sit on a jack row. The card's height follows its port count
     // (macroCardHeightFor), so the foot follows the card's own bottom edge.
@@ -50,6 +57,8 @@ juce::Rectangle<float> MacroCardComponent::getRemovePortButtonBounds(bool isInpu
 }
 
 juce::Rectangle<float> MacroCardComponent::removePortButtonSlot(bool isInput) const {
+    if (isShowingFace())
+        return {};
     bool hasPort = false;
     for (const auto& port : owner.getMacroController().macroCardPortLayout(macroId))
         hasPort = hasPort || port.isInput == isInput;
@@ -159,19 +168,22 @@ void MacroCardComponent::paintPortStrips(juce::Graphics& g, const synth::Macro& 
     const auto layout = controller.macroCardPortLayout(macro.id);
     const float w = (float)getWidth();
     const float h = (float)getHeight();
-    constexpr float kRadius = 8.0f; // the card's own corner radius, followed on the outer corners
+    constexpr float kRadius = 8.0f;                  // the card's own corner radius, followed on the outer corners
+    const bool faced = macro_face::drawsFace(macro); // a face has jacks along the top: no strips, no '+' / '-'
 
     // Strips: a tint of surface-hi so the macro colour still shows through. Both are always drawn
     // (a side with no ports still holds its '+').
     juce::Path left, right;
     left.addRoundedRectangle(0.0f, 0.0f, (float)inW, h, kRadius, kRadius, true, false, true, false);
     right.addRoundedRectangle(w - (float)outW, 0.0f, (float)outW, h, kRadius, kRadius, false, true, false, true);
-    g.setColour(themeColors.surfaceHi.withAlpha(macroStripFillAlpha(nameAlpha)));
-    g.fillPath(left);
-    g.fillPath(right);
-    g.setColour(themeColors.border.withMultipliedAlpha(nameAlpha)); // the inner dividers fade with the names
-    g.drawLine((float)inW - 0.5f, 1.0f, (float)inW - 0.5f, h - 1.0f, 1.0f);
-    g.drawLine(w - (float)outW + 0.5f, 1.0f, w - (float)outW + 0.5f, h - 1.0f, 1.0f);
+    if (!faced) {
+        g.setColour(themeColors.surfaceHi.withAlpha(macroStripFillAlpha(nameAlpha)));
+        g.fillPath(left);
+        g.fillPath(right);
+        g.setColour(themeColors.border.withMultipliedAlpha(nameAlpha)); // the inner dividers fade with the names
+        g.drawLine((float)inW - 0.5f, 1.0f, (float)inW - 0.5f, h - 1.0f, 1.0f);
+        g.drawLine(w - (float)outW + 0.5f, 1.0f, w - (float)outW + 0.5f, h - 1.0f, 1.0f);
+    }
 
     // Jack dots. Colour follows ModuleComponent::paint's own jack convention (audioWire for a MIDI
     // port, accent for Audio/CV); a JACK dot is not a cable, so this is not the *Wire-at-a-paint-site
@@ -215,24 +227,57 @@ void MacroCardComponent::paintPortStrips(juce::Graphics& g, const synth::Macro& 
     // '+' always; '-' only when its side has a port, fading with the names.
     const auto glyphColour = themeColors.textMuted.withAlpha(0.75f);
     for (const bool isInput : {true, false}) {
+        if (faced)
+            break;
         paintMacroPortFooterButton(g, getAddPortButtonBounds(isInput), glyphColour, true);
         const auto minus = removePortButtonSlot(isInput);
         if (nameAlpha > 0.0f && !minus.isEmpty())
             paintMacroPortFooterButton(g, minus, glyphColour.withMultipliedAlpha(nameAlpha), false);
     }
+    // A hovered jack draws nothing extra, as on a module card: the pointer and the tooltip (portTooltip) show it. A
+    // click on it opens the port connections panel.
+}
 
-    // Hovered jack: a ring round the dot (hoveredPortUuid_ is kept fresh by mouseMove/mouseExit; this Component has no
-    // child Button of its own to hover). A click on it opens the port connections panel.
-    if (hoveredPortUuid_.has_value()) {
-        for (const auto& port : layout) {
-            if (port.nodeUuid != *hoveredPortUuid_ || port.visibleJack != hoveredPortJack_)
-                continue;
-            const juce::Rectangle<float> dot((float)port.jackPos.x - 5.0f, (float)port.jackPos.y - 5.0f, 10.0f, 10.0f);
-            g.setColour(themeColors.textPrimary.withAlpha(0.85f));
-            g.drawEllipse(dot.expanded(2.5f), 1.5f);
-            break;
-        }
+// What a hovered jack is: its name and direction, then what is wired on its inner side (the macro's members), which is
+// the part the card alone does not show. An outlet's inner side is the node's input, an inlet's its output.
+juce::String MacroCardComponent::portTooltip(const juce::String& nodeUuid, int visibleJack) {
+    const auto layout = owner.getMacroController().macroCardPortLayout(macroId);
+    const auto found = std::find_if(layout.begin(), layout.end(), [&](const auto& p) {
+        return p.nodeUuid == nodeUuid && p.visibleJack == visibleJack;
+    });
+    if (found == layout.end())
+        return {};
+    const auto& port = *found;
+    const bool midi = port.kind == synth::MacroPortKind::Midi;
+    juce::String text = port.name + ": " + (midi ? "MIDI " : "") + (port.isInput ? "input" : "output");
+    if (port.visibleJack == 0 || port.visibleJack == 1)
+        text << (port.visibleJack == 0 ? " (left)" : " (right)");
+    const auto node = owner.getMacroController().resolveMemberNodeId(port.nodeUuid);
+    if (node.uid == 0)
+        return text;
+    // The inside is read from the graph itself: a folded macro hides its inner cables, so the visible-cable list the
+    // port panel reads is empty there. An outlet is fed by its members (its input side), an inlet feeds them.
+    auto& graph = owner.getAudioEngine().getGraph();
+    juce::StringArray inside;
+    bool modulation = false;
+    for (const auto& c : graph.getConnections()) {
+        const bool innerLeg = port.isInput ? c.source.nodeID == node : c.destination.nodeID == node;
+        if (!innerLeg)
+            continue;
+        const auto other = port.isInput ? c.destination.nodeID : c.source.nodeID;
+        auto* otherNode = graph.getNodeForId(other);
+        if (otherNode == nullptr)
+            continue;
+        const auto* module = dynamic_cast<ModuleBase*>(otherNode->getProcessor());
+        if (module != nullptr && module->getModuleType() == ModuleType::Attenuverter)
+            modulation = true;
+        else
+            inside.addIfNotAlreadyThere(owner.getModuleTitle(other, otherNode->getProcessor()));
     }
+    if (modulation)
+        inside.add("a modulation");
+    return text + ". " +
+           (inside.isEmpty() ? juce::String("Nothing connected inside") : "Inside: " + inside.joinIntoString(", "));
 }
 
 // The drag tick sets this from MacroGroupController::cardCableDropAt, the answer the drop commits through, so the hint
@@ -318,7 +363,8 @@ void MacroCardComponent::refreshPortRows(bool animate) {
     int perSide[2] = {0, 0};
     for (const auto& r : rows)
         perSide[r.isInput] = juce::jmax(perSide[r.isInput], r.row + 1);
-    portGlide_->update(rows, macroCardHeightFor(juce::jmax(perSide[0], perSide[1])), animate);
+    portGlide_->update(rows, isShowingFace() ? getFaceSize().y : macroCardHeightFor(juce::jmax(perSide[0], perSide[1])),
+                       animate);
     setSize(getWidth(), portGlide_->height()); // the sync pass gave the final height; a glide starts from the old one
     const auto has = [](const std::vector<RowPicture>& list, const juce::String& uuid) {
         return std::any_of(list.begin(), list.end(), [&](const auto& r) { return r.nodeUuid == uuid; });
@@ -402,10 +448,8 @@ void MacroCardComponent::paintCableDropHint(juce::Graphics& g, const synth::Macr
     const auto& hint = *paintedHint_;
     const auto accent = themeColors.accent;
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour(accent.withMultipliedAlpha(0.25f * alpha));
-    g.drawRoundedRectangle(bounds.reduced(2.0f), 8.0f, 4.0f);
-    g.setColour(accent.withMultipliedAlpha(alpha));
-    g.drawRoundedRectangle(bounds.reduced(1.0f), 8.0f, 2.0f);
+    synth::ui::paintAccentGlow(g, bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius, accent, 1.0f, alpha);
+    g.setColour(accent.withMultipliedAlpha(alpha)); // the jack marks below
 
     constexpr float kDot = 10.0f;
     const auto layout = owner.getMacroController().macroCardPortLayout(macro.id);
@@ -422,10 +466,11 @@ void MacroCardComponent::paintCableDropHint(juce::Graphics& g, const synth::Macr
     for (const auto& port : layout)
         rows += port.isInput == hint.isInput ? 1 : 0;
     const float x = (float)synth::ui::jackCentreX(getWidth(), hint.isInput);
-    const float y = (float)(kMacroPortRowsTop + rows * kMacroPortRowHeight + kMacroPortRowHeight / 2);
+    const float y = isShowingFace() ? (float)macro_face::jackY(rows)
+                                    : (float)(kMacroPortRowsTop + rows * kMacroPortRowHeight + kMacroPortRowHeight / 2);
     const auto plus = getAddPortButtonBounds(hint.isInput);
     const auto slot = juce::Rectangle<float>(kDot, kDot).withCentre({x, y});
-    if (slot.getBottom() + 2.0f <= plus.getY())
+    if (plus.isEmpty() || slot.getBottom() + 2.0f <= plus.getY())
         g.drawEllipse(slot.reduced(0.75f), 1.5f);
     else
         g.drawEllipse(plus.expanded(3.0f), 2.0f);

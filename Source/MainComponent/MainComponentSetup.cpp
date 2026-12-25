@@ -7,8 +7,13 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AutomationLaunch.h"
+#include "HandOnLaneWiring.h"
 #include "MainComponent.h"
+#include "MainComponentAISelection.h"
 #include "MainComponentGivenMelody.h"
+#include "MainComponentNameLinks.h"
+#include "MainComponentPoint.h"
+#include "MainComponentSnippetShareSeams.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
@@ -17,11 +22,12 @@
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
 #include "UI/Graph/ModDot/ModDotController.h"
-#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/ToolHintDuration.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
@@ -78,6 +84,7 @@ void MainComponent::restorePanelPreferences() {
         appProperties.getUserSettings()->getValue("smartConnectionSideBySide", "Always")));
     graphEditor.cablesOnTop = appProperties.getUserSettings()->getBoolValue("cablesOnTop", false);
     graphEditor.showCurvesOnCables = appProperties.getUserSettings()->getBoolValue("showCurvesOnCables", false);
+    graphEditor.showShapedOutputs = appProperties.getUserSettings()->getBoolValue("showShapedOutputs", true);
     graphEditor.setDoubleClickPortDisconnectEnabled(
         appProperties.getUserSettings()->getBoolValue("doubleClickPortDisconnect", true));
     // Default ON -- see PreferencesSettingsTab's own toggle comment for why this is a plain on/off
@@ -265,10 +272,32 @@ void MainComponent::wireAiChatAndAccount() {
         return synth::TimelineOps::apply(envelope, timelineDoc, audioEngine.getGraph(), undoManager, &timelineOpsHost_);
     });
 
-    // Wire the account row/dialog up BEFORE attemptSilentSignIn() so the wiring is live for any
+    // Wire the panel's account UI up BEFORE attemptSilentSignIn() so the wiring is live for any
     // state changes that arrive from it (sign-in surface for the AI panel).
     aiChatComponent.setAccountService(&accountService);
     aiChatComponent.setShortcutManager(&shortcutManager);
+    // The AI panel shows what is selected as chips above its field, and sends it with the next message.
+    aiChatComponent.setSelectionProvider([this] {
+        return readAISelection(graphEditor, timelinePanel, timelineDoc,
+                               synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
+    });
+    wireAIContextSources(
+        aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });
+    // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
+    wireAskSynthyMenu(aiChatComponent, shortcutManager, [this] {
+        if (!isAiPanelVisible && toggleAiPanelButton.onClick)
+            toggleAiPanelButton.onClick();
+    });
+    // A name in Synthy's reply that is a card, track or clip links to it (hover lights it, click selects it).
+    nameLinks_ = wireNameLinks(graphEditor, timelinePanel, timelineDoc, *this,
+                               {[this] { ensureCanvasShowing(); },
+                                [this] { showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline); },
+                                [this] {
+                                    return aiChatComponent.isVisible()
+                                               ? getLocalBounds().withRight(aiChatComponent.getX())
+                                               : getLocalBounds();
+                                }});
+    nameLinks_->point().connect(aiChatComponent); // Point: boxes over the project become chips above the field
     // The AI button's cable pulses while a request is out.
     aiChatComponent.onWaitingChanged = [this](bool waiting) { toggleAiPanelButton.setBusy(waiting); };
     accountService.attemptSilentSignIn();
@@ -277,6 +306,12 @@ void MainComponent::wireAiChatAndAccount() {
 
     aiService.addListener(this);
     undoManager.setGraphEditor(&graphEditor);
+    // A step can take away the track or the recording tap a take is writing through, and with it the take.
+    undoManager.setUndoBlocker([this] {
+        if (isRecordingActive())
+            statusBar.showMessage("Can't undo or redo while recording");
+        return isRecordingActive();
+    });
     setWantsKeyboardFocus(true);
 }
 
@@ -300,10 +335,12 @@ void MainComponent::wireGraphEditorCallbacks() {
                    ? getLocalArea(&timelinePanel, timelinePanel.getLocalBounds())
                    : juce::Rectangle<int>();
     });
+    // Tab reaches the toast's action while it shows, from any region; the stop is not a region, so the registry's
+    // rebuilds keep it (docs/layout/chrome.md#toast).
+    focusRegions_.setTransientStop({&toast_->view(), [this] { return toast_->view().hasFocusableAction(); },
+                                    [this](juce::Component* from) { toast_->view().focusAction(from); }});
     // A timeline hotkey that changes a setting says what it did (follow, follow mode, snap).
-    timelinePanel.onShowMessage = [this](const juce::String& message) {
-        toast_->show(synth::ToastSurface::timeline, message);
-    };
+    timelinePanel.onShowMessage = [this](const juce::String& message) { showTimelineMessage(message); };
     // Picking a tool names it in the status bar (the panel decides when: a real change, and the Settings switch on).
     timelinePanel.onToolHint = [this](const juce::String& hint) {
         statusBar.showMessage(hint, synth::ui::toolHintMilliseconds(appProperties.getUserSettings()));
@@ -372,20 +409,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     // Built-in cards resolve their per-type default against this store, and a default written from the
     // layout editor re-lays out every card of that type.
     moduleCardLayoutBinding_ = std::make_unique<synth::ModuleCardLayoutBinding>(graphEditor, moduleCardLayoutStore);
-    // A Drum Kit card's "Drum machine" button: enabled while a track plays the kit; the press shows the Timeline.
-    graphEditor.drumKit.openSoundPacks = [this] { launchSettingsWindow("Sound packs"); };
-    graphEditor.drumKit.hasTrack = [this](juce::AudioProcessorGraph::NodeID id) {
-        return trackPlayingNode(id).isValid();
-    };
-    graphEditor.drumKit.openDrumMachine = [this](juce::AudioProcessorGraph::NodeID id) { openDrumMachineForKit(id); };
-    graphEditor.drumKit.confirmHidePad = [this](juce::AudioProcessorGraph::NodeID id, int note,
-                                                const juce::String& name, std::function<void()> proceed) {
-        const int hits = synth::ui::drumHitsOnNote(timelineDoc, note, [this, id](synth::TrackId track) {
-            const auto* node = trackModuleNode(track);
-            return node != nullptr && node->nodeID == id;
-        });
-        synth::ui::askBeforeHidingDrum(*this, appProperties, name, hits, std::move(proceed));
-    };
+    wireDrumKitCardHooks();
     // A hosted-plugin card's "Open Editor" button. Mirrors onAutomateParameterRequested's
     // shape — GraphEditor owns neither the module lookup nor the window manager.
     graphEditor.onOpenPluginEditorRequested = [this](juce::AudioProcessorGraph::NodeID nodeId) {
@@ -455,6 +479,16 @@ void MainComponent::wireGraphEditorCallbacks() {
             statusBar.showMessage("Deleted snippet \"" + name + "\"");
         }
     };
+    // The chooser is a member, so closing the window cancels a pending dialog before these callbacks could outlive it.
+    moduleLibrary.onSnippetExportRequested = [this](const juce::String& name) {
+        synth::requestSnippetExport(fileChooser, name,
+                                    [this](const juce::String& text) { statusBar.showMessage(text); });
+    };
+    moduleLibrary.onSnippetImportRequested = [this] {
+        synth::requestSnippetImport(
+            fileChooser, [this](const juce::String& text) { statusBar.showMessage(text); },
+            [this] { refreshSnippetLibrary(); });
+    };
     moduleLibrary.onCollapseStateChanged = [this] {
         appProperties.getUserSettings()->setValue("libraryCollapsedSections",
                                                   moduleLibrary.getCollapsedSections().joinIntoString("\n"));
@@ -473,12 +507,14 @@ void MainComponent::wirePluginScanAndRecents() {
     // startPluginScan). The list IS needed in a hosted build, because a DAW session that hosts a
     // plugin still has to resolve its identity to something.
     auto* pluginBackend = dynamic_cast<synth::DefaultHostedPluginBackend*>(&synth::HostedPluginBackend::getDefault());
-    if (ownedAudioEngine == nullptr && pluginBackend != nullptr && pluginBackend->getScanService() != nullptr) {
-        // The plugin path with a resolver already installed: it is AgentSynthAudioProcessor's, and
-        // it outlives this editor (a host closes and reopens the window freely). Adopt it instead of
-        // installing ours over it — replacing it would leave the session with a resolver that dies
-        // with the window, which is the bug this branch exists to prevent.
-        activeScanService = pluginBackend->getScanService();
+    auto* installed = pluginBackend != nullptr ? pluginBackend->getScanService() : nullptr;
+    auto* adopted = audioEngine.getPluginScanService() != nullptr ? audioEngine.getPluginScanService() : installed;
+    if (ownedAudioEngine == nullptr && adopted != nullptr) {
+        // The plugin path: our processor's service, which outlives this editor. Never the installed one when we have
+        // our own: with a second instance loaded that one is its, and dies with it. Installed only over nothing.
+        activeScanService = adopted;
+        if (pluginBackend != nullptr && installed == nullptr)
+            pluginBackend->setScanService(adopted);
     } else {
         if (auto savedScanList = juce::parseXML(appProperties.getUserSettings()->getValue(kPluginScanListKey)))
             pluginScanService.loadFromXml(*savedScanList);
@@ -568,13 +604,8 @@ void MainComponent::wireMidiRemoteEngine() {
                     return floatParam;
             return nullptr;
         });
-    // The engine yields exactly as a second mouse would while a real gesture already holds the
-    // same parameter (docs/control/midi-remote.md#how-does-a-hardware-value-reach-a-parameter) —
-    // GestureClaims::isClaimed is already exactly the audio-visible predicate AutomationApplier itself consults, so no
-    // new plumbing is needed here.
-    remoteEngine.setParameterClaimedPredicate([this](const juce::AudioProcessorParameter* param) {
-        return automationRecorder.getAudioState().claims.isClaimed(param);
-    });
+    wireHandOnLane(automationRecorder, remoteEngine, timelinePanel);
+    applyTimelineTransportPreferences(); // the values saved last time; the settings listener brings later changes
     // A hosted plugin has no MIDI output of its own to send through, so feedback is a
     // standalone-only feature -- remoteEngine's feedbackSink_ stays null there and drain()'s
     // feedback pass is a no-op (see docs/control/midi-remote.md#controller-feedback).
@@ -778,6 +809,7 @@ bool MainComponent::initialiseAudioEngine() {
                                         juce::SystemStats::getEnvironmentVariable(synth::kMuteMetronomeEnvVar, {})));
     // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
     audioSettingsSource_.applySavedRenderCores();
+    audioSettingsSource_.applySavedMidiInputs(); // before initialise() opens them
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
     // path the host owns the device (there is not even an Audio tab), so this app's settings file

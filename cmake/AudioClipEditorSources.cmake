@@ -1,0 +1,9 @@
+# The audio clip editor a double-click on an audio clip opens (docs/timeline/clips.md, "The audio clip editor"), and the
+# timeline panel's half of opening and closing it. Split out of AppUISources.cmake, which is at the file-size cap.
+target_sources(AppUI PRIVATE
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorComponent.cpp
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorHost.h
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorPaint.cpp
+    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAudioClipEditor.cpp
+)

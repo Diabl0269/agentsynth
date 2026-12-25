@@ -10,10 +10,22 @@ namespace synth {
 /** One message in a local conversation's `messages` array. Same field names as
  *  AuthClient::ConversationMessage (role/content/createdAt, see Source/AI/AuthClient.h) so a
  *  history-panel UI reading either backend doesn't have to translate field names. */
+struct LocalVersion;
 struct LocalConversationMessage {
     juce::String role; // "user" or "assistant"
     juce::String content;
     juce::String createdAt; // ISO8601
+    // A user message that was edited and sent again keeps its other wordings here, each with the chat that followed
+    // it (text only: the project copy of a version is never saved). `versionShown` is the wording this record's own
+    // `content` and the messages after it are; its entry in `versions` holds the same, so the list is complete.
+    std::vector<LocalVersion> versions;
+    int versionShown = 0;
+};
+
+/** One wording of an edited message and the messages that came after it (each may carry versions of its own). */
+struct LocalVersion {
+    juce::String text;
+    std::vector<LocalConversationMessage> messages;
 };
 
 /** Header fields only — id/title/createdAt/updatedAt — surfaced by list() for a fast list view
@@ -32,6 +44,7 @@ struct LocalConversationSummary {
     juce::String projectPath; // that project's file or folder when it was saved on disk; empty = none
     juce::String cloudId;     // the server thread this chat's turns went to (Pro); empty = the server has none
     bool hasSong = false;     // the chat holds a built song, which only this record keeps
+    bool hasVersions = false; // the chat holds an edited message's other versions, which only this record keeps
     // Set only on a Pro list's rows by mergeSongChats(), never saved: the local record to open instead of the
     // server's copy, and whether the row exists on this computer only.
     juce::String localId;
@@ -52,6 +65,7 @@ struct LocalConversation {
     std::vector<LocalConversationMessage> messages;
     juce::String cloudId; // see LocalConversationSummary
     bool hasSong = false;
+    bool hasVersions = false;
 };
 
 /**

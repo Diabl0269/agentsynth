@@ -1,0 +1,11 @@
+# A folded macro's menu, opened with the whole macro selected, offers no "Remove Selection from Macro".
+record: true
+save_project: fro2801-whole-macro-menu
+steps:
+  - copyFixture: {name: faced-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro.agsproj"}
+  - wait: {}
+  - click: {id: "macroCard:Wobble Bass", x: 200, y: 16, button: right}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: whole-macro-menu}
+  - mark: {check: 2, name: whole-macro-menu-has-no-remove}

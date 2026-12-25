@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Timeline/FollowPlayhead.h"
@@ -9,13 +10,20 @@
 
 namespace synth::ui {
 
-// The transport strip's follow toggle. A left click is the toggle (the owner wires onClick); a right click or Shift+F10
-// opens a Page / Smooth menu instead, with a check on the current mode, and does not toggle.
+// The transport bar's follow toggle, a neutral chip like the buttons beside it. A left click is the toggle (the owner
+// wires onClick); a right click or Shift+F10 opens a Page / Smooth menu instead, with a check on the current mode, and
+// does not toggle.
 class FollowPlayheadButton
-    : public juce::DrawableButton
+    : public ToolbarButton
     , public KeyboardContextMenuProvider {
 public:
-    using juce::DrawableButton::DrawableButton;
+    explicit FollowPlayheadButton(const juce::String& name)
+        : ToolbarButton(name) {
+        setLabel(name, false);
+        setLook(ToolbarButtonLook::Neutral);
+        setLayout(ToolbarButtonLayout::Inline);
+        setIcon(synth::theme::Icon::FollowPlayhead, ToolbarGroup::View);
+    }
 
     FollowMode mode = FollowMode::Page;
     std::function<void(FollowMode)> onModeChosen;
@@ -52,11 +60,11 @@ public:
         if (e.mods.isPopupMenu())
             showMenu();
         else
-            juce::DrawableButton::mouseDown(e);
+            ToolbarButton::mouseDown(e);
     }
     void mouseUp(const juce::MouseEvent& e) override {
         if (!e.mods.isPopupMenu())
-            juce::DrawableButton::mouseUp(e);
+            ToolbarButton::mouseUp(e);
     }
 
     static constexpr int kPageItemId = 1;

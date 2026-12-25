@@ -52,8 +52,6 @@ public:
     /** Audio thread. False when the caller must render the graph itself (off, no plan, or the block does not fit). */
     bool render(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi, juce::AudioPlayHead* playHead) noexcept;
 
-    /** Message thread: why the current plan cannot render; empty when it can or there is none. */
-    juce::String planProblem() const;
     /** Message thread: true when a usable plan and a pool are installed. */
     bool isActive() const noexcept;
     /** True while the installed plan matches the graph's last rebuild, so the next block renders on the workers. */

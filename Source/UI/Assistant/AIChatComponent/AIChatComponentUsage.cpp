@@ -27,10 +27,10 @@ void AIChatComponent::usageWidgetClicked() {
     auto& widget = titleBar->usageWidget();
     const auto summary = widget.summary();
     if (summary.signedOut) {
-        accountRow.startSignIn();
+        startSignIn();
         return;
     }
-    if (!summary.known)
+    if (!summary.known && !summary.signedIn)
         return;
     if (usageSlot_ == nullptr)
         usageSlot_ = std::make_unique<synth::ui::PopoverSlot>();
@@ -39,12 +39,21 @@ void AIChatComponent::usageWidgetClicked() {
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     usageSlot_->open(
         [&] {
-            return std::make_unique<UsageCard>(summary, [safeThis] {
-                if (auto* self = safeThis.getComponent()) {
-                    self->usageSlot_->close();
-                    self->openUpgradePage();
-                }
-            });
+            return std::make_unique<UsageCard>(
+                summary,
+                [safeThis] {
+                    if (auto* self = safeThis.getComponent()) {
+                        self->usageSlot_->close();
+                        self->openUpgradePage();
+                    }
+                },
+                [safeThis] {
+                    if (auto* self = safeThis.getComponent()) {
+                        self->usageSlot_->close();
+                        if (self->accountServicePtr != nullptr)
+                            self->accountServicePtr->signOut();
+                    }
+                });
         },
         widget.getScreenBounds(), this, options);
 }

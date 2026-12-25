@@ -146,7 +146,7 @@ TEST_F(FocusArbitrationTest, ZoomCommandsRoutePerFocusedSurface) {
 // 12. The whole block is inactive while the timeline is hidden
 // ============================================================================
 
-TEST_F(FocusArbitrationTest, GridAndTimelineZoomCommandsAreInactiveWhileThePanelIsHidden) {
+TEST_F(FocusArbitrationTest, GridCommandsAreActiveAndTimelineZoomCommandsInactiveWhileThePanelIsHidden) {
     MainComponent mc(std::make_unique<FocusMockProvider>());
     mc.setSize(1200, 800);
     ASSERT_FALSE(mc.isBottomDockConfiguredVisible()) << "the panel starts hidden by default";
@@ -160,10 +160,10 @@ TEST_F(FocusArbitrationTest, GridAndTimelineZoomCommandsAreInactiveWhileThePanel
           AppCommands::snapSetSixteenth, AppCommands::snapSetThirtySecond, AppCommands::snapSetSixtyFourth,
           AppCommands::snapSetHundredTwentyEighth, AppCommands::snapSetEighthTriplet, AppCommands::snapSetEighthDotted,
           AppCommands::snapCyclePrev, AppCommands::snapCycleNext}) {
-        EXPECT_FALSE(commandIsActive(mc, cmdId)) << "command " << (int)cmdId;
-        EXPECT_FALSE(cm.invokeDirectly(cmdId, false)) << "command " << (int)cmdId;
+        EXPECT_TRUE(commandIsActive(mc, cmdId)) << "command " << (int)cmdId;
+        EXPECT_TRUE(cm.invokeDirectly(cmdId, false)) << "command " << (int)cmdId;
     }
-    EXPECT_EQ(view.snap, snapBefore) << "a refused command must not have persisted a grid change";
+    EXPECT_NE(view.snap, snapBefore) << "the grid changed with the panel closed";
 
     // Zoom follows the surface, so with the panel hidden resolveEditSurface() is Graph: the
     // horizontal pair stays live (it zooms the canvas) and the vertical pair does not.

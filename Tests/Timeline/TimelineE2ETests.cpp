@@ -28,6 +28,7 @@
 #include "Modules/TimelineMidiSourceModule.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineSnapshot.h"
+#include "Timeline/TrackFolderNesting.h"
 #include "Transport/OfflineTransportDriver.h"
 #include <cmath>
 #include <gtest/gtest.h>
@@ -287,6 +288,80 @@ TEST(TimelineE2ETest, MutedTrackRendersSilence) {
     ASSERT_EQ(rendered.getNumSamples(), kEightBeatBlocks * kBlockSize);
     EXPECT_TRUE(TestAudioHelpers::isSilent(rendered, 0, kSilenceThreshold));
     EXPECT_TRUE(TestAudioHelpers::isSilent(rendered, 1, kSilenceThreshold));
+}
+
+// A track in a folder. The folder's own mute is heard as silence on every member (the member's own mute stays off), and
+// a folder left alone changes nothing. Each case renders on its own fixture: a fresh transport and graph.
+namespace {
+struct FolderRender {
+    Fixture f;
+    synth::TrackId folder;
+    synth::TrackId outside;
+    juce::AudioBuffer<float> rendered;
+
+    // `depth` folders around the track; the flags go on the outermost one.
+    void run(bool muteFolder, bool soloFolder, bool soloOutside, int depth = 1) {
+        ASSERT_TRUE(f.build());
+        ASSERT_TRUE(addStandardNotes(f));
+        outside = f.doc.addTrack(TrackKind::Midi, "Outside");
+        folder = f.doc.groupTracks({f.trackId}, "Drums", 0xff3366aa);
+        for (int level = 1; level < depth; ++level)
+            folder = f.doc.groupTracks({folder}, "Outer", 0xff3366aa);
+        ASSERT_TRUE(folder.isValid());
+        ASSERT_EQ(synth::folderDepthOf(f.doc.getTracks(), *f.doc.getTrack(f.trackId)), depth);
+        ASSERT_TRUE(f.doc.setTrackMuted(folder, muteFolder));
+        ASSERT_TRUE(f.doc.setTrackSoloed(folder, soloFolder));
+        ASSERT_TRUE(f.doc.setTrackSoloed(outside, soloOutside));
+        EXPECT_FALSE(f.doc.getTrack(f.trackId)->muted) << "only the folder is muted";
+        f.publish();
+        ASSERT_TRUE(f.driver->getTransport().play());
+        rendered = f.driver->renderToBeat(8.0);
+        ASSERT_EQ(rendered.getNumSamples(), kEightBeatBlocks * kBlockSize);
+    }
+    float firstNoteRms() const {
+        return TestAudioHelpers::computeRMSInRange(rendered, sampleAt(0.0) + kNoteGuard, sampleAt(1.0) - kNoteGuard, 0);
+    }
+};
+} // namespace
+
+TEST(TimelineE2ETest, FolderLeftAloneChangesNothing) {
+    FolderRender r;
+    r.run(false, false, false);
+    EXPECT_GT(r.firstNoteRms(), kEnergyThreshold);
+}
+
+TEST(TimelineE2ETest, MutedFolderRendersSilenceOnItsMembers) {
+    FolderRender r;
+    r.run(true, false, false);
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 0, kSilenceThreshold));
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 1, kSilenceThreshold));
+}
+
+TEST(TimelineE2ETest, SoloedFolderKeepsItsMembersAudible) {
+    FolderRender r;
+    r.run(false, true, false);
+    EXPECT_GT(r.firstNoteRms(), kEnergyThreshold);
+}
+
+// Every folder around a track counts, however far out it is.
+TEST(TimelineE2ETest, AMutedOuterFolderSilencesATrackThreeFoldersDeep) {
+    FolderRender r;
+    r.run(true, false, false, 3);
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 0, kSilenceThreshold));
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 1, kSilenceThreshold));
+}
+
+TEST(TimelineE2ETest, ASoloedOuterFolderKeepsATrackThreeFoldersDeepAudible) {
+    FolderRender r;
+    r.run(false, true, false, 3);
+    EXPECT_GT(r.firstNoteRms(), kEnergyThreshold);
+}
+
+// The same rule a soloed track follows: something outside the folder soloed gates the folder's members.
+TEST(TimelineE2ETest, SoloOutsideTheFolderSilencesItsMembers) {
+    FolderRender r;
+    r.run(false, false, true);
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 0, kSilenceThreshold));
 }
 
 // ============================================================================

@@ -2,100 +2,18 @@
 #include "Modules/LegacyParamIds.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
+#include "TimelineDocVarReaders.h"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <set>
 
 namespace synth {
 
 using namespace detail;
+using namespace detail::vars;
 
 namespace {
-
-// -- juce::var readers ---------------------------------------------------------
-// Loader rule: an ABSENT property takes the field's default; a PRESENT property must be
-// well-typed and in range or the whole load fails. That keeps hand-authored files ergonomic
-// without ever letting malformed data through.
-
-bool readInt(const juce::var& v, int& out) {
-    if (v.isInt()) {
-        out = static_cast<int>(v);
-        return true;
-    }
-    if (v.isInt64()) {
-        // Route through juce::int64: on LP64 Linux std::int64_t is `long`, which juce::var can
-        // convert to via BOTH its int and int64 operators — a direct cast is ambiguous there.
-        const auto wide = static_cast<std::int64_t>(static_cast<juce::int64>(v));
-        if (wide < std::numeric_limits<int>::min() || wide > std::numeric_limits<int>::max())
-            return false;
-        out = static_cast<int>(wide);
-        return true;
-    }
-    return false;
-}
-
-bool readInt64(const juce::var& v, std::int64_t& out) {
-    if (v.isInt() || v.isInt64()) {
-        out = static_cast<std::int64_t>(static_cast<juce::int64>(v));
-        return true;
-    }
-    return false;
-}
-
-// Accepts ints too: a JSON writer is free to emit 4 rather than 4.0 for a whole-numbered beat.
-bool readDouble(const juce::var& v, double& out) {
-    if (v.isDouble() || v.isInt() || v.isInt64()) {
-        out = static_cast<double>(v);
-        return true;
-    }
-    return false;
-}
-
-bool readBool(const juce::var& v, bool& out) {
-    if (!v.isBool())
-        return false;
-    out = static_cast<bool>(v);
-    return true;
-}
-
-bool readString(const juce::var& v, juce::String& out) {
-    if (!v.isString())
-        return false;
-    out = v.toString();
-    return true;
-}
-
-bool readOptionalInt(const juce::var& v, int& out) { return v.isVoid() || readInt(v, out); }
-bool readOptionalInt64(const juce::var& v, std::int64_t& out) { return v.isVoid() || readInt64(v, out); }
-bool readOptionalDouble(const juce::var& v, double& out) { return v.isVoid() || readDouble(v, out); }
-bool readOptionalBool(const juce::var& v, bool& out) { return v.isVoid() || readBool(v, out); }
-bool readOptionalString(const juce::var& v, juce::String& out) { return v.isVoid() || readString(v, out); }
-
-bool readOptionalFloat(const juce::var& v, float& out) {
-    if (v.isVoid())
-        return true;
-    double asDouble = 0.0;
-    if (!readDouble(v, asDouble) || !std::isfinite(asDouble))
-        return false;
-    out = static_cast<float>(asDouble);
-    return true;
-}
-
-// A required, strictly positive id, bounded above so the next `id + 1` allocation can never
-// signed-overflow.
-bool readId(const juce::var& v, std::int64_t& out) {
-    return readInt64(v, out) && out > 0 && out <= TimelineDoc::kMaxIdValue;
-}
-
-// An optional next-id counter: absent leaves the caller's default, present must be in
-// [1, kMaxIdValue] for the same overflow reason as readId.
-bool readOptionalCounter(const juce::var& v, std::int64_t& out) {
-    if (v.isVoid())
-        return true;
-    return readInt64(v, out) && out >= 1 && out <= TimelineDoc::kMaxIdValue;
-}
 
 // A clip's optional link group: absent leaves 0 (not linked), present must be in [0, kMaxIdValue].
 bool readOptionalLinkGroup(const juce::var& v, std::int64_t& out) {
@@ -133,7 +51,8 @@ bool readPitchList(const juce::var& v, std::vector<int>& out) {
 }
 
 // A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?} with distinct pitches.
-bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
+bool readDrumRows(const juce::var& v, Clip& clip) {
+    auto& out = clip.drumRows;
     const juce::Array<juce::var>* list = nullptr;
     if (!readOptionalArray(v, list))
         return false;
@@ -152,6 +71,8 @@ bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
             return false;
         if (row.lengthSteps == 0 && row.swing < 0.0)
             return false; // a row with nothing to say is never written
+        if (!readRowSteps(*rowObj, row, clip))
+            return false;
         out.push_back(row);
     }
     std::sort(out.begin(), out.end(), [](const Clip::DrumRow& a, const Clip::DrumRow& b) { return a.pitch < b.pitch; });
@@ -160,17 +81,18 @@ bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
            }) == out.end();
 }
 
-void writeDrumRows(juce::DynamicObject& obj, const std::vector<Clip::DrumRow>& rows) {
-    if (rows.empty())
+void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
+    if (clip.drumRows.empty())
         return;
     juce::Array<juce::var> items;
-    for (const auto& row : rows) {
+    for (const auto& row : clip.drumRows) {
         juce::DynamicObject::Ptr r = new juce::DynamicObject();
         r->setProperty("pitch", row.pitch);
         if (row.lengthSteps != 0)
             r->setProperty("length", row.lengthSteps);
         if (row.swing >= 0.0)
             r->setProperty("swing", row.swing);
+        writeRowSteps(*r, row, clip);
         items.add(juce::var(r.get()));
     }
     obj.setProperty("drumRows", items);
@@ -231,14 +153,21 @@ bool clipAudioFieldsValid(const Clip& clip) {
            Clip::isValidSourceBpm(clip.sourceBpm);
 }
 
+// Absent = unset; present, the name of a step the drum grid offers ("1/16T").
+bool readDrumStep(const juce::var& v, DrumStep& out) {
+    juce::String name;
+    return v.isVoid() || (readString(v, name) && DrumStep::fromName(name, out));
+}
+
 bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalInt(obj.getProperty("stepsPerBar"), clip.stepsPerBar) ||
-        !Clip::isValidStepsPerBar(clip.stepsPerBar))
+        !Clip::isValidStepsPerBar(clip.stepsPerBar) || !readDrumStep(obj.getProperty("drumStep"), clip.drumStep))
         return false;
     if (!readOptionalDouble(obj.getProperty("swing"), clip.swing) || !Clip::isValidSwing(clip.swing))
         return false;
     if (!readOptionalDouble(obj.getProperty("humanise"), clip.humanise) || !std::isfinite(clip.humanise) ||
-        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip.drumRows))
+        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip) ||
+        !readClipSteps(obj, clip))
         return false;
     if (!readOptionalInt(obj.getProperty("drumStyle"), clip.drumStyle) || !Clip::isValidDrumStyle(clip.drumStyle))
         return false;
@@ -259,13 +188,16 @@ void writePitchList(juce::DynamicObject& obj, const char* key, const std::vector
 void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
     if (clip.stepsPerBar != Clip::kDefaultStepsPerBar)
         obj.setProperty("stepsPerBar", clip.stepsPerBar);
+    if (clip.drumStep.isSet())
+        obj.setProperty("drumStep", clip.drumStep.name());
     if (clip.swing != Clip::kStraightSwing)
         obj.setProperty("swing", clip.swing);
     if (clip.humanise > 0.0)
         obj.setProperty("humanise", clip.humanise);
     if (clip.drumStyle != Clip::kNoDrumStyle)
         obj.setProperty("drumStyle", clip.drumStyle);
-    writeDrumRows(obj, clip.drumRows);
+    writeClipSteps(obj, clip);
+    writeDrumRows(obj, clip);
     writePitchList(obj, "mutedPitches", clip.mutedPitches);
     writePitchList(obj, "soloPitches", clip.soloPitches);
 }
@@ -286,8 +218,8 @@ bool readModulatorOrder(const juce::var& v, std::vector<juce::String>& out) {
     return true;
 }
 
-double clampLaneScale(double scale) {
-    return std::clamp(scale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
+double clampRowScale(double scale) {
+    return std::clamp(scale, AutomationLane::kMinModulatorHeightScale, AutomationLane::kMaxHeightScale);
 }
 
 // A lane's modulatorHeightScales: absent -> none; present, an array of {key, scale} with a non-empty key and a finite
@@ -305,7 +237,7 @@ bool readModulatorHeights(const juce::var& v, std::map<juce::String, double>& ou
         if (obj == nullptr || !readString(obj->getProperty("key"), key) || key.isEmpty() ||
             !readDouble(obj->getProperty("scale"), scale) || !std::isfinite(scale))
             return false;
-        out[key] = clampLaneScale(scale);
+        out[key] = clampRowScale(scale);
     }
     return true;
 }
@@ -317,13 +249,13 @@ bool readLaneDisplayFields(const juce::DynamicObject& lObj, AutomationLane& lane
     if (!readModulatorOrder(lObj.getProperty("modulatorOrder"), lane.modulatorOrder) ||
         !readOptionalDouble(lObj.getProperty("heightScale"), lane.heightScale) || !std::isfinite(lane.heightScale))
         return false;
-    lane.heightScale = clampLaneScale(lane.heightScale);
+    lane.heightScale = std::clamp(lane.heightScale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
     lane.modulatorHeightScale = lane.heightScale;
     if (!readOptionalDouble(lObj.getProperty("modulatorHeightScale"), lane.modulatorHeightScale) ||
         !std::isfinite(lane.modulatorHeightScale) ||
         !readModulatorHeights(lObj.getProperty("modulatorHeightScales"), lane.modulatorHeightScales))
         return false;
-    lane.modulatorHeightScale = clampLaneScale(lane.modulatorHeightScale);
+    lane.modulatorHeightScale = clampRowScale(lane.modulatorHeightScale);
     return true;
 }
 
@@ -345,98 +277,16 @@ void writeLaneHeights(juce::DynamicObject& l, const AutomationLane& lane) {
     }
 }
 
-// A track's MIDI input: absent keys keep "all inputs, any channel" (files written before the field existed). A
-// channel is a recording filter, not display data, so one out of range fails the load instead of being clamped.
-bool readTrackMidiInput(const juce::DynamicObject& tObj, Track& track) {
-    if (!readOptionalString(tObj.getProperty("midiInputId"), track.midiInputId) ||
-        !readOptionalString(tObj.getProperty("midiInputName"), track.midiInputName) ||
-        !readOptionalInt(tObj.getProperty("midiInputChannel"), track.midiInputChannel))
+// A track's folder keys: absent = top level, expanded (every file written before folders existed). The reference is
+// repaired after the whole list is read (settleFolderMembership), so a dangling or out-of-place one loads as top level.
+bool readTrackFolderFields(const juce::DynamicObject& tObj, Track& track) {
+    std::int64_t folder = 0;
+    if (!readOptionalCounter(tObj.getProperty("folder"), folder) ||
+        !readOptionalBool(tObj.getProperty("collapsed"), track.collapsed))
         return false;
-    return track.midiInputChannel >= 0 && track.midiInputChannel <= Track::kMaxMidiInputChannel;
-}
-
-// A track's audio input: absent = None (files written before the field existed). Like the MIDI channel it is a
-// recording setting, so an unknown kind or channels out of range fail the load. Read only for Audio tracks. A
-// "track" source is only checked to be a valid id: it may name a track deleted since, which the pane shows as removed.
-bool readTrackAudioInput(const juce::DynamicObject& tObj, Track& track) {
-    const juce::var v = tObj.getProperty("audioInput");
-    if (v.isVoid() || (track.kind != TrackKind::Audio && track.kind != TrackKind::Midi))
-        return true;
-    const auto* obj = v.getDynamicObject();
-    juce::String kind;
-    if (obj == nullptr || !readString(obj->getProperty("kind"), kind))
-        return false;
-    AudioInputChoice choice;
-    if (kind == "mix") {
-        choice.kind = AudioInputChoice::Kind::WholeMix;
-    } else if (kind == "track") {
-        std::int64_t source = 0;
-        if (!readId(obj->getProperty("track"), source))
-            return false;
-        choice.kind = AudioInputChoice::Kind::Track;
-        choice.sourceTrack = TrackId{source};
-    } else if (kind == "device") {
-        int channel = 0;
-        int channels = 1;
-        if (!readInt(obj->getProperty("channel"), channel) ||
-            !readOptionalInt(obj->getProperty("channels"), channels) ||
-            !readOptionalString(obj->getProperty("device"), choice.deviceName) ||
-            !readOptionalString(obj->getProperty("name"), choice.inputName))
-            return false;
-        if (channel < 1 || channel > AudioInputChoice::kMaxChannel)
-            return false;
-        choice.kind = AudioInputChoice::Kind::Device;
-        choice.firstChannel = channel - 1;
-        choice.numChannels = channels;
-        if (!choice.isValid())
-            return false;
-    } else {
-        return false;
-    }
-    if (track.kind == TrackKind::Midi && choice.kind != AudioInputChoice::Kind::Device)
-        return false; // a MIDI track's only audio input is a device's (its voice)
-    track.audioInput = choice;
-    return true;
-}
-
-void writeTrackAudioInput(juce::DynamicObject& t, const Track& track) {
-    const auto& input = track.audioInput;
-    if (input.kind == AudioInputChoice::Kind::None)
-        return; // left out at the default, like the MIDI input keys
-    juce::DynamicObject::Ptr obj = new juce::DynamicObject();
-    if (input.kind == AudioInputChoice::Kind::WholeMix) {
-        obj->setProperty("kind", "mix");
-    } else if (input.kind == AudioInputChoice::Kind::Track) {
-        obj->setProperty("kind", "track");
-        obj->setProperty("track", static_cast<juce::int64>(input.sourceTrack.value));
-    } else {
-        obj->setProperty("kind", "device");
-        obj->setProperty("channel", input.firstChannel + 1);
-        obj->setProperty("channels", input.numChannels);
-        obj->setProperty("device", input.deviceName);
-        if (input.inputName.isNotEmpty())
-            obj->setProperty("name", input.inputName);
-    }
-    t.setProperty("audioInput", juce::var(obj.get()));
-}
-
-// An Audio or voice-input MIDI track's monitor mode: absent = Auto; anything but "on"/"off" fails the load, like the
-// input kind.
-bool readTrackMonitorMode(const juce::DynamicObject& tObj, Track& track) {
-    const juce::var v = tObj.getProperty("monitor");
-    if (v.isVoid() || (track.kind != TrackKind::Audio && track.kind != TrackKind::Midi))
-        return true;
-    juce::String mode;
-    if (!readString(v, mode))
-        return false;
-    if (mode == "on")
-        track.monitorMode = MonitorMode::On;
-    else if (mode == "off")
-        track.monitorMode = MonitorMode::Off;
-    else if (mode == "auto")
-        track.monitorMode = MonitorMode::Auto;
-    else
-        return false;
+    track.folder = TrackId{folder};
+    if (track.kind != TrackKind::Folder)
+        track.collapsed = false;
     return true;
 }
 
@@ -456,9 +306,8 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
         return false;
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
-    if (track.kind == TrackKind::Midi && !readOptionalBool(tObj.getProperty("voiceSnap"), track.voiceSnapToKey))
-        return false;
-    return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track);
+    return readTrackInputFields(tObj, track) && readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track) &&
+           detail::readTakeSets(tObj.getProperty("takeSets"), track.takeSets);
 }
 
 // Markers. Absent (every file written before they existed) means none; a present list must be well-typed and in
@@ -532,6 +381,7 @@ juce::var writeClipVar(const Clip& clip) {
     writeClipDrumFields(*c, clip);
     writeClipScaleFields(*c, clip);
     writeClipStretchOrigin(*c, clip);
+    writeClipControllerFields(*c, clip);
 
     juce::Array<juce::var> noteVars;
     for (const auto& note : clip.notes) {
@@ -544,6 +394,7 @@ juce::var writeClipVar(const Clip& clip) {
         n->setProperty("channel", note.channel);
         n->setProperty("muted", note.muted); // additive; absent loads as false
         writeNoteDrumFields(*n, note);
+        writeNoteSteps(*n, note, clip);
         noteVars.add(juce::var(n.get()));
     }
     c->setProperty("notes", noteVars);
@@ -584,7 +435,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("sourceStartSeconds"), clip.sourceStartSeconds) ||
         !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm))
         return false;
-    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip))
+    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip) ||
+        !readClipControllerFields(*cObj, clip))
         return false;
 
     const juce::Array<juce::var>* noteList = nullptr;
@@ -611,7 +463,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
             !readOptionalDouble(nObj->getProperty("lengthBeats"), note.lengthBeats) ||
             !readOptionalInt(nObj->getProperty("pitch"), note.pitch) ||
             !readOptionalInt(nObj->getProperty("velocity"), note.velocity) ||
-            !readOptionalInt(nObj->getProperty("channel"), note.channel) || !readNoteFlags(*nObj, note))
+            !readOptionalInt(nObj->getProperty("channel"), note.channel) || !readNoteFlags(*nObj, note) ||
+            !readNoteSteps(*nObj, note, clip))
             return false;
         if (!isValidNote(note))
             return false;
@@ -677,6 +530,11 @@ juce::var TimelineDoc::toVar() const {
         t->setProperty("muted", track.muted);
         t->setProperty("soloed", track.soloed);
         t->setProperty("armed", track.armed);
+        if (track.folder.isValid()) // folder keys are left out at their defaults, so older files stay byte-identical
+            t->setProperty("folder", static_cast<juce::int64>(track.folder.value));
+        if (track.collapsed)
+            t->setProperty("collapsed", true);
+        writeTrackFreeze(*t, track);
         if (track.heightScale != 1.0) // left out at the default, so older files and fixtures stay byte-identical
             t->setProperty("heightScale", track.heightScale);
         t->setProperty("bindingUuid", track.bindingUuid);
@@ -686,17 +544,15 @@ juce::var TimelineDoc::toVar() const {
         }
         if (track.midiInputChannel != 0)
             t->setProperty("midiInputChannel", track.midiInputChannel);
-        writeTrackAudioInput(*t, track);
-        if (track.monitorMode != MonitorMode::Auto)
-            t->setProperty("monitor", track.monitorMode == MonitorMode::On ? "on" : "off");
-        if (track.voiceSnapToKey) // left out at the default
-            t->setProperty("voiceSnap", true);
+        writeTrackInputFields(*t, track);
 
         juce::Array<juce::var> clipVars;
         for (const auto& clip : track.clips) {
             clipVars.add(writeClipVar(clip));
         }
         t->setProperty("clips", clipVars);
+        if (!track.takeSets.empty()) // left out when empty, so older files stay byte-identical
+            t->setProperty("takeSets", detail::writeTakeSets(track.takeSets));
 
         juce::Array<juce::var> laneVars;
         for (const auto& lane : track.lanes) {
@@ -804,9 +660,9 @@ bool TimelineDoc::fromVar(const juce::var& state) {
             int kindValue = static_cast<int>(TrackKind::Midi);
             if (!readOptionalInt(tObj->getProperty("kind"), kindValue))
                 return false;
-            // Kinds 3..15 are reserved: refuse a file this build can't represent rather than
+            // Kinds 4..15 are reserved: refuse a file this build can't represent rather than
             // coercing it into a kind we do understand.
-            if (kindValue < static_cast<int>(TrackKind::Midi) || kindValue > static_cast<int>(TrackKind::Automation))
+            if (kindValue < static_cast<int>(TrackKind::Midi) || kindValue > static_cast<int>(TrackKind::Folder))
                 return false;
             track.kind = static_cast<TrackKind>(kindValue);
 
@@ -947,7 +803,7 @@ bool TimelineDoc::fromVar(const juce::var& state) {
         parsedNextMarkerId = std::max(parsedNextMarkerId, marker.id.value + 1);
 
     return applyMutation([&] {
-        tracks = automationTracksLast(std::move(parsed)); // an older file may list it anywhere
+        adoptLoadedTracks(std::move(parsed));
         markers = std::move(parsedMarkers);
         sections = std::move(parsedSections);
         placements = std::move(parsedPlacements);

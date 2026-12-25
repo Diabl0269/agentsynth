@@ -26,7 +26,7 @@ constexpr int kChipGap = 2;
 
 // A stacked group takes a dim when it is one a control can be dropped on.
 bool CardLayoutOnCardEditor::sectionTakesDims(int section) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return false;
     const auto& s = body->getPlan().sections[(size_t)section];
@@ -42,7 +42,7 @@ int CardLayoutOnCardEditor::litSection() const {
 }
 
 int CardLayoutOnCardEditor::sectionCount() const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     return body != nullptr ? (int)body->getPlan().sections.size() : 0;
 }
 
@@ -72,28 +72,17 @@ int CardLayoutOnCardEditor::getUndimmedSectionCountForTest() const {
     return n;
 }
 
-// "Stages, line 2": the group's title (its display name when it has none) and the row the slot is on, counted
-// among the group's cells as the drop would leave them. A slot on a row of its own below the others is a new line.
-juce::String CardLayoutOnCardEditor::slotNameFor(int section, juce::Rectangle<int> slot) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+// "Stages": the group's title (its display name when it has none). No row number: a control is placed by eye, and the
+// lit slot shows where.
+juce::String CardLayoutOnCardEditor::slotNameFor(int section) const {
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return {};
     const auto& s = body->getPlan().sections[(size_t)section];
     CardSection named;
     named.id = s.id;
     named.title = s.title;
-    std::vector<juce::Rectangle<int>> rects;
-    for (int i : cellsOfSection(section))
-        if (i != drag_.cell)
-            rects.push_back(placedRect(drag_.placed, i, drag_.baseline[(size_t)i]));
-    rects.push_back(slot);
-    int line = 1;
-    const auto rows = oncard::rowsOf(rects);
-    for (int r = 0; r < (int)rows.size(); ++r)
-        for (int index : rows[(size_t)r])
-            if (index == (int)rects.size() - 1)
-                line = r + 1;
-    return cardSectionDisplayName(named) + ", line " + juce::String(line);
+    return cardSectionDisplayName(named);
 }
 
 // The slot the drop now plans, and its chip. Called after every preview.
@@ -102,7 +91,7 @@ void CardLayoutOnCardEditor::updateDropSlot() {
     const bool lit = drag_.moving && !drag_.hiding && !drag_.droppedRect.isEmpty() && !drag_.lane.nudging &&
                      (laneDrag ? drag_.lane.valid : sectionTakesDims(drag_.target));
     const auto slot = lit ? drag_.droppedRect : juce::Rectangle<int>();
-    const auto name = !lit ? juce::String() : laneDrag ? drag_.lane.chip : slotNameFor(drag_.target, slot);
+    const auto name = !lit ? juce::String() : laneDrag ? drag_.lane.chip : slotNameFor(drag_.target);
     if (slot != slot_ || name != slotName_) {
         slot_ = slot;
         slotName_ = name;
@@ -133,8 +122,25 @@ juce::Rectangle<int> CardLayoutOnCardEditor::dropFrameFor(juce::Rectangle<int> s
     return slot.expanded(kSlotGrow);
 }
 
-// The chip sits on the slot's top edge, right-aligned, or under it when the card's top is too near; never past either
-// side of the card, where it would be clipped.
+// The value box and caption words of every control but the held one, where the preview is taking them.
+std::vector<juce::Rectangle<int>> CardLayoutOnCardEditor::readoutRects() const {
+    std::vector<juce::Rectangle<int>> out;
+    for (int i = 0; i < (int)cells_.size(); ++i) {
+        if (i == drag_.cell)
+            continue;
+        const auto& cell = cells_[(size_t)i];
+        const auto at = (i < (int)drag_.shown.size() ? drag_.shown[(size_t)i] : cell.rect).getPosition();
+        // A knob or fader draws in less than its bounds; a pill or a box is its own value from edge to edge.
+        const bool slider = dynamic_cast<juce::Slider*>(cell.widget.getComponent()) != nullptr;
+        for (const auto& part : {slider ? cell.widgetInk : cell.widgetRel.toFloat(), cell.captionText})
+            if (!part.isEmpty())
+                out.push_back(part.translated((float)at.x, (float)at.y).getSmallestIntegerContainer());
+    }
+    return out;
+}
+
+// The chip wants the slot's top edge, right-aligned, or under it when the card's top is too near; it moves to the
+// nearest place from there that hides no other control's value or caption, and never past either side of the card.
 void CardLayoutOnCardEditor::placeDropChip() {
     if (slot_.isEmpty())
         return;
@@ -145,7 +151,14 @@ void CardLayoutOnCardEditor::placeDropChip() {
     if (y < cardArea().getY())
         y = frame.getBottom() + kChipGap;
     const int x = std::max(cardArea().getX() + 2, std::min(frame.getRight(), cardArea().getRight() - 2) - width);
-    dropChip_.setBounds(toOverlay({x, y, width, CardLayoutDropChip::kHeight}));
+    auto taken = readoutRects();
+    const auto readouts = taken;
+    taken.push_back(frame);
+    const auto area = cardArea().reduced(2, 0);
+    const auto spot = CardLayoutDropChip::clearSpot({x, y, width, CardLayoutDropChip::kHeight}, area, taken);
+    dropChip_.setCoversControl(
+        std::any_of(readouts.begin(), readouts.end(), [&spot](const auto& box) { return box.intersects(spot); }));
+    dropChip_.setBounds(toOverlay(spot));
 }
 
 // The chip, the frame and the lifted control's own outline follow one fade: the frame and chip come in as the outline
@@ -195,10 +208,10 @@ void CardLayoutOnCardEditor::applyDragFadeFrame(float t) {
 // The room a group that lost its last control keeps under its title, drawn as a quiet dashed slot with a hint.
 std::vector<juce::Rectangle<int>> CardLayoutOnCardEditor::getEmptySlotsForTest() const {
     std::vector<juce::Rectangle<int>> slots;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return slots;
-    const auto g = card_->bodyGeometry();
+    const auto g = surface()->bodyGeometry();
     for (const auto& s : body->getPlan().sections)
         if (s.visible && s.isEmptyTitled())
             slots.emplace_back(g.contentX, s.cellTop, g.contentW, cardbody::kRowHeight);
@@ -224,7 +237,7 @@ void CardLayoutOnCardEditor::paintDropTarget(juce::Graphics& g) const {
     if (dragFade_ <= 0.0f)
         return;
     const auto& theme = synth::theme::themeOf(*this);
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return;
     const int lit = litSection();

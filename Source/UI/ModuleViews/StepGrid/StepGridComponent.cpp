@@ -260,6 +260,13 @@ void StepGridComponent::syncPattern() {
 }
 
 void StepGridComponent::poll() {
+    // Preferences > Chord symbols is process-wide: every step grid cross-fades its names within a tick of a change.
+    if (const auto style = stepgrid::chordSymbolStyle(); style != seenChordStyle_) {
+        const auto from = seenChordStyle_;
+        seenChordStyle_ = style;
+        startStyleFade(from);
+        repaint();
+    }
     const int startsBefore = glideStarts_;
     syncPattern();
     glideThisPoll_ = glideStarts_ != startsBefore;
@@ -327,8 +334,10 @@ juce::String StepGridComponent::describeFocus() const {
     const int step = focusStep_;
     const auto& entry = module_.getPattern().steps[(size_t)step];
     auto text = "Step " + juce::String(step + 1) + " of " + juce::String(steps) + ", " + noteName(playedPitchOf(step));
-    if (module_.isPoly() && entry.chord != SequencerChord::Unison)
-        text << ", chord " << labelOf(entry.chord, playedPitchOf(step), step).spoken();
+    if (module_.isPoly() && entry.chord != SequencerChord::Unison) {
+        const auto label = labelOf(entry.chord, playedPitchOf(step), step);
+        text << (label.numeral.isEmpty() ? ", chord " : ", ") << label.spoken();
+    }
     text << (entry.on ? ", on" : ", off");
     if (focusLane_ != SequencerLane::Pitch)
         text << ", " << laneValueText(focusLane_, entry);
@@ -367,6 +376,10 @@ void StepGridComponent::addTestModeState(juce::DynamicObject& into) const {
                                      chordTextRoom(step)));
         }
         into.setProperty("chordNamesShown", shown.joinIntoString("|"));
+        into.setProperty("chordSymbolStyle", stepgrid::chordSymbolStyleToString(stepgrid::chordSymbolStyle()));
+        // The style the labels are fading from, empty when no style fade runs.
+        into.setProperty("chordStyleFadeFrom",
+                         styleFadeFrom_ ? stepgrid::chordSymbolStyleToString(*styleFadeFrom_) : juce::String());
         into.setProperty("columnWidth", columnWidth());
         into.setProperty("hoveredChordStep", hoverChordStep_ + 1);
         into.setProperty("chordHover", chordHover_.value());

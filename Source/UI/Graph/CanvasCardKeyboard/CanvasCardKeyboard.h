@@ -2,11 +2,20 @@
 
 #include "UI/Graph/CardNavigation.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
+#include <optional>
 
 class AppUndoManager;
 class GraphEditor;
 class ModuleComponent;
 class ShortcutManager;
+namespace synth {
+class PolarityChip;
+namespace ui {
+class EqCompareSource;
+struct MacroController;
+} // namespace ui
+} // namespace synth
 
 // The canvas's card keys: the arrows select the nearest card in that direction, Alt+arrows move
 // the selected card(s) one grid step, Return steps into the selected card. Every key is a
@@ -14,11 +23,16 @@ class ShortcutManager;
 class CanvasCardKeyboard {
 public:
     CanvasCardKeyboard(GraphEditor& editor, AppUndoManager* undoManager);
+    ~CanvasCardKeyboard();
 
     /** Non-owning; null falls back to the default keys. Message thread. */
     void setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
     /** The installed manager, or null. */
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
+
+    /** What an EQ card's window compares its channel with; null (no Compare button) until the app gives one. */
+    void setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source);
+    synth::ui::EqCompareSource* getEqCompareSource() const noexcept { return eqCompare_.get(); }
 
     /** True when `key` was one of the card actions and was consumed. Keys arriving from a control
      *  inside a card (or the Mod Matrix) are left alone. */
@@ -58,12 +72,23 @@ public:
     /** Opens that card's editor window, exactly as its editor button does. False when canOpenCardEditor() is. */
     bool openCardEditor(const juce::Component* focused);
 
+    /** Whether "cardTogglePolarity" can act with focus on `focused`: a Macros control, or the Uni / Bi chip it carries.
+     */
+    bool canTogglePolarity(const juce::Component* focused, bool padYAxis = false) const;
+    /** Flips that controller's polarity exactly as a click on its chip does. A pad's X axis for the pad itself, its Y
+     *  axis with `padYAxis` ("cardTogglePolarityY"), which acts on a pad only. */
+    bool togglePolarity(const juce::Component* focused, bool padYAxis = false);
+
 private:
+    synth::PolarityChip* polarityChipFor(const juce::Component* focused, bool padYAxis) const;
+    std::optional<synth::ui::MacroController> focusedController(const juce::Component* focused) const;
     juce::Button* cardEditorButtonFor(const juce::Component* focused) const;
+    juce::Button* foldedCardEditButtonFor(const juce::Component* focused) const;
     bool matches(const juce::KeyPress& key, const char* actionId, const juce::KeyPress& fallback) const;
     bool focusIsInsideACanvasChild() const;
 
     GraphEditor& editor_;
     AppUndoManager* undo_ = nullptr;
     const ShortcutManager* shortcuts_ = nullptr;
+    std::unique_ptr<synth::ui::EqCompareSource> eqCompare_;
 };

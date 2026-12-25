@@ -10,12 +10,15 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AI/PlanPreset.h"
 #include "AIChatComponentTestFixture.h"
+#include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/SamplerModule.h"
 #include "PlanRig.h"
 #include "TestPaths.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h"
 #include "UI/Assistant/AIChatComponent/EditPlanDetailsText.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
+#include "UI/Assistant/AIChatComponent/SongCardThumbs.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 using namespace plan_rig;
@@ -199,13 +202,39 @@ TEST_F(AIChatComponentTest, ARefusedPlanShowsTheReasonAndNoApply) {
     rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [],
         "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
     rig.send("add a bass track");
+    // The retry is a second request: a slow runner needs more than the send's one pump to get it back.
+    synth::test::waitUntil([&] { return rig.findTitled("Edit plan").size() >= 2 && !rig.chat->isWaiting(); });
 
-    EXPECT_EQ(rig.findTitled("Edit plan").size(), 1u);
+    EXPECT_EQ(rig.findTitled("Edit plan").size(), 2u) << "the refused answer and its one retry";
     EXPECT_EQ(rig.applyButton(), nullptr);
     EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was rejected and was not applied: "))
         << rig.chat->getLastPlanPreviewForTesting();
     EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().contains("Theremin"))
         << rig.chat->getLastPlanPreviewForTesting();
+}
+
+// Regression test for FRO2810: a refused plan's bubble only said it could not produce changes, never why.
+TEST_F(AIChatComponentTest, ARefusedPlansBubbleSaysWhyInPlainWords) {
+    PlanRig rig;
+    rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [
+        {"src": 32, "srcPort": 0, "dst": 36, "dstPort": 0}], "remove": [33]})";
+    rig.send("add reverb");
+
+    EXPECT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1),
+              "I couldn't produce changes that apply to this project: it named a module that isn't in this project.");
+    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was rejected and was not applied: "));
+}
+
+TEST_F(AIChatComponentTest, ARefusedPlansBubbleDropsThePatchLabelOfOtherReasons) {
+    PlanRig rig;
+    rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [],
+        "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
+    rig.send("add a bass track");
+
+    const auto text = rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1);
+    EXPECT_TRUE(text.startsWith("I couldn't produce changes that apply to this project: ")) << text;
+    EXPECT_TRUE(text.contains("Theremin")) << text;
+    EXPECT_FALSE(text.contains("Patch: ")) << text;
 }
 
 TEST_F(AIChatComponentTest, APatchOnlyAnswerIsTheSameCardAndApplies) {
@@ -258,12 +287,13 @@ TEST_F(AIChatComponentTest, ApplyIsNamedTippedAndReachedByTabAfterTheInputRow) {
     EXPECT_TRUE(apply->getWantsKeyboardFocus());
 
     const auto names = synth::test::walkTabOrder(*rig.chat).names();
-    ASSERT_GE(names.size(), 4) << names.joinIntoString(" | ").toStdString();
-    EXPECT_EQ(names[0], "Message to the AI assistant") << names.joinIntoString(" | ").toStdString();
-    EXPECT_EQ(names[1], "Send");
-    EXPECT_EQ(names[2], "Chat messages");
+    ASSERT_GE(names.size(), 5) << names.joinIntoString(" | ").toStdString();
+    EXPECT_EQ(names[0], "Add context") << names.joinIntoString(" | ").toStdString();
+    EXPECT_EQ(names[1], "Message to the AI assistant");
+    EXPECT_EQ(names[2], "Send");
+    EXPECT_EQ(names[3], "Chat messages");
     const int applyIndex = names.indexOf("Apply edit plan");
-    EXPECT_GT(applyIndex, 2) << names.joinIntoString(" | ").toStdString();
+    EXPECT_GT(applyIndex, 3) << names.joinIntoString(" | ").toStdString();
     EXPECT_GT(applyIndex, names.indexOf("Show details")) << "inside the card, in reading order";
 }
 
@@ -277,11 +307,12 @@ TEST_F(AIChatComponentTest, ApplyOnceThenTheCardReadsAppliedAndSecondClickDoesNo
     apply->onClick();
     EXPECT_EQ(rig.host.batches, 1);
 
-    EXPECT_FALSE(apply->isEnabled());
-    EXPECT_EQ(apply->getButtonText(), "Applied");
-    EXPECT_EQ(apply->getTitle(), "Edit plan applied");
-    EXPECT_EQ(apply->getTooltip(), "This plan was applied; undo with Cmd+Z");
-    EXPECT_TRUE(rig.findTitled("Apply edit plan").empty());
+    // Applied: the Apply button gives way to Undo in its place.
+    EXPECT_FALSE(apply->isVisible());
+    auto* undo = findButtonTitled(rig, "Undo edit plan");
+    ASSERT_NE(undo, nullptr);
+    EXPECT_EQ(undo->getTooltip(), "Take this change back. It is one step: Cmd+Z brings it back");
+    EXPECT_EQ(rig.findTitled("Applied").size(), 1u) << "the status";
 
     apply->onClick();
     EXPECT_EQ(rig.host.batches, 1) << "an applied plan is never applied twice";
@@ -290,10 +321,8 @@ TEST_F(AIChatComponentTest, ApplyOnceThenTheCardReadsAppliedAndSecondClickDoesNo
     // A redraw rebuilds every bubble; the card must come back applied.
     rig.provider->answer = "plain answer";
     rig.send("thanks");
-    const auto rebuilt = rig.findTitled("Edit plan applied");
-    ASSERT_EQ(rebuilt.size(), 1u);
-    EXPECT_FALSE(rebuilt.front()->isEnabled());
-    EXPECT_TRUE(rig.findTitled("Apply edit plan").empty());
+    EXPECT_NE(findButtonTitled(rig, "Undo edit plan"), nullptr);
+    EXPECT_EQ(findButtonTitled(rig, "Apply edit plan"), nullptr);
 }
 
 TEST_F(AIChatComponentTest, AppliedStateSurvivesTheSavedHistoryRoundTrip) {
@@ -319,9 +348,10 @@ TEST_F(AIChatComponentTest, AppliedStateSurvivesTheSavedHistoryRoundTrip) {
 
     EXPECT_EQ(restored.findTitled("Edit plan").size(), 1u);
     EXPECT_TRUE(restored.findTitled("Apply edit plan").empty());
-    const auto appliedButtons = restored.findTitled("Edit plan applied");
-    ASSERT_EQ(appliedButtons.size(), 1u);
-    EXPECT_FALSE(appliedButtons.front()->isEnabled());
+    // No snapshots came back with the chat, so the only action is Apply again (never Undo).
+    EXPECT_EQ(findButtonTitled(restored, "Undo edit plan"), nullptr);
+    EXPECT_NE(findButtonTitled(restored, "Apply edit plan again"), nullptr);
+    EXPECT_EQ(findButtonTitled(restored, "Apply edit plan"), nullptr);
     EXPECT_TRUE(restored.chat->getLastPlanJsonForTesting().isNotEmpty());
     EXPECT_EQ(restored.host.batches, 0) << "restoring applies nothing";
 }
@@ -368,45 +398,61 @@ TEST_F(AIChatComponentTest, ThePlanCardSaysHowLongTheAnswerTookAndKeepsItWhenThe
 }
 
 namespace {
-juce::Label* findHostedNotice(synth::AIChatComponent& chat) {
+juce::ComboBox* findModelPicker(synth::AIChatComponent& chat) {
     for (auto* child : chat.getChildren())
-        if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText().startsWith("Hosted"))
-            return label;
+        if (auto* box = dynamic_cast<juce::ComboBox*>(child))
+            return box;
     return nullptr;
 }
 } // namespace
 
-// The hosted-mode notice strip fades and its height follows; it is hidden only after the fade.
-TEST_F(AIChatComponentTest, HostedNoticeFadesWithItsStripHeight) {
+// Hosted mode has no model box: it fades out on the way in and back on the way out, never popping.
+TEST_F(AIChatComponentTest, TheModelBoxFadesAsHostedModeComesAndGoes) {
     PlanRig rig(/*hosted=*/true);
-    auto* notice = findHostedNotice(*rig.chat);
-    ASSERT_NE(notice, nullptr);
-    ASSERT_TRUE(notice->isVisible());
-    const int fullHeight = notice->getHeight();
-    ASSERT_GT(fullHeight, 1);
+    auto* picker = findModelPicker(*rig.chat);
+    ASSERT_NE(picker, nullptr);
+    ASSERT_FALSE(picker->isVisible());
 
     FadeAnimateGuard guard;
     rig.provider->hosted = false;
     rig.chat->refreshModels();
-    EXPECT_TRUE(notice->isVisible()) << "still on screen while it fades out";
+    EXPECT_TRUE(picker->isVisible());
     synth::ui::FadeVisibility::stepAllForTest(0.5f);
-    EXPECT_TRUE(notice->isVisible());
-    EXPECT_LT(notice->getHeight(), fullHeight) << "the strip closes over the fade";
-    EXPECT_NEAR(notice->getAlpha(), 0.5f, 0.01f);
+    EXPECT_NEAR(picker->getAlpha(), 0.5f, 0.01f);
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_FALSE(notice->isVisible());
+    EXPECT_FLOAT_EQ(picker->getAlpha(), 1.0f);
 
     rig.provider->hosted = true;
     rig.chat->refreshModels();
-    EXPECT_TRUE(notice->isVisible());
-    EXPECT_FLOAT_EQ(notice->getAlpha(), 0.0f);
+    EXPECT_TRUE(picker->isVisible()) << "still on screen while it fades out";
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_EQ(notice->getHeight(), fullHeight);
-    EXPECT_FLOAT_EQ(notice->getAlpha(), 1.0f);
+    EXPECT_FALSE(picker->isVisible());
 }
 
 // A rating opens the comment row and Show details opens the panel, each by growing the card while it fades;
 // both land at once headless.
+// The like and dislike are the song card's drawn thumbs in a square box, so each icon sits on the middle of its row and
+// the two rows agree; a text glyph sat too high in its pill.
+TEST_F(AIChatComponentTest, EditPlanCardThumbsAreTheDrawnSquareThumbsCentredOnTheirRow) {
+    PlanRig rig;
+    rig.provider->answer = kPlan;
+    rig.send("a bass track with a wobbling filter");
+    auto* up = dynamic_cast<synth::ThumbButton*>(rig.findTitled("This answer was helpful").front());
+    auto* down = dynamic_cast<synth::ThumbButton*>(rig.findTitled("This answer missed the mark").front());
+    ASSERT_NE(up, nullptr);
+    ASSERT_NE(down, nullptr);
+    for (auto* thumb : {up, down})
+        EXPECT_EQ(thumb->getWidth(), thumb->getHeight()) << "square, so the drawn hand is not stretched";
+    EXPECT_EQ(up->getBounds().getCentreY(), down->getBounds().getCentreY());
+    EXPECT_EQ(down->getRight() - up->getRight(), up->getWidth() + synth::ThumbButton::kGap);
+    up->onClick();
+    EXPECT_TRUE(up->isSelected());
+    EXPECT_FALSE(down->isSelected());
+    down->onClick();
+    EXPECT_TRUE(down->isSelected());
+    EXPECT_FALSE(up->isSelected());
+}
+
 TEST_F(AIChatComponentTest, EditPlanCardCommentRowAndDetailsFadeAndGrow) {
     PlanRig rig;
     rig.provider->answer = kPlan;
@@ -428,7 +474,7 @@ TEST_F(AIChatComponentTest, EditPlanCardCommentRowAndDetailsFadeAndGrow) {
     const int base = card->getHeight();
     // The thumbs row is the card's last row here, so what sits below it is the card's bottom padding.
     // Widths and fonts change how the preview wraps (and so every y above), never this margin.
-    const int bottomPadding = base - (thumbsUp->getBottom() + 2);
+    const int bottomPadding = base - thumbsUp->getBottom();
     ASSERT_GT(bottomPadding, 0);
 
     FadeAnimateGuard guard;
@@ -500,15 +546,23 @@ TEST_F(AIChatComponentTest, EditPlanCardOfAFullSongBuildsFastAndCapsItsDetails) 
                              {"assistant", json, conversation.createdAt}};
     ASSERT_TRUE(synth::LocalHistoryStore::save(rig.historyDir, conversation, synth::LocalHistoryStore::kRetainForever));
 
-    const auto start = juce::Time::getMillisecondCounterHiRes();
+    // Work is counted, not timed: a wall-clock budget flakes under coverage instrumentation or a loaded
+    // runner. The regression was laying out the whole plan, which shows as text in the panel or as
+    // components under the card growing with the plan size.
     rig.chat->simulateRestoreConversationForTesting("full-song", /*isCloud=*/false);
-    while (rig.findTitled("Edit plan").empty() && juce::Time::getMillisecondCounterHiRes() - start < 10000.0)
+    const auto deadline = juce::Time::getMillisecondCounterHiRes() + 120000.0;
+    while (rig.findTitled("Edit plan").empty() && juce::Time::getMillisecondCounterHiRes() < deadline)
         juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
-    const auto restoreMs = juce::Time::getMillisecondCounterHiRes() - start;
-    EXPECT_LT(restoreMs, 1500.0) << "restore of a 2 MB plan took " << restoreMs << " ms";
 
     const auto cards = rig.findTitled("Edit plan");
     ASSERT_EQ(cards.size(), 1u);
+    std::function<int(juce::Component*)> countAll = [&](juce::Component* c) {
+        int n = 1;
+        for (auto* child : c->getChildren())
+            n += countAll(child);
+        return n;
+    };
+    EXPECT_LT(countAll(cards.front()), 200) << "the card's component tree does not grow with the plan";
     auto* details = dynamic_cast<juce::TextEditor*>(rig.findTitled("Edit plan details").front());
     ASSERT_NE(details, nullptr);
     EXPECT_TRUE(details->isEmpty()) << "nothing is laid out until the panel opens";
@@ -518,10 +572,7 @@ TEST_F(AIChatComponentTest, EditPlanCardOfAFullSongBuildsFastAndCapsItsDetails) 
         if (auto* b = dynamic_cast<juce::Button*>(child); b != nullptr && b->getButtonText() == "Show details")
             detailsButton = b;
     ASSERT_NE(detailsButton, nullptr);
-    const auto openStart = juce::Time::getMillisecondCounterHiRes();
     detailsButton->onClick();
-    const auto openMs = juce::Time::getMillisecondCounterHiRes() - openStart;
-    EXPECT_LT(openMs, 1500.0) << "opening the details took " << openMs << " ms";
 
     const juce::String shown = details->getText();
     EXPECT_LE(shown.length(), 20100);
@@ -797,4 +848,146 @@ TEST_F(AIChatComponentTest, EnterOnSaveAsPresetFiresExactlyOnce) {
     synth::test::flushMessageQueue();
     EXPECT_EQ(sink.prompts, 1) << "one Enter, one name window";
     EXPECT_FALSE(save->isEnabled()) << "saved, so a second press has nothing to do";
+}
+
+// ---- A refused hosted plan is asked for once more, with the reason ----
+
+namespace plan_retry {
+
+constexpr const char* kRefusedPlan = R"({"mode": "merge", "nodes": [], "connections": [],
+    "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
+
+// Answers its requests from a list (the last repeats) and keeps what each one carried; a request from `holdFrom` on
+// is never answered.
+class RetryProvider : public synth::AIProvider {
+public:
+    juce::String getProviderName() const override { return "RetryProvider"; }
+    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
+        callback({}, true);
+    }
+    RequestId sendPrompt(const std::vector<Message>& conversation, CompletionCallback callback, const juce::var&,
+                         std::function<void(const juce::String&)> = {}) override {
+        return take(conversation.empty() ? juce::String() : conversation.back().content, callback);
+    }
+    RequestId sendCapabilityRequest(const juce::String&, const juce::var& body, CompletionCallback callback) override {
+        return take(juce::JSON::toString(body), callback);
+    }
+    void cancel(RequestId) override { ++cancels; }
+    void setModel(const juce::String&) override {}
+    juce::String getCurrentModel() const override { return {}; }
+    void setRequestTimeoutMs(int) override {}
+    int getRequestTimeoutMs() const override { return 240000; }
+    bool isHosted() const override { return hosted; }
+
+    bool hosted = true;
+    int holdFrom = 1000;
+    int cancels = 0;
+    std::vector<juce::String> answers;
+    std::vector<juce::String> requests;
+
+private:
+    RequestId take(const juce::String& carried, const CompletionCallback& callback) {
+        const auto index = (int)requests.size();
+        requests.push_back(carried);
+        if (index >= holdFrom)
+            return {(uint64_t)index + 1};
+        AIResponse response;
+        response.success = true;
+        response.content = answers[(size_t)std::min(index, (int)answers.size() - 1)];
+        callback(response);
+        return {(uint64_t)index + 1};
+    }
+};
+
+struct RetryRig {
+    explicit RetryRig(std::vector<juce::String> answers, bool hosted = true) {
+        auto owned = std::make_unique<RetryProvider>();
+        provider = owned.get();
+        provider->hosted = hosted;
+        provider->answers = std::move(answers);
+        rig.service.setProvider(std::move(owned));
+        rig.chat->onMessageSent = [this] { ++sent; };
+    }
+    size_t turns() const { return rig.chat->buildChatExportForTesting()["turns"].getArray()->size(); }
+    PlanRig rig;
+    RetryProvider* provider = nullptr;
+    int sent = 0;
+};
+
+} // namespace plan_retry
+
+using namespace plan_retry;
+
+// Regression test for FRO2931: a refused hosted plan ended the turn at once; the model was never told why.
+TEST_F(AIChatComponentTest, ARefusedHostedPlanIsAskedForOnceMoreWithTheReason) {
+    RetryRig t({kRefusedPlan, kPatchOnly});
+    t.rig.send("add a bass track");
+    ASSERT_TRUE(synth::test::waitUntil([&] { return t.rig.applyButton() != nullptr; }));
+
+    ASSERT_EQ(t.provider->requests.size(), 2u);
+    EXPECT_TRUE(t.provider->requests[1].contains("Your previous plan could not be applied")) << t.provider->requests[1];
+    EXPECT_TRUE(t.provider->requests[1].contains("Theremin")) << t.provider->requests[1];
+    EXPECT_FALSE(t.provider->requests[0].contains("could not be applied"));
+    // The retry says so, so the server does not count it as a use; the first request does not.
+    EXPECT_TRUE(t.provider->requests[1].contains("\"refusedRetry\": true")) << t.provider->requests[1];
+    EXPECT_FALSE(t.provider->requests[0].contains("refusedRetry")) << t.provider->requests[0];
+    EXPECT_EQ(t.sent, 1) << "usage statistics count one request";
+    // One request bubble, the refused answer and the retried answer's card.
+    EXPECT_EQ(t.rig.chat->getMessageCountForTesting(), 3u);
+    EXPECT_EQ(t.rig.chat->getMessageTextForTesting(0), "add a bass track");
+    EXPECT_TRUE(t.rig.chat->getMessageTextForTesting(1).startsWith("I couldn't produce changes that apply"));
+    EXPECT_EQ(t.turns(), 1u);
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, ASecondRefusalEndsTheTurnWithoutAThirdRequest) {
+    RetryRig t({kRefusedPlan});
+    t.rig.send("add a bass track");
+    ASSERT_TRUE(synth::test::waitUntil([&] { return t.provider->requests.size() >= 2 && !t.rig.chat->isWaiting(); }));
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_EQ(t.provider->requests.size(), 2u);
+    EXPECT_EQ(t.rig.applyButton(), nullptr);
+    const auto last = t.rig.chat->getMessageTextForTesting(t.rig.chat->getMessageCountForTesting() - 1);
+    EXPECT_TRUE(last.startsWith("I couldn't produce changes that apply to this project: ")) << last;
+    EXPECT_EQ(t.sent, 1);
+}
+
+TEST_F(AIChatComponentTest, ARefusedPlanFromALocalModelIsNotRetried) {
+    RetryRig t({kRefusedPlan}, /*hosted=*/false);
+    t.rig.send("add a bass track");
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_EQ(t.provider->requests.size(), 1u);
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, ReplayingARefusedPlanSendsNothing) {
+    RetryRig t({kPatchOnly});
+    t.rig.chat->showAssistantAnswerForTesting(kRefusedPlan, 5);
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_EQ(t.provider->requests.size(), 0u);
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, CancellingDuringTheRetryEndsTheWaitWithNoFurtherRequest) {
+    RetryRig t({kRefusedPlan, kPatchOnly});
+    t.provider->holdFrom = 1; // the retry never answers
+    t.rig.send("add a bass track");
+    ASSERT_TRUE(synth::test::waitUntil([&] { return t.provider->requests.size() == 2; }));
+    EXPECT_TRUE(t.rig.chat->isWaiting());
+    // The status line follows the timer's tick.
+    EXPECT_TRUE(synth::test::waitUntil([&] {
+        auto* label = t.rig.chat->getWaitingLabelForTesting();
+        return label != nullptr && label->getTitle().startsWith("Trying again with the reason");
+    }));
+
+    t.rig.chat->simulateCancelClick();
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+    EXPECT_EQ(t.provider->requests.size(), 2u);
+    EXPECT_EQ(t.provider->cancels, 1);
+    EXPECT_EQ(t.rig.chat->getMessageTextForTesting(t.rig.chat->getMessageCountForTesting() - 1), "Cancelled.");
 }

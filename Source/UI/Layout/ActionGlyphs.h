@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -21,15 +20,16 @@
 // - paintSeverityDisc: how serious a message is -- a lit disc holding a rounded "i" (info), "?" (question), triangle
 //   with "!" (warning) or "x" (error). Alert boxes and toasts paint it; any other message surface takes the same
 //   drawing.
-// - paintWindowGlyph: "open this in its own window" -- a window frame with a title bar. The Parametric EQ card's Open
-// EQ
-//   Window icon.
 // - paintHeadphonesGlyph: "listen to this alone" (solo) -- a headband over two ear cups. The EQ window's band solo
 //   button draws it.
 // - paintEqBandTypeGlyph: a Parametric EQ band's type -- a tiny stroked drawing of that type's response curve (bell,
 //   shelves, cuts, notch, band pass, tilt). Unlike the others it fills a 7:5 box (not a square) in `area`. Every
 //   surface that shows a band's type draws it (the strip chip, the readout, the type pill, the type menu); the name is
 //   for tooltips and screen readers.
+namespace synth::eq {
+enum class BandType; // ParametricEQBandTypes.h
+}
+
 namespace synth::ui {
 
 enum class VoiceGlyph { mono, poly, mixed };
@@ -42,14 +42,19 @@ void paintVoiceGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colou
 
 void paintHeadphonesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
+void paintPowerGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
 void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
 void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
-void paintWindowGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
-
 /** "Edit this" -- a pencil on the diagonal. A Knowledge note's edit button draws it. */
 void paintPencilGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
+/** "Show the takes of this track" -- three stacked lines of unequal length, filling the square exactly (the ink touches
+ *  all four edges of the largest square in `area`) so a number beside it can share its vertical centre. The track
+ *  header's takes button draws it. */
+void paintTakesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink);
 
 /** "Remove this" -- a cross. A Knowledge note's delete button draws it. */
 void paintCrossGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);

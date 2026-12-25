@@ -360,7 +360,7 @@ TEST(PortPanelMacroCard, AnOrdinaryJacksPanelHasNoDeletePort) {
     EXPECT_FALSE(f.panel()->isDeletePortShown());
 }
 
-TEST(PortPanelMacroCard, TheHoveredDotPaintsNoCrossOverIt) {
+TEST(PortPanelMacroCard, TheHoveredDotPaintsNoCrossAndNoRing) {
     MacroCardPortFixture f;
     synth::theme::AppLookAndFeel lf;
     f.card()->setLookAndFeel(&lf);
@@ -376,7 +376,8 @@ TEST(PortPanelMacroCard, TheHoveredDotPaintsNoCrossOverIt) {
     f.card()->mouseMove(portEvent(*f.card(), jack, jack));
     const auto after = render();
     EXPECT_EQ(before.getPixelAt(jack.x, jack.y), after.getPixelAt(jack.x, jack.y)) << "no x over the dot";
-    EXPECT_NE(before.getPixelAt(jack.x + 7, jack.y), after.getPixelAt(jack.x + 7, jack.y)) << "a ring instead";
+    EXPECT_EQ(before.getPixelAt(jack.x + 7, jack.y), after.getPixelAt(jack.x + 7, jack.y))
+        << "no ring either: a module's jack has none";
     f.card()->setLookAndFeel(nullptr);
 }
 

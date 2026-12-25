@@ -10,6 +10,7 @@
 #include "AI/PatchEval.h"
 #include "AI/ProjectGenerate/ParamNameRepair.h"
 #include "AI/ProjectGenerate/SongBarRepair.h"
+#include "AI/ProjectGenerate/SongBassRepair.h"
 #include "AI/ProjectGenerate/SongLayout.h"
 #include "AI/SoundShapeChecks.h"
 #include "Modules/DrumKit/DrumKitModule.h"
@@ -45,8 +46,6 @@ juce::String firstBadDetailError(const std::vector<PlanNote>& notes) {
     return {};
 }
 
-namespace {
-
 // A plan id: a whole number in uint32 range, the type a patch node id has (validatePatch's rule).
 bool readPlanId(const juce::var& v, juce::uint32& out) {
     double value = 0.0;
@@ -62,6 +61,8 @@ bool readPlanId(const juce::var& v, juce::uint32& out) {
     out = static_cast<juce::uint32>(value);
     return true;
 }
+
+namespace {
 
 juce::String opLabel(int index, const juce::String& opName) {
     return "timelineOps[" + juce::String(index) + "] (" + opName + "): ";
@@ -313,9 +314,10 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
     // A local model may answer with the production prompt's "song" layout (the hosted server expands it before
     // the app sees it, so a hosted answer never carries one): expand it into ordinary timelineOps first.
     juce::StringArray songNotes;
-    // First the small-model habit of a pattern that goes quiet part way: its written bars repeat.
-    const juce::var expanded =
-        projectgenerate::expandSong(projectgenerate::repairSongBars(rawRoot, songNotes), &songNotes);
+    // First the small-model habit of a pattern that goes quiet part way: its written bars repeat; then a bass played
+    // too low to hear is lifted.
+    const juce::var expanded = projectgenerate::expandSong(
+        projectgenerate::repairSongBass(projectgenerate::repairSongBars(rawRoot, songNotes), songNotes), &songNotes);
     // A small local model writes real parameters under invented names ("filterType_id"): read them as the real ones.
     juce::var named = expanded;
     projectgenerate::repairInventedParamNames(named, songNotes);
@@ -326,12 +328,13 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
     const juce::var rewired = soundshape::repairSequencerWiring(named, doubled);
     const juce::var deduped = soundshape::dropDoubledClipNotes(rewired, doubled, existingTrackCount);
     // Then notes that would not play: a pitch no drum has, a pattern cut into one clip per beat.
-    const juce::var root = soundshape::repairNotePatterns(deduped, request, doubled, existingTrackCount);
+    const juce::var root = out.placed(soundshape::repairNotePatterns(deduped, request, doubled, existingTrackCount));
     for (const auto& line : doubled)
         out.notes.push_back({PlanNote::Kind::Repaired, {}, line});
     if (const auto accents = soundshape::checkAccents(expanded, request); !accents.pass)
         out.notes.push_back({PlanNote::Kind::Repaired, {}, accents.reason});
     out.repairedRoot = root;
+    out.request = request;
     auto* rootObj = root.getDynamicObject();
 
     for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations"})
@@ -375,6 +378,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
         }
     }
     repairFilterModulationDest(*rootObj, liveIds, out);
+    repairOrphanLanes(*rootObj, liveIds, rawRoot.hasProperty("song"), out);
     out.hasTrackOps = !trackOps.isEmpty();
     out.trackOps = envelopeOf(trackOps);
     out.otherOps = envelopeOf(otherOps);
@@ -395,6 +399,8 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
             out.patchNodeIds.insert(id);
         }
     }
+    if (const auto error = readPlanModule(root, out.patchNodeIds, out.module); error.isNotEmpty())
+        return error;
 
     int buildIndex = 0;
     for (size_t k = 0; k < out.trackOpIndex.size(); ++k) {
@@ -538,8 +544,12 @@ juce::String bindReservations(const Plan& plan, const RecordingHost& recorder, j
         if (reservation.insertIndex == Reservation::kEnvelope && built.envelopeUuid.isEmpty())
             return "The instrument track built for envelope id " + juce::String(reservation.id) +
                    " has no envelope, so the id names nothing.";
-        const juce::String uuid = reservation.insertIndex == Reservation::kInstrument ? built.instrumentUuid
-                                  : reservation.insertIndex == Reservation::kEnvelope ? built.envelopeUuid
+        // A track the build gave no default Filter binds nothing: a lane naming the id is skipped later.
+        if (reservation.insertIndex == Reservation::kDefaultFilter && built.defaultFilterUuid.isEmpty())
+            continue;
+        const juce::String uuid = reservation.insertIndex == Reservation::kInstrument      ? built.instrumentUuid
+                                  : reservation.insertIndex == Reservation::kEnvelope      ? built.envelopeUuid
+                                  : reservation.insertIndex == Reservation::kDefaultFilter ? built.defaultFilterUuid
                                   : reservation.insertIndex < (int)built.insertUuids.size()
                                       ? built.insertUuids[(size_t)reservation.insertIndex]
                                       : juce::String();
@@ -826,6 +836,8 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
 
     // 1. Track-creating ops, in list order.
     PatchIdScope scope;
+    const auto cablesBefore = graph.getConnections();
+    const auto nodesBefore = nodeIdsOf(graph);
     juce::var patchRoot = plan.repairedRoot.isVoid() ? root : plan.repairedRoot;
     if (!plan.trackOps.isVoid()) {
         const auto before = nodeIdsOf(graph);
@@ -840,12 +852,28 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
 
     // 2. The patch, its namespace widened by the ids phase 1 bound.
     std::map<int, juce::AudioProcessorGraph::NodeID> idMap;
+    if (plan.hasPatch && plan.merge)
+        patchRoot = keepChannelStages(patchRoot, graph, plan.request, out.notes);
     if (plan.hasPatch)
         if (const auto error = runPatch(plan, patchRoot, graph, scope, checkStructure, idMap, out, router);
             error.isNotEmpty())
             return fail(error);
+    if (plan.hasPatch && out.merge) {
+        std::set<juce::uint32> fresh;
+        // Every module the run added, the macro ports a live apply mints for a cable crossing a track's boundary
+        // included.
+        for (auto* node : graph.getNodes())
+            if (nodesBefore.count(node->nodeID) == 0)
+                fresh.insert(node->nodeID.uid);
+        cutCablesUnderInsertedEffects(graph, cablesBefore, fresh, plan.request, out.notes);
+    }
     if (plan.hasPatch && out.merge)
         turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);
+    if (plan.module) // a replace made every node it lists, whatever uid it reused
+        if (const auto error = resolveModuleRequest(
+                *plan.module, graph, idMap, out.merge ? nodesBefore : decltype(nodesBefore){}, out.module.emplace());
+            error.isNotEmpty())
+            return fail(error);
 
     // 3. Every other op, in list order, with nodeId references resolved to uuids.
     if (!plan.otherOps.isVoid()) {
@@ -912,8 +940,18 @@ StandInHost::buildStandIns(const juce::String& name, const juce::String& instrum
     result.instrumentUuid = addStandIn(instrumentType, instrumentParams);
     if (!TimelineOps::instrumentOwnsItsEnvelope(envelopeShapeType))
         result.envelopeUuid = addStandIn("ADSR", envelopeParams);
-    for (const auto& insert : inserts)
+    bool hasFilterInsert = false;
+    for (const auto& insert : inserts) {
         result.insertUuids.push_back(addStandIn(insert.type, insert.params));
+        hasFilterInsert = hasFilterInsert || insert.type == "Filter";
+    }
+    // The build gives an Oscillator or Wavetable track a bypassed Filter of its own unless the plan names one.
+    if (TimelineOps::instrumentSupportsPolyTrack(instrumentType) && !hasFilterInsert) {
+        result.defaultFilterUuid = addStandIn("Filter", {});
+        if (auto* node = nodeForUuid(graph_, result.defaultFilterUuid))
+            if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
+                module->setBypassed(true);
+    }
     return result;
 }
 

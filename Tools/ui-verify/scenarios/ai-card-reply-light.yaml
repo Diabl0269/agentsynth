@@ -1,0 +1,40 @@
+# Reply on an AI card in the Daylight light theme: the quote chip with its x and the quoted card's accent edge read clearly.
+# Two edit-plan cards are applied, Reply is pressed on the older one, and the proof is the strip with the lit card.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is the quote strip and the lit card"}
+save_project: fro2689 card reply light
+settings:
+  themeId: daylight
+  themeMode: Light
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Oscillator","params":{"waveform":"Saw"}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add an oscillator"}
+  - key: {keys: return}
+  - expect: {id: aiCardReply, showing: true, within_ms: 8000}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":902,"type":"Filter"}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a filter"}
+  - key: {keys: return}
+  - wait: {settleMs: 1500}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 1200}
+  - hover: {id: aiCardReply}
+  - wait: {settleMs: 500}
+  - glide: {name: quote-in, do: {click: {id: aiCardReply}}}
+  - expect: {id: aiReplyQuote, showing: true, within_ms: 3000}
+  - expect: {id: aiReplyQuote, contains: {litCard: "Edit plan"}}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: quote-and-lit-light}

@@ -6,7 +6,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/TestModeStateSource.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
-#include "TimelineSectionStripFixture.h"
+#include "TimelineSectionStripThreeBlocksFixture.h"
 #include "UI/Timeline/ClipAccessibilityText.h"
 #include "UI/Timeline/ClipSelectionModel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
@@ -14,6 +14,7 @@
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewState.h"
+#include <functional>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -36,6 +37,17 @@ TEST(TimelineSectionStripTest, DraggingAcrossBarsMakesOneBarSnappedSectionAsOneU
     EXPECT_TRUE(f.undo.undo());
     EXPECT_TRUE(f.doc.getSections().empty()) << "one undo removes the section and its splits";
     EXPECT_EQ(f.doc.getTrack(f.track)->clips.size(), 1u);
+}
+
+// Regression test for FRO2699: the make-section key with the timeline closed makes the section and opens no name editor
+// nobody could type into.
+TEST(TimelineSectionStripTest, MakingASectionFromARangeWithoutTheNameEditorMakesItAndOpensNoNameEditor) {
+    StripFixture f;
+    f.doc.addClip(f.track, 0.0, 16.0, "Long");
+    EXPECT_TRUE(f.strip.makeSectionFromRange(4.0, 12.0, false).isValid());
+    ASSERT_EQ(f.doc.getSections().size(), 1u);
+    EXPECT_EQ(f.strip.getRenameEditorForTest(), nullptr);
+    EXPECT_EQ(f.strip.getSelectedPlacement(), f.doc.getPlacements()[0].id);
 }
 
 TEST(TimelineSectionStripTest, AClickOnEmptyStripMakesNothing) {
@@ -330,4 +342,51 @@ TEST(TimelineSectionStripClipLaneTest, MakeSectionIsARebindableActionDefaultingT
     const juce::KeyPress optCmdS('j', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
     EXPECT_EQ(manager.getBinding("timelineMakeSection"), optCmdS);
     EXPECT_TRUE(manager.getConflictingAction("timelineMakeSection", optCmdS).isEmpty());
+}
+
+// While a track is frozen, time and sections cannot move (docs/timeline/freeze.md#locking): every gesture that asks
+// says why exactly once at AppUndoManager (the app's one toast), changes nothing and adds no undo step.
+TEST(TimelineSectionStripFreezeTest, EveryRefusedSectionGestureSaysWhyOnceAndChangesNothing) {
+    using Choice = TimelineSectionStrip::SectionMenuChoice;
+    using Gesture = std::function<void(ThreeBlocks&)>;
+    const std::vector<std::pair<const char*, Gesture>> gestures{
+        {"move key",
+         [](ThreeBlocks& f) {
+             f.strip.selectPlacement(f.verse);
+             f.strip.keyPressed(juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::altModifier, 0));
+         }},
+        {"drag", [](ThreeBlocks& f) { f.dragBlock(0.0, 16.0); }},
+        {"option drag", [](ThreeBlocks& f) { f.dragBlock(0.0, 16.0, kAltFlag); }},
+        {"delete with bars", [](ThreeBlocks& f) { f.strip.applySectionMenuChoice(f.verse, Choice::DeleteWithBars); }},
+        {"delete two with bars",
+         [](ThreeBlocks& f) {
+             f.strip.selectAllPlacements();
+             f.strip.applySectionMenuChoice(f.verse, Choice::DeleteWithBars);
+         }},
+        {"place again after", [](ThreeBlocks& f) { f.strip.applySectionMenuChoice(f.verse, Choice::PlaceAgainAfter); }},
+        {"place again at end",
+         [](ThreeBlocks& f) { f.strip.applySectionMenuChoice(f.verse, Choice::PlaceAgainAtEnd); }},
+    };
+    for (const auto& [name, gesture] : gestures) {
+        SCOPED_TRACE(name);
+        ThreeBlocks f;
+        synth::TrackFreeze freeze;
+        freeze.assetRef = "Audio/freeze-1.wav";
+        freeze.stripUuid = "strip";
+        freeze.lengthBeats = 16.0;
+        freeze.bpm = 120.0;
+        ASSERT_TRUE(f.doc.setTrackFreeze(f.track, freeze));
+        f.undo.clearUndoHistory();
+        juce::StringArray said;
+        f.undo.onTimelineEditRefused = [&said](const juce::String& why) { said.add(why); };
+        const auto before = juce::JSON::toString(f.doc.toVar());
+
+        gesture(f);
+
+        EXPECT_EQ(said.size(), 1);
+        EXPECT_EQ(said[0], "Unfreeze Lead to move sections or change time");
+        EXPECT_EQ(juce::JSON::toString(f.doc.toVar()), before);
+        EXPECT_FALSE(f.undo.canUndo());
+        EXPECT_FALSE(f.strip.isBlockDraggingForTest()) << "the ghost is let go";
+    }
 }

@@ -2,6 +2,7 @@
 // shape dots, clicks, keys and the accessibility buttons. The buttons take no clicks or focus themselves (the
 // strip does), the same arrangement as CardSegmentedSwitch.
 #include "NoteKeyStrip.h"
+#include "Music/NoteNames.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PianoKeyShape.h"
 #include "UI/Layout/TooltipHelpHandler.h"
@@ -15,7 +16,7 @@ constexpr float kBlackHeight = synth::ui::pianokeys::kBlackKeyHeightShare; // of
 constexpr float kBlackWidth = 0.6f;                                        // of a white key's width
 constexpr float kDot = 9.0f;
 
-juce::String noteName(int note) { return juce::MidiMessage::getMidiNoteName(note, true, true, 4); }
+juce::String noteName(int note) { return synth::noteNameWithOctave(note); }
 } // namespace
 
 /** A key as the accessibility tree sees it: a press cycles the key, like a click on the strip. It paints
@@ -52,18 +53,7 @@ NoteKeyStrip::NoteKeyStrip() {
 
 NoteKeyStrip::~NoteKeyStrip() = default;
 
-bool NoteKeyStrip::isBlack(int semitone) noexcept {
-    switch (((semitone % 12) + 12) % 12) {
-    case 1:
-    case 3:
-    case 6:
-    case 8:
-    case 10:
-        return true;
-    default:
-        return false;
-    }
-}
+bool NoteKeyStrip::isBlack(int semitone) noexcept { return pianokeys::isBlackPitchClass(((semitone % 12) + 12) % 12); }
 
 void NoteKeyStrip::setKeys(const std::array<int8_t, 128>& keys, const juce::StringArray& shapeNames,
                            const std::vector<std::optional<juce::uint32>>& shapeColours,
@@ -207,7 +197,7 @@ void NoteKeyStrip::paint(juce::Graphics& g) {
 
 /** The ring follows the focused key while the strip holds focus. */
 void NoteKeyStrip::paintOverChildren(juce::Graphics& g) {
-    if (hasKeyboardFocus(false))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, getKeyBounds(base_ + focused_).toFloat(), *this, 2.0f);
 }
 

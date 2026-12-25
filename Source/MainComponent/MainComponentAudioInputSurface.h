@@ -22,6 +22,7 @@ public:
     synth::AudioInputStatus getAudioInputStatus() override;
     float readInputPeak(int channel) override;
     void enableDeviceInputs() override;
+    void setDeviceInputsUsed(int firstJack, int numJacks, bool used) override;
     void openAudioSettings() override;
     bool trackHasMixerChannel(synth::TrackId id) override;
     synth::ui::VoiceMonitorInfo getVoiceMonitorInfo(synth::TrackId id) override;

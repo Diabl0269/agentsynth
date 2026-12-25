@@ -1,0 +1,25 @@
+# A split (Dual I/O) card with a cable only on its Left jack says its Right follows Left, dimmed, as Audio Output does:
+# an empty right jack never looks like a broken patch.
+#
+# What a user does:
+#   1. Opens a project with Oscillator -> Delay -> VCA -> Audio Output where the Delay's Dual I/O is on and only its Left
+#      jack has a cable.
+#   2. The Delay's Right jack reads "Audio R"/"Right" followed by "(follows L)", dimmed.
+#   3. Turns Dual I/O off: one "Audio" jack, no note.
+record: true
+save_project: dual-io-left-only
+steps:
+  - copyFixture: {name: dual-io-left-only.agsproj}
+  - openProject: {path: "${SCRATCH}/dual-io-left-only.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Delay > Dual I/O", toggleState: true}
+  - mark: {check: 1, name: right-follows-left}
+  - screenshot: {name: left-only}
+  - click: {id: "card:Delay > Dual I/O"}
+  - wait: {}
+  - expect: {id: "card:Delay > Dual I/O", toggleState: false, within_ms: 1500}
+  - screenshot: {name: collapsed}
+  - click: {id: "card:Delay > Dual I/O"}
+  - wait: {}
+  - expect: {id: "card:Delay > Dual I/O", toggleState: true, within_ms: 1500}
+  - screenshot: {name: split-again}

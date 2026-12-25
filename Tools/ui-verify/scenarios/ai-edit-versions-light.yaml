@@ -1,0 +1,64 @@
+# Edit a sent message, with versions in the Daylight light theme. The user asks for a darker bass and applies it, asks for more drive and applies
+# that, then turns Resonance by hand. Check 1: hovering the first message shows its pencil. Check 2: the pencil opens the
+# editor, Return on new wording asks "You did more after this message" and lists Synthy's two changes and the hand
+# change. Check 3: Go back and redo puts the project back as it was before the message and shows the switcher at
+# "2 / 2". Check 4: the left arrow shows version 1 whole, with the Resonance the user turned back.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the pencil, the question card and the switcher"}
+save_project: fro2693 edit versions
+settings:
+  themeId: daylight
+  themeMode: Light
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1300}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Filter > Cutoff", value: 440.0, within_ms: 3000}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":17,"type":"Filter","params":{"cutoff":300}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Make the bass darker"}
+  - key: {keys: return}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":17,"type":"Filter","params":{"cutoff":200}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Add more drive"}
+  - key: {keys: return}
+  - wait: {settleMs: 1500}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Filter > Cutoff", value: 200.0, within_ms: 3000}
+  - drag: {from: "card:Filter > Resonance", fromX: 14, fromY: 14, to: "card:Filter > Resonance", toX: 14, toY: -20}
+  - wait: {settleMs: 600}
+  - hover: {id: aiEditPencil}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: pencil-shows}
+  - glide: {name: editor-in, instant: "the editor takes the text's place at once", do: {click: {id: aiEditPencil}}}
+  - expect: {id: aiEditField, showing: true, within_ms: 3000}
+  - key: {keys: cmd+a, target: aiEditField}
+  - type: {text: "Make the bass warmer", target: aiEditField}
+  - key: {keys: return, target: aiEditField}
+  - expect: {id: aiEditQuestion, showing: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - expect: {id: aiEditVersions, contains: {asking: "true"}}
+  - mark: {check: 2, name: question-lists-work}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":17,"type":"Filter","params":{"cutoff":600}}],"connections":[]}'}
+  - glide: {name: go-back, do: {click: {id: aiEditGoBack}}}
+  - expect: {id: aiVersionLabel, contains: {text: "2 / 2"}, within_ms: 5000}
+  - expect: {id: "card:Filter > Cutoff", value: 440.0, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: version-two}
+  - glide: {name: version-one, do: {click: {id: aiVersionPrev}}}
+  - expect: {id: aiVersionLabel, contains: {text: "1 / 2"}, within_ms: 5000}
+  - expect: {id: "card:Filter > Cutoff", value: 200.0, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: version-one-whole}

@@ -5,21 +5,28 @@
 #include "AppUndoManager.h"
 #include "ClipEditorReach.h"
 #include "TimelinePanelComponent.h"
+#include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <cmath>
 #include <limits>
 
 namespace synth::ui {
 
 bool TimelinePanelComponent::clipEditorOpen() const noexcept {
-    return pianoRoll_.isOpen() || (drum_ != nullptr && drum_->grid.isOpen());
+    return pianoRoll_.isOpen() || (drum_ != nullptr && drum_->grid.isOpen()) ||
+           (audioEditor_ != nullptr && audioEditor_->editor.isOpen());
 }
 
 juce::Component* openClipEditorGrid(TimelinePanelComponent& panel) noexcept {
     if (panel.getPianoRoll().isOpen())
         return &panel.getPianoRoll();
+    if (panel.getAudioClipEditor().isOpen())
+        return &panel.getAudioClipEditor();
     return panel.clipEditorOpen() ? &panel.getDrumMachine() : nullptr;
 }
 
@@ -63,6 +70,7 @@ void TimelinePanelComponent::wireDrumMachine() {
         auditionClipNote(drum_->grid.getClipId(), pitch, velocity01, on);
     };
     wireClipPreview();
+    wireAudioClipEditor();
     // A clip on a Drum Kit track takes its rows from the kit's pads; the panel's timer keeps them current.
     grid.kitRowsProvider = [this](KitRows& rows) {
         const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
@@ -97,6 +105,23 @@ void TimelinePanelComponent::placeRollViewSwitch() {
         pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
 }
 
+// What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
+// song. A loop still waiting for the song to stop is cancelled; the song was already told to stop.
+bool TimelinePanelComponent::stopClipLoopIfRunning() {
+    const bool songPlaying = transport_ != nullptr && transport_->getPositionSnapshot().playing;
+    bool stopped = false;
+    for (auto* loop : {&pianoRoll_.getClipLoop(), &drum_->grid.getClipLoop()}) {
+        if (loop->isWaitingForSongStop())
+            stopped = true;
+        else if (loop->isPlaying())
+            stopped = stopped || (!songPlaying && loop->isLoopRunning());
+        else
+            continue;
+        loop->stop();
+    }
+    return stopped;
+}
+
 // Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
 // is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
 // shows at a time, so they share the latched track.
@@ -125,6 +150,11 @@ void TimelinePanelComponent::wireClipPreview() {
                        : std::numeric_limits<double>::quiet_NaN();
         };
         editor.onClipPreviewChanged = [this](bool playing) { playhead_.setClipPreviewActive(playing); };
+        // Play clip with the song playing switches to the clip: the song stops here, and the editor starts its loop
+        // from updateFromTransport once the transport reads stopped.
+        editor.onStopSongForClipPreview = [this] {
+            return transport_ != nullptr && transport_->getPositionSnapshot().playing && transport_->stop();
+        };
     };
     wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
     wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });
@@ -134,7 +164,8 @@ void TimelinePanelComponent::wireClipPreview() {
 // position is the transport's own, not the drawn (latency-shifted) one, so the bar is the one the user is looking at.
 bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     const auto* track = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
-    if (track == nullptr || track->kind != synth::TrackKind::Midi)
+    if (track == nullptr || track->kind != synth::TrackKind::Midi ||
+        TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, trackId))
         return false;
     const double playhead = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
     synth::ClipId target;
@@ -166,8 +197,14 @@ bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     return drum_->grid.isOpen();
 }
 
+// An audio clip (one with an asset) opens the audio editor; a MIDI clip the drum machine on a Drum Kit track, else the
+// piano roll.
 void TimelinePanelComponent::openClipEditor(synth::ClipId id) {
-    if (isDrumKitClip(id))
+    if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(&freezeUi(), *doc_, id))
+        return; // a frozen track's notes and audio are read-only: unfreeze it first
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(id) : nullptr; clip != nullptr && !clip->assetRef.isEmpty())
+        openAudioClipEditor(id);
+    else if (isDrumKitClip(id))
         openDrumMachine(id);
     else
         openPianoRoll(id);
@@ -178,11 +215,15 @@ void TimelinePanelComponent::closeClipEditor() {
         closePianoRoll();
     if (drum_->grid.isOpen())
         closeDrumMachine();
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor();
 }
 
 void TimelinePanelComponent::openDrumMachine(synth::ClipId id) {
     if (pianoRoll_.isOpen())
         closePianoRoll();
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor();
     auto& grid = drum_->grid;
     grid.openClip(id);
     if (!grid.isOpen())

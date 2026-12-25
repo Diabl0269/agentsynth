@@ -1,6 +1,7 @@
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatTitleBar.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 
 namespace synth {
 
@@ -12,8 +13,6 @@ std::unique_ptr<AIChatComponent::KnowledgeParts> AIChatComponent::makeKnowledgeP
 }
 
 KnowledgeStore& AIChatComponent::getKnowledgeStore() noexcept { return knowledge_->store; }
-
-bool AIChatComponent::isKnowledgeCardOpen() const { return knowledge_->slot.isOpen(); }
 
 void AIChatComponent::setKnowledgeSwitchTooltip(const juce::String& text) { knowledge_->songSwitch.setTooltip(text); }
 
@@ -49,6 +48,15 @@ void AIChatComponent::showKnowledgeCard() {
         [this, &raw] {
             auto card = std::make_unique<synth::ui::KnowledgeCard>(knowledge_->store);
             raw = card.get();
+            card->onImport = [this] {
+                synth::ui::requestKnowledgeImport(knowledge_->chooser, [this](const juce::File& file) {
+                    const auto outcome = synth::ui::importKnowledgeFile(knowledge_->store, file);
+                    if (getKnowledgeCardForTesting() == nullptr) // it closed while the file dialog was up
+                        showKnowledgeCard();
+                    if (auto* open = getKnowledgeCardForTesting())
+                        open->showImportOutcome(outcome);
+                });
+            };
             return card;
         },
         titleBar->knowledgeButton().getScreenBounds(), this, options);

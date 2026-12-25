@@ -11,6 +11,8 @@ steps:
   - wait: {}
   - click: {id: toggleBottomPanel}
   - wait: {}
+  - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 700, fromY: 150, toX: 700, toY: -50}   # pan the Filter card up: the open panel covers its lower half
+  - wait: {}
   - expect: {id: "card:Filter > Cutoff", showing: true, within_ms: 3000}
   - key: {keys: space}
   - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}

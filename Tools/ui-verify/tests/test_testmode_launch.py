@@ -3,7 +3,9 @@ before it runs, every launch carries the keychain and audio-device opt-outs, and
 app prints nothing."""
 
 import os
+import signal
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -89,6 +91,10 @@ class LaunchTests(unittest.TestCase):
         with open(seen) as f:
             return f.read().split()
 
+    def test_the_app_is_told_which_process_launched_it(self):
+        words = self.launched_words()
+        self.assertEqual(words[words.index("--automation-parent") + 1], str(os.getpid()))
+
     def test_the_app_is_hidden_unless_visible_is_asked(self):
         self.assertNotIn("--automation-visible", self.launched_words())
         self.assertIn("--automation-visible", self.launched_words(visible=True))
@@ -112,6 +118,41 @@ class LaunchTests(unittest.TestCase):
         with self.assertRaisesRegex(TestModeError, "did not announce"):
             app.start()
         self.assertLess(time.time() - started, 20, "the old readline loop waited for the app forever")
+
+    def stopped(self, body, connected=True):
+        """A TestModeApp as start() leaves it (no socket server: ports may be closed to tests), running `body`."""
+        app = TestModeApp(app_path="unused", settings_dir=self.tmp.name)
+        app.process = subprocess.Popen(["/bin/sh", "-c", body], stdout=subprocess.DEVNULL)
+        if connected:
+            app._sock = unittest.mock.MagicMock()
+            app.call = unittest.mock.MagicMock()
+        return app
+
+    # Regression test for FRO2796: a scenario passed although the app crashed on quit
+    def test_stop_reports_an_app_that_ends_on_a_signal_or_an_error_code_once(self):
+        for body, how in (("kill -SEGV $$", "SIGSEGV"), ("kill -ABRT $$", "SIGABRT"), ("exit 3", "exit code 3")):
+            app = self.stopped(body)
+            with self.assertRaisesRegex(TestModeError, how):
+                app.stop()
+            app.stop()
+
+    def test_stop_accepts_a_clean_exit_and_an_app_that_never_connected(self):
+        self.stopped("exit 0").stop()
+        self.stopped("kill -KILL $$", connected=False).stop()
+
+    def test_stop_does_not_call_its_own_terminate_a_crash(self):
+        app = self.stopped("exec sleep 30")
+        real_wait, waits = app.process.wait, []
+
+        def wait(timeout=None):
+            waits.append(timeout)
+            if len(waits) == 1:
+                raise subprocess.TimeoutExpired("app", timeout)
+            return real_wait(timeout)
+
+        app.process.wait = wait
+        app.stop()
+        self.assertEqual(app.process.returncode, -signal.SIGTERM)
 
 
 if __name__ == "__main__":

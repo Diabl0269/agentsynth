@@ -336,7 +336,9 @@ TEST(MacroCardPortButtons, HoveringDoesNotBreakARealCableDropOntoThePort) {
 // same reasoning ModuleComponentPaintTests.cpp's WavetableCardPaintsAndTicksWithoutCrashing gives).
 // ============================================================================
 
-TEST(MacroCardPortButtons, HoveredJackPaintsARingAndNoCross) {
+// Regression test for FRO2769: a hovered jack drew a ring (unfaded, touching its name) that module jacks do not have;
+// it now paints nothing extra, so the card is pixel-identical hovered or not.
+TEST(MacroCardPortButtons, HoveredJackPaintsNothingExtraLikeAModuleJack) {
     AudioEngine engine;
     GraphEditor editor(engine);
     editor.setSize(1600, 1200);
@@ -367,12 +369,50 @@ TEST(MacroCardPortButtons, HoveredJackPaintsARingAndNoCross) {
     auto hovered = renderCard();
     ASSERT_TRUE(hovered.isValid());
 
-    EXPECT_EQ(unhovered.getPixelAt(jackPos.x, jackPos.y), hovered.getPixelAt(jackPos.x, jackPos.y))
-        << "the dot itself is untouched: no x drawn over it (FRO769)";
-    EXPECT_NE(unhovered.getPixelAt(jackPos.x + 7, jackPos.y), hovered.getPixelAt(jackPos.x + 7, jackPos.y))
-        << "the hovered jack gets a ring round the dot";
+    int differing = 0;
+    for (int y = 0; y < unhovered.getHeight(); ++y)
+        for (int x = 0; x < unhovered.getWidth(); ++x)
+            differing += unhovered.getPixelAt(x, y) != hovered.getPixelAt(x, y) ? 1 : 0;
+    EXPECT_EQ(differing, 0) << "hovering a jack changes no pixel of the card: no ring, no cross";
 
     card->setLookAndFeel(nullptr);
+}
+
+// Regression test for FRO2769: over a jack the tooltip was the member list ("Oscillator, Filter") whenever the name
+// was shown in full, so a hand-made output with nothing inside read as if it were wired to those modules.
+TEST(MacroCardPortButtons, AHoveredJacksTooltipIsItsOwnAndNeverTheMemberList) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    editor.setSize(1600, 1200);
+    auto macroId = makeTwoMemberMacro(editor, engine);
+    const auto outUuid = editor.getMacroController().addMacroPort(
+        macroId, /*isInput=*/false, synth::MacroPortKind::AudioCV, MacroPortShape::Mono, 1, "Output");
+    ASSERT_FALSE(outUuid.isEmpty());
+    auto* card = editor.getMacroController().getMacroCardForTest(macroId);
+    ASSERT_NE(card, nullptr);
+    const auto members = card->getTooltip();
+    ASSERT_TRUE(members.contains("Oscillator")) << members;
+
+    const auto layout = editor.getMacroController().macroCardPortLayout(macroId);
+    ASSERT_EQ(layout.size(), 1u);
+    card->mouseMove(makeMouseEvent(*card, layout[0].jackPos.toFloat()));
+    EXPECT_EQ(card->getTooltip(), "Output: output. Nothing connected inside");
+
+    // Wire the oscillator into the outlet inside the macro: the tip now says what feeds it.
+    const auto outNode = nodeIdForUuid(engine, outUuid);
+    NodeID osc;
+    for (auto* node : engine.getGraph().getNodes())
+        if (dynamic_cast<OscillatorModule*>(node->getProcessor()) != nullptr)
+            osc = node->nodeID;
+    ASSERT_NE(osc.uid, 0u);
+    ASSERT_TRUE(engine.getGraph().addConnection({{osc, 0}, {outNode, 0}}));
+    const auto wired = card->getTooltip();
+    EXPECT_TRUE(wired.startsWith("Output: output. Inside: ")) << wired;
+    EXPECT_FALSE(wired.contains("Nothing connected")) << wired;
+    EXPECT_NE(wired, members);
+
+    card->mouseExit(makeMouseEvent(*card, layout[0].jackPos.toFloat()));
+    EXPECT_EQ(card->getTooltip(), members) << "off the jack the card's member list is back";
 }
 
 TEST(MacroCardPortButtons, AddButtonRegionPaintsVisibleContent) {
@@ -528,9 +568,10 @@ TEST(MacroCardPortButtons, NamesAreNotPaintedBelowTheThresholdZoomAndTheTooltipC
     EXPECT_TRUE(labelAreaIsBlank(renderCard())) << "no name below the threshold";
 
     card->mouseMove(makeMouseEvent(*card, port.jackPos.toFloat()));
-    EXPECT_EQ(card->getTooltip(), "In 0") << "the hovered jack's tooltip is its name while names are hidden";
+    EXPECT_EQ(card->getTooltip(), "In 0: input. Nothing connected inside")
+        << "the hovered jack's tooltip names it while names are hidden";
     card->mouseExit(makeMouseEvent(*card, port.jackPos.toFloat()));
-    EXPECT_NE(card->getTooltip(), "In 0") << "unhovered: the member list again";
+    EXPECT_FALSE(card->getTooltip().startsWith("In 0")) << "unhovered: the member list again";
 
     content->setTransform({});
     card->setLookAndFeel(nullptr);

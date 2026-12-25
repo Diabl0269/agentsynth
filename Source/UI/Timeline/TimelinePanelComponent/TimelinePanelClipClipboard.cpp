@@ -5,9 +5,11 @@
 // TimelinePanel*.cpp files in this directory hold the rest of the class.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
 #include "UI/Timeline/SectionCapMessages.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 
 namespace synth::ui {
 
@@ -27,16 +29,7 @@ synth::TrackId TimelinePanelComponent::firstTrackOfKind(synth::TrackKind kind) c
     return {};
 }
 
-double TimelinePanelComponent::currentBeatsPerBarForPaste() const {
-    double beatsPerBar = 4.0;
-    if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
-        const double tsBeatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-        if (tsBeatsPerBar > 0.0)
-            beatsPerBar = tsBeatsPerBar;
-    }
-    return beatsPerBar;
-}
+double TimelinePanelComponent::currentBeatsPerBarForPaste() const { return synth::ui::beatsPerBarFor(transport_); }
 
 // Copies WHOLE clips: notes (each with its own muted flag), name, length, muted flag and every
 // audio field (assetRef, gainDb, the two fades, sourceStartSeconds) -- see the header for the
@@ -80,6 +73,7 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.lengthBeats = clip->lengthBeats;
         entry.name = clip->name;
         entry.notes = clip->notes; // MidiNote copies carry each note's own muted flag
+        entry.ccLanes = clip->ccLanes;
         entry.muted = clip->muted;
         entry.assetRef = clip->assetRef;
         entry.gainDb = clip->gainDb;
@@ -88,8 +82,11 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.sourceStartSeconds = clip->sourceStartSeconds;
         entry.sourceBpm = clip->sourceBpm;
         entry.stepsPerBar = clip->stepsPerBar;
+        entry.drumStep = clip->drumStep;
         entry.swing = clip->swing;
         entry.humanise = clip->humanise;
+        entry.swingStep = clip->swingStep;
+        entry.humaniseStep = clip->humaniseStep;
         entry.drumStyle = clip->drumStyle;
         entry.drumRows = clip->drumRows;
         entry.mutedPitches = clip->mutedPitches;
@@ -139,6 +136,10 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                               : firstTrackOfKind(entry.requiredKind));
     }
 
+    for (const auto target : targets)
+        if (target.isValid() && TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, target))
+            return false; // a frozen track takes no pasted clips
+
     std::vector<synth::ClipId> newIds;
     bool trimmed = false;
     std::vector<synth::SectionGrowth> grown;
@@ -152,6 +153,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                     spans.emplace_back(start, start + clipClipboard_[i].lengthBeats);
                 }
             grown = doc_->growSectionsToFit(spans, currentBeatsPerBarForPaste(), clipLaneArea_.secondsPerBeat());
+            if (grown.empty() && doc_->hasRefusal())
+                return; // the section cannot grow now: the whole paste is refused
         }
         for (std::size_t i = 0; i < clipClipboard_.size(); ++i) {
             const auto& entry = clipClipboard_[i];
@@ -165,6 +168,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 continue;
             for (const auto& note : entry.notes)
                 doc_->addNote(newId, note);
+            for (const auto& lane : entry.ccLanes)
+                doc_->setClipControllerLane(newId, lane.controller, lane.points);
             // Through the setters, not into the struct: setClipAsset is the gate that rejects an
             // assetRef that is not bundle-relative, and a clipboard is not a trusted source.
             if (entry.assetRef.isNotEmpty() || entry.sourceStartSeconds != 0.0)
@@ -174,15 +179,17 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
             doc_->setClipMuted(newId, entry.muted);
             if (entry.stepsPerBar != synth::Clip::kDefaultStepsPerBar)
                 doc_->setClipStepsPerBar(newId, entry.stepsPerBar);
+            if (entry.drumStep.isSet())
+                doc_->setClipDrumStep(newId, entry.drumStep);
             if (entry.swing != synth::Clip::kStraightSwing)
-                doc_->setClipSwing(newId, entry.swing);
+                doc_->setClipSwing(newId, entry.swing, entry.swingStep);
             if (entry.humanise != 0.0)
-                doc_->setClipHumanise(newId, entry.humanise);
+                doc_->setClipHumanise(newId, entry.humanise, entry.humaniseStep);
             if (entry.drumStyle != synth::Clip::kNoDrumStyle)
                 doc_->setClipDrumStyle(newId, entry.drumStyle);
             for (const auto& row : entry.drumRows) {
-                doc_->setClipRowLength(newId, row.pitch, row.lengthSteps);
-                doc_->setClipRowSwing(newId, row.pitch, row.swing);
+                doc_->setClipRowLength(newId, row.pitch, row.lengthSteps, row.lengthStep);
+                doc_->setClipRowSwing(newId, row.pitch, row.swing, row.swingStep);
             }
             for (const int pitch : entry.mutedPitches)
                 doc_->setClipPitchMuted(newId, pitch, true);
@@ -215,8 +222,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
 
     // The pasted clips become the selection, and a selection never coexists with a range (see
     // TimelineClipLaneRange.cpp) — so a paste made from the Range tool drops the range.
-    clipLaneArea_.clearRange();
-    clipSelection_.setSelection(newIds);
+    clipLaneArea_.showArrivedClips(newIds, newIds);
     return true;
 }
 
@@ -230,6 +236,9 @@ bool TimelinePanelComponent::canCutClips() const noexcept { return doc_ != nullp
 bool TimelinePanelComponent::hasClipSelection() const noexcept { return !clipSelection_.isEmpty(); }
 
 bool TimelinePanelComponent::cutSelectedClips() {
+    for (const auto id : clipSelection_.getSelected())
+        if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(&freezeUi(), *doc_, id))
+            return false; // copying a frozen clip is harmless, cutting it is an edit
     // The copy half also validates (no doc / nothing selected / every id stale all fail there), so
     // nothing is deleted unless something was actually captured.
     if (!copySelectedClips())
@@ -290,6 +299,8 @@ bool TimelinePanelComponent::repeatSelectedClips(int count) {
         const auto* track = doc_->getTrackForClip(id);
         if (clip == nullptr || track == nullptr)
             continue;
+        if (TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, track->id))
+            return false; // a frozen track's clips are not repeated
         sources.push_back({id, track->id, clip->startBeat});
         const double end = clip->startBeat + clip->lengthBeats;
         spanStart = haveSpan ? std::min(spanStart, clip->startBeat) : clip->startBeat;
@@ -371,6 +382,7 @@ bool TimelinePanelComponent::copyRange() {
             entry.lengthBeats = fragment->lengthBeats;
             entry.name = fragment->name;
             entry.notes = fragment->notes;
+            entry.ccLanes = fragment->ccLanes;
             entry.muted = fragment->muted;
             entry.assetRef = fragment->assetRef;
             entry.gainDb = fragment->gainDb;
@@ -379,8 +391,11 @@ bool TimelinePanelComponent::copyRange() {
             entry.sourceStartSeconds = fragment->sourceStartSeconds;
             entry.sourceBpm = fragment->sourceBpm;
             entry.stepsPerBar = fragment->stepsPerBar;
+            entry.drumStep = fragment->drumStep;
             entry.swing = fragment->swing;
             entry.humanise = fragment->humanise;
+            entry.swingStep = fragment->swingStep;
+            entry.humaniseStep = fragment->humaniseStep;
             entry.drumStyle = fragment->drumStyle;
             entry.drumRows = fragment->drumRows;
             entry.mutedPitches = fragment->mutedPitches;

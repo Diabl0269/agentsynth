@@ -173,14 +173,6 @@ bool TrackWorkerRender::planIsCurrent() const noexcept {
     return plan != nullptr && plan->topologySerial() == topologySerial_.load(std::memory_order_seq_cst);
 }
 
-juce::String TrackWorkerRender::planProblem() const {
-    if (plan_ == nullptr)
-        return {};
-    if (plan_->usable() && ioNodes_.empty())
-        return "the graph has no I/O node, so its topology edits cannot be followed";
-    return plan_->problem();
-}
-
 bool TrackWorkerRender::isActive() const noexcept {
     return livePlan_.load(std::memory_order_relaxed) != nullptr && liveRunner_.load(std::memory_order_relaxed);
 }

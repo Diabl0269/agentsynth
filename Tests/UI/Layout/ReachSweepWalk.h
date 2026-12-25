@@ -20,6 +20,7 @@
 #include "MainComponent/MainComponent.h"
 #include "ReachSweepRings.h"
 #include "RealKeyDelivery.h"
+#include "UI/Assistant/AIChatComponent/SelectableChatText.h"
 #include "UI/Chrome/CanvasToolbar/CanvasToolbar.h"
 #include "UI/Chrome/ToolbarComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -28,6 +29,7 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -372,9 +374,14 @@ private:
         // The whole window is drawn: a proxy root's ring is painted by its parent. A child's area leaves out the
         // region outline, a band along the root's edges.
         const auto rootArea = mc_.getLocalArea(&root, root.getLocalBounds());
+        // A chat message's ring is painted by its bubble (the parent of the clip its text sits in), around the whole
+        // message, not around the text that holds focus.
+        auto& ringed =
+            dynamic_cast<synth::SelectableChatText*>(&f) != nullptr ? *f.getParentComponent()->getParentComponent() : f;
         const auto area =
-            isRoot ? rootArea.expanded(4)
-                   : mc_.getLocalArea(&f, f.getLocalBounds()).expanded(4).getIntersection(rootArea.reduced(3));
+            isRoot
+                ? rootArea.expanded(4)
+                : mc_.getLocalArea(&ringed, ringed.getLocalBounds()).expanded(4).getIntersection(rootArea.reduced(3));
         if (area.isEmpty() || root.getWidth() <= 0 || !f.hasKeyboardFocus(false)) {
             ++unjudgedBounds_;
             return true;
@@ -391,24 +398,53 @@ private:
             ++unjudgedBounds_;
             return true;
         }
-        // A ring that fades in settles first, so the two renders with focus agree.
-        auto with = snapshot(mc_);
-        auto withAgain = snapshot(mc_);
-        synth::test::waitUntil(
-            [&] {
-                std::swap(with, withAgain);
-                withAgain = snapshot(mc_);
-                return !differ(with, withAgain, juce::Image(), area, true);
-            },
-            600, 50);
+        // Both renders are taken with animations off, so a ring's fade-in and fade-out land on their final frame at
+        // once. With them on, the fade's first frame depends on the machine's timers: a starved timer left the
+        // picture without the ring (or with it still up) for two renders in a row, which read as settled, and the
+        // stop was reported as drawing no ring.
+        const SettledMotion settled;
         if (!takeFocus(helper_) || !helper_.hasKeyboardFocus(false)) {
             ++unjudgedBounds_;
             refocus(f);
             return true;
         }
-        const auto without = snapshot(mc_);
-        refocus(f);
-        return differ(with, withAgain, without, area);
+        auto without = snapshotSettled(area);
+        const bool back = refocus(f) && f.hasKeyboardFocus(false);
+        auto with = snapshotSettled(area);
+        if (!back) {
+            ++unjudgedBounds_;
+            return true;
+        }
+        return differ(with.first, with.second, without.first, area);
+    }
+
+    // Motion mode Off for the scope: animations started inside it land on their final frame at once.
+    struct SettledMotion {
+        SettledMotion()
+            : previous_(synth::ui::animationMode()) {
+            synth::ui::setAnimationMode(synth::ui::AnimationMode::off);
+        }
+        ~SettledMotion() { synth::ui::setAnimationMode(previous_); }
+        SettledMotion(const SettledMotion&) = delete;
+        SettledMotion& operator=(const SettledMotion&) = delete;
+
+    private:
+        synth::ui::AnimationMode previous_;
+    };
+
+    // Two renders of the window once nothing in `area` moves between them (an animation another component began
+    // earlier may still be running); the pair is returned so the caller compares settled pictures.
+    std::pair<juce::Image, juce::Image> snapshotSettled(juce::Rectangle<int> area) {
+        auto first = snapshot(mc_);
+        auto second = snapshot(mc_);
+        synth::test::waitUntil(
+            [&] {
+                std::swap(first, second);
+                second = snapshot(mc_);
+                return !differ(first, second, juce::Image(), area, true);
+            },
+            600, 50);
+        return {std::move(first), std::move(second)};
     }
 
     void enqueueLanding(Walk& w) {
@@ -545,7 +581,11 @@ private:
                 if (key == &kReturn && !takesReturn(*place, w.id))
                     continue;
                 // Left leaves the first strip for the side pane; the focused column is wherever the walk left it, so
-                // Left runs on to the first strip (not judged: it stays on the panel).
+                // Left runs on to the first strip (not judged: it stays on the panel). The Down keys before it may have
+                // gone more than one row into that column, which the one Up does not undo, and a row keeps Left for
+                // itself: Escape leaves the rows first, as a user would.
+                if (key == &kLeft && w.id == "mixer" && mixerFocusView(mc_).inRows)
+                    deliver(*place, kEscape);
                 if (key == &kLeft && w.id == "mixer")
                     for (int i = 0; i < 40 && juce::Component::getCurrentlyFocusedComponent() == place; ++i)
                         deliver(*place, key->press);

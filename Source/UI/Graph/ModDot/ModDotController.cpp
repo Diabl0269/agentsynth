@@ -136,17 +136,23 @@ void ModDotController::dragged(const juce::MouseEvent& e) {
         if (e.position.getDistanceFrom(g.startPos) < kClickThresholdPx)
             return;
         g.started = true;
-        editor_.beginModAmountGesture(); // captured lazily: a click leaves no undo step
+        if (auto* undo = editor_.getUndoManager()) // begun lazily: a click leaves no undo step
+            g.undo = undo->beginGesture(editor_.getAudioEngine().getGraph());
     }
     setAmount(g.attenuverter, g.startAmount + -travelledY * kAmountPerPixel);
     if (g.knob != nullptr)
         showTooltip(g.card, g.destChannel, g.attenuverter);
 }
 
+void ModDotController::endUndoGesture(std::shared_ptr<void>& undo) {
+    if (auto* manager = editor_.getUndoManager())
+        manager->endGesture(editor_.getAudioEngine().getGraph(), undo);
+}
+
 void ModDotController::released(const juce::MouseEvent&) {
     if (!gesture_.has_value())
         return;
-    const auto g = *gesture_;
+    auto g = *gesture_;
     gesture_.reset();
     if (cancelled_) {
         cancelled_ = false;
@@ -155,7 +161,7 @@ void ModDotController::released(const juce::MouseEvent&) {
     if (g.doubleClick)
         return;
     if (g.started) {
-        editor_.commitModAmountGesture();
+        endUndoGesture(g.undo);
         tooltip_.hide();
         return;
     }
@@ -179,6 +185,7 @@ void ModDotController::cancel() {
     if (gesture_->started)
         setAmount(gesture_->attenuverter, gesture_->startAmount);
     gesture_->started = false;
+    gesture_->undo.reset();
     cancelled_ = true; // the rest of the press is swallowed; the release resets this
     tooltip_.hide();
 }

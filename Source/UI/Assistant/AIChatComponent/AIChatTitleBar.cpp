@@ -55,7 +55,7 @@ ShortcutManager* AIChatTitleBar::shortcuts() const {
 AIChatTitleBar::AIChatTitleBar()
     : newChat_("New chat", synth::theme::Glyph::Plus)
     , history_("History", synth::theme::Glyph::Clock)
-    , knowledge_("Knowledge", synth::theme::Glyph::Pin)
+    , knowledge_("Knowledge", synth::theme::Glyph::Knowledge)
     , export_("Export chat", synth::theme::Glyph::Export) {
     setComponentID("aiTitleBar");
     setUpButton(newChat_, "New chat", "aiNewChatButton");
@@ -126,6 +126,8 @@ void AIChatTitleBar::refreshTooltips() {
     knowledge_.setTooltip("Knowledge: short notes the assistant reads with each request");
     const auto exportTip = hint("Export chat", kExportAction);
     export_.setTooltip(exportEnabled_ ? exportTip : exportTip + ": nothing to export yet, send a message first");
+    if (onKeysChanged)
+        onKeysChanged();
 }
 
 void AIChatTitleBar::setHistoryLit(bool lit) {
@@ -144,6 +146,12 @@ void AIChatTitleBar::setHistoryNote(const juce::String& note) {
     refreshTooltips();
 }
 
+bool AIChatTitleBar::keyMatches(const char* actionId, const juce::KeyPress& key) const {
+    const auto* live = shortcuts();
+    const auto& manager = live != nullptr ? *live : factoryShortcuts();
+    return ShortcutManager::keyPressMatches(manager.getBinding(actionId), key);
+}
+
 bool AIChatTitleBar::handleShortcut(const juce::KeyPress& key) {
     const auto* live = shortcuts();
     const auto& manager = live != nullptr ? *live : factoryShortcuts();
@@ -157,6 +165,16 @@ bool AIChatTitleBar::handleShortcut(const juce::KeyPress& key) {
         if (row.button->isEnabled() && row.button->onClick)
             row.button->onClick();
         return true; // a greyed button still owns its key: the press does nothing, and nothing else reads it
+    }
+    if (ShortcutManager::keyPressMatches(manager.getBinding(kAskSelectionAction), key)) {
+        if (onAskAboutSelection)
+            onAskAboutSelection();
+        return true;
+    }
+    if (ShortcutManager::keyPressMatches(manager.getBinding(kPointAction), key)) {
+        if (onPoint)
+            onPoint();
+        return true;
     }
     return false;
 }

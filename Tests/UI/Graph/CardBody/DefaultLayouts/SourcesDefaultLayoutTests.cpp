@@ -200,12 +200,12 @@ TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
     const auto sampler = build(canvas, "Sampler");
     EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Time", "Out"}));
     EXPECT_EQ(kindOf(sampler, "playMode"), synth::CardBodyItem::Kind::Segmented);
-    expectInSection(sampler, "mode", {"playMode", "loop", "reverse"});
-    expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine"});
-    expectInSection(sampler, "shape", {"grainSize", "density", "spray"});
+    expectInSection(sampler, "mode", {"playMode", "loop", "reverse", "chords"});
+    expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine", "pitchSpread"});
+    expectInSection(sampler, "shape", {"grainSize", "density", "spray", "scan"});
     expectInSection(sampler, "time", {"start", "end"});
     expectInSection(sampler, "out", {"level"});
-    EXPECT_FALSE(sampler.body->hasMoreRow());
+    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape and Stereo Spread";
     EXPECT_FALSE(sampler.body->hasFooter());
 
     // The waveform and its load row are card chrome above the body: one panel, not two.
@@ -217,7 +217,7 @@ TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
         }
     EXPECT_EQ(waveforms, 1);
 
-    for (const auto* paramId : {"loop", "reverse"})
+    for (const auto* paramId : {"loop", "reverse", "chords"})
         expectModeRowPill(sampler, "playMode", paramId);
 }
 
@@ -239,7 +239,36 @@ TEST(SourcesDefaultLayout, SamplerGrainsDimUntilTheModeIsGranular) {
     expectDimmedAndOperable(sampler, "density", true);
     EXPECT_EQ(widget(sampler, "grainSize")->getBounds(), grainSize);
     EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
-    EXPECT_FALSE(sampler.body->hasMoreRow());
+}
+
+// Pitch Spread, Scan and Chords keep their places; Grain Shape and Stereo Spread wait in the More row. All five are
+// dimmed (and still operable) unless the mode is Granular, and a mode switch never resizes the card or overlaps two
+// controls.
+TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResizeTheCard) {
+    CardCanvas canvas;
+    const auto sampler = build(canvas, "Sampler");
+    ASSERT_TRUE(sampler.body->hasMoreRow());
+    for (const auto* paramId : {"grainShape", "stereoSpread"})
+        EXPECT_FALSE(widget(sampler, paramId)->isVisible()) << paramId << " waits in the folded More row";
+    sampler.body->setMoreUnfolded(true);
+    const auto size = sampler.card->getBounds();
+    EXPECT_EQ(size.getWidth(), 468) << "a wider card would overlap a saved neighbour";
+
+    const juce::StringArray granularOnly{"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"};
+    for (const float mode : {0.0f, 1.0f, 2.0f}) { // Sample, Granular, Instrument
+        flip(canvas, sampler, "playMode", mode);
+        for (const auto& paramId : granularOnly) {
+            EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
+            expectDimmedAndOperable(sampler, paramId, mode != 1.0f);
+        }
+        EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
+        const auto& items = sampler.body->getPlan().items;
+        for (const auto& first : items)
+            for (const auto& second : items)
+                if (&first != &second && first.widget->isVisible() && second.widget->isVisible())
+                    EXPECT_FALSE(first.widget->getBounds().intersects(second.widget->getBounds()))
+                        << first.param->paramID << " over " << second.param->paramID << " in mode " << mode;
+    }
 }
 
 // ---- LFO --------------------------------------------------------------------------------------------
@@ -434,10 +463,12 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         const auto* entry = defaults.find(type);
         ASSERT_NE(entry, nullptr);
         int revision = 2;
-        if (type == "Sampler" || type == "Drum Kit" || type == "Oscillator")
+        if (type == "Drum Kit" || type == "Oscillator")
             revision = 4;
+        else if (type == "Sampler")
+            revision = 5; // the granular spreads, Scan and Chords joined
         else if (type == "LFO")
-            revision = 3; // the first lane is titled by its control, not "Hero"
+            revision = 4; // Morph Z joined the Morph lane
         else if (type == "Wavetable")
             revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);

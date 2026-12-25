@@ -8,7 +8,7 @@
 #   1. Starts a new project, adds an Oscillator track, turns the voice toggle to poly and ungroups the track's macro
 #      (Cmd+Shift+G), so Poly MIDI, Oscillator, ADSR and VCA sit on the canvas.
 #   2. Adds a MIDI Keyboard and cables its Midi output into Poly MIDI's Midi input.
-#   3. Drags the ADSR's Velocity fader to 100.
+#   3. Drags the ADSR's Velocity knob up to 100 (its maximum).
 #   4. Plays a note at velocities 1, 40, 63 and 127: each is heard and each is louder than the last.
 save_project: fro2008 velocity levels
 steps:
@@ -49,7 +49,7 @@ steps:
   - wait: {}
   - drag: {from: "card:MIDI Keyboard > Midi output", to: "card:Poly MIDI > Midi input"}
   - wait: {}
-  - drag: {from: "card:ADSR > Velocity", to: "card:ADSR > Velocity", fromX: 10, toX: 120, fromY: 5, toY: 5, steps: 8}
+  - drag: {from: "card:ADSR > Velocity", to: "card:ADSR > Velocity", fromX: 4, toX: 4, fromY: 14, toY: -300, steps: 8}   # off the knob's centre (a press there is the cable pickup)
   - wait: {}
   - expect: {id: "card:ADSR > Velocity", value: 100.0, within_ms: 2000}
   - audioPump: {run: true}

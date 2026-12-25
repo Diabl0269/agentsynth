@@ -12,8 +12,10 @@ namespace {
 constexpr int kPad = 10;
 constexpr int kSearchH = SearchPillField::kHeight;
 constexpr int kLineH = 16;
+constexpr int kHeaderH = 20;
 constexpr int kGap = 6;
 constexpr int kFocusTries = 60;
+constexpr int kPinnedTop = -1; ///< rowTops_ entry of a row that stands under the list, not in it.
 
 void styleLine(juce::Label& label) {
     label.setFont(juce::Font(juce::FontOptions(12.0f)));
@@ -64,6 +66,21 @@ void CardLayoutAddPanel::setQueryForTest(const juce::String& query) {
     rebuildRows({});
 }
 
+void CardLayoutAddPanel::setGroupedByModule() {
+    grouped_ = true;
+    search_->setTitle("Search controls");
+    search_->setSearchTooltip("Type to find a control or a module. Up and Down choose, Return adds it, Escape closes");
+    viewport_.setTitle("Controls");
+    hint_.setText("Click to add", juce::dontSendNotification);
+}
+
+juce::StringArray CardLayoutAddPanel::getHeaderTextsForTest() const {
+    juce::StringArray texts;
+    for (auto* header : headers_)
+        texts.add(header->getText());
+    return texts;
+}
+
 CardLayoutAddRow* CardLayoutAddPanel::getRowForTest(const juce::String& paramId) const {
     for (auto* row : rows_)
         if (row->getControl().paramId == paramId)
@@ -78,13 +95,26 @@ juce::StringArray CardLayoutAddPanel::getRowNamesForTest() const {
     return names;
 }
 
-// One row per match, best first; the row that was chosen keeps the choice, else the first is chosen.
+// One row per match (grouped rows under their module's name); the row that was chosen keeps the choice, else the first
+// is chosen.
 void CardLayoutAddPanel::rebuildRows(const juce::String& keepChosen) {
     rows_.clear();
-    for (const auto& control : matchingControls(all_, query_)) {
+    headers_.clear();
+    const auto matches = matchingControls(all_, query_);
+    for (const auto& control : matches) {
         auto* row = rows_.add(new CardLayoutAddRow(control));
         row->setQuery(query_);
         const auto id = control.paramId;
+        if (grouped_) {
+            const auto place = juce::String(rows_.size()) + " of " + juce::String((int)matches.size());
+            row->setTitle(control.group.isEmpty() ? control.name + ", " + place
+                                                  : control.name + ", " + control.group + ", " + place);
+            // The new-knob row's name is a button label ("+ New ..."), which does not fit inside "Add ... to the face".
+            const auto add = control.alwaysListed ? juce::String("Add a new knob of your own to the face")
+                                                  : "Add " + control.name + " to the face";
+            row->setTooltip(control.enabled ? add : control.name);
+            row->setEnabled(control.enabled);
+        }
         // A pick or a drop rebuilds the rows, this one's callbacks with them: the id goes out as a copy.
         row->onPick = [this, id] {
             if (onPick)
@@ -94,9 +124,16 @@ void CardLayoutAddPanel::rebuildRows(const juce::String& keepChosen) {
             if (onDrag)
                 onDrag(juce::String(id), phase, at);
         };
-        list_.addAndMakeVisible(row);
+        // An always-listed row stands under the list, so it never scrolls out of reach.
+        (control.alwaysListed ? static_cast<juce::Component&>(*this) : list_).addAndMakeVisible(row);
     }
-    count_.setText(addCountText(rows_.size(), (int)all_.size(), query_), juce::dontSendNotification);
+    int listed = 0, shown = 0;
+    for (const auto& control : all_)
+        listed += control.enabled && !control.alwaysListed ? 1 : 0;
+    for (const auto& control : matches)
+        shown += control.enabled && !control.alwaysListed ? 1 : 0;
+    count_.setText(addCountText(shown, listed, query_, grouped_ ? "control" : "hidden control"),
+                   juce::dontSendNotification);
     setSize(kWidth, arrange());
     int chosen = rows_.isEmpty() ? -1 : 0;
     for (int i = 0; i < rows_.size(); ++i)
@@ -125,7 +162,7 @@ bool CardLayoutAddPanel::handleNavigationKey(const juce::KeyPress& key) {
 }
 
 void CardLayoutAddPanel::pickChosen() {
-    if (chosen_ >= 0 && chosen_ < rows_.size() && onPick)
+    if (chosen_ >= 0 && chosen_ < rows_.size() && rows_[chosen_]->isEnabled() && onPick)
         onPick(juce::String(rows_[chosen_]->getControl().paramId));
 }
 
@@ -138,31 +175,77 @@ void CardLayoutAddPanel::choose(int index) {
         rows_[i]->setSelected(i == chosen_);
     if (chosen_ < 0)
         return;
-    const int top = chosen_ * CardLayoutAddRow::kHeight;
+    const int top = rowTops_[(size_t)chosen_];
+    if (top == kPinnedTop) {
+        announceChosen();
+        return;
+    }
     const int view = viewport_.getViewPositionY();
     if (top < view)
         viewport_.setViewPosition(0, top);
     else if (top + CardLayoutAddRow::kHeight > view + viewport_.getHeight())
         viewport_.setViewPosition(0, top + CardLayoutAddRow::kHeight - viewport_.getHeight());
-    juce::AccessibilityHandler::postAnnouncement(rows_[chosen_]->getControl().name + ", " + juce::String(chosen_ + 1) +
-                                                     " of " + juce::String(rows_.size()),
-                                                 juce::AccessibilityHandler::AnnouncementPriority::low);
+    announceChosen();
+}
+
+void CardLayoutAddPanel::announceChosen() {
+    const auto spoken = grouped_ ? rows_[chosen_]->getTitle()
+                                 : rows_[chosen_]->getControl().name + ", " + juce::String(chosen_ + 1) + " of " +
+                                       juce::String(rows_.size());
+    juce::AccessibilityHandler::postAnnouncement(spoken, juce::AccessibilityHandler::AnnouncementPriority::low);
 }
 
 // Lays the parts out top to bottom for the current width and answers the height they need.
 int CardLayoutAddPanel::arrange() {
     const int width = getWidth() - 2 * kPad;
-    const int rowsH = std::min(rows_.size(), kMaxVisibleRows) * CardLayoutAddRow::kHeight;
+    // Each row's place in the list, under a module name wherever the module changes.
+    rowTops_.clear();
+    std::vector<std::pair<int, juce::String>> heads;
+    int listH = 0;
+    juce::String group;
+    std::vector<CardLayoutAddRow*> pinned;
+    for (auto* row : rows_) {
+        const auto& control = row->getControl();
+        if (control.alwaysListed) {
+            pinned.push_back(row);
+            rowTops_.push_back(kPinnedTop);
+            continue;
+        }
+        if (grouped_ && control.group.isNotEmpty() && control.group != group) {
+            group = control.group;
+            heads.emplace_back(listH, group);
+            listH += kHeaderH;
+        }
+        rowTops_.push_back(listH);
+        listH += CardLayoutAddRow::kHeight;
+    }
+    const int rowsH = std::min(listH, kMaxVisibleRows * CardLayoutAddRow::kHeight);
     int y = kPad;
     search_->setBounds(kPad, y, width, kSearchH);
     y += kSearchH + kGap;
     count_.setBounds(kPad, y, width, kLineH);
     y += kLineH + kGap;
     viewport_.setBounds(kPad - 4, y, width + 8, rowsH);
-    list_.setSize(viewport_.getMaximumVisibleWidth(), rows_.size() * CardLayoutAddRow::kHeight);
+    list_.setSize(viewport_.getMaximumVisibleWidth(), listH);
+    while (headers_.size() < (int)heads.size()) {
+        auto* header = headers_.add(new juce::Label());
+        header->setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));
+        header->setInterceptsMouseClicks(false, false);
+        header->setColour(juce::Label::textColourId, synth::theme::themeOf(*this).colors.textMuted);
+        list_.addAndMakeVisible(header);
+    }
+    for (size_t i = 0; i < heads.size(); ++i) {
+        headers_[(int)i]->setText(heads[i].second, juce::dontSendNotification);
+        headers_[(int)i]->setBounds(4, heads[i].first, list_.getWidth() - 8, kHeaderH);
+    }
     for (int i = 0; i < rows_.size(); ++i)
-        rows_[i]->setBounds(0, i * CardLayoutAddRow::kHeight, list_.getWidth(), CardLayoutAddRow::kHeight);
+        if (rowTops_[(size_t)i] != kPinnedTop)
+            rows_[i]->setBounds(0, rowTops_[(size_t)i], list_.getWidth(), CardLayoutAddRow::kHeight);
     y += rowsH + (rowsH > 0 ? kGap : 0);
+    for (auto* row : pinned) {
+        row->setBounds(kPad - 4, y, width + 8, CardLayoutAddRow::kHeight);
+        y += CardLayoutAddRow::kHeight + kGap;
+    }
     hint_.setBounds(kPad, y, width, kLineH);
     return y + kLineH + kPad;
 }

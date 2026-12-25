@@ -1,10 +1,10 @@
 type Sample & Hold size 372x356
   child 0 component id="" at 0,0 0x0 visible=0 title="Oscilloscope" tip="Oscilloscope: the module's output waveform" focusOrder=0 wantsFocus=0
-  child 1 toggle id="scopeToggle" at 271,0 28x28 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
+  child 1 toggle id="scopeToggle" at 265,0 28x28 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
   child 2 component id="" at 0,0 0x0 visible=0 title="Trigger meter" tip="Input level against the trigger threshold; the marker is the effective threshold" focusOrder=0 wantsFocus=0
-  child 3 drawableButton id="" at 319,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 4 drawableButton id="" at 295,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 5 drawableButton id="" at 343,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 313,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 4 drawableButton id="" at 289,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 5 drawableButton id="" at 337,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 6 component id="Source" at 12,114 100x24 visible=1 title="Source" tip="Source" focusOrder=0 wantsFocus=1
   child 7 label id="" at 12,93 100x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 8 combo id="Mode" at 164,114 72x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
@@ -30,14 +30,14 @@ type Sample & Hold size 372x356
   child 28 component id="" at 255,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 29 component id="" at 262,167 98x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 30 label id="cardSectionHeader" at 262,151 98x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 4,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=0
-  child 32 component id="" at 4,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=0
-  child 33 component id="" at 356,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
-  in 1 10, 78
+  child 31 component id="" at 8,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=1
+  child 32 component id="" at 8,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=1
+  child 33 component id="" at 352,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
+  in 1 14, 78
   in 2 48, 282
   in 3 179, 230
   in 4 296, 276
   in 5 179, 322
   in 6 48, 282
-  out 0 362, 58
+  out 0 358, 58

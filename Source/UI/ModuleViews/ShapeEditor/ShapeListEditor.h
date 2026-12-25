@@ -88,8 +88,6 @@ public:
     /** Names the Snap key in the Snap buttons' tooltips; again once the anchor is known. */
     void refreshSnapTooltips();
 
-    /** Stamps the curve of Pick shape entry `index` (the built-ins, then the library's) onto the selected shape. */
-    void applyStartFrom(int index);
     /** The Pick shape menu's entries: the adapter's built-in curves, then the user's saved shapes of this kind, then
      *  the factory shapes that are not a built-in's curve. `savedCount` gets how many of the library's are the user's.
      */
@@ -234,6 +232,7 @@ private:
     std::shared_ptr<ShapeListAdapter> adapter_;
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
+    bool laidOut3D_ = false;
     int lastGeneration_ = -1;
     RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;

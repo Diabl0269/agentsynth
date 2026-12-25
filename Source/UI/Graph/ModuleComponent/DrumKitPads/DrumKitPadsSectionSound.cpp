@@ -91,6 +91,12 @@ void DrumKitPadsSection::applyChoice(int index, const DrumPadSoundMenu::Choice& 
     case Kind::ShowAll:
         toggleShowAll();
         return;
+    case Kind::ChangeColour:
+        openColourPicker(index, grid_.padCell(index));
+        return;
+    case Kind::DefaultColour:
+        useDefaultColour(index);
+        return;
     case Kind::Reset:
         editPadUndoably([&] {
             kit_.resetPad(index);
@@ -130,12 +136,8 @@ bool DrumKitPadsSection::editPadUndoably(const std::function<bool()>& change) {
     if (record)
         host_.undo->captureBeforeState(*host_.graph);
     const bool changed = change();
-    if (record) {
-        if (changed)
-            host_.undo->pushSnapshotFromCapture(*host_.graph);
-        else
-            host_.undo->takeCapturedGraphBeforeState();
-    }
+    if (record)
+        host_.undo->pushSnapshotFromCapture(*host_.graph); // records nothing when nothing changed
     if (changed)
         refreshFromKit();
     return changed;
@@ -212,6 +214,28 @@ juce::AudioProcessorGraph::Node* DrumKitPadsSection::nodeForUuid(const juce::Str
 void DrumKitPadsSection::showInstrument(int index) {
     if (auto* node = nodeForUuid(kit_.pad(index).instrumentUuid); node != nullptr && host_.showNode)
         host_.showNode(node->nodeID);
+}
+
+// An instrument pad keeps its link without a cable; while it is pointed at, or picked from the keys while the grid
+// keeps focus, the card it plays is ringed on the canvas so the link shows (docs/modules/drum-kit.md#instrument-pads).
+// The pointer wins over the focused pick, so pointing elsewhere never leaves a stale ring.
+void DrumKitPadsSection::refreshTargetMark() {
+    const int pointed = grid_.hovered();
+    const int index = pointed >= 0 ? pointed : (grid_.pickedByKey() ? grid_.picked() : -1);
+    juce::Component* card = nullptr;
+    if (index >= 0 && index < kit_.padCount() && kit_.pad(index).kind == PadKind::Instrument &&
+        kit_.padInstrumentLinked(index) && host_.cardShowing)
+        if (auto* node = nodeForUuid(kit_.pad(index).instrumentUuid); node != nullptr)
+            card = host_.cardShowing(node->nodeID);
+    targetMarks_.markCard(card);
+
+    // The same decision again for the cable the preference adds; read every time, so switching it off pulls it back.
+    auto* settings = host_.userSettings ? host_.userSettings() : nullptr;
+    const bool cable = card != nullptr && settings != nullptr && host_.noteCableColour &&
+                       settings->getBoolValue(kPadTargetCableKey, false) && card->getParentComponent() != nullptr &&
+                       card->getParentComponent()->isParentOf(&grid_); // not from a card shown in its own window
+    PadTargetCable::Source from{&grid_, host_.card, cable ? grid_.padBounds(index) : juce::Rectangle<int>()};
+    targetCables_.connect(from, cable ? card : nullptr, cable ? host_.noteCableColour() : juce::Colour());
 }
 
 std::pair<juce::String, juce::String> DrumKitPadsSection::describeSound(int index) const {

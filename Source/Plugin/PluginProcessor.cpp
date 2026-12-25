@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Branding.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "Music/SongKey.h"
 #include "PluginEditor.h"
 #include "UserSettings.h"
@@ -38,6 +39,9 @@ AgentSynthAudioProcessor::AgentSynthAudioProcessor()
         pluginScanService.loadFromXml(*savedScanList);
     if (auto* backend = dynamic_cast<DefaultHostedPluginBackend*>(&HostedPluginBackend::getDefault()))
         backend->setScanService(&pluginScanService);
+
+    // What an editor of ours uses, whichever service is installed when it opens.
+    engine.setPluginScanService(&pluginScanService);
 
     // Builds the default patch. In HostMode::Hosted this touches no audio device and opens no
     // MIDI input — see AudioEngine::initialise().
@@ -193,6 +197,7 @@ void AgentSynthAudioProcessor::setStateInformation(const void* data, int sizeInB
         return;
     }
     AIStateMapper::applyJSONToGraph(patch, engine.getGraph(), /*clearExisting=*/true, /*trusted=*/true);
+    synth::routeAllBusFeedsThroughChains(engine.getGraph()); // a bus saved with sends on its strip
     engine.getTransport().setSongKey(songKey);
     engine.updateModuleNames(); // a restored second Diva reads "Diva 2" right away
     // This path replaces the graph without going through publishTimeline, so it recounts the

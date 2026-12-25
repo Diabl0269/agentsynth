@@ -310,12 +310,13 @@ TEST(AIUndoWiringTest, MainComponentRoutesAiPatchesThroughUndoManager) {
     ::MainComponent mc(std::make_unique<StubProvider>());
 
     auto& appUndo = mc.getUndoManager();
-    auto& svc = mc.getAiServiceForTest();
+    auto& svc = mc.getAiService();
 
     ASSERT_TRUE(svc.applyPatch(kReplacePatch));
 
     EXPECT_TRUE(appUndo.canUndo()) << "MainComponent must route AI patches through its undo manager";
-    EXPECT_EQ(appUndo.getUndoManager().getUndoDescription(), juce::String("AI patch"))
+    ASSERT_FALSE(appUndo.getHistory().done.empty());
+    EXPECT_EQ(appUndo.getHistory().done.back().label, juce::String("AI patch"))
         << "the transaction should carry a human-readable name";
 }
 
@@ -331,7 +332,7 @@ TEST(AIUndoWiringTest, EditorRebuildsAndRepaintsAcrossUndoAndRedo) {
     mc.setSize(1600, 900);
 
     auto& appUndo = mc.getUndoManager();
-    auto& svc = mc.getAiServiceForTest();
+    auto& svc = mc.getAiService();
     auto& editor = mc.getGraphEditor();
 
     // Let MainComponent settle any construction-time async work before the baseline snapshot.

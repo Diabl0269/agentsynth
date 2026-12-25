@@ -3,6 +3,10 @@
 target_sources(Core PRIVATE
     Source/Timeline/TakeCaptureWriter.cpp
     Source/Timeline/TakeCaptureWriter.h
+    Source/Timeline/RenderEdgeDeclick.cpp
+    Source/Timeline/RenderEdgeDeclick.h
+    Source/Transport/RenderPreRoll.cpp
+    Source/Transport/RenderPreRoll.h
     Source/AudioEngine/AudioEngineInputRecording.cpp
     Source/AudioEngine/InputTakeRecorder.cpp
     Source/AudioEngine/InputTakeRecorder.h
@@ -17,10 +21,13 @@ target_sources(AppUI PRIVATE
     Source/MainComponent/MainComponentAudioTakes.cpp
     Source/MainComponent/MainComponentRenderToAudio.cpp
     Source/MainComponent/MainComponentRenderToAudio.h
+    Source/MainComponent/MainComponentRenderToAudioFreeze.cpp
+    Source/MainComponent/MainComponentRenderToAudioPlan.h
     Source/UI/Chrome/RenderProgressDialog.cpp
     Source/UI/Chrome/RenderProgressDialog.h
     Source/UI/Timeline/RenderSpan.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRenderToAudio.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.cpp
     Source/MainComponent/MainComponentAudioInputSurface.cpp
     Source/MainComponent/MainComponentAudioInputSurface.h
     Source/UI/Timeline/TrackAudioInputSurface.h
@@ -36,3 +43,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneVoice.cpp
 )
 include(${CMAKE_CURRENT_LIST_DIR}/AudioSettingsSources.cmake) # the Audio settings tab and its input layout store
+include(${CMAKE_CURRENT_LIST_DIR}/MidiImportSources.cmake)

@@ -128,7 +128,7 @@ bool CardLayoutOnCardEditor::handleLaneKey(const juce::String& key, const juce::
 // one write. The outline stays, so focus stays with the control.
 void CardLayoutOnCardEditor::moveLaneByKey(const juce::String& key, int step, bool crossLanes) {
     flushNudge();
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const int cell = indexOfCell(key);
     if (body == nullptr || cell < 0 || closed_)
         return;
@@ -138,7 +138,7 @@ void CardLayoutOnCardEditor::moveLaneByKey(const juce::String& key, int step, bo
     if (at == nullptr)
         return;
     for (const auto& spot : spotsFor(view, *at, step, crossLanes)) {
-        const auto moved = moveLaneItem(body->explicitLayout(), body->getPlan(), key, spot.section, spot.slot);
+        const auto moved = moveLaneItem(source_->currentLayout(), body->getPlan(), key, spot.section, spot.slot);
         if (!moved)
             continue;
         const auto where = laneName(spot.section, spot.lane) + ", slot " + juce::String(spot.slot + 1);

@@ -1,5 +1,5 @@
 // ModuleComponentEQCard.cpp -- the Parametric EQ card: its layout geometry (namespace eqCard): the curve with its two
-// icon toggles (Show Spectrum, Open EQ Window) in its top right corner, the band strip, then the Main lane (the
+// icon toggles (Show Spectrum, Open EQ Window) in a row above it, the band strip, then the Main lane (the
 // selected band's Freq, Gain and Q) and the Out lane (Mix, Pan, Output), both in ModuleComponentEQBandRow.cpp; the
 // pop-out EQ window, and the undo-gesture wiring for its curve editor.
 // ModuleComponent is declared in ModuleComponent.h; the rest of its implementation lives in the
@@ -20,8 +20,8 @@
 namespace eqCard {
 constexpr int kMargin = 12;
 constexpr int kCurveHeight = 150;
-constexpr int kZoneGap = 8;   // between the picture zone (curve, strip) and the lanes
-constexpr int kIconInset = 3; // the icon toggles' distance from the curve's top and right edges
+constexpr int kZoneGap = 8;     // between the picture zone (curve, strip) and the lanes
+constexpr int kChipRowTop = 36; // the icon toggles' row above the curve, clear of the header and of the plot
 constexpr int kIconGap = 4;
 constexpr int kNumVisibleInputs = 6;
 
@@ -67,17 +67,16 @@ void ModuleComponent::layoutParametricEQ() {
         const int curveW = getWidth() - kPortGutter * 2;
         if (curveW > 0)
             eqCurveComponent->setBounds(kPortGutter, kCurveTop, curveW, kCurveHeight);
-        // Show Spectrum and Open EQ Window: small icon toggles in the curve's top right corner.
+        // Show Spectrum and Open EQ Window: small icon toggles in a row above the curve, flush with its right edge,
+        // so they cover neither the plot, its labels nor a band's dot.
         constexpr int kSize = synth::ui::CardIconToggle::kSize;
-        const int right = kPortGutter + curveW - kIconInset;
+        const int right = kPortGutter + curveW;
         const auto room = synth::ui::kCardChipRoom;
         if (eqPopOutButton)
-            eqPopOutButton->setBounds(
-                juce::Rectangle<int>(right - kSize, kCurveTop + kIconInset, kSize, kSize).expanded(room));
+            eqPopOutButton->setBounds(juce::Rectangle<int>(right - kSize, kChipRowTop, kSize, kSize).expanded(room));
         if (spectrumToggle)
             spectrumToggle->setBounds(
-                juce::Rectangle<int>(right - 2 * kSize - kIconGap, kCurveTop + kIconInset, kSize, kSize)
-                    .expanded(room));
+                juce::Rectangle<int>(right - 2 * kSize - kIconGap, kChipRowTop, kSize, kSize).expanded(room));
     }
 
     int y = kContentTop;
@@ -98,20 +97,33 @@ std::optional<std::pair<juce::Point<int>, int>> ModuleComponent::eqLaneStop(cons
     return std::make_pair(eqBand_->lanesOrigin(), rank);
 }
 
+void ModuleComponent::setEqChipBadges(const std::vector<int>& channels) {
+    if (eqBand_ != nullptr)
+        eqBand_->setBadgedChannels(channels);
+}
+
 void ModuleComponent::wireEqGestureCallbacks(EQCurveComponent& curve) {
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    auto capture = [safeThis](bool isStart) {
-        if (safeThis == nullptr || safeThis->undoManager == nullptr || safeThis->module == nullptr)
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the curve if its end never comes
+    auto capture = [safeThis, gesture](bool isStart) {
+        if (safeThis == nullptr || safeThis->undoManager == nullptr || safeThis->module == nullptr) {
+            gesture->reset();
             return;
+        }
         auto& graph = safeThis->owner.getAudioEngine().getGraph();
         if (isStart)
-            safeThis->undoManager->captureBeforeState(graph);
+            *gesture = safeThis->undoManager->beginGesture(graph);
         else
-            safeThis->undoManager->pushSnapshotFromCapture(graph);
+            safeThis->undoManager->endGesture(graph, *gesture);
     };
     curve.setUndoManager(undoManager); // an undo or redo glides the dots and the curve
     curve.onGestureStart = [capture] { capture(true); };
     curve.onGestureEnd = [capture] { capture(false); };
+    // The margin around the plotted curve is the card's empty background: its double-click opens the EQ window.
+    curve.onMarginDoubleClick = [safeThis](const juce::MouseEvent& e) {
+        if (safeThis != nullptr)
+            safeThis->mouseDoubleClick(e.getEventRelativeTo(safeThis.getComponent()));
+    };
 }
 
 // A double-click on the card's own background (no control, not the header, no port) opens its larger editor.
@@ -137,19 +149,24 @@ void ModuleComponent::openEqWindow() {
 
     auto content = std::make_unique<EQWindow>(*eqMod);
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the window if its end never comes
     content->setGestureCallbacks(
-        [safeThis] {
+        [safeThis, gesture] {
             if (safeThis != nullptr && safeThis->undoManager != nullptr && safeThis->module != nullptr)
-                safeThis->undoManager->captureBeforeState(safeThis->owner.getAudioEngine().getGraph());
+                *gesture = safeThis->undoManager->beginGesture(safeThis->owner.getAudioEngine().getGraph());
         },
-        [safeThis] {
+        [safeThis, gesture] {
             if (safeThis != nullptr && safeThis->undoManager != nullptr && safeThis->module != nullptr)
-                safeThis->undoManager->pushSnapshotFromCapture(safeThis->owner.getAudioEngine().getGraph());
+                safeThis->undoManager->endGesture(safeThis->owner.getAudioEngine().getGraph(), *gesture);
+            gesture->reset();
         });
 
     content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);
     content->setUndoManager(undoManager);
     content->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
+    if (auto* source = owner.getCardKeyboard().getEqCompareSource())
+        if (const auto* node = owner.getAudioEngine().getGraph().getNodeForId(getNodeId()))
+            content->compareWith(*source, node->properties["uuid"].toString());
 
     if (auto& hook = synth::ui::test_hooks::eqWindowHookForTest()) {
         hook(std::move(content));

@@ -43,7 +43,7 @@ steps:
   - expect: {id: colourPickerPopup, showing: true, within_ms: 2000}
   - click: {id: colourPickerPopup, x: 70, y: 288, instant: "picking a swatch sets the colour at once, a value change; the undo and redo below are what is filmed"}               # the green favourite
   - wait: {settleMs: 500}
-  - click: {id: window, x: 1100, y: 200}                        # click away: the picker closes and keeps the colour
+  - click: {id: window, x: 1100, y: 200, instant: "the picker closes and the focus outline returns to the canvas panel at once, as on every click on the canvas"}                        # click away: the picker closes and keeps the colour
   - expect: {id: colourPickerPopup, exists: false, within_ms: 2000}
   - wait: {settleMs: 500}
   - getState: {id: macroCard}

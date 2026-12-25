@@ -80,6 +80,13 @@ inline void expectLabels(synth::ui::CardSegmentedSwitch& strip, bool wholeWords 
         const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
         if (wholeWords)
             EXPECT_GE(area.getWidth(), synth::theme::AppLookAndFeel::uiTextWidth(word, 13.0f));
+        // Kind reserved-room-off-centre: a word with no parked dot on its segment rests in the middle of it,
+        // however much room the strip keeps for a dot. A tight strip's outer words may step in from the ring.
+        const int room = segment->getWidth() - synth::theme::AppLookAndFeel::uiTextWidth(word, 13.0f);
+        const bool outerOfTight = room < 8 && (i == 0 || i == strip.getNumSegments() - 1);
+        if (!outerOfTight)
+            EXPECT_LE(std::abs(area.getCentreX() - segment->getWidth() * 0.5f), 1.0f)
+                << "the word is off the middle of its segment";
 
         segment->setButtonText({});
         const auto bare = paintOf(strip);

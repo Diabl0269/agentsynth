@@ -19,16 +19,23 @@ namespace synth::ui {
 struct AddableControl {
     juce::String paramId;
     juce::String name; ///< What the card would call it (the label override, else the parameter's name).
+    /** A face's list only: the module the control belongs to. Rows are listed under it, and it is spoken with them. */
+    juce::String group;
+    bool enabled = true; ///< False for a row that only says why nothing can be added.
+    /** Listed whatever the query is, after the matches (the face's "New knob of your own"). */
+    bool alwaysListed = false;
 };
 
 /** Every control in `body`'s More row, in declaration order. */
 std::vector<AddableControl> addableControls(const synth::CardBody& body);
 
-/** The controls matching `query` (the app's one matcher), best match first; all of them for a blank query. */
+/** The controls matching `query` (the app's one matcher): best match first, or in their own order when they are
+ *  grouped (a group's name matches too); all of them for a blank query. `alwaysListed` rows come last. */
 std::vector<AddableControl> matchingControls(const std::vector<AddableControl>& controls, const juce::String& query);
 
-/** "3 hidden controls", "1 hidden control", or with a query "2 of 3 hidden controls" / "No control matches". */
-juce::String addCountText(int shown, int total, const juce::String& query);
+/** "3 hidden controls", "1 hidden control", or with a query "2 of 3 hidden controls" / "No control matches";
+ *  `noun` replaces "hidden control". */
+juce::String addCountText(int shown, int total, const juce::String& query, const juce::String& noun = "hidden control");
 
 /** Index of the last grid section of `layout` that is not the footer or the mode row, or -1. */
 int lastGridSectionIndex(const CardLayout& layout);

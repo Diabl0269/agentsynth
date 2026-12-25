@@ -32,6 +32,8 @@ cmake --build build --target AIEvalHarness
 | `--replay` | *(none)* | A `--json` file from an earlier `--mode project`/`track` run. Makes no model calls; applies and saves each of its records (needs `--save-projects`). |
 | `--check-project` | *(none)* | Print the tracks, clips, notes, lanes and Track In bindings in a saved `.agsproj` and exit (1 when it does not load or a track is unbound). |
 | `--dump-module-catalog` | *(none)* | Write `AIStateMapper::getModuleCatalogJson()` (every authorable module's exact parameter ids, kinds, ranges, defaults and choices, plus the instrument types and ADSR envelope an `addInstrumentTrack` op takes) to `FILE` and exit. Needs no provider or model. |
+| `--gain-stage` | off | With `--render-peaks`: before rendering, run the app's gain pass (`docs/ai/gain-staging.md`) on every channel, print one `trim <strip> <from> -> <to> dB (peak <peak>)` line per fader move, and report the staged peaks. |
+| `--save-staged` | *(none)* | With `--render-peaks`: save the project (after `--gain-stage`, if given) as `DIR/<bundle name>`. |
 | `--keep-audio` | *(none)* | With `--render-peaks`: also save each bundle's master render as `DIR/<bundle name>.wav` (16-bit, same sample rate), to listen to without opening the app. The measured float render is unchanged. |
 | `--render-peaks` | *(none)* | A `.agsproj` bundle, or a directory of them: render each offline (master mix and one stem per track, beat 0 to the last clip plus a 2 s tail, 32-bit float so overs are measured) and print the peak in dBFS, flagging `CLIPS` at 0.0 or above. With `--json FILE`, also writes `{bundle, masterPeakDb, tracks, clips}` records; each track has `peakDb` and `rmsDb` (RMS of the stem's 100 ms blocks above -60 dBFS, so silent sections do not lower it; null when silent). Exit 1 when a bundle does not open or render. |
 | `--only` | *(all)* | `--mode patch`/`timeline` only: comma-separated scenario names to replay (the first column of the output). |
@@ -128,7 +130,7 @@ app's own code: a real `MainComponent` is built headless, loaded with the scenar
 and `applyProjectEdit` runs on its service with its own timeline host, so tracks get their Track In,
 instrument, envelope, inserts, wiring and channel exactly as the chat's Apply gives them. The result
 is written by the same call as File > Save. Each bundle is then read back and compared with the plan
-(tracks, clips, notes, lanes, every track bound to a Track In); the line says `verified` or `MISMATCH`.
+as the app ran it, after its repairs (tracks, clips, notes, lanes, every track bound to a Track In); the line says `verified` or `MISMATCH`.
 The run never touches your real app settings.
 
 ```bash

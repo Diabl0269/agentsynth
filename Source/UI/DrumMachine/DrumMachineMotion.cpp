@@ -2,7 +2,9 @@
 // the playing playhead reaches it, and rows grow in or out when "Show all drums" changes them. All of it is
 // time-bounded (an AnimationDriver that stops itself), lands in its final state at once when the grid is not on screen
 // or Animations is Off, and under Reduce Motion becomes a plain 80 ms fade. docs/layout/animation.md#motion-rules.
+// The glides of a hit's block (its loudness after an undo, its place on another grid) are in DrumMachineBlocks.cpp.
 
+#include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
 
 #include "UI/Layout/FadeVisibility.h"
@@ -31,24 +33,25 @@ juce::Rectangle<int> DrumMachineComponent::rectForKey(drumgrid::CellKey key) con
 }
 
 // `delayMs` holds a growing hit back (the left-to-right stagger of an idea); it draws nothing until its time.
-void DrumMachineComponent::beginHitMotion(drumgrid::CellKey key, bool growing, int velocity, double delayMs) {
+void DrumMachineComponent::beginHitMotion(drumgrid::CellKey key, bool growing, const drumgrid::CellHits& hits,
+                                          double delayMs) {
     if (!motionAllowed())
         return;
-    hitMotions_[key] = {nowMs() + delayMs, growing, velocity};
+    hitMotions_[key] = {nowMs() + delayMs, growing, hits};
     staggerTailMs_ = std::max(staggerTailMs_, delayMs);
     startMotionClock();
 }
 
-void DrumMachineComponent::startLeavingHits(const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous,
-                                            double stepBeats) {
+// Only the cells none of whose notes is left: a note the new grid still shows slides there instead (glideBlocks).
+void DrumMachineComponent::startLeavingHits(const CellIndex& previous, double stepBeats) {
     if (!motionAllowed())
         return;
+    const auto kept = drumgrid::noteIds(cells_);
     for (const auto& [key, hits] : previous) {
         const int pitch = static_cast<int>(key / 1000000);
-        if (hits.velocity <= 0 || rowOfPitch(pitch) < 0)
+        if (hits.velocity <= 0 || rowOfPitch(pitch) < 0 || drumgrid::holdsAny(hits, kept))
             continue;
-        leavingHits_.push_back(
-            {pitch, static_cast<double>(key % 1000000) * stepBeats, stepBeats, hits.velocity, nowMs()});
+        leavingHits_.push_back({pitch, static_cast<double>(key % 1000000) * stepBeats, stepBeats, hits, nowMs()});
     }
     if (!leavingHits_.empty())
         startMotionClock();
@@ -156,7 +159,10 @@ void DrumMachineComponent::finishMotionsForTest() {
     ghostFades_.clear();
     changed_.clear();
     changeAnim_.stop(vblank_);
+    velocityTween_.completeForTest();
+    blockTween_.completeForTest();
     laneAnim_.completeForTest();
+    laneScroller_->finishMotionForTest();
     rowAnim_.completeForTest();
     if (edgeAnim_.isRunning()) {
         edgeAnim_.completeForTest();

@@ -12,7 +12,7 @@ side (routes, token, prices) is the hosted service's own song steps doc; this pa
    `TimelineOps::kAuthorableInstrumentTypes` (so Noise, Pluck and Mallet are offered only to apps that can build them;
    an older app sends nothing and the service keeps its old list). The reply is a plan, its price in uses and a signed token. Nothing is spent.
 2. The chat shows a **song plan card** (`SongPlanCard`): title, `3:20 · 174 BPM · 7 sections`, a section strip (a
-   focusable, tooltipped block per section, wide in proportion to its bars), instrument chips, the special line, Length
+   focusable, tooltipped block per section, wide in proportion to its bars), instrument chips (the model's free-text `special` line is parsed but not drawn), Length
    and Detail choices, `Build song · N uses`, uses left, Cancel and a Details disclosure. Changing Length or Detail
    re-plans (still free) and the price updates. Typing a message while a plan is pending re-plans with that text as
    the change request.
@@ -60,16 +60,28 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 Both are standalone components in `Source/UI/Assistant/AIChatComponent/` (design system: `SongPlanCard`,
 `BuildStepsCard`, `StepIcons`). The state they show lives in the message (`MessageData::song`), never in the card, because
 the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only while their step runs; see
-[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetailsText`, `SongDetailsText.h`: a line per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::detailsText`) and the thumbs feedback. Undo is the project's own (one step, as the card says). The edit-plan card's rows carry the same kind icons, still before Apply,
+[animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetails`, `SongDetailsText.h`: a row per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::details`, with its plain text in `SongSession::detailsText`; drawn as rows in track colours by `SongDetailsRows`, see [the song card](chat-component.md#the-song-card)) and the thumbs feedback. Undo is a button on the card, one step on the project's undo stack. The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
+
+## Where the song goes
+
+With notes already in the song's bars the plan card shows the same [Place row](plan-placement.md)
+as an edit plan. The choice lives in `SongSession::place`, stays through a new Length or Detail, and goes with the build
+(`SongBuildCallbacks::placement`), so it is worked out against the project as it is when the song lands. A song always
+waits for Build.
 
 ## Apply again
 
-A built card offers **Apply again** (`songApplyAgain`): the song's edit plan goes through `applyProjectEdit` once more,
-as one undo step, with no request and no uses spent. The plan applied is the one kept (the plan's `setSongKey` included).
-It works after an Undo or after the song's tracks are deleted. While a track of the same name is still there the plan
-is refused, as any plan would be, and the line under the button says to undo or delete them first. That line says what
-happened on the last press.
+A built card has one button that is **Undo** (`songApplyAgain`) while the song is in the project and **Apply again**
+once it is out; a quiet status ("Applied" / "Undone") sits left of it. Undo takes the song out as ONE new step on the
+shared undo stack (three-way revert, [timeline-ops.md](timeline-ops.md#undo-and-apply-again-on-the-card)), so Cmd+Z brings
+it back and the card follows Cmd+Z and Shift+Cmd+Z. Apply again after an Undo puts the song's own values back with no
+request. With no snapshots (a chat reopened from History, or a project opened since) Apply again runs the song's edit
+plan through `applyProjectEdit` once more, no request and no uses spent, the plan's `setSongKey` included. A track of
+the same name that is still in the project no longer refuses it: the new tracks are named "Bass 2", "Lead 2" (the next
+free number, in every op field that names them) and the line under the button says so: "Added on top: this song's tracks
+were still there, so the new ones are named Bass 2, Lead 2. One Undo takes it back." The engine's rule that a track name
+is unique stays. That line says what happened on the last press.
 
 The saved chat keeps what the card shows (plan and details) in a `<!-- built-song:... -->` marker after the edit plan
 (`AIChatComponentSongReapply.cpp`), so a chat reopened from local history shows the song card with its button, without
@@ -109,7 +121,7 @@ the "expanded / collapsed" name are shared):
   ring that glides from block to block. The blocks wrap onto further rows; past 200 px the box scrolls vertically, so 30
   steps never run off the side or clip. Each block is a Tab stop (arrows move between them) with a name and a tooltip
   (what the step is and what it did).
-- **Details** (once built): opens with `Your request: <the prompt>` (cut at 400 characters) and, when the plan says the server built around a given melody, `Made from your melody "<name>": its clip is still on the timeline, untouched.` (`songOriginText`; the build merges into the project, so the hum's audio clip and its melody clip are never removed), then the track-by-track text.
+- **Details** (once built): opens with `Your request: <the prompt>` (cut at 400 characters) and, when the plan says the server built around a given melody, `Your melody "<name>" plays on <track>` with a Show clip button (`SongDetails::melodyLine`; the build merges into the project, so the melody clip is not removed by it). The line is only said while the clip is in the open project; otherwise it reads `Your melody "<name>" is not in this project` and has no button. Then the track-by-track rows.
 
 **Colour by kind.** `stepKindColour` (`StepIcons.h`) gives each of the eleven step kinds one colour from the theme's own
 tokens (the cable category hues, the warning colour for Fix, the violet hue for Mix, the neutral ink for Plan), so it
@@ -125,7 +137,8 @@ vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a
 plan prompt asks for 1 quiet to 5 full); nothing measures the audio, so no surface shows it as a score ("N of 5") or
 compares it with the other sections, and the line says nothing about which tracks play. Then
 "Plays: " and the tracks, and what the plan says the section does. Every line
-starts with a capital.
+starts with a capital. A click opens the section's details inside the card ([section
+details](chat-component.md#the-song-card)).
 
 **Thumbs position.** A small row of two icon-only thumbs, **right-aligned to the card content's right edge, under
 the finished content**; it fades in when the song is built, after the Steps and Details folds.

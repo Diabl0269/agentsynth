@@ -5,6 +5,7 @@
 // sees this class. See docs/timeline/piano-roll.md#velocity-strip.
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -99,6 +100,25 @@ void PianoRollComponent::initVelocityControls() {
     };
     host.onResizeRequest = [this](int desired) { onVelocityLaneResized(desired); };
     host.onResizeCommitted = [this](int desired) { onVelocityLaneResizeCommitted(desired); };
+    host.view = &rollView_;
+    host.snapSource = &viewState_;
+    host.controllerContext = [this] {
+        return PianoRollControllerLane::Context{doc_,        undoManager_,      transport_, clipId_,
+                                                activeTool_, leftGutterWidth(), shortcuts_};
+    };
+    host.onViewScrolled = [this] {
+        followSuspended_ = true;
+        if (onHorizontalViewChanged)
+            onHorizontalViewChanged();
+        repaint();
+    };
+    host.onLanesChanged = [this](const ControllerLaneSet& set) {
+        if (propertiesFile_ == nullptr)
+            return;
+        propertiesFile_->setValue(controllerLanesKey(), set.toString());
+        propertiesFile_->saveIfNeeded();
+    };
+    host.onHideRequested = [this] { setVelocityLaneVisible(false); };
     velocityLane_->setHost(std::move(host));
 
     addAndMakeVisible(velocityBox_);
@@ -206,6 +226,7 @@ void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, ju
     canvas.removeFromBottom(velocityLaneHeightPx());
     velocityLane_->setBounds(canvas.getX(), canvas.getBottom(), canvas.getWidth(), velocityLaneFullHeightPx());
     velocityLane_->setVisible(velocityLaneVisible_ || velocityLaneSlide_.progress() > 0.0f);
+    velocityLane_->syncController(); // the gutter moves with the scale panel
 }
 
 // `velocityLaneVisible_` is the LOGICAL target (what the chip paints lit and what persists); the
@@ -355,7 +376,7 @@ juce::String PianoRollComponent::velocityTooltipText() const {
     juce::String text = "Velocity strip";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(": show or hide the velocity sticks under the notes");
+    text += juce::String::fromUTF8(": show or hide the velocity sticks and controller curves under the notes");
     return text;
 }
 

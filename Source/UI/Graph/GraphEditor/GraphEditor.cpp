@@ -179,6 +179,8 @@ ModuleComponent* GraphEditor::moduleComponentFor(juce::AudioProcessorGraph::Node
 void GraphEditor::setMidiLearnArmed(juce::AudioProcessorGraph::NodeID nodeId, const juce::String& paramId) {
     if (auto* module = moduleComponentFor(nodeId))
         module->setMidiLearnArmedParam(paramId);
+    for (auto* card : content.getMacroCards()) // a folded macro's face shows the member's control
+        card->setFaceMidiLearnArmed(nodeId, paramId);
 }
 
 // A ModuleComponent paints from a cached image that only its own repaint() invalidates, so a repaint of
@@ -187,12 +189,16 @@ void GraphEditor::repaintMidiLearnBadges() {
     for (auto* c : content.getModules())
         if (c != nullptr)
             c->repaint();
+    for (auto* card : content.getMacroCards())
+        card->repaint();
 }
 
 void GraphEditor::clearMidiLearnArmed() {
     for (auto* c : content.getModules())
         if (c != nullptr)
             c->setMidiLearnArmedParam({});
+    for (auto* card : content.getMacroCards())
+        card->setFaceMidiLearnArmed({}, {});
 }
 
 void GraphEditor::reportStatusMessage(const juce::String& message) {

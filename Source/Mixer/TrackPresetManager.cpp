@@ -2,6 +2,7 @@
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Modules/ChannelStripModule.h"
+#include "Project/SafeFileWrite.h"
 #include "SnippetManager.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -111,6 +112,8 @@ juce::var TrackPresetManager::extractTrackPreset(juce::AudioProcessorGraph& grap
     // "name" (docs/mixer/panel.md) is the SOURCE strip's own user-given identity -- applying a
     // preset captured from "Lead Vox" to a brand new "Backing Vox" channel must not rename it out
     // from under the user; the destination strip keeps whatever name (or none) it already had.
+    // "output" (docs/mixer/output-pairs.md) names outputs of the interface the preset was saved on, so an inserted
+    // preset plays on Main.
     if (auto* nodesArr = root->getProperty("nodes").getArray()) {
         for (auto& nVar : *nodesArr) {
             auto* nObj = nVar.getDynamicObject();
@@ -121,6 +124,7 @@ juce::var TrackPresetManager::extractTrackPreset(juce::AudioProcessorGraph& grap
                 stateObj->removeProperty("isBus");
                 stateObj->removeProperty("sends");
                 stateObj->removeProperty("name");
+                stateObj->removeProperty("output");
             }
         }
     }
@@ -201,7 +205,7 @@ bool TrackPresetManager::saveTrackPreset(const juce::File& dir, const juce::Stri
         obj->setProperty("name", safe);
 
     auto file = dir.getChildFile(safe + kFileExtension);
-    return file.replaceWithText(juce::JSON::toString(stored));
+    return writeTextSafely(file, juce::JSON::toString(stored));
 }
 
 juce::var TrackPresetManager::loadTrackPreset(const juce::File& dir, const juce::String& name) {

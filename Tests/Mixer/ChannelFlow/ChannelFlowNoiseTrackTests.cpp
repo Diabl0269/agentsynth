@@ -102,7 +102,7 @@ TEST_F(ChannelFlowTest, NoiseTrackFromAnAddInstrumentTrackOpBuildsTheSameChain) 
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     mc.getGraphEditor().setDefaultDualIOForNewModules(true);
-    const auto applied = mc.getAiServiceForTest().applyTimelineOps(
+    const auto applied = mc.getAiService().applyTimelineOps(
         juce::JSON::parse(R"({"timelineOps": [{"op": "addInstrumentTrack", "name": "Hiss", "instrument": "Noise"}]})"));
     ASSERT_TRUE(applied.ok) << applied.message;
     expectNoiseTrackTopology(mc);
@@ -119,7 +119,7 @@ TEST_F(ChannelFlowTest, NoiseTrackIsBuiltMonoAndPolyNoiseOpIsRejected) {
         if (auto* b = dynamic_cast<juce::AudioParameterBool*>(param); b != nullptr && b->paramID == "poly")
             EXPECT_FALSE(b->get());
 
-    const auto rejected = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(
+    const auto rejected = mc.getAiService().applyTimelineOps(juce::JSON::parse(
         R"({"timelineOps": [{"op": "addInstrumentTrack", "name": "Wind", "instrument": "Noise", "poly": true}]})"));
     EXPECT_FALSE(rejected.ok);
     EXPECT_TRUE(rejected.message.contains("poly")) << rejected.message.toStdString();

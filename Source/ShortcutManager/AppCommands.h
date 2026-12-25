@@ -175,7 +175,30 @@ enum CommandIDs {
     // longer to hold it (Option+Cmd+V), where plain Paste trims the clip.
     pasteGrowSection,
     // Opens the editor window of the card that holds focus, else the selected one (EQ, instrument map, shapes, plugin).
-    openCardEditor
+    openCardEditor,
+    // Flips the Macros controller that holds focus between Unipolar and Bipolar (one undo step).
+    toggleMacroPolarity,
+    // Opens the tempo / time signature change editor for the playhead's bar; unbound by default.
+    editTempoAtPlayhead,
+    // Opens the metronome's options popover (click volume, sound, accent, only while recording, half beats).
+    transportMetronomeOptions,
+    // The same flip for the Y axis of the focused Macros XY pad.
+    toggleMacroPolarityY,
+    // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
+    toggleUndoHistory,
+    // Punch in and out: switch it on or off, set its range from the loop or the selection, forget it.
+    transportTogglePunch,
+    transportPunchToLoop,
+    transportPunchToSelection,
+    transportClearPunch,
+    // Opens or folds the timeline's tempo lane; unbound by default.
+    toggleTempoLane,
+    // Import a Standard MIDI File as clips (File > Import MIDI...); unbound by default.
+    importMidi,
+    // Asks for a name and "Keep clips", then saves the open project as a template for new projects.
+    saveProjectAsTemplate,
+    // Opens the searchable template list; a pick starts a new untitled project from that template.
+    newFromTemplate
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

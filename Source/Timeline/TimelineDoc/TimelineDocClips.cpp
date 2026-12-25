@@ -1,4 +1,5 @@
 // Concern: clips, including their audio (streamed-asset) fields.
+#include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -14,7 +15,8 @@ using namespace detail;
 
 ClipId TimelineDoc::addClip(TrackId trackId, double startBeat, double lengthBeats, const juce::String& name) {
     auto* track = findTrack(trackId);
-    if (track == nullptr)
+    if (track == nullptr || track->kind == TrackKind::Folder ||
+        track->freeze.active()) // no clips on a folder or a frozen track
         return {};
     if (!isFiniteAtOrAfterZero(startBeat) || !isFinitePositive(lengthBeats))
         return {};
@@ -75,7 +77,7 @@ bool TimelineDoc::moveClipToTrack(ClipId id, TrackId destTrack, double newStartB
     if (clip == nullptr)
         return false;
     auto* dest = findTrack(destTrack);
-    if (dest == nullptr)
+    if (dest == nullptr || dest->freeze.active())
         return false;
 
     // Dropping a clip back on its own track IS moveClip — including its no-op case, and including
@@ -163,43 +165,65 @@ bool TimelineDoc::setClipStepsPerBar(ClipId id, int stepsPerBar) {
     auto* clip = findClip(id);
     if (clip == nullptr)
         return false;
-    if (clip->stepsPerBar == stepsPerBar)
+    if (clip->stepsPerBar == stepsPerBar && !clip->drumStep.isSet())
         return true;
 
     return applyMutation([&] {
         clip->stepsPerBar = stepsPerBar;
+        clip->drumStep = {};
         syncLinkedClips(*clip); // the drum grid's resolution is shared content
         return true;
     });
 }
 
-bool TimelineDoc::setClipSwing(ClipId id, double swing) {
+bool TimelineDoc::setClipDrumStep(ClipId id, DrumStep step) {
+    if (!step.isSet() || !DrumStep::isValid(step))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->drumStep == step)
+        return true;
+
+    return applyMutation([&] {
+        clip->drumStep = step;
+        clip->stepsPerBar = Clip::kDefaultStepsPerBar;
+        syncLinkedClips(*clip);
+        return true;
+    });
+}
+
+bool TimelineDoc::setClipSwing(ClipId id, double swing, OwnStep step) {
     if (!std::isfinite(swing) || !Clip::isValidSwing(swing))
         return false;
     auto* clip = findClip(id);
     if (clip == nullptr)
         return false;
-    if (clip->swing == swing)
+    step = settledStep(step, swing != Clip::kStraightSwing, *clip);
+    if (clip->swing == swing && clip->swingStep == step)
         return true;
 
     return applyMutation([&] {
         clip->swing = swing;
+        clip->swingStep = step;
         syncLinkedClips(*clip); // swing is shared content, like the grid's resolution
         return true;
     });
 }
 
-bool TimelineDoc::setClipHumanise(ClipId id, double amount) {
+bool TimelineDoc::setClipHumanise(ClipId id, double amount, OwnStep step) {
     if (!std::isfinite(amount) || !Clip::isValidHumanise(amount))
         return false;
     auto* clip = findClip(id);
     if (clip == nullptr)
         return false;
-    if (clip->humanise == amount)
+    step = settledStep(step, amount > 0.0, *clip);
+    if (clip->humanise == amount && clip->humaniseStep == step)
         return true;
 
     return applyMutation([&] {
         clip->humanise = amount;
+        clip->humaniseStep = step;
         syncLinkedClips(*clip);
         return true;
     });
@@ -243,7 +267,7 @@ void pruneDrumRow(Clip& clip, int pitch) {
 }
 } // namespace
 
-bool TimelineDoc::setClipRowLength(ClipId id, int pitch, int lengthSteps) {
+bool TimelineDoc::setClipRowLength(ClipId id, int pitch, int lengthSteps, OwnStep step) {
     if (pitch < 0 || pitch > 127 || !Clip::isValidRowLength(lengthSteps))
         return false;
     auto* clip = findClip(id);
@@ -251,18 +275,22 @@ bool TimelineDoc::setClipRowLength(ClipId id, int pitch, int lengthSteps) {
         return false;
     const auto it = std::find_if(clip->drumRows.begin(), clip->drumRows.end(),
                                  [pitch](const Clip::DrumRow& row) { return row.pitch == pitch; });
-    if ((it == clip->drumRows.end() ? 0 : it->lengthSteps) == lengthSteps)
+    step = settledStep(step, lengthSteps != 0, *clip);
+    const auto row = it == clip->drumRows.end() ? Clip::DrumRow{} : *it;
+    if (row.lengthSteps == lengthSteps && row.lengthStep == step)
         return true;
 
     return applyMutation([&] {
-        drumRowFor(*clip, pitch).lengthSteps = lengthSteps;
+        auto& edited = drumRowFor(*clip, pitch);
+        edited.lengthSteps = lengthSteps;
+        edited.lengthStep = step;
         pruneDrumRow(*clip, pitch);
         syncLinkedClips(*clip);
         return true;
     });
 }
 
-bool TimelineDoc::setClipRowSwing(ClipId id, int pitch, double swing) {
+bool TimelineDoc::setClipRowSwing(ClipId id, int pitch, double swing, OwnStep step) {
     if (pitch < 0 || pitch > 127 || !std::isfinite(swing))
         return false;
     if (swing >= 0.0 && !Clip::isValidSwing(swing))
@@ -274,11 +302,15 @@ bool TimelineDoc::setClipRowSwing(ClipId id, int pitch, double swing) {
         return false;
     const auto it = std::find_if(clip->drumRows.begin(), clip->drumRows.end(),
                                  [pitch](const Clip::DrumRow& row) { return row.pitch == pitch; });
-    if ((it == clip->drumRows.end() ? -1.0 : it->swing) == swing)
+    step = settledStep(step, swing >= 0.0, *clip);
+    const auto row = it == clip->drumRows.end() ? Clip::DrumRow{} : *it;
+    if (row.swing == swing && row.swingStep == step)
         return true;
 
     return applyMutation([&] {
-        drumRowFor(*clip, pitch).swing = swing;
+        auto& edited = drumRowFor(*clip, pitch);
+        edited.swing = swing;
+        edited.swingStep = step;
         pruneDrumRow(*clip, pitch);
         syncLinkedClips(*clip);
         return true;
@@ -393,6 +425,8 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         partitionNotesAt(
             clip->notes, atBeat, [this](const MidiNote&) { return NoteId{nextNoteId++}; }, leftNotes, rightNotes);
 
+        const auto rightCc = ccAfter(clip->ccLanes, atBeat);
+        clip->ccLanes = ccBefore(clip->ccLanes, atBeat);
         clip->notes = std::move(leftNotes);
         clip->lengthBeats = atBeat;
         // Neither half is the content the group shares any more, so both leave it (the right half
@@ -405,6 +439,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         right.startBeat = rightStart;
         right.lengthBeats = rightLength;
         right.notes = std::move(rightNotes);
+        right.ccLanes = rightCc;
         // The halves keep pointing at the same asset with the same gain, and
         // each keeps the fade at the edge it still owns (the left half's fade-out and the right
         // half's fade-in are at the cut, where there is nothing to fade). `sourceStartSeconds` is
@@ -423,8 +458,11 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         // two halves.
         right.muted = clip->muted;
         right.stepsPerBar = clip->stepsPerBar;
+        right.drumStep = clip->drumStep;
         right.swing = clip->swing;
+        right.swingStep = clip->swingStep;
         right.humanise = clip->humanise;
+        right.humaniseStep = clip->humaniseStep;
         right.drumStyle = clip->drumStyle;
         right.drumRows = clip->drumRows;
         right.mutedPitches = clip->mutedPitches;
@@ -478,6 +516,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
         std::merge(clipA->notes.begin(), clipA->notes.end(), rebasedB.begin(), rebasedB.end(),
                    std::back_inserter(merged), noteLess);
         clipA->notes = std::move(merged);
+        clipA->ccLanes = ccJoined(clipA->ccLanes, clipB->ccLanes, clipA->lengthBeats, rebase);
         clipA->lengthBeats = newEnd - clipA->startBeat;
         // `a` keeps its OWN asset, gain, source offset and fade-in; `b`'s are dropped along
         // with `b`. Two audio clips naming different assets cannot become one clip naming both, so
@@ -530,8 +569,11 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         // has to be listed here explicitly — a duplicate of a muted clip is muted.
         dup.muted = clip->muted;
         dup.stepsPerBar = clip->stepsPerBar;
+        dup.drumStep = clip->drumStep;
         dup.swing = clip->swing;
+        dup.swingStep = clip->swingStep;
         dup.humanise = clip->humanise;
+        dup.humaniseStep = clip->humaniseStep;
         dup.drumStyle = clip->drumStyle;
         dup.drumRows = clip->drumRows;
         dup.mutedPitches = clip->mutedPitches;
@@ -540,6 +582,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.scaleVisible = clip->scaleVisible;
         dup.noteRange = clip->noteRange;
         dup.stretchOrigin = clip->stretchOrigin;
+        dup.ccLanes = clip->ccLanes;
         dup.notes.reserve(clip->notes.size());
         for (const auto& note : clip->notes) {
             MidiNote copy = note;

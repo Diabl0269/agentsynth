@@ -10,6 +10,8 @@
 #include "OnCardCells.h"
 #include "OnCardGroupMove.h"
 #include "OnCardLayoutMath.h"
+#include "OnCardLayoutSource.h"
+#include "OnCardSurface.h"
 #include "UI/Graph/CardBody/CardBodyRaise.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ControlMotion.h"
@@ -40,7 +42,7 @@ struct LanePreview;
 
 namespace synth::ui {
 
-class BuiltInCardLayoutSource;
+class EdgeResizeHandle;
 
 /**
  * "Edit Layout" on a module card (docs/layout/module-card-layout.md#editing-a-layout): the card itself
@@ -67,7 +69,7 @@ class CardLayoutOnCardEditor final
 public:
     /** The "+ Add control" row: the overlay reaches this far past the card's bottom. */
     static constexpr int kAddStripHeight = 30;
-    /** The overlay reaches this far above the card's top, where the edit bar's tab stands. Card pixels are overlay
+    /** The overlay reaches this far above the card's top, where the edit bar floats. Card pixels are overlay
      *  pixels less `cardOffset()`: cells, guides, slots and drags are all card pixels. */
     static constexpr int kTabRoom = CardLayoutEditTab::kRoom;
     static juce::Point<int> cardOffset() noexcept { return {0, kTabRoom}; }
@@ -80,6 +82,12 @@ public:
     static std::unique_ptr<CardLayoutOnCardEditor> open(GraphEditor& editor, ::AppUndoManager* undo,
                                                         juce::AudioProcessorGraph::NodeID nodeId,
                                                         const ShortcutManager* shortcuts);
+    /** The same over whatever card `source` names (a folded macro's face); null when it has no body to outline. */
+    static std::unique_ptr<CardLayoutOnCardEditor> openOver(GraphEditor& editor, ::AppUndoManager* undo,
+                                                            std::unique_ptr<OnCardLayoutSource> source,
+                                                            const ShortcutManager* shortcuts);
+    /** The card's body was rebuilt without the card going (a macro's face): re-sync once the dust settles. */
+    void cardBodyRebuilt();
     ~CardLayoutOnCardEditor() override;
 
     /** Runs once the session has ended and the overlay is off the canvas, for the owner to destroy it. */
@@ -115,7 +123,7 @@ public:
     CardLayoutEditTab& getEditTabForTest() noexcept { return editTab_; }
     /** The entrance as on screen; with setForceAnimateForTest, stepFadeForTest drives it. */
     void playEntranceForTest() { playEntrance(); }
-    /** Puts the overlay's fade (and the tab's slide) at `elapsedMs`; nothing when none runs. */
+    /** Puts the overlay's fade (and the bar's rise) at `elapsedMs`; nothing when none runs. */
     void stepFadeForTest(double elapsedMs) {
         if (auto frame = fadeFrame_)
             frame(elapsedMs);
@@ -179,11 +187,22 @@ public:
     /** The drag is a free placement (Shift held), and where a lane drop would land now (plan section and slot, -1 for
      * none). */
     bool isNudgingForTest() const noexcept { return drag_.moving && drag_.lane.nudging; }
-    /** The chip naming the slot a lane drop would take ("Time lane, slot 2", with ", card widens" when it grows the
-     * card). */
+    /** The chip naming the slot a lane drop would take ("Time lane"; the spoken form adds the slot). */
     const juce::String& getLaneChipForTest() const noexcept { return drag_.lane.chip; }
     int getLaneDropSectionForTest() const noexcept { return drag_.lane.valid ? drag_.lane.section : -1; }
     int getLaneDropSlotForTest() const noexcept { return drag_.lane.valid ? drag_.lane.slot : -1; }
+    int getLaneDrawnLaneForTest() const noexcept { return drag_.lane.drawnLane; }
+    juce::Rectangle<int> getLaneDrawnSlotForTest() const noexcept { return drag_.lane.drawnSlot; }
+    // ---- The card's width (CardLayoutOnCardEditorWidth.cpp) ----------------------------------------------
+    /** The edge handle on the card's right edge. */
+    /** Draws the card `widthChange` wider the way a drag preview does, with nothing written. */
+    void previewWidthForTest(int widthChange) {
+        beginWidthPreview();
+        previewWidth(widthChange);
+    }
+    EdgeResizeHandle* getWidthHandleForTest() const;
+    /** The step a drag in progress would write on release, or 0 when no width drag is live. */
+    double getWidthDragStepForTest() const noexcept { return widthDrag_.active ? widthDrag_.step : 0.0; }
     /** Animates as if on screen (the editor is not showing in a test). */
     void setForceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
     int getShrinkGhostCountForTest() const noexcept { return ghosts_.size(); }
@@ -220,20 +239,23 @@ public:
     const juce::String& getLastAnnouncementForTest() const noexcept { return lastAnnouncement_; }
 
 private:
-    CardLayoutOnCardEditor(GraphEditor& editor, ::AppUndoManager* undo, juce::AudioProcessorGraph::NodeID nodeId,
+    CardLayoutOnCardEditor(GraphEditor& editor, std::unique_ptr<OnCardLayoutSource> source,
                            const ShortcutManager* shortcuts);
 
     using CellRects = std::vector<std::pair<int, juce::Rectangle<int>>>;
     /** What a drag of a lane cell holds besides the grid drag's own state. */
     struct LaneDrag {
-        bool nudging = false;        ///< Shift was held as it began: the pointer moves the control inside its cell.
-        bool valid = false;          ///< A drop now would put the control in lane `section` at `slot`.
-        bool widens = false;         ///< ...and the card would grow to hold the lanes.
-        int section = -1;            ///< The lane (plan section) under the pointer.
-        int slot = 0;                ///< Its place among that lane's other cells.
-        juce::Point<int> startNudge; ///< The control's free offset at the press.
-        juce::Point<int> nudge;      ///< Its offset now, kept on the card (a free-placing drag).
-        juce::String chip;           ///< The words naming the slot.
+        bool nudging = false;           ///< Shift was held as it began: the pointer moves the control inside its cell.
+        bool valid = false;             ///< A drop now would put the control in lane `section` at `slot`.
+        bool widens = false;            ///< ...and the card would grow to hold the lanes.
+        int section = -1;               ///< The lane (plan section) under the pointer.
+        int slot = 0;                   ///< Its place among that lane's other cells.
+        juce::Point<int> startNudge;    ///< The control's free offset at the press.
+        juce::Point<int> nudge;         ///< Its offset now, kept on the card (a free-placing drag).
+        juce::String chip;              ///< The words naming the lane, as the chip shows them.
+        juce::String spoken;            ///< The lane and the slot's place in it, as the drop announces them.
+        int drawnLane = -1;             ///< The lane the last valid preview drew wider, by grid index.
+        juce::Rectangle<int> drawnSlot; ///< Its slot as drawn then, in grid coordinates.
     };
     struct Drag {
         int cell = -1;
@@ -256,8 +278,9 @@ private:
     };
 
     // ---- Session and sync (CardLayoutOnCardEditor.cpp) -----------------------------------------
-    ModuleComponent* findCard() const;
-    void attachTo(ModuleComponent& card);
+    /** The card `card_` is, as the surface the editor outlines; only while card_ is alive. */
+    OnCardSurface surface() const { return OnCardSurface(card_.getComponent()); }
+    void attachTo(juce::Component& card);
     void syncToCard();
     void syncAfterOutsideChange();
     void
@@ -275,11 +298,12 @@ private:
     void rememberGroupShapes();
     void rememberCardImage();
     void reconcileOutlines();
-    void watchTabs(ModuleComponent& card);
+    void watchTabs(juce::Component& card);
     void wireOutline(CardLayoutOutline& outline);
     void close(bool keep);
     void finishClose();
     void fadeTo(float alpha, std::function<void()> done = {});
+    void walkFocus(bool forward);
     void componentMovedOrResized(juce::Component& component, bool wasMoved, bool wasResized) override;
     void componentBeingDeleted(juce::Component& component) override;
     void handleAsyncUpdate() override;
@@ -305,12 +329,13 @@ private:
     void showDropTarget(bool shown);
     void updateDropSlot();
     void placeDropChip();
+    std::vector<juce::Rectangle<int>> readoutRects() const;
     juce::Rectangle<int> dropFrameFor(juce::Rectangle<int> slot) const;
     void applyDropFade();
     bool sectionTakesDims(int section) const;
     int sectionCount() const;
     int litSection() const;
-    juce::String slotNameFor(int section, juce::Rectangle<int> slot) const;
+    juce::String slotNameFor(int section) const;
     void paintDropTarget(juce::Graphics& g) const;
     void paintEmptySlots(juce::Graphics& g) const;
     /** The empty slots drawn now (a titled group with nothing in it), overlay pixels. */
@@ -451,21 +476,22 @@ private:
     int laidOutContentWidth() const;
     /** A glide key sent towards `want` during a drag, from where it is drawn. */
     void glideKeyTo(const juce::String& key, juce::Rectangle<int> want);
+    void beginWidthPreview();
+    void previewWidth(int widthChange);
     void previewLaneChrome(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
+    void previewCardGrowth(int dw, int dh, int gridBottom, const std::map<juce::String, juce::Rectangle<int>>& wanted);
     juce::Rectangle<int> laneContentRect(juce::Rectangle<int> stood, int widthChange, int heightChange,
                                          int gridBottom) const;
     bool hasMoveTarget(const juce::String& key) const;
 
     // ---- The per-control panel (CardLayoutOnCardEditorPanel.cpp) ---------------------------------
     void launchPanel(std::unique_ptr<juce::Component> panel, juce::Rectangle<int> screenArea);
-    /** Points the open panel's call-out at `screenArea`, on the side it first opened on. */
-    void placePanel(juce::CallOutBox& box, juce::Rectangle<int> screenArea, std::optional<juce::Rectangle<int>> fitIn);
     void openControlPanel(const juce::String& paramId);
-    /** `options` with a Macros knob's own name and polarity (read off the module, not the layout). */
-    void addMacroKnobOptions(ControlOptions& options) const;
     /** A Macros knob's Name or Polarity field: one undo step, then the card, outlines and panel follow. */
     void changeMacroKnob(const juce::String& paramId, std::optional<juce::String> name, std::optional<bool> bipolar);
     void closePanel();
+    /** closePanel for Esc: the keyboard goes back to what opened the panel. */
+    void dismissPanel();
     void refreshPanel();
     /** What a write does with the controls it moves or resizes: they glide from where they were drawn to where the
      *  card put them (`Moves`, 160 ms), or too, a control it gains grows in and one it loses shrinks away
@@ -497,6 +523,10 @@ private:
     };
     void openAddPanel();
     void refreshAddPanel();
+    /** What the Add control panel lists now: the source's own list, else the body's hidden controls. */
+    std::vector<AddableControl> addableNow() const;
+    /** A write the source makes itself (a new knob on a face): the card re-syncs, then the control is announced. */
+    bool addOwnControl(const juce::String& paramId);
     void addControl(const juce::String& paramId);
     juce::Point<int> freeSpotIn(int planSection, const juce::String& paramId) const;
     void dragAdded(const juce::String& paramId, CardLayoutAddRow::DragPhase phase, juce::Point<int> screenPosition);
@@ -522,6 +552,22 @@ private:
     void placeOver(juce::Rectangle<int> card);
     void updateMinimapRoom(bool wanted);
     void playEntrance();
+
+    // ---- The card's width: the edge handle and the step fit (CardLayoutOnCardEditorWidth.cpp) ------------
+    void setUpWidthHandle();
+    void placeWidthHandle();
+    int cardWidthNow() const;
+    int contentWidthNow() const;
+    double zoomNow() const;
+    void beginWidthDrag();
+    void dragWidthBy(int deltaPx);
+    void endWidthDrag();
+    void showWidthGuide();
+    void paintWidthGuide(juce::Graphics& g) const;
+    void stepWidth(int direction);
+    void resetWidth();
+    void writeWidthStep(std::optional<double> step);
+    CardLayout fitWidthStep(CardLayout layout) const;
 
     // ---- Preset and Apply to (CardLayoutOnCardEditorScope.cpp) -----------------------------------
     juce::PopupMenu buildApplyToMenu() const;
@@ -553,10 +599,10 @@ private:
     void timerCallback() override;
 
     juce::Component::SafePointer<GraphEditor> graphEditor_;
-    juce::AudioProcessorGraph::NodeID nodeId_;
     const ShortcutManager* shortcuts_;
-    std::unique_ptr<BuiltInCardLayoutSource> source_;
-    juce::Component::SafePointer<ModuleComponent> card_;
+    std::unique_ptr<OnCardLayoutSource> source_;
+    juce::Component::SafePointer<juce::Component> card_;
+    OnCardSurface::Outline outline_;                ///< The last card's, kept while a rebuild leaves none.
     const juce::Component* cardIdentity_ = nullptr; ///< Which card the listener is on; never dereferenced.
     bool closing_ = false;                          ///< close() is running: no write may glide.
     bool closed_ = false;        ///< The session has ended; the overlay is only fading out or waiting to be destroyed.
@@ -585,6 +631,16 @@ private:
     CardLayoutHideZone hideZone_; ///< Fades in under the card while a control is dragged.
     ReorderFramePump hideZonePump_{*this};
     juce::OwnedArray<CardLayoutOutline> outlines_;
+    std::unique_ptr<EdgeResizeHandle> widthHandle_; ///< The card's right edge: drag, arrows and Return set its width.
+    /** A width drag: the card's width at the press, the width the pointer asks for, the step that snaps to. */
+    struct WidthDrag {
+        bool active = false;
+        int start = 0;
+        int wanted = 0;
+        double step = 0.0;
+    };
+    WidthDrag widthDrag_;
+    bool fitWidthOnWrite_ = true;                          ///< False while a write sets the width itself.
     juce::OwnedArray<CardLayoutGroupHandle> groupHandles_; ///< One per titled group that can move or be renamed.
     NonModalLabel renameLabel_;                            ///< The inline title editor, over the group's title.
     juce::String renamingId_;                              ///< The group whose title is being edited; empty when none.

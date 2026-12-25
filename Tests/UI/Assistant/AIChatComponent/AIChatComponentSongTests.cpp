@@ -65,6 +65,16 @@ TEST_F(AIChatComponentTest, ChangingLengthReplansWithThePreviousPlanAndUpdatesTh
     EXPECT_EQ(rig.provider->routes.size(), 2u) << "re-planning is free and builds nothing";
 }
 
+TEST_F(AIChatComponentTest, AReplanThatGetsNoAnswerSaysSoRatherThanBlamingTheConnection) {
+    SongRig rig;
+    rig.send("dark drum and bass");
+    rig.provider->failure = {synth::AIProvider::AIErrorKind::Timeout, "Error: Request timed out."};
+    rig.planCard()->chooseForTesting(2, rig.chat->getLastSongSessionForTesting()->detailIndex);
+    synth::test::waitUntil([&] { return rig.chat->getLastSongSessionForTesting()->noticeIsError; });
+    EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->notice,
+              juce::String("No answer, so the plan is unchanged. Try again."));
+}
+
 TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheSong) {
     SongRig rig;
     rig.send("dark drum and bass");
@@ -435,7 +445,9 @@ TEST_F(AIChatComponentTest, PressingAChipSendsItsTextAsTheUsersMessage) {
     const auto before = f.rig.chat->getMessageCountForTesting();
     const auto calls = f.rig.provider->capabilityCalls.size();
     f.row().chip(1).onClick();
-    synth::test::flushMessageQueue();
+    // The send and its reply arrive over more than one message-queue hop; one flush can run before
+    // the reply on a slow runner, so wait for the state itself.
+    synth::test::waitUntil([&] { return f.rig.chat->getMessageCountForTesting() >= before + 2; });
     EXPECT_EQ(f.rig.chat->getMessageCountForTesting(), before + 2) << "the user's message and the reply";
     EXPECT_EQ(f.message(1), juce::String("Add a second voice"));
     EXPECT_EQ(f.rig.provider->capabilityCalls.size(), calls + 1);
@@ -559,6 +571,13 @@ void build(SongRig& rig) {
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2 && rig.buildCard() != nullptr; });
 }
 
+void reopen(SongRig& rig) {
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    rig.chat->simulateRestoreConversationForTesting(saved.front().id, false);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+}
+
 juce::StringArray trackNames(SongRig& rig) {
     juce::StringArray names;
     for (const auto& track : rig.doc.getTracks())
@@ -590,8 +609,7 @@ TEST_F(AIChatComponentTest, ApplyAgainPutsTheSameSongBackAsOneUndoStepAndAsksNot
     EXPECT_EQ(rig.host.batches, batches + 1) << "one undo step";
     EXPECT_EQ(rig.provider->routes.size(), routes) << "no request, so no uses";
     EXPECT_TRUE(rig.provider->capabilityCalls.empty());
-    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
-              juce::String("Added to the project again. One Undo takes it back."));
+    EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(), juce::String("Put back. One Undo takes it out again."));
     rig.host.undo.undo();
     EXPECT_EQ(rig.doc.getTracks().size(), 0u);
 }
@@ -618,23 +636,88 @@ TEST_F(AIChatComponentTest, AReopenedChatShowsTheSongCardAndItsApplyAgainStillWo
     EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
 }
 
-TEST_F(AIChatComponentTest, ApplyAgainRefusesInPlainWordsWhileTheSongIsStillThereAndWorksOnceItsTracksAreDeleted) {
+// The saved card keeps the plan, so its sections open with the same lines; it starts closed.
+TEST_F(AIChatComponentTest, AReopenedSongCardOpensTheSameSectionDetails) {
     SongRig rig;
     build(rig);
+    auto open = [&rig] {
+        auto& summary = rig.buildCard()->summaryForTesting();
+        summary.sectionStrip().toggleOpen(0);
+        return summary.sectionDetails().rowTexts();
+    };
+    const auto before = open();
+    ASSERT_FALSE(before.isEmpty());
+    reopen(rig);
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.buildCard()->summaryForTesting().sectionStrip().openIndex(), -1);
+    EXPECT_EQ(open(), before);
+}
+
+// A saved card whose sections carry only names, lengths and levels keeps the tip: a click opens nothing.
+TEST_F(AIChatComponentTest, AReopenedSongCardWithoutSectionDataKeepsTheTipOnly) {
+    SongRig rig;
+    rig.provider->planAnswers = {
+        R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",)"
+        R"("sections":[{"name":"Intro","bars":16,"energy":1},{"name":"Drop","bars":32,"energy":5}],)"
+        R"("tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x"}],"lanes":[]},)"
+        R"("price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"track:Kit","kind":"track","label":"Kit"}],)"
+        R"("token":"tok"})"};
+    build(rig);
+    reopen(rig);
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    auto& summary = rig.buildCard()->summaryForTesting();
+    summary.sectionStrip().setOpen(0);
+    EXPECT_EQ(summary.sectionStrip().openIndex(), -1);
+    EXPECT_FALSE(summary.sectionDetails().isVisible());
+    auto* tip = dynamic_cast<juce::TooltipClient*>(summary.sectionStrip().block(0));
+    ASSERT_NE(tip, nullptr);
+    EXPECT_FALSE(tip->getTooltip().isEmpty());
+}
+
+// A song from a reopened chat has no snapshots; its tracks may still be in the project. The engine keeps refusing a
+// second track of one name, so the new ones are named "Bass 2" and "Lead 2" and the line says so.
+TEST_F(AIChatComponentTest, ApplyAgainOnTopRenamesTheNewTracksWhileTheSongIsStillThere) {
+    SongRig rig;
+    build(rig);
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    rig.chat->simulateRestoreConversationForTesting(saved.front().id, false);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+    ASSERT_NE(rig.buildCard(), nullptr);
     const int batches = rig.host.batches;
 
     rig.buildCard()->applyAgainButtonForTesting().onClick();
     synth::test::waitUntil([&] { return rig.buildCard()->applyAgainNoteForTesting().isNotEmpty(); });
     EXPECT_EQ(rig.buildCard()->applyAgainNoteForTesting(),
-              juce::String("This song's tracks are still in the project. Undo it or delete them, then apply again."));
-    EXPECT_EQ(rig.doc.getTracks().size(), 2u) << "no second copy";
-    EXPECT_EQ(rig.host.batches, batches);
+              juce::String("Added on top: this song's tracks were still there, so the new ones are named Bass 2, "
+                           "Lead 2. One Undo takes it back."));
+    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead", "Bass 2", "Lead 2"}));
+    EXPECT_EQ(rig.host.batches, batches + 1) << "one undo step";
+}
 
-    while (!rig.doc.getTracks().empty())
-        ASSERT_TRUE(rig.doc.removeTrack(rig.doc.getTracks().front().id));
-    rig.buildCard()->applyAgainButtonForTesting().onClick();
-    synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
-    EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+// A built song's button is Undo while it is in the project: one new step that takes it out, and Cmd+Z brings it back.
+TEST_F(AIChatComponentTest, ABuiltSongOffersUndoAndTheCardFollowsCmdZ) {
+    SongRig rig;
+    build(rig);
+    auto& button = rig.buildCard()->applyAgainButtonForTesting();
+    EXPECT_EQ(button.getButtonText(), "Undo");
+    EXPECT_EQ(rig.buildCard()->statusForTesting(), juce::String::fromUTF8("\xE2\x9C\x93 Applied"));
+
+    const int batches = rig.host.batches;
+    button.onClick();
+    synth::test::waitUntil([&] { return rig.doc.getTracks().empty(); });
+    EXPECT_EQ(rig.host.batches, batches + 1) << "one new step";
+    synth::test::waitUntil([&] {
+        return rig.buildCard() != nullptr &&
+               rig.buildCard()->applyAgainButtonForTesting().getButtonText() == "Apply again";
+    });
+    EXPECT_EQ(rig.buildCard()->statusForTesting(), "Undone");
+
+    ASSERT_TRUE(rig.host.undo.undo());
+    EXPECT_EQ(rig.doc.getTracks().size(), 2u) << "Cmd+Z brings the song back";
+    EXPECT_EQ(rig.buildCard()->applyAgainButtonForTesting().getButtonText(), "Undo");
 }
 
 // On Pro the History list is the server's, which keeps no song builds.

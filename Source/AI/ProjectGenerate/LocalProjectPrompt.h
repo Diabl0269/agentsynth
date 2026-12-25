@@ -10,8 +10,12 @@
 namespace synth::projectgenerate {
 
 /** The rules and short worked examples, with the product name filled in. `wholeSong` adds the song-layout rules and
- *  one worked song, for a request that asks for a whole song, track or beat. */
-juce::String localProjectRules(const juce::String& productName, bool wholeSong = false);
+ *  one worked song, for a request that asks for a whole song, track or beat; `oneModule` adds the custom-module rule
+ *  and its example, for a request that asks for one module (`asksForOneModule`). */
+juce::String localProjectRules(const juce::String& productName, bool wholeSong = false, bool oneModule = false);
+
+/** True when the request asks for a module ("as one module", "a custom module", "my own module"); never for a song. */
+bool asksForOneModule(const juce::String& request);
 
 /** The module types whose tables the prompt carries: those already in the project (`patchTypes`), a small core set
  *  that most sounds are built from, and any module the request names or hints at ("echo" -> Delay), and the Drum Kit
@@ -21,6 +25,6 @@ juce::StringArray moduleTypesForRequest(const juce::String& request, const juce:
 
 /** The whole local system prompt: rules, then the module table for `moduleTypes`. */
 juce::String buildLocalProjectPrompt(const juce::String& productName, const juce::StringArray& moduleTypes,
-                                     bool wholeSong = false);
+                                     bool wholeSong = false, bool oneModule = false);
 
 } // namespace synth::projectgenerate

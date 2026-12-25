@@ -44,6 +44,12 @@ void setSyntheticPointer(juce::Point<int> screen, juce::ModifierKeys mods = {});
 /** Test-mode code only: the real pointer and modifiers apply again. */
 void clearSyntheticPointer();
 
+/** Test-mode code only: pop-up menus read their pointer from the seam, never the OS cursor (the JUCE hook
+ *  juce::PopupMenu::screenPointerOverride, cmake/patches/juce-testmode-popup-pointer.patch). A menu polls the pointer
+ * on a timer, so one opened under the real cursor highlighted the row beneath it. With no synthetic pointer set the
+ * menus see a point off every screen, never the real cursor. Production never calls this. */
+void usePopupMenuSyntheticPointer(bool on);
+
 /** Test-mode code only: while alive, the modifiers read as `mods` (a synthetic key press carries its own); the
  *  position is untouched. */
 class ScopedSyntheticModifiers {

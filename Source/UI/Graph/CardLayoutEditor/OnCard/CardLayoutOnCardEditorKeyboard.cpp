@@ -4,6 +4,7 @@
 // docs/layout/module-card-layout.md#accessibility.
 #include "CardLayoutOnCardEditor.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/FocusRegion.h"
 #include <utility>
 
 namespace synth::ui {
@@ -104,15 +105,37 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
         flushNudge();
         return false;
     }
+    // Tab and Shift+Tab are the app's region cycle (FocusRegion.h); in a session they walk its own controls instead,
+    // or the keyboard could never get from a control to the bar.
+    if (const auto forward = focusCycleDirection(key, shortcuts_)) {
+        walkFocus(*forward);
+        return true;
+    }
     if (key != juce::KeyPress::escapeKey)
         return false;
     if (panel_ != nullptr || addPanel_ != nullptr)
-        closePanel();
+        dismissPanel();
     else if (drag_.pressed)
         cancelDrag();
     else
         cancel();
     return true;
+}
+
+// The next or the previous stop of the session, round both ends; from none of them, the first or the last.
+void CardLayoutOnCardEditor::walkFocus(bool forward) {
+    const auto traverser = createKeyboardFocusTraverser();
+    std::vector<juce::Component*> stops;
+    for (auto* stop : traverser->getAllComponents(this))
+        if (stop->getWantsKeyboardFocus() && stop->isShowing() && stop->isEnabled())
+            stops.push_back(stop);
+    if (stops.empty())
+        return;
+    const auto count = (int)stops.size();
+    const auto at = std::find(stops.begin(), stops.end(), juce::Component::getCurrentlyFocusedComponent());
+    const int index =
+        at == stops.end() ? (forward ? 0 : count - 1) : ((int)(at - stops.begin()) + (forward ? 1 : count - 1)) % count;
+    stops[(size_t)index]->grabKeyboardFocus();
 }
 
 // The control moves at once, under the key; the write waits until the keys stop for a moment, so a

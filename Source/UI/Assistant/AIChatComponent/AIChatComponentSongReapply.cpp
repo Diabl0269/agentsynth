@@ -1,9 +1,13 @@
-#include "AIChatComponent.h"
+#include "AI/SongSteps/SongDetailsText.h"
+#include "AIChatComponentPlacement.h"
+#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 
 namespace synth {
 
 // Concern: a built song kept with the chat (docs/ai/song-steps.md#apply-again). The edit plan is already saved with the
-// message; the marker adds what the song card shows, and "Apply again" applies that plan with no request.
+// message; the marker adds what the song card shows, and "Apply again" applies that plan with no request. While the
+// song is in the project the same button is Undo, which takes it out as one new undo step
+// (AIChatComponentCardUndo.cpp).
 
 namespace {
 const juce::String kSongMarkerStart = "\n<!-- built-song:";
@@ -16,6 +20,9 @@ juce::String AIChatComponent::songMarkerFor(const MessageData& data) {
     auto* saved = new juce::DynamicObject();
     saved->setProperty("plan", data.song->reply.plan.raw);
     saved->setProperty("details", data.song->detailsText);
+    saved->setProperty("detailsRows", data.song->details);
+    saved->setProperty("melodyClip", (juce::int64)data.song->sentMelodyClip);
+    saved->setProperty("melodyName", data.song->sentMelodyName);
     // Base64, so nothing in a title or a description can close the comment or a code fence.
     return kSongMarkerStart + juce::Base64::toBase64(juce::JSON::toString(juce::var(saved), true)) + kSongMarkerEnd;
 }
@@ -43,6 +50,11 @@ void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved
         return;
     session->phase = SongSession::Phase::built;
     session->detailsText = saved.getProperty("details", {}).toString();
+    session->details = saved.getProperty("detailsRows", {});
+    session->sentMelodyName = saved.getProperty("melodyName", {}).toString();
+    session->sentMelodyClip = (juce::int64)saved.getProperty("melodyClip", 0);
+    // A saved chat can be opened in another project, where that id names some other clip.
+    session->melodyClipNeedsNameMatch = true;
     session->canApplyAgain = true;
     session->fadeInPending = false;
     data.song = session;
@@ -58,20 +70,40 @@ void AIChatComponent::applySongAgain(size_t index) {
     session->noticeIsError = true;
     if (isWaitingForResponse) {
         session->notice = "Wait for the current answer to finish, then apply again.";
+    } else if (messages[index].cardUndo != nullptr && messages[index].cardUndo->usable()) {
+        // Taken out earlier this session: the song's own values go back, over anything done to them since.
+        const bool ok = restoreCard(index, true, false);
+        session->noticeIsError = !ok;
+        session->undone = !ok;
+        session->notice = ok ? "Put back. One Undo takes it out again." : "Could not put this song back.";
     } else {
-        const auto result = aiService.applyProjectEdit(juce::JSON::parse(messages[index].planJson));
+        // A song from a saved chat, or one whose snapshots went with the project it was built in: the plan again, on
+        // top of what is there, with new names for tracks that are still in the project.
+        const auto [result, added] = placing_->applyAgain(messages[index]);
         juce::Logger::writeToLog("Song apply again: " + (result.ok ? juce::String("applied") : result.message));
         recordApplied(messages[index], result);
         session->noticeIsError = !result.ok;
-        // The usual refusal is the song still being there (the engine will not make a second track of one name); its
-        // own wording is for the model, so the card says what to do instead.
-        if (result.ok)
-            session->notice = "Added to the project again. One Undo takes it back.";
-        else if (result.message.contains("already has a track with that name"))
-            session->notice = "This song's tracks are still in the project. Undo it or delete them, then apply again.";
-        else
+        if (result.ok) {
+            rememberApplied(messages[index], result);
+            session->undone = false;
+            session->notice =
+                added.isEmpty() ? juce::String("Added to the project again. One Undo takes it back.") : added;
+        } else {
             session->notice = "Could not apply this song: " + result.message;
+        }
     }
+    session->undoable = messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();
+    refreshSongBubble(index);
+}
+
+void AIChatComponent::undoSong(size_t index, bool keepMine) {
+    if (index >= messages.size() || !messages[index].song)
+        return;
+    auto session = messages[index].song;
+    const bool ok = restoreCard(index, false, keepMine);
+    session->undone = ok || session->undone;
+    session->noticeIsError = !ok;
+    session->notice = ok ? "Taken out. Cmd+Z brings it back." : "Could not take this song out.";
     refreshSongBubble(index);
 }
 

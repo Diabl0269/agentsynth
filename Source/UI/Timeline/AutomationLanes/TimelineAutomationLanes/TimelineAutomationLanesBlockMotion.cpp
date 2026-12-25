@@ -11,6 +11,7 @@
 
 #include "AppUndoManager.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
 #include <cmath>
 
@@ -75,7 +76,9 @@ void TimelineAutomationLanes::growIn(const juce::String& key) {
 void TimelineAutomationLanes::startBlockMotion() {
     for (auto& [key, tween] : arriving_)
         tween.from = tween.now;
-    for (auto& [key, tween] : crowdTweens_)
+    for (auto& [key, travel] : travel_)
+        travel.tween.from = travel.tween.now;
+    for (auto& [row, tween] : heightTweens_)
         tween.from = tween.now;
     for (auto& leaving : leavingLanes_)
         leaving.presence.from = leaving.presence.now;
@@ -93,7 +96,9 @@ void TimelineAutomationLanes::frameBlockMotion(float t) {
     const auto step = [t](FoldTween& tween) { tween.now = tween.from + (tween.to - tween.from) * t; };
     for (auto& [key, tween] : arriving_)
         step(tween);
-    for (auto& [key, tween] : crowdTweens_)
+    for (auto& [key, travel] : travel_)
+        step(travel.tween);
+    for (auto& [row, tween] : heightTweens_)
         step(tween);
     for (auto& leaving : leavingLanes_)
         step(leaving.presence);
@@ -111,38 +116,17 @@ void TimelineAutomationLanes::landBlockMotion() {
     blockDriver_.stop(foldUpdater_);
     blockDriverRunning_ = false;
     arriving_.clear();
-    for (const auto& [lane, entry] : modulators_)
-        for (size_t i = 0; i < entry.rows.size() && i < entry.infos.size(); ++i)
-            if (const auto tween = crowdTweens_.find(entry.infos[i].key()); tween != crowdTweens_.end())
-                entry.rows[i]->setCrowdMix(tween->second.to);
-    crowdTweens_.clear();
+    for (const auto& [id, header] : headers_)
+        if (travel_.count(laneMotionKey(id)) > 0)
+            followLaneColour(id, std::nullopt, 1.0f);
+    travel_.clear();
+    travelShift_.clear();
+    heightTweens_.clear();
     leavingLanes_.clear();
     leaving_.clear();
     landDragGaps(); // a gap still open (the drag hovers on) stays open
     if (onLayoutChanged)
         onLayoutChanged();
-}
-
-// A mod row dragged across the size where three lines no longer fit eases into the one-line look (its controls fade
-// while the title line grows) and back, on the same block clock as every other row motion. It lands at once off screen,
-// under Reduce Motion and with Animations Off, and for a row's first layout. The saved fold is not touched.
-void TimelineAutomationLanes::easeRowCrowd(ModulatorRow& row) {
-    const auto& key = row.getInfo().key();
-    const float target = row.isCrowdTarget() ? 1.0f : 0.0f;
-    const auto running = crowdTweens_.find(key);
-    if (running != crowdTweens_.end() && running->second.to == target) {
-        row.setCrowdMix(running->second.now);
-        return;
-    }
-    const float shown = running != crowdTweens_.end() ? running->second.now : row.getCrowdMix();
-    if (shown == target || !canAnimateBlocks()) {
-        crowdTweens_.erase(key);
-        row.setCrowdMix(target);
-        return;
-    }
-    crowdTweens_[key] = {shown, target, shown};
-    row.setCrowdMix(shown);
-    startBlockMotion();
 }
 
 void TimelineAutomationLanes::stepBlockMotionForTest(float t) {
@@ -154,28 +138,45 @@ void TimelineAutomationLanes::stepBlockMotionForTest(float t) {
         frameBlockMotion(t);
 }
 
-// The track's blocks top to bottom: its lanes (an amount lane is a block of no height) with every leaving block right
-// under the lane it followed. One whose lane above has gone too closes the list.
+// The track's blocks top to bottom: its lanes (an amount lane is a block of no height) and headings, with every leaving
+// block right under the one it followed. One whose block above has gone too closes the list.
 std::vector<TimelineAutomationLanes::BlockRef> TimelineAutomationLanes::blocksOf(const synth::Track& track) const {
     std::vector<BlockRef> blocks;
-    const auto leavingAfter = [this, &blocks, &track](synth::LaneId after) {
+    std::set<juce::String> listed;
+    const auto leavingAfter = [this, &blocks, &track](const juce::String& after) {
         for (const auto& leaving : leavingLanes_)
             if (leaving.track == track.id && leaving.after == after)
                 blocks.push_back({nullptr, &leaving, scaled(leaving.height, leaving.presence.now)});
     };
     leavingAfter({});
-    for (const auto& lane : track.lanes) {
-        blocks.push_back({&lane, nullptr, laneBlockHeight(lane)});
-        leavingAfter(lane.id);
+    for (const auto& entry : entriesOf(track)) {
+        const auto key = entry.lane != nullptr ? laneMotionKey(entry.lane->id) : headingMotionKey(entry.heading->key);
+        const int height = entry.lane != nullptr ? laneBlockHeight(*entry.lane) : headingHeight(*entry.heading);
+        blocks.push_back({entry.lane, nullptr, height, entry.heading});
+        listed.insert(key);
+        leavingAfter(key);
     }
-    for (const auto& leaving : leavingLanes_) {
-        const bool orphan = leaving.track == track.id && leaving.after.isValid() &&
-                            std::none_of(track.lanes.begin(), track.lanes.end(),
-                                         [&leaving](const synth::AutomationLane& l) { return l.id == leaving.after; });
-        if (orphan)
+    for (const auto& leaving : leavingLanes_)
+        if (leaving.track == track.id && leaving.after.isNotEmpty() && listed.count(leaving.after) == 0)
             blocks.push_back({nullptr, &leaving, scaled(leaving.height, leaving.presence.now)});
-    }
     return blocks;
+}
+
+// The block above `key` in the old order that is still listed in the new one.
+juce::String
+TimelineAutomationLanes::blockAfter(synth::TrackId track, const juce::String& key,
+                                    const std::map<synth::TrackId, std::vector<juce::String>>& order) const {
+    const auto before = shownOrder_.find(track);
+    const auto now = order.find(track);
+    if (before == shownOrder_.end() || now == order.end())
+        return {};
+    const auto at = std::find(before->second.begin(), before->second.end(), key);
+    for (auto i = std::distance(before->second.begin(), at); i-- > 0;) {
+        const auto& above = before->second[static_cast<size_t>(i)];
+        if (std::find(now->second.begin(), now->second.end(), above) != now->second.end())
+            return above;
+    }
+    return {};
 }
 
 // Called by syncPools with the lane blocks each open track shows now, before the headers of the lanes that went are
@@ -186,59 +187,67 @@ void TimelineAutomationLanes::noteLaneBlockChanges(const std::map<synth::TrackId
     const bool loaded = doc_->getReplaceCount() != replaceCountSeen_ && (undo_ == nullptr || !undo_->isRestoring());
     replaceCountSeen_ = doc_->getReplaceCount();
     const bool animate = canAnimateBlocks() && !loaded;
+    std::map<synth::TrackId, std::vector<juce::String>> order;
+    for (const auto& track : doc_->getTracks())
+        if (isVisibleLane(track))
+            for (const auto& entry : entriesOf(track))
+                order[track.id].push_back(entry.lane != nullptr ? laneMotionKey(entry.lane->id)
+                                                                : headingMotionKey(entry.heading->key));
+    const auto has = [](const std::vector<synth::LaneId>& ids, synth::LaneId id) {
+        return std::find(ids.begin(), ids.end(), id) != ids.end();
+    };
     for (const auto& [track, before] : shownBlocks_) {
         const auto now = shown.find(track);
         if (now == shown.end())
             continue;
-        const auto has = [](const std::vector<synth::LaneId>& ids, synth::LaneId id) {
-            return std::find(ids.begin(), ids.end(), id) != ids.end();
-        };
-        for (size_t i = 0; i < before.size(); ++i) {
-            const auto lane = before[i];
+        for (const auto lane : before) {
             if (has(now->second, lane))
                 continue;
+            // A lane another track shows now moved there: the growth started for it is that track's, not this block's.
+            const bool movedOn =
+                std::any_of(shown.begin(), shown.end(), [&](const auto& other) { return has(other.second, lane); });
             const auto arriving = arriving_.find(laneMotionKey(lane));
-            if (arriving != arriving_.end() && arriving->second.now <= 0.0f) {
+            if (!movedOn && arriving != arriving_.end() && arriving->second.now <= 0.0f) {
                 arriving_.erase(arriving);
                 continue;
             }
-            if (!animate || (doc_->getLane(lane) != nullptr && isAmountLane(lane)))
+            const auto placed = placedBlockHeights_.find(lane);
+            if (!animate || placed == placedBlockHeights_.end() ||
+                (doc_->getLane(lane) != nullptr && isAmountLane(lane)))
                 continue;
-            synth::LaneId after;
-            for (size_t j = i; j-- > 0;)
-                if (has(now->second, before[j])) {
-                    after = before[j];
-                    break;
-                }
-            retireLaneBlock(lane, track, after);
+            retireBlock(laneMotionKey(lane), headerFor(lane), editorFor(lane), placed->second, track,
+                        blockAfter(track, laneMotionKey(lane), order));
         }
         for (const auto lane : now->second)
-            if (!has(before, lane))
+            if (!has(before, lane) && animate)
                 growIn(laneMotionKey(lane));
     }
+    noteHeadingChanges(order, animate);
     shownBlocks_ = shown;
+    shownOrder_ = std::move(order);
 }
 
 // A picture of the block as it stands now (its header and modulator rows; its curve and bands), shrinking where it was.
-void TimelineAutomationLanes::retireLaneBlock(synth::LaneId lane, synth::TrackId track, synth::LaneId after) {
-    auto* header = headerFor(lane);
-    const auto placed = placedBlockHeights_.find(lane);
-    if (header == nullptr || placed == placedBlockHeights_.end() || placed->second <= 0)
+void TimelineAutomationLanes::retireBlock(const juce::String& key, juce::Component* header, juce::Component* body,
+                                          int height, synth::TrackId track, const juce::String& after) {
+    if (header == nullptr || height <= 0)
         return;
     LeavingLane leaving;
-    leaving.lane = lane;
+    leaving.key = key;
     leaving.track = track;
     leaving.after = after;
-    leaving.height = placed->second;
-    leaving.header = pictureOf(headerParent_, {0, header->getY(), header->getWidth(), leaving.height});
-    if (auto* editor = editorFor(lane))
-        leaving.body = pictureOf(*bodies_, {0, editor->getY(), bodies_->getWidth(), leaving.height});
+    leaving.height = height;
+    leaving.header = pictureOf(headerParent_, {0, header->getY(), header->getWidth(), height});
+    if (body != nullptr)
+        leaving.body = pictureOf(*bodies_, {0, body->getY(), bodies_->getWidth(), height});
     leavingLanes_.push_back(std::move(leaving));
     startBlockMotion();
 }
 
 void TimelineAutomationLanes::placeLeavingLaneHeader(const LeavingLane& leaving, int y, int width) {
-    leaving.header->setBounds(0, y, width, scaled(leaving.height, leaving.presence.now));
+    if (leaving.header == nullptr)
+        return; // an empty gap: the block itself is gliding to its new home
+    leaving.header->setBounds(placingLeft_, y, width, scaled(leaving.height, leaving.presence.now));
     leaving.header->setAlpha(leaving.presence.now);
 }
 
@@ -252,7 +261,7 @@ void TimelineAutomationLanes::placeLeavingLaneBodies(const TimelineRowLayout& la
         const auto& track = tracks[(size_t)i];
         if (!isVisibleLane(track))
             continue;
-        int y = layout.trackTop(i) + layout.trackRowHeight(i);
+        int y = layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(track.id);
         for (const auto& block : blocksOf(track)) {
             if (block.leaving != nullptr && block.leaving->body != nullptr) {
                 block.leaving->body->setBounds(0, y - scroll, bodies_->getWidth(), block.height);
@@ -313,7 +322,7 @@ int TimelineAutomationLanes::placeLeavingRows(synth::LaneId lane, int slot, int 
             continue;
         const int height = leavingRowHeight(*leaving);
         if (height > 0 || leaving->shrinks)
-            leaving->row->setBounds(0, y + taken, width, height);
+            leaving->row->setBounds(placingLeft_, y + taken, width, height);
         taken += height;
     }
     return taken;

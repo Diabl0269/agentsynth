@@ -1,0 +1,42 @@
+# Double-clicking an audio clip opens the audio clip editor in the clip lanes' place (not the piano roll): the clip's
+# waveform across the width, the fade in, gain and fade out handles on its top edge, and a header with the clip's name
+# and its gain and fades. Escape brings the lanes back.
+#
+# What a user does: opens a project with one 4-beat audio clip ("Tone"), double-clicks the clip (the editor fades in
+# over the lanes), drags the fade in handle to the middle of the clip (a dark ramp covers the first half of the
+# waveform, the header reads "fade in 2 beats", and the lane holds the same fade), then presses Escape (the lanes fade
+# back, the clip showing its new fade). The probe `audioClipEditorState` reads `open`, `clip` and `readout`.
+record: true
+motion: true
+save_project: fro1218 audio editor
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  # Double-click the clip's body (clip at beat 0, 4 beats of 24 px).
+  - glide: {name: editor-opening, do: {click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}}}
+  - expect: {id: audioClipEditorState, open: true, clip: Tone, within_ms: 2000}
+  - expect: {id: timelinePianoRoll, visible: false}
+  - expect: {id: audioEditorHandleFadeIn, visible: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: editor-open}
+  # The fade in handle to the gain handle, which sits over the clip's middle: beat 2 of 4.
+  - drag: {from: audioEditorHandleFadeIn, to: audioEditorHandleGain, instant: "a fade value set by the shared clip handles: its undo and redo land at once, on the lane as here"}
+  - wait: {}
+  - expect: {id: audioClipEditorState, readout: "Gain 0.0 dB, fade in 2 beats, fade out 0 beats", within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: editor-fade-drag}
+  # Escape closes the editor; the lanes come back showing the clip with its new fade.
+  # The drag's pop check clicked the toolbar's Undo and Redo, which took the keys; give them back to the editor, as the
+  # user's own press on the handle left them.
+  - glide: {name: editor-closing, do: {key: {keys: escape, target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - expect: {id: timelineClipLaneArea, visible: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: editor-closed}

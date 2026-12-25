@@ -1,9 +1,13 @@
 #include "MacroCardComponent.h"
 #include "MacroCardInk.h"
+#include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardOutline.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/UIAnimation.h"
@@ -25,10 +29,13 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     };
     setInterceptsMouseClicks(true, false);
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
-    showContextMenuHook_ = [](juce::PopupMenu& menu) { menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer()); };
+    showContextMenuHook_ = [this](juce::PopupMenu& menu) { showMenuByDefault(menu); };
 }
 
-MacroCardComponent::~MacroCardComponent() { finishRename(false); }
+MacroCardComponent::~MacroCardComponent() {
+    finishRename(false);
+    dropFaceBody(); // before the card goes: the body's widgets are its children
+}
 
 // Test mode: `cableDropHint` is what a cable hovering the card would do ("port", "newPort" or empty), with
 // `cableDropHintPort` naming the port that takes it.
@@ -56,6 +63,11 @@ void MacroCardComponent::addTestModeState(juce::DynamicObject& into) const {
     const auto hull = macro != nullptr ? owner.getMacroController().macroHullBounds(macroId) : juce::Rectangle<int>();
     into.setProperty("hull", hull.isEmpty() ? juce::String() : hull.toString());
     addCableDropHintState(into, macro, cableDropHint_);
+    // The face: shown or not, how many controls it draws, its width step and the card's width in px.
+    into.setProperty("face", isShowingFace());
+    into.setProperty("faceControls", getFaceControlCount());
+    into.setProperty("faceWidthStep", isShowingFace() && macro != nullptr ? macro->shownFace()->widthStep : 0.0);
+    into.setProperty("faceWidth", isShowingFace() ? getWidth() : 0);
 }
 
 void MacroCardComponent::paint(juce::Graphics& g) {
@@ -71,11 +83,14 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     const auto ink = macro_card::inkOn(macroColour);
     const auto themeColors = macro_card::inkedColours(synth::theme::themeOf(*this).colors, ink);
     g.setColour(macro_card::bodyFill(macroColour));
-    g.fillRoundedRectangle(bounds, 8.0f);
+    g.fillRoundedRectangle(bounds, synth::ui::kMacroCardCornerRadius);
     g.setColour(selected ? ink : macroColour);
-    g.drawRoundedRectangle(bounds.reduced(1.0f), 8.0f, selected ? 2.0f : 1.5f);
-    synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), 8.0f, synth::theme::themeOf(*this)); // Rich only
+    g.drawRoundedRectangle(bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius, selected ? 2.0f : 1.5f);
+    synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius,
+                                      synth::theme::themeOf(*this)); // Rich only
 
+    if (isShowingFace())
+        paintFace(g, *macro, ink, macroColour, themeColors);
     if (nameEditor != nullptr)
         return; // editor covers the name; member-count line still reads fine underneath
 
@@ -86,10 +101,13 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
     g.drawText(macro->name.isNotEmpty() ? macro->name : "Macro", titleRow, juce::Justification::centredLeft);
 
-    auto countRow = textArea.removeFromBottom(14);
-    g.setFont(juce::Font(juce::FontOptions(11.0f)));
-    g.setColour(themeColors.textMuted);
-    g.drawText(getModuleCountText(), countRow, juce::Justification::bottomLeft);
+    const bool faced = isShowingFace();
+    if (!faced) {
+        auto countRow = textArea.removeFromBottom(14);
+        g.setFont(juce::Font(juce::FontOptions(11.0f)));
+        g.setColour(themeColors.textMuted);
+        g.drawText(getModuleCountText(), countRow, juce::Justification::bottomLeft);
+    }
 
     // ---- Content preview ----------------------------
     // A collapsed macro used to be an opaque box with nothing but a name and a count. Draw a
@@ -99,7 +117,7 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     // the macro would show, and one box per nested macro (macro_preview::paintMacroBox). Drawn in the middle column
     // between the two port strips.
     const auto previewArea = getPreviewArea();
-    if (!previewArea.isEmpty()) {
+    if (!faced && !previewArea.isEmpty()) { // a face draws its controls instead of the member boxes
         const auto members = owner.getMacroController().macroMemberPreviews(macroId);
         std::vector<juce::Rectangle<int>> memberBounds;
         for (const auto& member : members)
@@ -209,7 +227,10 @@ juce::Rectangle<int> MacroCardComponent::getTitleRowBounds() const {
     // second copy of the "28 + 2 slots" arithmetic, so the two can never drift apart.
     // With the fixed-width strips the chevron and badges sit in the output strip, beyond this column, so only the
     // part that actually intrudes into the title row is reserved.
-    const int reserve = juce::jmax(0, titleRow.getRight() - (int)getToggleBadgeBounds(false).getX());
+    int reservedFrom = (int)getToggleBadgeBounds(false).getX();
+    if (editButton_ != nullptr)
+        reservedFrom = juce::jmin(reservedFrom, getEditButtonBounds().getX() + synth::ui::kCardChipRoom - 4);
+    const int reserve = juce::jmax(0, titleRow.getRight() - reservedFrom);
     titleRow.removeFromRight(reserve);
     return titleRow;
 }
@@ -351,8 +372,9 @@ void MacroCardComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 
 void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     // The ONE place hoveredPortUuid_ is armed — macroCardPortForPoint() is the SAME hit-test the
-    // drop-target path (GraphEditor::endConnectionDrag) and paint()'s hover ring both
-    // read, so hovering, drawing and clicking can never disagree about which jack the mouse is on.
+    // drop-target path (GraphEditor::endConnectionDrag) and the tooltip both read, so hovering,
+    // pointing and clicking can never disagree about which jack the mouse is on. Nothing is painted for a hover.
+    hoveredChevron_ = getExpandButtonBounds().contains(e.position);
     const auto hit = owner.getMacroController().macroCardPortForPoint(macroId, e.getPosition());
     const std::optional<juce::String> newHover =
         hit.has_value() ? std::optional<juce::String>(hit->nodeUuid) : std::nullopt;
@@ -360,15 +382,12 @@ void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     if (newHover != hoveredPortUuid_ || newJack != hoveredPortJack_) {
         hoveredPortUuid_ = newHover;
         hoveredPortJack_ = newJack;
-        repaint();
     }
 }
 
 void MacroCardComponent::mouseExit(const juce::MouseEvent&) {
-    if (hoveredPortUuid_.has_value()) {
-        hoveredPortUuid_.reset();
-        repaint();
-    }
+    hoveredPortUuid_.reset();
+    hoveredChevron_ = false;
 }
 
 void MacroCardComponent::beginRename() {
@@ -425,6 +444,12 @@ void MacroCardComponent::showContextMenu(const std::vector<juce::AudioProcessorG
     showContextMenuHook_(menu);
 }
 
+void MacroCardComponent::showCardMenuFromKeyboard() {
+    menuAnchor_ = getScreenBounds();
+    showContextMenu({}); // as a right-click on an unselected card: no outside module was picked to add
+    menuAnchor_.reset();
+}
+
 juce::String MacroCardComponent::getModuleCountText() const {
     // Counts MODULES, not graph MEMBERS (which include the auto-created port nodes for the crossing
     // cable). synth::Macro::moduleMemberCount() is the one place that
@@ -450,14 +475,14 @@ juce::String MacroCardComponent::getModuleCountText() const {
 }
 
 juce::String MacroCardComponent::getTooltip() {
-    // While names are faded by zoom, or ellipsised, the tooltip carries the hovered port's full name.
+    // Over a jack the tooltip is always that jack's (name, direction, what is wired inside), never the card's member
+    // list, whether or not its name is shown in full.
     if (hoveredPortUuid_.has_value())
-        for (const auto& port : owner.getMacroController().macroCardPortLayout(macroId))
-            if (port.nodeUuid == *hoveredPortUuid_ && port.visibleJack == hoveredPortJack_) {
-                if (portNameAlpha() < 1.0f || portNameIsTruncated(port.name))
-                    return port.name;
-                break;
-            }
+        if (auto tip = portTooltip(*hoveredPortUuid_, hoveredPortJack_); tip.isNotEmpty())
+            return tip;
+
+    if (hoveredChevron_)
+        return synth::ui::actiontext::kShowModulesInside;
 
     const auto names = owner.getMacroController().macroMemberNames(macroId);
     constexpr int kMaxNamesShown = 10;

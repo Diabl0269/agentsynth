@@ -1,0 +1,19 @@
+# Feature: a macro without a face keeps its card exactly as it was: opening the project and letting it settle moves no
+# macro card's bounds.
+#
+# What a user does: opens the macros project (an open macro, a folded one, and a nested pair), waits for it to settle, then 1.5 s more.
+motion: true
+pop_check: {off: "nothing is changed here, only read after the project opens"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {settleMs: 1500}   # the load reveal has finished
+  - remember: {id: "macroCard:Open macro", field: bounds, as: openBefore}
+  - remember: {id: "macroCard:Collapsed macro", field: bounds, as: collapsedBefore}
+  - remember: {id: "macroCard:Outer macro", field: bounds, as: outerBefore}
+  - remember: {id: "macroCard:Nested macro", field: bounds, as: nestedBefore}
+  - wait: {settleMs: 1500}   # a second settle: nothing may move
+  - expect: {id: "macroCard:Collapsed macro", collapsed: true, face: false}
+  - expect: {id: "macroCard:Open macro", bounds: {remembered: openBefore}}
+  - expect: {id: "macroCard:Collapsed macro", bounds: {remembered: collapsedBefore}}
+  - expect: {id: "macroCard:Outer macro", bounds: {remembered: outerBefore}}
+  - expect: {id: "macroCard:Nested macro", bounds: {remembered: nestedBefore}}

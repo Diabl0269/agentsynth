@@ -18,8 +18,7 @@ public:
     /** Updates the glyph, name and tooltip. `trackName` is the row's current name; a folded arrow
      *  also says how many lanes it would show, since a track row has no room for a count badge. */
     void setState(bool expanded, const juce::String& trackName, int laneCount = 0);
-    /** Same, with the screen-reader name and the tooltip given whole (a modulator row's arrow: "Collapse LFO 1 on
-     *  Cutoff"). */
+    /** Same, with the screen-reader name and the tooltip given whole (a folder row's arrow). */
     void setStateWithText(bool expanded, const juce::String& name, const juce::String& tooltip);
     bool isExpanded() const noexcept { return expanded_; }
 
@@ -38,7 +37,12 @@ private:
 juce::String laneCountBadgeText(int laneCount);
 /** The badge's width for `laneCount` at the badge font, px. */
 int laneCountBadgeWidth(int laneCount);
-/** The muted, outlined "N lanes" pill on the Unassigned automation section header. */
+/** "2 voices, 8 lanes", or the lane count alone while no voice heads them. */
+juce::String patchCountText(int voiceCount, int laneCount);
+int countBadgeWidth(const juce::String& text);
+void paintCountBadge(juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text,
+                     const juce::Component& owner);
+/** The muted, outlined "N lanes" pill on a Patch heading. */
 void paintLaneCountBadge(juce::Graphics& g, juce::Rectangle<int> area, int laneCount, const juce::Component& owner);
 
 } // namespace synth::ui

@@ -5,15 +5,21 @@
 // declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this
 // directory hold the rest of the class.
 
+#include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
 #include "Transport/TransportService.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
+#include "UI/Timeline/TimelineClipLaneArea/FolderRowPreview.h"
 #include "UI/Timeline/TrackColour.h"
 #include "WaveformDraw.h"
+#include "WaveformSampleCache.h"
 #include <algorithm>
 #include <cmath>
 
@@ -54,7 +60,7 @@ float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return co
 
 std::vector<juce::Rectangle<int>> TimelineClipLaneArea::getDragGhostRectsForTest() const {
     std::vector<juce::Rectangle<int>> rects;
-    if (dragMode_ != DragMode::Move || !copyDrag_)
+    if (dragMode_ != DragMode::Move || !copyDrag_ || renderDrop_->active())
         return rects;
     const auto layout = getRowLayout();
     rects.reserve(dragClips_.size());
@@ -78,7 +84,7 @@ std::optional<std::pair<double, double>> TimelineClipLaneArea::getEffectiveGeome
 void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
     // The ghosts are drawn while Option holds them and while they fade out after it let go.
     const float fade = copyGhostFade_->value();
-    if (dragMode_ != DragMode::Move || fade <= 0.0f || doc_ == nullptr)
+    if (dragMode_ != DragMode::Move || renderDrop_->active() || fade <= 0.0f || doc_ == nullptr)
         return;
 
     const auto layout = getRowLayout();
@@ -99,10 +105,10 @@ void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
         juce::Colour base = juce::Colours::white;
         if (juce::isPositiveAndBelow(origin.trackIndex, (int)tracks.size())) {
             const auto& track = tracks[(std::size_t)origin.trackIndex];
-            base = synth::ui::resolveTrackColour(track.colourArgb, origin.trackIndex, track.muted);
+            base = drawnTrackColour(track, origin.trackIndex, clipColours_->muteStates.trackMuted(track.id));
         }
 
-        const auto body = rect.toFloat().reduced(1.0f);
+        const auto body = paintableRect(rect, g.getClipBounds()).toFloat().reduced(1.0f);
         g.setColour(base.withAlpha(kDragGhostFillAlpha * fade));
         g.fillRoundedRectangle(body, 3.0f);
         g.setColour(base.brighter(0.4f).withAlpha(kDragGhostOutlineAlpha * fade));
@@ -124,9 +130,9 @@ void TimelineClipLaneArea::paintDrawGhost(juce::Graphics& g) {
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
     g.setColour(accent.withAlpha(0.18f));
-    g.fillRoundedRectangle(ghost.toFloat().reduced(1.0f), 3.0f);
+    g.fillRoundedRectangle(paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f), 3.0f);
     g.setColour(accent.withAlpha(0.75f));
-    g.drawRoundedRectangle(ghost.toFloat().reduced(1.0f), 3.0f, 1.5f);
+    g.drawRoundedRectangle(paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f), 3.0f, 1.5f);
 }
 
 void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
@@ -230,9 +236,6 @@ void TimelineClipLaneArea::paintMissingAssetPlaceholder(juce::Graphics& g, const
     }
 }
 
-// One repaint over wherever the strips used to be, then a clean reset.
-void TimelineClipLaneArea::clearLiveRecording() { updateLiveRecordings({}); }
-
 void TimelineClipLaneArea::updateLiveRecording(const LiveRecordingInfo& info) {
     if (!info.active) {
         updateLiveRecordings({});
@@ -306,7 +309,7 @@ void TimelineClipLaneArea::paintLiveRecordingStrip(juce::Graphics& g, const Live
     // fill), but no flat white literal that could wash out against a light theme's background.
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
-    const auto bodyBounds = strip.rect.toFloat().reduced(1.0f);
+    const auto bodyBounds = paintableRect(strip.rect, g.getClipBounds()).toFloat().reduced(1.0f);
     g.setColour(accent.withAlpha(0.12f)); // translucent — visibly "in progress", distinct from a
                                           // committed clip's fill
     g.fillRoundedRectangle(bodyBounds, 3.0f);
@@ -337,10 +340,35 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
     const int scroll = (int)std::llround(viewState_.trackScrollY);
     const auto& tracks = doc_->getTracks();
     for (int i = 0; i < (int)tracks.size(); ++i) {
-        const auto row = rowBounds(layout, i);
+        auto row = rowBounds(layout, i);
         if (tracks[(size_t)i].kind == synth::TrackKind::Automation) {
             g.setColour(sectionBg);
             g.fillRect(row);
+        } else if (tracks[(size_t)i].kind == synth::TrackKind::Folder) {
+            // A folder row holds no clips of its own: it shows its members' content, a lane each in its own colour
+            // (FolderRowPreview.h), with the clips' drawn colours so a member's mute dims and fades its lane.
+            row = clipGlide_->drawnAt(-tracks[(size_t)i].id.value, row.toFloat()).toNearestInt(); // with its header
+            g.setColour(sectionBg);
+            g.fillRect(row);
+            FolderPreviewSource source;
+            source.xSpan = [&](double start, double length) {
+                return computeClipRect(viewState_, layout, i, start, length).getHorizontalRange();
+            };
+            source.clipColour = [this](const synth::Track& t, int index, const synth::Clip& c) {
+                return drawnClipColour(t, index, c);
+            };
+            source.waveform = [this](juce::Graphics& wg, const synth::Clip& c, juce::Rectangle<int> r,
+                                     juce::Colour ink) {
+                const WaveformInk flat{ink, ink, ink};
+                const auto lanesOwn = lastWaveformSource_; // the readout tells of the clips' own waveforms
+                paintWaveform(wg, c, r, ink, &flat);
+                const bool drawn = lastWaveformSource_ != WaveformSource::None;
+                lastWaveformSource_ = lanesOwn;
+                return drawn;
+            };
+            source.labelInk = synth::theme::themeOf(*this).colors.textMuted;
+            source.labelFill = laneBg;
+            paintFolderRowPreview(g, *doc_, i, row, source);
         }
         if (const int extra = layout.trackExtraHeight(i); extra > 0) {
             g.setColour(laneBg);

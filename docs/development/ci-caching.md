@@ -10,7 +10,7 @@ break in ways that look exactly like a healthy build, just slower — which is w
   platform. Max size is set per OS, measured from what a warm main build actually uses: **2 GB on
   Linux** (the Debug+coverage+AI-harness job — a seeded `Linux-ccache-main` entry measured 1.96 GB,
   already saturating a smaller cap), **1 GB on macOS** (one Release+tests build measured 238 MB with
-  the precompiled headers that job turns on) and **1 GB on Windows** (unity batches). An entry
+  the precompiled headers that job turns on) and **1500 MB on Windows** (unity batches, Release objects without debug info; see "Windows ccache size" below). An entry
   fills to its cap over time as merges add objects, so the cap is a few builds' worth rather than
   the measured size — every configured byte is a byte a save could write toward the 10 GB repo
   budget). Keyed `<os>-ccache-<ref>-<sha>`;
@@ -92,6 +92,17 @@ break in ways that look exactly like a healthy build, just slower — which is w
    PR's ref the moment the PR closes**, merged or not — the FRO209 automation, which also covers
    any other PR-scoped entry a future job might leave (the seven dead `cache-apt-pkgs_*` entries
    FRO209 found by hand were that kind).
+
+   **These three jobs save only while there is room.** One generation per PR is still up to 3 GB, so a
+   few labelled PRs open together can fill the repo's 10 GB on their own. GitHub then drops main's
+   caches, and an unrelated PR fails its cache check. A cold sanitizer build costs only its own PR
+   time, so main comes first: `scripts/ci-cache-room.sh` runs before each `Save ccache` step and allows
+   the save only when the repo's usage, minus the entry this PR replaces, plus the new ccache stays
+   within 8 GiB. The 2 GiB left over lets main save its largest cache again. The old entry is deleted
+   only after the new one is stored, so usage with both must also stay within 10 GiB. When there is no
+   room, or the usage can't be read, the step prints why, the save is skipped and the prune step is
+   skipped with it (it needs the save's outcome to be `success`), so the PR keeps the entry it had.
+   Tests: `scripts/tests/ci-cache-room.test.sh`, run by the Lint job.
 
    Saving to main does not itself solve accumulation, since a ccache key is per-commit and cache
    entries are **immutable** — every merge mints a new `<os>-ccache-main-<sha>` generation instead of
@@ -256,3 +267,24 @@ earliest to most expensive/latest:
   generation not yet garbage-collected, an ASAN PR's cache, GitHub-side variance).
 - **The per-job saturation warning** in `scripts/ci-cache-check.sh` (see above) — catches a single
   job's own cap being too small, which the repo-wide totals above cannot.
+
+## Windows ccache size (AGE503, AGE531)
+
+The Windows objects carry **no debug info**. With `/Z7` a full build stored 1.6 GB, so the cache was
+full after two builds and every later build evicted entries the next one needed. Without it a full build
+stores 0.44 GB. Measured on 2026-12-22 by building three commits in a row from an empty cache, with a 2 GB cap:
+
+| Build | With `/Z7` | Without |
+|---|---|---|
+| Empty cache | 95 min | 83 min |
+| Next commit | 39 min, 78% hits | 31 min, 81% hits |
+| A large commit after that | 76 min, 40% hits, 299 cleanups | 59 min, 54% hits, no cleanups |
+| Cache after the third | 2.0 GB (full) | 0.76 GB |
+
+The cap is **1500M**, about three full builds. `compression_level=9` stays (6 to 7x).
+
+The cost is in the crash stacks of the test run: `Tests.pdb` still names functions with external linkage,
+but has no line numbers and no names for `static` or anonymous-namespace functions (those frames show the
+nearest named function with a large offset). `Tests/WindowsCrashReportTests.cpp` checks that names still
+resolve. To debug a crash that needs more, add
+`-DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` on that PR for one run.

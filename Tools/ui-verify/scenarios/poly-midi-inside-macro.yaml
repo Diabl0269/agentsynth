@@ -24,12 +24,17 @@ steps:
   - click: {id: "modMatrixPicker > Oscillator, Track", instant: "setup: not under test"}
   - wait: {}
   - click: {id: macroCard, clicks: 2, instant: "setup: not under test"}
+  - key: {keys: cmd+j, instant: "setup: not under test"}      # hide the bottom panel again
+  - wait: {}
+  - key: {keys: "cmd+-", instant: "setup: not under test"}   # zoom out: the chain is wider than the canvas, the VCA's Poly switch was off screen
+  - key: {keys: "cmd+-", instant: "setup: not under test"}
+  - key: {keys: "cmd+-", instant: "setup: not under test"}
   - wait: {}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 0}}
   - getState: {id: "card:Track In"}
   - getState: {id: "card:Oscillator"}
   - screenshot: {name: 1-mono}
-  - glide: {name: poly-on, frames: 30, crop: {x: 220, y: 270, w: 900, h: 400}, do: {click: {id: "card:VCA > Poly"}}}
+  - glide: {name: poly-on, frames: 30, crop: {x: 590, y: 360, w: 900, h: 320}, do: {click: {id: "card:VCA > Poly"}}}
   - wait: {settleMs: 1000}
   - expect: {id: "card:VCA > Poly", toggleState: true, within_ms: 1500}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 1500}
@@ -38,13 +43,13 @@ steps:
   - getState: {id: "card:Oscillator"}
   - getState: {id: "card:Poly MIDI"}
   - screenshot: {name: 2-poly}
-  - glide: {name: mono, frames: 14, crop: {x: 220, y: 270, w: 900, h: 400}, do: {click: {id: "card:VCA > Poly"}}}
+  - glide: {name: mono, frames: 14, crop: {x: 590, y: 360, w: 900, h: 320}, do: {click: {id: "card:VCA > Poly"}}}
   - wait: {settleMs: 1000}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 0}, within_ms: 1500}
   - getState: {id: "card:Track In"}
   - getState: {id: "card:Oscillator"}
   - screenshot: {name: 3-mono-again}
-  - glide: {name: poly-again, frames: 30, crop: {x: 220, y: 270, w: 900, h: 400}, do: {click: {id: "card:VCA > Poly"}}}
+  - glide: {name: poly-again, frames: 30, crop: {x: 590, y: 360, w: 900, h: 320}, do: {click: {id: "card:VCA > Poly"}}}
   - wait: {settleMs: 1000}
   - expect: {id: "card:VCA > Poly", toggleState: true, within_ms: 1500}
   - expect: {count: {prefix: "card:Poly MIDI", equals: 1}, within_ms: 1500}

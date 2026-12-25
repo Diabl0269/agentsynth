@@ -2,6 +2,7 @@
 // brings both back with the strip's settings, sends and place; the mixer column leaves and returns through the column
 // motion. Drives a real off-screen MainComponent: the timeline row's Delete Track menu item, then the app's undo
 // manager. The strips' track selection, Backspace and Option+Left/Right on them are at the end.
+#include "../Assistant/AskSynthyTestSupport.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../Timeline/DeleteTrackMacroAutoAnswer.h"
 #include "AI/AIProvider.h"
@@ -11,6 +12,7 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/MixerSends/MixerSends.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -547,6 +549,36 @@ TEST(MixerTrackSelection, OptionArrowGlidesTheStripsThroughTheColumnDragMotion) 
     synth::ui::setReducedMotionForTest(std::nullopt);
 }
 
+TEST(MixerTrackSelection, UndoAndRedoOfAStripMoveGlideTheStripsToo) {
+    SelRig rig;
+    synth::ui::setReducedMotionForTest(true); // the move itself lands at once
+    rig.mixer().forceColumnMotionForTest(true);
+    rig.press(0);
+    ASSERT_TRUE(rig.key(juce::KeyPress::rightKey, kAlt));
+    ASSERT_FALSE(rig.mixer().isColumnReorderActiveForTest());
+    synth::ui::setReducedMotionForTest(false);
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_TRUE(rig.mixer().isColumnReorderActiveForTest()) << "the strips glide back";
+    synth::ui::setReducedMotionForTest(true);
+    ASSERT_TRUE(rig.undo().redo());
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+// Keep macro leaves the channel without a track, so its strip changes places: it glides there, like any strip move.
+TEST(MixerTrackSelection, KeepingTheMacroGlidesItsStripToItsNewPlace) {
+    SelRig rig;
+    synth::ui::test_hooks::deleteTrackMacroConfirmHookForTest() = [](const auto&, auto done) {
+        done(synth::ui::DeleteTrackMacroChoice::keepMacro, false);
+    };
+    rig.mixer().forceColumnMotionForTest(true);
+    synth::ui::setReducedMotionForTest(false);
+    rig.press(1);
+    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, 0));
+    ASSERT_EQ(rig.doc().getTracks().size(), 3u);
+    EXPECT_TRUE(rig.mixer().isColumnReorderActiveForTest()) << "the strips glide to their new places";
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
 // ---- Shift+arrows, body presses, and the timeline's own pick ----
 
 TEST(MixerTrackSelection, ShiftArrowsExtendTheSelectionAcrossStripsAndTheOtherWayShrinksIt) {
@@ -702,12 +734,12 @@ TEST(MixerTrackSelection, APressOnAnotherStripsFaderMovesTheRingThereAndKeepsThe
     rig.press(0);
     auto* first = rig.mixer().getStripColumnForTest(0);
     auto* second = rig.mixer().getStripColumnForTest(1);
-    ASSERT_TRUE(first->isKeyboardFocusedForTest());
+    ASSERT_TRUE(first->isKeyboardFocusRingShown());
     auto& fader = second->getFaderForTest().getSlider();
     rig.mixer().pressStripAtForTest(1, second->getLocalArea(&fader, fader.getLocalBounds()).getCentre(),
                                     juce::ModifierKeys());
-    EXPECT_FALSE(first->isKeyboardFocusedForTest()) << "the old strip's ring goes";
-    EXPECT_TRUE(second->isKeyboardFocusedForTest()) << "the keys act on the fader's strip, and it rings";
+    EXPECT_FALSE(first->isKeyboardFocusRingShown()) << "the old strip's ring goes";
+    EXPECT_TRUE(second->isKeyboardFocusRingShown()) << "the keys act on the fader's strip, and it rings";
     EXPECT_EQ(rig.selected(), Tracks({t[0]})) << "a fader press is the fader's: the selection stays";
     ASSERT_TRUE(rig.key('m', 0));
     EXPECT_TRUE(second->getMuteButtonForTest().getToggleState()) << "M acts on the ringed strip";
@@ -789,4 +821,33 @@ TEST(MixerTrackSelection, UpFromAStripGoesToTheTopBarAndDownComesBackWhileOption
     EXPECT_EQ(rig.mixer().getFocusedColumnIndexForTest(), 1);
     ASSERT_TRUE(rig.key(juce::KeyPress::rightKey, kAlt));
     EXPECT_EQ(rig.ids(), Tracks({t[0], t[2], t[1], t[3]})) << "with a strip holding the keys Option moves it";
+}
+
+// "Ask Synthy about this" from a strip's header menu: the strip's track becomes the selection and the AI panel opens.
+TEST(MixerTrackSelection, TheHeaderMenuOffersAskSynthyThatSelectsTheStripsTrackAndOpensThePanel) {
+    SelRig rig;
+    ASSERT_FALSE(rig.mc.isAiPanelConfiguredVisible());
+    juce::PopupMenu captured;
+    rig.mixer().setShowZoneMenuHookForTest([&](juce::PopupMenu& menu) { captured = menu; });
+    rig.mixer().showChannelMenuForTest(rig.channelOf(1));
+    const auto item = asktest::findAskItem(captured);
+    ASSERT_TRUE(item.has_value());
+    EXPECT_TRUE(item->shortcutKeyDescription.isNotEmpty()) << "and it names the key";
+
+    item->action();
+    EXPECT_TRUE(rig.mc.isAiPanelConfiguredVisible());
+    ASSERT_EQ(rig.selected().size(), 1u);
+    EXPECT_EQ(rig.selected()[0], rig.ids()[1]) << "the strip's track is the selection";
+    EXPECT_TRUE(rig.mc.getAiChatComponent().selectionForTesting().chipTexts().startsWith("Track: "));
+}
+
+TEST(MixerTrackSelection, MasterHasNoTrackSoItsAskSynthyItemPinsTheStripByName) {
+    SelRig rig;
+    juce::PopupMenu captured;
+    rig.mixer().setShowZoneMenuHookForTest([&](juce::PopupMenu& menu) { captured = menu; });
+    rig.mixer().showChannelMenuForTest(synth::MixerViewDoc::kMasterId);
+    const auto item = asktest::findAskItem(captured);
+    ASSERT_TRUE(item.has_value());
+    item->action();
+    EXPECT_EQ(rig.mc.getAiChatComponent().selectionForTesting().chipTexts(), "About: Master strip");
 }

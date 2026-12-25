@@ -1,7 +1,7 @@
 # Mod curve glyphs morph
 
 The small copies of a modulation curve morph into a new shape instead of jumping: the curve chip in the Mod Matrix
-rows and in the mod dot rows (`ModCurveChip`), a Macros knob's glyph (`MacroCurveGlyph`) and the chip on a cable
+rows and in the mod dot rows (`ModCurveChip`), the chip of a Macros output's "All cables" row (the knob's own curve) and the chip on a cable
 (`cable_curve_chips::paint`). A preset, an added or deleted point, an undo and a redo all ease over the shared glide time
 (`KeyedTween::kMs`, `easeOutCubic`), the same as the curve editor's own line ([animation](animation.md#dots-added-and-deleted-in-a-curve-editor)).
 
@@ -10,7 +10,7 @@ rows and in the mod dot rows (`ModCurveChip`), a Macros knob's glyph (`MacroCurv
 Every glyph is painted by `ModCurveGlyphMorph.cpp` (`paintGlyphLevels`, 17 samples of the curve's table) from the levels
 the store hands out (`glyph_morph::drawn`). The store is process-wide and keyed by the curve's identity
 (`ModCurveEditTarget::identity`: the attenuverter's node, or the Macros bank and knob), not by the component, because
-an undo rebuilds the Mod Matrix rows and a card rebuild makes new knob glyphs: a glyph built in the middle of a morph
+an undo rebuilds the Mod Matrix rows and a rebuilt jack panel makes a new chip: a glyph built in the middle of a morph
 draws what its predecessor drew and carries on.
 
 - `observe(key, curve)` is idempotent and cheap, so an owner calls it wherever it reads the curve (a poll, a change or

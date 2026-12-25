@@ -1,7 +1,7 @@
 // PolarityMenuItem.cpp -- a Macros control's right-click "Bipolar" item.
 #include "PolarityMenuItem.h"
 #include "AudioEngine/AudioEngine.h"
-#include "CardBodyPlan.h"
+#include "MacroIndex.h"
 #include "Modules/MacroControlModule.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -25,9 +25,22 @@ bool appendPolarityMenuItem(juce::PopupMenu& menu, GraphEditor& editor, AppUndoM
     juce::Component::SafePointer<GraphEditor> safeEditor(&editor);
     menu.addItem(kBipolarMenuItem, true, bipolar, [safeEditor, undo, nodeId, index, bipolar] {
         if (auto* ed = safeEditor.getComponent())
-            synth::ui::BuiltInCardLayoutSource(*ed, undo, nodeId).setMacroKnob(index, std::nullopt, !bipolar);
+            setMacroPolarity(*ed, undo, nodeId, index, !bipolar);
     });
     return true;
+}
+
+bool toggleMacroPolarity(GraphEditor& editor, AppUndoManager* undo, juce::AudioProcessorGraph::NodeID nodeId,
+                         int index) {
+    auto* node = editor.getAudioEngine().getGraph().getNodeForId(nodeId);
+    auto* macros = node != nullptr ? dynamic_cast<MacroControlModule*>(node->getProcessor()) : nullptr;
+    return macros != nullptr && setMacroPolarity(editor, undo, nodeId, index, !macros->isBipolar(index));
+}
+
+bool setMacroPolarity(GraphEditor& editor, AppUndoManager* undo, juce::AudioProcessorGraph::NodeID nodeId, int index,
+                      bool bipolar) {
+    return synth::ui::BuiltInCardLayoutSource(editor, undo, nodeId)
+        .setMacroKnob("macro" + juce::String(index + 1), std::nullopt, bipolar);
 }
 
 } // namespace synth

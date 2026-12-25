@@ -1,11 +1,15 @@
 #pragma once
 
+#include <cmath>
+#include <limits>
+
 // Nested value types of MainComponent, declared at namespace scope so MainComponent.h stays a
 // declaration list. MainComponent re-exports each as a member alias, so every `MainComponent::X`
 // spelling still compiles.
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineOps.h" // InstrumentTrackInsert
+#include "Transport/TempoMap.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_graphics/juce_graphics.h>
 #include <vector>
@@ -75,15 +79,26 @@ struct AudioTake {
     int numChannels = 2;              // channels in the WAV
     synth::TrackId track;             // the armed Audio track the clip lands on
     double punchInBeat = 0.0;         // earliest beat the committed clip may start at
-    juce::File wavFile;               // absolute path being written
-    juce::File peaksFile;             // its .agpk sidecar
-    juce::String assetRef;            // what the committed clip stores (see synth::Clip::assetRef)
+    // A punch range (docs/timeline/punch.md): the earliest beat the clip may start at (punchInBeat above only ends the
+    // count-in) and the latest it may end at; with it the range replaces what the track's clips held there. Infinity:
+    // not punching, the clip is simply added.
+    double punchStartBeat = 0.0;
+    double punchOutBeat = std::numeric_limits<double>::infinity();
+    bool punching() const noexcept { return std::isfinite(punchOutBeat); }
+    juce::File wavFile;                          // absolute path being written
+    juce::File peaksFile;                        // its .agpk sidecar
+    juce::String assetRef;                       // what the committed clip stores (see synth::Clip::assetRef)
     juce::AudioProcessorGraph::NodeID tapNode;   // WholeMix only
     juce::AudioProcessorGraph::NodeID stripNode; // Track only: the source track's channel strip when resolved
 
     double captureSampleRate = 44100.0;
     double captureBpm = 120.0;
+    synth::TempoMapData captureTempoMap; // the song's tempo and changes at record-on
     int captureRecordingLatencySamples = 0;
+    // The loop at record-on: a recording that rolls over its end is cut into one take per pass at commit.
+    bool captureLooping = false;
+    double captureLoopStartBeat = 0.0;
+    double captureLoopEndBeat = 0.0;
 };
 
 } // namespace synth::maincomponent

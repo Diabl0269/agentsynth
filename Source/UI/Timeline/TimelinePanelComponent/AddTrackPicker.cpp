@@ -28,6 +28,8 @@ juce::String extraSearchWords(const juce::String& header, const juce::String& te
         return "marker flag locator";
     if (text.startsWith("Insert Track Preset"))
         return "preset file import";
+    if (text == "Group Tracks into Folder")
+        return "folder group stack new folder";
     if (header == kTracksHeader)
         return "new";
     return {};
@@ -36,6 +38,8 @@ juce::String extraSearchWords(const juce::String& header, const juce::String& te
 juce::String disabledDetail(const juce::String& text) {
     if (text == "Create Channels")
         return "Every track already has a channel";
+    if (text == "Group Tracks into Folder")
+        return "Select the tracks to put in the folder first";
     return "Not available yet";
 }
 

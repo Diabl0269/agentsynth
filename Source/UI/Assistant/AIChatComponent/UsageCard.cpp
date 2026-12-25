@@ -31,7 +31,7 @@ void setUpLabel(juce::Label& label, const juce::String& id, const juce::String& 
 
 } // namespace
 
-UsageCard::UsageCard(const UsageSummary& summary, std::function<void()> onGetPro) {
+UsageCard::UsageCard(const UsageSummary& summary, std::function<void()> onGetPro, std::function<void()> onSignOut) {
     setComponentID("aiUsageCard");
     setTitle("Usage details");
     const auto& colours = synth::theme::themeOf(*this).colors;
@@ -59,6 +59,24 @@ UsageCard::UsageCard(const UsageSummary& summary, std::function<void()> onGetPro
         };
         addAndMakeVisible(*getPro_);
     }
+    if (summary.signedIn) {
+        setUpLabel(account_, "aiUsageAccount", summary.email.isNotEmpty() ? summary.email : juce::String("Signed in"),
+                   synth::theme::AppLookAndFeel::uiFont(12.0f), palette.mutedText);
+        account_.setTitle(account_.getText());
+        account_.setMinimumHorizontalScale(0.7f);
+        addAndMakeVisible(account_);
+        signOut_ = std::make_unique<synth::ui::TextLinkButton>("Sign out", juce::Justification::centred,
+                                                               synth::ui::TextLinkRole::Secondary);
+        signOut_->setComponentID("accountSignOut");
+        signOut_->setTitle("Sign out");
+        signOut_->setTooltip("Sign out of your account");
+        signOut_->setWantsKeyboardFocus(true);
+        signOut_->onClick = [onSignOut = std::move(onSignOut)] {
+            if (onSignOut)
+                onSignOut();
+        };
+        addAndMakeVisible(*signOut_);
+    }
     setSize(kWidth, layoutHeight(false));
 }
 
@@ -75,7 +93,21 @@ int UsageCard::layoutHeight(bool apply) {
     place(note_, wrappedHeight(note_, inner));
     if (getPro_ != nullptr)
         place(*getPro_, synth::ui::kTextLinkPrimaryHeight);
+    if (signOut_ != nullptr) {
+        if (apply)
+            dividerY_ = y;
+        y += kUsageGap;
+        place(account_, 18);
+        place(*signOut_, synth::ui::kTextLinkPillHeight + 4);
+    }
     return y - kUsageGap + kPad;
+}
+
+void UsageCard::paint(juce::Graphics& g) {
+    if (dividerY_ < 0)
+        return;
+    g.setColour(synth::theme::themeOf(*this).colors.border);
+    g.fillRect(kPad, dividerY_, kWidth - 2 * kPad, 1);
 }
 
 void UsageCard::resized() { layoutHeight(true); }

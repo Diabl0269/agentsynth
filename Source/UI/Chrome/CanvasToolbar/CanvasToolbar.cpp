@@ -15,8 +15,8 @@ constexpr int kButtonGap = 2;
 constexpr int kEdgeInset = 6;
 constexpr int kButtonInset = 0;
 constexpr int kRingOutset = 1;
-constexpr int kStripChipWidth = 28;  // ToolbarButton::getPreferredWidth() of an InlineStrip button with no caption
-constexpr int kStripChipHeight = 19; // the chip keeps its size when the strip's row is taller (room for the tab ring)
+constexpr int kStripChipWidth = 35;  // ToolbarButton::getPreferredWidth() of an InlineStrip button with no caption
+constexpr int kStripChipHeight = 28; // the 17 px chip plus its ring room (kChipRingPad); the strip's row is as tall
 } // namespace
 
 CanvasToolbar::CanvasToolbar() {

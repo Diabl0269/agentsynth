@@ -10,6 +10,7 @@
 #include "AutomationLanesMenuFixture.h"
 #include "AutomationLanesModulatorHost.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace lane_menu_test;
@@ -156,6 +157,28 @@ TEST(AutomationLanesBlockMotionTest, UndoOfADuplicateShrinksTheCopyAwayAndRedoGr
     expectBetween(f.extra(f.track), one, 2 * one, "the copy grows back");
     f.lanes().stepBlockMotionForTest(1.0f);
     EXPECT_EQ(f.extra(f.track), 2 * one);
+}
+
+// The origin rule (docs/layout/animation.md "Origin"): a lane block grows down from its top edge and shrinks back up
+// into it, so the lane above never moves and the block's top is where it always was.
+TEST(AutomationLanesBlockMotionTest, ALaneBlockGrowsFromAndShrinksToItsTopEdge) {
+    BlockScene f;
+    FadeAnimateGuard animate;
+    const int above = f.header(f.lane)->getY();
+    const int leadY = f.headerY(f.lead);
+    f.duplicate();
+    const auto copy = f.doc.getTrack(f.track)->lanes[1].id;
+    f.lanes().stepBlockMotionForTest(0.5f);
+    const int growingTop = f.header(copy)->getY();
+    EXPECT_EQ(f.header(f.lane)->getY(), above);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(f.header(copy)->getY(), growingTop) << "it grew down from the top it rests at";
+    const int grownLeadY = f.headerY(f.lead);
+
+    ASSERT_TRUE(f.undo.undo());
+    f.lanes().stepBlockMotionForTest(0.5f);
+    EXPECT_EQ(f.header(f.lane)->getY(), above) << "the block closes up into its own top";
+    expectBetween(f.headerY(f.lead), leadY, grownLeadY, "only what is below it moves, upwards");
 }
 
 TEST(AutomationLanesBlockMotionTest, UnderReduceMotionALaneArrivesAndLeavesAtOnce) {
@@ -369,4 +392,47 @@ TEST(AutomationLanesBlockMotionTest, UnderReduceMotionARemovedRowIsDeletedOnceIt
     ASSERT_TRUE(synth::test::flushMessageQueue());
     EXPECT_EQ(s.lanes().leavingModulatorCountForTest(), 0);
     EXPECT_EQ(picture.getComponent(), nullptr);
+}
+
+// Regression test for FRO2721: a key step, a reset and an undo of a lane row's height set the height in one frame (the
+// rows below and the track below popped); each now eases through the block clock like every other lane motion.
+TEST(AutomationLanesBlockMotionTest, ALaneRowHeightKeyStepAndItsUndoEaseInsteadOfJumping) {
+    BlockScene f;
+    FadeAnimateGuard animate;
+    const int before = f.laneHeight();
+    const int leadY = f.headerY(f.lead);
+
+    ASSERT_TRUE(f.lanes().stepLaneHeight(f.lane, 1));
+    const int after = (int)std::lround(before * f.doc.getLane(f.lane)->heightScale);
+    ASSERT_GT(after, before);
+    EXPECT_TRUE(f.lanes().isBlockMotionAnimating());
+    EXPECT_EQ(f.laneHeight(), before) << "the first frame still shows the old height";
+    EXPECT_EQ(f.headerY(f.lead), leadY);
+
+    f.lanes().stepBlockMotionForTest(0.5f);
+    expectBetween(f.laneHeight(), before, after, "the row is part way taller");
+    expectBetween(f.headerY(f.lead), leadY, leadY + (after - before), "the track below glides with it");
+
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_FALSE(f.lanes().isBlockMotionAnimating());
+    EXPECT_EQ(f.laneHeight(), after);
+    EXPECT_EQ(f.headerY(f.lead), leadY + (after - before));
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_TRUE(f.lanes().isBlockMotionAnimating());
+    EXPECT_EQ(f.laneHeight(), after) << "the undone height starts from the one drawn";
+    f.lanes().stepBlockMotionForTest(0.5f);
+    expectBetween(f.laneHeight(), before, after, "the undo eases back");
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(f.laneHeight(), before);
+    EXPECT_EQ(f.headerY(f.lead), leadY);
+}
+
+TEST(AutomationLanesBlockMotionTest, ALaneRowHeightLandsAtOnceUnderReduceMotion) {
+    BlockScene f;
+    FadeAnimateGuard reduced(synth::ui::AnimationMode::reduced);
+    const int before = f.laneHeight();
+    ASSERT_TRUE(f.lanes().stepLaneHeight(f.lane, 1));
+    EXPECT_FALSE(f.lanes().isBlockMotionAnimating());
+    EXPECT_GT(f.laneHeight(), before);
 }

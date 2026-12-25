@@ -292,6 +292,23 @@ TEST_F(ChannelFlowTest, ColourPickerCancelRestoresBothTargets) {
     EXPECT_EQ(rig.undo.getEditSerial(), serialBefore) << "a no-net-change close records nothing";
 }
 
+// Quitting with the picker open: JUCE deletes the popover at shutdown, after MainComponent and its link controller
+// are gone, and the popup's destructor commits.
+TEST_F(ChannelFlowTest, ColourPickerClosingAfterItsLinkControllerIsGoneDoesNothing) {
+    LinkRigApp rig;
+    auto link = std::make_unique<TrackChannelLinkController>(rig.patch.engine, rig.doc, rig.undo, rig.editor);
+    auto picker = link->buildOwnedMacroColourPicker(rig.lead, nullptr);
+    ASSERT_NE(picker, nullptr);
+    picker->setCurrentColourForTest(juce::Colours::magenta);
+
+    link.reset();
+    picker->setCurrentColourForTest(juce::Colours::orange);
+    picker.reset();
+
+    EXPECT_EQ(rig.doc.getTrack(rig.lead)->colourArgb, juce::Colours::magenta.getARGB()) << "no write after the owner";
+    EXPECT_FALSE(rig.undo.canUndo()) << "and no undo step";
+}
+
 TEST_F(ChannelFlowTest, ColourPickerCommitIsOneUndoStepCoveringTrackAndChannel) {
     LinkRigApp rig;
     const juce::uint32 originalTrack = rig.doc.getTrack(rig.lead)->colourArgb;

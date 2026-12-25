@@ -4,11 +4,12 @@
 
 #include "EQCurveComponent.h"
 #include "EQHints.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/UIAnimation.h"
 #include <memory>
 
 namespace synth::ui {
+
+class PopoverSlot; // UI/Layout/PopupHost.h
 
 class EQHintLine
     : public juce::Component
@@ -23,12 +24,14 @@ public:
     explicit EQHintLine(EQCurveComponent& curve);
     ~EQHintLine() override;
 
+    /** Says `notice` instead of the keys, until it is empty again. */
+    void setNotice(const juce::String& notice);
+
     /** Re-reads the curve's ShortcutManager and follows its rebinds. Call after setting or changing it. */
     void followShortcuts();
 
     const EqHint& getHint() const noexcept { return shown_; }
     juce::Button& getAllKeysLink() noexcept { return *link_; }
-    PopoverSlot& getKeyListSlot() noexcept { return keyList_; }
     /** How far the cross-fade to getHint() has run: 1 at rest. */
     float getFadeProgress() const noexcept { return progress_; }
     /** Tests: cross-fade as if on screen, and step its clock. */
@@ -50,6 +53,7 @@ private:
 
     EQCurveComponent& curve_;
     juce::ChangeBroadcaster* watched_ = nullptr;
+    juce::String notice_;
     EqHint shown_;
     EqHint leaving_;
     float progress_ = 1.0f;
@@ -58,7 +62,7 @@ private:
     AnimationDriver fade_;
     int linkWidth() const;
     std::unique_ptr<juce::Button> link_;
-    PopoverSlot keyList_;
+    std::unique_ptr<PopoverSlot> keyList_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQHintLine)
 };

@@ -184,6 +184,7 @@ void ShortcutManager::resetToDefaults() {
     addGeneralDefaultBindings();
     addGraphDefaultBindings();
     addTimelineDefaultBindings();
+    addClipLevelDefaultBindings();
     addPianoRollDefaultBindings();
     addDrumMachineDefaultBindings();
     addLayoutEditorDefaultBindings();

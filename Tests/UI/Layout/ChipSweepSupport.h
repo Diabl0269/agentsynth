@@ -7,12 +7,20 @@
 #include "TestMode/TestModeInput.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <vector>
+
+// Declared here, not by including BuiltInThemes.h: that header is already near its reach cap.
+namespace synth::theme {
+std::vector<Theme> builtInThemes();
+}
 
 namespace chipsweep {
 
@@ -133,6 +141,9 @@ inline void drive(juce::Button& button, State state, Window& window, bool clicka
     }
     if (!button.hasKeyboardFocus(false) && (state == State::ClickFocused || state == State::KeyFocused))
         synth::ui::setFocusRingsShownForTest(true); // no native window to take focus
+    // A press hides focus marks until the next key once an earlier test has installed that watcher (focus-visible);
+    // these sweeps measure the ring as it stands after that key.
+    synth::ui::resetFocusVisibleForTest();
     synth::ui::ButtonStateEase::stepAllForTest(1.0f);
 }
 
@@ -161,6 +172,21 @@ struct AnimationsOff {
     ~AnimationsOff() { synth::ui::setAnimationMode(previous); }
     synth::ui::AnimationMode previous;
 };
+
+// A lit tile at Rich carries light and shade layers, so its fill is the pixels within this of its colour.
+constexpr int kLitTolerance = 70;
+
+// Runs `body(theme, lookAndFeel, label)` for every built-in theme at Soft and at Rich depth.
+template <class Body>
+inline void forEveryThemeAndDepth(Body body) {
+    for (auto theme : synth::theme::builtInThemes())
+        for (const auto level : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
+            theme.treatment.depth = level;
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(theme);
+            body(theme, lf, theme.id.toStdString() + (level == synth::theme::DepthLevel::Rich ? " Rich" : " Soft"));
+        }
+}
 
 constexpr int kBodyTop = 2;
 constexpr int kHeaderCentreY = 14;

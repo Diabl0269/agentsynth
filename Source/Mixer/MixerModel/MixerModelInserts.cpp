@@ -8,6 +8,8 @@
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "Mixer/MixerGraphLookup.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "MixerModelInternal.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/MacroInletModule.h"
@@ -24,11 +26,6 @@ namespace synth {
 namespace {
 using NodeID = juce::AudioProcessorGraph::NodeID;
 using Connection = juce::AudioProcessorGraph::Connection;
-
-juce::AudioProcessor* processorFor(juce::AudioProcessorGraph& graph, NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    return node != nullptr ? node->getProcessor() : nullptr;
-}
 
 // Distinct NODES, never a raw connection count -- a stereo pair is TWO connections (ch0 and the
 // right leg) to the very same next node, which must count as one successor/predecessor, not two,
@@ -141,8 +138,8 @@ void buildBusInsertsForColumn(const MixerGraphView& view, MixerColumn& column) {
         for (const auto& c : view.cables.into(current)) {
             if (!isSignalEdge(graph, view.cables, c))
                 continue;
-            if (dynamic_cast<ChannelStripModule*>(processorFor(graph, c.source.nodeID)) != nullptr)
-                continue; // a feeding strip is a send, never an insert
+            if (isBusFeedSource(graph, view.cables, c.source.nodeID))
+                continue; // a feeding strip (or the macro port its send runs through) is a send, never an insert
             if (std::find(preds.begin(), preds.end(), c.source.nodeID) == preds.end())
                 preds.push_back(c.source.nodeID);
         }
@@ -587,8 +584,13 @@ bool spliceOutInsert(juce::AudioProcessorGraph& graph, NodeID node, NodeID strip
         if (c.source.nodeID == node)
             succs.push_back(c);
     }
-    if (preds.empty() || succs.empty())
+    if (succs.empty())
         return false;
+    if (preds.empty()) { // the head of a bus's own chain with nothing sent to it: nothing to bridge
+        for (const auto& c : succs)
+            graph.removeConnection(c);
+        return true;
+    }
 
     // Bridge by matching `node`'s own input channel index to its own output channel index -- true
     // for every ordinary passthrough FX module (see MixerModel.h's own contract note).

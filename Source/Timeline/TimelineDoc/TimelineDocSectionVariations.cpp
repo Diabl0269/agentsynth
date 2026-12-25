@@ -63,6 +63,15 @@ void TimelineDoc::forEachStoredVariationClip(const std::function<void(const Clip
                 for (const auto& clip : entry.second)
                     visit(clip);
         }
+    // A take that is not in the comp is kept by its take set alone; it is visited as the clip that would play it.
+    for (const auto& track : tracks)
+        for (const auto& set : track.takeSets)
+            for (const auto& take : set.takes) {
+                Clip clip;
+                clip.assetRef = take.assetRef;
+                clip.sourceStartSeconds = take.sourceStartSeconds;
+                visit(clip);
+            }
 }
 
 bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String>& rewrite) {
@@ -82,6 +91,10 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
                             visit(clip);
     };
     bool any = false;
+    for (const auto& track : tracks)
+        for (const auto& set : track.takeSets)
+            for (const auto& take : set.takes)
+                any |= rewrite.count(take.assetRef) != 0;
     visitUnplayed([&](Clip& clip) {
         any |= rewrite.count(clip.assetRef) != 0 ||
                (clip.stretchOrigin && rewrite.count(clip.stretchOrigin->assetRef) != 0);
@@ -89,6 +102,10 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
     if (!any)
         return false;
     return applyMutation([&] {
+        for (auto& track : tracks)
+            for (auto& set : track.takeSets)
+                for (auto& take : set.takes)
+                    remap(take.assetRef);
         visitUnplayed([&](Clip& clip) {
             remap(clip.assetRef);
             if (clip.stretchOrigin)
@@ -96,6 +113,55 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
         });
         return true;
     });
+}
+
+// The one list of places an audio file ref can sit. A new kind of asset is added here and in remapAssetRefs, and every
+// pass that copies, adopts or cleans files then covers it.
+void TimelineDoc::forEachAssetRef(const std::function<void(const juce::String&)>& visit) const {
+    const auto visitClip = [&](const Clip& clip) {
+        if (clip.assetRef.isNotEmpty())
+            visit(clip.assetRef);
+        // A stretched clip keeps its original: the next stretch and undo both read it.
+        if (clip.stretchOrigin && clip.stretchOrigin->assetRef.isNotEmpty())
+            visit(clip.stretchOrigin->assetRef);
+    };
+    for (const auto& track : tracks) {
+        for (const auto& clip : track.clips)
+            visitClip(clip);
+        if (track.freeze.active())
+            visit(track.freeze.assetRef);
+    }
+    forEachStoredVariationClip(visitClip);
+}
+
+// Writes the fields directly: setClipAsset refuses a clip on a frozen track, and a file that moved is not an edit.
+bool TimelineDoc::remapAssetRefs(const std::map<juce::String, juce::String>& rewrite) {
+    const NotificationBatch batch(*this);
+    bool changed = remapStoredAssetRefs(rewrite);
+    const auto matches = [&](const juce::String& ref) { return rewrite.count(ref) != 0; };
+    const bool anyPlayed = std::any_of(tracks.begin(), tracks.end(), [&](const Track& track) {
+        return matches(track.freeze.assetRef) ||
+               std::any_of(track.clips.begin(), track.clips.end(), [&](const Clip& clip) {
+                   return matches(clip.assetRef) || (clip.stretchOrigin && matches(clip.stretchOrigin->assetRef));
+               });
+    });
+    if (!anyPlayed)
+        return changed;
+    const auto remap = [&](juce::String& ref) {
+        if (const auto it = rewrite.find(ref); it != rewrite.end())
+            ref = it->second;
+    };
+    applyMutation([&] {
+        for (auto& track : tracks) {
+            remap(track.freeze.assetRef);
+            for (auto& clip : track.clips) {
+                remap(clip.assetRef);
+                if (clip.stretchOrigin)
+                    remap(clip.stretchOrigin->assetRef);
+            }
+        }
+    });
+    return true;
 }
 
 // ------------------------------------------------------------------ the music --
@@ -233,6 +299,8 @@ bool TimelineDoc::setPlacementVariation(PlacementId id, int letter) {
     const auto* placement = getPlacement(id);
     if (placement == nullptr || placement->variation == letter || getVariation(placement->section, letter) == nullptr)
         return false;
+    if (refuseTimeEdit())
+        return false;
     return applyMutation([&] { return switchPlacementVariation(id, letter); });
 }
 
@@ -242,7 +310,7 @@ bool TimelineDoc::playVariationEverywhere(SectionId id, int letter) {
     const auto ids = placementsOf(id);
     const bool anyToSwitch =
         std::any_of(ids.begin(), ids.end(), [&](PlacementId p) { return getPlacement(p)->variation != letter; });
-    if (!anyToSwitch)
+    if (!anyToSwitch || refuseTimeEdit())
         return false;
     return applyMutation([&] {
         for (const auto placement : ids)

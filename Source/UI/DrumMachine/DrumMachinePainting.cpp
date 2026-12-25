@@ -2,6 +2,7 @@
 // draws the clip name, the cells and the playhead line. Only the cells in view are visited, and a playhead move
 // repaints just the old and new column strips and the line, so a stopped transport costs nothing.
 
+#include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
@@ -17,7 +18,6 @@ namespace {
 constexpr int kSwitchWidth = 184;
 constexpr int kPlayClipSlotWidth = 72;
 constexpr int kDrumHearNotesWidth = 24;
-constexpr int kStepsComboWidth = 56;
 constexpr int kLastButtonMinWidth = 18;
 constexpr int kSwingFieldHeight = 18;
 constexpr int kIdeasWidth = 56;
@@ -28,14 +28,12 @@ constexpr float kMutedHitAlpha = 0.4f;
 constexpr float kBeatGroupShadeAlpha = 0.03f;
 constexpr float kPlayColumnAlpha = 0.16f;
 constexpr float kFlashAlpha = 0.55f;
-constexpr float kAccentTickHeight = 2.0f;
 constexpr float kChanceFillAlpha = 0.5f;
-constexpr int kDenseStepPx = 3;
 constexpr float kPlayheadLineWidth = TimelinePlayheadOverlay::kLineWidth;
 constexpr int kPlayheadStripHalfWidth = TimelinePlayheadOverlay::kStripHalfWidth;
 constexpr double kMaxLineXMagnitude = 1.0e6;
-constexpr const char* kStepsCaption = "Steps per bar";
-constexpr const char* kShortStepsCaption = "Steps"; // the dropdown's title and tooltip still say it in full
+constexpr const char* kGridCaption = "Grid";
+constexpr int kCompactGridBoxPad = 6; // each side of the compact Grid box's text, inside its rounded ends
 
 // The font the toolbar captions are drawn in; their rects are measured with it so no caption touches its field at any
 // type size.
@@ -65,49 +63,50 @@ int groupGap(const synth::theme::Theme& theme, Fits groupsFit) {
 static_assert(DrumMachineComponent::kToolbarHeight == 20, "the toolbar matches the piano roll's header height");
 
 //==============================================================================
-const char* DrumMachineComponent::stepsCaption() const {
-    return shortStepsCaption_ ? kShortStepsCaption : kStepsCaption;
-}
-
 int DrumMachineComponent::swingFieldWidth() const { return swingField_.getIdealWidth(kSwingFieldHeight); }
 
 int DrumMachineComponent::humaniseFieldWidth() const { return humaniseField_.getIdealWidth(kSwingFieldHeight); }
 
+// Sets the Grid box full size or compact and returns the width its longest choice needs.
+int DrumMachineComponent::gridBoxWidth(bool compact) {
+    if (stepsCombo_.isCompact() != compact)
+        stepsCombo_.setCompact(compact);
+    return theme::AppLookAndFeel::comboBoxWidthToFitItems(stepsCombo_) + (compact ? 2 * kCompactGridBoxPad : 0);
+}
+
 void DrumMachineComponent::layoutToolbar() {
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
-    const int fullStepsCaptionW = captionWidth(theme, kStepsCaption);
+    const int stepsCaptionW = captionWidth(theme, kGridCaption);
     const int swingCaptionW = captionWidth(theme, "Swing");
     const int humaniseCaptionW = captionWidth(theme, "Humanise");
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
-    // A header without room for every group at its full gap shortens the first caption before anything else gives
-    // way. The caption font is the platform's own where no theme face resolves, so its width differs by system.
-    const int fullHeader = header.getWidth() - kClipsBackSlotWidth - kSwitchWidth - kPlayClipSlotWidth -
-                           kDrumHearNotesWidth - showAllWidth - 5 * kToolbarPad;
-    shortStepsCaption_ = fullHeader < fullStepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() +
-                                          humaniseCaptionW + humaniseFieldWidth() + 4 * theme.metrics.spacingUnit +
-                                          kToolbarPad + kLastButtonMinWidth;
-    const int stepsCaptionW = shortStepsCaption_ ? captionWidth(theme, kShortStepsCaption) : fullStepsCaptionW;
+    int stepsBoxW = gridBoxWidth(false);
     // What the three groups and the Ideas button need with a given gap; the name's share (which gives way first)
     // and the four buttons' pads come off the header before them.
     // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone; one still too
-    // narrow (wider system fonts) takes the chip's remaining room from Play clip, so no field is lost to the chip.
-    const int groupsNeeded = stepsCaptionW + kStepsComboWidth + swingCaptionW + swingFieldWidth() + humaniseCaptionW +
-                             humaniseFieldWidth() + 3 * kToolbarPad + kLastButtonMinWidth;
+    // narrow (wider system fonts) takes the chip's remaining room from Play clip, and then the Grid box turns compact
+    // (no chevron, smaller text), so no field is lost to either.
+    const auto groupsNeeded = [&] {
+        return stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
+               3 * kToolbarPad + kLastButtonMinWidth;
+    };
     const int fixedWidth = kSwitchWidth + kPlayClipSlotWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
-    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded;
+    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded();
     const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
-    const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded;
+    const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded();
     const int playWidth = kPlayClipSlotWidth - (tight ? kClipsBackCompactSlotWidth - 2 * kToolbarPad : 0);
+    if (header.getWidth() - backSlot - fixedWidth + kPlayClipSlotWidth - playWidth < groupsNeeded())
+        stepsBoxW = gridBoxWidth(true);
     const int beforeGroups = backSlot + kSwitchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
     const int gap = groupGap(theme, [&](int g) {
-        return header.getWidth() - beforeGroups >= stepsCaptionW + kStepsComboWidth + swingCaptionW +
-                                                       swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
-                                                       2 * g + kToolbarPad + kLastButtonMinWidth;
+        return header.getWidth() - beforeGroups >= stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() +
+                                                       humaniseCaptionW + humaniseFieldWidth() + 2 * g + kToolbarPad +
+                                                       kLastButtonMinWidth;
     });
     const int nameWidth =
         std::max(0, header.getWidth() - backSlot - kSwitchWidth - playWidth - kDrumHearNotesWidth - showAllWidth -
-                        kStepsComboWidth - stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW -
+                        stepsBoxW - stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW -
                         humaniseFieldWidth() - kIdeasWidth - 11 * kToolbarPad - 2 * (gap - kToolbarPad));
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight, backSlot));
     header.removeFromLeft(backSlot - (compactBack ? kToolbarPad : 0)); // the name starts where the piano roll's does
@@ -134,9 +133,9 @@ void DrumMachineComponent::layoutToolbar() {
     };
     const juce::Rectangle<int> none;
     stepsCaptionBounds_ = swingCaptionBounds_ = humaniseCaptionBounds_ = none;
-    if (takes(stepsCaptionW + kStepsComboWidth)) {
+    if (takes(stepsCaptionW + stepsBoxW)) {
         stepsCaptionBounds_ = header.removeFromLeft(stepsCaptionW);
-        stepsCombo_.setBounds(header.removeFromLeft(kStepsComboWidth));
+        stepsCombo_.setBounds(header.removeFromLeft(stepsBoxW));
         header.removeFromLeft(gap);
     } else {
         stepsCombo_.setBounds(none);
@@ -164,7 +163,7 @@ void DrumMachineComponent::layoutToolbar() {
 std::vector<DrumMachineComponent::HeaderCaptionForTest> DrumMachineComponent::headerCaptionsForTest() const {
     const auto& theme = synth::theme::themeOf(*this);
     std::vector<HeaderCaptionForTest> out;
-    for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{stepsCaption(), stepsCaptionBounds_},
+    for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{kGridCaption, stepsCaptionBounds_},
                                      {"Swing", swingCaptionBounds_},
                                      {"Humanise", humaniseCaptionBounds_}}) {
         HeaderCaptionForTest c{text, rect};
@@ -190,11 +189,14 @@ void DrumMachineComponent::paintToolbar(juce::Graphics& g) {
     g.setColour(theme.colors.border);
     g.drawHorizontalLine(kToolbarHeight - 1, 0.0f, static_cast<float>(getWidth()));
     const auto* c = clip();
-    paintClipEditorName(g, theme, nameBounds_.withTrimmedLeft(3), c != nullptr ? c->name : juce::String());
+    const int nameLeft = clipEditorNameLeft(backButton_.getBounds());
+    paintClipEditorName(g, theme,
+                        {nameLeft, nameBounds_.getY(), nameBounds_.getRight() - nameLeft, nameBounds_.getHeight()},
+                        c != nullptr ? c->name : juce::String());
     g.setFont(captionFont(theme));
     g.setColour(theme.colors.textMuted);
     // Right-justified inside the rect minus the gap, so the text ends one caption gap short of its control.
-    g.drawText(stepsCaption(), stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
+    g.drawText(kGridCaption, stepsCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);
     g.drawText("Swing", swingCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);
@@ -209,7 +211,8 @@ void DrumMachineComponent::paintLaneCaption(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
     g.setColour(theme.colors.textMuted);
-    g.drawText("for " + drumLaneForPitch(selectedPitch_).name, forBounds_, juce::Justification::centredLeft, true);
+    g.drawText("for " + drumLaneFor(kitRows(), selectedPitch_).name, forBounds_, juce::Justification::centredLeft,
+               true);
 }
 
 //==============================================================================
@@ -227,78 +230,102 @@ void DrumMachineComponent::paint(juce::Graphics& g) {
     }
 }
 
-// A dense grid (a step under a few pixels wide) draws plain rectangles: rounded corners and insets would eat the cell.
+// Row by row: the cells first, then the hits, so a hit on its way to another grid's cell is never covered by the cell
+// next to it.
 void DrumMachineComponent::paintCells(juce::Graphics& g) {
     const auto* c = clip();
     if (c == nullptr)
         return;
     const auto clipBounds = g.getClipBounds();
     const double stepLen = getStepBeats();
-    const int steps = getStepCount();
     const int first = std::max(0, static_cast<int>(std::floor((xToBeat(clipBounds.getX()) - c->startBeat) / stepLen)));
-    const int last =
-        std::min(steps - 1, static_cast<int>(std::floor((xToBeat(clipBounds.getRight()) - c->startBeat) / stepLen)));
-    const bool dense = stepLen * view_.pixelsPerBeat < kDenseStepPx;
+    const int last = std::min(getStepCount() - 1,
+                              static_cast<int>(std::floor((xToBeat(clipBounds.getRight()) - c->startBeat) / stepLen)));
     for (int row = 0; row < static_cast<int>(slots_.size()); ++row) {
+        const auto& slot = slots_[(size_t)row];
         const int top = rowTop(row);
-        const int height = rowHeightOf(slots_[(size_t)row]);
+        const int height = rowHeightOf(slot);
         if (height <= 0 || top + height < clipBounds.getY() || top > clipBounds.getBottom())
             continue;
+        std::vector<CellPaint> cells;
         for (int step = first; step <= last; ++step)
-            paintCell(g, slots_[(size_t)row], row, step, cellBounds(row, step), dense);
-        paintLeavingHits(g, slots_[(size_t)row], row, dense);
+            if (auto cell = cellToPaint(slot, row, step); !cell.area.isEmpty())
+                cells.push_back(std::move(cell));
+        paintRowBases(g, slot, row, cells);
+        for (const auto& cell : cells)
+            paintCell(g, cell);
+        paintLeavingHits(g, slot, row);
     }
 }
 
-// What the pieces of one cell's painting share.
-struct DrumMachineComponent::CellPaint {
-    drumgrid::CellKey key = 0;
-    drumgrid::CellKey hitKey = 0; ///< the cell whose hit is drawn: this one, or for a ghost the cell it repeats
-    int step = 0;
-    bool ghost = false;
-    float leaving = -1.0f; ///< 0..1 progress of a previous-grid hit shrinking out; -1 for a cell of this grid
-    int pitch = 0;
-    juce::Rectangle<float> area;
-    float radius = 0.0f;
-    float rowAlpha = 1.0f;
-    bool dense = false;
-};
-
-void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, int row, int step,
-                                     juce::Rectangle<int> rect, bool dense) {
-    if (rect.isEmpty())
-        return;
-    const auto& theme = synth::theme::themeOf(*this);
-    const int pitch = slot.lane.pitch;
+DrumMachineComponent::CellPaint DrumMachineComponent::cellToPaint(const LaneSlot& slot, int row, int step) const {
     CellPaint cell;
-    cell.key = drumgrid::cellKey(pitch, step);
+    const int pitch = slot.lane.pitch;
+    const double stepLen = getStepBeats();
     const int source = ghostSourceStep(row, step);
+    cell.key = drumgrid::cellKey(pitch, step);
     cell.ghost = source >= 0;
     cell.hitKey = cell.ghost ? drumgrid::cellKey(pitch, source) : cell.key;
     cell.step = step;
     cell.pitch = pitch;
-    cell.area = rect.toFloat();
-    cell.radius = dense ? 0.0f : theme.metrics.cornerRadiusSmall;
+    cell.area = cellBounds(row, step).toFloat();
+    if (const auto* c = clip())
+        cell.shownShare = std::min(1.0, (c->lengthBeats - step * stepLen) / stepLen);
+    cell.radius = cellRadius(stepLen);
     cell.rowAlpha = slot.reveal * (rowSilenced(pitch) ? kSilencedAlpha : 1.0f);
-    cell.dense = dense;
-    paintCellBase(g, cell, step);
+    cell.dense = cell.radius <= 0.0f;
+    cell.hits = hitsToPaint(cell, row);
+    return cell;
+}
 
-    // A leaving hit is drawn from the velocity its motion remembers, since the cell no longer holds it.
-    int velocity = getCellVelocity(row, step);
+// A leaving hit is drawn from what its motion remembers, since the cell no longer holds it.
+drumgrid::CellHits DrumMachineComponent::hitsToPaint(const CellPaint& cell, int row) const {
+    if (cell.ghost)
+        return shownHits(cell.hitKey);
+    const int velocity = getCellVelocity(row, cell.step);
+    if (velocity > 0)
+        return gesture_.kind == Gesture::Kind::Stroke && gesture_.strokeKeys.count(cell.key) > 0
+                   ? drumgrid::previewHit(velocity)
+                   : shownHits(cell.key);
     const auto motion = hitMotions_.find(cell.key);
-    if (cell.ghost) {
-        const auto repeated = cells_.find(cell.hitKey);
-        velocity = repeated == cells_.end() ? 0 : repeated->second.velocity;
-    } else if (velocity == 0 && motion != hitMotions_.end() && !motion->second.growing) {
-        velocity = motion->second.velocity;
+    return motion != hitMotions_.end() && !motion->second.growing ? motion->second.hits : drumgrid::CellHits{};
+}
+
+// The row's empty cells. Just after the step changed, the previous grid's cells with these fading in over them.
+void DrumMachineComponent::paintRowBases(juce::Graphics& g, const LaneSlot& slot, int row,
+                                         const std::vector<CellPaint>& cells) {
+    const float fade = gridFade();
+    const auto* c = clip();
+    if (fade < 1.0f && c != nullptr && fadingStepBeats_ > 0.0) {
+        const auto visible = g.getClipBounds();
+        const double from = std::max(0.0, xToBeat(visible.getX()) - c->startBeat);
+        const double to = std::min(c->lengthBeats, xToBeat(visible.getRight()) - c->startBeat);
+        CellPaint old;
+        old.pitch = slot.lane.pitch;
+        old.radius = cellRadius(fadingStepBeats_);
+        old.dense = old.radius <= 0.0f;
+        old.rowAlpha = slot.reveal * (rowSilenced(old.pitch) ? kSilencedAlpha : 1.0f);
+        for (old.step = static_cast<int>(std::floor(from / fadingStepBeats_)); old.step * fadingStepBeats_ < to;
+             ++old.step) {
+            const double start = old.step * fadingStepBeats_;
+            old.key = drumgrid::cellKey(old.pitch, old.step);
+            old.area = cellRectForSpan(row, start, std::min(fadingStepBeats_, c->lengthBeats - start)).toFloat();
+            paintCellBase(g, old, fadingStepBeats_, fadingHits_.count(old.key) == 0);
+        }
+        g.beginTransparencyLayer(fade);
+        g.setColour(synth::theme::themeOf(*this).colors.bg1);
+        g.fillRect(visible.withY(rowTop(row)).withHeight(rowHeightOf(slot)));
     }
-    if (velocity > 0) {
-        paintCellHit(g, slot, cell, velocity);
-    } else {
-        g.setColour(theme.colors.border.withMultipliedAlpha(cell.rowAlpha * kRestingAlpha));
-        if (!dense)
-            g.drawRoundedRectangle(cell.area.reduced(0.5f), cell.radius, 1.0f);
-    }
+    for (const auto& cell : cells)
+        paintCellBase(g, cell, getStepBeats(), cell.hits.velocity <= 0);
+    if (fade < 1.0f && c != nullptr && fadingStepBeats_ > 0.0)
+        g.endTransparencyLayer();
+}
+
+void DrumMachineComponent::paintCell(juce::Graphics& g, const CellPaint& cell) {
+    const auto& theme = synth::theme::themeOf(*this);
+    if (cell.hits.velocity > 0)
+        paintCellHit(g, cell);
     if (gesture_.kind == Gesture::Kind::Stroke && gesture_.strokeKeys.count(cell.key) > 0)
         paintStrokeOutline(g, cell.area, cell.radius);
     // A cell a pattern change just touched keeps an outline in the theme's change colour that fades out. A line in the
@@ -307,20 +334,20 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
     if (const float amount = changedAmount(cell.key); amount > 0.0f) {
         if (!cell.dense) {
             juce::Graphics::ScopedSaveState state(g);
-            if (velocity > 0 && drumgrid::isAccent(velocity))
-                g.excludeClipRegion(
-                    rect.withTrimmedTop(1).withHeight(static_cast<int>(kAccentTickHeight)).reduced(2, 0));
+            if (accentTick(cell.hits) > 0.0f)
+                g.excludeClipRegion(cell.area.toNearestInt().withHeight(
+                    static_cast<int>(drumcell::kChangeOutlineWidth * 2.0f))); // the tick's band
             g.setColour(theme.colors.bg1.withMultipliedAlpha(amount));
-            g.drawRoundedRectangle(cell.area.reduced(2.25f), cell.radius, 1.5f); // covers 1.5..3 px in
+            drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kChangeOutlineWidth,
+                                   drumcell::kChangeOutlineWidth); // covers 1.5..3 px in
         }
         g.setColour(theme.colors.changeOutline.withMultipliedAlpha(amount));
-        g.drawRoundedRectangle(cell.area.reduced(0.75f), cell.radius, 1.5f);
+        drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kChangeOutlineWidth); // covers 0..1.5 px in
     }
 }
 
 // The hits of the previous grid, still shrinking out at their old places after the resolution changed.
-void DrumMachineComponent::paintLeavingHits(juce::Graphics& g, const LaneSlot& slot, int row, bool dense) {
-    const auto& theme = synth::theme::themeOf(*this);
+void DrumMachineComponent::paintLeavingHits(juce::Graphics& g, const LaneSlot& slot, int row) {
     for (const auto& hit : leavingHits_) {
         if (hit.pitch != slot.lane.pitch)
             continue;
@@ -328,38 +355,41 @@ void DrumMachineComponent::paintLeavingHits(juce::Graphics& g, const LaneSlot& s
         cell.key = cell.hitKey = -1; // no cell of the current grid: no motion, mark or flash is looked up for it
         cell.pitch = hit.pitch;
         cell.area = cellRectForSpan(row, hit.startBeat, hit.lengthBeats).toFloat();
-        cell.radius = dense ? 0.0f : theme.metrics.cornerRadiusSmall;
+        cell.radius = cellRadius(hit.lengthBeats);
         cell.rowAlpha = slot.reveal * (rowSilenced(hit.pitch) ? kSilencedAlpha : 1.0f);
-        cell.dense = dense;
+        cell.dense = cell.radius <= 0.0f;
         cell.leaving = leavingProgress(hit);
+        cell.hits = hit.hits;
         if (!cell.area.isEmpty())
-            paintCellHit(g, slot, cell, hit.velocity);
+            paintCellHit(g, cell);
     }
 }
 
-// The empty cell: its surface, the shaded beat group and the playing column's tint.
-void DrumMachineComponent::paintCellBase(juce::Graphics& g, const CellPaint& cell, int step) {
+// The cell without its hit: its surface, the shaded beat group, the playing column's tint, and an `empty` one's border.
+void DrumMachineComponent::paintCellBase(juce::Graphics& g, const CellPaint& cell, double stepBeats, bool empty) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     // Every other beat group is shaded like the step sequencer's every other group of four, so the pulse stays
-    // readable; steps per beat is a whole number for every choice.
-    const double stepsPerBeat = static_cast<double>(stepsPerBar()) / std::max(1.0, beatsPerBar());
-    const int group = static_cast<int>(std::floor(static_cast<double>(step) / std::max(1.0, stepsPerBeat)));
+    // readable. A cell belongs to the beat it starts in, so a dotted grid's groups differ in size.
+    const int group = static_cast<int>(std::floor(cell.step * stepBeats + drumgrid::kBeatEpsilon));
     g.setColour(colors.surface.withMultipliedAlpha(cell.rowAlpha));
     g.fillRoundedRectangle(cell.area, cell.radius);
     if (group % 2 == 1) {
         g.setColour(colors.textPrimary.withAlpha(kBeatGroupShadeAlpha * cell.rowAlpha));
         g.fillRoundedRectangle(cell.area, cell.radius);
     }
-    if (showsPlayhead() && step == playStep_) {
+    if (showsPlayhead() && cell.step == playStep_ && stepBeats == getStepBeats()) {
         g.setColour(colors.accent.withAlpha(kPlayColumnAlpha * cell.rowAlpha));
         g.fillRoundedRectangle(cell.area, cell.radius);
     }
+    if (empty && !cell.dense) {
+        g.setColour(colors.border.withMultipliedAlpha(cell.rowAlpha * kRestingAlpha));
+        drumcell::strokeBorder(g, cell.area, cell.radius, drumcell::kRestingBorderWidth);
+    }
 }
 
-// A hit: the fill to its velocity (dimmer when it only plays some of the time), the accent tick, its marks and the
-// flash, all in the hit's grow-in or shrink-out motion.
-void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot, const CellPaint& cell, int velocity) {
-    const auto& area = cell.area;
+// A hit: its blocks (dimmer when it only plays some of the time), its marks and the flash, all in the hit's grow-in or
+// shrink-out motion.
+void DrumMachineComponent::paintCellHit(juce::Graphics& g, const CellPaint& cell) {
     float motionAlpha = 1.0f;
     float scale = 1.0f;
     if (cell.ghost)
@@ -374,43 +404,23 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
         scale = hitScaleAt(cell.key, motionAlpha);
     const auto found = cells_.find(cell.hitKey);
     const bool present = found != cells_.end();
-    const bool noteMuted = present && found->second.muted;
-    const auto marks = present ? describeCellMarks(found->second, getRowSwing(cell.pitch), cell.step) : DrumCellMarks{};
-    const float alpha = cell.rowAlpha * motionAlpha * (noteMuted ? kMutedHitAlpha : 1.0f);
-    const float fillHeight = std::max(1.0f, area.getHeight() * static_cast<float>(velocity) / 127.0f);
-    const auto fill = area.withTop(area.getBottom() - fillHeight);
-    const auto centre = area.getCentre();
+    DrumCellMarks marks;
+    if (present)
+        marks = marksOf(cell.pitch, cell.step, shownHits(cell.hitKey));
+    const float alpha = cell.rowAlpha * motionAlpha * (present && found->second.muted ? kMutedHitAlpha : 1.0f);
+    const auto centre = cell.area.getCentre();
     const auto scaled = juce::AffineTransform::scale(scale, scale, centre.x, centre.y);
-    juce::Path body;
-    body.addRoundedRectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight(), cell.radius);
-    body.applyTransform(scaled);
-    juce::Path fillPath;
-    fillPath.addRoundedRectangle(fill.getX(), fill.getY(), fill.getWidth(), fill.getHeight(), cell.radius);
-    fillPath.applyTransform(scaled);
-    {
-        juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(body.getBounds().getSmallestIntegerContainer());
-        g.setColour(slot.lane.colour.withMultipliedAlpha(alpha * (marks.dimmed ? kChanceFillAlpha : 1.0f)));
-        g.fillPath(fillPath);
-        if (drumgrid::isAccent(velocity) && !cell.dense) {
-            const auto tick = juce::Rectangle<float>(area.getX() + 2.0f, area.getY() + 1.0f, area.getWidth() - 4.0f,
-                                                     kAccentTickHeight);
-            g.setColour(juce::Colours::white.withMultipliedAlpha(alpha));
-            g.fillRect(tick.transformedBy(scaled).getIntersection(area));
-        }
-    }
+    const auto blocks = paintCellBlocks(g, cell, scaled, alpha, marks.dimmed ? kChanceFillAlpha : 1.0f);
     {
         // The marks move with the hit and may sit just outside its body (an early tick), so they are not clipped to it.
         juce::Graphics::ScopedSaveState state(g);
         g.addTransform(scaled);
-        paintCellMarks(g, area, marks, alpha, cell.dense);
+        paintCellMarks(g, cell.area, marks, alpha, cell.dense);
     }
     const float flash = flashAmount(cell.key);
     if (flash > 0.0f) {
-        juce::Graphics::ScopedSaveState state(g);
-        g.reduceClipRegion(body.getBounds().getSmallestIntegerContainer());
         g.setColour(juce::Colours::white.withAlpha(kFlashAlpha * flash * alpha));
-        g.fillPath(fillPath);
+        g.fillPath(blocks);
     }
 }
 
@@ -422,21 +432,20 @@ void DrumMachineComponent::paintPlayhead(juce::Graphics& g) {
 }
 
 void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
-    if (!hasKeyboardFocus(false) || !clipId_.isValid() || slots_.empty())
+    if (!showsFocusRing(*this) || !clipId_.isValid() || slots_.empty())
         return;
     const auto rect = cellBounds(focus_.row, focus_.step);
     if (rect.isEmpty() || !gridRegion().intersects(rect))
         return;
     juce::Graphics::ScopedSaveState state(g);
     g.reduceClipRegion(gridRegion());
-    paintFocusRingAlways(g, rect.toFloat().expanded(1.5f), *this,
-                         synth::theme::themeOf(*this).metrics.cornerRadiusSmall);
+    const auto& theme = synth::theme::themeOf(*this);
+    drumcell::strokeFocusRing(g, theme, rect.toFloat(), cellRadius(getStepBeats()));
 }
 
 //==============================================================================
 void DrumMachineComponent::setTransportPlaying(bool playing) {
-    if (playing)
-        stopClipPreview(); // the song plays alone
+    clipLoop_->transportChanged(playing); // the song plays alone, or hands over to a Play clip pressed while it played
     if (playing_ == playing)
         return;
     playing_ = playing;

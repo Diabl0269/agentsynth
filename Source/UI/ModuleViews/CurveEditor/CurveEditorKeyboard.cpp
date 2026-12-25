@@ -14,10 +14,11 @@
 namespace synth::ui {
 
 namespace {
-// Without snapping: a point moves a fiftieth of the visible time range and of the level range per
-// press. Shift divides either by this factor.
-constexpr double kTimeStepFraction = 1.0 / 50.0;
-constexpr double kLevelStep = 1.0 / 50.0;
+// Without snapping: a point moves a hundredth of the visible time range and of the level range per
+// press (the point-editor matrix's tap-is-fine column holds every editor to a small first step). Shift divides either
+// by this factor.
+constexpr double kTimeStepFraction = 1.0 / 100.0;
+constexpr double kLevelStep = 1.0 / 100.0;
 constexpr double kFineDivisor = 5.0;
 
 } // namespace

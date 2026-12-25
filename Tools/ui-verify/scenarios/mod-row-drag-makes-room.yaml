@@ -48,6 +48,6 @@ steps:
   - mouseUp: {id: timelineTrackHeaderViewport, x: 100, y: 278}
   - screenshot: {name: just-dropped}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
   - expect: {id: LFO 2 mod lane on Ratio, exists: false}
   - screenshot: {name: dropped}

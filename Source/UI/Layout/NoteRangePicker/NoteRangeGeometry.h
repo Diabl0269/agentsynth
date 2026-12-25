@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
+#include "UI/Layout/PianoKeyShape.h"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -23,10 +24,7 @@ constexpr float kScrollBaseKeysPerSecond = 4.0f;
 constexpr float kScrollRampKeysPerSecond = 9.0f; ///< Added for every key the pointer is past the edge zone.
 constexpr float kScrollMaxKeysPerSecond = 70.0f;
 
-inline bool isBlackKey(int pitch) noexcept {
-    const int pc = pitch % 12;
-    return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-}
+inline bool isBlackKey(int pitch) noexcept { return pianokeys::isBlackPitchClass(pitch % 12); }
 
 /** How many white keys lie left of the white key at or below `pitchClass` (0..11): C 0, D 1, E 2, F 3, G 4, A 5, B 6.
  */
@@ -223,53 +221,6 @@ inline Range bandCentredOn(int pitch, int low, int high, const MusicalScale* sca
         hi = scale->stepBy(lo, notes);
     }
     return {lo, std::max(lo, hi)};
-}
-
-// ---- Typing a note -----------------------------------------------------------------------------------------
-
-/** The pitch a typed key name means: a letter A to G, an optional # or b, an optional minus and the octave number,
- *  as "C#3" or "Bb-1" (case of the letter does not matter; `middleCOctave` is the octave MIDI 60 is in). Nothing when
- *  it is not such a name or the pitch is outside 0..127. */
-inline std::optional<int> parseNoteName(const std::string& text, int middleCOctave) noexcept {
-    size_t i = 0;
-    while (i < text.size() && text[i] == ' ')
-        ++i;
-    if (i >= text.size())
-        return std::nullopt;
-    static constexpr int kBase[7] = {9, 11, 0, 2, 4, 5, 7}; // A B C D E F G
-    const char letter = text[i];
-    const char upper = (char)((letter >= 'a' && letter <= 'g') ? letter - 'a' + 'A' : letter);
-    if (upper < 'A' || upper > 'G')
-        return std::nullopt;
-    int pitchClass = kBase[upper - 'A'];
-    ++i;
-    if (i < text.size() && (text[i] == '#' || text[i] == 'b')) {
-        pitchClass += text[i] == '#' ? 1 : -1;
-        ++i;
-    }
-    bool negative = false;
-    if (i < text.size() && text[i] == '-') {
-        negative = true;
-        ++i;
-    }
-    if (i >= text.size() || text[i] < '0' || text[i] > '9')
-        return std::nullopt;
-    int octave = 0;
-    for (; i < text.size() && text[i] >= '0' && text[i] <= '9'; ++i) {
-        octave = octave * 10 + (text[i] - '0');
-        if (octave > 99)
-            return std::nullopt;
-    }
-    while (i < text.size() && text[i] == ' ')
-        ++i;
-    if (i != text.size())
-        return std::nullopt;
-    if (negative)
-        octave = -octave;
-    const int pitch = (octave + 5 - middleCOctave) * 12 + pitchClass;
-    if (pitch < 0 || pitch > 127)
-        return std::nullopt;
-    return pitch;
 }
 
 } // namespace synth::ui::noterange

@@ -39,7 +39,7 @@ int EQCurveComponent::hitTestBand(juce::Point<float> p) const {
 
 // Slots 1-4 keep their home-frequency picking (and their own types); past four the lowest free slot is reused as a
 // Bell. The band's settings are written before it switches on, so it never plays its old shape.
-int EQCurveComponent::addBandAt(float freqHz, float gainDb) {
+int EQCurveComponent::addBandAt(float freqHz, float gainDb, bool asBell) {
     int band = eqModule.findBandForNewPoint(freqHz);
     const bool extra = band < 0;
     if (extra)
@@ -48,7 +48,7 @@ int EQCurveComponent::addBandAt(float freqHz, float gainDb) {
         return -1;
 
     beginGesture();
-    if (extra)
+    if (extra || asBell)
         eqModule.setBandType(band, synth::eq::BandType::Peak);
     eqModule.setBandFreq(band, freqHz);
     eqModule.setBandGain(band, gainDb);
@@ -63,6 +63,9 @@ int EQCurveComponent::addBandAt(float freqHz, float gainDb) {
 }
 
 int EQCurveComponent::addPointAt(juce::Point<float> p) { return addBandAt(freqAtX(p.x), gainAtY(p.y)); }
+
+// For a band placed on one frequency: a home shelf there would turn down everything below or above it too.
+int EQCurveComponent::addBellAt(float freqHz) { return addBandAt(freqHz, 0.0f, true); }
 
 int EQCurveComponent::addBandInLargestGap() {
     std::vector<float> logs;
@@ -111,7 +114,7 @@ bool EQCurveComponent::duplicateSelectedBand() {
 }
 
 void EQCurveComponent::removeBand(int band) {
-    if (band < 0 || band >= Module::kMaxBands || !eqModule.isBandEnabled(band))
+    if (band < 0 || band >= Module::kMaxBands || !eqModule.isBandShown(band))
         return;
     if (eqModule.getSoloBand() == band) {
         ownsSolo_ = false;
@@ -182,7 +185,7 @@ bool EQCurveComponent::nudgeSelectedBand(float octaves, float dbDelta) {
 void EQCurveComponent::selectBand(int band) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
-    if (!eqModule.isBandEnabled(band)) {
+    if (!eqModule.isBandShown(band)) {
         beginGesture();
         eqModule.setBandEnabled(band, true);
         endGesture();
@@ -212,8 +215,9 @@ void EQCurveComponent::refreshFromModule() {
 
 bool EQCurveComponent::bandsDiffer(const Module::BandSnapshots& a, const Module::BandSnapshots& b) {
     for (size_t i = 0; i < a.size(); ++i)
-        if (a[i].enabled != b[i].enabled || a[i].freqHz != b[i].freqHz || a[i].gainDb != b[i].gainDb ||
-            a[i].q != b[i].q || a[i].type != b[i].type || a[i].slopeDbPerOct != b[i].slopeDbPerOct)
+        if (a[i].enabled != b[i].enabled || a[i].shown != b[i].shown || a[i].freqHz != b[i].freqHz ||
+            a[i].gainDb != b[i].gainDb || a[i].q != b[i].q || a[i].type != b[i].type ||
+            a[i].slopeDbPerOct != b[i].slopeDbPerOct)
             return true;
     return false;
 }
@@ -239,7 +243,7 @@ public:
         for (auto* c = e.originalComponent; c != nullptr && c != scope_.getComponent(); c = c->getParentComponent())
             if (c == &curve_ || isControl(*c))
                 return;
-        curve_.setSelectedBand(-1);
+        curve_.collapseToSelectedBand();
     }
 
 private:
@@ -252,6 +256,13 @@ private:
     EQCurveComponent& curve_;
     juce::Component::SafePointer<juce::Component> scope_;
 };
+
+// The open chip follows the selected band, never focus or a stray click: an empty click only ends a group, so the band
+// keeps its chip open.
+void EQCurveComponent::collapseToSelectedBand() {
+    if (getSelectedBands().size() > 1)
+        setSelectedBand(selectedBand);
+}
 
 void EQCurveComponent::deselectOnPressOutside(juce::Component& scope) {
     outsidePress_.reset();
@@ -371,7 +382,7 @@ void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
     dragStart_.clear();
     dragBand = -1;
     if (hold_->box.release() == synth::ui::PointBoxGesture::Release::click)
-        setSelectedBand(-1);
+        collapseToSelectedBand();
     syncReadouts();
 }
 
@@ -379,6 +390,8 @@ void EQCurveComponent::mouseDoubleClick(const juce::MouseEvent& e) {
     const int band = hitTestBand(e.position);
     if (band >= 0)
         removeBand(band);
+    else if (onMarginDoubleClick && !plotArea().contains(e.position))
+        onMarginDoubleClick(e); // the margin around the plot is the card's background, not the curve
     else
         addPointAt(e.position);
 }

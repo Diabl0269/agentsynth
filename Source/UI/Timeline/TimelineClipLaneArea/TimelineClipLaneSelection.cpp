@@ -5,9 +5,11 @@
 // TimelineClipLane*.cpp files in this directory hold the rest of the class.
 
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneProcess.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -47,6 +49,8 @@ bool TimelineClipLaneArea::keyPressed(const juce::KeyPress& key) {
     if (handleKeyboardClipKey(key))
         return true;
     if (matchesRenderToAudioKey(key) && renderSelectionToAudio())
+        return true;
+    if (process_->handleKey(key))
         return true;
 
     // P = loop the selection (Cubase's locators-to-selection). Rebindable through
@@ -104,6 +108,9 @@ bool TimelineClipLaneArea::keyPressed(const juce::KeyPress& key) {
         auto ids = selection_.getSelected();
         if (ids.empty() || doc_ == nullptr)
             return false;
+        if (std::any_of(ids.begin(), ids.end(),
+                        [this](synth::ClipId id) { return TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id); }))
+            return true; // a frozen track's clips stay, so none of the selection goes
 
         auto mutate = [this, ids] {
             for (auto id : ids)

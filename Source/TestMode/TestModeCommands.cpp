@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeCommands.h"
 #include "MainComponent/MainComponent.h"
+#include "MainComponent/MainComponentSnippetShareSeams.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "ProjectBundle.h"
@@ -10,12 +11,14 @@
 #include "TestMode/TestModeAudioPump.h"
 #include "TestMode/TestModeComponents.h"
 #include "TestMode/TestModeFeedVisual.h"
+#include "TestMode/TestModeFileDrop.h"
 #include "TestMode/TestModeInput.h"
 #include "TestMode/TestModeMidiInject.h"
 #include "TestMode/TestModePopWatch.h"
 #include "TestMode/TestModePresentedFrame.h"
 #include "TestMode/TestModeScreenFrame.h"
 #include "TestMode/TestModeTestInput.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -133,9 +136,10 @@ StepResult cmdClick(const juce::var& args, Scratch&, int) {
         return StepResult::failed(error);
     const auto point = localPointArg(args, found, "x", "y");
     const int clicks = args.hasProperty("clicks") ? static_cast<int>(args["clicks"]) : 1;
+    const auto id = found.component->getComponentID(); // read first: the input may destroy the component
     if (!click(*found.component, point, button, clicks, keys, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // The rest of a wheel series: one more event every `everyMs`, each `decay` times the last, so a swipe or a fling is on
@@ -167,17 +171,18 @@ StepResult cmdWheel(const juce::var& args, Scratch&, int) {
     const bool inertial = static_cast<bool>(args.getProperty("inertial", false));
     const bool smooth = static_cast<bool>(args.getProperty("smooth", false));
     const int count = juce::jlimit(1, 400, static_cast<int>(args.getProperty("count", 1)));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
     if (!wheel(*found.component, point, dx, dy, keys, error, smooth, inertial))
         return StepResult::failed(error);
     if (count > 1) {
         const int everyMs = juce::jlimit(1, 1000, static_cast<int>(args.getProperty("everyMs", 8)));
         const float decay = static_cast<float>(static_cast<double>(args.getProperty("decay", 1.0)));
-        juce::Timer::callAfterDelay(everyMs, [=,
-                                              target = juce::Component::SafePointer<juce::Component>(found.component)] {
+        juce::Timer::callAfterDelay(everyMs, [=] {
             sendWheelSeries(target, point, dx * decay, dy * decay, keys, smooth, inertial, count - 1, everyMs, decay);
         });
     }
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // A mouse move with no button down: what a user does to rest the pointer on something (a hover, a tooltip).
@@ -187,9 +192,10 @@ StepResult cmdHover(const juce::var& args, Scratch&, int) {
         return StepResult::failed(found.error);
     const auto point = localPointArg(args, found, "x", "y");
     juce::String error;
+    const auto id = found.component->getComponentID();
     if (!sendMouse({found.component, point, juce::ModifierKeys(), false, Button::left}, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // The content of the window holding `id` becomes width x height, as a drag on the window's corner would make it (a
@@ -221,11 +227,13 @@ StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirs
     // Held-button steps go to the window the press happened in, as the OS sends them, so a move past the window's
     // edge reaches the drag as a real mouse's does; `captured: false` refuses a point outside the target's window.
     const bool captured = static_cast<bool>(args.getProperty("captured", true));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
     if (arriveFirst && !sendMouse({found.component, point, keys, false, Button::left, captured}, error))
         return StepResult::failed(error);
-    if (!sendMouse({found.component, point, keys, buttonDown, Button::left, captured}, error))
+    if (!sendMouse({target.getComponent(), point, keys, buttonDown, Button::left, captured}, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 StepResult cmdMouseDown(const juce::var& args, Scratch&, int) { return sendHeldMouse(args, true, true); }
@@ -500,6 +508,36 @@ StepResult cmdSaveProject(const juce::var& args, Scratch&, int) {
                                           : StepResult::failed("could not save " + bundle.getFullPathName());
 }
 
+// What picking a file in the snippet Export... and Import... dialogs does, without the dialog: both answer `path`
+// until the command is sent again with no path.
+StepResult cmdSnippetFilePick(const juce::var& args, Scratch&, int) {
+    auto* mc = mainComponent();
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    const juce::String path = args.getProperty("path", {}).toString();
+    if (path.isEmpty()) {
+        synth::snippetShareSeams() = {};
+        return StepResult::done(object({{"path", juce::String()}}));
+    }
+    const juce::File file(path);
+    synth::snippetShareSeams().exportPrompt = [file](const juce::String&,
+                                                     std::function<void(const juce::File&)> onFile) { onFile(file); };
+    synth::snippetShareSeams().importPrompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
+}
+
+// What picking a file in the Knowledge card's Import... dialog does, without the dialog: it answers `path` until the
+// command is sent again with no path.
+StepResult cmdKnowledgeFilePick(const juce::var& args, Scratch&, int) {
+    const juce::String path = args.getProperty("path", {}).toString();
+    synth::ui::knowledgeImportSeams() = {};
+    if (path.isEmpty())
+        return StepResult::done(object({{"path", juce::String()}}));
+    const juce::File file(path);
+    synth::ui::knowledgeImportSeams().prompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
+}
+
 StepResult cmdWaitForIdle(const juce::var& args, Scratch& s, int attempt) {
     const double timeoutMs = args.hasProperty("timeoutMs") ? static_cast<double>(args["timeoutMs"]) : 5000.0;
     const double settleMs = args.hasProperty("settleMs") ? static_cast<double>(args["settleMs"]) : 100.0;
@@ -643,6 +681,8 @@ CommandTable CommandTable::standard() {
     table.add("screenshot", {cmdScreenshot});
     table.add("openProject", {cmdOpenProject});
     table.add("saveProject", {cmdSaveProject});
+    table.add("snippetFilePick", {cmdSnippetFilePick});
+    table.add("knowledgeFilePick", {cmdKnowledgeFilePick});
     table.add("skipPluginForNextLoad", {cmdSkipPluginForNextLoad});
     table.add("systemWillSleep", {cmdSystemWillSleep});
     table.add("systemDidWake", {cmdSystemDidWake});
@@ -656,6 +696,7 @@ CommandTable CommandTable::standard() {
     registerMidiInjectCommands(table);
     registerAiAnswerCommands(table);
     registerFeedVisualCommands(table);
+    registerFileDropCommands(table);
     table.add("slowMotion", {cmdSlowMotion});
     table.add("quit", {cmdQuit});
     table.add("requestQuit", {cmdRequestQuit});

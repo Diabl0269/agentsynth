@@ -8,11 +8,12 @@
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "Mixer/MixerGraphLookup.h"
+#include "MixerBusHead.h"
 #include "Modules/ChannelStripModule.h"
-#include "Modules/MasterModule.h"
-#include "Modules/RecordTapModule.h"
 #include <algorithm>
 #include <set>
+#include <tuple>
 
 namespace synth {
 
@@ -20,17 +21,8 @@ namespace {
 using NodeID = juce::AudioProcessorGraph::NodeID;
 using Connection = juce::AudioProcessorGraph::Connection;
 
-juce::AudioProcessor* processorAt(juce::AudioProcessorGraph& graph, NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    return node != nullptr ? node->getProcessor() : nullptr;
-}
-
-ChannelStripModule* stripAt(juce::AudioProcessorGraph& graph, NodeID id) {
-    return dynamic_cast<ChannelStripModule*>(processorAt(graph, id));
-}
-
 ModuleBase* moduleAt(juce::AudioProcessorGraph& graph, NodeID id) {
-    return dynamic_cast<ModuleBase*>(processorAt(graph, id));
+    return dynamic_cast<ModuleBase*>(processorFor(graph, id));
 }
 
 /** `module`'s PortRole::Sidechain (Key) raw input channels, ascending -- queried off the module's own
@@ -53,15 +45,6 @@ NodeID keyModuleOf(juce::AudioProcessorGraph& graph, const ConnectionIndex& cabl
     auto* module = moduleAt(graph, pin.nodeID);
     const bool isKey = module != nullptr && module->mapInputChannel(pin.channelIndex).role == PortRole::Sidechain;
     return isKey ? pin.nodeID : NodeID{};
-}
-
-bool isReachTerminal(const juce::AudioProcessor* processor) {
-    if (processor == nullptr)
-        return true;
-    if (dynamic_cast<const RecordTapModule*>(processor) != nullptr ||
-        dynamic_cast<const MasterModule*>(processor) != nullptr)
-        return true;
-    return dynamic_cast<const juce::AudioProcessorGraph::AudioGraphIOProcessor*>(processor) != nullptr;
 }
 
 /** Forward from `start`, expanding THROUGH strips, to see whether `goal` is reachable -- the cycle
@@ -91,7 +74,7 @@ bool reaches(juce::AudioProcessorGraph& graph, const std::vector<Connection>& co
                 return true;
             if (!visited.insert(destId).second)
                 continue;
-            if (isReachTerminal(processorAt(graph, destId)))
+            if (isReachTerminal(processorFor(graph, destId)))
                 continue;
             queue.push_back(destId);
         }
@@ -116,7 +99,8 @@ std::vector<Connection> dropSlotCables(juce::AudioProcessorGraph& graph, NodeID 
     return doomed;
 }
 
-/** Wires `slot`'s stereo pair into `target`: a strip's own ch0 / kRightBase, or a Key
+/** Wires `slot`'s stereo pair into `target`: a strip's own ch0 / kRightBase (a bus's chain head
+ *  instead, so the bus's inserts process the send), or a Key
  *  target's first two PortRole::Sidechain channels (both legs onto the one Key channel if a module
  *  ever declares a single one). Rolls the left leg back if the right one is refused, so a half-wired
  *  send never exists. */
@@ -129,8 +113,13 @@ bool wireSlot(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot, co
         leftDest = keys[0];
         rightDest = keys.size() > 1 ? keys[1] : keys[0];
     }
-    const Connection leftEdge{{sourceStrip, ChannelStripModule::sendLeftChannel(slot)}, {target.node, leftDest}};
-    const Connection rightEdge{{sourceStrip, ChannelStripModule::sendRightChannel(slot)}, {target.node, rightDest}};
+    NodeID landing = target.node;
+    if (!target.key && isBusStrip(graph, target.node)) {
+        landing = busChainHead(graph, target.node);
+        std::tie(leftDest, rightDest) = busHeadInputChannels(graph, landing, target.node);
+    }
+    const Connection leftEdge{{sourceStrip, ChannelStripModule::sendLeftChannel(slot)}, {landing, leftDest}};
+    const Connection rightEdge{{sourceStrip, ChannelStripModule::sendRightChannel(slot)}, {landing, rightDest}};
     if (!graph.addConnection(leftEdge))
         return false;
     if (!graph.addConnection(rightEdge)) {
@@ -261,7 +250,7 @@ SendTarget resolveSendTarget(juce::AudioProcessorGraph& graph, const ConnectionI
         const auto entry = queue[head];
         if (entry.key)
             return entry; // the send lands on this module's Key input
-        auto* processor = processorAt(graph, entry.node);
+        auto* processor = processorFor(graph, entry.node);
         if (dynamic_cast<ChannelStripModule*>(processor) != nullptr)
             return entry; // the first strip the send reaches IS the bus it feeds
         if (isReachTerminal(processor))

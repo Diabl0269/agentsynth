@@ -198,8 +198,9 @@ TEST(MidiRecorderTest, DanglingNoteOnGetsStopLength) {
     ASSERT_NE(trackPtr, nullptr);
     ASSERT_EQ(trackPtr->clips.size(), 1u);
     ASSERT_EQ(trackPtr->clips[0].notes.size(), 1u);
-    EXPECT_NEAR(trackPtr->clips[0].notes[0].lengthBeats, MidiRecorder::kMinNoteLengthBeats, 1e-9)
-        << "a note with no matching off must be closed at the stop position, floored at 1/32 beat";
+    // Held from block 2 + 50 samples to the end of block 4, where the take stopped.
+    EXPECT_NEAR(trackPtr->clips[0].notes[0].lengthBeats, beatOfSample(5 * kBlock) - beatOfSample(2 * kBlock + 50), 1e-9)
+        << "a note with no matching off must be closed at the stop position";
 }
 
 // ============================================================================
@@ -325,6 +326,46 @@ TEST(MidiRecorderTest, PunchInFiltersPreRoll) {
     EXPECT_FALSE(hasPitch(61)) << "the pre-roll note (before the punch-in) must never be recorded";
     EXPECT_TRUE(hasPitch(62)) << "a note at/after the punch-in must be recorded";
     EXPECT_TRUE(hasPitch(63)) << "a note well after the punch-in must be recorded";
+}
+
+// Regression test for FRO3291: loop recording dropped, on every later pass, what was played before the punch point.
+TEST(MidiRecorderTest, LaterLoopPassesRecordNotesBeforeThePunchPoint) {
+    Harness h;
+    TimelineDoc doc;
+    AppUndoManager undo;
+    const auto track = doc.addTrack(TrackKind::Midi, "Track 1");
+
+    ASSERT_TRUE(h.transport.setLoop(0.0, 4.0, true));
+    ASSERT_TRUE(h.transport.locateBeat(2.0));
+    ASSERT_TRUE(h.transport.play());
+    h.recorder.startRecording(track, 2.0);
+
+    bool wrapped = false, sentOn = false, sentOff = false;
+    for (int block = 0; block < 600 && !sentOff; ++block) {
+        const auto& info = h.transport.tick(kBlock);
+        juce::MidiBuffer midi;
+        const auto at = [&info](double beat) { return (int)((beat - info.startPpq) / info.beatsPerSample()); };
+        const auto holds = [&info](double beat) { return info.startPpq <= beat && beat < info.endPpq; };
+        if (wrapped && info.loopWrapSample < 0 && !sentOn && holds(1.0)) {
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), at(1.0));
+            sentOn = true;
+        } else if (sentOn && holds(1.5)) {
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60), at(1.5));
+            sentOff = true;
+        }
+        wrapped = wrapped || info.loopWrapSample >= 0 || info.wrapsAtBlockEnd;
+        h.recorder.captureBlock(midi, info);
+    }
+    ASSERT_TRUE(sentOff) << "test setup: the second pass was reached";
+
+    ASSERT_TRUE(h.recorder.stopAndCommit(doc, undo)) << "the note played on pass 2 was not recorded";
+    const auto* trackPtr = doc.getTrack(track);
+    ASSERT_NE(trackPtr, nullptr);
+    ASSERT_EQ(trackPtr->clips.size(), 1u);
+    ASSERT_EQ(trackPtr->clips[0].notes.size(), 1u);
+    const auto& clip = trackPtr->clips[0];
+    EXPECT_NEAR(clip.startBeat + clip.notes[0].startBeat, 1.0, 1.0e-3);
+    EXPECT_NEAR(clip.notes[0].lengthBeats, 0.5, 1.0e-3);
 }
 
 // ============================================================================

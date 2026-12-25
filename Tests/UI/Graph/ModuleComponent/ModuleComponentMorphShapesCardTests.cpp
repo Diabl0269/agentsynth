@@ -1,21 +1,30 @@
 // ModuleComponentMorphShapesCard tests: the Filter card's Custom section -- what shows in each type, the morph map
 // and its sliders driven by real mouse events, the Show Morph Map pill and its remembered choice, where a cable for
 // Morph X / Y lands, the editor window opening, the response view and the fades through the shared animation path.
+#include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../Layout/PartsMoveSurface.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "../CardBody/CardCanvas.h"
+#include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
 #include "CardPopOutRoutes.h"
 #include "ModuleComponentTestFixture.h"
+#include "Modules/CardViewState.h"
 #include "Modules/Filter/CustomFilterCutoff.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "MorphMapFitHelpers.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 
 using namespace synth::ui;
 using namespace synth::ui::test;
@@ -119,8 +128,8 @@ TEST_F(ModuleComponentTest, MorphMapIsShownByDefaultWithSeveralShapesBesideTheMo
     EXPECT_TRUE(rig.knobShown("Morph X")) << "the knobs show with the map: its sliders never stand in for them";
     EXPECT_TRUE(rig.knobShown("Morph Y"));
     EXPECT_TRUE(rig.card->getLocalBounds().contains(rig.map().getBounds()));
-    EXPECT_EQ(rig.map().getWidth(), 252);
-    EXPECT_EQ(rig.map().getHeight(), 159);
+    EXPECT_GT(rig.map().getWidth(), 252) << "the map takes the card's whole content width, not a fixed 252";
+    EXPECT_EQ(rig.map().getHeight(), MorphShapesCard::defaultMapHeight());
 }
 
 TEST_F(ModuleComponentTest, MorphMapIsHiddenByDefaultWithOneShapeAndTheKnobsShow) {
@@ -599,4 +608,325 @@ TEST(CardPopOutRoutes, LfoOnTheCustomShape) {
 
 TEST(CardPopOutRoutes, FilterOnTheCustomType) {
     expectShapesWindowRoutes(std::make_unique<FilterModule>(), "filterType", FilterModule::kCustomTypeIndex);
+}
+
+namespace {
+
+struct FitFilterRig {
+    AudioEngine engine;
+    FilterModule* filter = nullptr;
+    juce::AudioProcessorGraph::Node::Ptr node;
+    GraphEditor editor{engine};
+    AppUndoManager undo;
+    juce::ApplicationProperties props;
+    std::unique_ptr<ModuleComponent> card;
+
+    FitFilterRig() {
+        juce::PropertiesFile::Options options;
+        options.applicationName = "MorphMapFitTest";
+        options.filenameSuffix = "test";
+        options.storageFormat = juce::PropertiesFile::storeAsXML;
+        props.setStorageParameters(options);
+        props.getUserSettings()->clear();
+        editor.getModDot().host.appProperties = &props;
+        filter = new FilterModule();
+        node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(filter));
+        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) =
+            FilterModule::kCustomTypeIndex;
+        card = std::make_unique<ModuleComponent>(filter, node->nodeID, editor, &undo);
+        card->timerCallback();
+    }
+    ~FitFilterRig() { props.getUserSettings()->clear(); }
+    MorphShapesCard& custom() { return *card->getMorphCard(); }
+    MorphMap& map() { return custom().getMap(); }
+};
+
+} // namespace
+
+TEST(MorphMapFitCard, SlidersSpanTheDotsTravelSoAThumbIsLevelWithItsDot) {
+    MorphMap map;
+    map.setSize(252, 176);
+    map.setCursor(0.0f, 1.0f);
+    const auto x = map.getStripBounds(MorphMap::Axis::X);
+    const auto y = map.getStripBounds(MorphMap::Axis::Y);
+    EXPECT_NEAR(x.getX(), map.toPixels(0.0f, 0.0f).x, 0.01f);
+    EXPECT_NEAR(x.getRight(), map.toPixels(1.0f, 0.0f).x, 0.01f);
+    EXPECT_NEAR(y.getY(), map.toPixels(0.0f, 0.0f).y, 0.01f);
+    EXPECT_NEAR(y.getBottom(), map.toPixels(0.0f, 1.0f).y, 0.01f);
+}
+
+TEST(MorphMapFitCard, AMapAsTallAsItIsWideHasAnExactlySquarePlot) {
+    for (const int side : {252, 300, 320}) {
+        MorphMap map;
+        map.setSize(side, MorphMap::squareHeightFor(side));
+        EXPECT_EQ(map.getPlotArea().getWidth(), map.getPlotArea().getHeight()) << side;
+    }
+}
+
+TEST_F(ModuleComponentTest, FilterCardMapUsesTheCardsWholeContentWidthAndKeepsDotsInside) {
+    ScopedFocusRings rings;
+    FitFilterRig rig;
+    ASSERT_TRUE(rig.map().isVisible());
+    EXPECT_EQ(rig.map().getX() * 2 + rig.map().getWidth(), rig.card->getWidth())
+        << "the map is centred and takes the card's whole content width";
+    EXPECT_EQ(rig.map().getHeight(), MorphShapesCard::defaultMapHeight());
+    expectCornersInsideTheBorder(rig.map(), synth::theme::Theme{}, "filter card");
+    expectNoEmptySideBand(rig.map(), "filter card");
+}
+
+TEST_F(ModuleComponentTest, LfoCardMapUsesTheWholeWidthAndKeepsDotsInside) {
+    ScopedFocusRings rings;
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    AppUndoManager undo;
+    auto* lfo = new LFOModule();
+    auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(lfo));
+    synth::LfoCustomShapes list;
+    for (int i = 0; i < 3; ++i)
+        list.shapes.push_back({"s" + juce::String(i),
+                               synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle),
+                               {0.2f * (float)i + 0.1f, 0.5f}});
+    lfo->setCustomShapes(list);
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(lfo, "shape")) = LFOModule::kCustomShapeIndex;
+    ModuleComponent card(lfo, node->nodeID, editor, &undo);
+    card.timerCallback();
+    card.getCardBody()->flushPendingConditionUpdate();
+    auto& map = card.getMorphCard()->getMap();
+    ASSERT_TRUE(map.isVisible());
+    expectCornersInsideTheBorder(map, synth::theme::Theme{}, "lfo card");
+    expectNoEmptySideBand(map, "lfo card");
+}
+
+TEST_F(ModuleComponentTest, ShapesWindowMapKeepsDotsInsideAndHasNoSideBand) {
+    ScopedFocusRings rings;
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    editor.setSize(720, 460);
+    expectCornersInsideTheBorder(editor.getMap(), synth::theme::Theme{}, "shape window");
+    expectNoEmptySideBand(editor.getMap(), "shape window");
+}
+
+TEST(MorphMapFitCard, SquareChoiceRoundTripsAndUnsetSavesNothing) {
+    synth::CardViewState state;
+    EXPECT_TRUE(state.isDefault());
+    for (const bool value : {false, true}) {
+        state.squareMap = value;
+        EXPECT_FALSE(state.isDefault());
+        const auto back = synth::CardViewState::fromVar(juce::JSON::parse(juce::JSON::toString(state.toVar())));
+        EXPECT_EQ(back.squareMap, std::optional<bool>(value));
+    }
+    EXPECT_FALSE(synth::CardViewState::fromVar(juce::JSON::parse("{\"squareMap\": 3}")).squareMap.has_value());
+}
+
+TEST(MorphMapFitCard, AModulesOwnChoiceBeatsTheAppDefault) {
+    EXPECT_TRUE(MorphShapesCard::effectiveSquare(std::nullopt, true));
+    EXPECT_FALSE(MorphShapesCard::effectiveSquare(std::nullopt, false));
+    EXPECT_FALSE(MorphShapesCard::effectiveSquare(false, true));
+    EXPECT_TRUE(MorphShapesCard::effectiveSquare(true, false));
+}
+
+TEST_F(ModuleComponentTest, SquareMapMakesAnExactSquarePlotAndTheCardGrowsAndReturns) {
+    FitFilterRig rig;
+    const int plain = rig.card->getHeight();
+    EXPECT_FALSE(rig.custom().isSquareMap());
+    rig.custom().setSquareMap(true);
+    EXPECT_TRUE(rig.custom().isSquareMap());
+    const auto plot = rig.map().getPlotArea();
+    EXPECT_EQ(plot.getWidth(), plot.getHeight());
+    EXPECT_GT(rig.card->getHeight(), plain);
+    ASSERT_TRUE(rig.filter->getCardViewState().squareMap.has_value());
+
+    rig.custom().setSquareMap(false);
+    EXPECT_EQ(rig.card->getHeight(), plain) << "back to the default shape: exactly the old card";
+}
+
+TEST_F(ModuleComponentTest, SquareMapForAllSetsTheAppDefaultClearsTheOverrideAndCardsFollow) {
+    FitFilterRig rig;
+    rig.custom().setSquareMap(false);
+    rig.custom().setSquareMapForAll(true);
+    EXPECT_TRUE(rig.props.getUserSettings()->getBoolValue("squareMorphMaps", false));
+    EXPECT_FALSE(rig.filter->getCardViewState().squareMap.has_value());
+    EXPECT_TRUE(rig.custom().isSquareMap());
+    EXPECT_EQ(rig.map().getPlotArea().getWidth(), rig.map().getPlotArea().getHeight());
+
+    // A second module's card follows the default; its own choice would beat it.
+    auto* second = new FilterModule();
+    auto node = rig.engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(second));
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(second, "filterType")) =
+        FilterModule::kCustomTypeIndex;
+    ModuleComponent other(second, node->nodeID, rig.editor, &rig.undo);
+    other.timerCallback();
+    EXPECT_TRUE(other.getMorphCard()->isSquareMap());
+    other.getMorphCard()->setSquareMap(false);
+    EXPECT_FALSE(other.getMorphCard()->isSquareMap());
+}
+
+TEST_F(ModuleComponentTest, TheMapsRightClickMenuOffersSquareMapAndSquareMapForAll) {
+    FitFilterRig rig;
+    CapturedMenu menu;
+    rig.map().showMenu = [&menu](juce::PopupMenu& m, juce::Rectangle<int>) { menu.capture(m); };
+    const auto empty = rig.map().toPixels(0.97f, 0.03f);
+    rig.map().mouseDown(makeCurveMouseEvent(rig.map(), empty,
+                                            juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), false, empty));
+    ASSERT_EQ(menu.items.size(), 2u);
+    EXPECT_EQ(menu.items[0], "Square map (this module)");
+    EXPECT_EQ(menu.items[1], "Square map (all Filter and LFO modules)");
+    EXPECT_TRUE(menu.run("Square map (this module)"));
+    EXPECT_TRUE(rig.custom().isSquareMap());
+    EXPECT_TRUE(menu.run("Square map (all Filter and LFO modules)"));
+    EXPECT_TRUE(rig.props.getUserSettings()->getBoolValue("squareMorphMaps", false));
+}
+
+// --- 3D (Morph Z) ---
+// the 3D pill on the Filter and LFO cards -- greyed under two shapes, one undo step,
+// the Morph Z knob and the column it adds, the square map's height, and nothing changing outside Custom.
+
+namespace {
+
+struct DepthCardRig {
+    AudioEngine engine;
+    juce::AudioProcessor* module = nullptr;
+    juce::AudioProcessorGraph::Node::Ptr node;
+    GraphEditor editor{engine};
+    AppUndoManager undo;
+    std::unique_ptr<ModuleComponent> card;
+
+    explicit DepthCardRig(bool lfo = false, bool custom = true, int shapeCount = 3) {
+        if (lfo) {
+            auto* m = new LFOModule();
+            auto shapes = m->getCustomShapes();
+            while ((int)shapes.shapes.size() < shapeCount)
+                shapes.shapes.push_back(shapes.shapes.front());
+            shapes.shapes.resize((size_t)shapeCount);
+            m->setCustomShapes(shapes);
+            module = m;
+        } else {
+            auto* m = new FilterModule();
+            auto shapes = synth::CustomFilterShapes::defaultShapes();
+            shapes.shapes.resize((size_t)shapeCount);
+            m->setCustomShapes(shapes);
+            module = m;
+        }
+        node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(module));
+        if (custom)
+            choose(lfo ? "shape" : "filterType", lfo ? LFOModule::kCustomShapeIndex : FilterModule::kCustomTypeIndex);
+        card = std::make_unique<ModuleComponent>(module, node->nodeID, editor, &undo);
+    }
+    void choose(const juce::String& id, int index) {
+        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, id)) = index;
+    }
+    bool is3D() { return dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "morph3d"))->get(); }
+    juce::Slider* knob(const juce::String& name) {
+        for (auto* child : card->getChildren())
+            if (auto* s = dynamic_cast<juce::Slider*>(child))
+                if (s->getComponentID() == name)
+                    return s;
+        return nullptr;
+    }
+    bool knobShown(const juce::String& name) {
+        auto* s = knob(name);
+        return s != nullptr && s->isVisible();
+    }
+    MorphShapesCard& custom() { return *card->getMorphCard(); }
+    void press3D() {
+        custom().get3DToggle().triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        card->timerCallback();
+    }
+};
+
+} // namespace
+
+TEST_F(ModuleComponentTest, The3DPillIsGreyedWithAReasonUnderTwoShapes) {
+    DepthCardRig rig(false, true, 1);
+    auto& pill = rig.custom().get3DToggle();
+    EXPECT_TRUE(pill.isVisible());
+    EXPECT_FALSE(pill.isEnabled());
+    EXPECT_TRUE(pill.getTooltip().contains("two or more shapes"));
+}
+
+TEST_F(ModuleComponentTest, The3DPillStaysPressableWhileOnWithOneShape) {
+    DepthCardRig rig(false, true, 1);
+    *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(rig.module, "morph3d")) = true;
+    rig.card->timerCallback();
+    EXPECT_TRUE(rig.custom().get3DToggle().isEnabled());
+}
+
+TEST_F(ModuleComponentTest, The3DPillWidensTheFilterCardByOneKnobColumnAsOneUndoStep) {
+    DepthCardRig rig;
+    const auto before = rig.card->getBounds();
+    EXPECT_FALSE(rig.knobShown("Morph Z"));
+    const int serial = rig.undo.getEditSerial();
+
+    rig.press3D();
+    EXPECT_TRUE(rig.is3D());
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
+    EXPECT_TRUE(rig.knobShown("Morph Z"));
+    EXPECT_GT(rig.card->getWidth(), before.getWidth() + 30);
+    EXPECT_LT(rig.card->getWidth(), before.getWidth() + 100);
+    EXPECT_LE(rig.card->getHeight(), before.getHeight()) << "wider, never taller";
+    EXPECT_NEAR(rig.knob("Morph Z")->getWidth(), rig.knob("Morph Y")->getWidth(), 1);
+
+    rig.press3D();
+    EXPECT_FALSE(rig.knobShown("Morph Z"));
+    EXPECT_EQ(rig.card->getWidth(), before.getWidth());
+    EXPECT_EQ(rig.card->getHeight(), before.getHeight());
+}
+
+TEST_F(ModuleComponentTest, The3DPillWidensTheLfoCardByOneKnobColumn) {
+    DepthCardRig rig(true);
+    const auto before = rig.card->getBounds();
+    rig.press3D();
+    EXPECT_TRUE(rig.knobShown("Morph Z"));
+    EXPECT_GT(rig.card->getWidth(), before.getWidth() + 30);
+    EXPECT_LE(rig.card->getHeight(), before.getHeight());
+}
+
+// The extra knob column moves controls sideways: they are at their new places at once (no shrink and regrow of the
+// whole card's Custom controls), and a card beside this one is pushed clear of the wider card.
+TEST_F(ModuleComponentTest, The3DPillsWiderCardKeepsItsControlsUpAndMakesRoomBesideIt) {
+    cardbody_test::CardCanvas canvas;
+    auto filter = std::make_unique<FilterModule>();
+    filter->setCustomShapes(synth::CustomFilterShapes::defaultShapes());
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter.get(), "filterType")) =
+        FilterModule::kCustomTypeIndex;
+    const auto id = canvas.add(std::move(filter), 100, 100);
+    canvas.editor.updateComponents();
+    auto* card = canvas.card(id);
+    ASSERT_NE(card, nullptr);
+    const int beside = card->getRight() + 40; // clear of the card now, inside the wider one
+    const auto neighbour = canvas.add(std::make_unique<LFOModule>(), beside, card->getY());
+    canvas.editor.updateComponents();
+    card = canvas.card(id);
+    ASSERT_FALSE(card->getBounds().intersects(canvas.card(neighbour)->getBounds()));
+
+    card->getCardBody()->setForceAnimateForTest(true);
+    card->getMorphCard()->get3DToggle().triggerClick();
+    // The click is a posted message.
+    ASSERT_TRUE(
+        synth::test::waitUntil([&] { return canvas.card(id)->getMorphCard()->get3DToggle().getToggleState(); }));
+    synth::test::flushMessageQueue();
+    card = canvas.card(id);
+
+    EXPECT_FALSE(card->getCardBody()->isSwapMotionRunning());
+    EXPECT_GT(card->getRight(), beside) << "the card did grow into the neighbour's place";
+    EXPECT_FALSE(card->getBounds().intersects(canvas.card(neighbour)->getBounds()));
+}
+
+TEST_F(ModuleComponentTest, ALadderTypeIgnores3D) {
+    DepthCardRig flat(false, false);
+    DepthCardRig deep(false, false);
+    *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(deep.module, "morph3d")) = true;
+    deep.card = std::make_unique<ModuleComponent>(deep.module, deep.node->nodeID, deep.editor, &deep.undo);
+    EXPECT_FALSE(deep.knobShown("Morph Z"));
+    EXPECT_EQ(deep.card->getWidth(), flat.card->getWidth());
+    EXPECT_EQ(deep.card->getHeight(), flat.card->getHeight());
+}
+
+TEST_F(ModuleComponentTest, ASquareMapStaysSquareIn3D) {
+    DepthCardRig rig;
+    rig.custom().setSquareMap(true);
+    rig.press3D();
+    const auto plot = rig.custom().getMap().getPlotArea();
+    EXPECT_NEAR(plot.getWidth(), plot.getHeight(), 1.0f);
 }

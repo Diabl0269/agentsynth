@@ -1,10 +1,11 @@
-"""Parse-time checks of one scenario step (mark, glide, slow_motion, instant), apart from the runner."""
+"""Parse-time checks of one scenario step (mark, glide, slow_motion, instant) and the proof printout, apart from the
+runner."""
 
 import re
 
 from recording import GLIDE_DEFAULT_FRAMES
 
-RUNNER_STEPS = {"expect", "screenshot", "wait", "type", "restart", "copyFixture", "mark", "glide", "slow_motion", "remember"}
+RUNNER_STEPS = {"expect", "screenshot", "wait", "type", "restart", "copyFixture", "mark", "glide", "slow_motion", "remember", "mcp"}
 SLOW_MOTION_MAX = 20
 MARK_NAME = re.compile(r"^[a-z0-9-]+$")
 
@@ -47,7 +48,7 @@ def _check_slow_motion(args, index, name):
 
 
 def _check_glide(args, index, name, record, seen):
-    """A `glide` step: {name: slug, do: {<command>: {args}}, then?: {<command>: {args}}, frames: 4..40}, only in a
+    """A `glide` step: {name: slug, do: {<command>: {args}}, then?: {<command>: {args}}, frames: 4..80}, only in a
     recorded scenario. `then` is a second command sent straight after `do`, while the motion `do` started still runs."""
     where = "%s: step %d (glide)" % (name, index)
     if not record:
@@ -71,5 +72,11 @@ def _check_glide(args, index, name, record, seen):
         if next(iter(action)) in RUNNER_STEPS:
             raise ScenarioError("%s: `%s` must be a protocol command (click, key, ...), got %r" % (where, key, next(iter(action))))
     frames = args.get("frames", GLIDE_DEFAULT_FRAMES)
-    if isinstance(frames, bool) or not isinstance(frames, int) or not 4 <= frames <= 40:
-        raise ScenarioError("%s: `frames` must be an integer from 4 to 40, got %r" % (where, frames))
+    if isinstance(frames, bool) or not isinstance(frames, int) or not 4 <= frames <= 80:
+        raise ScenarioError("%s: `frames` must be an integer from 4 to 80, got %r" % (where, frames))
+
+
+def _print_proof(runner):
+    for mark in getattr(runner, "marks", []):
+        print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],
+                                             ", clip %s" % mark["reply"]["clip"] if mark["reply"]["clip"] else ""))

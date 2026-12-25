@@ -33,6 +33,7 @@ Learn from there binds the right parameter (or, for the mixer column's Solo, a [
 |---|---|---|---|
 | Generic module card | rotary sliders (float/int params) | the existing `mouseDown` slider-identity match in `ModuleComponentInteraction.cpp` → `showAutomateMenuForSlider` grows the MIDI items | **shipped**: right-click "Cutoff" on Filter → Learn → CC binds `(uuid, "cutoff")` |
 | Generic module card | `ToggleButton` per bool param | `registerMidiLearnable` + a `RightClickSafeButton<juce::ToggleButton>` guard so a right-click never also toggles it | **shipped**: right-click a bool toggle → Learn → note/CC toggles it |
+| Folded macro face | every face knob, fader, choice and switch | per-node `MidiLearnableRegistry` on the face host; items from `NodeParamMenu.h` against the member node (the face's Poly switch has no entry: it stands for several parameters) | **shipped**: right-click or the menu key on a face control shows the member's own items (a Macros controller is called by the name the user gave it, `paramMenuName`); badge and armed outline draw on the face |
 | Generic module card | `ComboBox` per choice param | right-click on a `ComboBox` must **not** open its popup: `ModuleComponent::mouseDown`'s registry lookup runs before the combo's own native popup handling | **shipped**: right-click a choice combo → Learn shows the MIDI block; the popup never opens |
 | Bespoke cards | EQ card bands, Envelope card knobs, Wavetable card, Sampler controls | each card's own control creation registers its controls with the same registry the generic path uses (`registerMidiLearnable(component, param)`), so `mouseDown` needs no card-specific branches. A knob that re-binds to another parameter (the Drum Kit's picked-pad knobs) calls `rebindMidiLearnable(component, param)` on every bind, which points its entry at the new parameter; the ADSR and Comparator Threshold slider, built with the card body's views, joins the same way. A guard test walks every knob and fader on every default card and fails on one with no entry | **shipped**: every parameter visible on a bespoke card is learnable; a control with no parameter shows no MIDI items |
 | Header buttons | Bypass, Mute, Dual I/O | same registry, via `RightClickSafeButton<juce::DrawableButton>` | **shipped**: right-click Bypass → Learn → pad toggles bypass |
@@ -98,7 +99,16 @@ assignment's control already selected.
    top-right in the theme's MIDI colour (a new theme token, `midiMapped`, with a default in
    every built-in theme, chosen so it reads as "mapped" and stays visually distinct from the
    accent colour's "selected" meaning; `theming.md`). Hovering the badge tooltips the assignment,
-   e.g. *"MIDI: Knob 1 on Launchkey Mini MK3"*.
+   e.g. *"MIDI: Knob 1 on Launchkey Mini MK3"*. The line comes from one function,
+   `midilearn::midiMappingTooltipLine`. A module-card control appends it to its own text after a dash; a
+   transport button (Play/Stop, Record, Loop, Metronome) puts it on its own line under its own text
+   (`midilearn::tooltipWithMidiMapping`: *"Play / Stop"* then *"MIDI: Pad 1 on Launchkey Mini"*), and Forget MIDI
+   puts the plain text back. The transport bar keeps the label in its badge cache for this
+   (`Tools/ui-verify/scenarios/transport-midi-mapped-tooltip.yaml`). A mixer column's mapped controls (fader, pan,
+   mute, solo, each send's level and pan knob) and the master fader do the same: every owner of their tooltip text (the
+   stereo pan mode, mute by folder, the nudge-key hints) sets it through the column's one `setControlTooltip`, or
+   `MixerFader::setMidiMappingLabel` for the fader, so a rewrite never drops the line and Forget MIDI never leaves it
+   behind (`Tools/ui-verify/scenarios/mixer-midi-mapped-tooltip.yaml`).
 4. **Cancelled** (Esc, click elsewhere, timeout): pulse ends, status bar clears, nothing changes.
 
 Only one learn is armed at a time; arming another replaces it. A learn never blocks anything —
@@ -412,7 +422,7 @@ profile or **merges** it into a non-empty one
 (existing message keys win; the additions get fresh ids and are stacked below the existing rows).
 The menu groups templates by vendor (**Generic** first, then one section per manufacturer,
 alphabetically — `synth::midi::groupControllerTemplatesByVendor`), so picking e.g. Korg →
-nanoKONTROL2 draws that device's knobs/sliders/buttons correctly without running Detect. Hardware templates shipped: Arturia BeatStep and MiniLab 3, Korg nanoKONTROL2, Novation Launch Control XL 3 (its fixed default Mode 16). Devices whose vendor publishes no default CC/note chart (e.g. Novation Launchkey Mini MK3, Akai MPK Mini MK3) have no template; set them up with Detect.
+nanoKONTROL2 draws that device's knobs/sliders/buttons correctly without running Detect. Hardware templates shipped: Arturia BeatStep and MiniLab 3, Korg nanoKONTROL2, Novation Launch Control XL 3 (its DAW mode: encoders and faders on channel 16, every button on channel 1). Devices whose vendor publishes no default CC/note chart (e.g. Novation Launchkey Mini MK3, Akai MPK Mini MK3) have no template; set them up with Detect.
 
 FRO330: a template can also ship pre-wired **actions**, so applying it needs no MIDI Learn for
 those controls — see [Templates can ship actions too](midi-remote.md#templates-can-ship-actions-too).

@@ -7,6 +7,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 
 namespace synth::ui {
 
@@ -28,21 +29,31 @@ bool CardIconToggle::hitTest(int x, int y) {
 
 void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     const auto& theme = synth::theme::themeOf(*this);
-    // The fill, edge and ink ease between unlit and lit (and hover) rather than snapping. The component is larger than
-    // the chip, so the ring stands off the chip in its own room and a lit fill never changes size with focus.
+    // The fill, edge and ink ease between unlit and lit (and hover) rather than snapping. While the
+    // ring (the chip's own edge) shows, a lit fill steps in from it.
     const auto amounts = ButtonStateEase::update(*this, highlighted, down);
     const auto chip = cardChipIn(getLocalBounds());
-    paintCardChipSurface(g, theme, amounts, chip);
+    paintCardChipSurface(g, *this, amounts, chip);
     const auto ink = cardChipInk(theme, amounts);
-    const auto glyphArea = chip.reduced(kCardChipGlyphInset);
+    // No larger than the header's drawable glyphs: on a thick-ringed theme that is the stepped fill's side.
+    auto glyphArea = chip.reduced(juce::jmax(kCardChipGlyphInset, focusRingThickness(theme) + kCardChipFillGap));
+    if (showsFocusFillStep(*this)) {
+        // The ring and a lit fill's step-in take room from the chip: the glyph keeps clear of both, centred.
+        const float ring = focusRingThickness(theme);
+        const float clear = juce::jmax(ring + 1.0f, (ring + kCardChipFillGap) * amounts.on + 1.0f);
+        glyphArea = glyphArea.getIntersection(chip.reduced(clear));
+    }
     if (glyph_ == Glyph::response)
         paintResponseGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::spectrum)
         paintSpectrumGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::scope)
         paintScopeGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::edit)
+        paintPencilGlyph(g, glyphArea, ink);
     else
-        paintWindowGlyph(g, glyphArea, ink);
+        synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, glyphArea,
+                                 ink); // the pop-out mark every surface shares
     paintCardChipRing(g, *this, chip);
 }
 

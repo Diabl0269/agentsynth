@@ -71,7 +71,6 @@
 #include <memory>
 #include <optional>
 #include <vector>
-
 class AudioEngine;
 class GraphEditor;
 class TimelineMidiSourceModule; // Modules/TimelineMidiSourceModule.h
@@ -83,6 +82,7 @@ namespace midi {
 struct ControlSurfaces; // MidiRemote/Surface/SurfaceController.h
 }
 class HostedPluginSleepGuard; // Plugin/Hosting/HostedPluginSleepGuard.h
+class LaneHomeModel;          // MainComponent/LaneHomeModel.h
 class SystemSleepWatcher;     // Plugin/Hosting/SystemSleepWatcher.h
 namespace telemetry {
 class TelemetryService; // Telemetry/TelemetryService.h
@@ -113,7 +113,6 @@ public:
     /** Plugin ctor: `externalEngine` is owned by the processor, must outlive this, and its lifecycle is untouched. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf, AudioEngine& externalEngine,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
-
     /** Delegating ctor for tests/legacy call sites: lazily owns default ThemeManager + AppLookAndFeel. */
     explicit MainComponent(std::unique_ptr<synth::AIProvider> provider = nullptr,
                            synth::AIProviderRegistry registry = synth::AIProviderRegistry::createDefault(),
@@ -204,8 +203,9 @@ public:
     /** The open half of showBottomDockTab(), for sites that open without switching tabs. */
     void ensureBottomDockOpen();
     void toastHiddenTimeline(const juce::String& message);   // a closed timeline says so ("Show timeline" opens it)
-    bool announceClosedTimelineKey(juce::CommandID command); // a timeline-only key on a closed timeline: toasts, true
+    void showTimelineMessage(const juce::String& message);   // the timeline's own toast, or the closed one's
     bool forwardGlobalSurfaceKey(const juce::KeyPress& key); // a global surface action on its owner; true if one ran
+    int toastShownCountForTest() const;                      // toasts shown since launch
     void ensureCanvasShowing(); // before a card is selected or framed: raises its window, or opens the Canvas tab
     void setCanvasDetached(bool detached); // its own window or back; refused while no view could fill the main area
     synth::ui::CanvasWindowController& getCanvasWindow() { return *canvasWindow_; }
@@ -255,6 +255,7 @@ public:
 
     /** Asynchronous: `proceed` runs only if the user Saves/Discards, never on Cancel or a failed save. */
     void guardUnsavedChanges(const juce::String& actionLabel, std::function<void()> proceed);
+    void dropDiscardedAutosave();
 
     void openPresetFromFile();
     void openProjectFromFile();
@@ -277,13 +278,11 @@ public:
     void startPluginSleepWatch();
     synth::HostedPluginSleepGuard* getPluginSleepGuard() noexcept { return pluginSleepGuard_.get(); }
     bool hasSystemSleepWatcherForTest() const noexcept { return systemSleepWatcher_ != nullptr; }
-    /** The status-bar progress reporter both scan triggers post while a scan runs. */
-    synth::PluginScanService::ProgressFn makePluginScanProgressReporter();
+    synth::PluginScanService::ProgressFn makePluginScanProgressReporter(); // the status bar, while a scan runs
     void savePluginScanList();   // writes the scan list into appProperties under kPluginScanListKey
     void refreshPluginLibrary(); // pushes the scan list into the library sidebar's Plugins section
     /** Shared with the plugin processor, which restores the same list. */
     static constexpr const char* kPluginScanListKey = synth::kPluginScanListSettingKey;
-
     // ---- Recent projects ----
     synth::RecentProjects& getRecentProjects() noexcept { return recentProjects; }
     void saveRecentProjects(); // writes the recent-projects list into appProperties under kRecentProjectsKey
@@ -365,6 +364,7 @@ public:
     bool isWelcomeScreenHiddenForTest() const { return isWelcomeScreenHidden(); }
     void loadPresetGuardedForTest(int index);
     synth::ui::FocusRegionRegistry& getFocusRegionsForTest() { return focusRegions_; }
+    synth::ToastHost& getToastHostForTest() { return *toast_; }
     juce::ApplicationProperties& getAppPropertiesForTest() { return appProperties; }
     synth::theme::AppLookAndFeel& getLookAndFeelForTest() { return *lookAndFeel; } // non-null in every ctor
     bool hasTracksNeedingChannelsForTest() const;
@@ -372,17 +372,15 @@ public:
     void simulateLoadFactoryPresetForTest(int index);
     void nameProjectIfUnnamed(const juce::String& suggested); // only while "Default"/"Untitled"/empty
     juce::String insertTrackPresetFromFileForTest(const juce::File& file);
-    synth::AIIntegrationService& getAiServiceForTest() { return aiService; }
-    synth::TimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
+    synth::AIIntegrationService& getAiService() { return aiService; }
+    MainComponentTimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
     synth::ui::ProjectLoadPipeline& getProjectLoadPipeline() { return *projectLoad_; } // never null after construction
 
 private:
     // ---- Command table: backs getAllCommands/getCommandInfo/perform (MainComponentCommandTable.cpp) ----
     struct CommandSpec {
         juce::CommandID id;
-        const char* name;
-        const char* description;
-        const char* category;
+        const char *name, *description, *category;
         const char* actionId;                               // nullptr = menu-only, no default keypress
         std::function<bool(const MainComponent&)> isActive; // empty = always active
         std::function<bool(MainComponent&)> run;            // returns what perform() returns for this case
@@ -394,6 +392,7 @@ private:
     static std::vector<CommandSpec> buildSnapNoteValueCommandRows(); // the triplet and dotted Set Grid commands
     static std::vector<CommandSpec> buildFocusAndHelpCommandRows();
     static std::vector<CommandSpec> buildTransportCommandRows();
+    static std::function<bool(MainComponent&)> openOnceTimelineShown(std::function<void(MainComponent&)> open);
     static std::vector<CommandSpec> buildSelectionStepCommandRows();
     static std::vector<CommandSpec> buildViewSwapCommandRows();
 
@@ -426,8 +425,9 @@ private:
     bool isWelcomeScreenHidden() const;
 
     void pluginScanCompleted(const synth::PluginScanService::Result& result) override;
-
     void aiPatchAboutToApply() override;
+    void aiRestoreAboutToStart() override;
+    void aiNodesAboutToGo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) override;
     void aiPatchApplied() override;
 
     // ---- Timeline app wiring ----
@@ -439,17 +439,13 @@ private:
     bool fullReconcileFollows() const;
     int fullReconcileFollowsDepth_ = 0; // see MainComponentTimeline.cpp's fullReconcileFollows()
     bool fullReconcileRunning_ = false;
-    // Which track plays which node (MainComponentAutomationOwner.cpp): where an automation lane goes.
-    std::map<juce::String, synth::TrackId> resolveAutomationOwners() const;
-    synth::TrackId trackForNewLane(const juce::String& nodeUuid);
-    // The one place a lane is bound (MainComponentAutomationLanes.cpp): on `target` or trackForNewLane()'s, ONE undo.
+    // The one place a lane is bound (MainComponentAutomationLanes.cpp): on `target` or its module's track, ONE undo.
     synth::LaneId addLaneUndoable(const juce::String& uuid, const juce::String& paramId, int paramIndex,
                                   const synth::AutomationLane::RangeSnapshot& range,
                                   std::optional<synth::TrackId> target);
     // addLaneUndoable() for a parameter resolved on the live graph (own module or hosted plugin).
     synth::LaneId addLaneForOption(const synth::ui::TrackHeaderHost::PluginLaneOption& option,
                                    std::optional<synth::TrackId> target);
-    void moveLanesToOwningTracks();      // load-time: lanes saved on the Automation track follow their module
     void migrateSectionsToAmountLanes(); // load-time, once: retired LFO sections lanes become amount lanes
     bool wasSectionsLane(const synth::Track& track, const synth::AutomationLane& level);
     void migrateSectionsLane(synth::LaneId levelId, synth::TrackId trackId);
@@ -595,8 +591,8 @@ private:
     std::vector<std::vector<synth::ui::ModulatorInfo>>
     getModulatorsForLanes(const std::vector<std::pair<juce::String, juce::String>>& lanes) override;
     bool canModulate(const juce::String& nodeUuid, const juce::String& paramId) override;
-    std::optional<double> normaliseParameterValue(const juce::String& nodeUuid, const juce::String& paramId,
-                                                  double value) override;
+    std::optional<double> cvForParameterValue(const juce::String& nodeUuid, const juce::String& paramId, double base,
+                                              double value) override;
     bool createCustomLfoFromRange(synth::LaneId lane, double startBeat, double endBeat) override;
     juce::String addNewModulator(const juce::String& nodeUuid, const juce::String& paramId,
                                  const juce::String& typeName, int sourceChannel) override;
@@ -640,6 +636,7 @@ private:
     getMidiDestinationOptions(synth::TrackId forTrack) override;
     void setMidiDestinationConnected(synth::TrackId forTrack, juce::uint32 nodeUid, bool connect) override;
     std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> getMidiInputDevices() override;
+    void readTrackInputActivity(synth::TrackId track, synth::ui::TrackInputActivity& activity) override;
     void auditionTrackNote(synth::TrackId forTrack, int pitch, int velocity, bool noteOn) override;
     bool drumKitRows(synth::TrackId track, synth::ui::KitRows* rows) const override;
     bool anyDrumKit() const override;
@@ -657,14 +654,18 @@ private:
     juce::String createTrackInNode();
     juce::String createTrackAudioNode(bool wireDirectlyToMasterBus = true);
     void refreshAssetRoots();
+    juce::File assetBundleDir() const; // where "Audio/" refs live; invalid while nothing was saved
     // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
-    friend struct MainComponentAudioImport;     // audio import and the Sounds view's load
-    friend struct MainComponentConvertToMelody; // Convert to MIDI: the analysis result and its one undo step
-    friend struct MainComponentRenderToAudio;   // Render to audio track: the offline render and its one undo step
-    friend struct MainComponentCommandPalette;  // Cmd+K: finds and runs actions, views, modules, tracks and settings
+    friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
+    friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
+    friend struct MainComponentConvertToMelody;  // Convert to MIDI: the analysis result and its one undo step
+    friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
+    friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings
+    friend struct MainComponentUndoHistory;      // the Undo History panel: every step, a click jumps there
+    friend struct MainComponentProjectTemplates; // Save as Template and New from Template
     int cleanUnusedAssets();
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
@@ -675,11 +676,12 @@ private:
     synth::TrackId trackPlayingNode(juce::AudioProcessorGraph::NodeID kit);
     /** Shows the Timeline and opens the drum machine on the track playing the Drum Kit `kit`. */
     void openDrumMachineForKit(juce::AudioProcessorGraph::NodeID kit);
+    void wireDrumKitCardHooks();
 
     // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);
     bool openFromFile(const juce::File& file, bool append = false);
-    bool loadBundleFromFile(const juce::File& bundleDir);
+    bool loadBundleFromFile(const juce::File& bundleDir, bool asTemplate = false);
     bool loadAutosaveFromFile(const juce::File& bundleDir);
     void applyAutosaveRecoveryAnswer(AutosaveRecoveryChoice choice, const juce::File& bundleDir);
     void promptAutosaveRecovery(std::function<void(AutosaveRecoveryChoice)> onChoice);
@@ -708,9 +710,7 @@ private:
     void newPatch();
     void launchOpenPresetChooser();
     void launchOpenProjectChooser();
-
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
-
     void globalFocusChanged(juce::Component* focusedComponent) override;
 
     /** The Settings dialog; `initialiseTabName` empty = the last-used tab. */
@@ -761,8 +761,8 @@ private:
     void setLibraryVisible(bool v);
     /** Cmd+B / Cmd+Opt+B: open on `view`, switch to it, or (already showing it) close the column. */
     void toggleLibraryView(synth::ui::SidebarView view);
+    void showSoundsSearching(const juce::String& query); // a card's "Find in sound browser"
     void refreshLibraryToggleTooltip();
-
     // ---- Welcome screen ----
     void hideWelcomeScreen();
     void showWelcomeScreen();
@@ -785,7 +785,7 @@ private:
     void pollTransportEdits(juce::uint32 nowMs);
     void recordTransportStep(const synth::TransportDoc& cur);
     bool setTempoAsUndoStep(double bpm, bool& changed);
-    bool setSongKeyAsUndoStep(const synth::MusicalScale& key, bool& changed);
+    bool setSongKeyAsUndoStep(const std::optional<synth::MusicalScale>& key, bool& changed);
     void applyLoadedTransport(const synth::TransportDoc& loaded);
     void notifyDocumentTitleChanged();
 
@@ -804,7 +804,7 @@ private:
     synth::MidiRecorder midiRecorder;
 
     AppUndoManager undoManager;
-
+    AppUndoManager::Gesture nodeParameterGesture_; // setNodeParameter's drag, from its Begin to its End
     std::unique_ptr<AudioEngine> ownedAudioEngine; // standalone paths only
     AudioEngine& audioEngine;                      // the single access point either way
     mutable synth::NodeUuidCache nodeUuidCache;    // findNodeByUuid's lookups
@@ -813,6 +813,7 @@ private:
     synth::ModuleCardLayoutStore moduleCardLayoutStore; // likewise: every built-in card resolves against it
     std::unique_ptr<GraphEditor> graphEditorOwner_;     // heap-held so this header need not include GraphEditor.h
     GraphEditor& graphEditor;
+    std::unique_ptr<synth::LaneHomeModel> laneHomes_; // which track each module's automation lanes sit on
     std::unique_ptr<synth::ModuleCardLayoutBinding> moduleCardLayoutBinding_; // after graphEditor: dies first
 
     std::unique_ptr<synth::ui::WelcomeScreenComponent> welcomeScreen_; // null in Hosted mode; added last (on top)
@@ -875,8 +876,9 @@ private:
     bool wasTransportPlaying_ = false;          // playing->stopped edge for the MIDI recorder's auto-commit
     synth::TransportNudgeState transportNudge_; // message-thread memory of the last cursor-move request
 
-    std::vector<AudioTake> audioTakes_; // every take rolling now, one per recording Audio track
-    juce::File currentBundleDir_;       // invalid File = never saved; decides where a take is written
+    std::vector<AudioTake> audioTakes_;                // every take rolling now, one per recording Audio track
+    juce::File currentBundleDir_;                      // invalid File = never saved; decides where a take is written
+    juce::File assetSourceDir_, discardedAutosaveDir_; // both usually invalid; see MainComponent.cpp
 
     std::vector<std::unique_ptr<ProgrammaticApplyScope>> programmaticApplyScopes; // stack: undo/redo restore span
     std::unique_ptr<ProgrammaticApplyScope> aiApplyScope; // AI apply span; own slot, the pair may be unbalanced
@@ -973,24 +975,22 @@ private:
     synth::ui::PanelSlide aiPanelSlide_;
     synth::ui::PanelSlide timelineSlide_;
 
-    static constexpr double kPanelSlideMs = 190.0; // shared by all three slides
-
+    static constexpr double kPanelSlideMs = 190.0;            // shared by all three slides
     synth::ui::MainViewSwapMotion mainViewSwapMotion_{*this}; // layers over the main area and the panel body
 
     const synth::ui::PanelSlide& panelSlide(SlidingPanel p) const noexcept;
     synth::ui::PanelSlide& panelSlide(SlidingPanel p) noexcept;
-
     /** THE panel-toggle seam: callers flip the flag, persist it, refresh the toolbar, then call this. */
     void beginPanelSlide();
     // Grows the dock or Own panel so the mixer's sections fit; call only when the mixer is newly shown.
     void fitMixerHostToSections();
     void applyPanelSlideFrame(float t);
     void finishPanelSlide();
-
     void setAlignmentGuidesEnabled(bool enabled);
-
     std::unique_ptr<synth::ToastHost> toast_; // transient message + Undo, over the surface its source names
     std::unique_ptr<struct MainComponentCommandPalette> commandPalette_; // Cmd+K (MainComponentCommandPalette.cpp)
+    std::unique_ptr<struct MainComponentUndoHistory> undoHistory_;       // MainComponentUndoHistory.cpp
+    std::unique_ptr<struct MainComponentNameLinks> nameLinks_; // names in Synthy's replies (MainComponentNameLinks.cpp)
 
     // Constructed last so all child components exist. Do NOT set tooltips here.
     std::unique_ptr<juce::Component> shortcutHints_; // Cmd-hold shortcut hints overlay

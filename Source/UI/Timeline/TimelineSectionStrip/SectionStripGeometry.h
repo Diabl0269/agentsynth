@@ -36,7 +36,10 @@ struct Span {
 /** A block from its two edge x positions: inset kBlockInsetY top and bottom, never narrower than kMinBlockWidth. */
 inline juce::Rectangle<float> blockRect(float xStart, float xEnd, int stripHeight) noexcept {
     const float height = std::max(0.0f, (float)stripHeight - 2.0f * kBlockInsetY);
-    return {xStart, kBlockInsetY, std::max(kMinBlockWidth, xEnd - xStart), height};
+    // Zoomed to single samples a block is millions of pixels wide: kept within what the rasteriser takes.
+    constexpr float kFarPx = 1.0e6f;
+    const float left = std::clamp(xStart, -kFarPx, kFarPx);
+    return {left, kBlockInsetY, std::max(kMinBlockWidth, std::clamp(xEnd, -kFarPx, kFarPx) - left), height};
 }
 
 /** The variation chip's rect inside a block: a pill at the right end, 4 px in, 6 px shorter than the block. Empty when
@@ -99,38 +102,54 @@ inline Span makeDragSpan(double anchorBeat, double currentBeat, double gridBeats
 
 constexpr double kBoundarySnapPx = 12.0; // a dragged block's edge this close to another block's edge snaps to it
 
-inline double nearestOnGrid(double beat, double gridBeats) noexcept {
-    return gridBeats > 0.0 ? std::max(0.0, std::floor(beat / gridBeats + 0.5) * gridBeats) : std::max(0.0, beat);
-}
-
-/** Where a dragged block of `lengthBeats` lands when its left edge is over `rawStart`. Its start (and, with
- *  `snapEnd`, its end; with `snapBeforeStart`, its end to a block's start, so a copy sits just before the block) snaps
- * to a neighbour's edge (the closest of every start and end in `others`) when within kBoundarySnapPx, else to the
- * nearest line of the grid (`gridBeats`: the Snap division, 0 for none); a result strictly inside one of `others` goes
- * to that block's nearer edge (the later one on a tie). */
+/** Where a dragged block of `lengthBeats` lands when its left edge is over `rawStart`: the spot nearest to `rawStart`
+ *  among the grid lines (`gridBeats`: the Snap division, 0 for none), the edges of `others` and `home` (the dragged
+ *  block's own start), leaving out any spot inside one of `others`; the later one on a tie. The block's end also snaps
+ *  within kBoundarySnapPx: to every edge with `snapEnd`, to a block's start only with `snapBeforeStart` (a copy just
+ *  before the block). With no grid it lands where it is held, unless an edge is within kBoundarySnapPx or it is held
+ *  over a block. */
 inline double dropBeat(double rawStart, double lengthBeats, double gridBeats, double pixelsPerBeat,
-                       const std::vector<Span>& others, bool snapEnd = true, bool snapBeforeStart = false) {
+                       const std::vector<Span>& others, bool snapEnd = true, bool snapBeforeStart = false,
+                       std::optional<double> home = std::nullopt) {
     const double snapBeats = pixelsPerBeat > 0.0 ? kBoundarySnapPx / pixelsPerBeat : 0.0;
-    double best = nearestOnGrid(rawStart, gridBeats);
-    double bestDistance = snapBeats + 1.0;
-    for (const auto& other : others) {
-        const double candidates[] = {other.start, other.end, other.start - lengthBeats, other.end - lengthBeats};
-        for (int i = 0; i < 4; ++i) {
-            if (i >= 2 && !(snapEnd || (snapBeforeStart && i == 2)))
-                continue;
-            const double candidate = candidates[i];
-            const double distance = std::abs(candidate - rawStart);
-            if (candidate >= 0.0 && distance <= snapBeats && distance < bestDistance) {
-                best = candidate;
-                bestDistance = distance;
-            }
+    std::optional<double> best;
+    const auto offer = [&](double candidate, double reach) {
+        const double distance = std::abs(candidate - rawStart);
+        if (candidate < 0.0 || distance > reach)
+            return;
+        for (const auto& other : others)
+            if (candidate > other.start + kBarEpsilon && candidate < other.end - kBarEpsilon)
+                return;
+        const double bestDistance = best.has_value() ? std::abs(*best - rawStart) : distance + 1.0;
+        if (distance < bestDistance - kBarEpsilon || (distance < bestDistance + kBarEpsilon && candidate > *best))
+            best = candidate;
+    };
+    const auto offerEdges = [&](double reach) {
+        for (const auto& other : others) {
+            offer(other.start, reach);
+            offer(other.end, reach);
+            if (snapEnd || snapBeforeStart)
+                offer(other.start - lengthBeats, std::min(reach, snapBeats));
+            if (snapEnd)
+                offer(other.end - lengthBeats, std::min(reach, snapBeats));
         }
+        if (home.has_value())
+            offer(*home, reach);
+    };
+    constexpr double kAnywhere = 1.0e12;
+    if (gridBeats > 0.0) {
+        const double line = std::floor(std::max(0.0, rawStart) / gridBeats) * gridBeats;
+        offer(line, kAnywhere);
+        offer(line + gridBeats, kAnywhere);
+        offerEdges(kAnywhere);
+    } else {
+        offerEdges(snapBeats);
+        if (!best.has_value())
+            offer(std::max(0.0, rawStart), kAnywhere);
+        if (!best.has_value()) // held over a block
+            offerEdges(kAnywhere);
     }
-    for (const auto& other : others) {
-        if (best > other.start + kBarEpsilon && best < other.end - kBarEpsilon)
-            return (best - other.start < other.end - best) ? other.start : other.end;
-    }
-    return best;
+    return best.value_or(std::max(0.0, rawStart));
 }
 
 /** Whether a span is long enough to become a section: one grid unit or more (a bar when Snap is Bar). */

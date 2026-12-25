@@ -5,15 +5,13 @@ a trial or a plan allowance runs out.
 
 ## Sign-in surface
 
-The AI panel's account UI is `Source/UI/Assistant/AccountRow.h/.cpp` — a slim status row showing
-"Sign in", "Signing in..." or the email plus "Sign out" — and
-`Source/UI/Assistant/SignInDialog.h/.cpp`, the modal device-code flow, launched the same way
-`SettingsWindow` is, with its content handed to
-`juce::DialogWindow::LaunchOptions::content.setOwned(...)` rather than subclassing `DialogWindow`.
-
-`AIChatComponent` owns an `AccountRow` member unconditionally. With no `AccountService` attached —
-`setAccountService()` never called — the row is invisible and contributes zero height to `resized()`,
-so every caller and test that never attaches one sees byte-identical layout.
+The AI panel has one Sign in control, the usage widget's pill at the top right (pulsing dot and "Signing in..." while
+it runs). Signed in, the widget is a pie whose card shows the email and **Sign out**; on Free, one underlined **Upgrade
+to Pro** link sits at the left of the "Use Knowledge" row (hidden on Pro). `Source/UI/Assistant/AccountSignIn.h/.cpp`
+starts the flow and owns the reference to the open `Source/UI/Assistant/SignInDialog.h/.cpp`, the modal device-code
+window, launched the same way `SettingsWindow` is, with its content handed to
+`juce::DialogWindow::LaunchOptions::content.setOwned(...)` rather than subclassing `DialogWindow`. The notices and cards
+that offer sign-in go through the same `AccountSignIn::start`.
 
 ### Rotation before use
 
@@ -48,6 +46,8 @@ without ever redeeming a refresh token twice:
   more, buffered or streamed (a stream only when no byte arrived yet). A refresh that returns nothing, or a retry
   refused again, ends as an `Auth` error reading "Your session ended. Sign in again to keep using the AI." (a 401
   only when an account token was sent; a 403 keeps the generic text). Never a second retry.
+- **The account's own worker calls** (entitlement check, prompt-learning read and change) do the same through
+  `AccountService::retryingOn401`: one refresh, one more send.
 - **Callers that start a request from the message thread** use `accessTokenForRequest()` (the current token, after
   queueing a refresh when it is near expiry) instead of `getAccessToken()`: the Account tab's requests, feedback
   sync, message ratings and history. `CloudHistorySource` takes a token provider function and reads it per call, not a
@@ -56,7 +56,7 @@ without ever redeeming a refresh token twice:
 
 Guard for the bug kind (session-expiry): `Tests/Account/AccountServiceRefreshTests.cpp` (a fake token server issuing
 numbered pairs, a test clock, two parallel 401s making one refresh call, `invalid_grant` ending SignedOut with the
-message, the provider retrying once).
+message, the provider and the account's own calls retrying once).
 
 ### Where the refresh token lives per platform
 
@@ -109,11 +109,11 @@ after they asked not to be.
 remove itself; listeners run in registration order. Any number of subscribers may register.
 
 `AIChatComponent::setAccountService(AccountService*)` registers the chat's two listeners: the state
-listener calls `accountRow.refresh()` and `pushUsageToTitleBar()`, the token listener calls
+listener calls `accountSignIn_.refresh()` and `pushUsageToTitleBar()`, the token listener calls
 `aiService.setAuthToken(token)`. `AISettingsTab` registers its own state listener while the Settings
-window is open. `AccountRow` and `SignInDialog` never subscribe themselves.
+window is open. `AccountSignIn` and `SignInDialog` never subscribe themselves.
 
-- `AccountRow::refresh()` re-reads the snapshot for its own UI, then forwards to a currently-open
+- `AccountSignIn::refresh()` forwards to a currently-open
   `SignInDialog`, tracked via a non-owning `juce::Component::SafePointer<SignInDialog>` so a dialog
   closed by any path (its own Cancel button, auto-close on success, or the native title bar) never
   leaves a dangling pointer.
@@ -140,7 +140,7 @@ no-op, which is why every `MainComponent`-constructing test runs at its normal s
 
 Settings > Account (`Source/UI/Settings/AccountSettingsTab`), next to the AI tab; it exists only when the
 window was given an `AccountService`. Signed out it shows one line and a Sign in button (the same
-`launchSignInDialog` the AI panel's row uses). Signed in it shows the email, the plan line
+`launchSignInDialog` the AI panel's pill uses). Signed in it shows the email, the plan line
 (`planUsageText`, `Source/AI/AccountUsage.h`, "Pro · 458 of 500 left this month"), "Renews <date>" or, once the
 subscription is set to stop, "Ends <date>" (`planPeriodLine`, from the snapshot's
 `periodEndIso` / `cancelAtPeriodEnd`), Sign out, and:
@@ -197,8 +197,8 @@ Where it is sent:
 message carried through unchanged. That response reaches `AIChatComponent` through the same path
 every other provider error does, appended to the conversation as an assistant bubble, so it needs no
 new UI surface. **Why no upgrade button here:** the caller is not signed in yet, so "upgrade" is not
-the right verb. The server's message invites signing in to continue, and the `AccountRow` "Sign in"
-affordance is already visible immediately above the chat whenever an `AccountService` is attached,
+the right verb. The server's message invites signing in to continue, and the "Sign in"
+pill is already visible above the chat whenever an `AccountService` is attached,
 so opening `SignInDialog` is one click away without this path auto-launching it.
 
 A service-wide `503 {"error":{"code":"SERVICE_CAPACITY_EXCEEDED","message":"..."}}` is handled the

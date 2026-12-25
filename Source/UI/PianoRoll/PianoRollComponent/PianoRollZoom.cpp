@@ -6,6 +6,7 @@
 // (construction/geometry, scale assist, painting, edit tools, audition, clipboard, mouse).
 
 #include "PianoRollComponent.h"
+#include "Timeline/MidiFunctions.h"
 #include "UI/Layout/ClipLoopPreview.h"
 
 #include "AppUndoManager.h"
@@ -151,6 +152,19 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
         performQuantiseLength();
         return true;
     }
+    // Shift+Q: the Groove chip's menu, opened at the chip (Tab then Return reaches the same chip).
+    if (matchesAction(key, "pianoRollQuantiseGroove", modKey('q', juce::ModifierKeys::shiftModifier))) {
+        showGrooveMenu();
+        return true;
+    }
+    if (matchesAction(key, "pianoRollMidiFunctions", modKey('f', juce::ModifierKeys::shiftModifier))) {
+        showFunctionsMenu();
+        return true;
+    }
+    if (const auto request = functionRequestForKey(key)) {
+        performMidiFunction(*request); // swallowed even when nothing changes: the key is this roll's
+        return true;
+    }
     if (matchesAction(key, "timelineSnapToggle", plainKey('j'))) {
         toggleSnap();
         if (onSnapKeyToggled)
@@ -191,6 +205,16 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
         if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
             return false;
         toggleVelocityLane();
+        return true;
+    }
+
+    if (matchesAction(key, "pianoRollNextLane", nextLaneKey())) {
+        if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+            return false;
+        if (auto* controller = velocityLane_->laneAt(velocityLane_->keyLane())) { // the lane the keys are in
+            setVelocityLaneVisible(true); // a lane picked on a hidden strip would be picked unseen
+            controller->cycleLane();
+        }
         return true;
     }
 

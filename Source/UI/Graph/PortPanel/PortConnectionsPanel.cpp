@@ -1,6 +1,8 @@
 #include "PortConnectionsPanel.h"
 
 #include "AudioEngine/AudioEngine.h"
+#include "Modules/MacroControlModule.h"
+#include "PortAllCablesRow.h"
 #include "PortPanelController.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModDot/ModDotPalette.h"
@@ -58,6 +60,7 @@ PortConnectionsPanel::PortConnectionsPanel(GraphEditor& editor, PortPanelControl
     addAndMakeVisible(listLayer_);
     listLayer_.addAndMakeVisible(viewport_);
     listLayer_.addAndMakeVisible(split_);
+    addAllCablesRowIfMacroOutput();
     split_.leftHalf().onClick = [this] { setSearchOpen(true); };
     split_.rightHalf().onClick = [this] { togglePick(); };
     disconnectAll_.onClick = [this] { disconnectEverything(); };
@@ -284,9 +287,10 @@ void PortConnectionsPanel::layoutRows() {
     for (const auto& e : entries_)
         natural += juce::roundToInt(e.current);
     const int deleteHeight = isMacroPort_ ? kDeleteRowHeight : 0;
-    const int room = maxHeight_ > 0
-                         ? juce::jmax(0, maxHeight_ - kTitleHeight - kSplitRowHeight - deleteHeight - kBottomPad)
-                         : natural;
+    const int room =
+        maxHeight_ > 0
+            ? juce::jmax(0, maxHeight_ - kTitleHeight - allCablesHeight() - kSplitRowHeight - deleteHeight - kBottomPad)
+            : natural;
     const int viewHeight = juce::jmin(natural, room);
     const int rowWidth = natural > viewHeight ? kWidth - kScrollBar : kWidth;
     int y = 0;
@@ -299,7 +303,7 @@ void PortConnectionsPanel::layoutRows() {
     rowsTotal_ = y;
     holder_->setSize(rowWidth, rowsTotal_);
     holder_->repaint();
-    desiredHeight_ = kTitleHeight + viewHeight + kSplitRowHeight + deleteHeight + kBottomPad;
+    desiredHeight_ = kTitleHeight + allCablesHeight() + viewHeight + kSplitRowHeight + deleteHeight + kBottomPad;
     listLayer_.setSize(kWidth, desiredHeight_);
     arrange();
     applyPages();
@@ -307,13 +311,31 @@ void PortConnectionsPanel::layoutRows() {
 
 void PortConnectionsPanel::resized() { arrange(); }
 
+int PortConnectionsPanel::allCablesHeight() const { return allCables_ != nullptr ? PortAllCablesRow::kHeight : 0; }
+
+// A Macros card's output jack: the knob's own curve is the first row, ahead of each cable's own. The jack's index is
+// the knob's (an output channel per macro).
+void PortConnectionsPanel::addAllCablesRowIfMacroOutput() {
+    if (port_.isInput || port_.isMidi)
+        return;
+    auto* node = editor_.getAudioEngine().getGraph().getNodeForId(port_.node);
+    auto* macros = node != nullptr ? dynamic_cast<MacroControlModule*>(node->getProcessor()) : nullptr;
+    if (macros == nullptr || port_.jack < 0 || port_.jack >= macros->getMacroCount())
+        return;
+    allCables_ = std::make_unique<PortAllCablesRow>(editor_, port_.node, port_.jack);
+    listLayer_.addAndMakeVisible(*allCables_);
+}
+
 // The list page is laid out at its own height inside listLayer_, whatever height the panel has while the pages swap.
 void PortConnectionsPanel::arrange() {
     const int deleteHeight = isMacroPort_ ? kDeleteRowHeight : 0;
-    const int viewHeight = juce::jmax(0, desiredHeight_ - kTitleHeight - kSplitRowHeight - deleteHeight - kBottomPad);
-    viewport_.setBounds(0, kTitleHeight, kWidth, viewHeight);
-    split_.setBounds(6, kTitleHeight + viewHeight + 3, kWidth - 12, SplitButton::kHeight);
-    const int footerY = kTitleHeight + viewHeight + kSplitRowHeight;
+    const int top = kTitleHeight + allCablesHeight();
+    const int viewHeight = juce::jmax(0, desiredHeight_ - top - kSplitRowHeight - deleteHeight - kBottomPad);
+    if (allCables_ != nullptr)
+        allCables_->setBounds(0, kTitleHeight, kWidth, PortAllCablesRow::kHeight);
+    viewport_.setBounds(0, top, kWidth, viewHeight);
+    split_.setBounds(6, top + viewHeight + 3, kWidth - 12, SplitButton::kHeight);
+    const int footerY = top + viewHeight + kSplitRowHeight;
     // The icon sits in the title row, centred vertically, its right edge on the remove column's (the rows' own edge).
     const int side = disconnectAll_.preferredWidth();
     disconnectAll_.setBounds(holder_->getWidth() - ModDotGlyphButton::kRowEdgeInset - side, (kTitleHeight - side) / 2,

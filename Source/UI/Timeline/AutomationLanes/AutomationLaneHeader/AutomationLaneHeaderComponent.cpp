@@ -8,6 +8,8 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.h"
+#include "UI/Timeline/DrawnMuted.h"
 
 namespace synth::ui {
 
@@ -17,6 +19,7 @@ constexpr int kMinNoteWidth = 40; // px of the module note kept when the chips w
 constexpr float kStripeAlpha = 0.45f;
 constexpr int kMarkerGap = 2; // between the marker and the name button, whose own padding makes the rest
 constexpr int kNameButtonHeight = 20;
+constexpr int kSharedMarkWidth = 14;
 constexpr float kModuleFontSize = 9.5f;
 
 struct LaneHeaderColours {
@@ -41,6 +44,7 @@ AutomationLaneHeaderComponent::AutomationLaneHeaderComponent(synth::TimelineDoc&
     , laneId_(lane)
     , host_(host)
     , undo_(undo)
+    , hand_(std::make_unique<LaneHandMark>(*this))
     , strip_(LaneControlKind::Automation, controls, controlActions()) {
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("automationLaneHeader");
@@ -66,6 +70,7 @@ AutomationLaneHeaderComponent::AutomationLaneHeaderComponent(synth::TimelineDoc&
     // The readout takes mouse clicks (for its tooltip), so a right-click on it is forwarded here to open the menu.
     readout_.addMouseListener(this, false);
 
+    hand_->onFrame = [this] { showHandAmount(); };
     refreshFromDoc();
 }
 
@@ -79,13 +84,13 @@ void AutomationLaneHeaderComponent::refreshFromDoc() {
     parameterName_ = labels.parameter;
     moduleName_ = labels.module;
     setTitle(parameterName_ + " automation lane");
-    setDescription(moduleName_);
+    setDescription(spokenDescription());
     nameButton_.setName(parameterName_);
     nameButton_.setActionText("Change parameter of " + parameterName_, "Pick a different parameter");
     readout_.setParameterName(parameterName_);
     const auto wasColour = trackColour_;
-    trackColour_ = laneColourFor(doc_, laneId_, coloursFor(*this).textMuted);
-    colourGlide_->note(0, wasColour, trackColour_, colourGlide_->takeRestore());
+    trackColour_ = laneColourFor(doc_, laneId_, coloursFor(*this).textMuted, host_);
+    noteTrackColour(*colourGlide_, 0, wasColour, trackColour_, colourGlide_->takeRestore());
 
     strip_.refresh();
     setTooltip(parameterName_ + " lane: right-click, Shift+F10 or Return for the lane menu. Drag to reorder");
@@ -110,6 +115,15 @@ void AutomationLaneHeaderComponent::setSelectedPointValue(const std::optional<ju
     readout_.setSelectedText(text);
 }
 
+void AutomationLaneHeaderComponent::setSharedWith(const juce::String& trackNames) {
+    if (trackNames == sharedWith_)
+        return;
+    sharedWith_ = trackNames;
+    setDescription(spokenDescription());
+    resized();
+    repaint();
+}
+
 void AutomationLaneHeaderComponent::resized() {
     auto bounds = getLocalBounds();
     bounds.removeFromLeft(kIndent + kStripeWidth + kPadding);
@@ -125,7 +139,9 @@ void AutomationLaneHeaderComponent::resized() {
     const int markerSize = juce::jmin(LaneMarkerIcon::kSize, top.getHeight()); // a short row keeps it inside
     marker_.setBounds(top.removeFromLeft(LaneMarkerIcon::kSize).withSizeKeepingCentre(markerSize, markerSize));
     top.removeFromLeft(kMarkerGap);
-    const auto button = top.withWidth(juce::jmin(nameButton_.getPreferredWidth(), top.getWidth()));
+    const int markRoom = sharedWith_.isEmpty() ? 0 : kSharedMarkWidth;
+    const auto button = top.withWidth(juce::jmin(nameButton_.getPreferredWidth(), top.getWidth() - markRoom));
+    sharedArea_ = markRoom > 0 ? top.withTrimmedLeft(button.getWidth()).withWidth(markRoom) : juce::Rectangle<int>();
     nameArea_ = button.withSizeKeepingCentre(button.getWidth(), juce::jmin(button.getHeight(), kNameButtonHeight));
     nameButton_.setBounds(nameArea_);
     noteArea_ = bottom.withTrimmedLeft(LaneMarkerIcon::kSize + kMarkerGap + LaneNameButton::kPadding)
@@ -143,12 +159,18 @@ void AutomationLaneHeaderComponent::paint(juce::Graphics& g) {
     g.fillAll(colours.surface);
     g.setColour(colours.border);
     g.drawHorizontalLine(getHeight() - 1, (float)kIndent, (float)getWidth());
-    g.setColour(colourGlide_->drawn(0, trackColour_).withAlpha(kStripeAlpha));
+    g.setColour(getDrawnColour().withAlpha(kStripeAlpha));
     g.fillRect(kIndent, 0, kStripeWidth, getHeight());
 
     g.setColour(colours.textMuted);
     g.setFont(juce::Font(juce::FontOptions(kModuleFontSize)));
     g.drawText(moduleName_, noteArea_, juce::Justification::centredLeft, true);
+
+    if (!sharedArea_.isEmpty()) { // two rings, overlapping: more than one track uses this module
+        const auto ring = sharedArea_.toFloat().withSizeKeepingCentre(8.0f, 8.0f);
+        g.drawEllipse(ring.translated(-2.5f, 0.0f), 1.2f);
+        g.drawEllipse(ring.translated(2.5f, 0.0f), 1.2f);
+    }
 }
 
 // The combo's own focus outline comes from the look-and-feel; the shared accent ring goes over it so
@@ -171,5 +193,7 @@ void AutomationLaneHeaderComponent::paintOverChildren(juce::Graphics& g) {
         g.drawRect(outline, 1);
     }
 }
+
+juce::Colour AutomationLaneHeaderComponent::getDrawnColour() const { return colourGlide_->drawn(0, trackColour_); }
 
 } // namespace synth::ui

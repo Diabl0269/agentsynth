@@ -13,7 +13,7 @@ key cap on the right. How rows match and highlight is a separate rule ([Shared s
   (`setPaintingIsUnclipped`), so a field needs 4 px of room around it; the parent repaints that margin.
 - **Key cap.** While the field is empty, the key that focuses it, drawn by `AppLookAndFeel::drawShortcutKeyCap`
   (the same key cap as the Cmd-hold hints) at 18 px tall. The text comes from the shortcut settings
-  (`setShortcutFromAction`, or `setShortcutHint` with `hint::formatKeyCapTextForPlatform`), so a rebound key shows its new
+  (`setShortcutHint` with `hint::formatKeyCapTextForPlatform`), so a rebound key shows its new
   key and macOS shows glyphs. A box with no rebindable action focusing it shows no cap: do not invent one.
 - **Clear button.** While there is text, a 16 px round button (`surfaceHi`, a `textMuted` x) takes the cap's place.
   Clicking it (or Return on it) empties the field, keeps focus in the field and fires `onTextChange`.

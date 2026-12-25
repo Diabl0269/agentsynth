@@ -1,0 +1,41 @@
+# Feature: a heavy instrument track freezes to audio with one click on its header chip, plays from the frozen copy, and
+# unfreezes back to the live instrument.
+#
+# What a user does:
+#   1. Opens a project with a Oscillator track holding notes and the bottom panel (Cmd+J): each track row has a
+#      snowflake chip beside its show-module button.
+#   2. Clicks the chip on "Oscillator 1": the status bar says "Froze Oscillator 1", the chip lights up and the clip dims
+#      under a cool tint with a hatch and a snowflake mark.
+#   3. Presses Space: the frozen track plays from its audio copy.
+#   4. Double-clicks the frozen clip: nothing opens, the status bar says "Unfreeze Oscillator 1 to edit it".
+#   5. Clicks the chip again: the status bar says "Unfroze Oscillator 1" and the clip is live again.
+record: true
+motion: true
+# The freeze commits after its render finishes, so the harness's undo and redo of the clicked step would land mid-render; the
+# one-undo-step claim is covered by the unit tests.
+pop_check: {undo: false}
+save_project: track-freeze
+steps:
+  - copyFixture: {name: fro830-test.agsproj}
+  - openProject: {path: "${SCRATCH}/fro830-test.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {count: {prefix: "trackFreezeButton", equals: 2}, within_ms: 2000}
+  - mark: {check: 1, name: freeze-chips-on-both-rows}
+  - glide: {name: freeze-click, frames: 14, do: {click: {id: "timelineTrackHeader > trackFreezeButton"}}}
+  - expect: {id: statusBar, contains: {message: "Froze Oscillator 1"}, within_ms: 20000}
+  - wait: {}
+  - mark: {check: 2, name: frozen-clip-dimmed-chip-lit}
+  - key: {keys: space}
+  - wait: {}
+  - mark: {check: 3, name: frozen-track-playing}
+  - key: {keys: space}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, clicks: 2}
+  - expect: {id: statusBar, contains: {message: "Unfreeze Oscillator 1 to edit it"}, within_ms: 1000}
+  - mark: {check: 4, name: frozen-clip-refuses-edit-and-says-why}
+  - glide: {name: unfreeze-click, frames: 14, do: {click: {id: "timelineTrackHeader > trackFreezeButton"}}}
+  - expect: {id: statusBar, contains: {message: "Unfroze Oscillator 1"}, within_ms: 3000}
+  - wait: {}
+  - mark: {check: 5, name: unfrozen-clip-live-again}

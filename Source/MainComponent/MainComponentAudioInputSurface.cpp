@@ -19,6 +19,10 @@ float AudioInputSurface::readInputPeak(int channel) { return engine_.readInputPe
 
 void AudioInputSurface::enableDeviceInputs() { engine_.enableDeviceInputs(); }
 
+void AudioInputSurface::setDeviceInputsUsed(int firstJack, int numJacks, bool used) {
+    engine_.setDeviceInputsUsed(firstJack, numJacks, used);
+}
+
 // A plugin has no Audio tab (its host owns the device), so nothing opens there.
 void AudioInputSurface::openAudioSettings() {
     if (!engine_.isHosted() && openAudioSettings_)

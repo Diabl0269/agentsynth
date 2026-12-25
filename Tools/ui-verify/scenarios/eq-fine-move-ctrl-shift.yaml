@@ -2,7 +2,7 @@
 # Alt+arrow step, and Alt+Shift+arrows no longer move the band.
 #
 # What a user does: opens the Parametric EQ window from its card, double-clicks the curve to add a band (it is
-# selected), presses Alt+Up (the band steps up 1 dB), Ctrl+Shift+Up (it steps up a quarter of that), then Alt+Shift+Up
+# selected), presses Alt+Up (the band steps up 0.1 dB), Ctrl+Shift+Up (it steps up a quarter of that), then Alt+Shift+Up
 # (nothing moves).
 # Proof marks: 1 band-added, 2 after-alt-up (one normal step), 3 after-ctrl-shift-up (a small further step),
 # 4 after-alt-shift-up (the same picture as 3).

@@ -83,6 +83,13 @@ public:
     virtual bool duplicate() { return key('D', kCmd); }
     /** The key that moves the selection along `code`'s arrow (Alt+arrow; the morph map's own plain arrow). */
     virtual bool moveKey(int code) { return key(code, kAlt); }
+    /** The most one tap of the move key may move the point, in position() and value() units: the first step of a
+     *  keyboard move stays fine (the "tap-is-fine" column). */
+    struct TapLimit {
+        double position = 0.012; // about a hundredth of the axis (the curve editors and the morph map step by that)
+        double value = 0.012;
+    };
+    virtual TapLimit tapLimit() const { return {}; }
     /** The point the move probes use: one whose position and value can both change. */
     virtual int movePoint() const { return 1; }
     /** Whether the points run in order along one axis (the morph map's do not). */

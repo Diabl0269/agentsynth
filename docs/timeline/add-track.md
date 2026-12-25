@@ -101,7 +101,7 @@ Duplicate Track copies, `MainComponent::nodesAttachedToTrack`; `AutomatableParam
 "Oscillator · shared" for one the track only feeds from or adopts, such as the default project's free-standing starter
 patch (`Shared`); a lane on a shared module is not copied by Duplicate Track. The track's own groups come first, shared
 ones after, each set in its usual order. Search still matches parameter and module names, and the headings and rows read
-the same wording to a screen reader (`ModMatrixPicker::Item::accessibleName`). The Unassigned section's list has no labels.
+the same wording to a screen reader (`ModMatrixPicker::Item::accessibleName`). The Patch section's list has no labels.
 
 ## Left/right jacks preference
 
@@ -293,7 +293,7 @@ has nothing to copy and lets the key bubble.
 `MainComponent::duplicateTrack` (`MainComponentTrackDuplicate.cpp`) runs ONE graph + timeline + macro undo step, then
 the reconcile pass:
 
-1. **Which modules.** The nodes the track plays and no other track does (`resolveAutomationOwners`, the rule
+1. **Which modules.** The nodes the track plays and no other track does (`LaneHomeModel::cableOwners`, the cable half of the rule
    [automation](automation.md#which-track-a-lane-lands-on) uses), minus the output dock (Master and everything after it).
    A node two tracks reach stays shared, and so does a free-standing patch that only feeds the output dock: a node is
    copied only when cables through the track's own nodes link it to the track's start without passing through Master.
@@ -309,7 +309,8 @@ the reconcile pass:
    exactly like the original. A channel macro named after the
    track is renamed to the copy's name so two mixer columns never read the same.
 4. **Timeline.** `TimelineDoc::duplicateTrack` inserts the copy below the source with fresh ids on the track, clips, notes
-   and lanes; the binding and each lane are re-pointed through the original-uuid -> copy-uuid map. A modulation
+   and lanes, and keeps its folder and its recorded takes with their comp ([take-comping](take-comping.md)); a frozen
+   track's copy plays live, not frozen; the binding and each lane are re-pointed through the original-uuid -> copy-uuid map. A modulation
    routing's amount lane (keyed by its hidden Attenuverter, which paste rebuilds) joins that map too, so a copied
    modulator keeps the source track's drawn amount curve and the same undo step removes it. A lane whose module is
    shared stays with the original (a (module, parameter) pair carries one lane doc-wide). The same goes for a lane, and

@@ -6,6 +6,7 @@
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/RowTabWalk.h"
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
@@ -65,14 +66,14 @@ void AutomationLaneHeaderComponent::addCreateCustomLfoItem(juce::PopupMenu& menu
     bool enabled = false;
     if (range.has_value()) {
         const bool canModulate = host_ != nullptr && host_->canModulate(lane->nodeUuid, lane->paramId) &&
-                                 host_->normaliseParameterValue(lane->nodeUuid, lane->paramId, 0.0).has_value();
+                                 host_->cvForParameterValue(lane->nodeUuid, lane->paramId, 0.0, 0.0).has_value();
         if (!canModulate) {
             text = "Create custom LFO (no CV input)";
         } else {
-            const auto plan =
-                synth::ui::planCustomLfoFromRange(*lane, range->first, range->second, [this, lane](double v) {
-                    return host_->normaliseParameterValue(lane->nodeUuid, lane->paramId, v).value_or(0.0);
-                });
+            const auto cvFor = [this, lane](double base, double v) {
+                return host_->cvForParameterValue(lane->nodeUuid, lane->paramId, base, v).value_or(0.0);
+            };
+            const auto plan = synth::ui::planCustomLfoFromRange(*lane, range->first, range->second, cvFor);
             text = synth::ui::customLfoMenuText(plan.blocker);
             enabled = plan.ok();
         }
@@ -217,6 +218,8 @@ void AutomationLaneHeaderComponent::mouseMove(const juce::MouseEvent& e) {
 void AutomationLaneHeaderComponent::mouseExit(const juce::MouseEvent&) { nameButton_.setHovered(false); }
 
 juce::String AutomationLaneHeaderComponent::getTooltip() {
+    if (sharedArea_.contains(pointerIn(*this)))
+        return "Shared with " + sharedWith_;
     if (nameArea_.contains(synth::ui::pointerIn(*this)))
         return nameButton_.getTooltip();
     return juce::SettableTooltipClient::getTooltip();
@@ -226,6 +229,8 @@ juce::String AutomationLaneHeaderComponent::getTooltip() {
 // menu beside the row. Everything else bubbles on.
 bool AutomationLaneHeaderComponent::keyPressed(const juce::KeyPress& key) {
     if (onLaneKey && onLaneKey(key))
+        return true;
+    if (stepRowTab(*this, key, readTabKey))
         return true;
     if (key.isKeyCode(juce::KeyPress::escapeKey) && (strip_.isEditing() || strip_.isRowOpen())) {
         if (strip_.isEditing())

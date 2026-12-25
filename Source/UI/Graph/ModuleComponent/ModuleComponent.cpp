@@ -19,6 +19,7 @@
 #include "Modules/ModuleBase.h"
 #include "MorphShapesCard/MorphShapesCard.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "ShapedOutputRing.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -40,10 +41,13 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -57,6 +61,9 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
+    if (morphCard_ != nullptr) // the cursor's display-rate frames that moved it in the last second
+        into.setProperty("morphCursorFramesPerSecond",
+                         morphCard_->getController().getFollowPump().movedFramesPerSecond());
     // The loudest sample of the card's scope feed: 0 means it draws nothing.
     if (auto* base = dynamic_cast<ModuleBase*>(module); base != nullptr && base->getVisualBuffer() != nullptr)
         into.setProperty("visualBufferPeak", (double)base->getVisualBuffer()->peakMagnitude());
@@ -69,6 +76,7 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
         chipRows.add(row.text);
     into.setProperty("modHoverChipRows", chipRows);
     into.setProperty("modHoverChipAlpha", ringFades_.chip().alpha());
+    getShapedRing().addState(into);
     // Where each row is painted ("x,y,w,h", card coordinates), so a scenario can see the stack stays inside the card.
     juce::Array<juce::var> chipRects;
     for (const auto& r : synth::ui::modHoverChipRects(
@@ -174,6 +182,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     , nodeId(nId)
     , owner(owner)
     , undoManager(undoMgr) {
+    midiLearnableRegistry_ = std::make_unique<synth::ui::MidiLearnableRegistry>();
     moduleSerial_ = serialOf(m);
 
     // See the member's own comment and detachFromProcessor() for why this is captured
@@ -254,7 +263,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
 
         // The two icons sit over the curve's top right corner, so they paint after it.
         eqPopOutButton = std::make_unique<synth::ui::CardEditorKeyButton<synth::ui::CardIconToggle>>(
-            synth::ui::CardIconToggle::Glyph::window, "Open EQ Window", "Edit in a larger window");
+            synth::ui::CardIconToggle::Glyph::detach, "Open EQ Window", "Edit in a larger window");
         eqPopOutButton->setComponentID("eqPopOut");
         eqPopOutButton->setClickingTogglesState(false); // it opens a window; it holds no state
         eqPopOutButton->onClick = [this] { openEqWindow(); };
@@ -316,11 +325,12 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
         // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
-        cache->setLivePainter([this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing(); },
-                              [this](juce::Graphics& g) {
-                                  paintModulationRings(g, dynamic_cast<ModuleBase*>(module),
-                                                       synth::theme::themeOf(*this).colors.accent, true);
-                              });
+        cache->setLivePainter(
+            [this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks(); },
+            [this](juce::Graphics& g) {
+                paintModulationRings(g, dynamic_cast<ModuleBase*>(module), synth::theme::themeOf(*this).colors.accent,
+                                     true);
+            });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership
     }
@@ -385,7 +395,7 @@ void ModuleComponent::detachFromProcessor() {
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
-        morphCard_->detach();
+        morphCard_->detach(processorAlive);
     morphCard_.reset();
     responseFade_.reset();
     lfoFade_.reset();
@@ -661,7 +671,7 @@ void ModuleComponent::timerCallback() {
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     if (midiLearnArmedParamId_.isNotEmpty()) {
-        for (const auto& e : midiLearnableRegistry_.entries()) {
+        for (const auto& e : midiLearnableRegistry_->entries()) {
             if (e.param != nullptr && e.paramId == midiLearnArmedParamId_) {
                 repaint(getLocalArea(e.component, e.component->getLocalBounds()).expanded(2));
                 ++midiLearnArmedRepaintCount_;
@@ -815,7 +825,7 @@ int ModuleComponent::destChannelForKnob(juce::RangedAudioParameter* param, const
         return hosted->modChannelForParam(id.fromFirstOccurrenceOf(":", false, false));
     // A Drum Kit pad knob drives whichever pad is picked: its registry entry names that pad's parameter now.
     if (auto* slots = dynamic_cast<synth::ModSlotHost*>(module))
-        for (const auto& entry : midiLearnableRegistry_.entries())
+        for (const auto& entry : midiLearnableRegistry_->entries())
             if (entry.component == &knob && !entry.hosted)
                 return slots->modChannelForParam(entry.paramId);
     return -1;
@@ -843,7 +853,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
     if (phase == 0) {
         modAmountGestureAttenuverterId_ = firstAttenuverterForChannel(destChannelForKnob(param, knob));
         modAmountGestureLastPos_ = e.getPosition();
-        owner.beginModAmountGesture();
+        if (undoManager != nullptr && modAmountGestureAttenuverterId_.uid != 0)
+            modAmountUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
         return;
     }
     if (modAmountGestureAttenuverterId_.uid == 0)
@@ -855,7 +866,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         owner.adjustModAmount(modAmountGestureAttenuverterId_, delta);
         return;
     }
-    owner.commitModAmountGesture(); // phase 2
+    if (undoManager != nullptr) // phase 2
+        undoManager->endGesture(owner.getAudioEngine().getGraph(), modAmountUndo_);
     modAmountGestureAttenuverterId_ = {};
 }
 

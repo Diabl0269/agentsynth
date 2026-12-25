@@ -391,6 +391,10 @@ std::vector<MidiReachLeg> findMidiNodesReachedFrom(juce::AudioProcessorGraph& gr
 std::vector<juce::AudioProcessorGraph::NodeID> findTrackSourcesFeedingStrip(juce::AudioProcessorGraph& graph,
                                                                             juce::AudioProcessorGraph::NodeID stripId);
 
+/** Every node whose signal reaches a strip, the chain a freeze switches off; another strip is listed, not expanded. */
+std::vector<juce::AudioProcessorGraph::NodeID> findStripFeedNodes(juce::AudioProcessorGraph& graph,
+                                                                  juce::AudioProcessorGraph::NodeID stripId);
+
 /** A one-pass snapshot of the graph's track-link signal edges (the same edge rule as the two queries above), so
  *  every track of a timeline rebuild is answered from ONE connection scan instead of two BFS walks each (every
  *  BFS step re-scans the whole connection list: a per-track walk is quadratic in the track count).

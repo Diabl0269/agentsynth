@@ -1,0 +1,41 @@
+# Feature: a snippet saved with "Include recordings" switched off. The dropped Sampler says which file it was saved
+# with, and "Find in sound browser" opens the Sounds view searching for that name.
+#
+# What a user does:
+#   1. Selects two Samplers, saves them as a snippet and switches "Include recordings" off (Tab to it, Return).
+#   2. Drags it into another project: the loop's Sampler reads "Saved with drum loop.wav".
+#   3. Presses "Find in sound browser": the Sounds view opens with "drum loop" in its search field.
+record: true
+save_project: snippet-recordings-left-out
+steps:
+  - copyFixture: {name: snippet-sounds-source.agsproj}
+  - copyFixture: {name: snippet-sounds-target.agsproj}
+  - openProject: {path: "${SCRATCH}/snippet-sounds-source.agsproj"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Sampler 1", x: 90, y: 13}
+  - click: {id: "card:Sampler 2", x: 90, y: 13, mods: shift}
+  - key: {keys: "cmd+alt+s"}
+  - wait: {settleMs: 600}
+  - type: {text: "Keys, loop left out", target: name}
+  - key: {keys: tab, target: "Save Snippet"}
+  - key: {keys: return, target: "Save Snippet"}
+  - wait: {settleMs: 600}
+  - expect: {id: includeRecordingsSwitch, toggleState: false, hasFocus: true}
+  - screenshot: {id: window, name: save-window-off}
+  - mark: {check: 2, name: save-window-switch-off-by-keyboard}
+  - key: {keys: tab, target: "Save Snippet"}
+  - key: {keys: return, target: "Save Snippet"}
+  - wait: {settleMs: 800}
+  - openProject: {path: "${SCRATCH}/snippet-sounds-target.agsproj"}
+  - wait: {settleMs: 800}
+  - drag: {from: "Module library", fromX: 60, fromY: 107, to: window, toX: 230, toY: 360}
+  - wait: {settleMs: 1500}
+  - hover: {id: statusBar}                                      # off the canvas, so no tooltip covers a card
+  - wait: {settleMs: 900}
+  - screenshot: {id: window, name: dropped-without}
+  - expect: {id: findInSoundBrowser, exists: true}
+  - mark: {check: 6, name: dropped-without-says-saved-with}
+  - click: {id: findInSoundBrowser}
+  - wait: {settleMs: 1500}
+  - screenshot: {id: window, name: find-searching}
+  - mark: {check: 7, name: find-opens-sounds-searching}

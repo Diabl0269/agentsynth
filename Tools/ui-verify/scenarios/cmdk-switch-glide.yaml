@@ -15,7 +15,7 @@ steps:
   - expect: {id: commandPalette, showing: true, within_ms: 2000}
   - type: {text: scroll}
   - wait: {}
-  - key: {keys: down}                                        # the top match is another row; highlight Natural scrolling
+  - key: {keys: down, instant: "the highlighted row moves in the command bar list"}                                        # the top match is another row; highlight Natural scrolling
   - wait: {}
   - expect: {id: "modMatrixPicker > Natural scrolling, Setting, on", exists: true}
   - slow_motion: {factor: 3}                                 # a 90 ms slide films too few frames at full speed

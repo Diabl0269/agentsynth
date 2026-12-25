@@ -1,5 +1,8 @@
 #include "AIChatComponent.h"
 #include "AIChatTitleBar.h"
+#include "Project/SafeFileWrite.h"
+#include "SelectionContext.h"
+#include "WordReplyContext.h"
 
 namespace synth {
 
@@ -135,7 +138,10 @@ std::vector<ChatTurn> AIChatComponent::collectExportTurns() const {
         }
         ChatTurn turn;
         turn.at = restoredAt;
-        turn.request = message.text;
+        turn.request =
+            wordreply::build(message.wordReplies ? *message.wordReplies : std::vector<wordreply::Item>(),
+                             selectionctx::build(message.selection ? *message.selection : selectionctx::Snapshot(),
+                                                 message.text)); // a reply's quotes and selection read with its words
         const MessageData* answer = nullptr;
         for (size_t j = i + 1; j < messages.size() && messages[j].role != "user"; ++j)
             if (messages[j].role == "assistant" && !messages[j].notice) {
@@ -172,7 +178,7 @@ juce::var AIChatComponent::buildChatExport() const {
 }
 
 bool AIChatComponent::writeChatExport(const juce::File& file) const {
-    return file.replaceWithText(juce::JSON::toString(buildChatExport()));
+    return writeTextSafely(file, juce::JSON::toString(buildChatExport()));
 }
 
 void AIChatComponent::exportChatClicked() {

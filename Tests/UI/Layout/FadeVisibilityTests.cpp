@@ -1,11 +1,10 @@
 // FadeVisibilityTests.cpp -- the shared fade for things that appear and disappear (docs/layout/animation.md,
 // "Fading things in and out"), and the places that use it that need no other fixture: the status bar's
-// message and the account row. Headless: the animated path is forced and stepped by hand.
+// message. Headless: the animated path is forced and stepped by hand.
 
 #include "Auth/InMemoryTokenStore.h"
 #include "FadeVisibilityTestGuard.h"
 #include "NativeWindowTestGuard.h"
-#include "UI/Assistant/AccountRow.h"
 #include "UI/Chrome/StatusBarComponent.h"
 #include <gtest/gtest.h>
 
@@ -270,57 +269,6 @@ TEST(StatusBarFadeTest, ClearingMidSwapFadesOutOnlyTheNewText) {
     EXPECT_EQ(bar.getDisplayedMessageForTest(), "B");
     bar.stepMessageFadeForTest(1.0f);
     EXPECT_FLOAT_EQ(bar.getMessageAlphaForTest(), 0.0f);
-}
-
-// ---- Account row -----------------------------------------------------------------------------
-
-struct AccountRowRig {
-    synth::AccountService service{"http://mock-host:8787",
-                                  [](const juce::String&, const juce::String&, const juce::StringPairArray&,
-                                     const juce::String&, int,
-                                     const std::atomic<bool>&) -> synth::AuthClient::HttpResult {
-                                      synth::AuthClient::HttpResult r;
-                                      r.transportFailed = true;
-                                      return r;
-                                  },
-                                  std::make_unique<synth::InMemoryTokenStore>()};
-    juce::Component parent;
-    synth::AccountRow row;
-    AccountRowRig() {
-        parent.setSize(300, 100);
-        parent.addChildComponent(row);
-        row.setBounds(0, 0, 300, 28);
-    }
-    ~AccountRowRig() { row.setAccountService(nullptr); }
-};
-
-TEST(AccountRowFadeTest, RowFadesInAndOutAsAWhole) {
-    FadeAnimateGuard guard;
-    AccountRowRig rig;
-
-    rig.row.setAccountService(&rig.service);
-    EXPECT_TRUE(rig.row.isVisible());
-    EXPECT_FLOAT_EQ(rig.row.getAlpha(), 0.0f);
-    FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_FLOAT_EQ(rig.row.getAlpha(), 1.0f);
-
-    rig.row.setAccountService(nullptr);
-    EXPECT_TRUE(rig.row.isVisible()) << "stays until the fade has ended";
-    FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_FALSE(rig.row.isVisible());
-}
-
-TEST(AccountRowFadeTest, SignInButtonIsVisibleOnceTheRowIsAttachedOffScreen) {
-    AccountRowRig rig;
-    rig.row.setAccountService(&rig.service);
-    EXPECT_TRUE(rig.row.isVisible());
-    juce::TextButton* signIn = nullptr;
-    for (auto* c : rig.row.getChildren())
-        if (auto* b = dynamic_cast<juce::TextButton*>(c); b != nullptr && b->getButtonText() == "Sign in")
-            signIn = b;
-    ASSERT_NE(signIn, nullptr);
-    EXPECT_TRUE(signIn->isVisible());
-    EXPECT_FLOAT_EQ(signIn->getAlpha(), 1.0f);
 }
 
 } // namespace

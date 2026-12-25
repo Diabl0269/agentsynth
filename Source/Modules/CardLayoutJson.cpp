@@ -1,6 +1,7 @@
 // CardLayoutJson.cpp -- the version-2 JSON reader and writer for CardLayout (sections, items,
 // conditions, hidden). The v1 slot format and the version dispatch live in CardLayout.cpp.
 #include "CardLayoutJson.h"
+#include "CardWidthSteps.h"
 #include <cmath>
 
 namespace synth::detail {
@@ -365,6 +366,8 @@ juce::var layoutToVarV2(const CardLayout& layout) {
     object->setProperty("version", CardLayout::kCurrentVersion);
     if (layout.basedOn)
         object->setProperty("basedOn", *layout.basedOn);
+    if (layout.widthStep)
+        object->setProperty("width", *layout.widthStep);
     object->setProperty("sections", sections);
     object->setProperty("hidden", hidden);
     return juce::var(object);
@@ -378,6 +381,12 @@ bool layoutFromObjectV2(const juce::DynamicObject& object, CardLayout& out) {
     CardLayout layout;
     layout.version = CardLayout::kCurrentVersion;
     layout.basedOn = readOptionalString(object, "basedOn");
+    if (object.hasProperty("width")) {
+        double width = 0.0;
+        if (!readFinite(object, "width", width) || !cardwidth::isStep(width))
+            return false;
+        layout.widthStep = width;
+    }
     for (const auto& sectionJson : *sections) {
         CardSection section;
         if (!readSection(sectionJson, section))

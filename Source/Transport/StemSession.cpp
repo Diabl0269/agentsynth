@@ -5,6 +5,7 @@
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/TrackChannelLink.h"
 #include "OfflineTransportDriver.h"
+#include "PathLatency.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -131,6 +132,7 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
 
     deviceWasAttached_ = engine_.suspendDeviceCallback();
     externalMidiGuard_ = std::make_unique<ExternalMidiSuspendGuard>(engine_);
+    liveLoudnessGuard_ = std::make_unique<MasterLoudnessSuspendGuard>(engine_.getMasterLoudness());
     // Before the driver re-prepares the graph: a freshly prepared strip adopts its parameters without a fade, so an
     // un-muted source sounds from the first sample instead of fading in.
     unmuteRequestedStrips(graph);
@@ -211,10 +213,25 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
         stems_.push_back(std::move(sw));
     }
 
+    // A strip behind a latent effect sounds late against one without, and the graph only evens that out where they
+    // meet, past the taps. Each file drops its own strip's delay instead. A strip's INPUT tap keeps it: that recording
+    // is played back at the very same point, ahead of the same compensation.
+    if (!sessionOptions_.tapStripInput) {
+        PathLatency latency(graph);
+        int latest = 0;
+        for (auto& stem : stems_) {
+            stem.skipRemaining = latency.at(stem.nodeId);
+            latest = juce::jmax(latest, stem.skipRemaining);
+        }
+        flushBlocks_ = (latest + options_.blockSize - 1) / options_.blockSize;
+    }
+
     // Every writer opened cleanly - only now arm the taps. A partial failure above must never leave
     // any strip's tap pointing at a buffer this session is about to destroy.
     for (auto& stem : stems_) {
-        if (sessionOptions_.tapBeforeSolo)
+        if (sessionOptions_.tapStripInput)
+            stem.strip->setInputTapBuffer(&stem.tapBuffer);
+        else if (sessionOptions_.tapBeforeSolo)
             stem.strip->setLiveTapBuffer(&stem.tapBuffer);
         else
             stem.strip->setStemTapBuffer(&stem.tapBuffer);
@@ -223,20 +240,39 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     // ---- How long this is expected to be, for the progress fraction ----
     const double bpm = before.bpm > 0.0 ? before.bpm : 120.0;
     nextBlockBpm_ = bpm;
-    const double rangeSamples = (options_.endBeat - options_.startBeat) * 60.0 * options_.sampleRate / bpm;
+    const auto& tempoMap = transport.getTempoMap();
+    const double rangeSamples =
+        tempoMap.hasTempoChanges()
+            ? (tempoMap.secondsFromBeat(options_.endBeat) - tempoMap.secondsFromBeat(options_.startBeat)) *
+                  options_.sampleRate
+            : (options_.endBeat - options_.startBeat) * 60.0 * options_.sampleRate / bpm;
     const juce::int64 expectedRangeBlocks = (juce::int64)std::ceil(rangeSamples / (double)options_.blockSize);
     const juce::int64 tailBlocksTotal =
         (juce::int64)std::ceil(options_.tailSeconds * options_.sampleRate / (double)options_.blockSize);
-    expectedTotalSamples_ = (expectedRangeBlocks + tailBlocksTotal) * (juce::int64)options_.blockSize;
+    preRollBlocksRemaining_ = juce::jmax(0, sessionOptions_.preRollBlocks);
+    expectedTotalSamples_ =
+        (preRollBlocksRemaining_ + expectedRangeBlocks + tailBlocksTotal) * (juce::int64)options_.blockSize;
 
     rangeBlocksRemaining_ = (int)juce::jlimit<juce::int64>(1, kMaxRangeBlocks, expectedRangeBlocks * 2 + 64);
     tailBlocksRemaining_ = (int)juce::jmin<juce::int64>(tailBlocksTotal, kMaxRangeBlocks);
 
     // ---- Choreography start - identical to BounceSession's ----
+    // A pre-roll starts earlier and, for a looped range, plays inside the loop so it wraps into the range like
+    // playback.
+    const bool preRoll = preRollBlocksRemaining_ > 0;
     transport.stop();
-    transport.setLoop(beforeLoopStartPpq_, beforeLoopEndPpq_, false);
-    transport.locateBeat(options_.startBeat);
+    if (preRoll && loopedPreRoll())
+        transport.setLoop(options_.startBeat, sessionOptions_.preRollWrapBeat, true);
+    else
+        transport.setLoop(beforeLoopStartPpq_, beforeLoopEndPpq_, false);
+    if (preRoll)
+        nextBlockBeat_ = sessionOptions_.preRollStartBeat;
+    transport.locateBeat(preRoll ? sessionOptions_.preRollStartBeat : options_.startBeat);
     transport.play();
+}
+
+bool StemSession::loopedPreRoll() const noexcept {
+    return sessionOptions_.preRollWrapBeat > options_.startBeat + 1.0e-6;
 }
 
 StemSession::~StemSession() {
@@ -249,7 +285,10 @@ void StemSession::disarmAllTaps() noexcept {
         if (stem.strip == nullptr)
             continue;
         // Only the tap this session armed: a live tap another owner pointed elsewhere is left alone.
-        if (sessionOptions_.tapBeforeSolo) {
+        if (sessionOptions_.tapStripInput) {
+            if (stem.strip->getInputTapBuffer() == &stem.tapBuffer)
+                stem.strip->setInputTapBuffer(nullptr);
+        } else if (sessionOptions_.tapBeforeSolo) {
             if (stem.strip->getLiveTapBuffer() == &stem.tapBuffer)
                 stem.strip->setLiveTapBuffer(nullptr);
         } else {
@@ -282,6 +321,7 @@ void StemSession::restoreTransportAndEngine() {
         driver_->streamBlocks(1, {});
 
     externalMidiGuard_.reset();
+    liveLoudnessGuard_.reset();
 
     for (auto& [strip, wasMuted] : unmuted_)
         strip->setMuted(wasMuted);
@@ -290,8 +330,24 @@ void StemSession::restoreTransportAndEngine() {
     if (deviceWasAttached_)
         engine_.resumeDeviceCallback();
     else if (previousSampleRate_ > 0.0 && previousBlockSize_ > 0)
-        engine_.prepareForHost(previousSampleRate_, previousBlockSize_, previousInputChannels_,
+        engine_.prepareOffline(previousSampleRate_, previousBlockSize_, previousInputChannels_,
                                previousOutputChannels_);
+}
+
+// One rendered block into every stem, less what each still has to drop at the start and past the files' length.
+bool StemSession::writeStems(int numSamples) {
+    for (auto& stem : stems_) {
+        const int skipped = juce::jmin(stem.skipRemaining, numSamples);
+        stem.skipRemaining -= skipped;
+        const int frames = (int)juce::jmin((juce::int64)(numSamples - skipped), fileLength_ - stem.framesWritten);
+        if (frames <= 0)
+            continue;
+        if (!stem.writer->writeFromAudioSampleBuffer(stem.tapBuffer, skipped, frames))
+            return false;
+        stem.framesWritten += frames;
+    }
+    samplesWritten_ = juce::jmin(samplesWritten_ + numSamples, fileLength_);
+    return true;
 }
 
 bool StemSession::stepRange(int maxBlocks) {
@@ -309,24 +365,15 @@ bool StemSession::stepRange(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return;
 
-        for (auto& stem : stems_) {
-            if (!stem.writer->writeFromAudioSampleBuffer(stem.tapBuffer, 0, block.getNumSamples())) {
-                writeFailed_ = true;
-                engine_.getTransport().stop();
-                return;
-            }
+        if (!writeStems(block.getNumSamples())) {
+            writeFailed_ = true;
+            engine_.getTransport().stop();
+            return;
         }
 
-        samplesWritten_ += block.getNumSamples();
-
-        if (progress_) {
-            const double fraction = expectedTotalSamples_ > 0
-                                        ? juce::jmin(1.0, (double)samplesWritten_ / (double)expectedTotalSamples_)
-                                        : 1.0;
-            if (!progress_(fraction)) {
-                cancelled_ = true;
-                engine_.getTransport().stop();
-            }
+        if (progress_ && !progress_(progressFraction())) {
+            cancelled_ = true;
+            engine_.getTransport().stop();
         }
     };
 
@@ -334,10 +381,19 @@ bool StemSession::stepRange(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return false;
         if (!engine_.getAudioClipStreamer().waitUntilPrimed(nextBlockBeat_, nextBlockBpm_, options_.sampleRate,
-                                                            options_.blockSize, kPrimeTimeoutMs))
+                                                            options_.blockSize, kPrimeTimeoutMs,
+                                                            &engine_.getTransport().getTempoMap()))
             ++streamDropouts_;
         return true;
     };
+
+    if (preRollBlocksRemaining_ > 0 && !cancelled_ && !writeFailed_) {
+        maxBlocks -= stepPreRoll(maxBlocks);
+        if (preRollBlocksRemaining_ > 0 && !cancelled_)
+            return false;
+        if (maxBlocks <= 0 && !cancelled_)
+            return false;
+    }
 
     if (!firstBlockRendered_) {
         firstBlockRendered_ = true;
@@ -351,11 +407,46 @@ bool StemSession::stepRange(int maxBlocks) {
         rangeBlocksRemaining_ > 0) {
         const int thisCall = juce::jmin(maxBlocks, rangeBlocksRemaining_);
         const int rendered = driver_->streamToBeat(options_.endBeat, streamToWriter, thisCall, renderRangeBlock);
-        rangeBlocksRemaining_ -= rendered;
+        // A call that renders nothing (the transport's position snapshot is not ahead of the end) still spends one
+        // block of the budget, so a render that cannot advance ends at the cap instead of ticking forever.
+        rangeBlocksRemaining_ -= juce::jmax(1, rendered);
     }
 
     rangeDone_ = cancelled_ || writeFailed_ || nextBlockBeat_ >= options_.endBeat || rangeBlocksRemaining_ <= 0;
     return rangeDone_;
+}
+
+// Plays up to maxBlocks of the pre-roll without writing them and returns how many it played. The block that ends on the
+// wrap leaves the transport at the range's start; a looped pre-roll's loop is then turned off, so the first written
+// block starts exactly there.
+int StemSession::stepPreRoll(int maxBlocks) {
+    const auto sink = [this](const juce::AudioBuffer<float>& block, const BlockTimeInfo& info) {
+        if (info.bpm > 0.0)
+            nextBlockBpm_ = info.bpm;
+        nextBlockBeat_ = info.nextStartPpq >= 0.0 ? info.nextStartPpq : info.endPpq;
+        preRollSamples_ += block.getNumSamples();
+        if (!cancelled_ && progress_ && !progress_(progressFraction())) {
+            cancelled_ = true;
+            engine_.getTransport().stop();
+        }
+    };
+    const auto gate = [this]() {
+        if (cancelled_)
+            return false;
+        if (!engine_.getAudioClipStreamer().waitUntilPrimed(nextBlockBeat_, nextBlockBpm_, options_.sampleRate,
+                                                            options_.blockSize, kPrimeTimeoutMs,
+                                                            &engine_.getTransport().getTempoMap()))
+            ++streamDropouts_;
+        return true;
+    };
+    const int wanted = juce::jmin(maxBlocks, preRollBlocksRemaining_);
+    const int rendered = wanted > 0 ? driver_->streamBlocks(wanted, sink, gate) : 0;
+    preRollBlocksRemaining_ -= rendered;
+    if (rendered < wanted)
+        preRollBlocksRemaining_ = 0; // cancelled
+    else if (preRollBlocksRemaining_ == 0 && loopedPreRoll())
+        engine_.getTransport().setLoop(beforeLoopStartPpq_, beforeLoopEndPpq_, false);
+    return rendered;
 }
 
 bool StemSession::stepTail(int maxBlocks) {
@@ -372,27 +463,20 @@ bool StemSession::stepTail(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return;
 
-        for (auto& stem : stems_) {
-            if (!stem.writer->writeFromAudioSampleBuffer(stem.tapBuffer, 0, block.getNumSamples())) {
-                writeFailed_ = true;
-                return;
-            }
+        if (!writeStems(block.getNumSamples())) {
+            writeFailed_ = true;
+            return;
         }
 
-        samplesWritten_ += block.getNumSamples();
-
-        if (progress_) {
-            const double fraction = expectedTotalSamples_ > 0
-                                        ? juce::jmin(1.0, (double)samplesWritten_ / (double)expectedTotalSamples_)
-                                        : 1.0;
-            if (!progress_(fraction))
-                cancelled_ = true;
-        }
+        if (progress_ && !progress_(progressFraction()))
+            cancelled_ = true;
     };
     const auto renderTailBlock = [this]() { return !cancelled_ && !writeFailed_; };
 
     if (!tailSetupDone_) {
         tailSetupDone_ = true;
+        fileLength_ = samplesWritten_ + (juce::int64)tailBlocksRemaining_ * options_.blockSize;
+        tailBlocksRemaining_ += flushBlocks_;
         if (cancelled_ || writeFailed_)
             tailBlocksRemaining_ = 0;
         else if (tailBlocksRemaining_ > 0)
@@ -482,8 +566,12 @@ StemResult StemSession::finish() {
     return finishedResult_;
 }
 
-double StemSession::getProgress() const noexcept {
-    return expectedTotalSamples_ > 0 ? juce::jmin(1.0, (double)samplesWritten_ / (double)expectedTotalSamples_) : 0.0;
+double StemSession::progressFraction() const noexcept {
+    return expectedTotalSamples_ > 0
+               ? juce::jmin(1.0, (double)(samplesWritten_ + preRollSamples_) / (double)expectedTotalSamples_)
+               : 1.0;
 }
+
+double StemSession::getProgress() const noexcept { return expectedTotalSamples_ > 0 ? progressFraction() : 0.0; }
 
 } // namespace synth

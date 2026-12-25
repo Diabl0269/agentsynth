@@ -1,0 +1,35 @@
+# Edit Layout on a folded macro (FRO2800). Checks: 1 the dashed boxes round the LFO's Bipolar and Retrig sit apart,
+# 2 + Add control lists every member's controls and "+ New knob of your own" stands under the list, in view.
+record: true
+motion: true
+save_project: "FRO985 face editor"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - glide: {name: open-face, frames: 12, do: {key: {keys: return}}, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: outlines-apart, instant: "the suggested face: no two dashed boxes touch"}
+  - mark: {check: 1, name: outlines-apart}
+  - click: {id: "Add control", instant: "the list opens"}
+  - wait: {settleMs: 700}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: new-knob-in-view, instant: "the list scrolls, + New knob of your own stands under it"}
+  - mark: {check: 2, name: new-knob-in-view}
+  # Done keeps the suggested face, so the saved project holds it and opens on the faced card.
+  - key: {keys: escape, instant: "the list closes"}
+  - wait: {settleMs: 700}
+  - click: {id: "Done", instant: "the editor closes and the face is written"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}

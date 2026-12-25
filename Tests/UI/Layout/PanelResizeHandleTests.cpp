@@ -1,6 +1,6 @@
 // PanelResizeHandleTests.cpp -- synth::ui::PanelResizeHandle in isolation (a stand-in owner
 // component, no MainComponent). The dock-level behaviour on every tab lives in
-// Tests/UI/Mixer/BottomDockResizeTests.cpp.
+// Tests/UI/Layout/BottomDockResizeTests.cpp.
 
 #include "../Timeline/TimelinePanel/TimelinePanelTestFixture.h" // makeClickEvent / makeDragEvent
 #include "UI/Layout/PanelResizeHandle.h"

@@ -1,0 +1,34 @@
+# An instrument pad shows its link on the canvas: pointing at the Drum Kit pad that plays a Pluck rings the Pluck's card
+# (a fade in), pointing at a built-in pad takes the ring away (a fade out), and reaching the Pluck pad with the arrow
+# keys rings it again. The pad's tooltip names the Pluck. The rules (folded macro, Reduce Motion, focus loss) are
+# DrumKitPadsCardTests.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit pad 1 plays a Pluck.
+#   2. Points at pad 1: the Pluck's card on the canvas gets an accent ring; the tooltip says it plays the Pluck.
+#   3. Points at pad 2 (a built-in snare): the ring fades away.
+#   4. Shift+clicks pad 2, then presses Left: pad 1 is picked by key and the Pluck is ringed again.
+motion: true
+record: true
+save_project: fro2707 pad rings its instrument
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument}, within_ms: 3000}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: 1-built-in-pad}
+  - glide: {name: point-at-pluck-pad, frames: 12, do: {hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "on your canvas, no cable needed"}, within_ms: 3000}
+  - mark: {check: 1, name: pad-rings-its-instrument}
+  - glide: {name: point-away, frames: 12, do: {hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: 3-ring-gone}
+  - click: {id: "card:Drum Kit > drumPads", x: 95, y: 22, mods: [shift]}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, within_ms: 1500}
+  - glide: {name: key-to-pluck-pad, frames: 12, do: {key: {keys: left}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, within_ms: 1500}
+  - mark: {check: 1, name: key-pick-rings-instrument}

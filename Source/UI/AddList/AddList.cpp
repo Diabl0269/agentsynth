@@ -44,8 +44,8 @@ ModMatrixPicker::Item itemForLibraryRow(const AddListLibraryRow& row, int index)
     case AddListLibraryKind::Snippet:
         item.text = row.text;
         item.category = "Snippets";
-        item.tag = "Snippet";
-        item.searchText = "snippet group";
+        item.tag = row.customModule ? "Custom module" : "Snippet";
+        item.searchText = row.customModule ? "snippet custom module" : "snippet group";
         break;
     case AddListLibraryKind::Plugin:
         item.text = row.format.isEmpty() ? row.text : row.text + " (" + shortFormat(row.format) + ")";
@@ -102,6 +102,27 @@ std::optional<int> libraryIndexForAddListId(int id) {
     if (id < kAddListLibraryIdBase)
         return std::nullopt;
     return id - kAddListLibraryIdBase;
+}
+
+std::vector<ModMatrixPicker::Item> buildTemplateItems(const std::vector<TemplateRow>& rows) {
+    std::vector<ModMatrixPicker::Item> items;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        ModMatrixPicker::Item row;
+        row.id = (int)i + 1;
+        row.category = "Templates";
+        row.text = rows[i].name;
+        row.detail = rows[i].summary;
+        row.tag = "Template";
+        items.push_back(std::move(row));
+    }
+    if (items.empty()) {
+        ModMatrixPicker::Item row;
+        row.text = "No templates yet";
+        row.detail = "Save as Template turns the open project into one";
+        row.enabled = false;
+        items.push_back(std::move(row));
+    }
+    return items;
 }
 
 } // namespace synth::ui

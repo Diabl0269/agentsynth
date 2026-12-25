@@ -4,6 +4,9 @@
 // order below IS getAllCommands()'s order (menu order).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
+#include "MainComponentMidiImport.h"
+#include "MainComponentProjectTemplates.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -273,7 +276,9 @@ bool MainComponent::applySnapCommand(juce::CommandID commandID) {
         timelinePanel.cycleSnapValue(direction);
         // Reports where the grid ENDED UP, not which way it was asked to move: the cycle clamps at
         // both ends, so a held key parked on 1/16 says so instead of implying it moved again.
-        statusBar.showMessage("Grid: " + synth::ui::snapValueName(timelinePanel.getViewState().snap));
+        const auto name = "Grid: " + synth::ui::snapValueName(timelinePanel.getViewState().snap);
+        statusBar.showMessage(name);
+        toastHiddenTimeline(name);
         return true;
     }
 
@@ -299,7 +304,9 @@ bool MainComponent::applySnapCommand(juce::CommandID commandID) {
         if (id == commandID)
             value = snap;
     timelinePanel.setSnapValue(value);
-    statusBar.showMessage("Grid: " + synth::ui::snapValueName(value));
+    const auto name = "Grid: " + synth::ui::snapValueName(value);
+    statusBar.showMessage(name);
+    toastHiddenTimeline(name);
     return true;
 }
 
@@ -428,6 +435,17 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildGeneralCommandRows()
          {},
          [](MainComponent& m) {
              m.promptExportMidi();
+             return true;
+         }},
+        // Rebindable, unbound by default.
+        {AppCommands::importMidi,
+         "Import MIDI...",
+         "Bring a Standard MIDI File (.mid) onto the timeline as clips",
+         "General",
+         "importMidi",
+         {},
+         [](MainComponent& m) {
+             MainComponentMidiImport::prompt(m);
              return true;
          }},
         // Menu-only; greyed out while a collect/zip or a render is running.
@@ -683,10 +701,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildEditAndGraphCommandR
          {},
          [](MainComponent& m) {
              // Reuses the transport bar's own play/stop choke point (reads the transport's CURRENT
-             // playing state at click time) rather than re-deciding play-vs-stop here, so the bar's
-             // button visual and a Space-bar toggle can never disagree -- same triggerClick() idiom
-             // as toggleModMatrix/toggleMinimap/toggleAiPanel above.
-             m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
+             // playing state at click time), so the bar's button visual and a Space-bar toggle can
+             // never disagree -- same triggerClick() idiom as toggleModMatrix/toggleAiPanel above.
+             if (!m.timelinePanel.stopClipLoopIfRunning()) // a clip editor's loop ends first
+                 m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
              return true;
          }},
     };
@@ -699,36 +717,77 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTimelineAndPanelComm
          "Paste clips and make the section longer when they run past its end", "Edit", "pasteGrowSection",
          [](const MainComponent& m) { return m.isEditSurfaceCommandActive(AppCommands::pasteGrowSection); },
          [](MainComponent& m) { return m.performPasteSelection(true); }},
-        // ---- Grid division: registered in every build, inactive whenever the panel is off screen ----
-        {AppCommands::snapSetWhole, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetWhole",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        // ---- Grid division: registered in every build, active with the panel closed too (a toast says where the grid
+        // went) ----
+        {AppCommands::snapSetWhole,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetWhole",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetWhole); }},
-        {AppCommands::snapSetHalf, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetHalf",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetHalf,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetHalf",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetHalf); }},
-        {AppCommands::snapSetQuarter, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetQuarter",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetQuarter,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetQuarter",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetQuarter); }},
-        {AppCommands::snapSetEighth, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetEighth",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetEighth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetEighth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetEighth); }},
-        {AppCommands::snapSetSixteenth, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetSixteenth",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetSixteenth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetSixteenth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetSixteenth); }},
-        {AppCommands::snapSetThirtySecond, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetThirtySecond",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetThirtySecond,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetThirtySecond",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetThirtySecond); }},
-        {AppCommands::snapSetSixtyFourth, nullptr, "Set the timeline's snap grid", "Timeline", "snapSetSixtyFourth",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetSixtyFourth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetSixtyFourth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetSixtyFourth); }},
-        {AppCommands::snapSetHundredTwentyEighth, nullptr, "Set the timeline's snap grid", "Timeline",
-         "snapSetHundredTwentyEighth", [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapSetHundredTwentyEighth,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapSetHundredTwentyEighth",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapSetHundredTwentyEighth); }},
-        {AppCommands::snapCyclePrev, nullptr, "Set the timeline's snap grid", "Timeline", "snapCyclePrev",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapCyclePrev,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapCyclePrev",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapCyclePrev); }},
-        {AppCommands::snapCycleNext, nullptr, "Set the timeline's snap grid", "Timeline", "snapCycleNext",
-         [](const MainComponent& m) { return m.isTimelineReachable(); },
+        {AppCommands::snapCycleNext,
+         nullptr,
+         "Set the timeline's snap grid",
+         "Timeline",
+         "snapCycleNext",
+         {},
          [](MainComponent& m) { return m.applySnapCommand(AppCommands::snapCycleNext); }},
         // ---- Zoom: routed per focused surface, like the clipboard verbs ----
         {AppCommands::zoomInHorizontal, nullptr, "Zoom the focused editor", "View", "zoomInHorizontal",
@@ -834,6 +893,38 @@ const std::vector<MainComponent::CommandSpec>& MainComponent::commandTable() con
         append(buildTransportCommandRows());
         append(buildSelectionStepCommandRows());
         append(buildViewSwapCommandRows());
+        // Show Undo History follows Redo in the Edit rows (and so in the menu and the palette).
+        const auto redo =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::redo; });
+        t.insert(redo + 1, CommandSpec{AppCommands::toggleUndoHistory,
+                                       "Show Undo History",
+                                       "Show or hide the list of every step; click one to go back or forward to it",
+                                       "Edit",
+                                       "toggleUndoHistory",
+                                       {},
+                                       [](MainComponent& m) {
+                                           MainComponentUndoHistory::toggle(m);
+                                           return true;
+                                       }});
+        // New from Template and Save as Template follow New Patch (standalone app only).
+        const auto newPatchRow =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::newPatch; });
+        t.insert(newPatchRow + 1,
+                 {CommandSpec{AppCommands::newFromTemplate, "New from Template...",
+                              "Start a new project from a template", "General", "newFromTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::openPicker(m, m.newButton, true);
+                                  return true;
+                              }},
+                  CommandSpec{AppCommands::saveProjectAsTemplate, "Save as Template...",
+                              "Save the open project as a template that new projects can start from", "General",
+                              "saveProjectAsTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::saveAsTemplate(m);
+                                  return true;
+                              }}});
         return t;
     }();
     return table;

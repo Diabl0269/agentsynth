@@ -49,12 +49,14 @@ bool StepGridComponent::chordLabelAt(juce::Point<int> p, int step) const { retur
 juce::String StepGridComponent::getTooltip() {
     // The tip follows the label the last mouse move was over, not the machine's pointer, so an off-screen grid (a
     // render, a test) never reads wherever the mouse happens to be.
-    // It names the chord in full with its numeral, whatever shorter form the column shows.
+    // It names the chord in full with its numeral, whatever shorter form the column shows, then the symbol style in
+    // force and where to change it (a minus for a minor chord is the Lead sheet style's, so this is how a user gets
+    // it).
     if (module_.isPoly() && hoverChordStep_ >= 0)
         return labelOf(module_.getPattern().steps[(size_t)hoverChordStep_].chord, playedPitchOf(hoverChordStep_),
                        hoverChordStep_)
                    .spoken() +
-               ". Click to choose a chord (Enter on the keyboard)";
+               ". Click to choose a chord (Enter on the keyboard). " + chordSymbolStyleHint();
     return juce::SettableTooltipClient::getTooltip();
 }
 
@@ -70,6 +72,11 @@ void StepGridComponent::updateChordHover(juce::Point<int> p) {
         return;
     hoverChordStep_ = step;
     if (step >= 0) {
+        // One fade serves every label: a jump from pill A to pill B (or onto B while A is still fading out) must
+        // clear A's outline and repaint A's area, then ease B's in from nothing. snapTo repaints the label still
+        // named by hoverDrawnStep_, so it runs before that moves.
+        if (step != hoverDrawnStep_ && chordHover_.value() > 0.0f)
+            chordHover_.snapTo(false);
         hoverDrawnStep_ = step;
         chordHover_.setShown(true);
     } else {
@@ -143,6 +150,19 @@ void StepGridComponent::pickChord(int step, SequencerChord chord) {
 // A label whose chord changed fades from the old text to the new in 120 ms (80 under Reduce Motion, at once with
 // Animations Off or when the grid is not on screen). The old chord is read from glideFrom_.
 void StepGridComponent::startLabelFade() {
+    styleFadeFrom_.reset();
+    runLabelFade();
+}
+
+// Preferences > Chord symbols changed: every label fades from its old spelling to the new one over the same 120 ms, so
+// the names never swap in one frame. The chord itself is the step's current one.
+void StepGridComponent::startStyleFade(stepgrid::ChordSymbolStyle from) {
+    runLabelFade();
+    if (labelFading_)
+        styleFadeFrom_ = from;
+}
+
+void StepGridComponent::runLabelFade() {
     labelFadeAnim_.stop(vblank_);
     labelFading_ = false;
     if (!module_.isPoly() || !FadeVisibility::canAnimateIn(this))
@@ -157,6 +177,7 @@ void StepGridComponent::startLabelFade() {
         },
         [this] {
             labelFading_ = false;
+            styleFadeFrom_.reset();
             repaint();
         });
 }

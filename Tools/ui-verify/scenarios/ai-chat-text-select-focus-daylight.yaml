@@ -2,7 +2,8 @@
 # or a drag shows only the selection highlight; focus reached by Tab shows one calm ring around the bubble.
 #
 # What a user does, in Daylight Studio: sends a message (no model answers in test mode), the assistant's plan card
-# arrives; the user drags across the card's change rows (check 1, plan-text-drag-selects: highlighted, Cmd+C copies);
+# arrives (a refused one: the change rows of an applicable plan are not text, so its reason is the card's text); the user
+# drags across that text (check 1, plan-text-drag-selects: highlighted, Cmd+C copies);
 # clicks into their own message (check 2, click-shows-no-box: no ring, only the text). A hidden test-mode launch cannot
 # show keyboard focus, so the ring after Tab is proven by SelectableChatTextCountsOnlyKeyFocusAsKeyboardFocus.
 record: true
@@ -24,7 +25,7 @@ steps:
   - click: {id: aiSendButton}
   - expect: {id: chatMessageText, showing: true, within_ms: 4000}
   - wait: {settleMs: 1500}
-  - aiAnswer: {text: '{"nodes":[{"id":1,"type":"Oscillator","params":{"level":0.5}},{"id":2,"type":"Filter"},{"id":3,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0},{"src":2,"srcPort":0,"dst":3,"dstPort":0}]}'}
+  - aiAnswer: {text: '{"nodes":[{"id":1,"type":"Nonexistent Module"},{"id":2,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]}'}
   - wait: {}
   - expect: {id: planPreviewText, showing: true, within_ms: 3000}
   - wait: {settleMs: 600}

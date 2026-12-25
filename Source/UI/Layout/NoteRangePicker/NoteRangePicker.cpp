@@ -121,7 +121,7 @@ NoteRangePicker::NoteRangePicker()
 
 NoteRangePicker::~NoteRangePicker() = default;
 
-juce::String NoteRangePicker::nameOf(int pitch) const { return noteNameWithOctave(pitch, middleCOctave_); }
+juce::String NoteRangePicker::nameOf(int pitch) const { return noteNameWithOctave(pitch); }
 
 // ---- Positions ------------------------------------------------------------------------------------------
 
@@ -153,12 +153,6 @@ juce::Rectangle<float> NoteRangePicker::overviewFrame() const {
 
 juce::Component& NoteRangePicker::getStop(Part part) noexcept {
     return part == Part::LowEdge ? *lowStop_ : (part == Part::HighEdge ? *highStop_ : *bandStop_);
-}
-
-NoteRangePicker::Part NoteRangePicker::getFocusedPart() const {
-    if (highStop_->hasKeyboardFocus(false))
-        return Part::HighEdge;
-    return lowStop_->hasKeyboardFocus(false) ? Part::LowEdge : Part::Band;
 }
 
 // A note name sits inside its end of the band, clear of the handle. When the band is too narrow for both names it goes
@@ -214,12 +208,6 @@ void NoteRangePicker::setScale(const MusicalScale* scale) {
         scale_.reset();
     else
         scale_ = *scale;
-    repaint();
-}
-
-void NoteRangePicker::setMiddleCOctave(int octave) {
-    middleCOctave_ = octave;
-    updateTitle();
     repaint();
 }
 

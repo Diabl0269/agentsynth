@@ -5,6 +5,7 @@
 // selection takes. Every test opens it through the combo's real showPopup().
 
 #include "../../TestWait.h"
+#include "../Layout/PressProbe.h"
 #include "ModMatrixCanvasHelpers.h"
 #include "ModMatrixPickerFirstRow.h"
 #include "UI/Layout/SearchPillField.h"
@@ -17,6 +18,7 @@
 #include "UI/Graph/ModMatrixPickerCreate.h"
 #include "UI/Layout/SearchMatch.h"
 #include <gtest/gtest.h>
+#include <set>
 
 namespace {
 
@@ -220,6 +222,38 @@ TEST(ModMatrixPicker, TheComboOpensItsPickerEveryTimeNotOnlyTheFirst) {
             EXPECT_FALSE(combo->isPopupActive()) << "the stock flag is lowered while the picker is up";
             open.reset(); // the picker closes, as a pick or Escape would
         }
+    }
+}
+
+// A held press lets the asynchronous open land while the button is still down, so the release asks to open again; the
+// row's picker must stay the single one that is already showing.
+TEST(ModMatrixPicker, AHeldPressOnTheComboShowsOnePickerThatStaysOpen) {
+    const synth::test::IgnoreWindowOrder ignoreWindowOrder; // a test window is never the topmost one
+    PickerFixture f;
+    f.source.reset();
+    f.dest.reset();
+    int launches = 0;
+    std::vector<std::unique_ptr<juce::Component>> open;
+    f.c.matrix().setPickerLauncherForTest([&](std::unique_ptr<juce::Component> p, juce::Rectangle<int>) {
+        ++launches;
+        open.push_back(std::move(p));
+    });
+
+    for (auto* combo : {f.c.matrix().getRowSourceComboForTest(0), f.c.matrix().getRowDestComboForTest(0)}) {
+        const int before = launches;
+        ASSERT_NO_FATAL_FAILURE(synth::test::putOnScreen(*combo));
+        const auto pos = combo->getLocalBounds().getCentre().toFloat();
+        const juce::MouseEvent e(juce::Desktop::getInstance().getMainMouseSource(), pos, juce::ModifierKeys(), 0.0f,
+                                 0.0f, 0.0f, 0.0f, 0.0f, combo, combo, juce::Time::getCurrentTime(), pos,
+                                 juce::Time::getCurrentTime(), 1, false);
+        combo->mouseDown(e);
+        synth::test::waitUntil([&] { return launches > before; });
+        combo->mouseUp(e);
+        synth::test::flushMessageQueue(); // the release's own open request
+        EXPECT_EQ(launches, before + 1);
+        ASSERT_FALSE(open.empty());
+        EXPECT_NE(open.back(), nullptr);
+        open.clear();
     }
 }
 
@@ -518,4 +552,92 @@ TEST(ModMatrixPickerCreate, TheCreatedCardLandsWhereTheMatrixPanelDoesNotCoverIt
     ASSERT_FALSE(card.isEmpty());
     EXPECT_FALSE(card.intersects(panel)) << "the card is not under the panel";
     EXPECT_TRUE(f.c.editor.getVisibleCanvasRect().toNearestInt().contains(card)) << "and it is in view";
+}
+
+// ---- Wrapping: Up on the first row goes to the last, Down on the last goes to the first ----
+// One rule for every ModMatrixPicker (Cmd+K, mod matrix, Replace with, instrument picker, Add list): a search list
+// wraps like a macOS menu, VS Code quick-open, Raycast and Spotlight. Disabled rows are skipped, also across the wrap,
+// and headings are never stops. The Key picker follows the same rule.
+
+namespace {
+
+// Rows "Even 0", "Odd 1", ... under one heading per pair; `disabled` lists the indices shown greyed.
+std::unique_ptr<ModMatrixPicker> makeWrapPicker(int count, std::set<int> disabled = {}) {
+    std::vector<ModMatrixPicker::Item> items;
+    for (int i = 0; i < count; ++i) {
+        ModMatrixPicker::Item item;
+        item.id = i + 1;
+        item.category = "Group " + juce::String(i / 2);
+        item.text = juce::String(i % 2 == 0 ? "Even " : "Odd ") + juce::String(i);
+        item.enabled = disabled.count(i) == 0;
+        items.push_back(item);
+    }
+    return std::make_unique<ModMatrixPicker>("source", std::move(items), 0, [](int) {});
+}
+
+void pressKey(ModMatrixPicker& p, int key) { ASSERT_TRUE(p.sendKeyForTest(juce::KeyPress(key))); }
+
+} // namespace
+
+TEST(ModMatrixPickerWrap, UpOnTheFirstRowGoesToTheLastAndDownOnTheLastGoesToTheFirst) {
+    auto p = makeWrapPicker(5);
+    ASSERT_EQ(p->getHighlightedItemIndexForTest(), 0);
+    pressKey(*p, juce::KeyPress::upKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 4);
+    EXPECT_TRUE(p->isHighlightInViewForTest()) << "the wrap scrolls the new row into view";
+    pressKey(*p, juce::KeyPress::downKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 0);
+    pressKey(*p, juce::KeyPress::downKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 1) << "a plain step still moves one row";
+}
+
+TEST(ModMatrixPickerWrap, DisabledRowsAtTheEndsAreSkippedAcrossTheWrap) {
+    auto p = makeWrapPicker(5, {0, 4}); // first and last greyed: pickable rows are 1..3
+    ASSERT_EQ(p->getHighlightedItemIndexForTest(), 1);
+    pressKey(*p, juce::KeyPress::upKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 3) << "Up from the first pickable row lands on the last pickable";
+    pressKey(*p, juce::KeyPress::downKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 1) << "Down from the last pickable row lands on the first pickable";
+}
+
+TEST(ModMatrixPickerWrap, OneItemOrOnlyOnePickableRowStaysPut) {
+    auto one = makeWrapPicker(1);
+    pressKey(*one, juce::KeyPress::upKey);
+    EXPECT_EQ(one->getHighlightedItemIndexForTest(), 0);
+    pressKey(*one, juce::KeyPress::downKey);
+    EXPECT_EQ(one->getHighlightedItemIndexForTest(), 0);
+
+    auto lone = makeWrapPicker(4, {0, 1, 3});
+    ASSERT_EQ(lone->getHighlightedItemIndexForTest(), 2);
+    pressKey(*lone, juce::KeyPress::downKey);
+    EXPECT_EQ(lone->getHighlightedItemIndexForTest(), 2);
+    pressKey(*lone, juce::KeyPress::upKey);
+    EXPECT_EQ(lone->getHighlightedItemIndexForTest(), 2);
+}
+
+TEST(ModMatrixPickerWrap, AListOfOnlyDisabledRowsAndAnEmptyFilterDoNotMoveOrCrash) {
+    auto none = makeWrapPicker(3, {0, 1, 2});
+    pressKey(*none, juce::KeyPress::upKey);
+    pressKey(*none, juce::KeyPress::downKey);
+    EXPECT_EQ(none->getHighlightedItemIndexForTest(), 0);
+
+    auto p = makeWrapPicker(4);
+    p->setSearchTextForTest("zzz"); // matches nothing: the visible list is empty
+    pressKey(*p, juce::KeyPress::upKey);
+    pressKey(*p, juce::KeyPress::downKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 0);
+}
+
+TEST(ModMatrixPickerWrap, WrapsWithinTheTypedFilterAndClearingItRestoresTheWholeList) {
+    auto p = makeWrapPicker(6);
+    p->setSearchTextForTest("even"); // rows 0, 2, 4
+    ASSERT_EQ(p->getHighlightedItemIndexForTest(), 0);
+    pressKey(*p, juce::KeyPress::upKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 2) << "the last of the three visible matches";
+    pressKey(*p, juce::KeyPress::downKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 0);
+
+    p->setSearchTextForTest("");
+    pressKey(*p, juce::KeyPress::upKey);
+    EXPECT_EQ(p->getHighlightedItemIndexForTest(), 5);
 }

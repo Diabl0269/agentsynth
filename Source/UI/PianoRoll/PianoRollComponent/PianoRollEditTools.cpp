@@ -6,6 +6,7 @@
 
 #include "PianoRollComponent.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
@@ -224,6 +225,7 @@ void PianoRollComponent::setActiveTool(EditTool tool) {
     if (activeTool_ == tool)
         return;
     activeTool_ = tool;
+    velocityLane_->syncController();
 
     // Any gesture already in flight belonged to the OLD tool — finishing it under the new one
     // would commit an edit the user has just said they no longer want to make.
@@ -346,6 +348,8 @@ void PianoRollComponent::performSplit(synth::NoteId id, juce::Point<int> pos) {
         right.nudge = original.nudge;
         right.condHit = original.condHit;
         right.condOf = original.condOf;
+        right.repeatStep = original.repeatStep;
+        right.nudgeStep = original.nudgeStep;
         doc_->addNote(clipId_, right);
     };
     if (undoManager_)

@@ -3,6 +3,7 @@
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 
 namespace synth::ui {
 
@@ -33,6 +34,10 @@ synth::theme::Glyph ModulatorShapeIcon::glyphForShape(int shapeIndex) {
     default:
         return Glyph::ShapeCustom;
     }
+}
+
+void ModulatorShapeIcon::paintShape(juce::Graphics& g, int shapeIndex, juce::Rectangle<float> area, juce::Colour ink) {
+    synth::theme::paintGlyph(g, glyphForShape(shapeIndex), area, ink);
 }
 
 juce::String ModulatorShapeIcon::nameForShape(int shapeIndex) {

@@ -7,10 +7,12 @@
 // it belongs to. MainComponent is declared in MainComponent.h; the rest of its implementation lives in the
 // sibling MainComponent*.cpp units next to this one.
 #include "MainComponent.h"
+#include "MainComponentAISelection.h"
 #include "ShortcutManager/ShortcutScope.h"
 #include "ToastHost.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Library/LibrarySidebarViews.h"
+#include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 
 //==============================================================================
 void MainComponent::paint(juce::Graphics& g) {
@@ -73,6 +75,7 @@ namespace synth::ui {
 // The mixer panel as the component it is (MainComponentPanels.cpp): this unit stays clear of the mixer's headers, which
 // reach as many files as the header-reach cap allows.
 juce::Component& asComponent(MixerPanelComponent& mixer);
+juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId);
 } // namespace synth::ui
 
 namespace {
@@ -83,60 +86,117 @@ bool startedInside(const juce::Component& root) {
 }
 } // namespace
 
-// Runs the first global action bound to `key` whose owner shows. A timeline key with the timeline off screen says the
-// timeline is closed and offers to show it, the way the timeline-only commands do (announceClosedTimelineKey), so the
-// tool never changes where nobody can see it and the key never does nothing silently. Another owner that is not open
-// lets the key go, since it has nothing on screen to act on.
+// Runs the first global action bound to `key` on its owner, shown or not. A key never refuses because its owner is
+// closed: the AI panel's keys open the panel first (their result lives inside it); every other key acts on the hidden
+// owner, and a toast says what it did with a button that shows the area, unless the action said so itself (the
+// timeline's own messages) or it is a cursor glide (a held key; the transport readout shows the move). A key the
+// owner cannot act on (a scale filter with no clip open) goes on, as it always did.
 bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
     for (const auto& action : synth::globalActionsForKey(shortcutManager, key)) {
-        const auto owner = synth::shortcutScopeOf(action)->owner;
+        const auto scope = *synth::shortcutScopeOf(action);
         juce::Component* root = nullptr;
         std::function<bool()> run;
+        juce::String said;          // what a closed owner's key left, in words, when it is more than the action's name
+        std::function<void()> show; // brings the owner on screen; empty when nothing would show it better
+        juce::String showLabel;
         bool open = false;
-        switch (owner) {
+        switch (scope.owner) {
         case KeyOwner::timeline:
             root = &timelinePanel;
             open = bottomDock.isTimelineShowing();
             run = [this, key] { return timelinePanel.keyPressed(key); };
-            if (!open && !startedInside(*root)) {
-                if (toast_)
-                    toast_->show(
-                        synth::ToastSurface::canvas, "Timeline is closed", "Show timeline",
-                        [safe = juce::Component::SafePointer(this)] {
-                            if (safe != nullptr)
-                                safe->showBottomDockTab(Tab::Timeline);
-                        },
-                        "Open the timeline");
-                return true;
-            }
+            // The strip and the readout are off screen, so a tool key and a locator jump name what they did.
+            if (action.startsWith("timelineTool"))
+                said = "Tool: " + action.fromFirstOccurrenceOf("timelineTool", false, false);
+            else if (action.startsWith("timelineJumpToLocator"))
+                said = "Cursor: locator " + action.getLastCharacters(1);
+            show = [this] { showBottomDockTab(Tab::Timeline); };
+            showLabel = "Show timeline";
             break;
         case KeyOwner::pianoRoll:
             root = &timelinePanel.getPianoRoll();
             open = bottomDock.isTimelineShowing() && timelinePanel.getPianoRoll().isOpen();
-            run = [this, key] { return timelinePanel.getPianoRoll().keyPressed(key); };
+            run = [this, key, &said, action] {
+                const bool ran = timelinePanel.getPianoRoll().keyPressed(key);
+                auto& roll = timelinePanel.getPianoRoll();
+                if (action == "pianoRollToggleVelocityLane")
+                    said = juce::String("Velocity lane ") + (roll.isVelocityLaneVisible() ? "on" : "off");
+                else if (action == "pianoRollNextLane")
+                    said = roll.getVelocityLane().shownLaneName();
+                else if (action == "pianoRollToggleScaleFilter")
+                    said = juce::String("Scale filter ") + (roll.isScaleFilterOn() ? "on" : "off");
+                return ran;
+            };
+            if (!bottomDock.isTimelineShowing()) {
+                show = [this] { showBottomDockTab(Tab::Timeline); };
+                showLabel = "Show timeline";
+            }
             break;
         case KeyOwner::mixer:
             root = &synth::ui::asComponent(bottomDock.getMixerPanel());
             open = bottomDock.isMixerShowing() || mixerPlacement_.isOwnPanelShowing();
-            run = [this, key] { return synth::ui::asComponent(bottomDock.getMixerPanel()).keyPressed(key); };
+            run = [this, key, &said, action] {
+                const bool ran = synth::ui::asComponent(bottomDock.getMixerPanel()).keyPressed(key);
+                said = synth::ui::sectionStateWord(bottomDock.getMixerPanel(), action);
+                return ran;
+            };
+            show = [this] { showBottomDockTab(Tab::Mixer); };
+            showLabel = "Show mixer";
             break;
         case KeyOwner::aiPanel:
             root = &aiChatComponent;
             open = isAiPanelVisible;
-            run = [this, key] { return aiChatComponent.handleTitleBarShortcut(key); };
+            run = [this, key, ask = action == "aiAskAboutSelection", wasOpen = isAiPanelVisible,
+                   control = action == "aiAskAboutSelection" ? focusedControlLabel() : juce::String()] {
+                if (!ask)
+                    return aiChatComponent.handleTitleBarShortcut(key);
+                toggleAISelectionContext(aiChatComponent, control, wasOpen);
+                return true;
+            };
             break;
         case KeyOwner::soundBrowser:
             root = &librarySidebar_->getSounds();
             open = isLibraryVisible && librarySidebar_->getView() == synth::ui::SidebarView::Sounds;
-            run = [this, key] { return librarySidebar_->getSounds().keyPressed(key); };
+            run = [this, key, &said, &open] {
+                if (open)
+                    return librarySidebar_->getSounds().keyPressed(key);
+                said =
+                    librarySidebar_->getSounds().togglePreviewReportingState(); // the key says what it did or why not
+                return true;
+            };
+            show = [this] {
+                if (!isLibraryVisible || librarySidebar_->getView() != synth::ui::SidebarView::Sounds)
+                    toggleLibraryView(synth::ui::SidebarView::Sounds);
+            };
+            showLabel = "Show Sounds";
             break;
         case KeyOwner::none:
             break;
         }
-        if (root == nullptr || !open || startedInside(*root))
+        if (root == nullptr || startedInside(*root))
             continue;
-        if (run())
-            return true;
+        if (!open && scope.whenClosed == synth::WhenOwnerClosed::opensOwner && toggleAiPanelButton.onClick)
+            toggleAiPanelButton.onClick();
+        const int toastsBefore = toast_ ? toast_->shownCount() : 0;
+        if (scope.owner == KeyOwner::timeline)
+            timelinePanel.setKeyedWhileClosed(!open);
+        const bool ran = run();
+        timelinePanel.setKeyedWhileClosed(false);
+        if (!ran) {
+            // With no locators to jump to the key says so.
+            if (!open && action.startsWith("timelineJumpToLocator") && toast_) {
+                toast_->show(synth::ToastSurface::canvas, "No loop locators set", showLabel, show, "Open the timeline");
+                return true;
+            }
+            continue;
+        }
+        const bool silent = action.startsWith("timelineGlide"); // a held key: a toast per step would only flicker
+        if (!open && scope.whenClosed == synth::WhenOwnerClosed::acts && !silent && toast_ &&
+            toast_->shownCount() == toastsBefore)
+            toast_->show(synth::ToastSurface::canvas,
+                         said.isNotEmpty() ? said : ShortcutManager::getActionDescription(action), showLabel, show,
+                         showLabel);
+        return true;
     }
     return false;
 }

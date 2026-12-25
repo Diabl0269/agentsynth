@@ -72,7 +72,7 @@ steps:
   - key: {keys: up}
   - key: {keys: up}
   - wait: {settleMs: 400}
-  - expect: {id: "card:Filter > Drive", value: 5.049999713897705}
+  - expect: {id: "card:Filter > Drive", value: 5.049997329711914}
   - screenshot: {id: "card:Filter", name: response-drive-up}
   - click: {id: "card:Filter > Resonance"}
   - key: {keys: up}

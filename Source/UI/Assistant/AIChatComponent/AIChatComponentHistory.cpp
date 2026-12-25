@@ -1,8 +1,15 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
+#include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlacement.h"
+#include "AIChatComponentSelection.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
 #include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
 #include "UI/Layout/PopupHost.h"
+#include "WordReplyContext.h"
 
 namespace synth {
 
@@ -34,7 +41,7 @@ void AIChatComponent::updateUpsellStrip() {
         "Your history is saved on this computer only. Subscribers get automatic cloud backup across devices.";
 
     const bool showUpsell = accountServicePtr == nullptr || !isProPlan(accountServicePtr->getSnapshot());
-    upsellFade_.setShown(showUpsell);
+    upsellFade_->setShown(showUpsell);
     titleBar->setHistoryNote(showUpsell ? kUpsellText : juce::String());
     resized();
 }
@@ -58,31 +65,13 @@ void AIChatComponent::updateDowngradeStrip() {
 void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::String, juce::String>>& roleContentPairs) {
     messages.clear();
     transcript.clear();
-    for (const auto& pair : roleContentPairs) {
-        const auto& role = pair.first;
-        juce::String content = pair.second;
-        if (role == "system")
-            continue;
-        const int tookMs = takeDurationMarker(content);
-        const auto savedSong = takeSongMarker(content);
-
-        // The same reading a live answer gets: a plan becomes the card (an old patch-only answer is a
-        // plan with no timeline ops), anything else stays the bubble's text. The service's own
-        // history keeps a structured answer as bare JSON, so an assistant turn may be all JSON.
-        const bool applied = content.contains(kPlanAppliedMarker);
-        juce::String cleanText;
-        const juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
-                                               /*wholeResponseIsJson=*/role == "assistant", cleanText);
-        const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-        // notice deliberately left empty: a replayed turn never
-        // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
-        messages.push_back({role, cleanText.trim(), planJson});
-        messages.back().planApplied = applied && !planJson.isEmpty();
-        messages.back().responseMs = role == "assistant" ? tookMs : -1;
-        attachPlanPreview(messages.back(), plan);
-        if (role == "assistant")
-            restoreBuiltSong(messages.back(), savedSong);
-    }
+    cardReply_->clear();
+    wordReplies_->clear();
+    selection_->clear();
+    editVersions_->clear();
+    for (const auto& pair : roleContentPairs)
+        if (pair.first != "system")
+            messages.push_back(editVersions_->replayed(pair.first, pair.second));
     showOnlyNewestMessages();
 }
 
@@ -90,10 +79,21 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
     const juce::String took = data.role == "assistant" && data.responseMs >= 0
                                   ? kDurationMarkerStart + juce::String(data.responseMs) + " -->"
                                   : juce::String();
+    // A reply is saved with the context block's header, so a reopened chat still shows what it was asked on top of.
+    const juce::String body =
+        data.role == "user"
+            ? wordreply::build(
+                  data.wordReplies ? *data.wordReplies : std::vector<wordreply::Item>(),
+                  selectionctx::build(data.selection ? *data.selection : selectionctx::Snapshot(), data.text))
+            : data.text;
+    const juce::String text = data.role == "user" && data.replyTitle.isNotEmpty()
+                                  ? cardreply::build(cardreply::Quote{data.replyTitle, {}, false}, body)
+                                  : body;
     if (data.planJson.isEmpty())
-        return data.text + took;
+        return text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +
-           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + took;
+           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + Placing::markerFor(data) +
+           took;
 }
 
 int AIChatComponent::takeDurationMarker(juce::String& content) {
@@ -131,6 +131,9 @@ juce::File AIChatComponent::resolveLocalHistoryDirectory() const {
 }
 
 void AIChatComponent::saveCurrentConversationLocally() {
+    // The identity is minted here, on the first successful exchange, not at construction, so a session that never
+    // sends a message never creates an empty history file. restoreConversation() adopts the restored one, so later
+    // local (and, for a Pro restore, cloud) saves keep appending to that conversation rather than starting a new one.
     if (currentLocalConversationId.isEmpty()) {
         currentLocalConversationId = LocalHistoryStore::newConversationId();
         currentLocalConversationCreatedAt = juce::Time::getCurrentTime().toISO8601(true);
@@ -147,11 +150,13 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.projectPath = savedProjectPath;
     conversation.cloudId = aiService.getConversationId();
 
-    for (const auto& m : messages) {
+    for (size_t i = 0; i < messages.size(); ++i) {
+        const auto& m = messages[i];
         if ((m.role != "user" && m.role != "assistant") || m.notice)
             continue;
         conversation.hasSong = conversation.hasSong || songMarkerFor(m).isNotEmpty();
-        conversation.messages.push_back({m.role, reconstructMessageContent(m), conversation.updatedAt});
+        conversation.messages.push_back(editVersions_->toLocal(messages, i, conversation.updatedAt));
+        conversation.hasVersions = conversation.hasVersions || !conversation.messages.back().versions.empty();
     }
 
     const int retentionDays =
@@ -369,11 +374,14 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             std::vector<std::pair<juce::String, juce::String>> pairs;
             for (const auto& m : conversation.messages)
                 pairs.push_back({m.role, m.content});
+            self->agentAsks_->cleared();
             self->resetFollowUps(localId);
             self->replayMessagesFrom(pairs);
+            self->editVersions_->restoreAll(conversation.messages);
             // The model never sees the saved time or the saved song card.
             for (auto& pair : pairs) {
                 takeDurationMarker(pair.second);
+                Placing::takeMarker(pair.second);
                 takeSongMarker(pair.second);
             }
 
@@ -437,7 +445,7 @@ void AIChatComponent::performClearHistory() {
         // This computer's song chats too, or they would stay in the list.
         const auto dir = resolveLocalHistoryDirectory();
         for (const auto& record : LocalHistoryStore::list(dir))
-            if (record.hasSong)
+            if (record.hasSong || record.hasVersions)
                 LocalHistoryStore::deleteOne(dir, record.id);
     }
     source->deleteAll([](bool, int) {});

@@ -555,7 +555,7 @@ TEST(MacroPortWidgetG4, FixedStripWidthFitsARealisticNameAtFullUnscaledSize) {
 // drives a REAL synthesised juce::MouseEvent into the real ModuleComponent::mouseDown()
 // (memory/test-the-real-mouse-path-for-ui-gestures) and intercepts the menu via
 // setShowContextMenuHookForTest() rather than letting a real PopupMenu::showMenuAsync() open —
-// that segfaults on a headless (no-display) Linux CI runner (Tests/MacroContainerTests.cpp's
+// that segfaults on a headless (no-display) Linux CI runner (Tests/Macros/MacroContainer/MacroContainerTests.cpp's
 // MacroMemberContextMenu suite hit exactly this, which is why the hook exists). No test here ever
 // lets a real AlertWindow/DialogWindow open either — the Rename/Configure I/O items are asserted
 // present by NAME, never invoked, since both open one.

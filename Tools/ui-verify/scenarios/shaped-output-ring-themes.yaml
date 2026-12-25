@@ -1,0 +1,25 @@
+# The shaped-output ring (docs/layout/cables.md#shaped-outputs) in a dark theme (neon) and a light one (daylight): LFO 1's
+# output wears the ring once its Filter cable is bent, and the ring reads against each theme's card.
+# Checks: 1 ring-neon, 2 ring-daylight.
+save_project: shaped-output-ring-themes
+skip_reopen_check: "the rings are drawn from the saved curves; the checks read live fade state"
+steps:
+  - openProject: {path: "${FIXTURES}/shaped-output-ring.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:LFO 1 > jack:out:CV"}
+  - expect: {id: portConnectionsPanel, within_ms: 3000}
+  - click: {id: "portConnectionsPanel > Filter · Cutoff curve"}
+  - expect: {id: modCurveBox, showing: true, within_ms: 1500}
+  - click: {id: "modCurveBox > Exp curve"}
+  - expect: {id: "card:LFO 1", shapedCables: 1, ringAlpha: "1.000", within_ms: 2000}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1", ringAlpha: "1.000"}
+  - mark: {check: 1, name: ring-neon}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1", ringAlpha: "1.000"}
+  - mark: {check: 2, name: ring-daylight}

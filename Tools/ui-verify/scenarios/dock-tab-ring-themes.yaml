@@ -71,7 +71,7 @@ steps:
   - wait: {}
   - click: {id: "Theme gallery", x: 200, y: 120}
   - key: {keys: down}
-  - key: {keys: return}
+  - key: {keys: return, instant: "a plain theme switch re-skins the window in one frame (only a depth change cross-fades)"}
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 400}

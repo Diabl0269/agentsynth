@@ -136,6 +136,8 @@ int AppLookAndFeel::comboBoxWidthToFitItems(juce::ComboBox& box) {
     probe.setBounds(0, 0, kProbeWidth, 20);
     juce::ComboBox scratch;
     scratch.setBounds(0, 0, kProbeWidth, 20);
+    if (isCompactCombo(box))
+        scratch.getProperties().set(kCompactComboProperty, true);
     lf.positionComboBoxText(scratch, probe);
     const int insets = scratch.getWidth() - probe.getWidth() + probe.getBorderSize().getLeftAndRight();
     return textWidth + insets;
@@ -145,7 +147,8 @@ void AppLookAndFeel::drawPopupMenuBackground(juce::Graphics& g, int width, int h
     const auto& c = theme.colors;
     const auto& m = theme.metrics;
     auto bounds = juce::Rectangle<float>(0, 0, (float)width, (float)height);
-    g.setColour(c.surface);
+    // Opaque even where a "glass" theme's surface is not: the panel behind must not read through the rows.
+    g.setColour(windowBackgroundFor(theme));
     g.fillRoundedRectangle(bounds, m.cornerRadius * 0.6f);
     g.setColour(c.border);
     g.drawRoundedRectangle(bounds.reduced(0.5f), m.cornerRadius * 0.6f, m.borderWidth);

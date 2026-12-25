@@ -14,11 +14,11 @@ steps:
   - click: {id: "card:Oscillator", x: 60, y: 10, button: right, instant: "the card menu opens"}
   - wait: {settleMs: 500}
   # The card menu: Copy, Duplicate, Save as Snippet..., Bypass Module, Edit Layout... (disabled items are skipped).
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
+  - key: {keys: down, instant: "the menu highlight moves to the next row"}
+  - key: {keys: down, instant: "the menu highlight moves to the next row"}
+  - key: {keys: down, instant: "the menu highlight moves to the next row"}
+  - key: {keys: down, instant: "the menu highlight moves to the next row"}
+  - key: {keys: down, instant: "the menu highlight moves to the next row"}
   - key: {keys: return, instant: "the menu closes and the layout editor opens; this scenario proves the neighbour glide, not that"}
   - wait: {settleMs: 800}
   - expect: {id: "layoutOutline:unison", contains: {tooltip: "Drag to move"}}

@@ -8,8 +8,36 @@
 #include "Transport/TransportService.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+
+namespace {
+// The outermost folded macro a module sits in, or null: the canvas shows the module as that macro's card.
+const synth::Macro* outermostFoldedMacro(GraphEditor& editor, const juce::AudioProcessorGraph::Node& node) {
+    const synth::Macro* collapsed = nullptr;
+    auto& macros = editor.getMacros();
+    for (const auto* macro = macros.findByMember(node.properties["uuid"].toString()); macro != nullptr;
+         macro = macro->parentId.isEmpty() ? nullptr : macros.find(macro->parentId))
+        if (macro->collapsed)
+            collapsed = macro;
+    return collapsed;
+}
+
+// The card a Drum Kit pad's canvas mark rings: the module's own card, or its folded macro's card.
+juce::Component* cardShowingModule(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id) {
+    auto* node = editor.getAudioEngine().getGraph().getNodeForId(id);
+    if (node == nullptr)
+        return nullptr;
+    if (const auto* collapsed = outermostFoldedMacro(editor, *node); collapsed != nullptr)
+        return editor.getMacroController().getMacroCard(collapsed->id);
+    for (auto* comp : editor.getModuleComponents())
+        if (comp != nullptr && comp->getNodeId() == id)
+            return comp;
+    return nullptr;
+}
+} // namespace
 
 void ModuleComponent::createSamplerControls() {
     synth::ui::InstrumentChrome::Host host{this, undoManager, &owner.getAudioEngine().getGraph(), {}};
@@ -36,6 +64,13 @@ void ModuleComponent::createSamplerControls() {
             else
                 proceed();
         };
+        host.userSettings = [this] { return owner.drumKit.userSettings ? owner.drumKit.userSettings() : nullptr; };
+        host.noteCableColour = [this] {
+            GraphEditor::VisibleCable note; // coloured as the MIDI cable a track would draw from a kit
+            note.signal = synth::ui::CableSignal::Midi;
+            note.sourceCategory = synth::ui::categoryFor(ModuleType::DrumKit);
+            return owner.colourForCable(note);
+        };
         host.relayout = [this] {
             updateLayout();
             owner.handleModuleResized(this);
@@ -43,6 +78,7 @@ void ModuleComponent::createSamplerControls() {
         };
         host.songKey = [this] { return owner.getAudioEngine().getTransport().getDocumentState().songKey; };
         host.showNode = [this](juce::AudioProcessorGraph::NodeID id) { showModuleOnCanvas(owner, id); };
+        host.cardShowing = [this](juce::AudioProcessorGraph::NodeID id) { return cardShowingModule(owner, id); };
         host.rebindLearnable = [this](juce::Component& knob, juce::RangedAudioParameter* param) {
             rebindMidiLearnable(knob, param);
         };
@@ -61,13 +97,7 @@ void ModuleComponent::showModuleOnCanvas(GraphEditor& editor, juce::AudioProcess
     if (node == nullptr)
         return;
     editor.selectModule(id, false);
-    const synth::Macro* collapsed = nullptr;
-    auto& macros = editor.getMacros();
-    for (const auto* macro = macros.findByMember(node->properties["uuid"].toString()); macro != nullptr;
-         macro = macro->parentId.isEmpty() ? nullptr : macros.find(macro->parentId))
-        if (macro->collapsed)
-            collapsed = macro;
-    if (collapsed != nullptr) {
+    if (const auto* collapsed = outermostFoldedMacro(editor, *node); collapsed != nullptr) {
         editor.flyViewTo(collapsed->bounds.toFloat().getCentre());
         return;
     }

@@ -5,6 +5,7 @@
 # pan knob: a "Stereo pan" section shows "Balance (turn the other side down)" ticked. Choosing "Move the whole sound"
 # changes the knob's tooltip and the menu then ticks it; Cmd+Z puts Balance back. Focusing the Saw strip and pressing
 # Shift+F10 opens its channel menu with the same section.
+motion: true
 record: true
 save_project: age371 stereo pan
 steps:

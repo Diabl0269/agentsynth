@@ -19,29 +19,22 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/ClipSizingButton.h"
+#include "UI/Timeline/EditToolStrip.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineViewFit.h"
+#include "UI/Timeline/TrackDropPreview.h"
+#include "UI/Timeline/TrackFolderFold.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
-
-namespace {
-// The edit-tool strip in the transport bar: square icon buttons in their own radio group.
-constexpr int kEditToolRadioGroupId = 4300;
-
-// A tool's button; Draw's is the pen (DrawPenButton), reported through `pen`.
-std::unique_ptr<juce::DrawableButton> makeToolButton(EditTool tool, DrawPenButton*& pen) {
-    const auto title = juce::String(editToolName(tool)) + " Tool";
-    if (tool != EditTool::Draw)
-        return std::make_unique<juce::DrawableButton>(title, juce::DrawableButton::ImageOnButtonBackground);
-    auto button = std::make_unique<DrawPenButton>(title);
-    pen = button.get();
-    return button;
-}
-} // namespace
 
 //==============================================================================
 // P in the roll loops the selected notes. The roll only decides the span; the clip lane's callback is
@@ -59,6 +52,7 @@ void TimelinePanelComponent::wirePianoRollLoopRequest() {
 
 TimelinePanelComponent::TimelinePanelComponent()
     : trackSelection_(std::make_unique<TrackSelectionModel>())
+    , toolStrip_(std::make_unique<EditToolStrip>())
     , clipSizingButton_(std::make_unique<ClipSizingButton>())
     , topBarKeys_(std::make_unique<KeyRing>(*this, [this] { return topBarStops(); })) {
     // Makes grabKeyboardFocus() on THIS component (the "timeline" focus region's root)
@@ -90,6 +84,18 @@ TimelinePanelComponent::TimelinePanelComponent()
     };
 
     sectionStrip_ = std::make_unique<TimelineSectionStrip>(viewState_);
+    tempoLane_ = std::make_unique<TempoLane>(viewState_);
+    // Each frame of the fold lays the panel out again, so the tracks below slide with the lane's bottom edge.
+    tempoLane_->onHeightChanged = [this] {
+        resized();
+        repaint();
+    };
+    tempoLane_->onViewScrolled = [this] {
+        if (follow_.enabled)
+            setFollowPlayheadEnabled(false);
+        ruler_.repaint();
+        repaint();
+    };
     ruler_.setComponentID("timelineRuler");
     addAndMakeVisible(ruler_);
     ruler_.onMarkerColourGlideFrame = [this] {
@@ -116,6 +122,7 @@ TimelinePanelComponent::TimelinePanelComponent()
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
     // The empty strip's tooltip names Shift+Cmd+J only when the key would make something (keyPressed acts on the same).
@@ -139,7 +146,8 @@ TimelinePanelComponent::TimelinePanelComponent()
         sectionStrip_->refresh();
         if (const auto* placement = doc_ != nullptr ? doc_->placementAt(startBeat) : nullptr) {
             sectionStrip_->selectPlacement(placement->id);
-            sectionStrip_->beginRenameSection(placement->id);
+            if (!keyedWhileClosed_)
+                sectionStrip_->beginRenameSection(placement->id);
         }
     };
 
@@ -181,32 +189,11 @@ TimelinePanelComponent::TimelinePanelComponent()
     initSnapCombo();
     initSidePane();
 
-    // The edit-tool strip, left of the snap controls in the transport bar (see resized()). Radio
-    // buttons rather than a combo: which tool is active has to be readable at a glance mid-edit,
-    // and the seven glyphs are the row every DAW user already knows.
-    for (auto tool : kAllEditTools) {
-        auto button = makeToolButton(tool, penButton_);
-        button->setComponentID("timelineTool" + juce::String(editToolName(tool)));
-        // Tooltip text (the CURRENT binding, not this hardcoded digit) is set by
-        // refreshShortcutTooltips() below, once every tool button exists.
-        button->setClickingTogglesState(true);
-        button->setRadioGroupId(kEditToolRadioGroupId);
-        // A tool button must never become the focused component. juce::Button's constructor opts
-        // INTO keyboard focus, and a click grabs it by default, so picking a tool would otherwise
-        // move focus out of the clip lane / piano roll — and
-        // MainComponent::resolveEditSurface() reads real focus, so the very next Cmd+X would be
-        // routed to the graph rather than to the clips the tool was just chosen for. Both calls
-        // are needed: the second is what stops the CLICK grabbing focus, the first is what keeps
-        // the button out of the tab chain.
-        button->setWantsKeyboardFocus(false);
-        button->setMouseClickGrabsKeyboardFocus(false);
-        button->onClick = [this, tool] { setActiveTool(tool); };
-        addAndMakeVisible(*button);
-        toolButtons_[(std::size_t)tool] = std::move(button);
-    }
-    // Select is the default, and the strip must say so from the first frame.
-    toolButtons_[(std::size_t)EditTool::Select]->setToggleState(true, juce::dontSendNotification);
-    applyToolStripTheme();
+    // The edit-tool strip, left of the snap controls in the transport bar (see layoutTransportRow). Joined radio cells
+    // rather than a combo: which tool is active has to be readable at a glance mid-edit, and the seven glyphs are the
+    // row every DAW user already knows.
+    addAndMakeVisible(*toolStrip_);
+    toolStrip_->onToolPicked = [this](EditTool tool) { setActiveTool(tool); };
     initDrawShapes();
 
     // The Sizing field sits right of the tools: it says what the Select tool's edge drags do to the notes.
@@ -218,14 +205,16 @@ TimelinePanelComponent::TimelinePanelComponent()
     addAndMakeVisible(snapToggleButton_);
     snapToggleButton_.setComponentID("timelineSnapToggle");
     setToolbarLabelsShown(true);
+    snapToggleButton_.onWidthChanged = [this] { layoutTransportRow(); };
+    clipSizingButton_->onWidthChanged = [this] { layoutTransportRow(); };
     // Tooltip text is set by refreshShortcutTooltips() below.
     snapToggleButton_.setClickingTogglesState(false); // the shared view state is the truth
     snapToggleButton_.setToggleState(viewState_.snapEnabled, juce::dontSendNotification);
     snapToggleButton_.onClick = [this] { setSnapEnabled(!viewState_.snapEnabled); };
 
-    // Follow-playhead sits next to the snap toggle and only mirrors follow_.enabled; its tooltip is
-    // set by refreshShortcutTooltips() below.
-    addAndMakeVisible(followPlayheadButton_);
+    // Follow-playhead sits with the playback buttons, right after the metronome, and only mirrors follow_.enabled;
+    // its tooltip is set by refreshShortcutTooltips() below.
+    transportBar_.setFollowButton(followPlayheadButton_);
     followPlayheadButton_.setComponentID("timelineFollowPlayheadToggle");
     followPlayheadButton_.setClickingTogglesState(false);
     followPlayheadButton_.setToggleState(follow_.enabled, juce::dontSendNotification);
@@ -243,6 +232,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     clipLaneArea_.onViewScrolledByDrag = [this] {
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
 
@@ -281,6 +271,7 @@ TimelinePanelComponent::TimelinePanelComponent()
         snapToggleButton_.setToggleState(viewState_.snapEnabled, juce::dontSendNotification);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
     // NOTE AUDITION. The roll emits a pitch + on/off edge and knows nothing about the graph; the
@@ -322,6 +313,10 @@ TimelinePanelComponent::TimelinePanelComponent()
           static_cast<juce::Component*>(clipSizingButton_.get())})
         chrome->setMouseClickGrabsKeyboardFocus(false);
 
+    addAndMakeVisible(*tempoLane_); // under the playhead, which runs through it
+    addAndMakeVisible(tempoLane_->toggleButton());
+    tempoLane_->toggleButton().setMouseClickGrabsKeyboardFocus(false);
+
     // Added LAST so it is topmost — it draws over the ruler, the lanes grid AND the clips.
     addAndMakeVisible(playhead_);
     playhead_.setComponentID("timelinePlayheadOverlay");
@@ -340,10 +335,10 @@ TimelinePanelComponent::TimelinePanelComponent()
     // Tab reads the panel top to bottom, left to right. JUCE sorts siblings by top edge, and the Add Track button is
     // inset from its strip, so with an editor open it would be visited after the editor beside it; every focusable
     // sibling is named here (one that is missing sorts after all of these).
-    synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &followPlayheadButton_,
-                                     &snapToggleButton_, &snapCombo_, &sidePane_, sectionStrip_.get(), &addTrackButton_,
-                                     &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
-                                     &drum_->grid});
+    synth::ui::setReadingFocusOrder(
+        {&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_, &snapCombo_, &sidePane_,
+         sectionStrip_.get(), &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(), &trackHeaderWidthHandle_,
+         &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_, &drum_->grid, &audioEditor_->editor});
 }
 
 // LIFETIME CONTRACT: the installed ShortcutManager is expected to outlive this component --
@@ -387,6 +382,7 @@ viewport_drag_scroll::ViewportDragFollower& TimelinePanelComponent::trackFollowe
 }
 
 TimelinePanelComponent::~TimelinePanelComponent() {
+    takeLanes_.reset(); // its cells sit in the header list, which is still alive here
     if (doc_ != nullptr)
         doc_->removeListener(this);
     if (shortcutsWeak_ != nullptr)
@@ -459,7 +455,7 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
         return "timelineToolSelect";
     };
     for (auto tool : kAllEditTools) {
-        if (auto* button = toolButtons_[(std::size_t)tool].get()) {
+        if (auto* button = getToolButton(tool)) {
             const auto fallback = juce::KeyPress('0' + editToolKeyDigit(tool), juce::ModifierKeys::noModifiers, 0);
             button->setTooltip(synth::ui::formatShortcutHint(
                 editToolName(tool), shortcutHintFor(shortcuts_, actionIdForTool(tool), fallback)));
@@ -468,6 +464,8 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
 
     addTrackButton_.setTooltip(synth::ui::formatShortcutHint("Add a track, module, preset or marker",
                                                              shortcutHintFor(shortcuts_, "openAddTrackMenu", {})));
+    tempoLane_->toggleButton().setTooltip(synth::ui::formatShortcutHint(
+        "Show or hide the tempo lane (jumps and ramps)", shortcutHintFor(shortcuts_, "transportToggleTempoLane", {})));
 
     const auto selectKey =
         shortcutHintFor(shortcuts_, "timelineToolSelect", juce::KeyPress('1', juce::ModifierKeys::noModifiers, 0));
@@ -492,18 +490,23 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     // (no manager: no hint); Loop answers to the global transport command, bare L by default.
     const auto loopKey =
         shortcutHintFor(shortcuts_, "transportToggleLoop", juce::KeyPress('l', juce::ModifierKeys(), 0));
-    transportBar_.getLoopButton().setTooltip(synth::ui::formatShortcutHint("Loop", loopKey));
-    transportBar_.getPlayStopButton().setTooltip(synth::ui::formatShortcutHint(
-        "Play / Stop", shortcutHintFor(shortcuts_, "togglePlayback", juce::KeyPress(juce::KeyPress::spaceKey))));
+    transportBar_.setGlyphTooltip(transportBar_.getLoopButton(), synth::ui::formatShortcutHint("Loop", loopKey));
+    transportBar_.setGlyphTooltip(
+        transportBar_.getPlayStopButton(),
+        synth::ui::formatShortcutHint(
+            "Play / Stop", shortcutHintFor(shortcuts_, "togglePlayback", juce::KeyPress(juce::KeyPress::spaceKey))));
     const bool recordRollsTransport = appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr ||
                                       appProperties_->getUserSettings()->getBoolValue(kRecordStartsPlaybackKey, true);
-    transportBar_.getRecordButton().setTooltip(synth::ui::formatShortcutHint(
-        recordRollsTransport ? "Record (arms the first armed track; implies Play)"
-                             : "Record (arms the first armed track; the take starts when you press Play)",
-        shortcutHintFor(shortcuts_, "transportRecord", {})));
-    transportBar_.getMetronomeButton().setTooltip(
-        synth::ui::formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
-                                      shortcutHintFor(shortcuts_, "transportToggleMetronome", {})));
+    transportBar_.setGlyphTooltip(
+        transportBar_.getRecordButton(),
+        synth::ui::formatShortcutHint(recordRollsTransport
+                                          ? "Record (arms the first armed track; implies Play)"
+                                          : "Record (arms the first armed track; the take starts when you press Play)",
+                                      shortcutHintFor(shortcuts_, "transportRecord", {})));
+    // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
+    transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
+                                        shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
+    ruler_.setPunchShortcut(shortcutHintFor(shortcuts_, "transportTogglePunch", {}));
 
     refreshShapeTooltips();
 }
@@ -514,13 +517,16 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
 // Snap::Bar).
 void TimelinePanelComponent::setTransport(synth::TransportService* transport) {
     transport_ = transport; // this panel's own copy — see the member's comment
+    viewState_.meter = transport != nullptr ? &transport->getTempoMap() : nullptr;
     ruler_.setTransport(transport);
     sectionStrip_->setTransport(transport);
+    tempoLane_->setTransport(transport);
     playhead_.setTransport(transport);
     transportBar_.setTransport(transport);
     clipLaneArea_.setTransport(transport);
     pianoRoll_.setTransport(transport);
     drum_->grid.setTransport(transport);
+    audioEditor_->editor.setTransport(transport);
     automationLanes_.setTransport(transport);
 }
 
@@ -552,17 +558,23 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     // follows on its own) or a clip drag in progress cost nothing here. No new timer: Page rides this 10 Hz poll,
     // Smooth the playhead's display-rate frames.
     drum_->grid.setTransportPlaying(snapshot.playing);
+    pianoRoll_.getClipLoop().transportChanged(snapshot.playing); // the song takes over, or hands over to the clip
     if (follow_.enabled && snapshot.playing && !clipEditorOpen() && !clipLaneArea_.isDragInProgress() &&
         viewState_.pixelsPerBeat > 0.0) {
         followViewToBeat(follow_.mode == FollowMode::Page ? playhead_.getTargetBeat() : playhead_.getDrawnBeat());
     }
 
+    // The punch flags glide to a range changed by a key, an undo or a project load (a diff inside: idle costs nothing).
+    ruler_.syncPunchFlags();
+
     // Nothing else repaints the ruler when the time signature or the loop range changes from
     // OUTSIDE its own mouse gestures (a preset/bundle load, a host tempo map, the transport
     // controls), so this poll is where that is noticed. Diffed, not unconditional: an idle poll
     // repaints nothing.
-    const RulerTransportState state{snapshot.timeSigNumerator, snapshot.timeSigDenominator, snapshot.looping,
-                                    snapshot.loopStartPpq, snapshot.loopEndPpq};
+    const RulerTransportState state{
+        snapshot.timeSigNumerator, snapshot.timeSigDenominator,
+        snapshot.looping,          snapshot.loopStartPpq,
+        snapshot.loopEndPpq,       transport_ != nullptr ? transport_->getTempoMapRevision() : 0u};
     if (!hasRulerState_) {
         hasRulerState_ = true;
         rulerState_ = state;
@@ -572,13 +584,18 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
         return;
 
     const bool timeSigChanged = state.timeSigNumerator != rulerState_.timeSigNumerator ||
-                                state.timeSigDenominator != rulerState_.timeSigDenominator;
+                                state.timeSigDenominator != rulerState_.timeSigDenominator ||
+                                state.tempoRevision != rulerState_.tempoRevision; // bar lines or clip lengths moved
     rulerState_ = state;
-    ruler_.repaint();
+    ruler_.syncTempoChips();
+    tempoLane_->sync(); // an undo, the popover or a load changed the tempo
     // The lanes grid's bar spacing comes from the time signature too — but only that, so a mere
     // loop change costs the ruler strip alone.
-    if (timeSigChanged)
+    if (timeSigChanged) {
         repaint();
+        if (drum_ != nullptr && drum_->grid.isOpen())
+            drum_->grid.refreshFromDoc(); // a bar-divided drum grid changes its cells with the bar
+    }
 }
 
 // The panel listens to the doc and rebuilds/refreshes the track headers on every notification --
@@ -599,12 +616,17 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     // track ids from the old doc mean nothing against a new one: fold state and selection reset.
     selectedAutomationLane_ = {};
     automationLanes_.setTimelineDoc(doc_);
+    if (doc_ != nullptr)
+        freezeUi().sync(*doc_, undoManager_); // a new document's frozen tracks are at rest, before their rows exist
+    takeLanes().setTimelineDoc(doc_);
     routingPane_.setDoc(doc_);
     // A row reads the doc it was built against, and syncTrackHeaders() keeps rows by track id, which a new doc can
     // reuse: every row is built afresh against the new one.
     trackHeaderList_.headers.clear();
     syncTrackHeaders();
     refreshRoutingPane();
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor(); // its clip belongs to the old document
     clipLaneArea_.setTimelineDoc(doc_);
     pianoRoll_.setTimelineDoc(doc_);
     drum_->grid.setTimelineDoc(doc_);
@@ -612,6 +634,8 @@ void TimelinePanelComponent::setTimelineDoc(synth::TimelineDoc* doc) {
     // for why it never listens to the doc itself: this panel's timelineChanged() repaints it.
     ruler_.setTimelineDoc(doc_);
     sectionStrip_->setTimelineDoc(doc_);
+    retargetFolders(false); // a project's folders are at rest, never animated into place
+    applyFolderFold();
     syncAutomationLanes();
 }
 
@@ -630,6 +654,7 @@ void TimelinePanelComponent::setUndoManager(AppUndoManager* undoManager) {
     // Marker drag/rename/recolour/delete are real edits and belong on the same one undo stack.
     ruler_.setUndoManager(undoManager);
     sectionStrip_->setUndoManager(undoManager); // making, moving and deleting sections are edits on the same stack
+    tempoLane_->setRestoreSource(undoManager);
 }
 
 } // namespace synth::ui

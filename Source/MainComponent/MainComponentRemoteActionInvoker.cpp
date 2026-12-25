@@ -93,7 +93,7 @@ void MainComponentRemoteActionInvoker::setContinuousValue(synth::ContinuousTarge
     if (kind == synth::ContinuousTargetKind::bpm) {
         const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, native);
         const double snapBpm = transport.getPositionSnapshot().bpm;
-        if (transport.setBpm(clamped) && clamped != snapBpm)
+        if (transport.setBpmAt(transport.getPositionSnapshot().ppq, clamped) && clamped != snapBpm)
             pendingBpm_ = {true, snapBpm, clamped, juce::Time::getMillisecondCounter()};
         return;
     }

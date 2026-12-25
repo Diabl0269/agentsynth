@@ -39,7 +39,9 @@ set(SYNTH_UNITY_SKIP
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.cpp
     Source/UI/Timeline/AutomationLanes/PointReadout/PointValueField.cpp
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TrackMonitorButton.cpp
+    Tests/AI/AIIntegrationService/AIIntegrationServiceFollowUpEditTests.cpp
     Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditSkipTests.cpp
     Tests/AI/AIStateMapper/AIStateMapperIdScopeTests.cpp
     Tests/AI/FilterCustomShapesTrustTests.cpp
@@ -60,6 +62,7 @@ set(SYNTH_UNITY_SKIP
     Tests/Engine/NonFiniteOutputGuardTests.cpp
     Tests/Engine/NormallingTests.cpp
     Tests/Engine/OfflineTransportDriverTests.cpp
+    Tests/Engine/MasterLoudnessTests.cpp
     Tests/Engine/OutputMeterTapTests.cpp
     Tests/Engine/StemExportNamingTests.cpp
     Tests/Engine/StemExportTests.cpp
@@ -97,6 +100,7 @@ set(SYNTH_UNITY_SKIP
     Tests/MidiRemote/RemoteEngineTwoHalfDecodeTests.cpp
     Tests/Mixer/ChannelFlow/ChannelFlowInstrumentTests.cpp
     Tests/Mixer/ChannelFlow/ChannelFlowTimelineOpsHostTests.cpp
+    Tests/Mixer/ChannelGainStagingTests.cpp
     Tests/Mixer/ChannelFlow/ChannelFlowVcaSignalPathTests.cpp
     Tests/Mixer/ChannelFlow/PolyVoiceGraphTests.cpp
     Tests/Mixer/MixerPanLawTests.cpp

@@ -5,9 +5,11 @@
 // mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/PianoRoll/NoteGlide.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include <algorithm>
 #include <cmath>
 
@@ -55,6 +57,8 @@ std::vector<PianoRollComponent::ClipboardNote> PianoRollComponent::captureSelect
         entry.nudge = note.nudge;
         entry.condHit = note.condHit;
         entry.condOf = note.condOf;
+        entry.repeatStep = note.repeatStep;
+        entry.nudgeStep = note.nudgeStep;
         entries.push_back(entry);
     }
 
@@ -105,6 +109,8 @@ bool PianoRollComponent::buildPastedNotes(const std::vector<ClipboardNote>& entr
         note.nudge = entry.nudge;
         note.condHit = entry.condHit;
         note.condOf = entry.condOf;
+        note.repeatStep = entry.repeatStep;
+        note.nudgeStep = entry.nudgeStep;
         out.push_back(note);
         placedAny = true;
     }
@@ -495,6 +501,7 @@ void PianoRollComponent::timerCallback() {
 void PianoRollComponent::performQuantise() {
     if (!isQuantiseEnabled())
         return;
+    noteGlide_->arm(); // the notes ease to their snapped place
     const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
 
     const auto selectedIds = selection_.getSelected();
@@ -527,6 +534,7 @@ void PianoRollComponent::performQuantise() {
     }
     // An already-quantised clip mutates nothing, and recordTimelineChange creates no undo step for
     // a no-op — the button still flashes, so the click is never silent.
+    noteGlide_->settle(doc_->getClip(clipId_));
     repaint();
 }
 
@@ -538,6 +546,7 @@ void PianoRollComponent::performQuantise() {
 void PianoRollComponent::performQuantiseLength() {
     if (!isQuantiseEnabled())
         return;
+    noteGlide_->arm(); // the notes ease to their snapped place
     const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
 
     const auto selectedIds = selection_.getSelected();
@@ -570,7 +579,16 @@ void PianoRollComponent::performQuantiseLength() {
         else
             mutate();
     }
+    noteGlide_->settle(doc_->getClip(clipId_));
     repaint();
+}
+
+juce::String PianoRollComponent::getNoteStartsText() const {
+    juce::StringArray starts;
+    if (const auto* clip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr)
+        for (const auto& note : clip->notes)
+            starts.add(juce::String(note.startBeat, 3));
+    return starts.joinIntoString(",");
 }
 
 //==============================================================================

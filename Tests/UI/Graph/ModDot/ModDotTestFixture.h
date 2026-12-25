@@ -95,7 +95,9 @@ struct Fixture {
     // The panel a click on the dot opened: a real window needs a display, so the launcher keeps it instead.
     std::unique_ptr<juce::Component> held;
 
-    explicit Fixture(bool modulated = true, bool gainAsKnob = true, bool designedLayout = false) {
+    // `onCvJack`: the routing goes into the VCA's CV jack (a visible gutter jack, no knob) instead of Level's knob.
+    explicit Fixture(bool modulated = true, bool gainAsKnob = true, bool designedLayout = false,
+                     bool onCvJack = false) {
         engine.initialise();
         engine.getGraph().clear();
         editor = std::make_unique<GraphEditor>(engine, &undo);
@@ -114,6 +116,8 @@ struct Fixture {
         for (const auto& t : dynamic_cast<ModuleBase*>(vcaNode->getProcessor())->getModulationTargets())
             if (t.paramId == "gain")
                 gainChannel = t.channelIndex;
+        if (onCvJack)
+            gainChannel = 1;
         if (modulated) {
             attenId = engine.addModRouting(lfoId, 0, vcaId, gainChannel);
             setAmount(graph, attenId, 0.5f);

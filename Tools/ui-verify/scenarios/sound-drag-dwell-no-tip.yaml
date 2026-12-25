@@ -1,0 +1,31 @@
+# A sound dragged onto a drum pad still drops after the pointer rests over the pad for a second.
+#
+# What a user does: drags a sound out of the Sounds list, holds it over pad 2 for a second (long enough for a hover
+# tip to come up), then lets go. No tip comes up over the drag, and the pad takes the sound.
+settings:
+  soundBrowserFolders: "${FIXTURES}/sounds"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument}, within_ms: 3000}
+  - click: {id: "Sidebar view", x: 150, y: 12}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds"}
+  - type: {text: test loop}
+  - wait: {}
+  - expect: {id: soundBrowser, contains: {firstStopText: loop}, within_ms: 10000}
+  - key: {keys: down}
+  - wait: {}
+  - wait: {settleMs: 1500}
+  - mouseDown: {id: soundBrowser, x: 80, y: 72}
+  - mouseMoveHeld: {id: soundBrowser, x: 90, y: 82}
+  - mouseMoveHeld: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - expect: {id: "card:Drum Kit > drumPads", dropTargetPad: 2, within_ms: 1000}
+  # Rest long enough for juce's hover tip (700 ms) to come up under the held press.
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, tipText: "", within_ms: 500}
+  - expect: {id: "card:Drum Kit > drumPads", dropTargetPad: 2, within_ms: 500}
+  - mouseUp: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {pickedKind: audio file}, within_ms: 4000}

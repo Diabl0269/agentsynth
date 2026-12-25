@@ -45,10 +45,10 @@ std::vector<int> CardLayoutOnCardEditor::cellsOfSection(int section) const {
 // Inside the section's content width, never above its top, and no lower than one cell below its last
 // row, so a drop can make the section grow by a row but not fling a control off the card.
 juce::Rectangle<int> CardLayoutOnCardEditor::clampToTarget(int section, juce::Rectangle<int> rect) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return rect;
-    const auto clamped = oncard::clampToLimits(rect, limitsFor(*body, section, card_->bodyGeometry()));
+    const auto clamped = oncard::clampToLimits(rect, limitsFor(*body, section, surface()->bodyGeometry()));
     return clamped.withY(std::min(clamped.getY(), body->getPlan().sections[(size_t)section].cellBottom));
 }
 
@@ -58,7 +58,7 @@ juce::Rectangle<int> CardLayoutOnCardEditor::clampToSection(int cell, juce::Rect
 
 // The group's strip of the card: from its header down to the next group (or the card's bottom).
 juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return {};
     const auto& sections = body->getPlan().sections;
@@ -81,7 +81,7 @@ juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
 // The group a drag at `y` is over. Groups stand flush, so a group has no room under its last row: the upper half of
 // the next group's header counts as that strip, where a drop starts a new row at the end of the group above.
 int CardLayoutOnCardEditor::dropSectionAt(int y) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const int section = editableSectionAt(y);
     if (body == nullptr || section < 0)
         return section;
@@ -108,7 +108,7 @@ void CardLayoutOnCardEditor::refreshHomes() {
     std::map<juce::String, juce::Rectangle<int>> homes, origins;
     std::map<juce::String, int> tops;
     std::map<juce::String, std::pair<int, int>> frames;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     const auto topOf = [body](int section) {
         return body != nullptr ? body->getPlan().sections[(size_t)section].cellTop : 0;
     };
@@ -150,7 +150,7 @@ std::vector<juce::Rectangle<int>> CardLayoutOnCardEditor::pushedNeighbours(int s
             origins.push_back(origins_.at(cells_[(size_t)i].key)
                                   .withSize(cells_[(size_t)i].rect.getWidth(), cells_[(size_t)i].rect.getHeight()));
         }
-    const auto limits = limitsFor(*card_->getCardBody(), section, card_->bodyGeometry());
+    const auto limits = limitsFor(*surface()->getCardBody(), section, surface()->bodyGeometry());
     const auto droppedOrigin = except >= 0 ? origins_.at(cells_[(size_t)except].key) : kNowhereRect;
     return oncard::returnHome(oncard::pushAside(dropped, start, standing, limits), homes, origins, dropped,
                               droppedOrigin);
@@ -260,7 +260,7 @@ void CardLayoutOnCardEditor::previewRowDrop(juce::Rectangle<int> rect, juce::Poi
                                             const std::vector<oncard::Guide>& snapGuides) {
     const int cell = drag_.cell;
     const int target = drag_.target;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return;
     std::vector<int> indices;
@@ -278,7 +278,7 @@ void CardLayoutOnCardEditor::previewRowDrop(juce::Rectangle<int> rect, juce::Poi
         }
     const auto size =
         target != cells_[(size_t)cell].section ? addedCellSize(target, cells_[(size_t)cell].key) : juce::Point<int>();
-    const auto limits = limitsFor(*body, target, card_->bodyGeometry());
+    const auto limits = limitsFor(*body, target, surface()->bodyGeometry());
     const auto drop =
         oncard::dropIntoRow(size.isOrigin() ? rect : rect.withSize(size.x, size.y), pointer, others, limits, context);
     drag_.placed.clear();
@@ -391,6 +391,11 @@ void CardLayoutOnCardEditor::stopPreviewGlides() {
 
 void CardLayoutOnCardEditor::moveCellTo(int cell, juce::Rectangle<int> rect) {
     auto& c = cells_[(size_t)cell];
+    // A part as wide as its cell (a mode-row switch across the card) stretches with it: a previewed card width.
+    if (const int wider = rect.getWidth() - c.rect.getWidth(); wider != 0)
+        for (auto* part : {&c.widgetRel, &c.labelRel})
+            if (part->getWidth() >= c.rect.getWidth())
+                part->setWidth(part->getWidth() + wider);
     c.rect = rect;
     placeCell(c, rect.getPosition());
     if (auto* outline = getOutlineForTest(c.key))
@@ -546,7 +551,7 @@ void CardLayoutOnCardEditor::cancelDrag() {
 // nothing (back where it started, nothing crowded) writes nothing.
 void CardLayoutOnCardEditor::commitMove(int cell, juce::Rectangle<int> dropped, juce::Rectangle<int> start,
                                         bool announceMove) {
-    if (cell < 0 || cell >= (int)cells_.size() || card_ == nullptr || card_->getCardBody() == nullptr)
+    if (cell < 0 || cell >= (int)cells_.size() || card_ == nullptr || surface()->getCardBody() == nullptr)
         return;
     const int section = cells_[(size_t)cell].section;
     const auto indices = cellsOfSection(section);
@@ -584,7 +589,7 @@ void CardLayoutOnCardEditor::commitMove(int cell, juce::Rectangle<int> dropped, 
 void CardLayoutOnCardEditor::commitRowDrop(int cell, juce::Rectangle<int> start, const CellRects& placed,
                                            const std::vector<juce::Rectangle<int>>& baseline,
                                            juce::Rectangle<int> dropped) {
-    if (cell < 0 || cell >= (int)cells_.size() || card_ == nullptr || card_->getCardBody() == nullptr)
+    if (cell < 0 || cell >= (int)cells_.size() || card_ == nullptr || surface()->getCardBody() == nullptr)
         return;
     const int section = cells_[(size_t)cell].section;
     CellRects finals;
@@ -627,7 +632,7 @@ std::function<CardLayout(CardLayout, std::optional<int>)> showAs(const juce::Str
 // itself has nothing to repack.
 void CardLayoutOnCardEditor::changeShowAs(const juce::String& paramId, CardWidget widget) {
     const int cell = indexOfCell(paramId);
-    if (cell < 0 || source_ == nullptr || card_ == nullptr || card_->getCardBody() == nullptr)
+    if (cell < 0 || source_ == nullptr || card_ == nullptr || surface()->getCardBody() == nullptr)
         return editControl(paramId, showAs(paramId, widget));
     const auto before = cells_[(size_t)cell].rect;
     const auto cellsBefore = cells_;
@@ -647,36 +652,17 @@ void CardLayoutOnCardEditor::changeShowAs(const juce::String& paramId, CardWidge
 
 void CardLayoutOnCardEditor::repackAfterResize(const juce::String& paramId, juce::Rectangle<int> before) {
     const int cell = indexOfCell(paramId);
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
-    if (cell < 0 || body == nullptr ||
-        cells_[(size_t)cell].rect.getWidth() == before.getWidth() &&
-            cells_[(size_t)cell].rect.getHeight() == before.getHeight())
+    if (cell < 0 || source_ == nullptr || card_ == nullptr)
         return;
-    const int section = cells_[(size_t)cell].section;
-    if (!body->getPlan().sections[(size_t)section].freeform)
-        return;
-    std::vector<int> indices = cellsOfSection(section);
-    std::vector<juce::Rectangle<int>> rects;
-    size_t changed = 0;
-    for (size_t k = 0; k < indices.size(); ++k) {
-        rects.push_back(cells_[(size_t)indices[k]].rect);
-        if (indices[k] == cell)
-            changed = k;
-    }
-    const auto packed = oncard::repackRow(rects, changed, before, limitsFor(*body, section, card_->bodyGeometry()));
-    if (packed == rects)
-        return;
-    CellRects finals;
-    for (size_t k = 0; k < indices.size(); ++k) {
-        finals.emplace_back(indices[k], packed[k]);
-    }
-    writeSection(section, finals);
+    if (const auto packed =
+            repackedAfterResize(*surface(), cells_, source_->currentLayout(), cells_[(size_t)cell].key, before))
+        writeLayout(*packed);
 }
 
 // The section's cells, each at its final rect, become free positions in the node's layout; the source
 // writes it and rebuilds the card, and this overlay re-syncs to the card that results.
 void CardLayoutOnCardEditor::writeSection(int section, const std::vector<std::pair<int, juce::Rectangle<int>>>& rects) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || source_ == nullptr)
         return;
     std::vector<OnCardCell> placed;
@@ -684,8 +670,8 @@ void CardLayoutOnCardEditor::writeSection(int section, const std::vector<std::pa
         placed.push_back(cells_[(size_t)index]);
         placed.back().rect = rect;
     }
-    const auto g = card_->bodyGeometry();
-    writeLayout(withCellPositions(body->explicitLayout(), placed, collectViews(*card_, section), g.contentX,
+    const auto g = surface()->bodyGeometry();
+    writeLayout(withCellPositions(source_->currentLayout(), placed, collectViews(*surface(), section), g.contentX,
                                   body->getPlan().sections[(size_t)section].cellTop));
 }
 
@@ -706,7 +692,7 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     if (auto* graph = graphEditor_.getComponent())
         scope.emplace(graph->getCardGlide(), /*restore=*/true);
     writing_ = true;
-    source_->apply(layout, applyToAll_);
+    source_->apply(fitWidthStep(layout), applyToAll_);
     writing_ = false;
     keepHomes_ = true;
     syncToCard();

@@ -1,0 +1,51 @@
+# Gap: the whole song had one tempo and one time signature.
+#
+# What a user does: starts a new project, shows the timeline in the main area, clicks bar 9 in the ruler, opens "Tempo /
+# Time Signature Change at Playhead" from the command palette, types 90 and presses Return: a flag appears at bar 9 and
+# the BPM label reads 90. Does the same for 3/4 at bar 11: the bar lines there get closer. A click back at bar 3 shows
+# 120 again. One Cmd+Z takes the last change away.
+record: true
+save_project: tempo-changes-on-the-ruler
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - screenshot: {name: 1-one-tempo}
+  - click: {id: timelineRuler, x: 770, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - screenshot: {id: Tempo and time signature change, name: 2-editor}
+  - mark: {check: 1, name: the-editor}
+  - type: {text: "90", target: "Tempo from this bar, in beats per minute"}
+  - key: {keys: return, target: "Tempo from this bar, in beats per minute"}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 3-flag-at-bar-9}
+  - mark: {check: 1, name: flag-at-bar-9}
+  - click: {id: timelineRuler, x: 962, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "3/4", target: "Time signature from this bar, as N/D"}
+  - key: {keys: return, target: "Time signature from this bar, as N/D"}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 4-three-four-from-bar-11}
+  - mark: {check: 2, name: three-four-bar-lines}
+  - click: {id: timelineRuler, x: 200, y: 23}
+  - wait: {settleMs: 500}
+  - screenshot: {name: 5-bar-3-reads-120}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 6-undo-takes-the-last-change}
+  - mark: {check: 3, name: one-undo}

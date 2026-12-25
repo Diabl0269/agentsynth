@@ -3,6 +3,7 @@
 // stroke follows the pointer to any row. Hits are previewed (they grow in with a faint outline) and written on release
 // as ONE undo step. Shift+Right/Left is the keyboard form: it carries the focused cell's hit (or its emptiness) along.
 
+#include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -62,7 +63,8 @@ void DrumMachineComponent::visitStrokeCell(const Cell& cell) {
         return;
     gesture_.strokeKeys.insert(key);
     gesture_.strokeCells.emplace_back(pitch, cell.step);
-    beginHitMotion(key, !gesture_.erase, gesture_.erase ? found->second.velocity : gesture_.strokeVelocity);
+    beginHitMotion(key, !gesture_.erase,
+                   gesture_.erase ? found->second : drumgrid::previewHit(gesture_.strokeVelocity));
     repaint(rectForKey(key));
     const double now = strokeNowMs();
     if (!gesture_.erase && now - gesture_.lastAuditionMs >= kStrokeAuditionGapMs) {
@@ -112,7 +114,7 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
 // The faint outline a previewed stroke cell keeps until release.
 void DrumMachineComponent::paintStrokeOutline(juce::Graphics& g, juce::Rectangle<float> area, float radius) const {
     g.setColour(synth::theme::themeOf(*this).colors.accent.withAlpha(kStrokeOutlineAlpha));
-    g.drawRoundedRectangle(area.reduced(0.75f), radius, 1.5f);
+    drumcell::strokeBorder(g, area, radius, drumcell::kStrokeOutlineWidth);
 }
 
 // Escape: the previewed hits go and nothing is written.

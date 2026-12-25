@@ -29,6 +29,10 @@ below for the Mixer region's own keyboard behaviour.
   the Timeline, and the Canvas toolbar stop sits right before the Canvas wherever the canvas is. A swap (icon or
   Opt+Cmd+1-3, [shortcuts](shortcuts.md)) re-registers the regions, so with the Timeline in the main area Tab goes
   Library, Timeline, Dock tabs, Canvas toolbar, Canvas (both while the Canvas tab shows).
+- **A toast's action is a transient stop** — while a toast with an action shows, Tab or Shift+Tab from outside it
+  lands on its button (`FocusRegionRegistry::setTransientStop`, kept when `clear()` rebuilds the regions); Tab from the
+  button leaves for the region after the one focus came from; Esc or pressing it gives focus back
+  ([toast](../layout/chrome.md#toast)).
 - **Tab / Shift+Tab cycle OPEN regions only** — a closed region is skipped entirely, never opened,
   by the cycle itself (`FocusRegionRegistry::cycleFocus`/`nextOpenRegionId`). Suppressed completely
   (both actions report inactive, so the key falls through unhandled) while the launch welcome screen
@@ -93,7 +97,9 @@ below for the Mixer region's own keyboard behaviour.
   the ruler/clip-lane/transport tiling, the chat message view, the mod-row viewport) fill wall-to-wall
   to the root's own edge and would otherwise paint over a border drawn earlier in `paint()` (the
   Toolbar has no children of its own — buttons are direct children of `MainComponent` — so this makes
-  no practical difference there, but it uses the same override for consistency). GraphEditor also
+  no practical difference there, but it uses the same override for consistency). The AI panel's outline eases out
+  (110 ms, 80 ms under Reduce Motion) through `FocusRegionOutlineFade` (FocusRegion.h) instead of vanishing
+  when a popover opens over it and takes the keys; it appears at once, and the other roots still switch at once. GraphEditor also
   skips its own outline while the nested Mod Matrix has focus, so the two regions never double-paint.
   Nothing repaints on its own when focus moves (`Component::focusGained`/`focusLost` are no-op
   virtuals for most widgets), so `MainComponent` is a `juce::FocusChangeListener` and repaints every
@@ -111,7 +117,7 @@ below for the Mixer region's own keyboard behaviour.
   before. Details: [`layout/chrome.md`](../layout/chrome.md#toolbar-keyboard-access) and
   [`layout/chrome.md`](../layout/chrome.md#tab-strip-keyboard-and-screen-reader-access).
 - **Tab inside the Timeline** — before leaving, Tab walks into the region: from the root to the focused track row,
-  from a row to its clips, and from an open clip editor's grid through its header controls and back
+  from a row to its clips, from an automation lane header or a modulator row through its controls, and from an open clip editor's grid through its header controls and back
   ([`timeline/focus.md`](../timeline/focus.md#clip-keyboard-mode), [clip editor Tab walk](../timeline/focus.md#clip-editor-tab-walk)).
 - **The Timeline's two side panes** — Tab goes track list, routing pane, scale pane, each only while it is on screen
   (Shift+Tab reverses), like any region. Each pane root takes focus and draws the panel outline (the Timeline's own
@@ -123,8 +129,8 @@ below for the Mixer region's own keyboard behaviour.
   `Source/UI/Layout/FocusStepWithin.h` (`PaneKeys`). The AI panel and the MIDI Remote panel follow the same rule (the
   AI panel's message box keeps its Up/Down and Escape leaves it; the controller surface shows the shared focus ring). The
   Mod Matrix keeps its own grid keys (`ModMatrixKeyboard.h`) and is a region only while it is on screen.
-- **The Timeline's top bar** (side-pane toggle, tool strip, Sizing, Snap, Follow, the transport buttons, count-in,
-  tempo, time signature, song Key) — focus stays on the Timeline root. Up on the root raises a ring on the first
+- **The Timeline's top bar** (side-pane toggle, the transport buttons, Follow,
+  tempo, time signature, song Key, tool strip, Sizing, Snap) — focus stays on the Timeline root. Up on the root raises a ring on the first
   control (`synth::ui::KeyRing`); Left/Right/Home/End move it across the visible, enabled controls in on-screen order
   (no wrap), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
   Escape drops back to the root, and a chord or a tool digit still reaches the panel. The main Toolbar and the Canvas

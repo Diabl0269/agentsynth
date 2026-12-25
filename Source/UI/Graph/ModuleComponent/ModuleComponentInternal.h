@@ -9,6 +9,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/ModuleComponent/ModRingPaint.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -20,6 +21,11 @@
 #include <vector>
 
 namespace detail {
+
+// The 0-based pad a "pad<N><Field>" parameter id names.
+inline int padIndexOf(const juce::String& paramId) {
+    return paramId.substring(3).initialSectionContainingOnly("0123456789").getIntValue() - 1;
+}
 
 /** The instance serial of a ModuleBase, 0 for any other processor (the pointer alone then names it). `p` must be alive.
  */
@@ -46,29 +52,7 @@ inline bool activityLedNeedsRepaint(const ActivityLedState& painted, const Activ
     return painted.shown != now.shown || (now.shown && std::abs(painted.alpha - now.alpha) > 0.05f);
 }
 
-// ---- Modulation-ring geometry --------------------------------------------------------
-// The ONE place the ring/band centre and radius are computed from a knob's bounds -- shared by
-// paintModulationRings (ModuleComponentPaint.cpp), the drop-target ring, getModTargetKnobAnchor and
-// CardKnobSlider's annulus hit-tests (wantsModAmountGesture, wired up in
-// ModuleComponent::createControls), so a drag gesture's "am I on the ring" test can never drift
-// from what actually gets painted there.
-// The dial is not centred in the slider's bounds: the value text box takes a strip on one side
-// (below for most knobs, ABOVE for ADSR -- see CardBody.cpp's setFloatKnobStyle), so the centre is shifted
-// by the slider's own layout (getSliderLayout().sliderBounds, the rect drawRotarySlider paints in)
-// relative to its local bounds. `boundsInCallerSpace` is the slider's bounds in whatever frame the
-// caller works in (card-local getBounds(), or the knob's own getLocalBounds()); only its size and
-// position are used, the layout offset is frame-independent. Below-text-box knobs get exactly the
-// old centreY - 10.
-inline juce::Point<float> modRingCentreFor(const juce::Slider& slider, juce::Rectangle<float> boundsInCallerSpace) {
-    const auto layoutCentre =
-        slider.getLookAndFeel().getSliderLayout(const_cast<juce::Slider&>(slider)).sliderBounds.toFloat().getCentre();
-    const auto offset = layoutCentre - slider.getLocalBounds().toFloat().getCentre();
-    return boundsInCallerSpace.getCentre() + offset;
-}
-inline float modRingRadiusFor(juce::Rectangle<float> sliderBounds) {
-    return std::min(sliderBounds.getWidth(), sliderBounds.getHeight()) / 2.0f - 11.0f;
-}
-
+// ---- Modulation-ring geometry: modRingCentreFor/modRingRadiusFor come from ModRingPaint.h ----
 // A point on the ring's own circle for a given 0..1 norm, in the SAME coordinate space as
 // `centre` -- shared with AppLookAndFeel::drawModulationRing via modRingAngleForNorm (the ONE
 // angle-mapping helper) so a cable re-anchored onto a knob (ModuleComponent::getModTargetKnobAnchor,
@@ -137,14 +121,23 @@ inline bool isAudioOutputIONode(juce::AudioProcessor* module) {
 
 using synth::ui::audioOutputJackLabel;
 
-/** The label beside input jack `jack` of `module`; `outputRightFollowsLeft` is the engine's Audio Output normalling. */
-inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool outputRightFollowsLeft) {
+/** True when visible input jack `jack` is the Right of `mb`'s split stereo pair and plays what Left plays because it
+ * has no cable (Dual I/O on, Left patched, Right not). Visible jack 1 is the Right of every module with a stereo input
+ * pair (stereoInputLabel, splitAudioLabel); a collapsed jack has no Right to label. */
+inline bool rightInputFollowsLeft(const ModuleBase& mb, int jack) {
+    return jack == 1 && mb.isDualIO() && mb.isNormalLeftToRight();
+}
+
+/** The label beside input jack `jack` of `module`; `rightFollowsLeft` says the jack is a Right that plays what Left
+ * plays: Audio Output's from the engine's normalling, a module's from `rightInputFollowsLeft`. */
+inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool rightFollowsLeft) {
     if (auto* mb = dynamic_cast<ModuleBase*>(module))
-        return mb->getInputPortLabel(jack);
+        return rightFollowsLeft ? synth::ui::followsLeftLabel(mb->getInputPortLabel(jack))
+                                : mb->getInputPortLabel(jack);
     // Audio Output's Left is "L / Mono": it normals onto Right while Right is unpatched (getTooltip() says so on
     // hover), and Right says it follows Left meanwhile. Audio Input has no normalling, so plain Left/Right.
     if (isAudioOutputIONode(module))
-        return audioOutputJackLabel(jack, jack == 1 && outputRightFollowsLeft);
+        return audioOutputJackLabel(jack, jack == 1 && rightFollowsLeft);
     if (dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module) != nullptr)
         return (jack == 0) ? "Left" : (jack == 1) ? "Right" : "In " + juce::String(jack);
     return "In " + juce::String(jack);

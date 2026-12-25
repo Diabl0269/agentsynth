@@ -89,6 +89,7 @@ struct ClipboardNote {
     double nudge = 0.0;
     int condHit = 1;
     int condOf = 1;
+    synth::OwnStep repeatStep, nudgeStep;
 };
 
 // Effective (possibly mid-drag) clip-relative geometry / velocity for one note — read by
@@ -109,4 +110,10 @@ struct LineRange {
     int count() const noexcept { return last < first ? 0 : (int)(last - first + 1); }
 };
 
+class NoteGlide; // UI/PianoRoll/NoteGlide.h
+
 } // namespace synth::ui::pianoroll
+
+namespace synth::midifn {
+struct Request; // Timeline/MidiFunctions.h
+}

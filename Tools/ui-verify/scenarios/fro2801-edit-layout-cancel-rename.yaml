@@ -1,0 +1,31 @@
+# Edit Layout's Cancel puts a renamed Macros knob back: the caption reads M3 again.
+record: true
+save_project: fro2801-cancel-rename
+steps:
+  - openProject: {path: "${FIXTURES}/macros-bank.agsproj"}
+  - wait: {}
+  - wheel: {id: window, x: 800, y: 450, dx: -6.2, dy: 2.7}
+  - wait: {}
+  - click: {id: "card:Macros", x: 300, y: 10, button: right}
+  - wait: {settleMs: 300}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - click: {id: "layoutOutline:macro3", clicks: 2}
+  - wait: {settleMs: 500}
+  - click: {id: Name}
+  - key: {keys: cmd+a, target: Name}
+  - type: {text: Cutoff, target: Name}
+  - key: {keys: return, target: Name}
+  - wait: {settleMs: 300}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - screenshot: {name: renamed}
+  - click: {id: Cancel}
+  - wait: {settleMs: 600}
+  - screenshot: {name: cancelled}
+  - mark: {check: 1, name: cancel-puts-m3-back}

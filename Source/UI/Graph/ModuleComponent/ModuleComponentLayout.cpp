@@ -7,6 +7,7 @@
 #include "DualIOJackGlide.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
+#include "Modules/CardWidthSteps.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/ModuleBase.h"
@@ -14,12 +15,15 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
@@ -80,11 +84,10 @@ void ModuleComponent::updateLayout() {
     if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
         cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
     const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
-    const int cardWidth =
-        type == ModuleType::MacroControl ? synth::LayoutUtil::kDoubleWidth
-        : (type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer)
-            ? std::max(synth::LayoutUtil::kDoubleWidth, lanesWidth)
-            : std::max(synth::LayoutUtil::kSingleWidth, lanesWidth);
+    // The layout's own width step (docs/layout/card-width-steps.md) widens the card past what its content needs, never
+    // narrows it below that.
+    const int cardWidth = synth::cardwidth::widthFor(synth::cardContentWidth(type, lanesWidth),
+                                                     cardBody_ != nullptr ? cardBody_->widthStep() : std::nullopt);
 
     // Width must be final before measuring: the slider grid wraps on it.
     if (getWidth() != cardWidth)
@@ -231,6 +234,29 @@ int ModuleComponent::layoutDefaultContent(bool apply) {
 
     int y = getContentTopY();
 
+    y = layoutBlocksAboveBody(y, contentX, contentW, narrowX, narrowW, apply);
+
+    y = layoutBodyControls(y, width, apply);
+    if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && getType(module) == ModuleType::MacroControl)
+        if (const int outs = mb->getVisibleOutputPortCount(); outs > 0) // beside the gutter, still clear of the jacks
+            y = std::max(y, getPortCenter(outs - 1, false).y + kPortLabelClearance);
+
+    y = layoutBlocksBelowBody(y, contentX, contentW, apply, apply);
+
+    // The folded More row sits at the very bottom, under the footer rows.
+    if (cardBody_ != nullptr)
+        y = cardBody_->layoutMoreRow(y, synth::cardbody::BodyGeometry::forCardWidth(width), apply);
+
+    return y + kBottomPadding;
+}
+
+// ---- The card's full-width blocks ----
+// Everything outside the card body that spans the card is placed by these two functions and nowhere else, so the
+// normal layout and Edit Layout's held one (layoutHeldBlocks) cannot disagree: a new block added here follows a
+// previewed width without further work.
+
+// Hosted plugin chrome, sampler and drum chrome, the wavetable view, the Filter picture, the drum pads.
+int ModuleComponent::layoutBlocksAboveBody(int y, int contentX, int contentW, int narrowX, int narrowW, bool apply) {
     // --- Hosted Plugin chrome: the Open Editor / Edit Layout... row (no-op on every other module) ---
     y = layoutHostedPluginChrome(y, narrowX, narrowW, apply);
 
@@ -250,29 +276,37 @@ int ModuleComponent::layoutDefaultContent(bool apply) {
     // master Level) stays the last thing, bottom right, as on every other card ---
     if (instrumentChrome_ != nullptr)
         y = instrumentChrome_->layoutAfterChrome(y, contentX, contentW, apply);
+    return y;
+}
 
-    y = layoutBodyControls(y, width, apply);
-    if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && getType(module) == ModuleType::MacroControl)
-        if (const int outs = mb->getVisibleOutputPortCount(); outs > 0) // beside the gutter, still clear of the jacks
-            y = std::max(y, getPortCenter(outs - 1, false).y + kPortLabelClearance);
-
+// The LFO curve editor, the morph card, the scope panel and (with `applyFooter`) the footer row.
+int ModuleComponent::layoutBlocksBelowBody(int y, int contentX, int contentW, bool apply, bool applyFooter) {
     // LFO custom-waveform section: the Grid/Shapes/Tools toolbar, then the curve editor
     // itself while shape == Custom -- see ModuleComponentLfoCard.cpp. A no-op for every other
     // module (and for an LFO not currently on the Custom shape).
     y = layoutLfoCustomWaveSection(y, contentX, contentW, apply);
 
-    y = layoutChromeRows(y, contentX, contentW, apply);
+    return layoutChromeRows(y, contentX, contentW, apply, applyFooter);
+}
 
-    // The folded More row sits at the very bottom, under the footer rows.
+// The blocks at the width the card is DRAWN at, while its layout is held. The body and the footer are the on-card
+// editor's to glide. The blocks under the body are measured up from the card's bottom edge, so they also follow a
+// previewed height.
+void ModuleComponent::layoutHeldBlocks() {
+    const int contentX = kContentMargin;
+    const int contentW = std::max(60, getWidth() - kContentMargin * 2);
+    const int narrowW = std::min(contentW, kNarrowContentWidth);
+    layoutBlocksAboveBody(getContentTopY(), contentX, contentW, contentX + (contentW - narrowW) / 2, narrowW, true);
+
+    int below = layoutBlocksBelowBody(0, contentX, contentW, false, false);
     if (cardBody_ != nullptr)
-        y = cardBody_->layoutMoreRow(y, synth::cardbody::BodyGeometry::forCardWidth(width), apply);
-
-    return y + kBottomPadding;
+        below = cardBody_->layoutMoreRow(below, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), false);
+    layoutBlocksBelowBody(getHeight() - below - kBottomPadding, contentX, contentW, true, false);
 }
 
 // The panel Show Scope opens (the toggle is a chip in the card header; the Filter's Show Response / Spectrum are icons
 // on its picture). On a card whose layout has a footer row, the toggles are pills in that row, under the open panels.
-int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply) {
+int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply, bool applyFooter) {
     // The toggles are pills in the footer row, or (a lane card) at the right end of the mode row.
     const bool inModeRow = cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow();
     const bool footer = (cardBody_ != nullptr && cardBody_->hasFooter()) || inModeRow;
@@ -302,7 +336,7 @@ int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool ap
     }
 
     if (footer && !inModeRow)
-        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), apply,
+        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), applyFooter,
                                     footerChromeToggles(/*visibleOnly*/ true));
     return y;
 }
@@ -483,4 +517,55 @@ std::optional<std::pair<juce::Rectangle<int>, int>> ModuleComponent::parkedTabPl
 void ModuleComponent::glideCableEnds() {
     if (auto* memo = graph_editor_paint::CanvasMemo::of(owner))
         memo->cableEndGlide().beginMove(*this);
+}
+
+bool ModuleComponent::hasTabbedBody() const { return cardBody_ != nullptr && !cardBody_->getPlan().tabGroups.empty(); }
+
+// The three answers a tab's or tile's shared dot needs from the card's body.
+juce::String ModuleComponent::parkedName(int slot) const {
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh)) {
+        if (parkedCableSlot(target.channelIndex) != slot)
+            continue;
+        if (const auto* knob = tabbedKnobFor(target))
+            if (const auto* tab = dynamic_cast<const juce::Button*>(cardBody_->tabButtonOf(*knob)))
+                return tab->getButtonText();
+        if (auto* kit = dynamic_cast<DrumKitModule*>(module); kit != nullptr)
+            return kit->pad(padIndexOf(target.paramId)).name;
+    }
+    return {};
+}
+
+juce::Component* ModuleComponent::parkedFocusFallback(int slot) const {
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh)) {
+        if (parkedCableSlot(target.channelIndex) != slot)
+            continue;
+        if (const auto* knob = tabbedKnobFor(target))
+            return cardBody_->tabStripOf(*knob);
+        if (auto* chrome = dynamic_cast<synth::ui::DrumKitChrome*>(getInstrumentChrome()))
+            return &chrome->getPads().grid();
+    }
+    return nullptr;
+}
+
+juce::Component* ModuleComponent::revealParkedKnob(int destChannel) {
+    std::vector<ModulationTarget> fresh;
+    // A copy: picking the tab or pad re-reads the targets under a reference into them.
+    const auto targets = modulationTargetsForPass(fresh);
+    for (const auto& target : targets) {
+        if (target.channelIndex != destChannel)
+            continue;
+        if (const auto* knob = tabbedKnobFor(target)) {
+            cardBody_->showTabOf(*knob);
+            return const_cast<juce::Slider*>(knob);
+        }
+        if (auto* chrome = dynamic_cast<synth::ui::DrumKitChrome*>(getInstrumentChrome());
+            chrome != nullptr && DrumKitModule::isPadParamId(target.paramId)) {
+            glideCableEnds();
+            chrome->getPads().grid().pick(padIndexOf(target.paramId), false);
+            return padKnobForTarget(target).slider;
+        }
+    }
+    return nullptr;
 }

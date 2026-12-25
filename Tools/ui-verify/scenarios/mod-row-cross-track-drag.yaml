@@ -32,9 +32,9 @@ steps:
   # 2. The drag: from the row's title onto the bottom of Audio 3's Threshold lane header (header column y 450..490).
   - drag: {from: LFO 2 mod lane on Ratio, fromX: 60, fromY: 8, to: timelineTrackHeaderViewport, toX: 100, toY: 374}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
   - expect: {id: LFO 2 mod lane on Ratio, exists: false}
-  - expect: {id: Threshold (dB) LFO shape, showing: true}
+  - expect: {id: Threshold LFO shape, showing: true}
   - expect: {id: modulatorOutsideMark, showing: true}
   - expect: {count: {prefix: "Macro In mod lane", equals: 0}}
   - screenshot: {name: after-drop}
@@ -47,7 +47,7 @@ steps:
   - screenshot: {name: undo}
   - key: {keys: cmd+shift+z}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
   # 4. Save and reopen.
   - saveProject: {path: "${SCRATCH}/moved.agsproj"}
   - restart: {}
@@ -59,7 +59,7 @@ steps:
   - expect: {id: timelineTrackHeaderViewport, showing: true, within_ms: 2000}
   - click: {id: "Show Audio 3 automation (1 lane)"}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold (dB), from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
   - expect: {count: {prefix: "Mod Slot", equals: 0}}
   - expect: {count: {prefix: "Macro In mod lane", equals: 0}}
   - screenshot: {name: reopened}

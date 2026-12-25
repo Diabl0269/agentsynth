@@ -26,6 +26,8 @@ public:
         std::function<void()> openDrumMachine;      ///< Drum Kit: the "Drum machine" button was pressed.
         std::function<void()> relayout;             ///< The chrome's height changed: lay the card out again.
         std::function<void(juce::AudioProcessorGraph::NodeID)> showNode; ///< Drum Kit: show a module on the canvas.
+        /** Drum Kit: the card the canvas shows a module on (its folded macro's card when it sits in one), or null. */
+        std::function<juce::Component*(juce::AudioProcessorGraph::NodeID)> cardShowing;
         /** Drum Kit: hiding the pad on `note` named `padName`; runs `proceed` now, or after a confirmation when its
          *  drum has hits in a clip (empty: no question). */
         std::function<void(int note, const juce::String& padName, std::function<void()> proceed)> confirmHidePad;
@@ -43,6 +45,10 @@ public:
         std::function<std::optional<synth::MusicalScale>()> songKey;
         /** The picker's "Get more sounds..." row: opens Settings on its Sound packs tab (empty: nothing happens). */
         std::function<void()> openSoundPacks;
+        /** Drum Kit: the user's settings (colour favourites, the pad cable preference; empty or null: defaults). */
+        std::function<juce::PropertiesFile*()> userSettings;
+        /** Drum Kit: the colour of the note cable drawn from a pad to its instrument (empty: none is drawn). */
+        std::function<juce::Colour()> noteCableColour;
     };
 
     virtual ~InstrumentChrome() = default;

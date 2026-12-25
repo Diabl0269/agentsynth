@@ -299,6 +299,10 @@ juce::var AIIntegrationService::buildArrangeRequestBody(const juce::String& text
     if (timelineDoc != nullptr) {
         int index = 0;
         for (const auto& track : timelineDoc->getTracks()) {
+            if (track.kind == TrackKind::Folder) { // not an authorable kind (the server's contract has no folder);
+                ++index;                           // its index stays taken, so every other track keeps its address
+                continue;
+            }
             juce::DynamicObject::Ptr trackObj = new juce::DynamicObject();
             trackObj->setProperty("name", track.name);
             trackObj->setProperty("kind", track.kind == TrackKind::Midi    ? "midi"
@@ -460,6 +464,10 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
     for (const auto& macro : macros.getAll())
         if (expanded.count(macro.id) == 0 && isChannelMacro(macro, audioGraph))
             collapsedIds.insert(macro.id);
+    // A lone track costs little to show, and "it" in a request can only mean that track.
+    if (collapsedIds.size() == 1 && std::count_if(macros.getAll().begin(), macros.getAll().end(),
+                                                  [&](const auto& m) { return isChannelMacro(m, audioGraph); }) == 1)
+        collapsedIds.clear();
 
     juce::StringArray lines;
     std::set<juce::String> hiddenUuids;

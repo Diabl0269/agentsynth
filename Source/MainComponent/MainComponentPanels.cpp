@@ -5,9 +5,11 @@
 // sibling MainComponent*.cpp units next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PointEditorDuplicate.h"
@@ -15,6 +17,7 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "WhatsNewData.h"
 #include <algorithm>
 
@@ -153,57 +156,6 @@ void MainComponent::pluginScanCompleted(const synth::PluginScanService::Result& 
 void MainComponent::refreshSnippetLibrary() {
     moduleLibrary.setSnippets(
         synth::SnippetManager::listSnippets(synth::SnippetManager::getDefaultSnippetsDirectory()));
-}
-
-/** Asks for a name and saves the canvas selection as a snippet. No-op (with a status-bar
- *  note) when nothing is selected. */
-void MainComponent::promptSaveSnippet() {
-    const int selectionCount = graphEditor.getSelectionCount();
-    if (selectionCount == 0) {
-        statusBar.showMessage("Select one or more modules first (Shift+drag on the canvas)");
-        return;
-    }
-
-    auto* window = new juce::AlertWindow("Save Snippet",
-                                         "Name this group of " + juce::String(selectionCount) +
-                                             (selectionCount == 1 ? " module:" : " modules:"),
-                                         juce::AlertWindow::NoIcon);
-    window->addTextEditor("name", {}, "Snippet name:");
-    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-
-    // SafePointer, not a raw `this`: the dialog outlives this call and the window can be closed
-    // while it is still open, which would otherwise leave the callback touching a destroyed
-    // MainComponent. The AlertWindow itself is owned by the unique_ptr below (it added itself to
-    // the desktop in its constructor, so it is visible without any extra call).
-    juce::Component::SafePointer<MainComponent> safeThis(this);
-
-    synth::ui::PopupMotion::attach(*window);
-    window->enterModalState(true, juce::ModalCallbackFunction::create([safeThis, window](int result) {
-                                std::unique_ptr<juce::AlertWindow> owned(window);
-                                if (result != 1)
-                                    return;
-
-                                auto* self = safeThis.getComponent();
-                                if (self == nullptr)
-                                    return;
-
-                                auto name = synth::SnippetManager::sanitiseName(owned->getTextEditorContents("name"));
-                                if (name.isEmpty()) {
-                                    self->statusBar.showMessage("Snippet not saved - the name was empty or unusable");
-                                    return;
-                                }
-
-                                auto snippet = self->graphEditor.extractSelectionSnippet(name);
-                                auto dir = synth::SnippetManager::getDefaultSnippetsDirectory();
-                                if (synth::SnippetManager::saveSnippet(dir, name, snippet)) {
-                                    self->refreshSnippetLibrary();
-                                    self->statusBar.showMessage("Saved snippet \"" + name + "\"");
-                                } else {
-                                    self->statusBar.showMessage("Could not save snippet \"" + name + "\"");
-                                }
-                            }),
-                            false);
 }
 
 // ---- Repeat ----
@@ -383,8 +335,6 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
         const auto cmdId = AppCommands::getCommandForAction(action);
         if (cmdId == AppCommands::kNoCommand)
             continue;
-        if (announceClosedTimelineKey(cmdId))
-            return true;
         return commandManager.invokeDirectly(cmdId, true);
     }
 
@@ -395,8 +345,9 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
 
 void MainComponent::resized() {
     mainViewSwapMotion_.finishNow(); // the layers' rectangles belong to the layout they were pictured in
-    // CANONICAL LAYOUT (docs/layout/chrome.md#application-chrome). Carve top→bottom: toolbar strip, status bar,
-    // timeline panel (bottom), AI panel (right), library sidebar (left), canvas (remainder). Dimensions come from the
+    // CANONICAL LAYOUT (docs/layout/chrome.md#application-chrome). Carve in order: toolbar strip, status bar,
+    // AI panel and Undo History (right), mixer Own panel and bottom dock (bottom), library sidebar (left), canvas
+    // (remainder). Dimensions come from the
     // themed Metrics tokens, with literal fallbacks for the headless test path.
     //
     // Each panel's SIZE is its open fraction times its full size, NOT a binary read of its
@@ -433,16 +384,26 @@ void MainComponent::resized() {
 
     statusBar.setBounds(bounds.removeFromBottom(sbH));
 
-    // Full-width panel carved AFTER the status bar and BEFORE the AI/library removals, so
-    // it sits directly above the status bar spanning the whole window width. Its height is the
-    // USER's height (not the theme metric) scaled by the fraction, so the slide is up from — and
-    // back down to — a zero-height rect against a pinned bottom edge.
+    // The right-hand column is carved first, so the AI panel (outermost) and the Undo History run from the toolbar to
+    // the status bar and the bottom strips below stop at their left edge.
     //
-    // The `|| isVisible()` on each panel below is the frame-0 case: a panel that has just been
+    // The `|| isVisible()` on each panel here and below is the frame-0 case: a panel that has just been
     // made visible for an opening slide still measures 0 px, and must be pinned to a zero-size
     // rect at its docked edge rather than left showing the bounds it had when it was last open.
     // A panel that is both closed AND hidden is skipped entirely — its bounds are dead state, and
     // removeFrom*(0) would carve nothing from the canvas anyway.
+    if (aiW > 0 || aiChatComponent.isVisible())
+        aiChatComponent.setBounds(bounds.removeFromRight(aiW));
+    // The Undo History sits between the canvas and the AI panel, on the shared slide (docs/layout/undo-history.md).
+    if (auto* history = MainComponentUndoHistory::panelOf(*this);
+        history != nullptr && (history->slide().getProgress() > 0.0f || history->isVisible()))
+        history->setBounds(
+            bounds.removeFromRight(history->slide().sizeBetween(0, synth::ui::UndoHistoryPanel::kWidth)));
+
+    // The bottom dock sits above the status bar, across what the right-hand column left. Its height is the
+    // USER's height (not the theme metric) scaled by the fraction, so the slide is up from — and
+    // back down to — a zero-height rect against a pinned bottom edge.
+    //
     // The Mixer's "Own panel" placement -- a second, INDEPENDENT bottom strip BELOW
     // the bottom dock carved next. It slides and has a user height like the dock, but
     // through its OWN PanelSlide inside MixerPlacementController (which calls back into this pass
@@ -470,8 +431,6 @@ void MainComponent::resized() {
         bottomDock.setBounds(bounds.removeFromBottom(timelineSlide_.sizeBetween(0, dockHeight)));
     }
 
-    if (aiW > 0 || aiChatComponent.isVisible())
-        aiChatComponent.setBounds(bounds.removeFromRight(aiW));
     if (libW > 0 || librarySidebar_->isVisible())
         librarySidebar_->setBounds(bounds.removeFromLeft(libW));
 
@@ -649,6 +608,9 @@ void MainComponent::beginPanelSlide() {
         aiChatComponent.setVisible(true);
     if (isBottomDockVisible)
         bottomDock.setVisible(true);
+    auto* history = MainComponentUndoHistory::panelOf(*this);
+    if (history != nullptr && history->wantsOpen())
+        history->setVisible(true);
 
     // No VBlank reaches an off-screen component, so an off-screen toggle has to land NOW rather
     // than wait for frames that will never arrive (headless tests; a restore before the window
@@ -664,8 +626,10 @@ void MainComponent::beginPanelSlide() {
     if (isBottomDockVisible && timelineSlide_.getProgress() < 1.0f)
         fitMixerAfterDockSlide_ = true;
     const bool timelineTweening = timelineSlide_.retarget(isBottomDockVisible ? 1.0f : 0.0f, canAnimate);
+    const bool historyTweening =
+        history != nullptr && history->slide().retarget(history->wantsOpen() ? 1.0f : 0.0f, canAnimate);
 
-    if (!(libTweening || aiTweening || timelineTweening)) {
+    if (!(libTweening || aiTweening || timelineTweening || historyTweening)) {
         finishPanelSlide();
         return;
     }
@@ -684,6 +648,8 @@ void MainComponent::applyPanelSlideFrame(float t) {
     librarySlide_.applyTweenAt(t);
     aiPanelSlide_.applyTweenAt(t);
     timelineSlide_.applyTweenAt(t);
+    if (auto* history = MainComponentUndoHistory::panelOf(*this))
+        history->slide().applyTweenAt(t);
     // The single geometry authority: every panel's size comes back out of the fractions, and the
     // canvas gets whatever is left. No repaint() call — moving a child's bounds already
     // invalidates both the region it left and the one it arrived at, and a full-window repaint per
@@ -700,6 +666,9 @@ void MainComponent::finishPanelSlide() {
     librarySlide_.finish(); // pin the EXACT end fractions — the last frame need not be t == 1
     aiPanelSlide_.finish();
     timelineSlide_.finish();
+    auto* history = MainComponentUndoHistory::panelOf(*this);
+    if (history != nullptr)
+        history->slide().finish();
 
     // Closed at rest: hidden only once the slide is actually done, and BEFORE the final layout so
     // a fully-closed panel keeps its bounds out of the canvas carve entirely.
@@ -709,6 +678,8 @@ void MainComponent::finishPanelSlide() {
         aiChatComponent.setVisible(false);
     if (!isBottomDockVisible)
         bottomDock.setVisible(false);
+    if (history != nullptr && !history->wantsOpen())
+        history->setVisible(false);
 
     resized();
 
@@ -899,6 +870,7 @@ void MainComponent::applyTimelineTransportPreferences() {
         // Where Cmd+D puts copies of points (Preferences > Timeline), applied at launch and on every change.
         synth::ui::setDuplicatePlacement(synth::ui::duplicatePlacementFromString(
             settings->getValue(synth::ui::kDuplicatePlacementKey, "afterLast")));
+        automationRecorder.setHandLingerMs(synth::ui::handWaitSeconds(settings) * 1000.0);
     }
 }
 
@@ -921,4 +893,73 @@ void MainComponent::applyMidiRemotePreferences() {
 
 namespace synth::ui {
 juce::Component& asComponent(MixerPanelComponent& mixer) { return mixer; } // for MainComponentCommands.cpp
+
+// What a mixer key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
+juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId) {
+    if (actionId == "mixerResetLoudness")
+        return "Whole-song loudness reset";
+    const bool inserts = actionId == "mixerToggleInserts";
+    const bool sends = actionId == "mixerToggleSends";
+    if (!inserts && !sends && actionId != "mixerToggleEq")
+        return {};
+    const auto section = inserts ? MixerSection::Inserts : sends ? MixerSection::Sends : MixerSection::Eq;
+    return juce::String(inserts ? "Inserts"
+                        : sends ? "Sends"
+                                : "EQ") +
+           (mixer.getSectionLayout().isHidden(section) ? " hidden" : " shown");
+}
 } // namespace synth::ui
+
+// ---- The Undo History panel (MainComponentUndoHistory.h) ----
+// Built once, toggled by its command, slid with the other side panels (one driver, beginPanelSlide), refreshed when
+// the undo stack changes, and given the keys when it opens. Session-only: the history it lists is the session's, so it
+// starts closed every launch. Here rather than in a unit of its own: one more .cpp including MainComponent.h widens
+// every header it reaches.
+
+MainComponentUndoHistory::MainComponentUndoHistory(MainComponent& owner)
+    : mc(owner)
+    , panel(std::make_unique<synth::ui::UndoHistoryPanel>(owner.undoManager)) {}
+
+MainComponentUndoHistory::~MainComponentUndoHistory() = default;
+
+void MainComponentUndoHistory::install(MainComponent& mc) {
+    mc.undoHistory_ = std::make_unique<MainComponentUndoHistory>(mc);
+    auto& panel = *mc.undoHistory_->panel;
+    mc.addChildComponent(panel);
+    panel.onCloseRequested = [&mc] {
+        if (auto* p = panelOf(mc); p != nullptr && p->wantsOpen())
+            toggle(mc);
+    };
+    panel.onJumped = [&mc] {
+        mc.undoButton.setEnabled(mc.undoManager.canUndo());
+        mc.redoButton.setEnabled(mc.undoManager.canRedo());
+    };
+    panel.setShortcutText(ShortcutManager::keyPressToDisplayString(mc.shortcutManager.getBinding("toggleUndoHistory")));
+}
+
+synth::ui::UndoHistoryPanel* MainComponentUndoHistory::panelOf(MainComponent& mc) {
+    return mc.undoHistory_ != nullptr ? mc.undoHistory_->panel.get() : nullptr;
+}
+
+juce::Component* MainComponentUndoHistory::hintTarget(MainComponent& mc) {
+    auto* panel = panelOf(mc);
+    return panel != nullptr ? &panel->getCloseButton() : nullptr;
+}
+
+void MainComponentUndoHistory::toggle(MainComponent& mc) {
+    auto* panel = panelOf(mc);
+    if (panel == nullptr)
+        return;
+    const bool open = !panel->wantsOpen();
+    const bool hadKeys = panel->hasKeyboardFocus(true);
+    panel->setWantsOpen(open);
+    panel->setShortcutText(
+        ShortcutManager::keyPressToDisplayString(mc.shortcutManager.getBinding("toggleUndoHistory")));
+    if (open)
+        panel->refresh();
+    mc.beginPanelSlide();
+    if (open)
+        panel->focusList();
+    else if (hadKeys)
+        mc.focusMainView(); // the keys never stay on a panel that is going away
+}

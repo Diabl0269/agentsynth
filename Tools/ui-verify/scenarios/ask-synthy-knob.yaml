@@ -1,0 +1,28 @@
+# Ask Synthy about this on a single knob. A knob has no selection, so it becomes a pinned "About:" chip that stays while
+# the selection changes. The user right-clicks the Filter card's Cutoff knob and picks "Ask Synthy about this": the
+# chat opens with "About: Cutoff on Filter" and the keys in the field; clicking the empty canvas keeps the chip.
+# Check 2: right-click the Cutoff knob, pick the item, the chat opens with the knob's chip and the caret in the field.
+record: true
+test_account: true
+save_project: fro2798 ask synthy knob
+skip_reopen_check: "the chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: aiSelectionChips, showing: false}
+  - click: {id: "card:Filter > Cutoff", button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: window, name: knob-menu}
+  - key: {keys: down}                                        # Modulate, Automate, MIDI Learn, then Ask Synthy
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, showing: true, within_ms: 3000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "About: Cutoff on Filter", fieldHasKeys: "true"}, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "About: Cutoff on Filter"}}
+  - mark: {check: 2, name: knob-chip}

@@ -130,6 +130,17 @@ std::vector<Variant> effectVariants(const std::string& type) {
         v.push_back(plain("hot input", [](juce::AudioProcessor& m) { set(m, "ceiling", -12); }));
     else if (type == "Filter") {
         v.push_back(plain("custom type", [](juce::AudioProcessor& m) { set(m, "filterType", 7); }));
+        v.push_back(plain("custom type, 3D", [](juce::AudioProcessor& m) {
+            set(m, "filterType", 7);
+            set(m, "morph3d", 1);
+            auto& filter = dynamic_cast<FilterModule&>(m);
+            auto shapes = filter.getCustomShapes();
+            for (size_t i = 0; i < shapes.shapes.size(); ++i) {
+                shapes.shapes[i].position.resize(3, 0.5f);
+                shapes.shapes[i].position[2] = i == 0 ? 0.0f : 1.0f;
+            }
+            filter.setCustomShapes(shapes);
+        }));
         v.push_back(Variant{"pitch patched",
                             [](juce::AudioProcessor& m) { set(m, "keyTrack", 50); },
                             {{FilterModule::kPitchBase, 880.0f}},
@@ -189,6 +200,17 @@ std::vector<Variant> controlVariants(const std::string& type) {
                 {"high", synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::RampDown), {0.9f, 0.9f}});
             dynamic_cast<LFOModule&>(m).setCustomShapes(list);
         }));
+        v.push_back(plain("custom, two shapes, 3D", [](juce::AudioProcessor& m) {
+            set(m, "mode", 0);
+            set(m, "shape", LFOModule::kCustomShapeIndex);
+            set(m, "morph3d", 1);
+            synth::LfoCustomShapes list;
+            list.shapes.push_back(
+                {"low", synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::RampUp), {0.1f, 0.1f, 0.0f}});
+            list.shapes.push_back(
+                {"high", synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::RampDown), {0.9f, 0.9f, 1.0f}});
+            dynamic_cast<LFOModule&>(m).setCustomShapes(list);
+        }));
         v.push_back(plain("Hz, retrig", [](juce::AudioProcessor& m) {
             set(m, "mode", 0);
             set(m, "retrig", 1);
@@ -222,6 +244,17 @@ std::vector<Variant> hostedVariants(const std::string& type) {
             set(m, "playMode", 1);
             set(m, "spray", 0); // no spray: the grain positions are not random, so the render repeats
         }));
+        // Granular chords: three held notes, each its own cloud, so Pitch Spread, Stereo Spread and Scan act on
+        // every voice. Seeded, so a spread's random pitches and pans repeat.
+        Variant chord = plain("granular chord", [](juce::AudioProcessor& m) {
+            auto& sampler = dynamic_cast<SamplerModule&>(m);
+            sampler.loadSampleFile(testWav());
+            sampler.seedGrainRandom(11);
+            set(m, "playMode", 1);
+            set(m, "spray", 0);
+        });
+        chord.notes = {57, 61, 64};
+        v.push_back(chord);
         Variant instrument = plain("instrument, two notes", [](juce::AudioProcessor& m) {
             dynamic_cast<SamplerModule&>(m).loadInstrumentFromFiles({testWav().getFullPathName()});
         });

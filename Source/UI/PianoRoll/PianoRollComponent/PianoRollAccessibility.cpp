@@ -54,6 +54,8 @@ constexpr ChipSpec kChipSpecs[] = {
     {HeaderButtonId::Quantise, "Quantize note starts", "pianoRollQuantiseChip", false},
     {HeaderButtonId::QuantiseLength, "Quantize note lengths", "pianoRollQuantiseLengthChip", false},
     {HeaderButtonId::QuantisePitches, "Fit notes to key", "pianoRollQuantisePitchChip", false},
+    {HeaderButtonId::Groove, "Quantize with groove", "pianoRollGrooveChip", false},
+    {HeaderButtonId::Functions, "MIDI functions", "pianoRollFunctionsChip", false},
     {HeaderButtonId::Scale, "Scale assist", "pianoRollScaleChip", true},
     {HeaderButtonId::ScaleFilter, "Show only scale notes", "pianoRollScaleFilterChip", true},
     {HeaderButtonId::Velocity, "Show velocity strip", "pianoRollVelocityChip", true},
@@ -101,7 +103,7 @@ void PianoRollComponent::refreshAccessibilityValue() {
 }
 
 void PianoRollComponent::paintFocusedNoteRing(juce::Graphics& g) {
-    if (!focusRingForced_ && !hasKeyboardFocus(false))
+    if (!focusRingForced_ && !showsFocusRing(*this))
         return;
     auto rect = getNoteRect(getFocusedNote());
     // With no note to ring (an empty clip) the ring surrounds the grid, so focus on the roll never shows nothing.
@@ -167,7 +169,8 @@ void PianoRollComponent::initHeaderChips() {
         stops.push_back(&hearNotes_->button());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
-        stops.push_back(velocityLane_.get());
+        for (auto* stop : velocityLane_->tabStops()) // per lane: its chip, remove (add on the last) and plot
+            stops.push_back(stop);
         return stops;
     });
 }
@@ -235,6 +238,12 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
     case HeaderButtonId::QuantisePitches:
         quantisePitchesToActiveScale(); // silently a no-op with no scale chosen, like the chip's dim
         break;
+    case HeaderButtonId::Groove:
+        showGrooveMenu();
+        break;
+    case HeaderButtonId::Functions:
+        showFunctionsMenu();
+        break;
     case HeaderButtonId::Scale:
         toggleScalePanel();
         break;
@@ -263,6 +272,10 @@ juce::String PianoRollComponent::headerTooltipText(HeaderButtonId which) const {
         return quantiseLengthTooltipText();
     case HeaderButtonId::QuantisePitches:
         return quantisePitchTooltipText();
+    case HeaderButtonId::Groove:
+        return grooveTooltipText();
+    case HeaderButtonId::Functions:
+        return functionsTooltipText();
     case HeaderButtonId::Scale:
         return scaleTooltipText();
     case HeaderButtonId::ScaleFilter:

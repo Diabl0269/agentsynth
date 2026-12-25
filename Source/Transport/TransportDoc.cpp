@@ -1,5 +1,6 @@
 #include "Transport/TransportDoc.h"
 #include "Music/SongKey.h"
+#include "Transport/TempoMap.h"
 #include "Transport/TransportService.h"
 #include <cmath>
 
@@ -12,7 +13,13 @@ constexpr const char* kTimeSigDen = "timeSigDen";
 constexpr const char* kLoopStart = "loopStartBeat";
 constexpr const char* kLoopEnd = "loopEndBeat";
 constexpr const char* kLoopEnabled = "loopEnabled";
+constexpr const char* kPunchStart = "punchStartBeat";
+constexpr const char* kPunchEnd = "punchEndBeat";
+constexpr const char* kPunchEnabled = "punchEnabled";
 constexpr const char* kSongKey = "songKey";
+constexpr const char* kChanges = "tempoChanges";
+constexpr const char* kBar = "bar";
+constexpr const char* kRamp = "ramp";
 
 bool readNumber(const juce::DynamicObject& obj, const char* key, double& out) {
     const auto v = obj.getProperty(key);
@@ -31,7 +38,77 @@ bool readInt(const juce::DynamicObject& obj, const char* key, int& out) {
 }
 
 bool isNoteValueDenominator(int d) { return d == 1 || d == 2 || d == 4 || d == 8 || d == 16 || d == 32; }
+
+juce::var changesToVar(const TempoChangeList& changes) {
+    juce::Array<juce::var> out;
+    for (int i = 0; i < changes.count; ++i) {
+        const auto& change = changes.items[(std::size_t)i];
+        auto* item = new juce::DynamicObject();
+        item->setProperty(kBar, change.bar);
+        if (change.bpm > 0.0)
+            item->setProperty(kBpm, change.bpm);
+        if (change.numerator > 0) {
+            item->setProperty(kTimeSigNum, change.numerator);
+            item->setProperty(kTimeSigDen, change.denominator);
+        }
+        if (change.ramp)
+            item->setProperty(kRamp, true);
+        out.add(juce::var(item));
+    }
+    return out;
+}
+
+// Optional and added later: absent is no changes, and anything malformed drops the whole list rather than
+// rejecting the tempo and loop it was saved with.
+TempoChangeList changesFromVar(const juce::var& v) {
+    TempoChangeList out;
+    const auto* items = v.getArray();
+    if (items == nullptr || items->size() > kMaxTempoChanges)
+        return out;
+    for (const auto& entry : *items) {
+        auto* obj = entry.getDynamicObject();
+        TempoChange change;
+        if (obj == nullptr || !readInt(*obj, kBar, change.bar))
+            return {};
+        if (obj->hasProperty(kBpm) && !readNumber(*obj, kBpm, change.bpm))
+            return {};
+        if ((obj->hasProperty(kTimeSigNum) || obj->hasProperty(kTimeSigDen)) &&
+            (!readInt(*obj, kTimeSigNum, change.numerator) || !readInt(*obj, kTimeSigDen, change.denominator)))
+            return {};
+        if (obj->hasProperty(kRamp)) {
+            const auto ramp = obj->getProperty(kRamp);
+            if (!ramp.isBool())
+                return {};
+            change.ramp = static_cast<bool>(ramp);
+        }
+        out.items[(std::size_t)out.count++] = change;
+    }
+    return isValidTempoChangeList(out) ? out : TempoChangeList{};
+}
 } // namespace
+
+bool isValidTempoChangeList(const TempoChangeList& changes) noexcept {
+    if (changes.count < 0 || changes.count > kMaxTempoChanges)
+        return false;
+    int previousBar = 0;
+    for (int i = 0; i < changes.count; ++i) {
+        const auto& c = changes.items[(std::size_t)i];
+        if (c.bar <= previousBar || c.bar > kMaxTempoChangeBar)
+            return false;
+        previousBar = c.bar;
+        const bool tempo = c.bpm != 0.0;
+        const bool meter = c.numerator != 0 || c.denominator != 0;
+        if (tempo && !(c.bpm >= TransportService::kMinBpm && c.bpm <= TransportService::kMaxBpm))
+            return false;
+        if (meter && (c.numerator < 1 || c.numerator > 64 || !isNoteValueDenominator(c.denominator)))
+            return false;
+        if (!tempo && !meter)
+            return false;
+        if (c.ramp && !tempo)
+            return false;
+    }
+    return true;
+}
 
 juce::var TransportDoc::toVar() const {
     auto* obj = new juce::DynamicObject();
@@ -41,8 +118,16 @@ juce::var TransportDoc::toVar() const {
     obj->setProperty(kLoopStart, loopStartBeat);
     obj->setProperty(kLoopEnd, loopEndBeat);
     obj->setProperty(kLoopEnabled, loopEnabled);
+    // Written only when a range exists, so a project that never punched saves byte-for-byte as before.
+    if (hasPunchRange()) {
+        obj->setProperty(kPunchStart, punchStartBeat);
+        obj->setProperty(kPunchEnd, punchEndBeat);
+        obj->setProperty(kPunchEnabled, punchEnabled);
+    }
     if (songKey.has_value())
         obj->setProperty(kSongKey, keyToVar(*songKey));
+    if (changes.count > 0)
+        obj->setProperty(kChanges, changesToVar(changes));
     return juce::var(obj);
 }
 
@@ -76,6 +161,16 @@ bool TransportDoc::fromVar(const juce::var& v) {
     // The song key is optional and added later: absent (every older project) is No key, and a malformed one is
     // dropped to No key rather than rejecting the tempo and loop it was saved with.
     local.songKey = keyFromVar(obj->getProperty(kSongKey));
+    // The punch range is optional and added later too: absent is none, and a malformed one is dropped alone.
+    double punchStart = 0.0, punchEnd = 0.0;
+    const auto punchOn = obj->getProperty(kPunchEnabled);
+    if (readNumber(*obj, kPunchStart, punchStart) && readNumber(*obj, kPunchEnd, punchEnd) && punchOn.isBool() &&
+        punchStart >= 0.0 && punchEnd - punchStart >= kMinPunchLengthBeats) {
+        local.punchStartBeat = punchStart;
+        local.punchEndBeat = punchEnd;
+        local.punchEnabled = static_cast<bool>(punchOn);
+    }
+    local.changes = changesFromVar(obj->getProperty(kChanges));
 
     *this = local;
     return true;
@@ -84,7 +179,14 @@ bool TransportDoc::fromVar(const juce::var& v) {
 bool TransportDoc::operator==(const TransportDoc& o) const noexcept {
     return bpm == o.bpm && timeSigNumerator == o.timeSigNumerator && timeSigDenominator == o.timeSigDenominator &&
            loopStartBeat == o.loopStartBeat && loopEndBeat == o.loopEndBeat && loopEnabled == o.loopEnabled &&
-           sameKey(songKey, o.songKey);
+           punchStartBeat == o.punchStartBeat && punchEndBeat == o.punchEndBeat && punchEnabled == o.punchEnabled &&
+           sameKey(songKey, o.songKey) && changes == o.changes;
+}
+
+bool tempoMapVaries(const TempoMapData& map) noexcept { return map.hasTempoChanges(); }
+
+double secondsBetweenBeats(const TempoMapData& map, double fromBeat, double toBeat) noexcept {
+    return map.secondsFromBeat(toBeat) - map.secondsFromBeat(fromBeat);
 }
 
 } // namespace synth

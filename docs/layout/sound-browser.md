@@ -34,6 +34,10 @@ The left column holds two views behind a **Modules / Sounds** switch at its top 
 - **Motion**: switching views slides 190 ms (a cross-fade under reduced motion); opening a folder slides the list in, going up slides it out.
 - **Lazy start**: the index starts its first scan when Sounds is first shown, and rescans when the installed packs change.
 
+A card can open the view already searching: **Find in sound browser** on a module whose snippet left a recording out
+([sounds in a snippet](../layout/snippets-clipboard.md#sounds-in-a-snippet)) shows the column on Sounds (never closing it) and puts the file's
+name, without its extension, in the search field.
+
 ## Packs you do not have
 
 Under Places, a **Get more** heading lists every pack the hosted list offers that is not installed, greyed, each with its download size and a **Download** button painted at the row's right edge. At the top of search results the same rows appear for the packs the query finds by name, by an instrument's name or by an instrument's category, so "drums" finds a pack holding a Drums instrument (`Layout/SearchMatch.h` over the name, instrument names and categories), under a "Get more" hint row (not the Places fold heading, and not a stop), then the sounds; they stay while a filter chip is on, because filters narrow the sounds only. Down from the search field lands on the first pack row and Return there starts its download. A search that finds only packs lists "No matching sounds" after them. They need the installer's list to have loaded: showing the view fetches it when it has not (and again after a failed fetch), and until it loads there is no Get more.

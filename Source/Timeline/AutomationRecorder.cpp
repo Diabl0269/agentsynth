@@ -1,9 +1,11 @@
 #include "AutomationRecorder.h"
 #include "../AppUndoManager.h"
 #include "../Transport/TransportService.h"
+#include "HandOnLane.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <utility>
 
 namespace synth {
@@ -11,6 +13,7 @@ namespace synth {
 namespace {
 
 constexpr int kOff = static_cast<int>(LaneRecordMode::Off);
+constexpr int kRead = static_cast<int>(LaneRecordMode::Read);
 constexpr int kTouch = static_cast<int>(LaneRecordMode::Touch);
 constexpr int kLatch = static_cast<int>(LaneRecordMode::Latch);
 constexpr int kWrite = static_cast<int>(LaneRecordMode::Write);
@@ -448,8 +451,10 @@ void AutomationRecorder::openGestureSpan(const Event& event) {
 void AutomationRecorder::closeGestureSpan(const Event& event) {
     endHold(event.laneId);
     auto* span = findSpan(event.laneId);
-    if (span == nullptr)
+    if (span == nullptr) {
+        followKnobOnEmptyLane(event.laneId);
         return;
+    }
 
     span->gestureActive = false;
     releaseSlot(span->claimSlot);
@@ -464,6 +469,23 @@ void AutomationRecorder::closeGestureSpan(const Event& event) {
     std::vector<PendingCommit> commits;
     takeSpans(event.beat, [laneId](const Span& s) { return s.laneId == laneId; }, commits);
     applyCommits(commits);
+}
+
+// A lane with no points plays its constant, so a hand that moves the knob would be eased back to the old
+// constant a moment after release. The constant follows the hand instead: one undo step, only when it moved.
+void AutomationRecorder::followKnobOnEmptyLane(std::int64_t laneId) {
+    if (doc == nullptr || undo == nullptr || isSuspended() || laneRecordMode(laneId) == kOff)
+        return;
+    const auto* binding = findBinding(laneId);
+    if (binding == nullptr || binding->param == nullptr)
+        return;
+    const auto* lane = doc->getLane(LaneId{laneId});
+    if (lane == nullptr || !lane->points.empty())
+        return;
+    const double value = denormalisedValueOf(binding->param);
+    if (!std::isfinite(value) || std::abs(value - static_cast<double>(lane->range.defaultValue)) < 1.0e-9)
+        return;
+    undo->recordTimelineChange(*doc, [this, laneId, value] { doc->setLaneConstantValue(LaneId{laneId}, value); });
 }
 
 void AutomationRecorder::appendValue(const Event& event) {
@@ -687,47 +709,130 @@ void AutomationRecorder::releaseSlot(int slot) noexcept {
 }
 
 void AutomationRecorder::takeHold(std::int64_t laneId, juce::AudioProcessorParameter* param) {
-    for (auto& hold : holds) {
-        if (hold.laneId != laneId)
-            continue;
-        hold.gestureActive = true;
-        hold.releaseAtMs = 0.0;
-        if (hold.claimSlot < 0)
-            hold.claimSlot = claimSlotFor(param);
-        return;
+    auto it = std::find_if(holds.begin(), holds.end(), [laneId](const Hold& h) { return h.laneId == laneId; });
+    if (it == holds.end()) {
+        holds.push_back({});
+        it = std::prev(holds.end());
+        it->laneId = laneId;
     }
-    Hold fresh;
-    fresh.laneId = laneId;
-    fresh.gestureActive = true;
-    fresh.claimSlot = claimSlotFor(param);
-    holds.push_back(fresh);
+    it->gestureActive = true;
+    it->landedAtMs = nowMs();
+    if (it->claimSlot < 0)
+        it->claimSlot = claimSlotFor(param);
 }
 
+// One rule for every source: the lane waits `handLingerMs_` from the moment the value stopped moving. A mouse says so
+// itself (its release); a key step and a MIDI knob have no release, so each new step or message starts the wait again,
+// and a MIDI gesture that ended on its own idle time has already waited that long (creditStillness). The hold is
+// never shorter than `minHandHoldMs_`, or with a wait of 0 the lane would fight every key repeat and message.
 void AutomationRecorder::endHold(std::int64_t laneId) {
-    for (std::size_t i = 0; i < holds.size(); ++i) {
-        if (holds[i].laneId != laneId)
-            continue;
-        if (handLingerMs_ <= 0.0) {
-            releaseSlot(holds[i].claimSlot);
-            holds.erase(holds.begin() + static_cast<std::ptrdiff_t>(i));
-        } else {
-            holds[i].gestureActive = false;
-            holds[i].releaseAtMs = juce::Time::getMillisecondCounterHiRes() + handLingerMs_;
-        }
+    constexpr double kStepMs = 40.0; // the undo snapshot a gesture start takes runs inside it
+    const auto it = std::find_if(holds.begin(), holds.end(), [laneId](const Hold& h) { return h.laneId == laneId; });
+    if (it == holds.end())
         return;
+    const auto* binding = findBinding(laneId);
+    const bool credited = binding != nullptr && binding->param != nullptr && binding->param == stillParam_;
+    const double still = credited ? stillMs_ : 0.0;
+    stillParam_ = nullptr;
+
+    const double now = nowMs();
+    it->gestureActive = false;
+    it->step = now - it->landedAtMs < kStepMs;
+    it->releaseAtMs = std::max(now + handLingerMs_ - still, it->landedAtMs + minHandHoldMs_);
+    if (now >= it->releaseAtMs) {
+        releaseSlot(it->claimSlot);
+        holds.erase(it);
     }
+    scheduleExpiry();
 }
 
 void AutomationRecorder::expireHolds() {
-    const double now = juce::Time::getMillisecondCounterHiRes();
+    const double now = nowMs();
     for (std::size_t i = 0; i < holds.size();) {
-        if (!holds[i].gestureActive && now >= holds[i].releaseAtMs) {
-            releaseSlot(holds[i].claimSlot);
-            holds.erase(holds.begin() + static_cast<std::ptrdiff_t>(i));
-        } else {
+        auto& hold = holds[i];
+        if (hold.gestureActive || now < hold.releaseAtMs) {
             ++i;
+        } else if (hold.step && stepKeyDown_ && stepKeyDown_()) {
+            hold.releaseAtMs = now + std::max(handLingerMs_, minHandHoldMs_);
+            ++i;
+        } else {
+            releaseSlot(hold.claimSlot);
+            holds.erase(holds.begin() + static_cast<std::ptrdiff_t>(i));
         }
     }
+}
+
+// update() runs at 10 Hz, too coarse for a wait of a quarter second. Headless callers without a message loop have only
+// update().
+struct AutomationRecorder::ExpiryTimer : juce::Timer {
+    explicit ExpiryTimer(AutomationRecorder& r)
+        : recorder(r) {}
+    ~ExpiryTimer() override { stopTimer(); }
+    void timerCallback() override {
+        stopTimer();
+        recorder.expireHolds();
+        recorder.scheduleExpiry();
+    }
+    AutomationRecorder& recorder;
+};
+
+void AutomationRecorder::scheduleExpiry() {
+    const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+    if (messages == nullptr || !messages->isThisTheMessageThread())
+        return;
+    double next = -1.0;
+    for (const auto& hold : holds)
+        if (!hold.gestureActive && (next < 0.0 || hold.releaseAtMs < next))
+            next = hold.releaseAtMs;
+    if (next < 0.0) {
+        if (expiryTimer_ != nullptr)
+            expiryTimer_->stopTimer();
+        return;
+    }
+    if (expiryTimer_ == nullptr)
+        expiryTimer_ = std::make_unique<ExpiryTimer>(*this);
+    expiryTimer_->startTimer(std::max(1, static_cast<int>(std::ceil(next - nowMs()))));
+}
+
+double AutomationRecorder::nowMs() const { return clock_ ? clock_() : juce::Time::getMillisecondCounterHiRes(); }
+
+void AutomationRecorder::creditStillness(const juce::AudioProcessorParameter* param, double ms) noexcept {
+    stillParam_ = param;
+    stillMs_ = std::max(0.0, ms);
+}
+
+bool AutomationRecorder::isGestureActiveOn(const juce::AudioProcessorParameter* param) const noexcept {
+    for (const auto& hold : holds)
+        if (const auto* binding = hold.gestureActive ? findBinding(hold.laneId) : nullptr;
+            binding != nullptr && binding->param == param)
+            return true;
+    return false;
+}
+
+// The applier's own slot is the truth; the hold only tells a hand that is still there from one that has let go. The
+// value is the parameter's, never worked out again here.
+bool AutomationRecorder::handOnLane(LaneId laneId, HandOnLane& out) const {
+    out = {};
+    const auto* binding = findBinding(laneId.value);
+    auto* t = transport.load(std::memory_order_relaxed);
+    if (binding == nullptr || binding->param == nullptr || t == nullptr)
+        return false;
+    out.value = denormalisedValueOf(binding->param);
+    out.valueKnown = true;
+    const auto* slot = audioState.hands.find(binding->param);
+    if (slot == nullptr || laneRecordMode(laneId.value) != kRead || !t->getPositionSnapshot().playing)
+        return false;
+    const auto phase = slot->phase.load(std::memory_order_acquire);
+    if (phase == HandSlots::Phase::Idle)
+        return false;
+
+    if (phase == HandSlots::Phase::Gliding) {
+        out.phase = HandOnLane::Phase::Gliding;
+        out.glideLeft = slot->glideLeft.load(std::memory_order_relaxed);
+        return true;
+    }
+    out.phase = isGestureActiveOn(binding->param) ? HandOnLane::Phase::Held : HandOnLane::Phase::Waiting;
+    return true;
 }
 
 // ----------------------------------------------------------------------- lookups --

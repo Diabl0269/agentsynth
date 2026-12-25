@@ -1,0 +1,26 @@
+# With the grid at one bar, a loop drawn in the ruler to its right edge had its end drawn (and dropped) up to half a bar
+# past the visible edge. Now the loop end rides the scrolling view at the last bar line inside it.
+#
+# What a user does: with the grid at one bar, opens a project with a long clip (fixture edge-follow.agsproj), shows the
+# timeline in the main area, draws a loop in the ruler's top half from near the left of the view to the right edge and
+# holds while the view scrolls: the loop's end stays inside the ruler. Lets go: the loop ends where it was shown.
+record: true
+settings:
+  timelineSnap: 1   # Snap::Bar
+save_project: ruler-loop-end-bar-snap-held-at-edge
+steps:
+  - openProject: {path: "${FIXTURES}/edge-follow.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - mouseDown: {id: timelineRuler, x: 96, y: 6}
+  - mouseMoveHeld: {id: timelineRuler, x: 600, y: 6}
+  - glide: {name: loop-edge-follows, frames: 12, crop: {x: 400, y: 78, w: 1200, h: 120}, do: {mouseMoveHeld: {id: timelineRuler, x: 1196, y: 6}}}
+  - wait: {settleMs: 1000}
+  - mark: {check: 1, name: loop-end-held-at-edge}
+  - mouseUp: {id: timelineRuler, x: 1196, y: 6}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: loop-end-dropped-inside}
+  - screenshot: {name: after-drop}

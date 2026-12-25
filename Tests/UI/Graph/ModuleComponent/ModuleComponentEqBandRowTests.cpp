@@ -1,10 +1,12 @@
 // The Parametric EQ card's band strip and selected-band row (docs/layout/module-card-layout.md): three real knobs and
-// a toggle that follow the one selection the curve, the strip and the knobs share; the card holds the same few widgets
-// at 4 and at 24 bands, and its height is what the layout computes from the strip's wrapped rows.
+// a power button on the selected chip that follow the one selection the curve, the strip and the knobs share; the card
+// holds the same few widgets at 4 and at 24 bands, and its height is what the layout computes from the strip's wrapped
+// rows.
 
 #include "../../Accessibility/AccessibilityAudit.h"
 #include "../../Accessibility/TabOrderHelpers.h"
 #include "../../Layout/NativeWindowTestGuard.h"
+#include "../../ModuleViews/EQChipTestSupport.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
@@ -15,11 +17,11 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/ModuleViews/EQBandChip.h"
 #include "UI/ModuleViews/EQBandStrip.h"
-#include "UI/ModuleViews/EQBandTypePill.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
-#include "UI/ModuleViews/EQSoloButton.h"
 #include "UI/ModuleViews/EQWindow.h"
+#include "UI/Theme/IconGlyphs.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -75,7 +77,7 @@ TEST_F(ModuleComponentTest, TheEqCardHoldsOneSelectedBandRowAtAnyBandCount) {
     card.setSize(card.getWidth(), card.getHeight());
 
     EXPECT_EQ(bandSliders(card).size(), 3u);
-    EXPECT_EQ(bandToggles(card).size(), 1u);
+    EXPECT_EQ(bandToggles(card).size(), 0u) << "the band's On lives on the selected chip, not on the card";
     ASSERT_NE(stripOf(card), nullptr);
     EXPECT_EQ(stripOf(card)->getComponentID(), "eqCardStrip");
 }
@@ -93,7 +95,7 @@ TEST_F(ModuleComponentTest, ClickingAStripChipRebindsTheKnobsToThatBand) {
     curve->timerCallback();
 
     ASSERT_NE(strip->getChip(8), nullptr);
-    strip->getChip(8)->onClick();
+    synth::test::pressEqChip(*strip, 8);
     EXPECT_EQ(curve->getSelectedBand(), 8);
 
     eq.setBandFreq(8, 3000.0f);
@@ -105,9 +107,79 @@ TEST_F(ModuleComponentTest, ClickingAStripChipRebindsTheKnobsToThatBand) {
     EXPECT_TRUE(ids.contains("band9Freq"));
     EXPECT_TRUE(ids.contains("band9Gain"));
     EXPECT_TRUE(ids.contains("band9Q"));
-    const auto toggles = bandToggles(card);
-    ASSERT_EQ(toggles.size(), 1u);
-    EXPECT_EQ(card.findMidiLearnableParamForTest(toggles[0])->paramID, "band9On");
+    EXPECT_EQ(bandToggles(card).size(), 0u);
+    const auto* power = card.findMidiLearnableParamForTest(&strip->getPowerButton());
+    ASSERT_NE(power, nullptr) << "the chip's power button is the band's MIDI Learn control";
+    EXPECT_EQ(power->paramID, "band9On");
+}
+
+// The power button is bound once per bind of the card's selected band: its MIDI Learn entry names the selected band.
+TEST_F(ModuleComponentTest, TheCardRegistersTheSelectedBandsOnParameterForMidiLearn) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    ParametricEQModule eq;
+    turnBandsOn(eq, 4);
+    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* curve = firstOfType<EQCurveComponent>(card);
+    auto* strip = stripOf(card);
+    curve->timerCallback();
+    for (const int band : {0, 2, 3}) {
+        curve->setSelectedBand(band);
+        const auto expected = "band" + juce::String(band + 1) + "On";
+        bool found = false;
+        for (const auto& entry : card.midiLearnableEntriesForTest())
+            found = found || entry.paramId == expected;
+        EXPECT_TRUE(found) << "after selecting band " << band + 1 << " the entries hold " << expected;
+        const auto entry = card.findMidiLearnableEntryForTest(&strip->getPowerButton());
+        ASSERT_TRUE(entry.has_value());
+        EXPECT_EQ(entry->paramId, expected);
+    }
+}
+
+// A cable to a band whose knobs are not shown lands as a badge on the chip's outline at its top-right corner's 45
+// degree point (the glyph stays whole); once the band is selected the cable moves to its Freq knob, and goes back to
+// the chip when another band is picked.
+TEST_F(ModuleComponentTest, ABandCablesDotSitsOnTheChipCornerUntilItsKnobsAreShown) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    ParametricEQModule eq;
+    turnBandsOn(eq, 4);
+    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* curve = firstOfType<EQCurveComponent>(card);
+    auto* strip = stripOf(card);
+    ASSERT_NE(curve, nullptr);
+    ASSERT_NE(strip, nullptr);
+    curve->timerCallback();
+    strip->completeGlideForTest();
+    const int freqChannel = ParametricEQModule::bandCvChannel(1, 0);
+
+    synth::test::pressEqChip(*strip, 0); // band 1 selected: band 2's knobs are not shown
+    strip->completeGlideForTest();
+    auto anchor = card.getModTargetKnobAnchor(freqChannel);
+    ASSERT_TRUE(anchor.has_value());
+    const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
+    // The pill's corner is a quarter circle of radius half its (1 px inset) height: the dot's centre is on it at 45
+    // deg.
+    const float radius = (chip.getHeight() - 2.0f) * 0.5f;
+    const juce::Point<float> arcCentre{chip.getRight() - 1.0f - radius, chip.getY() + 1.0f + radius};
+    EXPECT_NEAR(anchor->getDistanceFrom(arcCentre), radius, 0.01f) << "on the chip's outline";
+    EXPECT_NEAR(anchor->x - arcCentre.x, arcCentre.y - anchor->y, 0.01f) << "at the corner's 45 degree point";
+
+    synth::test::pressEqChip(*strip, 1); // band 2 selected: the cable heads for its Freq knob
+    strip->completeGlideForTest();
+    anchor = card.getModTargetKnobAnchor(freqChannel);
+    ASSERT_TRUE(anchor.has_value());
+    EXPECT_FALSE(chip.expanded(6.0f).contains(*anchor)) << "off the chip";
+    const auto sliders = bandSliders(card);
+    ASSERT_EQ(sliders.size(), 3u);
+    EXPECT_TRUE(sliders[0]->getBounds().toFloat().expanded(20.0f).contains(*anchor)) << "beside the Freq knob";
+
+    synth::test::pressEqChip(*strip, 0);
+    strip->completeGlideForTest();
+    const auto closedChip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
+    anchor = card.getModTargetKnobAnchor(freqChannel);
+    ASSERT_TRUE(anchor.has_value());
+    EXPECT_NEAR(anchor->x, closedChip.getRight() - 4.0f, 1.0f) << "back on the chip when another band is picked";
 }
 
 // Regression test for FRO1694: pressing a chip wrote the new band's frequency, gain and Q into the band the knobs had
@@ -127,7 +199,7 @@ TEST_F(ModuleComponentTest, SelectingAnotherBandLeavesTheBandTheKnobsLeftUntouch
     curve->setSelectedBand(0);
     const auto before = eq.getBandSnapshots()[0];
 
-    strip->getChip(8)->onClick();
+    synth::test::pressEqChip(*strip, 8);
     card.driveEqKnobGlideForTest(true, 1000.0);
     const auto after = eq.getBandSnapshots()[0];
     EXPECT_FLOAT_EQ(after.freqHz, before.freqHz);
@@ -136,7 +208,8 @@ TEST_F(ModuleComponentTest, SelectingAnotherBandLeavesTheBandTheKnobsLeftUntouch
     EXPECT_FLOAT_EQ(eq.getBandSnapshots()[8].gainDb, -9.0f);
 }
 
-// The card's strip chips, the selected band's knobs, toggle and pill are named, have tooltips and are Tab stops.
+// The card's strip chips, the selected chip's power and headphones buttons and the band's knobs are named, have
+// tooltips and are Tab stops.
 TEST_F(ModuleComponentTest, TheEqCardsBandControlsAreNamedHaveTooltipsAndAreTabStops) {
     AudioEngine engine;
     GraphEditor editor(engine);
@@ -151,7 +224,7 @@ TEST_F(ModuleComponentTest, TheEqCardsBandControlsAreNamedHaveTooltipsAndAreTabS
     int gaps = 0;
     juce::String listing;
     for (const auto& gap : synth::test::auditAccessibility(card))
-        if (gap.path.contains("EQBandStrip") || gap.path.contains("EQBandTypePill") || gap.path.contains("B9") ||
+        if (gap.path.contains("EQBandStrip") || gap.path.contains("EQBandChip") || gap.path.contains("B9") ||
             gap.path.contains("Band 9")) {
             ++gaps;
             listing << gap.path << "\n";
@@ -161,7 +234,8 @@ TEST_F(ModuleComponentTest, TheEqCardsBandControlsAreNamedHaveTooltipsAndAreTabS
     const auto names = synth::test::walkTabOrder(card).names();
     EXPECT_TRUE(names.contains("Band 9, Bell, 213 Hz") || names.joinIntoString("|").contains("Band 9, Bell"))
         << names.joinIntoString(" | ");
-    EXPECT_TRUE(names.joinIntoString("|").contains("Band 9 type, Bell")) << names.joinIntoString(" | ");
+    EXPECT_TRUE(names.joinIntoString("|").contains("Band 9 on")) << names.joinIntoString(" | ");
+    EXPECT_TRUE(names.joinIntoString("|").contains("Solo band 9")) << names.joinIntoString(" | ");
     EXPECT_TRUE(names.contains("B9 Freq")) << names.joinIntoString(" | ");
 }
 
@@ -176,7 +250,7 @@ TEST_F(ModuleComponentTest, TheDrawnJacksDoNotChangeWithTheSelectedBand) {
     ASSERT_NE(curve, nullptr);
     curve->timerCallback();
     const auto before = card.drawnInputJackIndices();
-    strip->getChip(8)->onClick();
+    synth::test::pressEqChip(*strip, 8);
     EXPECT_EQ(card.drawnInputJackIndices(), before);
 }
 
@@ -200,7 +274,7 @@ TEST_F(ModuleComponentTest, ChangingTheSelectedBandDoesNotJumpTheKnobs) {
     ASSERT_NE(gain, nullptr);
     const double start = gain->getValue();
     card.driveEqKnobGlideForTest(true, 0.0);
-    strip->getChip(8)->onClick();
+    synth::test::pressEqChip(*strip, 8);
     EXPECT_NEAR(gain->getValue(), start, 1.5) << "the knob eases rather than jumping to the new band's gain";
     card.driveEqKnobGlideForTest(true, 1000.0);
     EXPECT_NEAR(gain->getValue(), -9.0, 0.5) << "and lands on the new band's gain";
@@ -231,8 +305,8 @@ TEST_F(ModuleComponentTest, TheEqCardHeightMatchesItsLayoutAtFourAndTwentyFourBa
     }
 }
 
-// The card has its own solo button, beside the band toggle, on the card's curve.
-TEST_F(ModuleComponentTest, TheEqCardsSoloButtonSolosTheSelectedBandAndShowsPressed) {
+// The solo button is the headphones icon inside the selected chip; it is one button that moves from chip to chip.
+TEST_F(ModuleComponentTest, TheEqCardsChipSoloButtonSolosTheSelectedBandAndShowsPressed) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -240,36 +314,36 @@ TEST_F(ModuleComponentTest, TheEqCardsSoloButtonSolosTheSelectedBandAndShowsPres
     ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
     card.setSize(card.getWidth(), card.getHeight());
     auto* curve = firstOfType<EQCurveComponent>(card);
-    auto* solo = firstOfType<synth::ui::EQSoloButton>(card);
-    ASSERT_NE(solo, nullptr);
-    EXPECT_EQ(solo->getComponentID(), "eqCardSolo");
-    EXPECT_EQ(solo->getTitle(), "Solo band");
-    EXPECT_TRUE(solo->getWantsKeyboardFocus());
-    EXPECT_TRUE(solo->isVisible());
-    EXPECT_FALSE(solo->getBounds().isEmpty());
-    for (auto* t : bandToggles(card))
-        EXPECT_FALSE(solo->getBounds().intersects(t->getBounds())) << "beside the toggle, not over it";
+    auto* strip = stripOf(card);
+    juce::Button& solo = strip->getSoloButton();
+    EXPECT_EQ(solo.getComponentID(), "eqChipSolo");
     curve->timerCallback();
+    curve->setSelectedBand(-1);
+    EXPECT_FALSE(solo.isVisible()) << "nothing is selected: no chip hosts it";
     curve->setSelectedBand(1);
+    strip->completeGlideForTest();
 
-    EXPECT_FALSE(solo->getToggleState());
-    solo->onClick();
+    EXPECT_TRUE(solo.isVisible());
+    EXPECT_EQ(solo.getParentComponent(), strip->getChip(1));
+    EXPECT_EQ(solo.getTitle(), "Solo band 2");
+    EXPECT_FALSE(solo.getBounds().isEmpty());
+    EXPECT_FALSE(solo.getToggleState());
+    solo.onClick();
     EXPECT_EQ(eq.getSoloBand(), 1);
-    EXPECT_TRUE(solo->getToggleState());
-    solo->onClick();
+    EXPECT_TRUE(solo.getToggleState());
+    solo.onClick();
     EXPECT_EQ(eq.getSoloBand(), -1);
-    EXPECT_FALSE(solo->getToggleState());
+    EXPECT_FALSE(solo.getToggleState());
 }
 
-TEST_F(ModuleComponentTest, ASoloStartedByAnotherCurveOnTheEqShowsPressedOnTheCardButton) {
+TEST_F(ModuleComponentTest, ASoloStartedByAnotherCurveOnTheEqShowsPressedOnTheChipButton) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
     turnBandsOn(eq, 3);
     ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
     auto* curve = firstOfType<EQCurveComponent>(card);
-    auto* solo = firstOfType<synth::ui::EQSoloButton>(card);
-    ASSERT_NE(solo, nullptr);
+    juce::Button& solo = stripOf(card)->getSoloButton();
     curve->timerCallback();
     curve->setSelectedBand(2);
 
@@ -277,11 +351,11 @@ TEST_F(ModuleComponentTest, ASoloStartedByAnotherCurveOnTheEqShowsPressedOnTheCa
     windowCurve.setSelectedBand(2);
     ASSERT_TRUE(windowCurve.toggleSoloSelectedBand());
     curve->timerCallback(); // the card's 30 Hz poll
-    EXPECT_TRUE(solo->getToggleState());
+    EXPECT_TRUE(solo.getToggleState());
 
-    solo->onClick(); // the card ends a solo it did not start
+    solo.onClick(); // the card ends a solo it did not start
     EXPECT_EQ(eq.getSoloBand(), -1);
-    EXPECT_FALSE(solo->getToggleState());
+    EXPECT_FALSE(solo.getToggleState());
 }
 
 namespace {
@@ -297,6 +371,15 @@ juce::Slider* sliderById(ModuleComponent& card, const juce::String& id) {
     for (auto* child : card.getChildren())
         if (auto* slider = dynamic_cast<juce::Slider*>(child); slider != nullptr && slider->getComponentID() == id)
             return slider;
+    return nullptr;
+}
+
+juce::Label* captionLabel(ModuleComponent& card, const juce::String& text) {
+    for (auto* child : card.getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr &&
+                                                             label->getComponentID() != "cardSectionHeader" &&
+                                                             label->getText().equalsIgnoreCase(text))
+            return label;
     return nullptr;
 }
 
@@ -403,7 +486,7 @@ TEST_F(ModuleComponentTest, TheEqCardsMainLaneIsTitledAfterTheSelectedBandAndHol
     EXPECT_EQ(freq->getBottom(), gain->getBottom());
 }
 
-TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurvesTopRightWithTitlesAndTooltips) {
+TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesInARowAboveTheCurveWithTitlesAndTooltips) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -425,12 +508,12 @@ TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurves
         EXPECT_TRUE(icon->getWantsKeyboardFocus()) << icon->getTitle();
         EXPECT_TRUE(icon->getTooltip().startsWith(icon->getTitle())) << icon->getTooltip();
         const auto box = synth::ui::cardChipIn(icon->getBounds()).toNearestInt(); // the painted chip
-        EXPECT_TRUE(curve->getBounds().contains(box)) << "on the curve";
-        EXPECT_LT(box.getY() - curve->getY(), 8) << "in its top corner";
+        EXPECT_LT(box.getBottom(), curve->getY()) << "in a row above the curve, outside the plot";
+        EXPECT_GE(curve->getY() - box.getBottom(), 4) << "clear of the curve";
     }
     const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
-    EXPECT_LT(curve->getRight() - chipOf(window).getRight(), 8) << "the window icon is in the right corner";
-    EXPECT_LT(curve->getRight() - chipOf(spectrum).getRight(), 8 + 2 * chipOf(window).getWidth());
+    EXPECT_EQ(curve->getRight(), chipOf(window).getRight()) << "the window icon is flush with the curve's right edge";
+    EXPECT_GE(chipOf(window).getX() - chipOf(spectrum).getRight(), 4) << "the chips stand clear of each other";
     EXPECT_LT(spectrum->getX(), window->getX());
     EXPECT_GT(chipOf(window).getX(), chipOf(spectrum).getRight());
 
@@ -441,6 +524,49 @@ TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurves
     EXPECT_EQ(spectrum->getToggleState(), curve->getShowSpectrum());
 
     EXPECT_TRUE(window->onClick != nullptr) << "the window icon is wired to open the EQ window";
+}
+
+// The window button draws the Detach glyph every pop-out button shares (the bottom dock tabs, the modulator
+// row), inside the chip's glyph inset, and its tooltip names the double-click.
+TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsideItsChip) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    ParametricEQModule eq;
+    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* window = dynamic_cast<synth::ui::CardIconToggle*>(childById(card, "eqPopOut"));
+    ASSERT_NE(window, nullptr);
+    EXPECT_TRUE(window->getTooltip().containsIgnoreCase("double-click")) << window->getTooltip();
+
+    const auto bounds = window->getLocalBounds();
+    juce::Image image(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        window->paintEntireComponent(g, false);
+    }
+    const auto chip = synth::ui::cardChipIn(bounds);
+    const auto glyphArea = chip.reduced(synth::ui::kCardChipGlyphInset);
+    juce::Image mask(juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(mask);
+        synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, glyphArea, juce::Colours::white);
+    }
+    const auto fill = image.getPixelAt(juce::roundToInt(glyphArea.getX()), juce::roundToInt(glyphArea.getY()));
+    int onMask = 0;
+    int differingOnMask = 0;
+    int differingOffMask = 0;
+    for (int y = juce::roundToInt(chip.getY()) + 1; y < juce::roundToInt(chip.getBottom()) - 1; ++y)
+        for (int x = juce::roundToInt(chip.getX()) + 1; x < juce::roundToInt(chip.getRight()) - 1; ++x) {
+            const bool inked = image.getPixelAt(x, y) != fill;
+            if (mask.getPixelAt(x, y).getAlpha() > 200) {
+                ++onMask;
+                differingOnMask += inked ? 1 : 0;
+            } else if (mask.getPixelAt(x, y).getAlpha() == 0) {
+                differingOffMask += inked ? 1 : 0;
+            }
+        }
+    EXPECT_GT(onMask, 10);
+    EXPECT_GE(differingOnMask * 10, onMask * 9) << "the chip carries the Detach strokes";
+    EXPECT_LE(differingOffMask, 4) << "and nothing else (no old window frame)";
 }
 
 // Opening the window is a native window, so it needs a display (a headless runner has none and the card then does
@@ -467,10 +593,12 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowIconOpensTheEqWindowAndOnAHeadlessHo
     delete opened->getParentComponent();
 }
 
-// The Out lane: Mix, Pan, Output stacked bottom right as small dials, a title and a rule over them and a hairline
-// between it and the Main lane that keep the shared clear space.
-TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputStackedBottomRight) {
+// The Out lane: Mix, Pan, Output in one row at the right, a title centred over them and a hairline between it and the
+// Main lane that keep the shared clear space; their dials sit on Freq, Gain and Q's centre line.
+TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputInOneRowAtTheRight) {
     namespace cb = synth::cardbody;
+    constexpr int kOutCellGap = 4;                            // the card's gap between the three dial cells
+    constexpr int kLaneZoneHeight = cb::kLaneTitleBand + 104; // a lane's title band over its row of knobs
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -480,14 +608,15 @@ TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputStackedBottomRi
     auto* pan = sliderById(card, "Pan");
     auto* output = sliderById(card, "Output");
     ASSERT_TRUE(mix != nullptr && pan != nullptr && output != nullptr);
-    EXPECT_LT(mix->getY(), pan->getY());
-    EXPECT_LT(pan->getY(), output->getY());
-    EXPECT_EQ(mix->getX(), pan->getX());
-    EXPECT_EQ(pan->getX(), output->getX());
+    EXPECT_EQ(mix->getY(), pan->getY()) << "one row";
+    EXPECT_EQ(pan->getY(), output->getY());
+    EXPECT_LT(mix->getX(), pan->getX());
+    EXPECT_LT(pan->getX(), output->getX());
+    EXPECT_EQ(pan->getX() - mix->getRight(), kOutCellGap);
+    EXPECT_EQ(output->getX() - pan->getRight(), kOutCellGap);
     EXPECT_EQ(output->getWidth(), cb::kSmallKnobCellWidth);
     EXPECT_GT(mix->getX(), card.getWidth() / 2) << "on the right";
-    EXPECT_LE(output->getBottom(), card.getHeight() - 8) << "at the bottom";
-    EXPECT_GT(output->getBottom(), card.getHeight() - 30);
+    EXPECT_LE(output->getBottom(), card.getHeight() - 8) << "inside the card";
     EXPECT_TRUE(output->getTooltip().endsWith(cb::kOutputControlTip)) << output->getTooltip();
     EXPECT_EQ(pan->getTextFromValue(0.0), "C") << "Pan reads L, C, R like every Pan knob";
     EXPECT_EQ(pan->getTextFromValue(pan->getMinimum()).substring(0, 1), "L");
@@ -495,19 +624,34 @@ TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputStackedBottomRi
     auto* outTitle = titleLabel(card, "Out");
     ASSERT_NE(outTitle, nullptr);
     EXPECT_LE(outTitle->getBottom(), mix->getY()) << "the title is above the first dial";
+    const int spanLeft = mix->getX();
+    const int spanRight = output->getRight();
+    EXPECT_NEAR(outTitle->getBounds().getCentreX(), (spanLeft + spanRight) / 2, 1)
+        << "the title is centred over the cells";
+
+    // A dial's centre is the middle of its slider above the value box.
+    auto* freq = sliderById(card, "B1 Freq");
+    ASSERT_NE(freq, nullptr);
+    const int freqDial = freq->getY() + (freq->getHeight() - freq->getTextBoxHeight()) / 2;
+    for (auto* dial : {mix, pan, output}) {
+        const int centre = dial->getY() + (dial->getHeight() - dial->getTextBoxHeight()) / 2;
+        EXPECT_NEAR(centre, freqDial, 1) << dial->getComponentID().toStdString() << "'s dial is level with Freq's";
+        ASSERT_NE(captionLabel(card, dial->getComponentID()), nullptr);
+        EXPECT_GE(captionLabel(card, dial->getComponentID())->getY(), outTitle->getBottom());
+    }
     // Nothing of the Out lane's controls comes near the hairline between the lanes.
     juce::Component* divider = nullptr;
     for (auto* child : card.getChildren())
-        if (child->getWidth() == cb::kLaneRuleWidth && child->getHeight() == cb::kLaneTitleBand + cb::kLaneBandHeight)
+        if (child->getWidth() == cb::kLaneRuleWidth && child->getHeight() == kLaneZoneHeight)
             divider = child;
     ASSERT_NE(divider, nullptr);
     EXPECT_GE(mix->getX() - divider->getRight(), cb::kLaneClear);
     EXPECT_GE(divider->getX() - sliderById(card, "B1 Q")->getRight(), cb::kLaneClear);
 }
 
-// The card's own Tab order: the curve's icons, the strip, the Main lane column first (on, solo, type, Freq, Gain, Q),
+// The card's own Tab order: the curve's icons, the strip, the Main lane column first (Freq, Gain, Q),
 // then Out (Mix, Pan, Output).
-TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripMainLaneThenOut) {
+TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripOpenChipButtonsMainLaneThenOut) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -525,20 +669,16 @@ TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripMainLaneThenOut) {
     };
     const int spectrum = indexOf("Show Spectrum");
     const int window = indexOf("Open EQ Window");
-    const int on = indexOf("Band 1 on");
-    const int solo = indexOf("eqCardSolo");
     const int freq = indexOf("B1 Freq");
     const int gain = indexOf("B1 Gain");
     const int q = indexOf("B1 Q");
     const int mix = indexOf("Mix");
     const int pan = indexOf("Pan");
     const int output = indexOf("Output");
-    for (int stop : {spectrum, window, on, solo, freq, gain, q, mix, pan, output})
+    for (int stop : {spectrum, window, freq, gain, q, mix, pan, output})
         ASSERT_GE(stop, 0);
     EXPECT_LT(spectrum, window);
-    EXPECT_LT(window, on);
-    EXPECT_LT(on, solo);
-    EXPECT_LT(solo, freq);
+    EXPECT_LT(window, freq);
     EXPECT_LT(freq, gain);
     EXPECT_LT(gain, q);
     EXPECT_LT(q, mix) << "Out comes after the whole Main lane";
@@ -546,55 +686,18 @@ TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripMainLaneThenOut) {
     EXPECT_LT(pan, output);
     // The strip's chips come between the curve's icons and the Main lane.
     bool chipBetween = false;
-    for (int i = window + 1; i < on; ++i)
+    for (int i = window + 1; i < freq; ++i)
         chipBetween =
             chipBetween || dynamic_cast<synth::ui::EQBandStrip*>(stops[(size_t)i]->getParentComponent()) != nullptr;
     EXPECT_TRUE(chipBetween);
-}
-
-// Regression test for FRO2163: with no band selected the Main lane still shows its band's controls, so the type pill
-// (filter-shape glyph and chevron) beside them still paints that band's type, uncovered, instead of leaving a gap.
-TEST_F(ModuleComponentTest, TheEqCardsTypePillIsVisibleUncoveredAndPaintsItsGlyph) {
-    AudioEngine engine;
-    GraphEditor editor(engine);
-    ParametricEQModule eq;
-    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
-    card.setSize(card.getWidth(), card.getHeight());
-    auto* curve = firstOfType<EQCurveComponent>(card);
-    ASSERT_NE(curve, nullptr);
-    // A fresh EQ has no band on, so the card first shows the pill with nothing selected; the user then adds bands.
-    juce::Image image(juce::Image::ARGB, card.getWidth(), card.getHeight(), true, juce::SoftwareImageType());
-    const auto paintCard = [&] {
-        juce::Graphics g(image);
-        card.paintEntireComponent(g, false);
-    };
-    paintCard();
-    curve->addBandInLargestGap();
-    curve->addBandInLargestGap();
-    curve->setSelectedBand(1);
-    curve->setSelectedBand(-1); // a click on the card background deselects; the lane keeps showing its band
-    auto* pill = firstOfType<synth::ui::EQBandTypePill>(card);
-    ASSERT_NE(pill, nullptr);
-    EXPECT_TRUE(pill->isVisible());
-    EXPECT_GT(pill->getWidth(), 0);
-    EXPECT_GT(pill->getHeight(), 0);
-    // The topmost visible child at the pill's centre (the card itself is not on screen, so getComponentAt is not used).
-    juce::Component* top = nullptr;
-    for (int i = card.getNumChildComponents() - 1; i >= 0 && top == nullptr; --i) {
-        auto* child = card.getChildComponent(i);
-        if (child->isVisible() && child->getBounds().contains(pill->getBounds().getCentre()))
-            top = child;
-    }
-    EXPECT_EQ(top, pill) << "nothing sits over the pill";
-
-    paintCard();
-    const auto area = pill->getBounds();
-    // The card's background just outside the pill, beside it on the same row.
-    const auto bg = image.getPixelAt(area.getRight() + 3, area.getCentreY());
-    int differing = 0;
-    for (int y = area.getY(); y < area.getBottom(); ++y)
-        for (int x = area.getX(); x < area.getRight(); ++x)
-            if (image.getPixelAt(x, y) != bg)
-                ++differing;
-    EXPECT_GT(differing, area.getWidth() * area.getHeight() / 4) << "the pill paints its fill and glyph";
+    // The open chip's power then headphones buttons follow that chip, before the next chip and the lanes.
+    const int power = indexOf("eqChipPower");
+    const int solo = indexOf("eqChipSolo");
+    ASSERT_GE(power, 0) << "Tab reaches the power button";
+    ASSERT_GE(solo, 0) << "Tab reaches the headphones button";
+    auto* strip = firstOfType<synth::ui::EQBandStrip>(card);
+    ASSERT_NE(strip, nullptr);
+    EXPECT_EQ(stops[(size_t)power - 1], strip->getPowerButton().getParentComponent()) << "power follows its chip";
+    EXPECT_EQ(solo, power + 1);
+    EXPECT_LT(solo, freq);
 }

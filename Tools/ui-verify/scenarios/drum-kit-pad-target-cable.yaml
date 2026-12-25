@@ -1,0 +1,50 @@
+# The ring a pad puts on its instrument glows, and the Cmd+K preference "Drum Kit: draw a cable from a pad to its
+# instrument" adds a cable from the pad to that card while the ring shows. The cable is a picture: nothing is patched.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit pad 1 plays a Pluck and points at pad 1: the Pluck card glows.
+#   2. Presses Cmd+K, types "pad to its instrument" and presses Return to turn the preference on, then points at
+#      pad 1 again: a cable draws out from the pad to the Pluck.
+#   3. Turns it off the same way: the glow only, as before.
+motion: true
+record: true
+save_project: fro2844 pad cable
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument}, within_ms: 3000}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 600}
+  - glide: {name: glow-in, frames: 12, do: {hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: pluck-card-glows}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: pad to its instrument}
+  - wait: {}
+  - screenshot: {id: screen, name: cmdk-finds-preference}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: cmdk-after-toggle}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - glide: {name: cable-draws-out, frames: 14, do: {hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}}}
+  - wait: {settleMs: 1000}
+  - mark: {check: 2, name: cable-from-pad-to-pluck}
+  - glide: {name: cable-pulls-back, frames: 14, do: {hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}}}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: pad to its instrument}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - glide: {name: ring-only-again, frames: 12, do: {hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: ring-only-again}

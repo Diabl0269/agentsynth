@@ -98,6 +98,11 @@ public:
     std::function<void()> onClicked;
     /** Fires when the bound EQ's bypass changes, not when an EQ is bound. */
     std::function<void()> onBypassedChanged;
+    /** Fires when the curve turns flat or stops being flat (the column shows its "No EQ" note while it is flat). */
+    std::function<void()> onFlatChanged;
+    /** True when the drawn curve is a flat 0 dB line (no EQ bound, no band on, or none shaping the sound): it
+     *  draws nothing. */
+    bool isCurveFlat() const noexcept { return curveFlat_; }
     bool isBypassed() const noexcept { return cachedBypassed_; }
     /** How dimmed the curve is drawn: 0 live, 1 bypassed, between while it eases. */
     float getDimAmount() const noexcept { return dim_.value(); }
@@ -151,6 +156,7 @@ private:
     bool cachedBypassed_ = false;
     FadeAmount dim_{*this};
     int bandCount_ = 0;
+    bool curveFlat_ = true;
     int soloBand_ = -1;
     int recomputeCount_ = 0;
 

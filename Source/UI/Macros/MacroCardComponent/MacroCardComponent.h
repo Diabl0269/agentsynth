@@ -6,22 +6,32 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/GraphEditor/GraphEditorTypes.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
 class GraphEditor; // Forward declaration
 class ModuleComponent;
+namespace synth {
+class CardBody;
+class MacroFaceBodyHost;
+} // namespace synth
 namespace synth::ui {
 class ShownFade;
 }
 namespace synth::theme {
 struct Colors;
+}
+
+namespace synth::cardbody {
+struct BodyGeometry;
 }
 
 /** The collapsed on-canvas representation of a synth::Macro — "a macro reads as one
@@ -40,7 +50,8 @@ struct Colors;
 class MacroCardComponent
     : public juce::Component
     , public juce::TooltipClient
-    , public synth::testmode::StateSource {
+    , public synth::testmode::StateSource
+    , public synth::ui::KeyboardContextMenuProvider {
 public:
     MacroCardComponent(GraphEditor& owner, juce::String macroId);
     ~MacroCardComponent() override;
@@ -81,6 +92,65 @@ public:
     /** Card-local strip the member preview boxes are laid out in (macro_preview::boxes). */
     juce::Rectangle<int> getPreviewArea() const;
 
+    // ---- The face (MacroCardFace.cpp; docs/layout/macro-cards.md#a-folded-macro-with-a-face) -----------------------
+    /** True while the card draws its macro's face (a folded macro that has one) instead of the preview boxes. */
+    bool isShowingFace() const noexcept { return faceBody_ != nullptr; }
+    /** Builds, rebuilds or drops the face body to match the macro now; GraphEditor::syncMacroCards calls it before it
+     *  sizes the card. A body bound to a member that went is never kept. */
+    void syncFace();
+    /** The size the faced card has: its width step and the body's measured height; {0, 0} without a face. */
+    juce::Point<int> getFaceSize() const;
+    /** How many controls the face shows. */
+    int getFaceControlCount() const;
+    /** Where the open macro's own fold control (the hull's collapse button) is, in this card's coordinates: test mode's
+     *  `macroCard:<name> > fold`. Empty while the macro is folded. */
+    juce::Rectangle<int> getFoldControlBoundsForTest() const;
+    /** The card-local bounds of each preview's controls on the face, one box per entry of `memberUuids` (the uuids that
+     *  stand for that preview); the card's centre for one with none (macro_preview::faceBoxes). */
+    std::vector<juce::Rectangle<float>> faceMemberBoxes(const std::vector<std::set<juce::String>>& memberUuids) const;
+    /** Destroys the face body now. `processorsAlive` false when the members' parameters are already freed. */
+    void dropFaceBody(bool processorsAlive = true);
+    /** True when a face control is bound to a processor of `nodes` (a removal or restore is about to free them). */
+    bool faceBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) const;
+    /** The body's controls changed what the card shows (a condition flipped): re-measure and re-lay out. */
+    // ---- The layout editor over the face (OnCardSurface) ----
+    synth::CardBody* getCardBody() const;
+    synth::cardbody::BodyGeometry bodyGeometry() const;
+    /** While held, a resize leaves the face where it is (the editor places it). */
+    void setLayoutHeld(bool held) noexcept;
+    /** `callback` runs when the face is rebuilt while the card stays (a module card is replaced instead). */
+    void setBodyRebuiltCallback(std::function<void()> callback);
+
+    void faceContentChanged();
+    /** The face's height changed: the card takes its new size and neighbours make room. */
+    void faceResized();
+    /** The face moved something cables hang on. */
+    void faceCableEndsMoved();
+    bool faceRefusesEdit() const;
+    const synth::CardBody* getFaceBody() const noexcept { return faceBody_.get(); }
+    // The face's controls behaving as on their own modules (MacroFaceControls.cpp).
+    /** The editor's tick: the Poly switch, the rings, the MIDI badges, the automated markers and the armed outline. */
+    void tickFace();
+    /** One ring frame; true when a ring was repainted. */
+    bool tickFaceRings();
+    /** Draws (or, with an empty `paramId`, clears) the armed MIDI Learn outline on the face control of that node. */
+    void setFaceMidiLearnArmed(juce::AudioProcessorGraph::NodeID node, const juce::String& paramId);
+    /** Shows a face control's menu, beside `screenAnchor` when given, else at the pointer. */
+    void showFaceMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenAnchor);
+    /** The card's Edit button (opens Edit Layout, as the right-click item does); null while the card shows no face. */
+    juce::Button* getEditButton() const noexcept { return editButton_.get(); }
+    /** The face controls the keys walk, in reading order, then the Edit button. */
+    std::vector<juce::Component*> getFaceKeyboardControls() const;
+    /** Moves keyboard focus to the first face control; false without one. */
+    bool enterFaceFromKeyboard();
+    bool keyPressed(const juce::KeyPress& key) override;
+    bool showContextMenuForKeyboardFocus() override;
+    /** The card's own right-click menu, beside the card: the menu key with this folded macro selected. */
+    void showCardMenuFromKeyboard();
+    /** Test seam: the face control that counts as focused, where a headless test has no window to focus in. */
+    void setFaceFocusForTest(juce::Component* control) { focusForTest_ = control; }
+    void resized() override;
+
     /** Opens the inline rename editor over the card. Public so a test can drive it without
      *  synthesising a right-click + menu selection. */
     void beginRename();
@@ -101,9 +171,7 @@ public:
      *  capturing hook to inspect the menu the real mouseDown() gesture actually built — including
      *  the addCandidateSelection it was passed — without ever opening a popup. */
     void setShowContextMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
-        showContextMenuHook_ = hook ? std::move(hook) : [](juce::PopupMenu& m) {
-            m.showMenuAsync(synth::ui::contextMenuOptionsAtPointer());
-        };
+        showContextMenuHook_ = hook ? std::move(hook) : [this](juce::PopupMenu& m) { showMenuByDefault(m); };
     }
 
     bool setPortColourPreview(const juce::String& nodeUuid, juce::Colour c); // live jack preview; true iff moved
@@ -121,6 +189,7 @@ public:
     juce::Rectangle<float> getRemovePortButtonBoundsForTest(bool isInput) const {
         return getRemovePortButtonBounds(isInput);
     }
+    juce::Rectangle<float> getExpandButtonBoundsForTest() const { return getExpandButtonBounds(); }
     juce::String getHoveredPortUuidForTest() const { return hoveredPortUuid_.value_or(juce::String()); }
 
     /** Where a cable hovering this card would land: one of the card's ports, or a new port on `isInput`'s side. */
@@ -251,10 +320,13 @@ private:
     // A double-click on a port dot that has exactly one cable (with "double-click a port to disconnect" on)
     // disconnects it; true when it did, so the card does not also expand.
     bool disconnectOnlyCableAt(const juce::MouseEvent& e);
+    // The tooltip of a hovered jack: "<name>: output. Nothing connected inside" or "... Inside: <module> . <port>".
+    juce::String portTooltip(const juce::String& nodeUuid, int visibleJack);
 
     // The port the mouse rests over, kept fresh by mouseMove()/mouseExit() — see those.
     std::optional<juce::String> hoveredPortUuid_;
-    int hoveredPortJack_ = -1; // the hovered row's MacroCardPort::visibleJack (-1 = whole port)
+    bool hoveredChevron_ = false; // the pointer is on the expand chevron: the tooltip says what it opens
+    int hoveredPortJack_ = -1;    // the hovered row's MacroCardPort::visibleJack (-1 = whole port)
 
     GraphEditor& owner;
     juce::String macroId;
@@ -276,6 +348,46 @@ private:
     std::vector<RowPicture> leavingRows_; // rows of removed ports, drawn while portExitFade_ goes 1 -> 0
     std::unique_ptr<synth::ui::ShownFade> portExitFade_;
     std::unique_ptr<synth::ui::MacroCardPortGlide> portGlide_; // made with the card
+
+    // The face: the body (which owns its host), and what it was built from so a sync can tell it is stale.
+    void paintFace(juce::Graphics& g, const synth::Macro& macro, juce::Colour ink, juce::Colour macroColour,
+                   const synth::theme::Colors& themeColors);
+    void layoutFace();
+    int faceBodyTop() const;
+    int faceMeasuredHeight() const;
+    void nameFaceControls();
+    /** Frees the face body where CardBody is a complete type, so this header and its includers never need it. */
+    struct FaceBodyDeleter {
+        void operator()(synth::CardBody* body) const noexcept;
+    };
+    std::unique_ptr<synth::CardBody, FaceBodyDeleter> faceBody_;
+    synth::MacroFaceBodyHost* faceHost_ = nullptr;
+    synth::MacroFaceRef builtFace_;
+    std::vector<const juce::AudioProcessor*> faceProcessors_;
+    juce::String captionsOfFace() const;
+    void faceRebuilt(); // tells an open layout editor its outlines are stale
+    juce::String faceCaptions_;
+    bool faceHeld_ = false;
+    std::function<void()> onFaceRebuilt_;
+
+    void showMenuByDefault(juce::PopupMenu& menu) {
+        menu.showMenuAsync(synth::ui::contextMenuOptions(menuAnchor_)); // the pointer's without an anchor
+    }
+    std::optional<juce::Rectangle<int>> menuAnchor_; // set while a keyboard-opened face menu is built
+    juce::Component* faceKeyboardFocus() const;
+    juce::Component::SafePointer<juce::Component> focusForTest_;
+    void syncPolyPill();
+    void syncEditButton();
+    /** The Edit button's component bounds, card-local: its chip sits left of the bypass/mute badge slots, level with
+     *  the chevron. */
+    juce::Rectangle<int> getEditButtonBounds() const;
+    void facePolyClicked();
+    std::unique_ptr<juce::ToggleButton> editButton_; // a synth::ui::CardIconToggle; the card's own while it has a face
+    std::unique_ptr<juce::ToggleButton> polyPill_;   // a MacroFacePolyPill; the card's own, so a face rebuild keeps it
+    juce::AudioProcessorGraph::NodeID armedNode_;
+    juce::String armedParamId_;
+    double armedSinceMs_ = 0.0;
+    int faceTicks_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MacroCardComponent)
 };

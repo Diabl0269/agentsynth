@@ -1,0 +1,42 @@
+# Undo and redo of a note's velocity glide the stick in the piano roll's velocity strip and the note's colour in the grid.
+#
+# What a user does: adds two hits in the drum machine, switches to the piano roll, drags the first note's stick in the
+# velocity strip down, presses Cmd+Z (the stick rises back and the note's colour eases with it over about a fifth of a
+# second; the strip shows the frames), then Cmd+Shift+Z (it sinks again).
+# Proof marks: 1 stick-undo-landed, 2 stick-redo-landed.
+motion: true
+pop_check: {off: "the undo glides are filmed by their own strips"}
+record: true
+save_project: piano-roll-velocity-undo-glide
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1-piano-roll}
+  - mouseDown: {id: window, x: 366, y: 844}
+  - mouseMoveHeld: {id: window, x: 366, y: 852}
+  - mouseMoveHeld: {id: window, x: 366, y: 862}
+  - mouseUp: {id: window, x: 366, y: 862}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2-stick-dragged}
+  - slow_motion: {factor: 4}
+  - glide: {name: stick-undo, frames: 24, crop: {x: 240, y: 775, w: 460, h: 95}, do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: stick-undo-landed}
+  - slow_motion: {factor: 4}
+  - glide: {name: stick-redo, frames: 24, crop: {x: 240, y: 775, w: 460, h: 95}, do: {key: {keys: "cmd+shift+z", target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: stick-redo-landed}

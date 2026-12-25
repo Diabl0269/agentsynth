@@ -9,6 +9,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Theme/KnobStyle.h"
 #include "UI/Theme/ThemeManager.h"
@@ -197,6 +198,28 @@ ChoiceSetting makeAnimationsSetting(Env env) {
     return s;
 }
 
+ChoiceSetting makeChordSymbolsSetting(Env env) {
+    namespace sg = synth::ui::stepgrid;
+    ChoiceSetting s;
+    s.name = "Chord symbols";
+    s.keywords = "chord names poly sequencer maj7 min M7 delta lead sheet jazz minus spelled out compact symbol style";
+    for (const auto style : sg::kChordSymbolStyles)
+        s.choices.add(sg::chordSymbolStyleMenuName(style));
+    const auto now = sg::chordSymbolStyleFromString(env.settings.getValue(sg::kChordSymbolStyleKey, "standard"));
+    const auto* const at = std::find(std::begin(sg::kChordSymbolStyles), std::end(sg::kChordSymbolStyles), now);
+    setCurrent(s, at == std::end(sg::kChordSymbolStyles) ? 0 : (int)(at - std::begin(sg::kChordSymbolStyles)));
+    s.apply = [env](int index) {
+        if (index < 0 || index >= (int)std::size(sg::kChordSymbolStyles))
+            return;
+        const auto style = sg::kChordSymbolStyles[index];
+        auto* settings = &env.settings;
+        settings->setValue(sg::kChordSymbolStyleKey, sg::chordSymbolStyleToString(style));
+        settings->saveIfNeeded();
+        sg::setChordSymbolStyle(style);
+    };
+    return s;
+}
+
 ChoiceSetting makeDuplicatePointsSetting(Env env) {
     using Placement = synth::ui::DuplicatePlacement;
     static const Placement placements[] = {Placement::afterLast, Placement::onePointSpacing, Placement::nextGridLine};
@@ -286,6 +309,7 @@ std::vector<ChoiceSetting> MainComponentCommandPalette::buildChoiceSettings(Main
     settings.push_back(makeAutosaveSetting(env));
     settings.push_back(makeSectionDropSetting(env));
     settings.push_back(makeAnimationsSetting(env));
+    settings.push_back(makeChordSymbolsSetting(env));
     settings.push_back(makeDuplicatePointsSetting(env));
     settings.push_back(makeMacroAutoPortsSetting(env));
     settings.push_back(makeDepthSetting(env));

@@ -45,15 +45,15 @@ the Settings window is.
 
 | Category | Rows |
 | --- | --- |
-| Graph | smart connections, double-click to disconnect, show curves on cables (`showCurvesOnCables`, default off, restored at startup), alignment guides, draw cables on top of modules, Dual I/O default + per-module overrides, macro auto-ports, macro toggles, reconnect the chain on delete |
-| Timeline | the tool-name hint switch and its duration (Short, Normal or Long; [`edit-tools.md`](../timeline/edit-tools.md#the-tool-selected-hint)), Duplicate points (where Cmd+D puts copies of selected points: right after the last point, one point-spacing after, or the next grid line; user setting `duplicatePointsPlacement`; [`automation-points.md`](../timeline/automation-points.md#duplicating)), loop-locator toggles, what dropping a Sections-strip block on other music does (pushes the music later or covers it; Shift does the other one), ask before removing an LFO's last destination, "Record also starts playback", "Follow playhead point", natural scrolling, zoom direction, piano roll key labels, play the scale when browsing keys (`playScaleWhenBrowsingKeys`, default on; [song-key](../timeline/song-key.md#hearing-a-key)), Hear notes while editing (`hearNotesWhileEditing`, default on; [piano-roll](../timeline/piano-roll.md#note-audition)) |
+| Graph | smart connections, double-click to disconnect, show curves on cables (`showCurvesOnCables`, default off, restored at startup), show shaped outputs (`showShapedOutputs`, default on, restored at startup; [cables](cables.md#shaped-outputs)), alignment guides, draw cables on top of modules, Dual I/O default + per-module overrides, macro auto-ports, macro toggles, reconnect the chain on delete |
+| Timeline | the tool-name hint switch and its duration (Short, Normal or Long; [`edit-tools.md`](../timeline/edit-tools.md#the-tool-selected-hint)), Duplicate points (where Cmd+D puts copies of selected points: right after the last point, one point-spacing after, or the next grid line; user setting `duplicatePointsPlacement`; [`automation-points.md`](../timeline/automation-points.md#duplicating)), loop-locator toggles, what dropping a Sections-strip block on other music does (pushes the music later or covers it; Shift does the other one), ask before removing an LFO's last destination, "Record also starts playback", "Follow playhead point", "Automation: take the knob back after" (seconds, 0 to 2, default 0.25, user setting `automationHandWaitSeconds`; [a hand on a lane](../timeline/hand-on-a-lane.md#the-wait)), natural scrolling, zoom direction, piano roll key labels, play the scale when browsing keys (`playScaleWhenBrowsingKeys`, default on; [song-key](../timeline/song-key.md#hearing-a-key)), Hear notes while editing (`hearNotesWhileEditing`, default on; [piano-roll](../timeline/piano-roll.md#note-audition)) |
 | Files & Autosave | autosave on/interval/backups, patch save location (per project / shared folder / chosen folder + Choose...) |
 | Mixer | auto-create channel on connect, default track presets, mixer placement |
-| Panels & Windows | panel detach mode, animations (Follow system / Full / Reduced / Off; [`animation.md`](animation.md#reduced-motion)), show info tooltips (off hides tooltips that explain a control; helper tips such as the mixer sources badge keep showing; [`animation.md`](animation.md#tooltips)), show button labels (on by default; off leaves only the icons on the top bar, the canvas toolbar, the Timeline's Add Track and Snap buttons and the Mixer's toolbar buttons, the tooltip still names the button and its key; [`chrome.md`](chrome.md#show-button-labels)); the four Sound list: show BPM / bars / length / key switches ([row details](sound-browser.md#the-sounds-view)) |
+| Panels & Windows | panel detach mode, animations (Follow system / Full / Reduced / Off; [`animation.md`](animation.md#reduced-motion)), chord symbols (Standard / Lead sheet: how the Poly Sequencer writes chord names; [`sequencer-design.md`](../modules/sequencer-design.md#poly-sequencer-chords)), show info tooltips (off hides tooltips that explain a control; helper tips such as the mixer sources badge keep showing; [`animation.md`](animation.md#tooltips)), show button labels (on by default; off leaves only the icons on the top bar, the canvas toolbar, the Timeline's Add Track and Snap buttons and the Mixer's toolbar buttons, the tooltip still names the button and its key; [`chrome.md`](chrome.md#show-button-labels)); the four Sound list: show BPM / bars / length / key switches ([row details](sound-browser.md#the-sounds-view)) |
 | MIDI Remote | default takeover, badges |
 | Plugins | "Unload plugins while the Mac sleeps" (on by default, user setting `unloadPluginsDuringSleep`): each hosted plugin is saved and unloaded before sleep and reloaded on wake ([`plugin-layer.md`](../architecture/plugin-layer.md#when-a-plugin-takes-the-app-down)) |
 | Privacy | share anonymous usage statistics (off by default), a "What we collect" link, and while opted in "Your usage statistics ID" with a Copy ID button ([`usage-statistics.md`](../development/usage-statistics.md)) |
-| AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)) |
+| AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)); "Apply plans by themselves" (off by default, user setting `applyPlansByThemselves`; [`chat-component.md`](../ai/plan-placement.md#plans-that-apply-by-themselves)); "MCP server: let AI agents on this computer edit your patch" (off by default, user setting `agentServerEnabled`, standalone only; while on: the address, how long the key lasts (user setting `agentServerKeyDays`), New key, and an agent menu with Copy setup; [`mcp-server.md`](../ai/mcp-server.md#turning-it-on)) |
 | Knowledge | "Use my Knowledge" (the AI Knowledge card's master switch, the same state), "Learn from my edits" (default on; only the switch exists), "Learned notes" with a Delete learned notes button, "Everything" with a Delete all Knowledge button (both ask first; Delete all offers Undo in a toast), and a footer saying what is read ([`knowledge.md`](../ai/knowledge.md#preferences--knowledge)) |
 
 ## How it is built
@@ -169,14 +169,14 @@ and MIDI folded.
 | Device | output device with Test, input device where separate, a collapsed Advanced row (interface type, sample rate, buffer size, Control panel, Render cores), Bluetooth notes | "48000 Hz · 256 samples (5.3 ms) · CoreAudio" |
 | Inputs | the table below | "<device> · N jacks" |
 | Remembered interfaces | every interface the app has seen | none |
-| Outputs | output channel ticks (at least one stays on) | none |
+| Outputs | one switch per output channel (at least one stays on) | none |
 | Recording | "WAV 32-bit float" and "latency fixed automatically (−4.1 ms)", read-only | the same line |
-| MIDI | input ticks, MIDI output, the "Controllers: ..." caption | none |
+| MIDI | one switch per MIDI input (on until switched off, [rule](../architecture/audio-engine.md#midi-inputs)), MIDI output, the "Controllers: ..." caption | none |
 
 The Device section is built on `AudioDeviceManager` and `AudioDeviceSetup` directly (the stock
 `AudioDeviceSelectorComponent` cannot be split into sections). What the stock panel did that this does not: no
 Bluetooth MIDI button, no input level meter beside the input device, no "Reset device" button, and outputs are one
-tick per channel instead of a channel-pair list.
+switch per channel instead of a channel-pair list.
 
 **Advanced and Bluetooth.** Only the output (and the input where inputs and outputs are separate) is always visible.
 The interface type, sample rate, buffer size and Control panel sit under an **Advanced** row (`AudioAdvancedToggle`:
@@ -197,7 +197,9 @@ section shows the same warning line. "The user's own pick" is what was last chos
 saved with the input layout (`AudioInputLayoutStore::pickedInput`): a name merely present in the device setup does not
 count, since JUCE fills in defaults. At launch, a saved device state with inputs on and an unpicked Bluetooth input is
 rewritten to the preferred wired input before the device manager opens it (`synth::preferWiredInput`), with the
-channel mask kept within that device's inputs. The plugin is untouched: its host owns the inputs.
+channel mask kept within that device's inputs. When the device in use is unplugged and the system's fallback is a
+Bluetooth microphone nobody picked, the engine opens the preferred wired input instead, or turns inputs off when only
+Bluetooth ones are left; the saved state keeps naming the unplugged device. The plugin is untouched: its host owns the inputs.
 
 **Render cores.** The last Advanced row, a drop-down like Sample rate and Buffer size (same `name()` helper: caption,
 `setTitle` "Render cores", tooltip, Tab stop with the combo focus ring): how many CPU cores play the tracks, "Auto (N

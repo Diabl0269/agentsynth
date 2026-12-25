@@ -34,6 +34,19 @@ public:
         driver_.stop(updater_);
         parent.addAndMakeVisible(this);
         toFront(false);
+        fadeAway();
+    }
+
+    /** The same, for the ghost of a tip that is its own desktop window (a pop-up menu's). */
+    void leaveOnDesktop() {
+        driver_.stop(updater_);
+        addToDesktop(juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks |
+                     juce::ComponentPeer::windowIgnoresKeyPresses);
+        setVisible(true);
+        fadeAway();
+    }
+
+    void fadeAway() {
         driver_.start(
             updater_, pm::durationMs(pm::Phase::Out, prefersReducedMotion()),
             [](float t) { return pm::ease(pm::Phase::Out, t); },
@@ -84,6 +97,8 @@ private:
         setVisible(false);
         if (auto* parent = getParentComponent())
             parent->removeChildComponent(this);
+        else if (isOnDesktop())
+            removeFromDesktop();
     }
 
     juce::String text_;
@@ -204,11 +219,15 @@ void AppTooltipWindow::placeBesideAnchor() {
 void AppTooltipWindow::placeAtSyntheticPointer() {
     const auto pointer = syntheticPointer();
     auto* parent = getParentComponent();
-    if (replacing_ || !pointer || parent == nullptr || lastTip_.isEmpty())
+    if (replacing_ || !pointer || lastTip_.isEmpty())
+        return;
+    const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    if (parent == nullptr && display == nullptr)
         return;
     const juce::ScopedValueSetter<bool> guard(replacing_, true);
-    setBounds(getLookAndFeel().getTooltipBounds(lastTip_, parent->getLocalPoint(nullptr, *pointer),
-                                                parent->getLocalBounds()));
+    setBounds(getLookAndFeel().getTooltipBounds(lastTip_,
+                                                parent != nullptr ? parent->getLocalPoint(nullptr, *pointer) : *pointer,
+                                                parent != nullptr ? parent->getLocalBounds() : display->userArea));
 }
 
 void AppTooltipWindow::addTestModeState(juce::DynamicObject& into) const {
@@ -270,13 +289,33 @@ juce::String AppTooltipWindow::getTipFor(juce::Component& c) {
     // juce shows the tip under a resting mouse again by itself, which would take the keyboard's tip away.
     if (hoverTipsBlocked() || (focusRow_ != nullptr && pointerPosition() == focusPointer_))
         return {};
-    auto tip = withoutDrawnName(c, juce::TooltipWindow::getTipFor(c));
+    // No new tip while a button is held. juce keeps the pressed component as the one "under the mouse" through a drag
+    // and shows its tip once the pointer rests half a second, reading rest from the OS cursor (which test-mode input
+    // never moves) and placing the tip beside the pointer, where it takes the drop: the window is a hit-tested sibling,
+    // so the target under it is lost and the drag ends with no drop.
+    if (isAnyMouseButtonDown())
+        return {};
+    auto* client = appInFrontForTest_ ? dynamic_cast<juce::TooltipClient*>(&c) : nullptr;
+    auto tip = withoutDrawnName(c, client != nullptr ? client->getTooltip() : juce::TooltipWindow::getTipFor(c));
     if (tip.isEmpty())
         return tip;
     if (suppresses(c))
         return {};
     lastTip_ = tip;
     return tip;
+}
+
+void AppTooltipWindow::paintOverChildren(juce::Graphics&) {
+    shownTip_ = lastTip_;
+    shownBounds_ = getBounds();
+}
+
+juce::String AppTooltipWindow::leavingTipTextForTest() const {
+    return hasLeavingGhostForTest() ? ghost_->text() : juce::String();
+}
+
+juce::Rectangle<int> AppTooltipWindow::leavingTipBoundsForTest() const {
+    return hasLeavingGhostForTest() ? ghost_->getBounds() : juce::Rectangle<int>();
 }
 
 bool AppTooltipWindow::isFading() const noexcept { return fadingIn_ || hasLeavingGhostForTest(); }
@@ -335,10 +374,19 @@ void AppTooltipWindow::beginFadeOut() {
     fadingIn_ = false;
     setAlpha(1.0f); // hidden now; the next showing starts from its own frame 0
     auto* parent = getParentComponent();
-    if (parent == nullptr || lastTip_.isEmpty() || startAlpha <= 0.0f || !shouldAnimate())
+    const bool painted = shownTip_.isNotEmpty();
+    const auto text = painted ? shownTip_ : lastTip_;
+    const auto bounds = painted ? shownBounds_ : getBounds();
+    shownTip_.clear();
+    // A parentless tip has no window to ask whether it is on screen; juce only hides one that was.
+    const bool animate = parent != nullptr ? shouldAnimate() : PopupMotion::isEnabled();
+    if (text.isEmpty() || startAlpha <= 0.0f || !animate)
         return;
-    ghost_ = std::make_unique<Ghost>(lastTip_, getBounds(), startAlpha);
-    ghost_->leave(*parent);
+    ghost_ = std::make_unique<Ghost>(text, bounds, startAlpha);
+    if (parent != nullptr)
+        ghost_->leave(*parent);
+    else
+        ghost_->leaveOnDesktop();
 }
 
 } // namespace synth::ui

@@ -1,0 +1,4 @@
+# Paths named in docs, CLAUDE.md files or Source/Tests/Tools comments that are meant not to exist in this repo
+# (scripts/check-doc-paths.sh). One per line: <path> | <reason>. An entry that matches no mention fails as stale.
+Tests/Modules/MyNewModuleTests.cpp | docs/modules/development-guide.md shows the layout for a module the reader is about to write
+scripts/nightly-scenarios.mjs | a script of the sibling suite repo that Tools/ui-verify/known-failing.txt names in a note

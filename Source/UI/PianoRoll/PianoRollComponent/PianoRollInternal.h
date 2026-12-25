@@ -6,8 +6,7 @@
 // — each unit that needs one of these constants/helpers includes this header directly and brings the names into scope
 // with `using namespace synth::ui::detail;`, so every call site keeps its unqualified spelling.
 
-#include "UI/Timeline/EdgeScrollTimer.h"
-
+#include "UI/Layout/PianoKeyShape.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace synth::ui::detail {
@@ -63,23 +62,24 @@ inline juce::KeyPress velocityLaneToggleKey() noexcept {
 #endif
 }
 
+// "pianoRollNextLane"'s fallback: the strip's chord with Shift (Ctrl+Alt+Shift+V where Cmd is Ctrl).
+inline juce::KeyPress nextLaneKey() noexcept {
+#if JUCE_MAC
+    return modKey('v', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier);
+#else
+    return modKey('v', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier |
+                           juce::ModifierKeys::shiftModifier);
+#endif
+}
+
 // The properties-file key remembering whether the velocity strip is shown (absent = shown).
 inline const char* velocityLaneVisibleKey() noexcept { return "pianoRollVelocityLaneVisible"; }
 // ... and the height the user dragged it to (absent = PianoRollVelocityLane::kDefaultHeight).
 inline const char* velocityLaneHeightKey() noexcept { return "pianoRollVelocityLaneHeight"; }
+// ... and the stacked lanes, what each shows and its height (ControllerLaneSet::toString; absent = one Velocity lane).
+inline const char* controllerLanesKey() noexcept { return "pianoRollControllerLanes"; }
 
-inline bool isBlackKeyPitchClass(int pitchClass) noexcept {
-    switch (pitchClass) {
-    case 1:
-    case 3:
-    case 6:
-    case 8:
-    case 10:
-        return true;
-    default:
-        return false;
-    }
-}
+inline bool isBlackKeyPitchClass(int pitchClass) noexcept { return pianokeys::isBlackPitchClass(pitchClass); }
 
 // How wide the header's velocity group (Velocity, Humanize, "Set" and the value box) is, defined in
 // PianoRollVelocity.cpp.

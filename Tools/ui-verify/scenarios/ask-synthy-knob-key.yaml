@@ -1,0 +1,21 @@
+# Option-Command-A on a focused knob pins that knob. The user clicks the Filter card's Resonance knob (it takes the
+# keys) and presses Option-Command-A: the chat opens with "About: Resonance on Filter" and the keys in the field.
+# Proof for the key path of check 2 (the knob chip); no check of its own.
+record: true
+test_account: true
+save_project: fro2798 ask synthy knob key
+skip_reopen_check: "the chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Resonance"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: window, name: resonance-focused}
+  - key: {keys: "cmd+alt+a"}
+  - expect: {id: aiSelectionChips, showing: true, within_ms: 3000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "About: Resonance on Filter", fieldHasKeys: "true"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: resonance-chip}

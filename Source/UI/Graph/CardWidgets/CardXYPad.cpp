@@ -9,8 +9,9 @@
 namespace synth::ui {
 
 namespace {
-constexpr float kPlotInset = 8.0f; // keeps the ring at 0 or 1 inside the plate
-}
+constexpr float kCursorRingClear = 1.0f; // the clear band between the cursor's edge and the focus ring's inner edge
+constexpr float kStripFontHeight = 9.5f;
+} // namespace
 
 CardXYPad::CardXYPad() {
     setWantsKeyboardFocus(true);
@@ -21,6 +22,10 @@ CardXYPad::CardXYPad() {
         into.setProperty("bipolarMarkX", markX_);
         into.setProperty("bipolarMarkY", markY_);
         into.setProperty("readout", describe());
+        into.setProperty("drawnReadout", readoutText());
+        const auto ring = pixelsFor(x_, y_);
+        into.setProperty("cursor",
+                         juce::String(juce::roundToInt(ring.x)) + " " + juce::String(juce::roundToInt(ring.y)));
     });
     addAndMakeVisible(*stateProbe_);
 }
@@ -45,8 +50,30 @@ void CardXYPad::setValues(float x, float y) {
     repaint();
 }
 
+void CardXYPad::showAxisStrips() {
+    if (strips_)
+        return;
+    strips_ = true;
+    setSize(getWidth(), kStripsHeight);
+    repaint();
+}
+
+juce::Rectangle<int> CardXYPad::axisStripArea(bool yAxis) const {
+    if (!strips_)
+        return {};
+    const int plateBottom = juce::roundToInt(plateArea().getBottom());
+    return {0, yAxis ? 0 : plateBottom + kStripGap, getWidth(), kStripHeight};
+}
+
+// Rounded first, so a value a hair under the middle of a bipolar axis never reads "-0.00".
 juce::String CardXYPad::valueText(float position, const Axis& axis) const {
-    return juce::String(axis.bipolar ? position * 2.0f - 1.0f : position, 2);
+    const double value = axis.bipolar ? position * 2.0 - 1.0 : (double)position;
+    const double rounded = std::round(value * 100.0) / 100.0;
+    return juce::String(rounded == 0.0 ? 0.0 : rounded, 2);
+}
+
+juce::String CardXYPad::readoutText() const {
+    return strips_ ? "X " + valueText(x_, xAxis_) + "  Y " + valueText(y_, yAxis_) : describe();
 }
 
 juce::String CardXYPad::describe() const {
@@ -84,11 +111,17 @@ juce::String CardXYPad::getTooltip() {
 
 // The plot is the square the pad's width makes, inset so the ring at an edge is not clipped; the readout sits under it.
 juce::Rectangle<float> CardXYPad::plateArea() const {
-    const float side = (float)std::min(getWidth(), getHeight() - kReadoutHeight);
-    return juce::Rectangle<float>(((float)getWidth() - side) * 0.5f, 0.0f, side, side);
+    const int strip = strips_ ? kStripHeight + kStripGap : 0;
+    const float side = (float)std::min(getWidth(), getHeight() - kReadoutHeight - 2 * strip);
+    return juce::Rectangle<float>(((float)getWidth() - side) * 0.5f, (float)strip, side, side);
 }
 
-juce::Rectangle<float> CardXYPad::plotArea() const { return plateArea().reduced(kPlotInset); }
+// The ring's stroke runs inward from the plate's edge, so the plot stands in from it by the cursor's reach, the ring's
+// thickness in this theme and a clear band: the cursor at 0 or 1 stays inside the focus ring in every theme.
+juce::Rectangle<float> CardXYPad::plotArea() const {
+    const float inset = morphplot::kCursorReach + focusRingThickness(synth::theme::themeOf(*this)) + kCursorRingClear;
+    return plateArea().reduced(inset);
+}
 
 // Y runs upwards: a full Y is the top of the plot.
 juce::Point<float> CardXYPad::pixelsFor(float x, float y) const {
@@ -103,7 +136,29 @@ void CardXYPad::paint(juce::Graphics& g) {
     morphplot::paintCursor(g, pixelsFor(x_, y_), 1.0f, colors);
     g.setColour(colors.textMuted);
     g.setFont(juce::Font(juce::FontOptions(10.0f)));
-    g.drawText(describe(), 0, (int)plate.getBottom(), getWidth(), kReadoutHeight, juce::Justification::centred, true);
+    const auto below = strips_ ? axisStripArea(false).getBottom() : (int)plate.getBottom();
+    g.drawText(readoutText(), 0, below, getWidth(), kReadoutHeight, juce::Justification::centred, true);
+    if (strips_) {
+        paintAxisStrip(g, true);
+        paintAxisStrip(g, false);
+    }
+}
+
+// "Y (up arrow) name" or "X (right arrow) name": the letter in the text colour and bold, the rest muted, the name
+// cut short before the chip.
+void CardXYPad::paintAxisStrip(juce::Graphics& g, bool yAxis) const {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    auto area = axisStripArea(yAxis).withTrimmedRight(kChipRoom);
+    const juce::String letter = yAxis ? "Y" : "X";
+    const auto arrow = juce::CharPointer_UTF8(yAxis ? " \xe2\x86\x91 " : " \xe2\x86\x92 ");
+    const juce::Font bold(juce::FontOptions(kStripFontHeight, juce::Font::bold));
+    g.setFont(bold);
+    g.setColour(colors.textPrimary);
+    g.drawText(letter, area.removeFromLeft((int)std::ceil(juce::GlyphArrangement::getStringWidth(bold, letter))),
+               juce::Justification::centredLeft, false);
+    g.setFont(juce::Font(juce::FontOptions(kStripFontHeight)));
+    g.setColour(colors.textMuted);
+    g.drawText(juce::String(arrow) + (yAxis ? yAxis_ : xAxis_).name, area, juce::Justification::centredLeft, true);
 }
 
 // A bipolar axis's zero: a dashed line across the plot at its middle and a small "0" at the line's low end (the
@@ -152,6 +207,8 @@ void CardXYPad::mouseDown(const juce::MouseEvent& e) {
     dragging_ = false;
     if (e.mods.isPopupMenu() || (refusesEdit && refusesEdit()))
         return;
+    if (strips_ && !plateArea().contains(e.position))
+        return; // a press on a strip or the readout is not a jump to the plot's edge
     dragging_ = true;
     fine_.begin(e.position);
     if (onGestureStart)

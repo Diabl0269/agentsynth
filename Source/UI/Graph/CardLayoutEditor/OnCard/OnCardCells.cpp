@@ -4,7 +4,6 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
 #include <map>
 #include <utility>
@@ -40,7 +39,7 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     for (int member : members) {
         const auto& item = plan.items[(size_t)member];
         if (item.param != nullptr)
-            cell.paramIds.push_back(item.param->paramID);
+            cell.paramIds.push_back(item.key());
         if (shown == nullptr && item.shown && item.param != nullptr && item.widget != nullptr &&
             item.widget->isVisible())
             shown = &item;
@@ -50,11 +49,11 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     auto rect = shown->widget->getBounds();
     if (shown->label != nullptr && shown->label->isVisible())
         rect = rect.getUnion(shown->label->getBounds());
-    const auto box = cardBodyCellSize(shown->kind, section.columns, geometry);
+    const auto box = cardBodyCellSize(*shown, section.columns, geometry);
     const int widgetWidth = rect.getWidth();
     if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
-    cell.key = shown->param->paramID;
+    cell.key = shown->key();
     cell.caption = shown->captionText();
     cell.section = sectionIndex;
     cell.rect = rect;
@@ -132,7 +131,7 @@ juce::Rectangle<float> widgetInkRect(juce::Component& widget) {
            widget.getPosition().toFloat();
 }
 
-std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks) {
+std::vector<OnCardCell> collectCells(const OnCardSurface& card, bool syncLooks) {
     std::vector<OnCardCell> cells;
     std::vector<std::pair<int, std::vector<int>>> sources; // each cell's section and members, to rebuild it narrower
     const auto* body = card.getCardBody();
@@ -174,7 +173,7 @@ std::vector<OnCardCell> collectCells(const ModuleComponent& card, bool syncLooks
     return cells;
 }
 
-std::vector<OnCardView> collectViews(const ModuleComponent& card, int section) {
+std::vector<OnCardView> collectViews(const OnCardSurface& card, int section) {
     std::vector<OnCardView> views;
     const auto* body = card.getCardBody();
     if (body == nullptr)
@@ -248,6 +247,37 @@ CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& c
             }
     }
     return layout;
+}
+
+std::optional<CardLayout> repackedAfterResize(const OnCardSurface& card, const std::vector<OnCardCell>& cells,
+                                              CardLayout layout, const juce::String& key, juce::Rectangle<int> before) {
+    const auto* body = card.getCardBody();
+    const auto resized = std::find_if(cells.begin(), cells.end(), [&key](const OnCardCell& c) { return c.key == key; });
+    if (body == nullptr || resized == cells.end() ||
+        (resized->rect.getWidth() == before.getWidth() && resized->rect.getHeight() == before.getHeight()))
+        return std::nullopt;
+    const int section = resized->section;
+    const auto& planSection = body->getPlan().sections[(size_t)section];
+    if (!planSection.freeform)
+        return std::nullopt;
+    std::vector<OnCardCell> row;
+    std::vector<juce::Rectangle<int>> rects;
+    size_t changed = 0;
+    for (const auto& c : cells) {
+        if (c.section != section)
+            continue;
+        if (c.key == key)
+            changed = row.size();
+        row.push_back(c);
+        rects.push_back(c.rect);
+    }
+    const auto g = card.bodyGeometry();
+    const auto packed = oncard::repackRow(rects, changed, before, limitsFor(*body, section, g));
+    if (packed == rects)
+        return std::nullopt;
+    for (size_t k = 0; k < row.size(); ++k)
+        row[k].rect = packed[k];
+    return withCellPositions(std::move(layout), row, collectViews(card, section), g.contentX, planSection.cellTop);
 }
 
 } // namespace synth::ui

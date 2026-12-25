@@ -2,6 +2,7 @@
 #include "CardActionRow.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
 
 namespace synth {
@@ -9,10 +10,10 @@ namespace synth {
 namespace {
 constexpr int kChipHeight = synth::ui::cardactions::kButtonHeight;
 constexpr int kChipGap = synth::ui::cardactions::kButtonGap;
-constexpr int kChipPad = 12;
-constexpr float kChipFontHeight = 12.0f;
-constexpr double kChipBorderContrast = 3.0; // WCAG 1.4.11, against the chat's background
+constexpr int kChipPad = synth::theme::kChipPad;
 constexpr int kNoteGap = 4;
+constexpr int kHeaderGap = 2;        // between the header line and the first chip row
+constexpr float kHeaderFont = 11.0f; // the label's size, the same as the "hidden" note beside it
 constexpr double kLeaveMs = 120.0;
 } // namespace
 
@@ -33,7 +34,6 @@ FollowUpRow::FollowUpRow() {
             if (onSend)
                 onSend(pressed.getButtonText());
         };
-        button.getProperties().set(synth::theme::AppLookAndFeel::kTextFontHeightProperty, kChipFontHeight);
         button.addKeyListener(this);
         addChildComponent(button);
     }
@@ -48,6 +48,14 @@ FollowUpRow::FollowUpRow() {
     };
     hide_.addKeyListener(this);
     addChildComponent(hide_);
+
+    header_.setComponentID("followUpHeader");
+    header_.setText("Suggested follow-ups", juce::dontSendNotification);
+    header_.setFont(juce::Font(juce::FontOptions(kHeaderFont)));
+    header_.setBorderSize(juce::BorderSize<int>(0));
+    header_.setMinimumHorizontalScale(1.0f);
+    header_.setInterceptsMouseClicks(false, false);
+    addChildComponent(header_);
 
     note_.setComponentID("followUpNote");
     note_.setText("Suggestions hidden for this chat.", juce::dontSendNotification);
@@ -73,7 +81,7 @@ FollowUpRow::FollowUpRow() {
             onLayoutChanged();
     };
     chipsFade_ = std::make_unique<synth::ui::FadeVisibility>(
-        std::initializer_list<juce::Component*>{&chips_[0], &chips_[1], &chips_[2], &hide_});
+        std::initializer_list<juce::Component*>{&chips_[0], &chips_[1], &chips_[2], &hide_, &header_});
     chipsFade_->setFadeOutMs(kLeaveMs);
     noteFade_ = std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{&note_, &never_});
     setVisible(false);
@@ -95,6 +103,8 @@ void FollowUpRow::showChips(int anchor, const std::vector<juce::String>& texts) 
         button.setAlpha(1.0f);
     }
     hide_.setVisible(true);
+    header_.setVisible(true);
+    header_.setAlpha(1.0f);
     applyColours();
     fade_->setShown(true);
 }
@@ -166,19 +176,14 @@ bool FollowUpRow::keyPressed(const juce::KeyPress& key, juce::Component* origin)
 
 void FollowUpRow::applyColours() {
     const auto& c = synth::theme::themeOf(*this).colors;
-    for (auto& button : chips_) {
-        synth::ui::cardactions::applyOutlinedStyle(button, c);
-        // A chip is filled like the song card's pills, so it reads as a button on the chat's background.
-        button.setColour(juce::TextButton::buttonColourId, c.surfaceHi);
-        button.setColour(juce::ComboBox::outlineColourId,
-                         synth::theme::nudgeToContrast(c.border, {c.bg0}, kChipBorderContrast));
-        button.setColour(juce::TextButton::buttonOnColourId, c.accent);
-        button.setColour(juce::TextButton::textColourOnId, synth::theme::readableTextOn(c.accent, c.textPrimary));
-    }
+    for (auto& button : chips_)
+        synth::theme::applyChipStyle(button, c);
+    header_.setColour(juce::Label::textColourId, synth::ui::chatPaletteFor(*this).mutedText);
     note_.setColour(juce::Label::textColourId, synth::ui::chatPaletteFor(*this).mutedText);
 }
 
-// The chips flow left to right with the hide button after the last, wrapping when the list is narrow.
+// The chips flow left to right and wrap when the list is narrow, under a header line: the label at the left and the
+// hide button at the right end, so the X has one fixed place whatever the chips do (the board's look B).
 int FollowUpRow::layoutFor(int width, bool apply) {
     int x = 0;
     int y = 0;
@@ -197,11 +202,15 @@ int FollowUpRow::layoutFor(int width, bool apply) {
             juce::roundToInt(juce::GlyphArrangement::getStringWidth(note_.getFont(), note_.getText())) + 4;
         place(note_, textWidth, kNoteGap);
         place(never_, never_.getIdealWidth(), 0);
-    } else {
-        for (int i = 0; i < count_; ++i)
-            place(chips_[(size_t)i], synth::ui::cardactions::fitWidth(chips_[(size_t)i], kChipPad, 40), kChipGap);
-        place(hide_, kChipHeight, 0);
+        return y + kChipHeight;
     }
+    if (apply) {
+        hide_.setBounds(width - kChipHeight, 0, kChipHeight, kChipHeight);
+        header_.setBounds(0, 0, juce::jmax(0, width - kChipHeight), kChipHeight);
+    }
+    y = kChipHeight + kHeaderGap;
+    for (int i = 0; i < count_; ++i)
+        place(chips_[(size_t)i], synth::ui::cardactions::fitWidth(chips_[(size_t)i], kChipPad, 40), kChipGap);
     return y + kChipHeight;
 }
 

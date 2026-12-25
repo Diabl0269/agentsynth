@@ -13,7 +13,7 @@ Every new or changed control:
    sits inside a focus region that moves between its items with the arrow keys (the mixer panel is
    one focusable leaf; its columns are reached with Left/Right, Down moves from a column into its insert, send
    and EQ rows and Up back, Shift+Up/Down nudges the fader; the small icon buttons that take no key of their
-   own -- a column's colour dot and sources badge, and each row's bypass button -- are Tab stops too). It acts on
+   own -- a column's colour dot and sources badge, and each row's bypass button and delete cross -- are Tab stops too). It acts on
    Space/Enter or the arrow keys the way a native control would, and every new key is a rebindable
    action (below). The exceptions are the arrow keys of a list of controls (below), the Settings window's
    Cmd+1..9 (a fixed positional key; see Switching tabs and Tab strips), and a key inside a focused editor that a native control would also
@@ -73,8 +73,8 @@ the slider).
 A track row also takes Cmd+D (rebindable `timelineDuplicateFocusedTrack`) to duplicate its track, named in the row's tooltip and
 beside "Duplicate Track" in its menu; focus follows the copy. It takes Ctrl+E (`timelineShowFocusedTrackModule`) to show its module on the canvas and Ctrl+Cmd+E (Ctrl+Alt+E off the Mac, `timelineToggleFocusedTrackPluginWindow`) to open or close a hosted plugin's window, both named in its tooltip; the row's target button does the same, is a Tab stop with the focus ring, and is named "Show <track> module" (the mixer column header has the same button, "Edit <channel> on canvas"). A row that has a menu (a track row, an automation lane header, a modulator row) has no "..." button: the menu is a
 right-click, Shift+F10 (`KeyboardContextMenuProvider`) or Return on the focused row, the row is named for what it is
-("Cutoff automation lane") and its tooltip lists the three ways in. A picture that only shows state (the modulator
-shape icon) is named and tooltipped but is not a Tab stop; the control it mirrors stays the one that edits.
+("Cutoff automation lane") and its tooltip lists the three ways in. A modulator row's wave button is its Shape menu (a
+Tab stop whose tooltip and spoken value name the shape); controls its height has faded out are no Tab stops.
 A lane header's control chips, its "+" button and the "+" row's buttons are Tab stops with a name and a tooltip ("Name: what it does"); in Edit controls Left/Right walk the chips and Alt+Left/Right move one, as the arrows of a list of controls ([`lane-controls.md`](../timeline/lane-controls.md)).
 
 The question that Backspace or Delete on a track row (or mixer strip) asks is an alert window: Delete is the default button (focused on open, so Return confirms; Cmd+Z undoes it),
@@ -112,8 +112,13 @@ A stepper (`CardStepper`, the number field) is ONE Tab stop titled after the par
 focus ring; Up/Down (Left/Right in a row) step, Enter or a digit opens the type-in box (typable fields), and to a screen
 reader it is one element whose value is the value text. Its tooltip names the gestures. A composite control (the stepper) is registered for
 MIDI Learn as a whole: a right click on any part of it resolves to the registered ancestor
-(`ModuleComponent::mouseDown`). A Hosted Plugin's "+ N more outputs" fold line is a Tab stop that Enter or Space toggles, and its Outputs panel is a popover whose Show switches are Tab stops (Up/Down move between rows, Space toggles, Esc closes), each titled and with a tooltip ([plugin-card-layout](../control/plugin-card-layout.md#outputs-panel)). None of these keys is global, so none is a `ShortcutManager` action. The painted jacks get invisible, click-through, unfocusable stand-ins named
-"Audio L input" and so on, for the accessibility tree only; there is no keyboard cable creation.
+(`ModuleComponent::mouseDown`). A Hosted Plugin's "+ N more outputs" fold line is a Tab stop that Enter or Space toggles, and its Outputs panel is a popover whose Show switches are Tab stops (Up/Down move between rows, Space toggles, Esc closes), each titled and with a tooltip ([plugin-card-layout](../control/plugin-card-layout.md#outputs-panel)). None of these keys is global, so none is a `ShortcutManager` action. The painted jacks get invisible stand-ins named
+"Audio L input" and so on that take no click (a press on the jack still starts a cable) but are Tab stops, after the
+card's body controls and before its header buttons. Return on a jack opens its connections panel
+(`PortPanelController::openFromKeyboard`), the panel takes the keys, and Esc puts them back on the jack. The jack
+that holds the keys wears the shared accent round focus ring (`paintFocusRingAlways`, radius 10 round its dot, stroke
+the theme's focus stroke, outside the shaped-output ring), painted in the card's live layer from real focus; never a
+box. There is no keyboard cable creation: the panel's Add destination connects.
 
 ## Which focus helper
 
@@ -121,6 +126,18 @@ MIDI Learn as a whole: a right click on any part of it resolves to the registere
 | --- | --- |
 | A whole panel or focus region | `paintFocusRegionOutline` (`Source/UI/Layout/FocusRegion.h`) - translucent, panel-weight outline |
 | A small control (button, toggle, knob, slider, custom widget) | `paintFocusRing` (`Source/UI/Layout/FocusRing.h`) - solid accent ring, 1.5x the theme border weight (2.5x on a light theme, where a thin ring vanishes against a white control) |
+
+### The ring is for the keyboard
+
+A mouse press moves keyboard focus as always but shows no ring; the next key shows it, on whatever the keys act on, and
+acts there at once (what `:focus-visible` does on the web). A text field or a combo box keeps its ring after a press,
+since typing goes there, and so do the thin region outlines: they say which panel has the keys. A modifier held alone is
+not a key. One app-wide watcher (`Source/UI/Layout/FocusVisible.h`, installed by `MainComponent`) holds the answer;
+`showsFocusRing` and `paintFocusRing` already ask it, and a painter that calls `paintFocusRingAlways` for a mark that
+stands for keyboard focus asks `showsFocusRing(*this)` or `focusMarksShown()` first, never `hasKeyboardFocus` alone and
+never a flag of its own. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt` presses two controls
+of every class in every focus region of every scene and compares the window after the press and after the next key; a
+painter that skips the question, or a region no scene opens, fails it. `FocusVisibleTests.cpp` pins the rule itself.
 
 Every ring is that one stroke: a painter never sets its own width. A ring that stands off a control (a fader's cap,
 a ticked box, the active dock tab, the Morph Map's plot) sits `kFocusRingGap` (3 px, `FocusRing.h`) outside it, or for the
@@ -130,7 +147,7 @@ ring against it, the tab's gap, and 4.5:1 for the icons on the active tab.
 `FocusRingSweepTests.cpp` measures every focusable control in every theme (thickness, flush or stood off, centred, clear of its text); a control that paints its ring in its own bounds is flush with them (the Library sidebar's Modules/Sounds switch is its own track, the sidebar leaves the air round it; an icon in a header button keeps `kHeaderIconEdgeIndent` clear of the ring). The gaps it still lists are controls whose selected or on state is filled with the accent to the edge, so a ring over it shows thin, and the pill search fields, whose ring stands off outside their bounds; the list only shrinks.
 
 A ring that follows a tracked item rather than the component's own focus (the piano roll's focused
-note) calls `paintFocusRingAlways`, which draws the same ring without the focus check.
+note) calls `paintFocusRingAlways`, which draws the same ring without the focus check (the painter makes the check above).
 
 A control that is only painted (no child component), such as the piano roll's header chips, gets a
 transparent child button over it: it is the Tab stop and carries the name, role and tooltip, while
@@ -186,7 +203,8 @@ entry in `Tests/UI/Accessibility/AccessibilityBaseline.h`:
 
 A panel that keeps real focus on its root while a ring moves across its top bar uses `synth::ui::KeyRing`
 (`Source/UI/Layout/KeyRing.h`): the Timeline's and the Mixer's top bars. The ring is a painted box (`paintFocusRingAlways`,
-drawn in `paintOverChildren`), so it tells a screen reader nothing by itself: the owner returns
+drawn in `paintOverChildren`), or, on a [neutral toolbar button](../layout/chrome.md#neutral-chips), drawn by the button inside its own chip: `KeyRingStop`),
+so it tells a screen reader nothing by itself: the owner returns
 `KeyRing::createAccessibilityHandler()` from its own `createAccessibilityHandler()` (role group, value = the ringed
 control's name, empty when off) and the ring notifies `valueChanged` on every enter, move and leave. The owner's
 `focusLost` calls `leave()`. Down leaves the ring and then runs the owner's optional `KeyRing::onDown`, which puts focus on the first control below the bar (the Timeline's Add Track, the Mixer's strip), so the key never ends on a panel root that draws no ring; Escape only leaves. The Timeline sorts stops by on-screen X; the Mixer passes `Order::given` because its
@@ -204,7 +222,7 @@ the ringed control's name to test mode (`topBarRing`). The main Toolbar and Canv
 
 `Tests/UI/Layout/KeyStandardsSweepTests.cpp` gives every focusable control of every focus region (the reach test's scenes) and every dialog real keyboard focus and presses keys through `RealKeyDelivery.h`, which hands the key to the window's `ComponentPeer::handleKeyPress` (key listeners, then `keyPressed` up the parents) and reports whether and by which component it was handled. It checks: Space reaches the transport (a focused button that consumes it to press itself is fine; a modal prompt keeps it, a tool window hands it to the app) and opens no menu; Cmd+Z reaches the app's undo (not in a text field, nor in the Controllers panel, which has its own history); Return clicks a button once and opens a combo box's menu, which appears touching the combo box and closes on the next Escape; Escape closes a dialog (a text field keeps it). Failures are `<surface> / <control>: <what>`; known ones are in `kKnownGaps` and may only shrink. It runs on macOS and Windows; an entry carries a `GapPlatform` (`SweepPlatform.h`) when only one platform has it, and is not judged on the other. `RealKeyDelivery.h` is the helper for any test that needs a key delivered as the OS does.
 
-`Tests/UI/Layout/ReachSweepTests.cpp` (walker in `ReachSweepWalk.h`) is the real-key reach sweep. In each scene (every main view with the dock open, the canvas with it closed, the library showing Sounds, the timeline's and the mixer's side panes, a piano roll, a drum machine, the AI panel with the Mod Matrix) it focuses each region and presses Down, Up, Left, Right, Tab, Shift+Tab and Escape from every place focus lands, walks the key rings (toolbars, the timeline's and mixer's top bars, the mixer's focused column, the zones pane's cursor) to their end, and presses Cmd+1..4 and Cmd+Shift+Up each followed by the arrows, all through `RealKeyDelivery.h`. After every key it asserts: focus is in some region; the stop it landed on draws a ring (a ring source of its region shows, or rendering the region with focus on the stop and on a neutral helper differs around it); no ring is left on after focus left its owner; Tab and Shift+Tab that leave a region land in the next open one. After the walk every stop of the region (and every ring stop) must have been reached by keys. Failures are `<scene> / <region id> / <control>: <what>` and known ones live in `kKnownGaps`, a list that may only shrink; a gap marked `varies` shows on some machines only (the CI runner's screen and timing differ) and is not judged when it is not found. `AGENTSYNTH_REACH_VERBOSE=1` prints every step. `TheLibraryColumnStepsRootSwitchSearchListWithRealKeysInBothViews` in the same file presses real Down and Up keys through the library column in every scene and both views: the region cycle lands on the column's root (ringed whole), then the Modules / Sounds switch, the search field and the list, and back.
+`Tests/UI/Layout/ReachSweepTests.cpp` (walker in `ReachSweepWalk.h`) is the real-key reach sweep. In each scene (every main view with the dock open, the canvas with it closed, the library showing Sounds, the timeline's and the mixer's side panes, a piano roll, a drum machine, the AI panel with the Mod Matrix) it focuses each region and presses Down, Up, Left, Right, Tab, Shift+Tab and Escape from every place focus lands, walks the key rings (toolbars, the timeline's and mixer's top bars, the mixer's focused column, the zones pane's cursor) to their end, and presses Cmd+1..4 and Cmd+Shift+Up each followed by the arrows, all through `RealKeyDelivery.h`. After every key it asserts: focus is in some region; the stop it landed on draws a ring (a ring source of its region shows, or rendering the region with focus on the stop and on a neutral helper differs around it); no ring is left on after focus left its owner; Tab and Shift+Tab that leave a region land in the next open one. After the walk every stop of the region (and every ring stop) must have been reached by keys. Failures are `<scene> / <region id> / <control>: <what>` and known ones live in `kKnownGaps`, a list that may only shrink; a gap marked `varies` shows on some machines only (the CI runner's screen and timing differ) and is not judged when it is not found. `AGENTSYNTH_REACH_VERBOSE=1` prints every step. `ATabWhileAnActionToastShowsLandsOnItsButtonFromEveryRegionOfEveryScene` shows an action toast on each surface (canvas, timeline) in every scene and presses real Tab, Shift+Tab, Escape and Return from every open region: Tab lands on the toast's button, Escape dismisses it and gives the keys back, Return presses it once. `TheLibraryColumnStepsRootSwitchSearchListWithRealKeysInBothViews` in the same file presses real Down and Up keys through the library column in every scene and both views: the region cycle lands on the column's root (ringed whole), then the Modules / Sounds switch, the search field and the list, and back.
 
 ## Tab order follows reading order
 
@@ -318,7 +336,7 @@ landmark is brighter and wider than a snap line, and an out-of-key note is dotte
 warning for harmonics) only adds to that. **Ring helpers** is a button after Draw (Return or Space opens its menu, the
 arrows pick an item; Stack harmonics opens a popover whose Root, Harmonics, Each quieter by, Width, Cancel and
 Stack are each a named, tooltipped Tab stop, Return stacks, Esc closes). On the card, the Custom type's Cutoff knob menu (right-click or the open-context-menu key)
-holds **Snap to notes**; snapped, Up/Down step one note and the knob's value reads "A3 220" (the note and the whole hertz; a screen reader hears "A3 220 hertz").
+holds **Snap to notes**; snapped, Up/Down step one note and the knob's value reads "A2 220" (the note and the whole hertz; a screen reader hears "A2 220 hertz").
 
 ## Verifying for real
 
@@ -426,7 +444,7 @@ switch's segments), and a joined edge stays flush. The bottom dock's tab draws i
 The sweep paints each control's at-rest image with `setFocusFillStepShownForTest(true)`, so the stepped band is part of
 the rest image and only the ring is the difference.
 
-A chip whose fill is the accent to its edge can instead be given permanent room for its ring, so nothing steps in: the card header chips and the chips over a picture (the Filter's and the Parametric EQ's icon toggles; `CardChipPaint.h`) stand in a component 5 px larger on every side and paint the ring at the chip plus `kFocusFillGap` plus the stroke, and a captioned compact toolbar chip (the mixer bar's Inserts, Sends, EQ) sits `kCompactChipRingRoom` inside its button. The lit fill is then the same box with and without focus, so a mouse click, which gives the control keyboard focus, never shrinks it (`CardHeaderChipSweepTest`, `MixerChipSweepTest`). The captioned Inline layouts (the timeline's transport row, the pitch grid and mod curve rows) and the uncaptioned dock strip chips still step in: their bars are 26 to 34 px tall, too short for the ring's room. Such a control does not set `kFocusFillHasOwnBandProperty`.
+The card header chips and the chips over a picture (the Filter's and the Parametric EQ's icon toggles; `CardChipPaint.h`) follow the same rule with the ring on the chip's own edge: no gap while unlit, the ring is the chip's box (so it never reaches the card's border or a neighbour), and a lit fill steps in from it by the stroke plus `kCardChipFillGap` (1 px, not the 2 px other filled controls use, so the lit surface of an 18 px chip stays large) through `focusSteppedFill` while the ring shows; the glyph stays centred and is drawn small enough to sit inside that fill in every theme. `CardHeaderChipSweepTest` measures the painted ring in every theme, at Soft and Rich, selected and not, by click and by key (at least 1 px clear of the card's border, the chip's own edge, the stepped fill). Every inline toolbar chip, captioned or not (the mixer bar's Inserts, Sends, EQ; the timeline's Add Track, Snap and Sizing; the pitch grid's and mod curve window's Snap and Snap mode; the dock strip's canvas chips), instead sits `kChipRingRoom` inside its button, which is `kChipRingPad` (11 px) larger than the chip both ways, so the lit fill is the same box with and without focus and a mouse click, which gives the control keyboard focus, never shrinks it (`MixerChipSweepTest`, also covering every inline site in `MixerPanelComponentTests.cpp`, whose scan fails a new `setLayout(ToolbarButtonLayout::Inline...)` call site that is not swept). Such a control does not set `kFocusFillHasOwnBandProperty`.
 
 The toggle pill (the footer row's Sync, Poly, Run) and a lit piano key step in the same way through
 one helper, `focusSteppedFill` (`FocusRing.h`): it limits a fill (and the rim drawn in the accent) to the ring's area less
@@ -459,7 +477,7 @@ the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a s
 Up on the first row goes to the last and Down on the last to the first. Research (from using them, not re-measured in
 a harness): macOS menus, VS Code quick-open and Raycast wrap; Spotlight is the one launcher that may stop at the top
 row, and the three that wrap agree with the app's other lists. One function, so no picker re-implements it; disabled
-rows are skipped across the wrap and headings are never stops. Guard: `ModMatrixPickerWrapTests.cpp`.
+rows are skipped across the wrap and headings are never stops. Guard: the `ModMatrixPickerWrap` tests in `ModMatrixPickerTests.cpp`.
 
 Every other key, and an arrow with any other modifier, passes through untouched. Scrolling the newly focused
 control into view is the owner's `ScrollIntoViewOnFocus`.

@@ -10,7 +10,6 @@
 #include "Modules/ModCurve.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
-#include "UI/Graph/CardBody/MacroCurveGlyph.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/CardLayoutEditorModel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
@@ -18,6 +17,9 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Graph/GraphEditor/GraphEditorShapedOutputs.h"
+#include "UI/Graph/JackInset.h"
+#include "UI/Graph/ModuleComponent/ShapedOutputRing.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/ModCurve/ModCurveBox.h"
 
@@ -529,7 +531,7 @@ TEST(OnCardMacros, TheDefaultIsAGridOfTwoRowsOfFourAndTheJacksStayInTheRightGutt
     EXPECT_GT(m.pos("macro5").y, m.pos("macro1").y);
     EXPECT_EQ(m.pos("macro5").x, m.pos("macro1").x);
     for (int i = 0; i < 8; ++i)
-        EXPECT_EQ(m.card().getPortCenter(i, false).x, m.card().getWidth() - 10);
+        EXPECT_EQ(m.card().getPortCenter(i, false).x, m.card().getWidth() - synth::ui::kJackInset);
 }
 
 TEST(OnCardMacros, TabReachesTheCountThenEveryMacroKnobInOrderAndEveryStopIsNamed) {
@@ -741,30 +743,65 @@ TEST(OnCardMacros, FlippingAKnobToBiThroughThePanelSwitchIsPerKnobAndOneUndoStep
     EXPECT_FALSE(m.macros->isBipolar(1));
 }
 
-// ---- A Macros knob's response curve: the small box in the panel and the glyph on the card ----
+TEST(OnCardMacros, CancelAndEscPutKnobNamesPolarityAndCurvesBackAsOneStep) {
+    for (const bool viaEsc : {false, true}) {
+        SCOPED_TRACE(viaEsc ? "Esc" : "Cancel");
+        MacrosRig m;
+        auto* panel = openControlPanel(m.rig, *m.editor, "macro3");
+        ASSERT_NE(panel, nullptr);
+        panel->getNameEditorForTest().setText("Cutoff", false);
+        panel->commitNameForTest();
+        clickSegment(panel->getPolarityForTest(), 1);
+        panel->getCurveBoxForTest()->presetChip(1).onClick();
+        ASSERT_EQ(m.macros->getMacroName(2), "Cutoff");
+        ASSERT_TRUE(m.macros->isBipolar(2));
+        ASSERT_FALSE(m.macros->getMacroCurve(2).isLinear());
 
-TEST(OnCardMacros, TheCurveBoxBendsTheKnobsCurveShowsTheGlyphAndIsOneUndoStep) {
+        panel->onRequestClose(); // the panel takes the first Esc; the session ends after it
+        if (viaEsc)
+            m.editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        else
+            m.editor->getEditBarForTest().getCancelButton().onClick();
+
+        EXPECT_EQ(m.macros->getMacroName(2), "M3");
+        EXPECT_EQ(widgetOf(m.card(), "macro3")->getTitle(), "M3");
+        EXPECT_FALSE(m.macros->isBipolar(2));
+        EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear());
+
+        ASSERT_TRUE(m.rig.canvas.undo.undo()) << "Cmd+Z after Cancel brings the edits back in one step";
+        auto* node = m.rig.canvas.engine.getGraph().getNodeForId(m.id);
+        ASSERT_NE(node, nullptr);
+        auto* bank = dynamic_cast<MacroControlModule*>(node->getProcessor());
+        ASSERT_NE(bank, nullptr);
+        EXPECT_EQ(bank->getMacroName(2), "Cutoff");
+        EXPECT_TRUE(bank->isBipolar(2));
+        EXPECT_FALSE(bank->getMacroCurve(2).isLinear());
+    }
+}
+
+// ---- A Macros knob's response curve: the small box in the panel and the ring round its output ----
+
+TEST(OnCardMacros, TheCurveBoxBendsTheKnobsCurveRingsItsOutputAndIsOneUndoStep) {
     MacrosRig m;
     auto* panel = openControlPanel(m.rig, *m.editor, "macro3");
     ASSERT_NE(panel, nullptr);
     auto* box = panel->getCurveBoxForTest();
     ASSERT_NE(box, nullptr);
-    auto* glyph = synth::MacroCurveGlyph::of(*widgetOf(m.card(), "macro3"));
-    ASSERT_NE(glyph, nullptr);
-    EXPECT_FALSE(glyph->isBent());
     EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear());
+    EXPECT_EQ(widgetOf(m.card(), "macro3")->findChildWithID("macroCurveGlyph"), nullptr)
+        << "no curve glyph on the knob";
 
     box->presetChip(1).onClick(); // Exp
     EXPECT_EQ(m.macros->getMacroCurve(2), synth::ModCurve::preset(synth::ModCurve::Preset::Exp));
     EXPECT_TRUE(m.macros->getMacroCurve(0).isLinear()) << "only this knob bends";
-    synth::test::waitUntil([&] { return glyph->isBent(); });
-    EXPECT_TRUE(glyph->isBent());
-    EXPECT_FALSE(synth::MacroCurveGlyph::of(*widgetOf(m.card(), "macro1"))->isBent());
+    synth::ui::shaped_outputs::tick(m.rig.canvas.editor);
+    EXPECT_TRUE(m.card().getShapedRing().stateFor(2).knobBent);
+    EXPECT_FALSE(m.card().getShapedRing().stateFor(0).knobBent);
 
     ASSERT_TRUE(m.undo());
     EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear()) << "one step takes the curve back";
-    synth::test::waitUntil([&] { return !glyph->isBent(); });
-    EXPECT_FALSE(glyph->isBent());
+    synth::ui::shaped_outputs::tick(m.rig.canvas.editor);
+    EXPECT_FALSE(m.card().getShapedRing().stateFor(2).knobBent);
 }
 
 TEST(OnCardMacros, TheCurveBoxIsReachedByTabBeforeHideIsNamedAndTipped) {

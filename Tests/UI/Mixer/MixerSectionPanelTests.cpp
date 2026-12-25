@@ -188,7 +188,7 @@ TEST_F(MixerSectionPanelTest, ToolbarToggleHidesASectionInEveryColumnAndShowsItA
         auto& strip = column->getCollapsedSectionForTest(MixerSection::Sends);
         EXPECT_TRUE(strip.isVisible());
         EXPECT_EQ(strip.getHeight(), Layout::kCollapsedHeight);
-        EXPECT_EQ(strip.getSummary(), "no sends");
+        EXPECT_EQ(strip.getSummary(), "No sends");
         EXPECT_EQ(column->getFaderForTest().getSlider().getHeight(), faderBefore + 60 - Layout::kCollapsedHeight)
             << "the fader gets the space back";
     }
@@ -220,7 +220,7 @@ TEST_F(MixerSectionPanelTest, EqToggleHidesTheCurveEverywhereAndTheStripBringsIt
     EXPECT_EQ(column->getCollapsedSectionForTest(MixerSection::Eq).getSummary(), "EQ");
     auto* other = strips()[1];
     EXPECT_EQ(other->getCollapsedSectionForTest(MixerSection::Eq).getSummary(),
-              other->getEqThumbnailForTest().isVisible() ? "EQ" : "no EQ");
+              other->getEqThumbnailForTest().isVisible() ? "EQ" : "No EQ");
     EXPECT_EQ(persistedInt(*mc, Layout::kEqHiddenKey), 1);
 
     auto& otherStrip = strips()[1]->getCollapsedSectionForTest(MixerSection::Eq);
@@ -600,7 +600,7 @@ TEST_F(MixerSectionPanelTest, ToolbarButtonsShowTheirNameBesideTheIconAndFitTheB
         EXPECT_TRUE(toolbar.getLocalBounds().contains(b.getBounds())) << kButtonNames[i];
         const auto chip = synth::theme::toolbarChipBounds(b);
         EXPECT_LE(chip.getBottom(), (float)b.getHeight()) << "the chip is not shifted down by a caption row";
-        EXPECT_LT(chip.getRight(), (float)b.getWidth()) << "the caption sits to the right of the chip";
+        EXPECT_FLOAT_EQ(chip.getWidth(), (float)b.getWidth()) << "one chip holds glyph and caption";
     }
 }
 
@@ -765,8 +765,9 @@ TEST(ThemeSweepToolbarIcons, MixerToolbarButtonsTakeTheRootsThemeColourFromTheFi
         for (auto* button : buttons) {
             if (button->getWidth() <= 0 || button->getIcon() == synth::theme::Icon::kCount)
                 continue;
-            const auto hue = synth::ui::toolbarGroupHue(themes[i], button->getGroup());
-            EXPECT_GT(tsweep::solidPixelsOf(tsweep::renderToImage(*button), hue), 0)
+            const auto& colours = themes[i].colors;
+            const auto expected = button->getToggleState() ? colours.accent : colours.textPrimary;
+            EXPECT_GT(tsweep::solidPixelsOf(tsweep::renderToImage(*button), expected), 0)
                 << themes[i].id << ": " << button->getName() << " does not show the theme's colour";
             ++checked;
         }

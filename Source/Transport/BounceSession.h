@@ -4,6 +4,7 @@
 #include <functional>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
+#include <limits>
 #include <memory>
 
 class AudioEngine;
@@ -16,6 +17,8 @@ class OfflineTransportDriver;
 // definitions.
 struct MetronomeForceOffGuard;
 struct ExternalMidiSuspendGuard;
+class LoudnessMeter;
+class MasterLoudnessSuspendGuard;
 
 // The choreography behind BounceExporter::bounce(), split into resumable steps so a caller can
 // interleave "render a handful of blocks" with something else (a UI progress tick) instead of
@@ -67,6 +70,8 @@ public:
 
 private:
     void restoreTransportAndEngine();
+    bool writeBlock(const juce::AudioBuffer<float>& block);
+    void measureWritten(const juce::AudioBuffer<float>& block, int start, int frames);
 
     AudioEngine& engine_;
     juce::File outFile_;
@@ -75,6 +80,9 @@ private:
 
     std::unique_ptr<MetronomeForceOffGuard> metronomeGuard_;
     std::unique_ptr<ExternalMidiSuspendGuard> externalMidiGuard_;
+    std::unique_ptr<MasterLoudnessSuspendGuard> liveLoudnessGuard_;
+    std::unique_ptr<LoudnessMeter> fileLoudness_; // the written file's own meter, never the live one
+    juce::AudioBuffer<float> clippedBlock_;       // measureWritten()'s scratch
     std::unique_ptr<OfflineTransportDriver> driver_;
     std::unique_ptr<juce::TemporaryFile> temporary_;
     std::unique_ptr<juce::AudioFormatWriter> writer_;
@@ -92,6 +100,10 @@ private:
 
     juce::int64 expectedTotalSamples_ = 0;
     juce::int64 samplesWritten_ = 0;
+    juce::int64 fileLength_ = std::numeric_limits<juce::int64>::max(); // known once the range is done
+    juce::int64 samplesRendered_ = 0;                                  // the range and the tail, latency included
+    int skipRemaining_ = 0; // frames still to drop: the delay of the whole mix's latent effects
+    int flushBlocks_ = 0;   // rendered after the tail, so the delayed end of the mix comes out
     int streamDropouts_ = 0;
     bool cancelled_ = false;
     bool writeFailed_ = false;

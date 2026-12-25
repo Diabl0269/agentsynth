@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -35,14 +36,37 @@ public:
      *  segment (the last wraps to the first). */
     void setArrowsSelect(bool arrowsSelect) noexcept { arrowsSelect_ = arrowsSelect; }
     bool getArrowsSelect() const noexcept { return arrowsSelect_; }
+    /** A greyed segment (default: all are live) cannot be picked by a press, a key or a screen reader; keys step
+     *  over it. setSelectedIndex still selects it. */
+    void setSegmentEnabled(int index, bool enabled);
+    bool isSegmentEnabled(int index) const noexcept {
+        return index >= 0 && index < segments_.size() && segments_[index]->isEnabled();
+    }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
-    /** Keeps every label at least `px` from its segment's left edge (room for a parked cable's dot); 0 keeps the
-     *  usual padding, which gives way in a strip too narrow for its words. A label that still does not fit is cut
-     *  with an ellipsis. */
-    void setLabelClearLeft(int px);
-    int getLabelClearLeft() const noexcept { return labelClearLeft_; }
+    /** Room (px) a label keeps from its segment's right edge while a parked cable's dot stands on that segment
+     *  (setSegmentDotParked). Words rest centred in their segments; only a segment too narrow to centre its word
+     *  clear of the dot moves it, and only while the dot is there. A label that still does not fit is cut with an
+     *  ellipsis. 0 (the default) reserves nothing. */
+    void setLabelClearRight(int px);
+    int getLabelClearRight() const noexcept { return labelClearRight_; }
+
+    /** Tells the switch a parked cable's dot stands (or no longer stands) on a segment. The word glides aside to
+     *  clear it, and back, under the motion settings; unseen, or with animations off, it lands at once. */
+    void setSegmentDotParked(int index, bool parked);
+    bool isSegmentDotParked(int index) const noexcept {
+        return index >= 0 && index < (int)dotTo_.size() && dotTo_[(size_t)index] > 0.5f;
+    }
+    /** How far a segment's word has moved aside for its dot (0 resting centred, 1 clear of the dot). */
+    float getSegmentDotShift(int index) const noexcept {
+        return index >= 0 && index < (int)dotNow_.size() ? dotNow_[(size_t)index] : 0.0f;
+    }
+    /** Test seams: land a running dot glide, step it to `ms` after its first frame, and let a strip that is not on
+     *  screen run one (a hidden strip lands at once, since no frames reach it). */
+    void completeDotGlideForTest() { dotGlide_.completeForTest(); }
+    void stepDotGlideForTest(double ms) { dotGlide_.stepForTest(ms); }
+    void setDotGlideOffScreenForTest(bool on) noexcept { dotGlideOffScreen_ = on; }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -55,12 +79,18 @@ public:
 
 private:
     int segmentAt(juce::Point<int> local) const;
+    /** The first live segment from `from` going by `step`; the chosen one when there is none. */
+    int liveSegment(int from, int step) const;
     void fitLabelPadding();
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
-    int labelClearLeft_ = 0;
-    bool tight_ = false; ///< Too narrow to pad its words: the focus ring moves out over the border.
+    int labelClearRight_ = 0;
+    std::vector<float> dotNow_, dotFrom_, dotTo_; ///< per segment: word moved aside for a parked dot, 0..1
+    juce::VBlankAnimatorUpdater vblank_{this};
+    AnimationDriver dotGlide_;
+    bool dotGlideOffScreen_ = false; ///< test seam
+    bool tight_ = false;             ///< Too narrow to pad its words: the focus ring moves out over the border.
     bool arrowsSelect_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)

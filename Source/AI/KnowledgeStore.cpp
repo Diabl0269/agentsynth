@@ -1,7 +1,9 @@
 #include "AI/KnowledgeStore.h"
+#include "Project/SafeFileWrite.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <iterator>
+#include <set>
 
 namespace synth {
 
@@ -11,8 +13,6 @@ using knowledge::Source;
 using knowledge::State;
 
 namespace {
-constexpr int kMaxGlobalNotes = 200; // a hand-edited file cannot grow the list without end
-
 bool isSongNote(const Note& n) { return n.reach == Reach::ThisSong; }
 } // namespace
 
@@ -105,9 +105,44 @@ bool KnowledgeStore::editNote(const juce::String& id, const juce::String& text, 
     auto& note = state_.notes[static_cast<size_t>(i)];
     note.text = clean;
     note.reach = reach;
-    note.source = Source::FromYou; // an edited note is the user's now
+    note.source = Source::FromYou; // an edited note is the user's now,
+    note.why.clear();              // and the reason was for the old words
     commit(before);
     return true;
+}
+
+KnowledgeStore::ImportResult KnowledgeStore::importNotes(const std::vector<Note>& notes) {
+    const auto wordsKey = [](const Note& n) { return knowledge::lineForRequest(n.text).toLowerCase(); };
+    std::set<juce::String> have;
+    for (const auto& n : state_.notes)
+        have.insert(wordsKey(n));
+
+    ImportResult result;
+    const State before = state_;
+    int room = kMaxGlobalNotes - globalCount();
+    for (const auto& from : notes) {
+        Note note;
+        note.text = knowledge::cleanNoteText(from.text);
+        if (note.text.isEmpty())
+            continue;
+        if (have.count(wordsKey(note)) > 0) {
+            ++result.alreadyHere;
+            continue;
+        }
+        if (room <= 0) {
+            ++result.noRoom;
+            continue;
+        }
+        --room;
+        have.insert(wordsKey(note));
+        note.id = juce::Uuid().toString();
+        note.source = Source::Imported;
+        note.why = knowledge::cleanWhy(from.why);
+        result.addedIds.add(note.id);
+        state_.notes.push_back(std::move(note));
+    }
+    commit(before);
+    return result;
 }
 
 bool KnowledgeStore::setNoteEnabled(const juce::String& id, bool enabled) {
@@ -222,7 +257,7 @@ void KnowledgeStore::saveGlobal() const {
     obj->setProperty("learnOn", learnOn_);
     obj->setProperty("notes", list);
     globalFile_.getParentDirectory().createDirectory();
-    globalFile_.replaceWithText(juce::JSON::toString(juce::var(obj)));
+    writeTextSafely(globalFile_, juce::JSON::toString(juce::var(obj)));
 }
 
 void KnowledgeStore::loadGlobal() {

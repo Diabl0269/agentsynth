@@ -99,6 +99,14 @@ check "a static Typeface::Ptr is flagged" "verdict" \
     "$(flagged "$(fixture u2.cpp 'static juce::Typeface::Ptr face = load();')")" "yes"
 check "a static Font without the juce:: prefix is flagged" "verdict" \
     "$(flagged "$(fixture u3.cpp 'static Font f{14.0f};')")" "yes"
+check "a namespace-scope const Font without the word static is flagged" "verdict" \
+    "$(flagged "$(fixture u4.cpp $'namespace {\nconst juce::Font kTitleFont(13.0f, juce::Font::bold);\n}')")" "yes"
+check "a namespace-scope FontOptions with braces is flagged" "verdict" \
+    "$(flagged "$(fixture u5.cpp 'juce::FontOptions kBody{12.0f};')")" "yes"
+check "a free function or member definition returning Font passes" "verdict" \
+    "$(flagged "$(fixture u6.cpp $'juce::Font titleFont(float height) { return {}; }\njuce::Font Card::bodyFont() const { return {}; }\nconst juce::Font& Card::ref() const;')")" "no"
+check "an indented local Font passes" "verdict" \
+    "$(flagged "$(fixture u7.cpp $'void f() {\n    const juce::Font font(12.0f);\n}')")" "no"
 check "a static member function returning Font passes" "verdict" \
     "$(flagged "$(fixture v.h $'static juce::Font uiFont(float height);\nstatic juce::Typeface::Ptr get() { return p; }')")" "no"
 check "the static-font-ok marker exempts" "verdict" \

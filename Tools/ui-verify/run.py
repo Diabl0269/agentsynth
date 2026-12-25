@@ -39,7 +39,7 @@ claim is on screen. It takes one frame held 1.5 s, saves that image as `<out>/pr
 and, once the video is written, cuts `<out>/<scenario>-<name>.mp4` from 2.5 s before the mark to 3 s after (4 to 6 s
 long when the video allows; `before_s: N`, a number above 0 up to 30, starts it N s before the mark frame instead and ends it with the frame's hold, with no 6 s cap: one clip of a walk of several steps). With `record`, each `click` first films the pointer gliding in (four `hover`s from 60 px up-left, 0.1 s a frame; `approach: false` skips it), so a mark right after a click that changes the screen has a clip of before, approach and after. Put it while the popup or hover it shows is still open; the summary lists the stills and clips.
 
-`glide: {name: <slug>, do: {<command>: {args}}, frames: N}` (needs `record: true`; `frames` 4 to 40, default 12; `crop: {x, y, w, h}` limits the strip image to that part of the frame, in two columns) sends
+`glide: {name: <slug>, do: {<command>: {args}}, frames: N}` (needs `record: true`; `frames` 4 to 80, default 12; `crop: {x, y, w, h}` limits the strip image to that part of the frame, in two columns) sends
 the command and then films the screen N times in a row, 0.1 s a frame, instead of the one frame a step normally gets:
 a 220 ms slide or fade is thus a dozen frames in the video, not one held frame caught mid-way (which reads as a blue
 block). It also saves `<out>/proof/<name>-strip.png`, the frames tiled in rows of four. The step takes no frame of its own
@@ -50,6 +50,7 @@ only 16 ms, so a slowed glide needs about 10 x N frames: a glide after `slow_mot
 the landed state fails as "ended mid-motion".
 
 `${FIXTURES}`, `${OUT}` and `${SCRATCH}` (the run's temporary settings directory) are replaced in every string.
+An `openProject` of a path under `${FIXTURES}` opens the run's own copy of that bundle (autosave sidecars left out), so the app never autosaves beside the committed fixture and a stale sidecar there cannot block a run.
 `- copyFixture: {name: x.agsproj}` copies `${FIXTURES}/x.agsproj` into `${SCRATCH}/x.agsproj` for a scenario that
 changes its project and must not change the committed copy; `from: <bundle>` (`~` expanded) copies a project that is not
 in the repository instead (a private one on this machine), without its autosave sidecars; `to: <name>` puts the copy under another name (`name: SoundPacksBundledOnly, to: SoundPacks` seeds the sound-packs folder from a fixture of its own). An `expect` is retried for `within_ms` (default 500) so a
@@ -71,13 +72,13 @@ sys.path.insert(0, HERE)
 from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
 from ax_dump import write_ax_dump  # noqa: E402
 from project_files import localise_scratch_files  # noqa: E402,F401
-import runner_expect, runner_generated, runner_glide, runner_points, runner_realism  # noqa: E402
+import runner_expect, runner_generated, runner_glide, runner_load, runner_points, runner_realism, runner_retry  # noqa: E402
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
-import runner_stub  # noqa: E402
+import runner_mcp, runner_signals, runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
-                             _check_mark, _check_slow_motion)
+                             _check_mark, _check_slow_motion, _print_proof)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -371,15 +372,21 @@ def check_expect(args, app, remembered=None):
     return "; ".join(problems) or None
 
 
-def run_expect(args, app, sleep=time.sleep, clock=time.monotonic, remembered=None):
-    """check_expect, retried until `within_ms` has passed. Returns (ok, message)."""
-    deadline = clock() + args.get("within_ms", 500) / 1000.0
+def run_expect(args, app, sleep=time.sleep, clock=time.monotonic, remembered=None, slowdown=runner_load.machine_slowdown):
+    """check_expect, retried until `within_ms` has passed. A loaded machine waits `slowdown` times as long, decided when the
+    time runs out (an app that answers late is not one that never answers); an idle one waits exactly `within_ms`."""
+    within = args.get("within_ms", 500) / 1000.0
+    deadline, extended = clock() + within, False
     while True:
         message = check_expect(args, app, remembered)
         if message is None:
             return True, ""
         if clock() >= deadline:
-            return False, message
+            factor = 1.0 if extended else slowdown()
+            if factor < runner_load.LOADED_AT:
+                return False, message
+            extended, deadline = True, deadline + within * (factor - 1.0)
+            continue
         sleep(0.05)
 
 
@@ -726,16 +733,12 @@ class Runner:
                 app.call("key", keys="space" if char == " " else char, **extra)  # the key parser splits on spaces
             reply = {"typed": len(str(args.get("text", "")))}
         elif command == "copyFixture":
-            destination = os.path.join(self.settings_dir, args.get("to") or args["name"])
-            source = os.path.expanduser(args["from"]) if args.get("from") else os.path.join(FIXTURES, args["name"])
-            if not os.path.isdir(source):
-                self._record(index, command, args, None, False, "no project at " + source)
-                return False, "copyFixture: no project at %s" % source
-            shutil.copytree(source, destination)
-            for leftover in os.listdir(destination):  # openProject refuses a bundle with an autosave sidecar
-                if leftover.startswith("autosave") and leftover.endswith(".json"):
-                    os.remove(os.path.join(destination, leftover))
-            reply = {"copied": destination}
+            reply, missing = runner_reopen.copy_fixture(args, self.settings_dir, FIXTURES)
+            if missing:
+                self._record(index, command, args, None, False, missing)
+                return False, "copyFixture: " + missing
+        elif command == "mcp":
+            reply = runner_mcp.run(app, args)  # an MCP client over the app's agent server (runner_mcp.py)
         elif command == "restart":
             app.stop()  # the settings directory is the runner's own, so it stays
             self.slowed = False  # the new instance starts at real time
@@ -814,7 +817,10 @@ class Runner:
         if self.scenario.realism.skip_reopen_check or not expects:
             return True, ""
         before = [runner_reopen.describe(args, self.app, list_ids) for args in expects]
-        self.app.stop()  # the scenario's own instance has said what it holds; the fresh one reads the bundle
+        try:
+            self.app.stop()  # the scenario's own instance has said what it holds; the fresh one reads the bundle
+        except TestModeError as error:
+            return False, str(error)
         self.slowed = False  # nothing is left to set back
         try:
             message = runner_reopen.reopen_message(self.app_factory, self.app_path, bundle, expects, before, self.remembered,
@@ -868,6 +874,8 @@ class Runner:
             self.recorder.frame(self.app)
         for index, (command, raw_args) in enumerate(self.scenario.steps, 1):
             args = _substitute(raw_args, self.variables)
+            if command == "openProject":
+                args["path"] = runner_reopen.private_fixture(args.get("path", ""), FIXTURES, self.settings_dir)
             instant = args.pop("instant", None) if command not in ("expect", "mark") else None
             try:
                 ok, message = self._step(index, command, args, instant)
@@ -894,7 +902,7 @@ class Runner:
         os.makedirs(self.out_dir, exist_ok=True)
         self.settings_dir = tempfile.mkdtemp(prefix="agentsynth-scenario-")
         self.variables["SCRATCH"] = self.settings_dir
-        stub = None
+        stub, passed, message = None, False, ""
         self._write_settings(self.settings_dir)
         if self.scenario.record:
             frames_dir = os.path.join(self.settings_dir, "video-frames")
@@ -909,10 +917,9 @@ class Runner:
             if self.scenario.save_project and self.app is not None:
                 save_error = self._save_project()
                 if save_error and passed:
-                    return False, "save_project: %s" % save_error
-                if passed and not save_error:
+                    passed, message = False, "save_project: %s" % save_error
+                elif passed and not save_error:
                     passed, message = self._reopen_check()
-            return passed, message
         finally:
             runner_stub.stop(stub)
             if self.app is not None:
@@ -921,13 +928,17 @@ class Runner:
                         self.app.call("slowMotion", factor=1)  # back to real time before the instance goes
                     except (TestModeError, OSError):
                         pass
-                self.app.stop()
+                try:
+                    self.app.stop()
+                except TestModeError as error:  # a crash on quit; the video and run log below are still written
+                    passed, message = False, "; ".join(filter(None, [str(error), message]))
             if self.recorder is not None:
                 self._write_video()
             shutil.rmtree(self.settings_dir, ignore_errors=True)
             with open(os.path.join(self.out_dir, "run.log"), "w", encoding="utf-8") as handle:
                 for entry in self.log:
                     handle.write(json.dumps(entry) + "\n")
+        return passed, message
 
 
 def _stale_known_scenarios():
@@ -936,12 +947,6 @@ def _stale_known_scenarios():
     names = {os.path.splitext(f)[0] for f in os.listdir(folder)} if os.path.isdir(folder) else set()
     listed = {name for name, _ in load_known_pops()} | {name for name, _ in runner_realism.load_known_realism()}
     return sorted(listed - names)
-
-
-def _print_proof(runner):
-    for mark in runner.marks:
-        print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],
-                                             ", clip %s" % mark["reply"]["clip"] if mark["reply"]["clip"] else ""))
 
 
 def main(argv=None):
@@ -979,22 +984,17 @@ def main(argv=None):
         base = os.path.abspath(options.out) if options.out else DEFAULT_OUT
         out_dir = base if options.out and len(scenarios) == 1 else os.path.join(base, scenario.name)
         started = time.time()
-        try:
-            runner = Runner(options.app, out_dir, scenario, visible=options.visible)
-            passed, message = runner.run()
-        except TestModeError as error:
-            passed, message = False, "could not run: %s" % error
+        runner, passed, message = runner_retry.run_with_retries(
+            scenario.name, lambda: Runner(options.app, out_dir, scenario, visible=options.visible))
         seconds = time.time() - started
-        if passed:
-            print("PASS %s (%d steps, %.1fs) -> %s" % (scenario.name, len(scenario.steps), seconds, out_dir))
-            _print_proof(runner)
-        else:
-            failures += 1
-            print("FAIL %s (%.1fs): %s -> %s" % (scenario.name, seconds, message, out_dir))
-            _print_proof(runner)
+        failures += not passed
+        print("PASS %s (%d steps, %.1fs) -> %s" % (scenario.name, len(scenario.steps), seconds, out_dir) if passed
+              else "FAIL %s (%.1fs): %s -> %s" % (scenario.name, seconds, message, out_dir))
+        _print_proof(runner)
     print("%d passed, %d failed%s" % (len(scenarios) - failures - skipped, failures, ", %d skipped" % skipped if skipped else ""))
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
+    runner_signals.exit_on_signals()
     sys.exit(main())

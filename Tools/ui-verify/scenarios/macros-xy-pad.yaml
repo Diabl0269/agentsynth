@@ -35,7 +35,7 @@ steps:
   - wait: {settleMs: 500}
   - screenshot: {name: xy-preset}
   - mark: {check: 1, name: xy-preset-picked}
-  - glide: {name: dot-dragged, frames: 14, do: {drag: {from: "card:Macros > XY pad", fromX: 52, fromY: 52, to: "card:Macros > XY pad", toX: 80, toY: 24}}, instant: "the dot follows the pointer at once, nothing animates in between: the stills before and after are the proof"}
+  - glide: {name: dot-dragged, frames: 14, do: {drag: {from: "card:Macros > XY pad", fromX: 52, fromY: 70, to: "card:Macros > XY pad", toX: 80, toY: 42}}, instant: "the dot follows the pointer at once, nothing animates in between: the stills before and after are the proof"}
   - wait: {settleMs: 500}
   - screenshot: {name: dot-dragged}
   - mark: {check: 2, name: dot-dragged-both-outputs-move}

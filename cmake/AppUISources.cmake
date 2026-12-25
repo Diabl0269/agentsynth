@@ -13,6 +13,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentTimelineOpsHost.cpp
     Source/MainComponent/MainComponentTimelineOpsHostSounds.cpp
     Source/MainComponent/MainComponentSetup.cpp
+    Source/MainComponent/HandOnLaneWiring.h
+    Source/MainComponent/HandOnLaneWiring.cpp
     Source/MainComponent/MainComponentAddList.cpp
     Source/MainComponent/MainComponentSetupToolbar.cpp
     Source/MainComponent/MainComponentSetupTimeline.cpp
@@ -39,7 +41,9 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentFocusRegions.cpp
     Source/MainComponent/MainComponentTimeline.cpp
     Source/MainComponent/MainComponentClipStretch.cpp
-    Source/MainComponent/MainComponentAutomationOwner.cpp
+    Source/MainComponent/LaneHomeModel.h
+    Source/MainComponent/LaneHomeModel.cpp
+    Source/MainComponent/LaneHomeSections.cpp
     Source/MainComponent/MainComponentAutomationLanes.cpp
     Source/MainComponent/MainComponentCustomLfo.cpp
     Source/MainComponent/MainComponentLaneSubtree.cpp
@@ -74,6 +78,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/PickTargetOverlay/PickTargetOverlay.cpp
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
+    Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h
@@ -103,94 +109,24 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp
+    Source/UI/Timeline/MetronomeOptionsPanel.h
+    Source/UI/Timeline/MetronomeOptionsPanel.cpp
     Source/UI/Timeline/TimelineRowLayout.h
     Source/UI/Timeline/TimelineRowLayout.cpp
-    Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.h
-    Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.cpp
-    Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h
-    Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.cpp
-    Source/UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h
-    Source/UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationToolMapping.h
-    Source/UI/Timeline/AutomationLanes/AutomationHandleDensity.h
-    Source/UI/Timeline/AutomationLanes/AutomationLaneActions.h
-    Source/UI/Timeline/AutomationLanes/LaneMenuHook.h
-    Source/UI/Timeline/AutomationLanes/LaneTarget.h
-    Source/UI/Timeline/AutomationLanes/AutomationLaneActions.cpp
-    Source/UI/Timeline/AutomationLanes/TrackFoldArrow.h
-    Source/UI/Timeline/AutomationLanes/TrackFoldArrow.cpp
     Source/UI/Timeline/TrackPolyState.h
     Source/UI/Timeline/TrackVoiceToggle.h
     Source/UI/Timeline/TrackVoiceToggle.cpp
     Source/UI/Timeline/TrackShowModuleButton.h
     Source/UI/Timeline/TrackShowModuleButton.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderMenu.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderControls.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderParameterPicker.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.h
-    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.h
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlIcons.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlMoreRow.h
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlMoreRow.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlStrip.h
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlStrip.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlStripEdit.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneMarkerIcon.h
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneMarkerIcon.cpp
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneNameButton.h
-    Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneNameButton.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesCustomLfo.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesLayout.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesBlockMotion.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesHeight.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulators.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorFold.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorDrag.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesDragGap.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesReorder.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesShapes.cpp
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/LaneRangeSelection.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.cpp
-    Source/UI/Timeline/AutomationLanes/LaneShapes/AutomationLaneShapeGesture.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.cpp
-    Source/UI/Timeline/AutomationLanes/LaneShapes/AutomationLaneShapeGesture.cpp
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.cpp
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h
-    Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.h
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBandEdits.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorInfo.h
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRow.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRowEdits.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h
-    Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.cpp
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorSections.h
-    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorSections.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneInternal.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKitRows.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLanePainting.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneWaveform.cpp
     Source/UI/Timeline/TimelineClipLaneArea/WaveformDraw.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h
@@ -204,6 +140,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/ClipAccessibilityText.h
     Source/UI/Timeline/ClipKeyboardNav.h
     Source/UI/Timeline/ClipKeyboardNav.cpp
+    Source/UI/Timeline/ClipSplitAtPlayhead.cpp
     Source/UI/Timeline/ClipSelectionModel.h
     Source/UI/Timeline/RangeSelectionModel.h
     Source/UI/Mixer/MixerColumnHeader.h
@@ -218,6 +155,8 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerMeter.cpp
     Source/UI/Mixer/MixerMeterReadout.h
     Source/UI/Mixer/MixerMeterReadout.cpp
+    Source/UI/Mixer/MixerLoudnessReadouts.h
+    Source/UI/Mixer/MixerLoudnessReadouts.cpp
     Source/UI/Mixer/MixerValueField.h
     Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
@@ -234,6 +173,10 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerRowFocus.h
     Source/UI/Mixer/MixerRowsMotion.h
     Source/UI/Mixer/MixerRowsMotion.cpp
+    Source/UI/Mixer/MixerRowReveal.h
+    Source/UI/Mixer/MixerRowReveal.cpp
+    Source/UI/Mixer/MixerRowRemoveButton.h
+    Source/UI/Graph/CardRemovalAnimation.h
     Source/UI/Mixer/MixerSendList.h
     Source/UI/Mixer/MixerSendList.cpp
     Source/UI/Mixer/MixerSendListRows.cpp
@@ -347,6 +290,10 @@ set(APPUI_SOURCES
     Source/UI/Layout/ExitEnterRowSlots.h
     Source/UI/Layout/FocusRing.h
     Source/UI/Layout/FocusRing.cpp
+    Source/UI/Layout/HitLight.h
+    Source/UI/Layout/HitLight.cpp
+    Source/UI/Layout/FocusVisible.h
+    Source/UI/Layout/FocusVisible.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -360,27 +307,6 @@ set(APPUI_SOURCES
     Source/UI/Layout/DetachablePanelHost/DetachablePanelHost.cpp
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.h
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.h
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollScaleAssist.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollPainting.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollEditTools.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAccessibility.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAudition.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollClipboardAndKeys.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollMouse.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollVelocity.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLaneGestures.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLanePainting.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollTestState.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollCopyDrag.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibrarySearch.cpp
@@ -392,7 +318,6 @@ set(APPUI_SOURCES
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryHelpPopover.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryAccessibility.cpp
     Source/UI/Library/ModuleLibraryAccessibilityText.h
-    Source/UI/PianoRoll/NoteSelectionModel.h
     Source/UI/Timeline/TimelineBeatsPerBar.h
     Source/UI/Timeline/AutomationLaneEditor.h
     Source/UI/Timeline/AutomationLaneEditor.cpp
@@ -402,21 +327,6 @@ set(APPUI_SOURCES
     Source/UI/Timeline/AutomationLaneEditorDrawnPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorCurvePath.cpp
     Source/UI/Timeline/AutomationLaneEditorEdgeScroll.cpp
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointSelection.h
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointSelection.cpp
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointEdits.h
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointEdits.cpp
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointGlide.h
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointGlide.cpp
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointStretch.h
-    Source/UI/Timeline/AutomationLanes/PointSelection/LanePointStretch.cpp
-    Source/UI/Timeline/AutomationLanes/AutomationLaneBipolarGuide.h
-    Source/UI/Timeline/AutomationLanes/AutomationLaneBipolarGuide.cpp
-    Source/UI/Timeline/AutomationLanes/LaneToolCursors.cpp
-    Source/UI/Timeline/AutomationLanes/PointReadout/PointValueBubble.h
-    Source/UI/Timeline/AutomationLanes/PointReadout/PointValueBubble.cpp
-    Source/UI/Timeline/AutomationLanes/PointReadout/PointValueField.h
-    Source/UI/Timeline/AutomationLanes/PointReadout/PointValueField.cpp
     Source/UI/Timeline/TrackColour.h
     Source/UI/Timeline/TimelineViewState.h
     Source/UI/Assistant/AIChatComponent/AIChatComponent.cpp
@@ -436,11 +346,12 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/StepIcons.h
     Source/UI/Assistant/AIChatComponent/StepIcons.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSending.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentPlanRetry.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentProvider.cpp
     Source/UI/Assistant/AIChatComponent/ChatMessageViewport.h
     Source/UI/Assistant/ChatMessageAccessibilityText.h
-    Source/UI/Assistant/AccountRow.cpp
-    Source/UI/Assistant/AccountRow.h
+    Source/UI/Assistant/AccountSignIn.cpp
+    Source/UI/Assistant/AccountSignIn.h
     Source/UI/Assistant/EntitlementWatcher.cpp
     Source/UI/Assistant/EntitlementWatcher.h
     Source/UI/Assistant/SignInDialog.cpp
@@ -583,9 +494,13 @@ set(APPUI_SOURCES
     Source/UI/Graph/PortPanel/PortConnector.h
     Source/UI/Graph/PortPanel/PortConnector.cpp
     Source/UI/Graph/PortPanel/PortConnectorNewModule.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorCableDropMenu.h
+    Source/UI/Graph/GraphEditor/GraphEditorCableDropMenu.cpp
     Source/UI/Graph/PortPanel/PortConnectorFilterPitch.cpp
     Source/UI/Graph/PortPanel/PortConnectionList.h
     Source/UI/Graph/PortPanel/PortConnectionList.cpp
+    Source/UI/Graph/PortPanel/PortAllCablesRow.h
+    Source/UI/Graph/PortPanel/PortAllCablesRow.cpp
     Source/UI/Graph/PortPanel/PortConnectionRow.h
     Source/UI/Graph/PortPanel/PortConnectionRow.cpp
     Source/UI/Graph/PortPanel/PortConnectionsPanel.h
@@ -704,13 +619,11 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/EQBandKinds.h
     Source/UI/ModuleViews/EQBandKinds.cpp
     Source/UI/ModuleViews/EQBandStrip.h
+    Source/UI/ModuleViews/EQBandChip.h
+    Source/UI/ModuleViews/EQBandChip.cpp
     Source/UI/ModuleViews/EQBandStrip.cpp
     Source/UI/ModuleViews/EQBandTypeMenu.h
     Source/UI/ModuleViews/EQBandTypeMenu.cpp
-    Source/UI/ModuleViews/EQBandTypePill.h
-    Source/UI/ModuleViews/EQBandTypePill.cpp
-    Source/UI/ModuleViews/EQSoloButton.h
-    Source/UI/ModuleViews/EQSoloButton.cpp
     Source/UI/ModuleViews/ModuleViewAccessibility.h
     Source/UI/ModuleViews/EQWindow.h
     Source/UI/ModuleViews/SampleWaveformComponent.h
@@ -784,6 +697,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModMatrixPicker.cpp
     Source/UI/Graph/ModMatrixPicker.h
     Source/UI/Layout/SwitchGlide.h
+    Source/UI/Layout/MenuSwitchRow.h
+    Source/UI/Layout/MenuSwitchRow.cpp
     Source/UI/Layout/TagHue.cpp
     Source/UI/Layout/TagHue.h
     Source/UI/Settings/AudioSettingsTab/AudioSettingsTab.cpp
@@ -799,16 +714,13 @@ set(APPUI_SOURCES
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlay.h
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlay.cpp
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlayEntries.cpp
-    # Plugin hosting UI (TL7-5) — native editor windows for hosted VST3/AU plugins. In AppUI (a
-    # window), not Core, mirroring HostedPluginModule/HostedPluginBackend's Core placement above.
+    # Plugin hosting UI (TL7-5): native editor windows for hosted VST3/AU plugins. Windows, so AppUI, not Core.
     Source/Plugin/Hosting/HostedPluginEditorFrame.cpp
     Source/Plugin/Hosting/HostedPluginEditorFrame.h
     Source/Plugin/Hosting/HostedPluginEditorWindow.cpp
     Source/Plugin/Hosting/HostedPluginEditorWindow.h
     Source/Plugin/Hosting/HostedPluginWindowManager.h
-    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside, like
-    # Source/Update/UpdateManager.h below); its mac-only .mm is added to the AppUI target right after
-    # add_library(AppUI ...), mirroring root CMakeLists.txt's SparkleUpdateManager.mm registration.
+    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside); its mac-only .mm is added right after add_library(AppUI ...).
     Source/Plugin/Hosting/HostedPluginWindowMacKeyMonitor.h
     # Plugin card layout (FRO126) — the per-plugin-type store reads the settings folder, so it is
     # app layer, not Core; the resolver that consults it sits beside it.
@@ -922,6 +834,11 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModChipFade.h
     Source/UI/Graph/ModuleComponent/ModRingFades.cpp
     Source/UI/Graph/ModuleComponent/ModRingFades.h
+    Source/UI/Graph/ModuleComponent/ShapedOutputRing.cpp
+    Source/UI/Graph/ModuleComponent/ShapedOutputRing.h
+    Source/UI/Graph/ModuleComponent/ModuleComponentShapedRing.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.h
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.cpp
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.h
     Source/UI/Graph/CardLayoutEditor/CardLayoutEditorSource.h
@@ -987,9 +904,12 @@ set(APPUI_SOURCES
 include(cmake/ShortcutSources.cmake) # appends the shortcut manager and its users' units to APPUI_SOURCES
 include(cmake/DrumMachineSources.cmake) # appends the drum machine editor to APPUI_SOURCES
 include(cmake/TimelinePanelSources.cmake) # appends the timeline panel to APPUI_SOURCES
+include(cmake/PianoRollSources.cmake) # appends the piano roll to APPUI_SOURCES
+include(cmake/AutomationLaneSources.cmake) # appends the automation lanes to APPUI_SOURCES
 include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake
+include(cmake/ControllerPanelSources.cmake) # appends a Macros controller's settings panel to APPUI_SOURCES
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES

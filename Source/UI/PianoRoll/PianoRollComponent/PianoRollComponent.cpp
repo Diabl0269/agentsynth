@@ -59,15 +59,19 @@
 
 #include "PianoRollComponent.h"
 #include "AppUndoManager.h"
+#include "PianoRollGrooveState.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
+#include "Transport/TransportService.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/PianoRoll/NoteGlide.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include <algorithm>
 #include <cmath>
@@ -104,6 +108,7 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     : viewState_(viewState)
     , autoScrollTimer_(std::make_unique<EdgeScrollTimer>(*this, kEdgeAutoScrollMaxRowsPerSec, 0.0)) {
     limitHint_ = std::make_unique<synth::ui::SectionLimitHint>(*this);
+    noteGlide_ = std::make_unique<pianoroll::NoteGlide>(*this);
     autoScrollTimer_->onTick = [this] { autoScrollTick(); };
     // A held note drag reads Option from the live key state every display frame: with the pointer still, the OS does
     // not always deliver the change to modifierKeysChanged(), and the copy/move flip must not wait for a move.
@@ -265,6 +270,9 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     setHorizontalView(fitted, clip->startBeat);
     syncHeaderChipStates();
     refreshAccessibilityValue();
+    velocityLane_->syncVelocities(clip->notes, false); // the baseline the first undo glides from
+    noteGlide_->sync(clip->notes, false);              // and the notes' first glide
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -301,6 +309,7 @@ void PianoRollComponent::closeRoll() {
     if (scalePanelAnim_.isRunning())
         finishScalePanelAnimation();
     refreshAccessibilityValue();
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -358,6 +367,10 @@ void PianoRollComponent::refreshFromDoc() {
     else
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
+    const bool glides = restored || noteGlide_->isArmed();
+    noteGlide_->sync(clip->notes, glides); // an undo, redo or Functions pick eases the notes to their new place
+    velocityLane_->syncVelocities(clip->notes, glides); // an undo or redo eases the sticks and the notes' colour
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -555,6 +568,7 @@ AppUndoManager* PianoRollComponent::getUndoManager() const noexcept { return und
 // A transport wired after a clip opened brings the song key a following clip uses: re-read it now.
 void PianoRollComponent::setTransport(synth::TransportService* transport) noexcept {
     transport_ = transport;
+    rollView_.meter = transport != nullptr ? &transport->getTempoMap() : nullptr;
     refreshSongKey();
 }
 

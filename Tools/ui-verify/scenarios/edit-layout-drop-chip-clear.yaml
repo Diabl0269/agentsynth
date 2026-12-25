@@ -1,0 +1,34 @@
+# In Edit Layout on the Filter card, Pan held under Mix in the lane: the chip naming the lane stands clear of Mix's
+# value box and every other value and caption. Check 1.
+record: true
+motion: true
+save_project: fro2952 drop chip
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "FRO1761 Filter card.agsproj"}
+  - openProject: {path: "${SCRATCH}/FRO1761 Filter card.agsproj"}
+  - wait: {}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:mix", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:mix"}
+  - mouseMoveHeld: {id: "layoutOutline:keyTrack"}
+  - wait: {settleMs: 700}
+  - mouseUp: {id: "layoutOutline:keyTrack", instant: "Mix lands in the lane"}
+  - wait: {settleMs: 900}
+  - slow_motion: {factor: 3}
+  - mouseDown: {id: "layoutOutline:pan"}
+  - glide: {name: hold-pan, frames: 24, do: {mouseMoveHeld: {id: "layoutOutline:mix", y: 100}}, instant: "the drop preview runs on wall-clock time; the strip and mark are the proof"}
+  - wait: {settleMs: 900}
+  - expect: {id: layoutDropChip, coversControl: false}
+  - screenshot: {name: pan-held-under-mix, instant: "Pan held under Mix"}
+  - mark: {check: 1, name: chip-clear-of-mix, before_s: 4}

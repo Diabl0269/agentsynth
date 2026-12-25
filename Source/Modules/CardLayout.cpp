@@ -118,7 +118,7 @@ CardLayoutParseResult CardLayout::fromVar(const juce::var& json) {
 // Anything else (a title, a view, a span, a condition, a widget beyond the v1 kinds, hidden ids, a
 // basedOn) needs v2.
 bool CardLayout::usesV2Features() const {
-    if (!hidden.isEmpty() || basedOn)
+    if (!hidden.isEmpty() || basedOn || widthStep)
         return true;
     if (sections.empty())
         return false;
@@ -171,6 +171,7 @@ CardLayout upgradeV1(const CardLayout& layout, const juce::StringArray& allParam
     upgraded.basedOn = layout.basedOn;
     upgraded.sections.push_back(detail::sectionFromSlots(layout.slots));
     upgraded.hidden = layout.hidden;
+    upgraded.widthStep = layout.widthStep;
     for (const auto& id : allParamIds) {
         const bool placed = std::any_of(layout.slots.begin(), layout.slots.end(),
                                         [&id](const CardSlot& slot) { return slot.paramId == id; });

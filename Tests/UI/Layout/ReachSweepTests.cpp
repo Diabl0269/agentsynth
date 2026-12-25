@@ -2,9 +2,10 @@
 // that it has focus. A real MainComponent is put on the desktop and keys are delivered the way the operating system
 // does (RealKeyDelivery.h: the window's peer, never a component's keyPressed). Each scene below (every main view with
 // the dock open, the canvas with it closed, the library showing Sounds with a sound selected, the timeline's side pane,
-// a piano roll, a drum machine, the mixer's side pane, the AI panel with the Mod Matrix) is walked region by region
-// (ReachSweepWalk.h: Down, Up, Left, Right, Tab, Shift+Tab and Escape from every place focus lands, the toolbars' and
-// panels' key rings walked to their end, then the global keys Cmd+1..4 and Cmd+Shift+Up each followed by the arrows).
+// a piano roll, a drum machine, the mixer's side pane, the AI panel with the Mod Matrix, the AI panel holding an edit
+// plan card) is walked region by region (ReachSweepWalk.h: Down, Up, Left, Right, Tab, Shift+Tab and Escape from every
+// place focus lands, the toolbars' and panels' key rings walked to their end, then the global keys Cmd+1..4 and
+// Cmd+Shift+Up each followed by the arrows).
 //
 // After every key it asserts that focus is in some region, that the stop it landed on draws a ring (or a ring source of
 // its region shows), that no ring stays on after focus left its owner, and that Tab leaves a region for the next open
@@ -15,6 +16,8 @@
 // AGENTSYNTH_REACH_VERBOSE=1 prints every step.
 #include "../../TestSettingsHelpers.h"
 #include "KeyboardSweepShell.h"
+#include "MainComponent/ToastHost.h"
+#include "ReachSweepPress.h"
 #include "ReachSweepWalk.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
@@ -210,6 +213,20 @@ protected:
                            }
                            mc_->resized();
                        }});
+        // Last: the answer stays in the chat for whatever scene follows.
+        all.push_back({"AI panel with a plan card", [this] {
+                           arrange({Tab::Canvas});
+                           if (const auto* region = mc_->getFocusRegionsForTest().findById("aiPanel");
+                               region != nullptr && !region->isCurrentlyOpen())
+                               region->open();
+                           if (!planCardShown_) {
+                               mc_->getAiChatComponent().showAssistantAnswerForTesting(
+                                   R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],)"
+                                   R"("connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})");
+                               planCardShown_ = true;
+                           }
+                           mc_->resized();
+                       }});
         return all;
     }
 
@@ -264,6 +281,7 @@ protected:
 
     FocusHelper helper_;
     std::optional<synth::ClipId> clip_;
+    bool planCardShown_ = false;
 };
 
 class ReachSweepFindings : public SweepFindings {
@@ -286,6 +304,132 @@ TEST_F(ReachSweepShell, RealKeysReachEveryStopOfEveryRegionAndEachLandingShowsIt
         walker.walkAll();
     }
     findings.expectOnlyKnownGaps();
+}
+
+// Regression test for FRO2151: a mouse press on a control left a focus ring on what took the keys. In every scene a
+// real press on the controls of every open region shows no ring, and the next key shows it (ReachSweepPress.h). A
+// region added to the registry that no scene opens and presses fails here, and so does one where no press puts the
+// keys on something ringed, unless a click never gives that region the keys (kClickNeverGivesKeys, which only shrinks).
+TEST_F(ReachSweepShell, APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt) {
+    const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
+    const synth::test::reach::MotionOff motionOff;
+    static const std::vector<KnownGap> kNoGaps;
+    SweepFindings findings("press", kNoGaps);
+    static const std::map<std::string, std::string> kClickNeverGivesKeys{
+        {"toolbar", "its buttons take no keyboard focus: the bar is one stop with a roving ring"},
+        {"dockTabs", "a pressed tab hands the keys to the view it opens"},
+        {"timelineRouting", "its controls leave the keys with the timeline"},
+    };
+    synth::test::reach::PressWalker::Coverage covered;
+    auto all = scenes();
+    all.push_back({"undo history", [this] {
+                       arrange({Tab::Canvas});
+                       if (const auto* region = mc_->getFocusRegionsForTest().findById("undoHistory");
+                           region != nullptr && !region->isCurrentlyOpen())
+                           region->open();
+                       mc_->resized();
+                   }});
+    for (const auto& scene : all) {
+        scene.setup();
+        synth::test::flushMessageQueue();
+        synth::test::reach::PressWalker(*mc_, helper_, findings, scene.name, scene.setup).pressAll(covered);
+    }
+    findings.expectOnlyKnownGaps();
+    for (const auto& region : mc_->getFocusRegionsForTest().getRegions()) {
+        const auto id = region.id.toStdString();
+        EXPECT_TRUE(covered.pressed.count(id) > 0) << "no scene pressed a control of region " << id;
+        const auto listed = kClickNeverGivesKeys.find(id);
+        if (listed == kClickNeverGivesKeys.end())
+            EXPECT_TRUE(covered.judged.count(id) > 0)
+                << "no press in region " << id << " put the keys on something that shows a ring";
+        else
+            EXPECT_EQ(covered.judged.count(id), 0u)
+                << "a click now gives region " << id << " the keys, take it off the list (" << listed->second << ")";
+    }
+}
+
+// A scene with an action toast showing, on both toast surfaces: real Tab from each open region's root (and Shift+Tab)
+// puts focus on the toast's button, Escape dismisses the toast and gives the keys back to the region, Return presses
+// the button once and gives them back too, and Tab from the button goes on to the region after the one it left.
+TEST_F(ReachSweepShell, ATabWhileAnActionToastShowsLandsOnItsButtonFromEveryRegionOfEveryScene) {
+#if !JUCE_MAC
+    GTEST_SKIP() << "measured on macOS with the other sweeps";
+#endif
+    auto& host = mc_->getToastHostForTest();
+    auto& toast = host.view();
+    auto& registry = mc_->getFocusRegionsForTest();
+    int pressed = 0;
+    const auto show = [&](synth::ToastSurface surface) {
+        toast.dismissNow();
+        host.show(surface, "Loop on", "Show timeline", [&pressed] { ++pressed; }, "Open the timeline");
+        toast.finishMotionForTest();
+    };
+    int checked = 0;
+    for (const auto& scene : scenes()) {
+        scene.setup();
+        synth::test::flushMessageQueue();
+        for (const auto surface : {synth::ToastSurface::canvas, synth::ToastSurface::timeline}) {
+            for (const auto* region : registry.openRegions()) {
+                juce::Component::SafePointer<juce::Component> root(region->root);
+                const std::string where = std::string(scene.name) + " / " + region->id.toStdString() + " / " +
+                                          (surface == synth::ToastSurface::canvas ? "canvas" : "timeline") + " toast";
+                show(surface);
+                if (root == nullptr || !takeFocus(*root))
+                    continue;
+                ++checked;
+                // A region that walks its own stops with Tab (a clip editor, a ringed bar) hands Tab on at its end:
+                // press until the button has the keys, from wherever focus is, and name where the entering press was.
+                const auto enter = [&](const juce::KeyPress& key) -> juce::Component::SafePointer<juce::Component> {
+                    for (int presses = 0; presses < 80; ++presses) {
+                        juce::Component::SafePointer<juce::Component> before(
+                            juce::Component::getCurrentlyFocusedComponent());
+                        if (before == nullptr)
+                            return nullptr;
+                        deliver(*before, key);
+                        if (toast.getActionButton().hasKeyboardFocus(false))
+                            return before;
+                    }
+                    return nullptr;
+                };
+                const auto origin = enter(kTabKey());
+                ASSERT_TRUE(origin != nullptr) << where << ": Tab never reaches the button";
+                EXPECT_TRUE(toast.isToastShown()) << where;
+
+                // Tab from the button leaves for the region after the one it came from; the toast stays up.
+                const auto* from = registry.regionContaining(origin.getComponent());
+                deliver(toast.getActionButton(), kTabKey());
+                const auto* landed = registry.regionContaining(juce::Component::getCurrentlyFocusedComponent());
+                EXPECT_TRUE(from != nullptr && landed != nullptr &&
+                            landed->id == registry.nextOpenRegionId(from->id, true))
+                    << where << ": Tab from the button lands in "
+                    << (landed != nullptr ? landed->id.toStdString() : std::string("no region"));
+
+                // Shift+Tab enters it as well; Escape dismisses it and the keys go back to where they were.
+                if (!takeFocus(*root))
+                    continue;
+                const auto shiftOrigin = enter(kShiftTabKey());
+                ASSERT_TRUE(shiftOrigin != nullptr) << where << ": Shift+Tab never reaches the button";
+                deliver(toast.getActionButton(), kEscape);
+                EXPECT_FALSE(toast.isToastShown()) << where << ": Escape leaves the toast up";
+                EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), shiftOrigin.getComponent())
+                    << where << ": Escape does not give the keys back";
+
+                // Return presses the button once, and the keys go back too.
+                show(surface);
+                if (!takeFocus(*root))
+                    continue;
+                pressed = 0;
+                const auto pressOrigin = enter(kTabKey());
+                ASSERT_TRUE(pressOrigin != nullptr) << where;
+                deliver(toast.getActionButton(), kReturn);
+                EXPECT_EQ(pressed, 1) << where << ": Return does not press the button once";
+                EXPECT_FALSE(toast.isToastShown()) << where;
+                EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), pressOrigin.getComponent()) << where;
+            }
+        }
+    }
+    toast.dismissNow();
+    EXPECT_GT(checked, 0);
 }
 
 // Tab after the Sounds preview strip goes on to the region beside the sidebar in every main view, and comes back.

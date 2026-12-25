@@ -3,6 +3,7 @@
 // tab's fill. Images use SoftwareImageType(): the default native image type reads back zeros on a
 // Windows runner.
 
+#include "../Graph/ModuleComponent/MorphMapFitHelpers.h"
 #include "../Layout/BottomDockMainAreaFixture.h"
 #include "UI/Graph/CardBody/CardBodyMoreButton.h"
 #include "UI/Layout/BottomDockTabModel.h"
@@ -491,4 +492,19 @@ TEST(FocusRingConsistency, TheMorphMapStopRingIsCentredOnTheDrawnPointInEveryThe
         map.setLookAndFeel(nullptr);
     }
     synth::ui::setFocusRingsShownForTest(false);
+}
+
+// The morph map's corner dots, cursor and their rings lie inside the plot border, and the plot spans the whole width.
+TEST(FocusRingConsistency, MorphMapCornerDotsCursorAndRingsLieInsideTheBorderInEveryTheme) {
+    synth::ui::test::ScopedFocusRings rings;
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        AppLookAndFeel lf;
+        lf.applyTheme(theme);
+        synth::ui::MorphMap map;
+        map.setLookAndFeel(&lf);
+        map.setSize(252, 176);
+        synth::ui::test::expectCornersInsideTheBorder(map, theme, "map " + theme.id);
+        synth::ui::test::expectNoEmptySideBand(map, "map " + theme.id);
+        map.setLookAndFeel(nullptr);
+    }
 }

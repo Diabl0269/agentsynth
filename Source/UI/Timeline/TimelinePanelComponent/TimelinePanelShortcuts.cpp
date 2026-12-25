@@ -8,11 +8,16 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/EditToolStrip.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/ClipSizingButton.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
+#include "UI/Timeline/TimelineViewFit.h"
 
 namespace synth::ui {
 
@@ -55,7 +60,7 @@ std::vector<std::pair<juce::Component*, juce::String>> TimelinePanelComponent::g
     std::vector<std::pair<juce::Component*, juce::String>> targets;
     for (auto tool : kAllEditTools)
         targets.emplace_back(getToolButton(tool), toolActionIdFor(tool));
-    targets.emplace_back(penButton_, "timelineShapeMenu");
+    targets.emplace_back(&toolStrip_->getPen(), "timelineShapeMenu");
     targets.emplace_back(&snapToggleButton_, "timelineSnapToggle");
     targets.emplace_back(&followPlayheadButton_, "timelineFollowPlayheadToggle");
     targets.emplace_back(&addTrackButton_, "openAddTrackMenu");
@@ -85,6 +90,10 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     if (handleAddTrackButtonKey(key))
         return true;
+    if (handleFolderKey(key))
+        return true;
+    if (handleTakeKey(key))
+        return true;
 
     // Cmd+Shift+T / Tab land on the panel ROOT, not on any row (docs/control/shortcuts.md's Focus
     // regions section), so the keys that carry a keyboard-only user into the track headers and clips
@@ -106,7 +115,8 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
 
     // The Select key while Select is already the tool steps the clip edge Sizing mode, as in Cubase.
     if (activeTool_ == EditTool::Select && isSelectToolKey(shortcuts_, key)) {
-        clipSizingButton_->choose(synth::nextClipSizingMode(clipSizingButton_->getMode()));
+        if (!keyedWhileClosed_) // closed, nobody sees the sizing mode change: the key just keeps Select
+            clipSizingButton_->choose(synth::nextClipSizingMode(clipSizingButton_->getMode()));
         return true;
     }
 
@@ -214,14 +224,36 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         if (span && span->blocked) {
             if (onShowMessage)
                 onShowMessage("Those bars already hold a section: pick bars outside it to make a new one");
-        } else if (span && span->fromRange)
-            clipLaneArea_.applyRangeChoice(TimelineClipLaneArea::RangeChoice::MakeSection);
-        else if (span)
-            sectionStrip_->makeSectionFromRange(span->startBeat, span->endBeat);
-        else if (onShowMessage)
+        } else if (span) {
+            const bool made =
+                span->fromRange
+                    ? clipLaneArea_.applyRangeChoice(TimelineClipLaneArea::RangeChoice::MakeSection)
+                    : sectionStrip_->makeSectionFromRange(span->startBeat, span->endBeat, !keyedWhileClosed_).isValid();
+            if (made && keyedWhileClosed_ && onShowMessage) // closed, no name editor opens: the toast says it was made
+                onShowMessage("Section made");
+        } else if (onShowMessage)
             onShowMessage("Select bars with the Range tool or set the loop, then press it again to make a section");
         return true;
     }
+
+    // Opt+X = split at the playhead, whichever timeline surface has focus (a clip, a track row, the ruler): the
+    // selected clips, else every clip the playhead is inside, cut at its exact beat as one undo step. Playing or
+    // paused alike. With a clip editor open the key is the editor's.
+    if (matchesAction(key, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0))) {
+        if (clipEditorOpen() || doc_ == nullptr || transport_ == nullptr)
+            return false;
+        const auto result =
+            splitatplayhead::splitAt(*doc_, clipSelection_.getSelected(), transport_->getPositionSnapshot().ppq,
+                                     clipLaneArea_.secondsPerBeat(), undoManager_, &freezeUi());
+        if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
+            onShowMessage(splitatplayhead::messageFor(result));
+        return true;
+    }
+
+    // Z / Shift+Z / Alt+Z = zoom to the selection / song / loop, Alt+Shift+Z = back to the previous zoom (the view
+    // glides). With a clip editor open the keys are the editor's.
+    if (const auto fit = viewfit::kindForKey(shortcuts_, key); fit && !clipEditorOpen())
+        return viewFit().run(*fit);
 
     // P = loop the selection. With the roll open the "selection" is the edited clip; otherwise the
     // lane area already handles P itself when focused — this is the fallback for other focus
@@ -229,7 +261,9 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     if (matchesAction(key, "timelineLoopSelection", plainKey('p')) && transport_ != nullptr) {
         std::optional<std::pair<double, double>> span;
         if (clipEditorOpen() && doc_ != nullptr) {
-            const auto openClip = pianoRoll_.isOpen() ? pianoRoll_.getClipId() : drum_->grid.getClipId();
+            const auto openClip = pianoRoll_.isOpen()             ? pianoRoll_.getClipId()
+                                  : audioEditor_->editor.isOpen() ? audioEditor_->editor.getClipId()
+                                                                  : drum_->grid.getClipId();
             if (const auto* clip = doc_->getClip(openClip))
                 span = std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
         } else {
@@ -245,6 +279,7 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         transport_->setLoop(span->first, span->second, arm || transport_->getPositionSnapshot().looping);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         return true;
     }
 

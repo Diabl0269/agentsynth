@@ -1,8 +1,13 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
+#include "AIChatComponentCardReply.h"
+#include "AIChatComponentPlacement.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "SongFollowUps.h"
 #include "SpinnerDot.h"
+#include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/ChatPalette.h"
 
 namespace synth {
@@ -55,8 +60,9 @@ juce::String replanFailureText(const AIIntegrationService::SongPlanOutcome& outc
     case Kind::Auth:
         return "Sign in to update the plan. Nothing is spent.";
     case Kind::Network:
-    case Kind::Timeout:
         return "The plan could not be updated. Check your connection and try again.";
+    case Kind::Timeout:
+        return "No answer, so the plan is unchanged. Try again.";
     case Kind::Quota:
     case Kind::TrialExhausted:
         return "You have no uses left this month.";
@@ -147,19 +153,20 @@ void AIChatComponent::startSongPlan(const juce::String& text, size_t pendingPlan
     const bool changing = pendingPlanIndex < messages.size() && messages[pendingPlanIndex].song != nullptr;
     const auto previous = changing ? messages[pendingPlanIndex].song : nullptr;
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
-    const auto id =
-        aiService.planSong(text, previous ? SongSession::lengthName(previous->lengthIndex) : "",
-                           previous ? SongSession::detailName(previous->detailIndex) : "",
-                           previous ? previous->reply.plan.raw : juce::var(),
-                           [safeThis, text, pendingPlanIndex](const AIIntegrationService::SongPlanOutcome& outcome) {
-                               if (auto* self = safeThis.getComponent())
-                                   self->handleSongPlan(text, pendingPlanIndex, outcome);
-                           });
+    // The user's words route the request; the model also gets the context of the card a reply is on top of.
+    const auto id = aiService.planSong(
+        wordReplies_->modelText(text), previous ? SongSession::lengthName(previous->lengthIndex) : "",
+        previous ? SongSession::detailName(previous->detailIndex) : "",
+        previous ? previous->reply.plan.raw : juce::var(),
+        [safeThis, text, previous](const AIIntegrationService::SongPlanOutcome& outcome) {
+            if (auto* self = safeThis.getComponent())
+                self->handleSongPlan(text, previous, outcome);
+        });
     if (isWaitingForResponse)
         activeRequestId = id;
 }
 
-void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPlanIndex,
+void AIChatComponent::handleSongPlan(const juce::String& text, const std::shared_ptr<SongSession>& previous,
                                      const AIIntegrationService::SongPlanOutcome& outcome) {
     using Kind = AIIntegrationService::SongPlanOutcome::Kind;
     if (!isWaitingForResponse)
@@ -195,26 +202,33 @@ void AIChatComponent::handleSongPlan(const juce::String& text, size_t pendingPla
     session->requestText = text;
     session->adoptPlan(outcome.reply, true);
     session->sentMelodyName = outcome.sentMelodyName;
+    session->sentMelodyClip = outcome.sentMelodyClip;
     session->turnIndex = activeTurn_ == kNoTurn ? -1 : (int)activeTurn_;
     activeTurn_ = kNoTurn;
     recordSongPlan(session, outcome.reply);
-    if (pendingPlanIndex < messages.size() && messages[pendingPlanIndex].song) {
-        const auto& old = messages[pendingPlanIndex].song;
+    // The plan being changed is found by identity: a notice erased since the request went out moves every index.
+    if (previous != nullptr) {
+        const auto& old = previous;
         session->requestText = old->requestText;
         session->lengthIndex = old->lengthIndex;
         session->detailIndex = old->detailIndex;
         session->sentMelodyName = old->sentMelodyName;
+        session->sentMelodyClip = old->sentMelodyClip;
         old->phase = SongSession::Phase::dismissed;
         old->notice = "Replaced by a newer plan.";
         old->fadeInPending = false;
     }
+    session->place = previous != nullptr ? previous->place : nullptr;
+    placing_->planSong(*session);
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().responseMs = elapsed;
+    cardReply_->stamp(messages.back());
     messages.back().song = session;
     messages.back().turnIndex = session->turnIndex;
     updateChatDisplay();
     crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
+    agentAsks_->songPlanned(messages.size() - 1);
 }
 
 void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex, const juce::String& changeText,
@@ -241,6 +255,7 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
                 return;
             if (o.kind == AIIntegrationService::SongPlanOutcome::Kind::plan) {
                 session->adoptPlan(o.reply, false);
+                self->placing_->planSong(*session);
                 self->recordSongPlan(session, o.reply);
                 session->notice = noticeAfter;
             } else {
@@ -277,6 +292,7 @@ void AIChatComponent::buildSongAt(size_t index) {
     for (index = 0; index < messages.size() && messages[index].song != session;)
         ++index;
     session->phase = SongSession::Phase::building;
+    session->openSection = {}; // the finished card starts closed
     session->model = songsteps::BuildModel();
     session->cancelled = false;
     session->failureText = {};
@@ -311,6 +327,7 @@ void AIChatComponent::buildSongAt(size_t index) {
         if (auto* self = safeThis.getComponent())
             self->handleSongFinished(index, session, outcome);
     };
+    callbacks.placement = Placing::songRequest(*session);
     const auto id = aiService.buildSong(session->requestText, session->reply, callbacks);
     if (isWaitingForResponse && songBuildIndex == (int)index)
         activeRequestId = id;
@@ -331,6 +348,22 @@ void AIChatComponent::handleSongEvent(const std::shared_ptr<SongSession>& sessio
             refreshSongBubble(i);
 }
 
+// A saved chat can come back in another project, where the id names some other clip, so a restored session also needs
+// the clip to carry the melody's name (as it was sent: cut at kMaxMelodyNameLength).
+synth::ClipId AIChatComponent::songMelodyClip(const SongSession& session) const {
+    const auto* doc = aiService.getTimelineDoc();
+    const synth::ClipId id{session.sentMelodyClip};
+    if (doc == nullptr || !id.isValid())
+        return {};
+    const auto* clip = doc->getClip(id);
+    if (clip == nullptr)
+        return {};
+    if (session.melodyClipNeedsNameMatch &&
+        clip->name.substring(0, songsteps::kMaxMelodyNameLength) != session.sentMelodyName)
+        return {};
+    return id;
+}
+
 void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<SongSession>& session,
                                          const AIIntegrationService::SongBuildOutcome& outcome) {
     using Kind = AIIntegrationService::SongBuildOutcome::Kind;
@@ -341,6 +374,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
     recordSongOutcome(*session, outcome);
     activeRequestId = {};
     cancelRequest();
+    agentAsks_->songFinished(*session, outcome);
     if (accountServicePtr != nullptr)
         accountServicePtr->refreshEntitlement();
 
@@ -357,17 +391,16 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
             data.followUps = songsteps::songFollowUps(session->reply.plan);
         data.planJson = juce::JSON::toString(envelope);
         session->canApplyAgain = true;
-        session->detailsText = songsteps::songOriginText(session->requestText, session->sentMelodyName,
-                                                         session->reply.plan.melodyTrack.isNotEmpty());
-        {
-            const auto built = songsteps::buildSongDetailsText(outcome.done.envelope, session->reply.plan.sections);
-            if (session->detailsText.isNotEmpty() && built.isNotEmpty())
-                session->detailsText += "\n";
-            session->detailsText += built;
-        }
+        const auto details =
+            songsteps::buildSongDetails(session->requestText, session->sentMelodyName, session->reply.plan.melodyTrack,
+                                        outcome.done.envelope, session->reply.plan.sections);
+        session->details = details.toVar();
+        session->detailsText = details.plainText(true);
         data.planOk = true;
         data.planApplied = true;
         data.planPreviewLines = outcome.edit.previewLines;
+        rememberApplied(data, outcome.edit);
+        session->undoable = data.cardUndo != nullptr && data.cardUndo->usable();
         data.planNotes = outcome.edit.notes;
         data.planSkippedCount = outcome.edit.skippedCount;
         for (const auto& note : outcome.done.notes)
@@ -427,6 +460,7 @@ void AIChatComponent::cancelSongBuild() {
         return;
     const size_t index = (size_t)songBuildIndex;
     auto session = messages[index].song;
+    agentAsks_->cancelled();
     session->phase = SongSession::Phase::failed;
     session->cancelled = true;
     transcript.updateTurn(session->turnIndex < 0 ? kNoTurn : (size_t)session->turnIndex,
@@ -435,7 +469,7 @@ void AIChatComponent::cancelSongBuild() {
     session->buildEndMs = juce::Time::getMillisecondCounter();
     session->model.markFailed("Cancelled", false);
     cancelRequest();
-    // The use was spent when the build started and stays spent: re-read the count so the account row shows it.
+    // The use was spent when the build started and stays spent: re-read the count so the usage widget shows it.
     if (accountServicePtr != nullptr)
         accountServicePtr->refreshEntitlement();
     updateChatDisplay();
@@ -468,7 +502,7 @@ std::vector<songsteps::StepInfo> generatedSteps(int count) {
 // model: no provider, no network, no graph change.
 bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
                                              int stepsDone, const juce::String& sentMelodyName,
-                                             const juce::String& envelopeJson) {
+                                             const juce::String& envelopeJson, std::int64_t melodyClip) {
     songsteps::PlanReply reply;
     juce::String error;
     if (!songsteps::parsePlanReply(planDataJson, reply, error) ||
@@ -478,6 +512,8 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->requestText = "A song for the card";
     session->adoptPlan(reply, true);
     session->sentMelodyName = sentMelodyName;
+    session->sentMelodyClip = melodyClip;
+    placing_->planSong(*session);
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().song = session;
     if (phase == "plan" || phase == "replanning") {
@@ -521,10 +557,15 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->phase = SongSession::Phase::built;
     messages.back().followUps = songsteps::songFollowUps(reply.plan);
     session->buildEndMs = session->buildStartMs + 52000;
-    session->detailsText =
-        songsteps::songOriginText(session->requestText, session->sentMelodyName, reply.plan.melodyTrack.isNotEmpty()) +
-        "\nDrums: a kit with a two-step pattern in every section.\nBass: a sub line that follows the chords.\n"
-        "Lead: a bright synth that enters in the first drop.";
+    auto details = songsteps::buildSongDetails(session->requestText, session->sentMelodyName, reply.plan.melodyTrack,
+                                               juce::JSON::parse(envelopeJson), {});
+    // Without an envelope the rows come from the plan's own tracks, so a card in a test-mode launch still has parts.
+    if (details.tracks.empty())
+        for (const auto& track : reply.plan.tracks)
+            details.tracks.push_back({track.name, track.instrument + ", " + track.sound,
+                                      reply.plan.melodyTrack.isNotEmpty() && track.name == reply.plan.melodyTrack});
+    session->details = details.toVar();
+    session->detailsText = details.plainText(true);
     auto& data = messages.back();
     data.text = "Built \"" + reply.plan.title + "\".";
     data.responseMs = 52000;
@@ -534,6 +575,8 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
         const auto result = aiService.applyProjectEdit(juce::JSON::parse(envelopeJson));
         if (!result.ok)
             return false;
+        rememberApplied(data, result);
+        session->undoable = data.cardUndo != nullptr && data.cardUndo->usable();
         data.planJson = juce::JSON::toString(juce::JSON::parse(envelopeJson));
         session->canApplyAgain = true;
         saveCurrentConversationLocally();

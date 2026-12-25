@@ -35,7 +35,6 @@ public:
     // Row count == the list model's row count == number of registered themes. (juce::ListBox
     // itself exposes no getNumRows(); read from the manager, which the model also defers to.)
     int getThemeRowCount() const { return (int)themeManager.getThemes().size(); }
-    juce::String getSelectedThemeId() const;
     void selectThemeRow(int row);         // simulates a click -> setActiveTheme
     void setGraphEditor(GraphEditor* ge); // called by MainComponent; pushes cable config too
 

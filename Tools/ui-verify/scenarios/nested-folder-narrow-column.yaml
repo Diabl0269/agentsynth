@@ -1,0 +1,47 @@
+# Feature: a track three folders deep keeps a readable name with the header column at its narrowest, in every theme.
+#
+# What a user does:
+#   1. Groups Kick and Snare, then groups that folder twice more: Kick sits three folders deep.
+#   2. Drags the header column to its narrowest. Kick's name reads as well as Sweep's, which is in no folder.
+#   3. Mutes the outermost folder and looks at it in each theme.
+record: true
+motion: true
+save_project: nested folder narrow column
+settings:
+  timelinePanelHeight: 420
+steps:
+  - look: {theme: obsidian}
+  - copyFixture: {name: nested-folders.agsproj}
+  - openProject: {path: "${SCRATCH}/nested-folders.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Kick, x: 60, y: 8, instant: "a click selects the row"}
+  - click: {id: Snare, x: 60, y: 8, mods: [shift], instant: "a click selects the row"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - click: {id: "Folder folder", x: 110, y: 8, instant: "a click selects the row"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - click: {id: "Folder 2 folder", x: 110, y: 8, instant: "a click selects the row"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder 3 folder", exists: true}
+  - drag: {from: timelineTrackHeaderWidthHandle, to: Sweep, toX: 4, toY: 8, instant: "the column follows the pointer"}
+  - hover: {id: timelineRuler}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: three-deep-at-the-narrowest}
+  - click: {id: "Folder 3 folder", x: 70, y: 8, instant: "a click selects the row"}
+  - key: {keys: m}
+  - hover: {id: timelineRuler}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: outer-mute-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: outer-mute-neon}
+  - look: {theme: warm, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: outer-mute-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: outer-mute-daylight}

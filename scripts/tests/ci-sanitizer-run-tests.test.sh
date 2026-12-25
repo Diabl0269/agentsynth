@@ -50,6 +50,18 @@ run TSAN SANITIZER_TEST_SHARDS=3 FAKE_FAIL=1
 check "a failed TSAN shard fails the run, names itself, and later shards still ran" \
     bash -c '[ "$1" != 0 ] && grep -q "TSAN shard 1 failed (exit 66)" <<<"$2" && grep -q "TSAN shard 2 of 3" <<<"$2"' _ "$RC" "$OUT"
 
+run TSAN SANITIZER_TEST_SHARDS=8 "SANITIZER_SHARDS=1 4 7"
+check "SANITIZER_SHARDS runs exactly the listed shards of the total" \
+    bash -c '[ "$1" = 0 ] && [ "$(sed -E "s/^8 .*-//" "$2" | tr "\n" " ")" = "1 4 7 " ]' _ "$RC" "$WORK/out"
+
+run TSAN SANITIZER_TEST_SHARDS=3 "SANITIZER_SHARDS=1 3"
+check "a shard outside the total fails before any test runs" \
+    bash -c '[ "$1" = 2 ] && [ ! -s "$2" ]' _ "$RC" "$WORK/out"
+
+# The TSAN workflow's jobs must cover every shard exactly once, or tests are skipped with a green check.
+listed="$(sed -nE "s/^ *shards: \"([0-9 ]+)\".*/\1/p" "$ROOT/.github/workflows/ci-tsan.yml" | tr ' ' '\n' | sort -n | tr '\n' ' ')"
+check "ci-tsan.yml's test jobs cover shards 0-7 exactly once (got: $listed)" [ "$listed" = "0 1 2 3 4 5 6 7 " ]
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

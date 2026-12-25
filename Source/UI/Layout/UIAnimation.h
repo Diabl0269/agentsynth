@@ -33,6 +33,9 @@ namespace synth::ui {
 //   All are constexpr-friendly (no external state).
 // ============================================================================
 
+/** Linear interpolation from a to b. */
+inline float lerp(float a, float b, float t) noexcept { return a + (b - a) * t; }
+
 /** Cubic ease-out: starts fast, decelerates to rest. */
 inline float easeOutCubic(float t) noexcept {
     const float u = 1.0f - t;
@@ -210,8 +213,10 @@ public:
         const juce::Animator current = *run->animator;
         if (!testClockStart.has_value()) {
             testClockStart = juce::Time::getMillisecondCounterHiRes();
+            keepAlive->testNowMs = *testClockStart;
             current.update(*testClockStart); // the frame that starts it
         }
+        keepAlive->testNowMs = *testClockStart + ms;
         current.update(*testClockStart + ms);
         if (run != nullptr && run->generation != generationBefore)
             testClockStart.reset();
@@ -237,11 +242,9 @@ public:
      *          });
      */
     static juce::Rectangle<int> lerpBounds(juce::Rectangle<int> from, juce::Rectangle<int> to, float t) noexcept {
-        auto lerp = [t](int a, int b) -> int {
-            return a + static_cast<int>(std::round(static_cast<float>(b - a) * t));
-        };
-        return {lerp(from.getX(), to.getX()), lerp(from.getY(), to.getY()), lerp(from.getWidth(), to.getWidth()),
-                lerp(from.getHeight(), to.getHeight())};
+        auto mix = [t](int a, int b) -> int { return a + static_cast<int>(std::round(static_cast<float>(b - a) * t)); };
+        return {mix(from.getX(), to.getX()), mix(from.getY(), to.getY()), mix(from.getWidth(), to.getWidth()),
+                mix(from.getHeight(), to.getHeight())};
     }
 
 private:
@@ -284,15 +287,18 @@ private:
         std::function<void(float)> onUpdate;
         std::function<void()> onComplete;
         std::optional<juce::Animator> animator;
-        double baseProgress = 0.0; // overall progress at which the current animator began
-        double lastProgress = 0.0; // overall progress applied by the last frame
-        bool hasFrame = false;     // a frame has been applied
+        double baseProgress = 0.0;         // overall progress at which the current animator began
+        double lastProgress = 0.0;         // overall progress applied by the last frame
+        std::optional<double> lastFrameMs; // when that frame came; empty until the current animator has shown one
+        double testNowMs = 0.0;            // stepForTest's time
+        bool hasFrame = false;             // a frame has been applied
         std::uint64_t generation = 0;
         bool testClock = false;   // frames come from stepForTest
         bool guardInTest = false; // act on stepForTest's frames too
 
         void launch() {
             const double remaining = durationMs * (1.0 - baseProgress);
+            lastFrameMs.reset();
             const auto gen = generation;
             // Weak, so the animator does not own the run; locked per call so a callback that stops or restarts the
             // driver cannot free the run (and the very function it is executing) under itself.
@@ -325,7 +331,14 @@ private:
                 return;
             double progress = baseProgress + static_cast<double>(p) * (1.0 - baseProgress);
             const bool guardOn = !testClock || guardInTest;
-            const bool stalled = guardOn && hasFrame && (progress - lastProgress) * durationMs > kStallMs;
+            // How late the frame is by the clock too: progress stops at 1, so by itself it cannot tell a late frame
+            // from one in time once kStallMs or less is left, and the end of an ease-in (all of its speed) was skipped.
+            const double nowMs = testClock ? testNowMs : juce::Time::getMillisecondCounterHiRes();
+            const double sinceLastMs =
+                std::max((progress - lastProgress) * durationMs, lastFrameMs.has_value() ? nowMs - *lastFrameMs : 0.0);
+            lastFrameMs = nowMs;
+            const bool stalled = guardOn && hasFrame && sinceLastMs > kStallMs &&
+                                 progress - lastProgress > kFrameMs / durationMs; // more than a frame would be skipped
             if (stalled) {
                 progress = lastProgress + kFrameMs / durationMs;
                 baseProgress = progress;

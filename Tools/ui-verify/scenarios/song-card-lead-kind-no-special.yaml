@@ -1,0 +1,48 @@
+# The song plan card has no free-text "special" line, and the finished card's lead dot names its kind of lead, in two
+# themes. Check 1 (plan card, no explanation line under the instrument chips: plan-card-no-special-<theme>), check 2
+# (finished card, the lead's dot tip reads "Lead . Supersaw": built-card-lead-tip-<theme>).
+#
+# What a user does: asks the AI for a song; the plan card ends after the Sections strip and chips with Length, Detail and
+# Build, with no sentence about a rest on the D. After building, hovers the second dot on the finished card.
+# The chat has no provider in a test-mode launch, so `songCard` puts the plan in as the real answer would leave it.
+record: true
+motion: true
+save_project: song card lead and special
+pop_check: {off: "the cards are built whole by the chat redraw; the proof is what they say and show, not a motion"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - look: {theme: obsidian}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan, plan: '{"plan":{"title":"Night Shift","genre":"Dark techno","bpm":174,"key":"A minor","special":"A rest on the D in bar 9 keeps the hook breathing.","sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Supersaw","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - mark: {check: 1, name: plan-card-no-special-obsidian}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - songCard: {phase: built, steps: 12, plan: '{"plan":{"title":"Night Shift","genre":"Dark techno","bpm":174,"key":"A minor","special":"A rest on the D in bar 9 keeps the hook breathing.","sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Supersaw","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - hover: {id: songSummaryDot1}
+  - wait: {settleMs: 900}
+  - expect: {id: songSummaryDot1, showing: true}
+  - mark: {check: 2, name: built-card-lead-tip-obsidian}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - look: {theme: daylight, instant: "the theme is swapped between cases"}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan, plan: '{"plan":{"title":"Night Shift","genre":"Dark techno","bpm":174,"key":"A minor","special":"A rest on the D in bar 9 keeps the hook breathing.","sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Supersaw","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - mark: {check: 1, name: plan-card-no-special-daylight}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - songCard: {phase: built, steps: 12, plan: '{"plan":{"title":"Night Shift","genre":"Dark techno","bpm":174,"key":"A minor","special":"A rest on the D in bar 9 keeps the hook breathing.","sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"},{"name":"Chorus","bars":16,"energy":5,"chords":"C G","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse","Chorus"]},{"name":"Lead","role":"lead","instrument":"Supersaw","sound":"bright","sections":["Verse","Chorus"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 2 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 900}
+  - hover: {id: songSummaryDot1}
+  - wait: {settleMs: 900}
+  - expect: {id: songSummaryDot1, showing: true}
+  - mark: {check: 2, name: built-card-lead-tip-daylight}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}

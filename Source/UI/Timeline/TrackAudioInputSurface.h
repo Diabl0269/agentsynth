@@ -27,6 +27,9 @@ struct TrackAudioInputSurface {
     /** "Turn on its inputs": asks for microphone access, then turns on the device's inputs. Lands asynchronously, as
      *  a device change; the app refreshes the pane then. */
     virtual void enableDeviceInputs() = 0;
+    /** Turns `numJacks` device inputs from 0-based `firstJack` on or off (a menu row's switch). Turning on may ask for
+     *  microphone access first, so the change can land later. */
+    virtual void setDeviceInputsUsed(int firstJack, int numJacks, bool used) = 0;
     /** Opens Settings on its Audio tab. Not offered in a plugin, which has no such tab. */
     virtual void openAudioSettings() = 0;
     /** Whether track `id`'s sound reaches a mixer channel, i.e. whether another track can record it. A surface that

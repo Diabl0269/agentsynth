@@ -156,6 +156,10 @@ public:
     juce::String groupSelectionIntoMacro(bool autoCreatePorts = false);
     juce::String addMacroForMembers(const std::vector<juce::String>& memberUuids, const juce::String& name,
                                     juce::Point<int> origin);
+    /** One collapsed macro `name` over fresh `memberUuids` (one shared container) wearing `face`, crossing cables
+     *  spliced through ports; no undo record of its own. Empty when the members cannot be grouped. */
+    juce::String addCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                                 const synth::MacroFace& face);
     bool selectionHasCrossingMacroCable() const;
     void ungroupSelection();
     /** `recordUndo=false`: runs the `doAdd` mutation directly, with no
@@ -187,6 +191,8 @@ public:
     bool isMacroSelected(const juce::String& macroId) const;
     /** The macros the selection is exactly now (nested ones that select the same nodes too). */
     std::vector<juce::String> selectedMacroIds() const;
+    /** The name of the one top-level macro the selection is exactly, or empty when it is not exactly one macro. */
+    juce::String soleSelectedMacroName() const;
     /** After an undo or redo step: selects a macro from `before` again when the step changed its members and it no
      *  longer reads as selected. */
     void restoreSelectedMacro(const std::vector<juce::String>& before);
@@ -237,6 +243,13 @@ public:
     std::function<bool(const juce::String& macroId, juce::Colour colour, const std::function<void()>& recolourMutation)>
         recordMacroColourHook;
     void setMacroColour(const juce::String& macroId, juce::Colour colour);
+    /** Sets or clears a macro's face as one undo step; a write that changes nothing records nothing. */
+    void setMacroFace(const juce::String& macroId, synth::MacroFaceRef face, bool recordUndo = true);
+    /** Shows `face` on a faceless folded macro without writing anything (nullopt takes it down again); the next
+     *  setMacroFace makes room from the plain card's footprint. */
+    void previewMacroFace(const juce::String& macroId, synth::MacroFaceRef face);
+    /** Drops every folded face bound to one of `doomed`; call before those nodes are removed. */
+    void dropFacesBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& doomed);
     /** A macro's colour was written straight at the MacroSet (a live picker frame, a track mirror, a restore): re-syncs
      *  and repaints every card so the canvas wears it on that frame. */
     void refreshCardColours();
@@ -260,6 +273,9 @@ public:
      *  about the track, then deletes). Unset by default. */
     std::function<bool(const std::vector<juce::String>& macroIds, bool wholeSelection)> onDeleteMacrosRequested;
     std::vector<MacroMemberPreview> macroMemberPreviews(const juce::String& macroId) const;
+    /** The member uuids each preview stands for (a module's own; a nested macro's descendants): what ties a preview to
+     *  the controls of the macro's face (MacroCardComponent::faceMemberBoxes). */
+    std::vector<std::set<juce::String>> macroPreviewUuids(const std::vector<MacroMemberPreview>& previews) const;
     juce::StringArray macroMemberNames(const juce::String& macroId) const;
 
     // ---- Bypass/mute fan-out (docs/macros/ports.md#bypass-and-mute) ---------------------------------------
@@ -696,6 +712,9 @@ private:
         juce::String shownJoin;
         std::vector<juce::String> leaving;
     } groupDrag_;
+
+    // A previewing macro's plain-card rectangle: what its first face write grew from.
+    std::map<juce::String, juce::Rectangle<int>> previewFrom_;
 
     // The shared return walk behind returnDisplacedNeighbours and reflowForResizedModule: offers each record (newest
     // first, repeated until a pass returns nothing) its way back and answers the ones that could not go, in push

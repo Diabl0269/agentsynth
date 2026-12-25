@@ -7,9 +7,11 @@
 // in this directory hold the rest of the class.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 
@@ -41,6 +43,7 @@ void TimelinePanelComponent::initAutomationLanes() {
             setFollowPlayheadEnabled(false);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
 }
@@ -53,7 +56,11 @@ void TimelinePanelComponent::syncAutomationLanes() {
 
 // The clip lanes own THE row layout every other surface reads, so the lanes' rows enter it there.
 void TimelinePanelComponent::pushAutomationGeometry() {
-    clipLaneArea_.setTrackExtraHeights(automationLanes_.extraHeights());
+    auto extras = automationLanes_.extraHeights();
+    const auto takes = takeLanes().extraHeights();
+    for (size_t i = 0; i < extras.size() && i < takes.size(); ++i)
+        extras[i] += takes[i];
+    clipLaneArea_.setTrackExtraHeights(std::move(extras));
     clipLaneArea_.setTrackRowHeightOverrides(automationLanes_.rowHeightOverrides());
 }
 
@@ -61,7 +68,8 @@ void TimelinePanelComponent::pushAutomationGeometry() {
 // than leaving the view parked past the end.
 void TimelinePanelComponent::layoutAutomationRows() {
     for (auto* header : trackHeaderList_.headers) {
-        header->setHiddenLaneCount(automationLanes_.hiddenLaneCount(header->getTrackId()));
+        header->setHiddenLaneCount(automationLanes_.hiddenLaneCount(header->getTrackId()),
+                                   automationLanes_.voiceCountOf(header->getTrackId()));
         header->setAutomationExpanded(automationLanes_.isExpanded(header->getTrackId()));
     }
     layoutTrackHeaders();
@@ -69,15 +77,28 @@ void TimelinePanelComponent::layoutAutomationRows() {
     syncTrackScroll();
 }
 
-void TimelinePanelComponent::placeLaneBodies() { automationLanes_.placeBodies(rowLayout()); }
+void TimelinePanelComponent::placeLaneBodies() {
+    automationLanes_.placeBodies(rowLayout());
+    takeLanes().placeBodies(rowLayout());
+}
 
 void TimelinePanelComponent::toggleAutomationForTrack(synth::TrackId trackId) {
+    if (const auto* t = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
+        t != nullptr && t->kind == synth::TrackKind::Folder) {
+        toggleFolderCollapsed(trackId); // a folder row's chevron folds its tracks, not lanes
+        return;
+    }
     setTrackAutomationExpanded(trackId, !automationLanes_.isExpanded(trackId));
 }
 
 // Bare A on a row that is one of several selected tracks: the focused row's state decides for all of them (open ->
 // every selected track closes, else every one opens), applied as one layout change so the lanes animate together.
 void TimelinePanelComponent::toggleAutomationForSelection(synth::TrackId trackId) {
+    if (const auto* t = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
+        t != nullptr && t->kind == synth::TrackKind::Folder) {
+        toggleFolderCollapsed(trackId);
+        return;
+    }
     std::vector<synth::TrackId> targets;
     if (trackSelection_->contains(trackId) && trackSelection_->size() > 1)
         targets = selectedTracks();
@@ -101,6 +122,7 @@ void TimelinePanelComponent::showAutomationLane(synth::LaneId id) {
     closeClipEditor();
     selectedAutomationLane_ = id;
     automationLanes_.setExpanded(track->id, true);
+    automationLanes_.openSectionOf(id);
     syncAutomationLanes();
     if (automationLanes_.isAmountLane(id))
         return; // shown as its modulator's amount band: the track is open, and there is no lane row to scroll to

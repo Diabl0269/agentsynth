@@ -5,10 +5,14 @@
 
 #include "AppUndoManager.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CableColour.h"
+#include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ReplaceWithPicker.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -135,6 +139,8 @@ bool MixerInsertList::handlesPressAt(juce::Point<int> local) const {
 void MixerInsertList::mouseDown(const juce::MouseEvent& event) {
     pressedRow_ = -1;
     rowDrag_.discard();
+    if (onRowPressed)
+        onRowPressed(gapTargetAt(event.getPosition()) ? -1 : rowIndexAt(event.getPosition()));
     if (!isEditable())
         return;
     if (const auto gap = gapTargetAt(event.getPosition()); gap && !event.mods.isPopupMenu()) {
@@ -415,17 +421,21 @@ void MixerInsertList::removeRow(int rowIndex) {
         return;
     const auto nodeId = row->nodeId;
     const auto uuid = row->uuid;
-    mutateAndNotify([&] {
-        if (!synth::spliceOutInsert(*graph_, nodeId, stripNodeId_))
-            return false;
-        // Unbind any UI object holding a raw pointer into `nodeId` (the column's
-        // own MixerEqThumbnail, if this is its bound EQ) BEFORE removeNode() frees the processor
-        // it points at -- see onBeforeNodeRemoved's own comment.
-        if (onBeforeNodeRemoved)
-            onBeforeNodeRemoved(nodeId);
-        graph_->removeNode(nodeId);
-        macros_->removeMemberEverywhere(uuid);
-        return true;
+    removeWithCardExit(*graphEditor_, {nodeId}, [&] {
+        mutateAndNotify([&] {
+            if (!synth::spliceOutInsert(*graph_, nodeId, stripNodeId_))
+                return false;
+            // Unbind any UI object holding a raw pointer into `nodeId` (the column's
+            // own MixerEqThumbnail, if this is its bound EQ) BEFORE removeNode() frees the processor
+            // it points at -- see onBeforeNodeRemoved's own comment.
+            if (onBeforeNodeRemoved)
+                onBeforeNodeRemoved(nodeId);
+            graphEditor_->getMacroController().dropFacesBoundTo(
+                {nodeId}); // a folded macro's face may hold this node's parameters
+            graph_->removeNode(nodeId);
+            macros_->removeMemberEverywhere(uuid);
+            return true;
+        });
     });
 }
 
@@ -438,7 +448,12 @@ bool MixerInsertList::canAddAtEnd() const noexcept {
     for (auto it = entries_.rbegin(); it != entries_.rend(); ++it)
         if (it->depth == 0)
             return it->kind == Kind::Module || (it->kind == Kind::Split && endAcrossTarget_.has_value());
-    return sourceNodeId_ != juce::AudioProcessorGraph::NodeID{};
+    return isSet(sourceNodeId_) || isEmptyBusChain();
+}
+
+// A bus has no source to add after, so an emptied chain adds straight in front of the strip.
+bool MixerInsertList::isEmptyBusChain() const noexcept {
+    return !isSet(sourceNodeId_) && graph_ != nullptr && synth::isBusStrip(*graph_, stripNodeId_);
 }
 
 MixerInsertList::AddTarget MixerInsertList::endTarget() const {
@@ -448,6 +463,11 @@ MixerInsertList::AddTarget MixerInsertList::endTarget() const {
                 return *endAcrossTarget_;
             return {it->nodeId, stripNodeId_};
         }
+    if (isEmptyBusChain()) {
+        AddTarget target(stripNodeId_, stripNodeId_);
+        target.busHead = true;
+        return target;
+    }
     return {sourceNodeId_, stripNodeId_};
 }
 
@@ -639,7 +659,12 @@ void MixerInsertList::showAddPicker(AddTarget target, juce::Rectangle<int> area)
         hook(std::move(picker));
         return;
     }
-    synth::ui::launchPopover(std::move(picker), localAreaToGlobal(area), this);
+    synth::ui::PopoverOptions options;
+    // The mixer panel, which holds the rows' keys. By id: its header would reach this list's every includer.
+    for (auto* up = getParentComponent(); up != nullptr; up = up->getParentComponent())
+        if (up->getComponentID() == "mixerPanel")
+            options.escapeFocus = up;
+    synth::ui::launchPopover(std::move(picker), localAreaToGlobal(area), this, std::move(options));
 }
 
 // The cable is spliced and the card placed inside one undo record (insertModuleAfterNode). The new module joins the
@@ -661,17 +686,19 @@ void MixerInsertList::addModuleAt(const juce::String& moduleTypeName, AddTarget 
                                ? target.successor
                                : synth::soleSignalNeighbour(*graph_, predecessor, false, stripNodeId_);
     if (!isSet(predecessor) || !isSet(successor) ||
-        (!target.isAcross() && !cablesInto(*graph_, predecessor, successor)))
+        (!target.busHead && !target.isAcross() && !cablesInto(*graph_, predecessor, successor)))
         return;
-    const auto neighbourUuid = nodeUuid(*graph_, predecessor == sourceNodeId_ ? successor : predecessor);
+    const auto neighbourUuid =
+        nodeUuid(*graph_, target.busHead ? stripNodeId_ : (predecessor == sourceNodeId_ ? successor : predecessor));
     rememberPick(moduleTypeName);
     juce::Component::SafePointer<MixerInsertList> alive(this); // the edit can rebuild the mixer, as in mutateAndNotify
     const auto added = synth::insertModuleAfterNode(
         *graphEditor_, *undoManager_, *macros_, moduleTypeName, predecessor,
         [this, predecessor, successor, neighbourUuid, target](juce::AudioProcessorGraph::NodeID node) {
-            const bool spliced = target.isAcross() ? synth::spliceInInsertAcross(*graph_, target.acrossPredecessors,
-                                                                                 target.acrossSuccessors, node)
-                                                   : synth::spliceInInsert(*graph_, predecessor, successor, node);
+            const bool spliced = target.busHead      ? synth::spliceInBusHead(*graph_, stripNodeId_, node)
+                                 : target.isAcross() ? synth::spliceInInsertAcross(*graph_, target.acrossPredecessors,
+                                                                                   target.acrossSuccessors, node)
+                                                     : synth::spliceInInsert(*graph_, predecessor, successor, node);
             if (!spliced)
                 return false;
             const auto uuid = nodeUuid(*graph_, node);
@@ -682,6 +709,13 @@ void MixerInsertList::addModuleAt(const juce::String& moduleTypeName, AddTarget 
             if (std::exchange(focusNewRow_, false) && onModuleAdded)
                 onModuleAdded(node);
             return true;
+        },
+        // The first insert of an empty bus feeds the strip, so its card trades places with the strip's card and the
+        // signal reads left to right on the canvas. Captures no `this`: the edit can rebuild the mixer.
+        [editor = graphEditor_, strip = stripNodeId_,
+         busHead = target.busHead](juce::AudioProcessorGraph::NodeID node) {
+            if (busHead)
+                synth::followReorderOnCanvas(*editor, {strip, node}, {node, strip});
         });
     if (isSet(added) && alive != nullptr && onMutated)
         onMutated();

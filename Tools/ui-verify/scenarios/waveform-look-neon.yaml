@@ -15,7 +15,7 @@ steps:
   - wait: {}
   - expect: {id: timelineClipPitches, clipWaveform: "Sweep:columns", within_ms: 10000}
   - mark: {check: 5, name: whole-clip-neon}
-  - glide: {name: zoom-in, frames: 16, do: {wheel: {id: timelineClipLaneArea, x: 40, y: 28, dy: 0.9, mods: cmd}}}
+  - glide: {name: zoom-in, frames: 16, instant: "the wheel zoom follows the wheel at once; only the waveform redraws from exact samples after it", do: {wheel: {id: timelineClipLaneArea, x: 40, y: 28, dy: 0.9, mods: cmd}}}
   - wait: {}
-  - glide: {name: zoom-back-out, frames: 16, do: {wheel: {id: timelineClipLaneArea, x: 40, y: 28, dy: -0.9, mods: cmd}}}
+  - glide: {name: zoom-back-out, frames: 16, instant: "the wheel zoom follows the wheel at once; only the waveform redraws from exact samples after it", do: {wheel: {id: timelineClipLaneArea, x: 40, y: 28, dy: -0.9, mods: cmd}}}
   - wait: {}

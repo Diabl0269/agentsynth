@@ -1,4 +1,5 @@
-# The AI panel's title bar (New chat, History, Export chat), the history list and export it opens, and their wiring,
+# The AI panel's title bar (New chat, History, Export chat), the history list and export it opens, the reply and
+# selection chips, and their wiring,
 # appended to APPUI_SOURCES (cmake/AppUISources.cmake is at the file-size cap).
 list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp
@@ -20,5 +21,60 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/FollowUpRow.h
     Source/UI/Assistant/AIChatComponent/FollowUpRow.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentFollowUps.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentCardReply.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentCardReply.cpp
+    Source/UI/Assistant/AIChatComponent/CardReplyContext.h
+    Source/UI/Assistant/AIChatComponent/CardReplyViews.h
+    Source/UI/Assistant/AIChatComponent/CardReplyViews.cpp
+    Source/UI/Assistant/AIChatComponent/EditBubbleSpec.h
+    Source/UI/Assistant/AIChatComponent/EditVersionViews.h
+    Source/UI/Assistant/AIChatComponent/EditVersionViews.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentEditVersions.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentEditVersions.cpp
+    Source/UI/Assistant/AIChatComponent/ChipWordsButton.h
+    Source/UI/Assistant/AIChatComponent/ChipWordsButton.cpp
+    Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.h
+    Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.cpp
+    Source/UI/Assistant/AIChatComponent/ChatNameLinks.h
+    Source/UI/Assistant/AIChatComponent/ChatNameLinks.cpp
+    Source/UI/Assistant/AIChatComponent/ChatPointLinks.cpp
+    Source/UI/Assistant/AIChatComponent/AddContextButton.h
+    Source/UI/Assistant/AIChatComponent/AddContextButton.cpp
+    Source/UI/Assistant/PointOverlay.h
+    Source/UI/Assistant/PointOverlay.cpp
+    Source/MainComponent/MainComponentPoint.h
+    Source/MainComponent/MainComponentPoint.cpp
+    Source/UI/Assistant/PartLitWash.h
+    Source/UI/Assistant/PartLitWash.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyContext.h
+    Source/UI/Assistant/AIChatComponent/WordReplyViews.h
+    Source/UI/Assistant/AIChatComponent/WordReplyViews.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyButtons.h
+    Source/UI/Assistant/AIChatComponent/WordReplyButtons.cpp
+    Source/UI/Assistant/AIChatComponent/WordReplyBox.h
+    Source/UI/Assistant/AIChatComponent/WordReplyBox.cpp
+    Source/UI/Assistant/AIChatComponent/ChipRemoveKeys.h
+    Source/UI/Assistant/AIChatComponent/ChatChipFlow.h
+    Source/UI/Assistant/AIChatComponent/ChatChipFlow.cpp
+    Source/UI/Assistant/AIChatComponent/ChatChipRow.h
+    Source/UI/Assistant/AIChatComponent/ChatChipRow.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.cpp
+    Source/UI/Assistant/AIChatComponent/SelectionContext.h
+    Source/UI/Assistant/AIChatComponent/SelectionSentLine.h
+    Source/UI/Assistant/AIChatComponent/SelectionSentLine.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.cpp
+    Source/UI/Assistant/AIChatComponent/ChatFieldDrop.cpp
+    Source/UI/Assistant/AIChatComponent/ChatAtNames.cpp
+    Source/UI/Assistant/AIChatComponent/AiCardDragSource.cpp
+    Source/UI/Assistant/AskSynthyControl.h
+    Source/UI/Assistant/AskSynthyMenu.h
+    Source/UI/Assistant/AskSynthyMenu.cpp
+    Source/MainComponent/MainComponentAISelection.h
+    Source/MainComponent/MainComponentAISelection.cpp
+    Source/MainComponent/MainComponentNameLinks.h
+    Source/MainComponent/MainComponentNameLinks.cpp
+    Source/AI/PartNames.h
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAI.cpp
 )

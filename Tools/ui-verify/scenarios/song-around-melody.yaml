@@ -1,17 +1,21 @@
-# The song plan card says which lead plays the melody the request carried. Checks 1 and 2.
+# The song cards say which track plays the melody the request carried, and the built card can jump to the clip.
 #
 # What a user does: selects the melody clip "Hum melody" and asks the AI chat for a song. A server that built around it
 # answers with a plan whose lead track plays it, and the plan card adds, under the meta line, 'The "Lead" track plays your
-# melody "Hum melody" (4 bars), note for note.' (check 1). A server that does not know the field answers with a plain
-# plan; the card then says 'Your melody "Hum melody" was not used: the server planned the song without it.' (check 2).
+# melody "Hum melody" (4 bars), note for note.' (check 5). A server that does not know the field answers with a plain
+# plan; the card then says 'Your melody "Hum melody" was not used: the server planned the song without it.' (check 6).
+# On the built song, the Details fold opens with the request, the melody row naming the track that plays it and the
+# parts, each in its track's colour (check 1). Show clip scrolls the timeline to the clip and selects it (check 2). A
+# clip that is gone reads "not in this project" and offers no button (check 7).
 # The chat has no provider in a test-mode launch, so `songCard` puts the plan in as the real answer would leave it, and
-# `sentMelody` is the clip name the request carried. The pointer rests on the empty part of the chat panel.
+# `sentMelody` is the clip name the request carried (the project's clip of that name is the one Show clip reveals). The
+# pointer rests on the empty part of the chat panel.
 record: true
 motion: true
-save_project: song around melody
+save_project: fro2641 song around melody
 pop_check: {off: "the card is built whole by the chat redraw; the proof is its melody line with and without the plan naming a lead"}
 steps:
-  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - openProject: {path: "${FIXTURES}/song-melody-clip.agsproj"}
   - wait: {}
   - click: {id: "Show AI"}
   - wait: {}
@@ -20,7 +24,7 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: "Song plan", showing: true, within_ms: 3000}
   - expect: {id: "Melody", showing: true, contains: {text: "track plays your melody"}}
-  - mark: {check: 1, name: plan-names-the-lead}
+  - mark: {check: 5, name: plan-names-the-lead}
   - click: {id: aiNewChatButton}
   - wait: {settleMs: 600}
   - hover: {id: window, x: 1420, y: 640}
@@ -28,14 +32,37 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: "Song plan", showing: true, within_ms: 3000}
   - expect: {id: "Melody", showing: true, contains: {text: "was not used: the server planned the song without it"}}
-  - mark: {check: 2, name: older-server-line}
-  # The built song's Details open with the request and the melody it was made from (check 3).
+  - mark: {check: 6, name: older-server-line}
+  # The built song's Details name the melody, the track that plays it and the parts in their colours (check 1).
   - click: {id: aiNewChatButton}
   - wait: {settleMs: 600}
   - hover: {id: window, x: 1420, y: 640}
-  - songCard: {phase: built, sentMelody: "Hum melody", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"}],"tracks":[{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
+  - songCard: {phase: built, sentMelody: "Hum melody", envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Kit","instrument":"Drum Kit"},{"op":"addInstrumentTrack","name":"Lead","instrument":"Oscillator"}]}', plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
+  - wait: {settleMs: 1200}
+  - click: {id: songDetailsFold}
   - wait: {settleMs: 800}
-  - click: {id: "Details"}
+  - expect: {id: songDetailsRows, showing: true, within_ms: 3000}
+  - expect: {id: songCardShowMelodyClip, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: details-name-the-melody-track}
+  # Show clip: the timeline comes up, scrolls to the clip (it starts at bar 25) and selects it (check 2).
+  - click: {id: songCardShowMelodyClip}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineClipPitches, selectedClips: "Hum melody", within_ms: 3000}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: show-clip}
+  # A melody whose clip is gone is not claimed: the row says so and has no button (check 7).
+  - click: {id: aiNewChatButton}
   - wait: {settleMs: 600}
-  - expect: {id: "Song details", showing: true, contains: {text: "Made from your melody"}}
-  - mark: {check: 3, name: built-details-name-the-prompt-and-melody}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: built, sentMelody: "Hum melody", melodyClip: "Not in the project", plan: '{"plan":{"title":"Around the hum","bpm":120,"key":"A minor","special":"","melody":{"track":"Lead","name":"Hum melody","bars":4,"notes":"0:1:69:100 1:1:72:90","bpm":120},"sections":[{"name":"Verse","bars":16,"energy":2,"chords":"Am F","description":"pad and bass"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Verse"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Verse"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
+  - wait: {settleMs: 1200}
+  - click: {id: songDetailsFold}
+  - wait: {settleMs: 800}
+  - expect: {id: songDetailsRows, showing: true, within_ms: 3000}
+  - expect: {id: songCardShowMelodyClip, showing: false}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 1500}
+  - mark: {check: 7, name: melody-clip-gone}

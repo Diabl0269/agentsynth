@@ -1,5 +1,6 @@
 # A built song can be put in again. Check 1: after Undo, "Apply again" on the song card brings the same tracks back
 # and says so under the button. Check 2: the same button is on the card after the chat is reopened from History.
+# Check 3: pressed there while the tracks are still in, it adds the song on top under new names.
 # `songCard` with an `envelope` applies and saves the song as a real build leaves it (docs/ai/song-steps.md#apply-again).
 record: true
 motion: true
@@ -39,3 +40,13 @@ steps:
   - expect: {id: songApplyAgain, showing: true, within_ms: 5000}
   - wait: {settleMs: 1200}
   - mark: {check: 2, name: reopened-chat-keeps-apply-again, before_s: 5}
+  # Check 3: the reopened card has no record of this session's apply, and the song's tracks are still in the project, so
+  # Apply again adds it on top with new track names and says so (docs/ai/song-steps.md#apply-again).
+  - hover: {id: songApplyAgain}
+  - wait: {settleMs: 600}
+  - glide: {name: apply-on-top, do: {click: {id: songApplyAgain}}}
+  - expect: {id: songApplyAgainNote, contains: {text: "Added on top"}, within_ms: 3000}
+  - expect: {id: songApplyAgainNote, contains: {text: "Song Bass 2"}}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: song-added-on-top, before_s: 5}

@@ -3,6 +3,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -74,6 +75,10 @@ void ModRingPump::frame() {
     for (auto* card : editor_.getModuleComponents())
         if (card != nullptr && card->getBounds().toFloat().intersects(visible))
             active = card->tickModulationRings() || active;
+    for (const auto& macro : editor_.getMacros().getAll())
+        if (auto* face = editor_.getMacroController().getMacroCard(macro.id))
+            if (face->getBounds().toFloat().intersects(visible))
+                active = face->tickFaceRings() || active;
 
     quietFrames_ = active ? 0 : quietFrames_ + 1;
     if (quietFrames_ >= kQuietFrames && awake_)

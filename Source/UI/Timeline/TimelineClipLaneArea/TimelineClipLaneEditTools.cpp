@@ -5,8 +5,10 @@
 // TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this directory hold the
 // rest of the class.
 
+#include "ClipRenderDrop.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneProcess.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/SectionLimitHint.h"
@@ -17,11 +19,14 @@
 #include "Timeline/FitClipsToKey.h"
 #include "Timeline/FitToKey.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/ToolCursors.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
@@ -82,6 +87,7 @@ void TimelineClipLaneArea::setActiveTool(EditTool tool) {
     previewRowDelta_ = 0;
     copyDrag_ = false;
     copyGhostFade_->snapTo(false);
+    renderDrop_->end();
     pendingEmptyClick_ = false;
     marqueeRect_ = {};
     clearToolPreviews();
@@ -120,8 +126,11 @@ void TimelineClipLaneArea::applyToolCursor() {
 }
 
 void TimelineClipLaneArea::updateMoveCursor() {
-    const bool started = dragMode_ == DragMode::Move && (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0);
-    if (started)
+    if (dragMode_ != DragMode::Move)
+        return;
+    if (renderDrop_->active()) // a render adds a clip and keeps the dragged ones, so it reads as a copy
+        showDragCursor(*this, renderDrop_->state() == ClipRenderDrop::State::Render);
+    else if (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0 || getMouseCursor() == dragCopyCursor())
         showDragCursor(*this, copyDrag_);
 }
 
@@ -202,6 +211,8 @@ void TimelineClipLaneArea::beginDrawGesture(const juce::MouseEvent& e) {
         return;
 
     const auto& track = doc_->getTracks()[(std::size_t)*row];
+    if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
+        return;
     if (track.kind != synth::TrackKind::Midi)
         return; // an audio row's content is an imported asset and an automation row's is
                 // breakpoints — neither is something a pencil can draw
@@ -360,7 +371,7 @@ juce::Rectangle<int> TimelineClipLaneArea::getDrawGhostRectForTest() const {
 // testable than a juce::PopupMenu). setClipName TRIMS as well as rejecting a blank name — that
 // rejection is the whole reason this is a doc call rather than a local string assignment.
 void TimelineClipLaneArea::renameClip(synth::ClipId id, const juce::String& newName) {
-    if (doc_ == nullptr)
+    if (doc_ == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
         return;
     auto mutate = [this, id, newName] { doc_->setClipName(id, newName); };
     if (undoManager_)
@@ -371,7 +382,7 @@ void TimelineClipLaneArea::renameClip(synth::ClipId id, const juce::String& newN
 }
 
 void TimelineClipLaneArea::beginRenameClip(synth::ClipId id) {
-    if (doc_ == nullptr)
+    if (doc_ == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
         return;
 
     // FIRST: any previous rename commits before a new one opens — and it may mutate the doc, so
@@ -453,6 +464,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     const auto* clip = doc_->getClip(id);
     if (clip == nullptr)
         return {};
+    if (TrackFreezeUi::isClipFrozenForUi(*doc_, id))
+        return TrackFreezeUi::buildFrozenClipMenu(freezeUi_, *doc_, doc_->getTrackForClip(id)->id);
 
     const double pointerBeat = viewState_.xToBeat((double)localPos.x);
     const double snappedPointer = snappedBeatAt(pointerBeat);
@@ -466,6 +479,20 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         applyClipContextChoice(id, ClipContextChoice::SplitAtPointer, pointerBeat);
     };
     menu.addItem(split);
+
+    // The same cut at the playhead (Opt+X): the clicked clip, or the whole selection when it is one of several.
+    // Greyed, not hidden, unless the playhead is strictly inside one of them.
+    const auto playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : -1.0;
+    const auto playheadTargets = clipsForMenuAction(id);
+    juce::PopupMenu::Item splitAtPlayhead("Split at playhead");
+    splitAtPlayhead.setEnabled(!splitatplayhead::targetsAt(*doc_, playheadTargets, playheadBeat).empty());
+    splitAtPlayhead.shortcutKeyDescription =
+        shortcutHintFor(shortcuts_, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0));
+    splitAtPlayhead.action = [this, playheadTargets, playheadBeat] {
+        if (doc_ != nullptr)
+            splitatplayhead::splitAt(*doc_, playheadTargets, playheadBeat, secondsPerBeat(), undoManager_, freezeUi_);
+    };
+    menu.addItem(splitAtPlayhead);
 
     // "Glue with next" is offered whenever a legal join target exists (see findGlueTarget) and
     // greyed out otherwise, rather than hidden — a menu whose items move around is harder to
@@ -533,7 +560,13 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Convert to MIDI", [this, id] { onConvertToMelodyRequested(id, false); });
         menu.addItem("Convert to MIDI, snapped", [this, id] { onConvertToMelodyRequested(id, true); });
     }
+    if (clip->assetRef.isNotEmpty())
+        process_->addMenuItems(menu, id);
     addRenderToAudioItem(menu, renderSpansForClips(id));
+    synth::ui::asksynthy::appendItem(menu, [this, id] {
+        if (!selection_.contains(id)) // a clip that is one of several selected keeps the whole selection
+            selection_.setSelection({id});
+    });
     return menu;
 }
 
@@ -552,8 +585,8 @@ bool TimelineClipLaneArea::showContextMenuForKeyboardFocus() {
 }
 
 void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextChoice choice, double pointerBeat) {
-    if (doc_ == nullptr)
-        return;
+    if (doc_ == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+        return; // the tools and the menu share this: a frozen track's clips take none of them
 
     switch (choice) {
     // The split case snaps `pointerBeat` internally against the current view-state snap +
@@ -568,7 +601,7 @@ void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextC
         if (!(atBeat > 0.0 && atBeat < clip->lengthBeats))
             return; // must land strictly inside
 
-        auto mutate = [this, id, atBeat] { doc_->splitClip(id, atBeat); };
+        auto mutate = [this, id, atBeat] { doc_->splitClipAtTempo(id, atBeat, secondsPerBeat()); };
         if (undoManager_)
             undoManager_->recordTimelineChange(*doc_, mutate);
         else

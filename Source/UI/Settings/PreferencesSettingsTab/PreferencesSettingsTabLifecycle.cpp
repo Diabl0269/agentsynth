@@ -1,3 +1,4 @@
+#include "AgentServerToggle.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -481,6 +482,7 @@ void PreferencesSettingsTab::setGraphEditor(GraphEditor* ge) {
     graphEditor->setAlignmentGuidesEnabled(alignmentGuideToggle.getToggleState());
     graphEditor->cablesOnTop = cablesOnTopToggle.getToggleState();
     graphEditor->showCurvesOnCables = showCurvesOnCablesToggle.getToggleState();
+    graphEditor->showShapedOutputs = showShapedOutputsToggle.getToggleState();
     graphEditor->setDefaultDualIOForNewModules(defaultDualIOToggle.getToggleState());
     graphEditor->setDualIOPerModuleOverrides(dualIOPerModuleOverrides);
     graphEditor->setMacroAutoPortPreference(macroAutoPortPreferenceFromComboId(macroAutoPortCombo_.getSelectedId()));
@@ -507,7 +509,7 @@ void PreferencesSettingsTab::setupTextFieldEscapes() {
             synth::ui::forwardEscapeToParents(*searchField); // nothing to clear: the window closes
         }
     };
-    for (auto* editor : {&followPointEditor, &autosaveIntervalEditor, &autosaveBackupCountEditor})
+    for (auto* editor : {&followPointEditor, &handWaitEditor, &autosaveIntervalEditor, &autosaveBackupCountEditor})
         synth::ui::bubbleEscapeToParents(*editor);
 }
 

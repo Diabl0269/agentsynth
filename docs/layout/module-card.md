@@ -18,6 +18,7 @@ Card widths are standardised into three named buckets, defined in `LayoutUtil.h`
 | `Double` | `kDoubleWidth` | 560 px | Sequencer, PolySequencer (wider when a lane grid needs more, like the Wavetable), MidiKeyboard |
 
 `kDoubleWidth == 2 * kSingleWidth`, so a Double module occupies exactly two standard column slots.
+A card's layout may store a width step (1, 1.5, 2 or 2.5 card columns) that Edit Layout sets; the card is then that wide, never narrower than its content ([card-width-steps.md](card-width-steps.md)).
 Attenuverter modules are excluded from the visible card grid entirely — they draw no
 `ModuleComponent` and are skipped by auto-arrange.
 
@@ -70,10 +71,11 @@ copies of the geometry disagreed, and body content was drawn on top of the lowes
 | `kSectionHeaderHeight` | 18 | a titled section's header row |
 | `kTabStripGap` | 8 | above a tab strip, and between it and its selected tab's controls |
 | `kPortLabelClearance` | 15 | gap below the lowest jack before body content starts |
-| `kJackInset` (`UI/Graph/JackInset.h`) | 10 | a jack dot's centre, in from the card edge it sits on: the left edge for an input, the right edge for an output, one number for both. `getPortCenter`, `getMidiPortCenter`, the hosted-outputs strip, the macro card's add-port hint and the drag ghost's `estimatePortCenter` all read it (`jackCentreX`), so the sides cannot drift. Guarded by `JackInsetSweep.*`: every module type's jacks are the same distance from each edge in coordinates, and in every theme and Depth level the card paints the same ink in the columns between its edge and the jack dots on the left and the right (the Rich rim light once drew a second line inside the left edge only, so the left jacks read closer) |
+| `kJackInset` (`UI/Graph/JackInset.h`) | 14 | a jack dot's centre, in from the card edge it sits on: the left edge for an input, the right edge for an output, one number for both, 14 so the thin ring round a shaped output (radius 7.5) and the keyboard focus ring (radius 10) clear the card edge and the output names. `getPortCenter`, `getMidiPortCenter`, the hosted-outputs strip, the macro card's add-port hint and the drag ghost's `estimatePortCenter` all read it (`jackCentreX`), so the sides cannot drift. Guarded by `JackInsetSweep.*`: every module type's jacks are the same distance from each edge in coordinates, and in every theme and Depth level the card paints the same ink in the columns between its edge and the jack dots on the left and the right (the Rich rim light once drew a second line inside the left edge only, so the left jacks read closer; a selected card's inner ring did the same on both sides and is gone) |
 | `kJackLabelWidth` (`UI/Graph/JackInset.h`) | 85 | the box a jack's name is drawn in, beside its dot. Wide enough for the longest port name, short of a second input column's dot. Guarded by `JackInsetSweep.EveryJackLabelFitsItsBoxAndStaysClearOfTheOtherSideInEveryTheme`: every module's jack names fit whole (hidden-knob jacks included) and never reach the other side's |
 | `kPanelGap` | 6 | above the first block under the body controls (response or scope panel, the morph card's Edit shapes button) on a footer card; one helper in `layoutChromeRows`, guarded by `CardBodyOverlap.NoCardPartsOverlapAndBlocksUnderTheControlsKeepTheGap` |
 | `kBlockGap` | 13 | between a knob or fader row and the row under it (the next knob row, or a combo, toggle or other row after the grid), between consecutive untitled sections and groups, after a toggle run and between stacked combos, so a caption never touches the value boxes above it and Edit Layout's outlines (7 px of room round the letters and the widget's ink) never touch the row above: two neighbouring controls' contents are at least 15 px apart (2 x 7 + 1); `layoutGridRun`, `layoutMixedGridRun` and `layoutCells`, guarded by `CardBodyOverlap.TheOscillatorIsClearInEveryParameterDrivenState` (FRO1955) |
+| `kToggleRunGap` | 9 | between two stacked toggles (the row's pitch is `kRowHeight + 9`): the pills' ink is shorter than their row, so Edit Layout's outlines, with their 7 px of room round the ink, stay apart; the gap after the run is still `kBlockGap` in all; `layoutToggleRun`, guarded by `MacroFaceEditor.NoTwoOutlinesOnTheSuggestedFaceTouch` |
 
 **Whole-surface sweep.** `CardBodyOverlap` guards the cards; `Tests/UI/Layout/LayoutGapSweepTests.cpp` applies the same
 checks (on macOS and Windows; fonts and widgets differ, so a known gap of one platform carries a `GapPlatform` tag from `SweepPlatform.h`) to every open focus region of a real main window (each main view, a piano roll and a drum machine open) and every
@@ -246,6 +248,9 @@ layout adds it.
   (`AppLookAndFeel::togglePillWidth`, which the size estimate uses too). Pill and footer-caption
   text is measured and painted in the embedded Inter (`AppLookAndFeel::uiTextWidth` / `uiFont`), never
   the system typeface, so every width is the same on every platform.
+- **Mixed.** A pill that stands for several switches that disagree (a folded macro face's Poly) sets
+  `ButtonStateEase::kMixedProperty`: the left half fills with the tick colour and its letters take the lit ink, the
+  same half-filled mark a macro card's mixed bypass and mute use. It eases in and out like on and off.
 
 ## Tab strips
 
@@ -410,7 +415,7 @@ while `shape == Custom` (`LFOModule::kCustomShapeIndex`); every other shape meas
 369 px in the table above, unchanged. See `ModuleComponentLfoCard.cpp`'s
 `layoutLfoCustomWaveSection` and [lfo.md](../modules/lfo.md)'s "Card UI" entry.
 
-The Macro bank (`MacroControlModule`) grows and shrinks with its `Controllers` parameter. It is a layout card ([module-card-layout.md](module-card-layout.md)): its height is measured from its layout, so the component layout, the output-jack hit test and `estimateModuleSize` read the same number. It is double width (560, `kDoubleWidth`), its body sits beside a 60 px right-edge gutter, and its output jacks sit in that gutter in macro order, whatever the layout.
+The Macro bank (`MacroControlModule`) grows and shrinks with its `Controllers` parameter. It is a layout card ([module-card-layout.md](module-card-layout.md)): its height is measured from its layout, so the component layout, the output-jack hit test and `estimateModuleSize` read the same number. It is double width (560, `kDoubleWidth`), its body sits beside a 68 px right-edge gutter, and its output jacks sit in that gutter in macro order, whatever the layout.
 
 **Growth is anchored at the top-left and pushes neighbours, never itself.** Moving the module the
 user is currently interacting with would teleport it out from under the cursor, so
@@ -476,12 +481,12 @@ with..." rows show the live binding. Plain Cmd+R is Repeat and Ctrl+R is Record,
 The header area holds one kind of icon chip (`Source/UI/Graph/CardWidgets/CardChipPaint.{h,cpp}`): Dual I/O, Show Scope,
 Mute, Bypass and Delete are all the same 18 px rounded square (corner 4, a surface fill and a border, eased to a solid
 accent fill with a page-coloured glyph while on), centred on the 24 px header (chip y 5 to 23, so neither chip nor glyph
-touches the card's top edge). Show Scope is a `CardIconToggle` (placement `inHeader`); the others are `DrawableButton`s
+touches the card's top edge; the chips step 24 px from the right edge less 10, so the Delete chip's rounded corner stands `kFocusFillGap` clear of the card's rounded corner (the roundest theme's 16 px included)). A card draws one outline, a selected one a 1.5 px accent stroke with its halo and no lighter ring inside it, so the chips and jacks have clear space from it. Show Scope is a `CardIconToggle` (placement `inHeader`); the others are `DrawableButton`s
 marked with `kCardChipProperty`, which `AppLookAndFeel::drawDrawableButton` paints through `paintCardChipButton` (every
 other drawable button keeps its pill). Delete is not a toggle and keeps its red glyph. Each chip component is 28 px square
-(the chip plus `kCardChipRoom` on every side) so the focus ring has permanent room: it stands at the chip plus
-`kFocusFillGap` plus the ring's stroke, the lit fill never steps in when a click gives the chip focus, and the glyph does
-not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
+(the chip plus `kCardChipRoom` on every side, for the hit area). The focus ring is the chip's own edge: no gap while unlit,
+and a lit fill steps in from it by the ring's stroke plus `kCardChipFillGap` (1 px; `focusSteppedFill`), a narrower band than
+other filled controls use, so the ring never reaches past the chip to the card's border; the glyph does not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
 slots do not overlap. Glyphs are `withViewBoxBounds` copies of the icon (bounds are the SVG viewBox, 24 x 24, not the
 ink), set with `setCardChipImages`: muted at rest, primary on hover, the page colour while on. `packHeaderButtons()`
 (`ModuleComponentPaint.cpp`, called from `resized()`) packs them from the right edge in 24 px steps through
@@ -498,8 +503,11 @@ header buttons (its mute and bypass are painted badges) and the macro-port widge
 | `dualIOButton` | one slot left of whatever precedes it | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
 
 `CardHeaderChipSweepTest` (`CardDepthTests.cpp`) renders every chip in every built-in theme at Soft and Rich, unlit, lit,
-hovered and focused by a click and by key: one painted square, centred on the header, its glyph centred and clear of the
-border, the lit fill the same box with and without focus, and no light row along the card's top at Rich.
+hovered and focused by a click and by key: one painted square (focused too), centred on the header, its glyph centred and clear of the
+border, a lit fill that steps in from the ring while focused, and no light row along the card's top at Rich.
+`AFocusedChipsRingIsItsOwnEdgeAndClearOfTheCardBorderInEveryThemeAndSelection` measures the painted ring, selected and
+not, at least 1 px clear of the border on every side.
+`ChipsTrashAndJacksStandClearOfTheCardOutline` holds every chip, the Delete corner and the jack dots at least `kFocusFillGap` inside the outline (stroke included) in every theme and depth, and `CardDepthTest.ASelectedCardPaintsOneBorderOnly` holds the pixels just inside a selected card's outline to the unselected card's.
 
 `requestDeleteModule(NodeID)` is the canonical delete entry point; `deleteButton.onClick` delegates
 to it.
@@ -510,7 +518,7 @@ Every user-facing delete path funnels through `GraphEditor::deleteSelection()` o
 `::requestDeleteModule()`/`::deleteModule()` — the Delete key, this header's own `deleteButton`,
 and the canvas/card context menus' "Delete"/"Delete Module"/"Delete N Selected Modules" items all
 end up here. When the "Reconnect the chain when deleting a module" preference is on (the default —
-Settings → Preferences, `reconnectChainOnDelete`, `PreferencesSettingsTab::isReconnectChainOnDeleteEnabled`)
+Settings → Preferences, `reconnectChainOnDelete`, `PreferencesSettingsTab::setReconnectChainOnDeleteEnabled`)
 and a deleted module has EXACTLY one incoming and one outgoing audio cable — counted at the visible
 logical-cable level, so a stereo pair sharing both jacks is one leg, not two — the module's surviving
 upstream and downstream neighbours are wired directly to each other, with the same L->L/R->R mapping
@@ -832,3 +840,7 @@ and Filter on Custom (Edit shapes), Drum Kit with a track (Drum machine), Hosted
 Editor). The button's tooltip names the other two routes and follows a rebind (`CardEditorKeyButton`). A new card
 editor button joins `cardEditorButton()`; `CardPopOutRoutesTests` fails an "Open ..." or "Edit ..." card button that
 does not (its one exception is Edit Layout..., which edits the card in place).
+
+With focus on a Macros controller (a knob, fader, button or XY pad, on the Macros card or a folded macro's face), E opens
+[that controller's settings](macro-controller-settings.md) instead; elsewhere on a folded macro it opens
+Edit Layout.

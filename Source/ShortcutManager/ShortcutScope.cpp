@@ -8,7 +8,9 @@
 // panel-scoped only for a reason written here: it acts on the focused item of its own area, it is an edit that follows
 // the area holding the keyboard (as Copy and Delete do), its key is every area's own navigation key, it belongs to a
 // tool window, or its chord is also a command's or another global action's on one of the two platforms
-// (ShortcutScopeTests checks that last one over both platforms' default tables).
+// (ShortcutScopeTests checks that last one over both platforms' default tables). A global key never refuses because
+// its owner is closed: it acts on the hidden owner and a toast says what it did, except the AI panel's keys, which open
+// the panel first (a history menu or a new chat is pointless where nobody sees it).
 #include "ShortcutScope.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -33,7 +35,11 @@ constexpr const char* kKeyboardMenu = "opens a menu, and a menu opened by keyboa
 
 using Row = std::pair<const char*, ShortcutScope>;
 
-ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr}; }
+ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr, WhenOwnerClosed::acts}; }
+// A global key whose result lives inside its owner, so a closed owner is opened first.
+ShortcutScope globalOpeningOwner(KeyOwner owner) {
+    return {KeyScope::global, owner, nullptr, WhenOwnerClosed::opensOwner};
+}
 ShortcutScope panel(const char* reason) { return {KeyScope::panel, KeyOwner::none, reason}; }
 
 const std::vector<Row>& rows() {
@@ -43,32 +49,62 @@ const std::vector<Row>& rows() {
             for (const auto* id : ids)
                 r.emplace_back(id, scope);
         };
-        // ---- Global: the timeline's view-wide keys, from any focus while the timeline shows.
-        add({"timelineSnapToggle",      "timelineLoopSelection",  "timelineFollowPlayheadToggle",
-             "timelineFollowModeCycle", "timelineGlideBack",      "timelineGlideForward",
-             "timelineToolSelect",      "timelineToolRange",      "timelineToolSplit",
-             "timelineToolGlue",        "timelineToolErase",      "timelineToolMute",
-             "timelineToolDraw",        "timelineShapeFree",      "timelineShapeLine",
-             "timelineShapeSine",       "timelineShapeTriangle",  "timelineShapeSaw",
-             "timelineShapeSquare",     "timelineJumpToLocator1", "timelineJumpToLocator2",
-             "timelineMakeSection"},
+        // ---- Global: the timeline's view-wide keys, from any focus; with the timeline closed they act and a toast
+        // says so.
+        add({"timelineSnapToggle",      "timelineLoopSelection", "timelineFollowPlayheadToggle",
+             "timelineFollowModeCycle", "timelineGlideBack",     "timelineGlideForward",
+             "timelineToolSelect",      "timelineToolRange",     "timelineToolSplit",
+             "timelineToolGlue",        "timelineToolErase",     "timelineToolMute",
+             "timelineToolDraw",        "timelineShapeFree",     "timelineShapeLine",
+             "timelineShapeSine",       "timelineShapeTriangle", "timelineShapeSaw",
+             "timelineShapeSquare",     "timelineMakeSection",   "timelineJumpToLocator1",
+             "timelineJumpToLocator2"},
             global(KeyOwner::timeline));
-        add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane"}, global(KeyOwner::pianoRoll));
-        add({"mixerToggleInserts", "mixerToggleEq"}, global(KeyOwner::mixer));
-        add({"aiNewChat", "aiHistory", "aiExportChat"}, global(KeyOwner::aiPanel));
+        add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane", "pianoRollNextLane"},
+            global(KeyOwner::pianoRoll));
+        add({"mixerToggleInserts", "mixerToggleSends", "mixerToggleEq", "mixerResetLoudness"}, global(KeyOwner::mixer));
+        add({"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection", "aiPoint"},
+            globalOpeningOwner(KeyOwner::aiPanel));
         add({"soundPreviewToggle"}, global(KeyOwner::soundBrowser));
+        add({"aiEditLastMessage"}, panel(kNavigation));
 
         // ---- Panel: the timeline's focused rows, clips and lanes.
         add({"timelineShapeMenu"}, panel(kKeyboardMenu));
+        add({"timelineZoomToSelection", "timelineZoomToSong", "timelineZoomToLoop", "timelineZoomPrevious"},
+            panel("zooms the timeline's own view to what it shows (its clips, range or loop), like the clip keys "
+                  "beside it; the timeline zoom of the other editors stays with Zoom In and Zoom Out"));
         add({"timelineMuteFocusedTrack", "timelineSoloFocusedTrack", "timelineArmFocusedTrack",
              "timelineMonitorFocusedTrack", "timelineToggleTrackAutomation", "timelineIncreaseTrackHeight",
              "timelineDecreaseTrackHeight", "timelineResetTrackHeight", "timelineShowFocusedTrackModule",
              "timelineToggleFocusedTrackPluginWindow", "timelineMoveLaneUp", "timelineMoveLaneDown",
              "timelineDeleteFocusedTrack", "trackHeaderTogglePoly"},
             panel(kFocusedItem));
-        add({"timelineDuplicateFocusedTrack", "timelineCopyFocusedTracks", "timelineSelectAllTracks",
-             "timelinePasteTracks", "timelineClipDuplicateLinked", "timelineRenderToAudioTrack",
-             "timelineClipMoveEarlier", "timelineClipMoveLater"},
+        add({"timelineDuplicateFocusedTrack",
+             "timelineCopyFocusedTracks",
+             "timelineSelectAllTracks",
+             "timelinePasteTracks",
+             "timelineGroupTracks",
+             "timelineUngroupFolder",
+             "timelineFreezeTrack",
+             "timelineToggleTakeLanes",
+             "timelineTakeLaneUp",
+             "timelineTakeLaneDown",
+             "timelineSoloTake",
+             "timelineCompBar",
+             "timelineKeepComposite",
+             "timelineClipDuplicateLinked",
+             "timelineSplitAtPlayhead",
+             "timelineRenderToAudioTrack",
+             "timelineClipReverse",
+             "timelineClipNormalize",
+             "timelineClipMoveEarlier",
+             "timelineClipMoveLater",
+             "timelineClipFadeInShorter",
+             "timelineClipFadeInLonger",
+             "timelineClipFadeOutLonger",
+             "timelineClipFadeOutShorter",
+             "timelineClipGainUp",
+             "timelineClipGainDown"},
             panel(kEditVerb));
         add({"timelineClipPrevious", "timelineClipNext", "timelineClipAbove", "timelineClipBelow", "timelineClipOpen"},
             panel(kNavigation));
@@ -82,7 +118,9 @@ const std::vector<Row>& rows() {
         // ---- Panel: the piano roll and the drum machine.
         add({"pianoRollNudgeLeft", "pianoRollNudgeRight", "pianoRollTransposeUp", "pianoRollTransposeDown",
              "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown", "pianoRollQuantise",
-             "pianoRollQuantiseLength", "pianoRollQuantisePitches"},
+             "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove", "pianoRollMidiFunctions",
+             "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps", "pianoRollDeleteDuplicates",
+             "pianoRollVelocityUp", "pianoRollVelocityDown"},
             panel(kEditVerb));
         add({"pianoRollNavPrevNote", "pianoRollNavNextNote"}, panel(kNavigation));
         add({"pianoRollToggleScalePanel"},
@@ -94,12 +132,10 @@ const std::vector<Row>& rows() {
         add({"drumMachinePlayClip"}, panel("Shift+Space is also the Sounds view's preview key"));
 
         // ---- Panel: the mixer's focused column and rows.
-        add({"mixerToggleSends"},
-            panel("Ctrl+S is also the piano roll's Scale panel on the Mac and Ctrl+Alt+S Save Snippet elsewhere"));
         add({"mixerEnterRows", "mixerFocusTopBar"}, panel(kNavigation));
         add({"mixerOpenEq", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
-             "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass", "mixerToggleEqBypass",
-             "mixerMoveRowUp", "mixerMoveRowDown"},
+             "mixerToggleChannelLink", "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass",
+             "mixerToggleEqBypass", "mixerMoveRowUp", "mixerMoveRowDown"},
             panel(kFocusedItem));
 
         // ---- Panel: editors and tool windows.
@@ -153,6 +189,11 @@ const juce::StringArray& taggedSurfaceActions() {
         return out;
     }();
     return ids;
+}
+
+WhenOwnerClosed whenOwnerClosed(const juce::String& actionId) {
+    const auto scope = shortcutScopeOf(actionId);
+    return scope ? scope->whenClosed : WhenOwnerClosed::acts;
 }
 
 juce::StringArray globalActionsForKey(const ShortcutManager& shortcuts, const juce::KeyPress& key) {

@@ -2,11 +2,19 @@
 
 #include "TestMode/TestModeServer.h"
 #include "TestModeRig.h"
+#if JUCE_WINDOWS
+#include <winsock2.h>
+#else
+#include <sys/socket.h>
+#endif
 
 using namespace synth::testmode;
 using testmode_rig::pump;
 
 namespace {
+
+// Far more than the loopback socket buffers hold, so the reply cannot be written in one go.
+juce::String bigValue() { return juce::String::repeatedString("x", 8 * 1024 * 1024); }
 
 CommandTable testTable() {
     auto table = CommandTable::standard();
@@ -16,6 +24,7 @@ CommandTable testTable() {
                   return attempt < 3 ? StepResult::pending() : StepResult::done(s.vars->getProperty("last"));
               }});
     table.add("never", {[](const juce::var&, Scratch&, int) { return StepResult::pending(); }, 60000});
+    table.add("big", {[](const juce::var&, Scratch&, int) { return StepResult::done(bigValue()); }});
     table.add("boom", {[](const juce::var&, Scratch&, int) { return StepResult::failed("it broke"); }});
     return table;
 }
@@ -82,7 +91,8 @@ TEST(TestModeServer, ArgsReachTheCommand) {
     Connected c;
     const auto reply = c.ask(R"({"id":1,"cmd":"echo","args":{"a":[1,2],"s":"x"}})");
     EXPECT_EQ(reply["result"]["s"].toString(), "x");
-    EXPECT_EQ(reply["result"]["a"].getArray()->size(), 2);
+    ASSERT_TRUE(reply["result"]["a"].isArray()) << "no reply (a sandbox that blocks local sockets looks like this)";
+    EXPECT_EQ(reply["result"]["a"].size(), 2);
 }
 
 TEST(TestModeServer, ACommandThatWaitsIsCalledAgainUntilItIsDone) {
@@ -98,6 +108,52 @@ TEST(TestModeServer, ACommandThatNeverFinishesTimesOut) {
     EXPECT_FALSE(static_cast<bool>(reply["ok"]));
     EXPECT_NE(reply["error"].toString().indexOf("timed out"), -1);
     EXPECT_TRUE(static_cast<bool>(c.ask(R"({"id":2,"cmd":"ping"})")["ok"])); // still serving
+}
+
+const std::string kBigRequest = "{\"id\":1,\"cmd\":\"big\"}\n";
+
+// Sends the `big` command and pumps (where the command runs) until the reply starts to arrive.
+void askForBigReply(juce::StreamingSocket& client) {
+    client.write(kBigRequest.data(), static_cast<int>(kBigRequest.size()));
+    const auto until = juce::Time::getMillisecondCounter() + 5000u;
+    while (client.waitUntilReady(true, 0) != 1 && juce::Time::getMillisecondCounter() < until)
+        pump(5);
+}
+
+TEST(TestModeServer, ALargeReplyArrivesWhole) {
+    Connected c;
+    askForBigReply(c.client);
+    juce::Thread::sleep(100); // a reader that is briefly behind the writer
+    std::string reply;
+    char chunk[65536];
+    while ((reply.empty() || reply.back() != '\n') && c.client.waitUntilReady(true, 2000) == 1) {
+        const int got = c.client.read(chunk, sizeof(chunk), false);
+        if (got <= 0)
+            break;
+        reply.append(chunk, static_cast<size_t>(got));
+    }
+    EXPECT_GT(reply.size(), static_cast<size_t>(bigValue().length()));
+    EXPECT_TRUE(!reply.empty() && reply.back() == '\n');
+}
+
+// The reset lands at a different point of the write on each round; a write that meets it must not raise SIGPIPE.
+TEST(TestModeServer, ClientsThatResetMidReplyDoNotEndTheProcess) {
+    TestModeServer server(testTable());
+    juce::String error;
+    ASSERT_TRUE(server.start(0, error)) << error;
+    for (int round = 0; round < 40; ++round) {
+        juce::StreamingSocket client;
+        ASSERT_TRUE(client.connect("127.0.0.1", server.getPort(), 2000));
+        askForBigReply(client);
+        char chunk[65536];
+        for (int reads = 0; reads <= round % 5; ++reads)
+            if (client.waitUntilReady(true, 1000) == 1)
+                client.read(chunk, sizeof(chunk), false);
+        const linger reset{1, 0};
+        setsockopt(client.getRawSocketHandle(), SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&reset),
+                   sizeof(reset));
+        client.close();
+    }
 }
 
 TEST(TestModeServer, DestroyingTheServerWithAConnectedClientAndAPendingCommandIsPrompt) {

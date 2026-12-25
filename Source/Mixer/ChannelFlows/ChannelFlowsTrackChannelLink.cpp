@@ -13,9 +13,7 @@
 #include "ChannelFlows.h"
 
 #include "ChannelFlowsInternal.h"
-#include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
-#include "Modules/RecordTapModule.h"
 #include <algorithm>
 
 namespace synth {
@@ -48,18 +46,6 @@ bool isLinkSignalEdge(juce::AudioProcessorGraph& graph, const juce::AudioProcess
     if (auto* module = dynamic_cast<ModuleBase*>(dstProcessor))
         return isSignalPathInputRole(module->mapInputChannel(conn.destination.channelIndex).role);
     return true;
-}
-
-// The three nodes a forward walk must never expand PAST - the same terminals
-// findUnchanneledOutputFeeds stops at. Reaching one ends that branch; it is never a strip, so it
-// can only ever end the search, never answer it.
-bool isReachTerminal(const juce::AudioProcessor* processor) {
-    if (processor == nullptr)
-        return true;
-    if (dynamic_cast<const RecordTapModule*>(processor) != nullptr ||
-        dynamic_cast<const MasterModule*>(processor) != nullptr)
-        return true;
-    return dynamic_cast<const juce::AudioProcessorGraph::AudioGraphIOProcessor*>(processor) != nullptr;
 }
 
 bool contains(const std::vector<juce::AudioProcessorGraph::NodeID>& ids, juce::AudioProcessorGraph::NodeID id) {
@@ -139,6 +125,32 @@ std::vector<juce::AudioProcessorGraph::NodeID> findTrackSourcesFeedingStrip(juce
         }
     }
     return tracks;
+}
+
+std::vector<juce::AudioProcessorGraph::NodeID> findStripFeedNodes(juce::AudioProcessorGraph& graph,
+                                                                  juce::AudioProcessorGraph::NodeID stripId) {
+    std::vector<juce::AudioProcessorGraph::NodeID> feeders;
+    if (graph.getNodeForId(stripId) == nullptr)
+        return feeders;
+
+    std::vector<juce::AudioProcessorGraph::NodeID> visited{stripId};
+    std::vector<juce::AudioProcessorGraph::NodeID> queue{stripId};
+    const auto connections = graph.getConnections();
+    for (size_t head = 0; head < queue.size(); ++head) {
+        for (const auto& conn : connections) {
+            if (conn.destination.nodeID != queue[head] || !isLinkSignalEdge(graph, conn))
+                continue;
+            const auto sourceId = conn.source.nodeID;
+            if (contains(visited, sourceId))
+                continue;
+            visited.push_back(sourceId);
+            feeders.push_back(sourceId);
+            // Another strip ends its own channel; a track source has no inputs of its own.
+            if (!isStrip(processorFor(graph, sourceId)) && !isTrackSourceNode(processorFor(graph, sourceId)))
+                queue.push_back(sourceId);
+        }
+    }
+    return feeders;
 }
 
 // Fans out on purpose (a Track In feeds several instruments), so this is a plain reachability walk over

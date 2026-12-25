@@ -412,7 +412,8 @@ TEST(AccessibilityCoverageTest, MacroAutoPortPromptDialog) {
     EXPECT_TRUE(matchesBaseline("MacroAutoPortPromptDialog", auditAccessibility(dialog)));
 }
 
-// Nine bands of different types on, so every chip, the + chip and the type pill are on screen to be audited.
+// Nine bands of different types on, so every chip, the + chip and the selected chip's power and headphones buttons are
+// on screen to be audited.
 TEST(AccessibilityCoverageTest, EQWindow) {
     ParametricEQModule eq;
     for (int b = 0; b < 9; ++b) {
@@ -424,12 +425,13 @@ TEST(AccessibilityCoverageTest, EQWindow) {
     window.setSize(820, 470);
     EXPECT_TRUE(matchesBaseline("EQWindow", auditAccessibility(window)));
 
-    // Tab reaches the strip's chips (named like "Band 7, Bell, 2.4 kHz") and the type pill, in visual order.
+    // Tab reaches the strip's chips (named like "Band 7, Bell, 2.4 kHz") and the selected chip's buttons, in visual
+    // order.
     window.getCurve().setSelectedBand(2);
     const auto names = synth::test::walkTabOrder(window).names();
     EXPECT_TRUE(names.contains("Band 1, Low Shelf, 60 Hz")) << names.joinIntoString(" | ");
     EXPECT_TRUE(names.contains("Add band")) << names.joinIntoString(" | ");
-    EXPECT_TRUE(names.contains("Band 3 type, High Shelf")) << names.joinIntoString(" | ");
+    EXPECT_TRUE(names.contains("Band 3 on")) << names.joinIntoString(" | ");
     for (const auto& name : names)
         EXPECT_FALSE(name.startsWith("<unnamed")) << name;
 }

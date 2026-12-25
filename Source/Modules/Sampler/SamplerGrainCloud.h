@@ -1,0 +1,84 @@
+#pragma once
+
+// The Sampler's Granular engine: one cloud of short windowed grains read from a sample.
+
+#include <array>
+#include <cmath>
+
+namespace juce {
+class Random;
+}
+
+namespace synth::sampler {
+
+/** A grain's window (the `grainShape` choice index; appended only). */
+enum class GrainShape { Hann = 0, Smooth = 1, Sharp = 2 };
+
+/** Where and how the next grain of a cloud reads; positions in source frames unless noted. */
+struct GrainSpawn {
+    float position = 0.0f; // Start knob plus its CV, 0..1
+    float spray = 0.0f;    // 0..1
+    float grainMs = 80.0f;
+    double increment = 1.0;    // signed read rate, frames per output sample
+    double regionEnd = 0.0;    // the grain source's upper bound
+    double regionLength = 0.0; // end - start, the span a scan wraps in
+    double scanOffset = 0.0;   // how far the scan has moved the read centre, 0..regionLength
+    float pitchSpread = 0.0f;  // semitones, each grain a random offset within +-
+    float stereoSpread = 0.0f; // 0..1, each grain a random pan within +-
+    GrainShape shape = GrainShape::Hann;
+};
+
+/** `offset` moved by `step` frames and wrapped into [0, length); unchanged when `step` is 0 or the region empty. */
+inline double advanceScan(double offset, double step, double length) noexcept {
+    if (step == 0.0 || !(length > 0.0))
+        return offset;
+    double next = std::fmod(offset + step, length);
+    if (next < 0.0)
+        next += length;
+    return next;
+}
+
+/** The window of `shape` at `phase` (0..1 across the grain), each shape's loudness matched to Hann. */
+float grainWindow(GrainShape shape, float phase) noexcept;
+
+/** A fixed pool of grains plus the clock that spawns them. Audio thread only; never allocates. */
+class GrainCloud {
+public:
+    static constexpr int kMaxGrains = 24;
+
+    /** Silences every grain and fires the next spawn at once. */
+    void reset() noexcept;
+    /** Fires the next spawn at once (a note start), leaving sounding grains alone. */
+    void restartClock() noexcept { clock = 0.0; }
+
+    /** Counts one sample down; spawns a grain from `spawn` when one is due, `density` grains per second. `spray`
+     *  draws the position jitter; `motion` draws pitch and pan, only while their spread is above 0. */
+    void tick(const GrainSpawn& spawn, float density, double sampleRate, juce::Random& spray,
+              juce::Random& motion) noexcept;
+
+    /** Adds every sounding grain's next frame to `left`/`right` and advances it. */
+    void render(const float* srcL, const float* srcR, int sampleFrames, double regionEnd, float& left,
+                float& right) noexcept;
+
+    bool anyActive() const noexcept;
+
+private:
+    struct Grain {
+        bool active = false;
+        bool panned = false;
+        GrainShape shape = GrainShape::Hann;
+        double position = 0.0;
+        double increment = 1.0;
+        int elapsed = 0;
+        int length = 0;
+        float gainL = 1.0f;
+        float gainR = 1.0f;
+    };
+
+    void spawn(const GrainSpawn& spawn, double sampleRate, juce::Random& spray, juce::Random& motion) noexcept;
+
+    std::array<Grain, kMaxGrains> grains{};
+    double clock = 0.0;
+};
+
+} // namespace synth::sampler

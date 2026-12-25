@@ -18,14 +18,21 @@ enum class KeyScope {
 /** The area a global surface action runs on. */
 enum class KeyOwner { none, timeline, pianoRoll, mixer, aiPanel, soundBrowser };
 
+/** What a global key does when its owner is not on screen: act on the hidden owner, or open the owner first. */
+enum class WhenOwnerClosed { acts, opensOwner };
+
 struct ShortcutScope {
     KeyScope scope = KeyScope::panel;
     KeyOwner owner = KeyOwner::none;
-    const char* reason = nullptr; // set for a panel action
+    const char* reason = nullptr;                       // set for a panel action
+    WhenOwnerClosed whenClosed = WhenOwnerClosed::acts; // global: what the key does while its owner is closed
 };
 
 /** The scope of `actionId`; empty for a surface action nobody has tagged yet. */
 std::optional<ShortcutScope> shortcutScopeOf(const juce::String& actionId);
+
+/** What the global action `actionId` does with its owner closed (acts for an action nobody has tagged). */
+WhenOwnerClosed whenOwnerClosed(const juce::String& actionId);
 
 /** Every surface action the scope table tags, in table order. */
 const juce::StringArray& taggedSurfaceActions();

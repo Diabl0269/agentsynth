@@ -167,6 +167,9 @@ public:
     /** Shift+Space (the rebindable `soundPreviewToggle`): stops the preview when one sounds, else plays the selected
      *  sound. Plain Space is the song's play key and never reaches this. */
     bool togglePreview();
+    /** The preview key pressed while the browser is off screen: toggles as above and returns what happened in words
+     *  for a toast ("Previewing Kick", "Preview stopped", "No sound selected"). */
+    juce::String togglePreviewReportingState();
     /** The user's bindings, read for the preview key (null: the factory key); the Play/Stop tooltip follows a rebind.
      *  Detach with null before the manager goes. */
     void setShortcutManager(ShortcutManager* manager);

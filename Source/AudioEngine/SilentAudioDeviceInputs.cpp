@@ -5,28 +5,18 @@ namespace synth {
 
 namespace {
 
-constexpr int kFakeInputJacks = 2;
-
-// The silent device claims the opened input jacks but hands the callback none: the engine reads that as silence.
+// The silent device under a microphone's name: its two inputs carry silence until a test feeds them.
 class FakeInputDevice : public SilentAudioIODevice {
 public:
-    FakeInputDevice(int outputLatency, const juce::String& inputName)
-        : SilentAudioIODevice(outputLatency)
+    FakeInputDevice(int outputLatency, int numOutputs, const juce::String& inputName)
+        : SilentAudioIODevice(outputLatency, numOutputs)
         , inputName_(inputName) {}
 
     juce::StringArray getInputChannelNames() override { return {"Left", "Right"}; }
-    juce::BigInteger getActiveInputChannels() const override { return activeInputs_; }
-    juce::String open(const juce::BigInteger& inputs, const juce::BigInteger& outputs, double rate,
-                      int block) override {
-        activeInputs_ = inputs;
-        activeInputs_.setRange(kFakeInputJacks, juce::jmax(0, inputs.getHighestBit() + 1 - kFakeInputJacks), false);
-        return SilentAudioIODevice::open(inputs, outputs, rate, block);
-    }
     const juce::String& inputName() const noexcept { return inputName_; }
 
 private:
     const juce::String inputName_;
-    juce::BigInteger activeInputs_;
 };
 
 class FakeInputDeviceType : public SilentAudioDeviceType {
@@ -52,7 +42,8 @@ public:
             return plain.release();
         if (!inputs_.contains(inputName))
             return nullptr;
-        return new FakeInputDevice(plain->getOutputLatencyInSamples(), inputName);
+        return new FakeInputDevice(plain->getOutputLatencyInSamples(), plain->getOutputChannelNames().size(),
+                                   inputName);
     }
 
 private:
@@ -78,9 +69,12 @@ std::unique_ptr<SilentAudioDeviceType> makeSilentDeviceType(const juce::XmlEleme
     }
     transports.isBluetooth = [bluetooth](const juce::String& name) { return bluetooth.contains(name); };
     transports.isBuiltIn = [builtIn](const juce::String& name) { return builtIn.contains(name); };
-    if (names.isEmpty())
-        return std::make_unique<SilentAudioDeviceType>();
-    return std::make_unique<FakeInputDeviceType>(std::move(names));
+    std::unique_ptr<SilentAudioDeviceType> type = names.isEmpty()
+                                                      ? std::make_unique<SilentAudioDeviceType>()
+                                                      : std::make_unique<FakeInputDeviceType>(std::move(names));
+    if (state != nullptr)
+        type->setOutputCount(state->getIntAttribute("silentOutputs", 2));
+    return type;
 }
 
 } // namespace synth

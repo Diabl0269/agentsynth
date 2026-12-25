@@ -10,7 +10,9 @@
 #include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
+#include "GraphEditorShapedOutputs.h"
 #include "ModRingPump.h"
+#include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -18,11 +20,14 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/ModCurve.h"
 #include "SnippetManager.h"
+#include "SnippetManager/SnippetSounds.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include <algorithm>
 #include <optional>
 
@@ -30,8 +35,19 @@ using namespace detail;
 
 // ---- Snippets ----
 
-// Footprint of the group a snippet drag payload would drop, for the landing ghost. Falls back
-// to a single-module estimate when the payload can't be resolved.
+namespace {
+// The one size of a folded macro card: the drop outline of a custom module and the bounds it lands with.
+juce::Point<int> foldedCardSize() { return {synth::LayoutUtil::kSingleWidth, kMacroCardHeight}; }
+
+// The card a custom module lands as: its face's card (the one measure the live card uses) or the plain folded card.
+juce::Point<int> customModuleCardSize(const juce::var& snippet) {
+    const auto faced = macro_face::estimateSnippetCardSize(snippet);
+    return faced.x > 0 ? faced : foldedCardSize();
+}
+} // namespace
+
+// Footprint of the group a snippet drag payload would drop, for the landing ghost. A custom module is one folded
+// card; anything else falls back to a single-module estimate when the payload can't be resolved.
 juce::Point<int> GraphEditor::estimateSnippetSize(const juce::String& payload) const {
     // Fallback footprint when the snippet can't be resolved or carries no placeable nodes.
     const juce::Point<int> fallback{synth::LayoutUtil::kSingleWidth, 200};
@@ -40,6 +56,8 @@ juce::Point<int> GraphEditor::estimateSnippetSize(const juce::String& payload) c
         return fallback;
 
     auto snippet = snippetProvider(synth::SnippetManager::nameFromPayload(payload));
+    if (synth::SnippetManager::isCustomModuleSnippet(snippet))
+        return customModuleCardSize(snippet);
     auto* obj = snippet.getDynamicObject();
     if (obj == nullptr || !obj->hasProperty("nodes"))
         return fallback;
@@ -87,11 +105,24 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
 
     std::vector<juce::AudioProcessorGraph::NodeID> added;
     std::vector<synth::Macro> addedMacros;
-    auto doInsert = [this, &graph, &snippet, dropPos, &added, &addedMacros] {
-        added =
-            synth::SnippetManager::insertSnippet(snippet, graph, dropPos, /*includeExtraState=*/false, &addedMacros);
-        for (auto& macro : addedMacros)
+    juce::StringArray leftOut; // sounds the snippet was saved with that did not come along
+    auto doInsert = [this, &graph, &snippet, dropPos, &added, &addedMacros, &leftOut] {
+        std::map<int, juce::AudioProcessorGraph::NodeID> copies;
+        added = synth::SnippetManager::insertSnippet(snippet, graph, dropPos, /*includeExtraState=*/false, &addedMacros,
+                                                     /*trustedPayload=*/false, &copies);
+        // Before the cards are built and inside the undo step, so both see the loaded sounds.
+        leftOut =
+            synth::SnippetSounds::restore(snippet, graph, copies, synth::SnippetManager::getDefaultSnippetsDirectory());
+        // A custom module lands folded with its face, as one card standing where the outline showed.
+        const bool foldOnLanding = synth::SnippetManager::isCustomModuleSnippet(snippet);
+        const auto landed = foldOnLanding ? customModuleCardSize(snippet) : juce::Point<int>();
+        for (auto& macro : addedMacros) {
+            if (foldOnLanding && macro.parentId.isEmpty() && macro.face.has_value()) {
+                macro.collapsed = true;
+                macro.bounds = {dropPos.x, dropPos.y, landed.x, landed.y};
+            }
             macros.add(macro);
+        }
         updateComponents();
     };
 
@@ -106,6 +137,9 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
     // Leave the freshly inserted group selected: it is what the user will want to move next.
     applySelectionChange(added);
     repaint();
+    // Said here as well as on the card, which a folded module hides.
+    if (!leftOut.isEmpty() && onStatusMessage)
+        onStatusMessage("Saved with " + leftOut.joinIntoString(", ") + " (not included)");
     return true;
 }
 
@@ -280,6 +314,13 @@ bool GraphEditor::showContextMenuForKeyboardFocus() {
         }
     }
 
+    // A folded macro selected whole (what the arrows select) has its card's menu, as a right-click does.
+    if (auto* card = macroController_.getMacroCard(cardKeyboard_->selectedMacroId());
+        card != nullptr && card->isVisible()) {
+        card->showCardMenuFromKeyboard();
+        return true;
+    }
+
     // Anchored at the middle of the view, where "Paste Here" lands a paste.
     const auto centre = getLocalBounds().getCentre();
     const auto screenCentre = localPointToGlobal(centre);
@@ -343,6 +384,7 @@ void GraphEditor::mouseDoubleClick(const juce::MouseEvent& e) {
         if (macroChipDragId.isNotEmpty()) {
             cancelSelectionDrag();
             macroChipDragId.clear();
+            macroDragUndo_.reset(); // the release no longer lets it go
             macroController_.clearMacroNestCandidate();
         }
         promptRenameMacro(macroId);
@@ -448,15 +490,13 @@ void GraphEditor::requestDeleteModule(juce::AudioProcessorGraph::NodeID nodeId, 
         macroController_.applyDeleteReflow(reflow);
     };
 
-    const auto cablesBefore = snapshotCablesForRetract();
-    CardGlideAnimator::Scope glideScope(cardGlide_); // shrinks away (noteCardExits)
-    noteCardExits({nodeId});
-    // recordUndo=false: a bigger gesture (removing a timeline modulator) already holds the undo record.
-    if (undoManager && recordUndo)
-        undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
-    else
-        doDelete();
-    morphCablesSince(cablesBefore); // the neighbours the delete healed run together into one cable
+    removeWithCardExit(*this, {nodeId}, [&] {
+        // recordUndo=false: a bigger gesture (removing a timeline modulator) already holds the undo record.
+        if (undoManager && recordUndo)
+            undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
+        else
+            doDelete();
+    });
     repaint();
 }
 
@@ -844,6 +884,8 @@ void GraphEditor::timerCallback() {
     modRingPump_->routingsRebuilt(rebuilt); // a moving routing starts the rings' frames
     cachedModDisplayInfo = std::move(rebuilt);
     modRingPump_->tick();
+    for (auto* card : content.getMacroCards())
+        card->tickFace();
     // Mod dots follow the routing set; layout changes re-sync from the card's own layout pass.
     if (modDot_->recountIfRoutingsChanged(cachedModRoutings)) {
         const ModuleComponent::JackLayoutPass pass; // each card reads its targets and knob anchors once
@@ -851,6 +893,9 @@ void GraphEditor::timerCallback() {
             if (card != nullptr)
                 card->syncModDotButtons();
     }
+    for (auto* card : content.getModules())
+        if (card != nullptr)
+            card->syncParkedDotButtons(); // a tab pick or a cable moves the parked dots
     modDot_->tickPopover();
     // A modulated plugin knob shows its resting value, which the audio thread moves without telling anyone.
     for (auto* card : content.getModules())
@@ -863,7 +908,8 @@ void GraphEditor::timerCallback() {
         content.connectionAnimPhase -= 1.0f;
     canvasMemo_->tick(); // keeps the cable memo, refreshes cable activity, repaints, refits the frame if cards moved
     synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
-    portPanel_->tick(); // after the memo, so the open panel lists the cables as they are now
+    synth::ui::shaped_outputs::tick(*this); // rings round outputs with a bent curve; a card repaints on its own change
+    portPanel_->tick();                     // after the memo, so the open panel lists the cables as they are now
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after

@@ -1,21 +1,28 @@
 #include "DrawPenButton.h"
 
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
+#include "UI/Chrome/ToolbarButton/ToolbarMenuNotch.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
-#include "UI/Timeline/TrackColour.h"
 
 namespace synth::ui {
 
 // Concern: the pen button's current-shape icon, its crossfade, its menu notch and the gestures that
 // open the flyout (corner press, right-click, press and hold).
 
+namespace {
+constexpr float kIconSize = 14.0f; // the box paintDrawShapeIcon draws in
+} // namespace
+
 DrawPenButton::DrawPenButton(const juce::String& name)
-    : juce::DrawableButton(name, juce::DrawableButton::ImageOnButtonBackground)
+    : ToolbarButton(name)
     , vblank_(this) {
+    setLabel(name, false);
+    setLook(ToolbarButtonLook::Neutral);
+    setLayout(ToolbarButtonLayout::Inline);
     gesture_ = std::make_unique<SideMenuGesture>();
-    gesture_->chipBounds = [this] { return getLocalBounds(); };
+    gesture_->chipBounds = [this] { return synth::theme::toolbarChipBounds(*this).toNearestInt(); };
     gesture_->onOpen = [this] {
         if (onOpenFlyout)
             onOpenFlyout();
@@ -58,71 +65,37 @@ void DrawPenButton::setShape(DrawShape shape) {
         });
 }
 
-// The background (the lit fill, the hover shift, the focus ring) is what juce::DrawableButton paints behind the Select,
-// Range and other tool buttons: drawButtonBackground with the look-and-feel's button / button-on colours, read from the
-// theme at paint time. The glyph takes
-// the theme's primary ink like theirs and sits centred in the whole button; the menu notch is the shared one.
-// The lit fill is the theme accent, so the theme's primary text (white in a dark theme) can almost vanish on it. The
-// lit glyph takes whichever of the theme's inks reads best on that fill, which keeps 3:1 in every theme; the notch
-// takes the theme's notch ink, set against the toolbar beside the pen's edge.
-namespace {
-juce::Colour litInk(const synth::theme::Colors& colours, juce::Colour fill) {
-    const juce::Colour candidates[] = {colours.iconInk, colours.iconPaper, colours.textPrimary, colours.bg0};
-    auto best = candidates[0];
-    for (const auto& candidate : candidates)
-        if (colourContrast(candidate, fill) > colourContrast(best, fill))
-            best = candidate;
-    return best;
-}
-
-} // namespace
-
-void DrawPenButton::paintButton(juce::Graphics& g, bool over, bool down) {
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
-    auto ink = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
-    if (lf != nullptr && getToggleState())
-        ink = litInk(lf->getTheme().colors, findColour(juce::TextButton::buttonOnColourId));
-    getLookAndFeel().drawButtonBackground(
-        g, *this, findColour(getToggleState() ? juce::TextButton::buttonOnColourId : juce::TextButton::buttonColourId),
-        over, down);
-
-    const auto iconArea = getLocalBounds().toFloat().reduced(6.0f);
+// The ink is the button's own (ToolbarButton): the text colour at rest, and on the lit fill whichever of the theme's
+// inks reads best on it.
+void DrawPenButton::paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink, bool) const {
+    const auto iconArea = cell.withSizeKeepingCentre(kIconSize, kIconSize);
     if (crossfade_ < 1.0f)
         paintDrawShapeIcon(g, previous_, iconArea, ink, 1.0f - crossfade_);
     paintDrawShapeIcon(g, shape_, iconArea, ink, crossfade_ < 1.0f ? crossfade_ : 1.0f);
 }
 
-// The notch takes the theme's notch ink in every state: it reads against the toolbar beside the pen's edge. The border
-// is stroked on the same 0.5 px reduced box, so the notch starts half its width inside it.
-void DrawPenButton::paintMarkUnderBorder(juce::Graphics& g) const {
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
-    if (lf == nullptr)
-        return;
-    const auto& metrics = lf->getTheme().metrics;
-    paintSideMenuNotch(g, getLocalBounds().toFloat().reduced(0.5f), metrics.pillRadius, {1.0f, 1.0f},
-                       sideMenuNotchInk(lf->getTheme()), isEnabled(), metrics.borderWidth * 0.5f);
-}
+void DrawPenButton::paintMarkUnderBorder(juce::Graphics& g) const { paintToolbarMenuNotch(g, *this); }
 
 // The gesture decides whether a press opens the flyout; any other press is a normal button press. A hold that fires
 // opens the flyout and eats the release, so it does not also pick the tool.
 void DrawPenButton::mouseDown(const juce::MouseEvent& e) {
     if (!gesture_->mouseDown(e))
-        juce::DrawableButton::mouseDown(e);
+        ToolbarButton::mouseDown(e);
 }
 
 void DrawPenButton::mouseDrag(const juce::MouseEvent& e) {
     if (!gesture_->mouseDrag(e))
-        juce::DrawableButton::mouseDrag(e);
+        ToolbarButton::mouseDrag(e);
 }
 
 void DrawPenButton::mouseUp(const juce::MouseEvent& e) {
     if (!gesture_->mouseUp(e))
-        juce::DrawableButton::mouseUp(e);
+        ToolbarButton::mouseUp(e);
 }
 
 void DrawPenButton::mouseExit(const juce::MouseEvent& e) {
     gesture_->mouseExit();
-    juce::DrawableButton::mouseExit(e);
+    ToolbarButton::mouseExit(e);
 }
 
 } // namespace synth::ui

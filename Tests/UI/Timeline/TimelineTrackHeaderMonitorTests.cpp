@@ -1,10 +1,12 @@
-// TimelineTrackHeaderMonitorTests.cpp: the audio track header's Monitor button (docs/timeline/tracks.md#monitoring)
+// TimelineTrackHeaderMonitorTests.cpp: the track header's input side -- the input dot
+// (docs/timeline/tracks.md#the-input-dot) and the audio row's Monitor button (docs/timeline/tracks.md#monitoring)
 // -- which tracks show it, what it shows for each mode, the click and the row's I key as one undoable edit, and the
 // name, value and tooltip a screen reader or a hover gets.
 #include "../Accessibility/AccessibilityAudit.h"
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
+#include "UI/Timeline/TrackActivityDot.h"
 #include <gtest/gtest.h>
 
 namespace {
@@ -12,7 +14,9 @@ namespace {
 using synth::MonitorMode;
 using synth::TrackKind;
 using synth::ui::TimelineTrackHeaderComponent;
+using synth::ui::TrackActivityDot;
 using synth::ui::TrackHeaderHost;
+using synth::ui::TrackInputActivity;
 
 class MonitorStubHost : public TrackHeaderHost {
 public:
@@ -33,6 +37,9 @@ public:
     void addInstrumentTrack(const juce::String&, bool) override {}
     std::vector<PluginLaneOption> getAvailablePluginLaneOptions() const override { return {}; }
     synth::LaneId addPluginAutomationLane(const PluginLaneOption&) override { return {}; }
+    void readTrackInputActivity(synth::TrackId, TrackInputActivity& activity) override { activity = arriving; }
+
+    TrackInputActivity arriving{0, 0, 0, "midi"};
 
 private:
     synth::TimelineDoc& doc_;
@@ -129,4 +136,91 @@ TEST(TimelineTrackHeaderMonitorTest, ClickAndTheIKeySwitchOnAndAutoAsOneUndoStep
     ASSERT_TRUE(f.undo.undo());
     EXPECT_EQ(f.track()->monitorMode, MonitorMode::Auto);
     EXPECT_FALSE(f.undo.canUndo());
+}
+
+namespace {
+
+TrackInputActivity arrived(std::uint32_t passed, std::uint32_t filtered, const char* key = "midi") {
+    return {passed, filtered, filtered > 0 ? 3 : 0, key};
+}
+
+} // namespace
+
+// The folder a row is in and the dot's text share one description: neither may wipe the other.
+TEST(TrackActivityDotTest, AFilteredNoteOnATrackInAFolderIsSaidAfterTheFolder) {
+    MonitorHeader h(TrackKind::Midi);
+    h.doc.setTrackMidiInput(h.id, {}, {}, 1);
+    h.doc.groupTracks({h.id}, "Drums", 0xff3366aa);
+    h.set(MonitorMode::Auto, true);
+    h.header->describeRow();
+    EXPECT_EQ(h.header->getDescription(), "In folder Drums");
+    h.host.arriving = arrived(0, 1);
+    h.header->tickInputActivity();
+    const auto said = h.header->getDescription();
+    EXPECT_TRUE(said.startsWith("In folder Drums. Notes arriving on channel 3")) << said;
+    h.header->describeRow();
+    EXPECT_EQ(h.header->getDescription(), said);
+}
+
+TEST(TrackActivityDotTest, APassingNoteLightsItBriefly) {
+    TrackActivityDot dot;
+    EXPECT_FALSE(dot.tick(arrived(7, 0), true, 0)) << "what arrived before arming is not news";
+    EXPECT_TRUE(dot.tick(arrived(8, 0), true, 0));
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Passing);
+    for (int i = 0; i < TrackActivityDot::kHoldTicks - 1; ++i)
+        dot.tick(arrived(8, 0), true, 0);
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Passing);
+    dot.tick(arrived(8, 0), true, 0);
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Idle);
+    EXPECT_TRUE(dot.getTooltip().isEmpty());
+}
+
+TEST(TrackActivityDotTest, AFilteredNoteStaysSaidUntilOnePassesOrTheInputChanges) {
+    TrackActivityDot dot;
+    dot.tick(arrived(0, 0), true, 1);
+    EXPECT_TRUE(dot.tick(arrived(0, 1), true, 1));
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Filtered);
+    EXPECT_EQ(dot.getTooltip(), "Notes arriving on channel 3, track listens to channel 1");
+    for (int i = 0; i < 100; ++i)
+        dot.tick(arrived(0, 1), true, 1);
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Filtered) << "it waits to be read";
+
+    dot.tick(arrived(1, 2), true, 1);
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Passing) << "a passing note wins";
+    EXPECT_TRUE(dot.getTooltip().isEmpty());
+
+    for (int i = 0; i < TrackActivityDot::kHoldTicks; ++i)
+        dot.tick(arrived(1, 2), true, 1);
+    dot.tick(arrived(1, 3), true, 1);
+    ASSERT_EQ(dot.getState(), TrackActivityDot::State::Filtered);
+    dot.tick(arrived(1, 3, "another input"), true, 1);
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Idle);
+    dot.tick(arrived(1, 4, "another input"), true, 1);
+    dot.tick(arrived(1, 4, "another input"), false, 1);
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Idle) << "disarming clears it";
+}
+
+TEST(TimelineTrackHeaderInputDotTest, AnArmedRowSaysWhyItsNotesAreNotRecorded) {
+    MonitorHeader f(TrackKind::Midi);
+    f.doc.setTrackMidiInput(f.id, {}, {}, 1);
+    const auto rowTip = f.header->getTooltip();
+    f.header->tickInputActivity();
+    f.doc.setTrackArmed(f.id, true);
+    f.header->refreshFromDoc();
+
+    f.host.arriving = arrived(0, 1);
+    f.header->tickInputActivity();
+
+    const juce::String said = "Notes arriving on channel 3, track listens to channel 1";
+    EXPECT_EQ(f.header->getTooltip(), said);
+    EXPECT_EQ(f.header->getDescription(), said) << "the screen reader hears it too";
+    auto* dot = f.header->findChildWithID("trackActivityDot");
+    ASSERT_NE(dot, nullptr);
+    EXPECT_TRUE(dot->isVisible());
+    EXPECT_TRUE(f.header->getLocalBounds().contains(dot->getBounds()));
+
+    f.doc.setTrackArmed(f.id, false);
+    f.header->refreshFromDoc();
+    EXPECT_EQ(f.header->getTooltip(), rowTip);
+    EXPECT_TRUE(f.header->getDescription().isEmpty());
 }

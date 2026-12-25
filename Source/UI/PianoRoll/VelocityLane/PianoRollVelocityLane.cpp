@@ -2,10 +2,13 @@
 // live in PianoRollVelocityLaneGestures.cpp and painting in PianoRollVelocityLanePainting.cpp.
 
 #include "PianoRollVelocityLane.h"
+#include "Timeline/MidiControllers.h"
 
 #include "UI/Chrome/ShortcutHint/ShortcutHintLayout.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/AutomationLaneEditor.h"
 #include "VelocityLaneMath.h"
 #include <algorithm>
 
@@ -20,7 +23,8 @@ constexpr float kPlotBottomPad = 4.0f;
 constexpr float kHeadRoom = 4.0f; // a head's radius (3) and a pixel, clear of the plot's edge
 } // namespace
 
-PianoRollVelocityLane::PianoRollVelocityLane() {
+PianoRollVelocityLane::PianoRollVelocityLane()
+    : add_(std::make_unique<IconButton>("Add lane", synth::theme::Glyph::Plus, IconButton::Style::Bare)) {
     setComponentID("pianoRollVelocityLane");
     setOpaque(true); // paint() starts with a full-bounds fill
     // Takes focus on a press so Escape reaches keyPressed mid-drag; every other key falls through
@@ -29,42 +33,119 @@ PianoRollVelocityLane::PianoRollVelocityLane() {
     setTitle("Velocity strip");
     setDescription(
         "Drag a stick to set a note's velocity; the Set box in the header edits the selected notes from the keyboard");
-    // Added last so it wins the hit test over the top of the plot it overlaps.
-    addAndMakeVisible(resizeHandle_);
-    resizeHandle_.onResize = [this](int desired) {
-        if (host_.onResizeRequest)
-            host_.onResizeRequest(desired);
-    };
-    resizeHandle_.onResizeCommitted = [this](int desired) {
-        if (host_.onResizeCommitted)
-            host_.onResizeCommitted(desired);
+    // The stack's add button: on the last lane, beside its remove button (laid out in layoutRows).
+    add_->setComponentID("pianoRollAddLane");
+    add_->setTitle("Add controller lane");
+    add_->setTooltip("Add a lane under the others (velocity or a MIDI controller)");
+    add_->setWantsKeyboardFocus(true);
+    add_->onClick = [this] { addLane(); };
+    // The roll colours its notes by velocity too, so a glide frame repaints the roll as well as the strip.
+    velocityTween_.onDirty = [this](juce::Rectangle<int>) {
+        repaint();
+        if (auto* roll = getParentComponent())
+            roll->repaint();
     };
 }
 
-PianoRollVelocityLane::~PianoRollVelocityLane() { fade_.stop(vblank_); }
+PianoRollVelocityLane::~PianoRollVelocityLane() {
+    fade_.stop(vblank_);
+    for (auto& row : rows_)
+        row->slide.finish();
+    if (leaving_ != nullptr)
+        leaving_->slide.finish();
+}
 
-void PianoRollVelocityLane::resized() { resizeHandle_.setBounds(0, 0, getWidth(), PanelResizeHandle::kHeight); }
+namespace {
+KeyedPointTween::Key velocityKey(synth::NoteId id) { return static_cast<KeyedPointTween::Key>(id.value); }
+} // namespace
 
-PanelResizeHandle& PianoRollVelocityLane::getResizeHandle() noexcept { return resizeHandle_; }
+void PianoRollVelocityLane::syncVelocities(const std::vector<synth::MidiNote>& notes, bool restored) {
+    std::map<synth::NoteId, int> next;
+    for (const auto& note : notes) {
+        const auto id = note.id;
+        const int velocity = note.velocity;
+        next[id] = velocity;
+        const auto old = restingVelocity_.find(id);
+        if (old == restingVelocity_.end() || old->second == velocity)
+            continue; // a new note grows in with the grid; an unchanged one keeps any glide it is in
+        const auto key = velocityKey(id);
+        if (restored)
+            velocityTween_.retarget(key, velocityTween_.drawnAt(key, {static_cast<float>(old->second), 0.0f}),
+                                    {static_cast<float>(velocity), 0.0f}, true);
+        else
+            velocityTween_.erase(key); // a live edit follows the pointer
+    }
+    for (const auto& [id, velocity] : restingVelocity_)
+        if (next.count(id) == 0)
+            velocityTween_.erase(velocityKey(id));
+    restingVelocity_ = std::move(next);
+}
+
+int PianoRollVelocityLane::drawnVelocity(synth::NoteId id, int velocity) const {
+    return juce::jlimit(
+        velocitylane::kMinVelocity, velocitylane::kMaxVelocity,
+        static_cast<int>(std::lround(velocityTween_.drawnAt(velocityKey(id), {static_cast<float>(velocity), 0.0f}).x)));
+}
+
+float PianoRollVelocityLane::velocityAlpha(synth::NoteId id) const { return velocityTween_.alphaFor(velocityKey(id)); }
+
+void PianoRollVelocityLane::resized() { layoutRows(); }
+
+void PianoRollVelocityLane::syncController() {
+    for (auto& row : rows_)
+        row->lane->sync();
+}
+
+juce::String PianoRollVelocityLane::shownLaneName() const {
+    const int lane = keyLane();
+    if (lane < 0 || lane >= laneCount())
+        return "Velocity";
+    const int shown = rows_[(size_t)lane]->lane->shownController();
+    return shown == PianoRollControllerLane::kVelocity ? juce::String("Velocity") : synth::controllerTitle(shown);
+}
+
+juce::Component& PianoRollVelocityLane::plotStopFor(int lane) noexcept {
+    auto* row = laneAt(lane);
+    if (row == nullptr || !row->showsCurve())
+        return *this;
+    return row->curveEditor();
+}
+
+juce::Button& PianoRollVelocityLane::addButton() noexcept { return *add_; }
+
+PanelResizeHandle& PianoRollVelocityLane::getResizeHandle() noexcept {
+    jassert(!rows_.empty()); // the lanes exist once setHost gave the views
+    return rows_.front()->lane->resizeHandle();
+}
 float PianoRollVelocityLane::getReadoutOpacity() const noexcept { return readoutOpacity_; }
 
-void PianoRollVelocityLane::setHost(Host host) { host_ = std::move(host); }
+void PianoRollVelocityLane::setHost(Host host) {
+    host_ = std::move(host);
+    if (!rows_.empty() || host_.view == nullptr || host_.snapSource == nullptr)
+        return;
+    restoreLanes({});
+}
 
 bool PianoRollVelocityLane::isGestureActive() const noexcept { return gesture_ != Gesture::None; }
 PianoRollVelocityLane::Gesture PianoRollVelocityLane::getGesture() const noexcept { return gesture_; }
 synth::NoteId PianoRollVelocityLane::getReadoutNote() const noexcept { return readout_; }
 
 juce::Rectangle<float> PianoRollVelocityLane::plotRect() const {
-    const auto bounds = getLocalBounds().toFloat();
+    const auto bounds = velocityRowBounds().toFloat();
+    if (bounds.isEmpty())
+        return {};
     const float inset = std::floor(focusRingInset(synth::theme::themeOf(*this)));
     return bounds.getHeight() > 2.0f * inset + 2.0f * kHeadRoom ? bounds.reduced(inset) : bounds;
 }
 
 // A head keeps kHeadRoom clear of the plot's edge, which is itself inside the focus ring's band.
-float PianoRollVelocityLane::plotTop() const noexcept { return std::max(kPlotTopPad, plotRect().getY() + kHeadRoom); }
+float PianoRollVelocityLane::plotTop() const noexcept {
+    return std::max((float)velocityRowBounds().getY() + kPlotTopPad, plotRect().getY() + kHeadRoom);
+}
 float PianoRollVelocityLane::plotBottom() const noexcept {
+    const auto row = velocityRowBounds();
     return std::max(plotTop() + 1.0f,
-                    std::min((float)getHeight() - kPlotBottomPad, plotRect().getBottom() - kHeadRoom));
+                    std::min((float)row.getBottom() - kPlotBottomPad, plotRect().getBottom() - kHeadRoom));
 }
 
 float PianoRollVelocityLane::yForVelocity(int velocity) const noexcept {
@@ -125,7 +206,7 @@ void PianoRollVelocityLane::setReadoutOpacity(float value) {
 int PianoRollVelocityLane::gutterWidth() const { return host_.gutterWidth ? host_.gutterWidth() : 0; }
 
 std::vector<PianoRollVelocityLane::Stick> PianoRollVelocityLane::currentSticks() const {
-    return host_.sticks ? host_.sticks() : std::vector<Stick>{};
+    return host_.sticks && !showsController() ? host_.sticks() : std::vector<Stick>{};
 }
 
 } // namespace synth::ui

@@ -30,6 +30,7 @@
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <limits>
@@ -73,6 +74,13 @@ float outputJackAlpha(const synth::ui::HostedOutputsStrip* strip, const synth::M
 float polarityMarkOf(const synth::CardBody* body, int channel) {
     const auto* marks = body != nullptr ? body->polarityMarks() : nullptr;
     return marks != nullptr ? marks->mark(channel) : 0.0f;
+}
+// A Right that plays what Left plays (Audio Output, or a Dual I/O module with only Left cabled) reads "... (follows
+// L)", dimmed, so an empty right jack never looks like a broken patch.
+bool rightJackFollowsLeft(juce::AudioProcessor* module, const AudioEngine& engine, int jack) {
+    if (const auto* mb = dynamic_cast<ModuleBase*>(module))
+        return detail::rightInputFollowsLeft(*mb, jack);
+    return jack == 1 && isAudioOutputIONode(module) && engine.isOutputRightNormalledFromLeft();
 }
 } // namespace
 
@@ -218,9 +226,8 @@ void ModuleComponent::paint(juce::Graphics& g) {
         g.setColour(jackAccentColour);
         g.fillEllipse(p.x - 5, p.y - 5, 10, 10);
 
-        // Audio Output's Right reads "Right (follows L)", dimmed, while one cable on Left plays on both sides.
-        const bool followsLeft =
-            i == 1 && isAudioOutputIONode(module) && owner.getAudioEngine().isOutputRightNormalledFromLeft();
+        const auto* moduleBase = dynamic_cast<ModuleBase*>(module);
+        const bool followsLeft = rightJackFollowsLeft(module, owner.getAudioEngine(), i);
         const auto label = inputJackLabel(module, i, followsLeft);
         g.setColour(labelColour.withMultipliedAlpha((dg != nullptr ? dg->labelAlpha(i, true) : 1.0f) *
                                                     (followsLeft ? 0.6f : 1.0f)));
@@ -228,7 +235,8 @@ void ModuleComponent::paint(juce::Graphics& g) {
         if (followsLeft)
             labelBounds.setRight(juce::jmax(labelBounds.getRight(), getWidth() - 16));
         g.drawText(label, labelBounds, juce::Justification::left, false);
-        drawnJacks.push_back({i, p.toFloat(), label});
+        // The glide follows the jack's own name; the "follows L" note is not part of it.
+        drawnJacks.push_back({i, p.toFloat(), moduleBase != nullptr ? moduleBase->getInputPortLabel(i) : label});
     }
     if (dg != nullptr)
         dg->noteDrawn(true, std::exchange(drawnJacks, {}));
@@ -425,7 +433,7 @@ juce::Colour ModuleComponent::resolveMacroPortJackColour(const synth::MacroPort*
 
 juce::String ModuleComponent::hostedParamForDropChannel(int channel) const {
     if (channel <= kUnboundPadKnobChannelBase) {
-        const auto& entries = midiLearnableRegistry_.entries();
+        const auto& entries = midiLearnableRegistry_->entries();
         const auto entry = (size_t)(kUnboundPadKnobChannelBase - channel);
         return entry < entries.size() ? entries[entry].paramId : juce::String();
     }
@@ -783,6 +791,11 @@ std::optional<ModuleComponent::Port> ModuleComponent::getPortForPoint(juce::Poin
 // jack/module, so a control's own setTooltip() (juce::SettableTooltipClient) is unaffected;
 // juce::TooltipWindow only calls this while the mouse is actually over this component.
 juce::String ModuleComponent::getTooltip() {
+    for (auto* dot : parkedDotButtons_)
+        if (dot->getBounds().contains(synth::ui::pointerIn(*this)))
+            return dot->getTooltip();
+    if (const auto shaped = shapedTooltipAtPointer(); shaped.isNotEmpty())
+        return shaped;
     // A docked port widget's name fades in with zoom; while it is faded, or when it is ellipsised, the tooltip
     // carries the full name.
     if (module != nullptr && isMacroPortType(getType(module))) {
@@ -811,6 +824,13 @@ juce::String ModuleComponent::getTooltip() {
             return OscillatorModule::restartJackTooltip();
         return {};
     }
+    if (auto* moduleBase = dynamic_cast<ModuleBase*>(module);
+        moduleBase != nullptr && moduleBase->hasStereoAudioInputPair() && moduleBase->isDualIO()) {
+        const auto port = getPortForPoint(synth::ui::pointerIn(*this));
+        if (port.has_value() && port->isInput && !port->isMidi && port->index == 1)
+            return synth::ui::rightFollowsLeftTooltip();
+        return {};
+    }
     if (module == nullptr || !isAudioOutputIONode(module))
         return {};
     const auto port = getPortForPoint(synth::ui::pointerIn(*this));
@@ -819,7 +839,7 @@ juce::String ModuleComponent::getTooltip() {
     if (port->index == 0)
         return "L / Mono - one cable here plays on both sides: Right follows Left while Right has no cable";
     if (port->index == 1)
-        return "Right - plays what Left plays until a cable lands here";
+        return synth::ui::rightFollowsLeftTooltip();
     return {};
 }
 
@@ -851,8 +871,9 @@ void ModuleComponent::resized() {
         getWidth(), {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()});
 
     // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
-    // puts it (setLayoutHeld).
+    // puts it (setLayoutHeld), and the full-width blocks follow the drawn size.
     if (layoutHeld_) {
+        layoutHeldBlocks();
         syncModDotButtons();
         return;
     }
@@ -874,6 +895,7 @@ void ModuleComponent::resized() {
     // --- Default Layout ---
     layoutDefaultContent(/*apply*/ true);
     syncModDotButtons(); // the dots follow their knobs
+    syncParkedDotButtons();
 }
 
 void ModuleComponent::refreshPortLayout() {

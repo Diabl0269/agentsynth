@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeLaunch.h"
 #include "TestMode/AutomationHiding.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <iostream>
 #if JUCE_WINDOWS
@@ -21,6 +22,9 @@ std::unique_ptr<TestModeServer> startForLaunch(const LaunchOptions& options, juc
 
     // A test-mode window may sit behind other windows (another app's, another instance's) and must still be clickable.
     juce::ComponentPeer::ignoreWindowOrderForHitTests = true;
+
+    // A pop-up menu polls the pointer on a timer; it must read the synthetic one, not the user's real cursor.
+    synth::ui::usePopupMenuSyntheticPointer(true);
 
     if (!options.keepAnimations)
         synth::ui::setAnimationMode(synth::ui::AnimationMode::off);

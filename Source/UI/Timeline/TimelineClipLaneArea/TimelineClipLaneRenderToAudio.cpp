@@ -7,6 +7,7 @@
 #include "TimelineClipLaneArea.h"
 
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -73,7 +74,12 @@ void TimelineClipLaneArea::addRenderToAudioItem(juce::PopupMenu& menu, const std
     const auto bound = shortcuts_ != nullptr ? shortcuts_->getBinding(kRenderActionId) : fallback;
     if (bound.isValid())
         item.shortcutKeyDescription = bound.getTextDescriptionWithIcons();
-    item.action = [this, spans] { onRenderToAudioRequested(spans); };
+    item.action = [this, spans] {
+        for (const auto& span : spans)
+            if (doc_ != nullptr && TrackFreezeUi::refuseEdit(freezeUi_, *doc_, span.track))
+                return; // a frozen track already is audio; unfreeze it to render it again
+        onRenderToAudioRequested(spans);
+    };
     menu.addItem(item);
 }
 
@@ -86,6 +92,9 @@ bool TimelineClipLaneArea::renderSelectionToAudio() {
         spans = renderSpansForClips({});
     if (spans.empty())
         return false;
+    for (const auto& span : spans)
+        if (doc_ != nullptr && TrackFreezeUi::refuseEdit(freezeUi_, *doc_, span.track))
+            return true; // a frozen track already is audio; unfreeze it to render it again
     onRenderToAudioRequested(spans);
     return true;
 }

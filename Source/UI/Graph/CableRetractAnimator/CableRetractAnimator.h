@@ -10,8 +10,9 @@
 // Pure state like MacroCrossingAnimator: GraphEditor owns the driver and calls applyTweenAt()/finish(), which is
 // also what lets a test drive it with no VBlank.
 //
-// Full motion is 220 ms. Retract: the end pulls in with easeInOutCubic, the opacity holds at 1 until 60% of the
-// tween and then fades to 0. Grow: the end extends with easeOutCubic while the opacity rises to 1 over the first
+// Full motion is 220 ms, but a retract runs 320 ms so the eye can follow where the cable goes. Retract: the end pulls
+// in with easeInOutCubic, the opacity holds at 1 until 87% of the tween (the end is then within 1% of the jack) and
+// fades to 0 over the last 13%. Grow: the end extends with easeOutCubic while the opacity rises to 1 over the first
 // 40%. Reduce Motion (docs/layout/animation.md) is an 80 ms alpha fade with no geometry change, out or in.
 //
 // Chains (Options::morphChains): a module inserted on a cable turns the one cable A -> C into A -> B and B -> C (a
@@ -28,10 +29,11 @@ public:
     using VisibleCable = graph_editor_types::VisibleCable;
 
     static constexpr double kFullMs = 220.0;
+    static constexpr double kRetractMs = 320.0; // a retract with a cable leaving (long enough to see where it goes)
     static constexpr double kReducedMs = 80.0;
-    static constexpr float kRetractHoldUntil = 0.6f; // the retract keeps full opacity until this progress
-    static constexpr float kGrowFadeInUntil = 0.4f;  // the grow reaches full opacity at this progress
-    static constexpr size_t kMaxGrowing = 16;        // a bigger step (a mass undo) shows its new cables at once
+    static constexpr float kRetractHoldUntil = 0.87f; // the retract keeps full opacity until this progress
+    static constexpr float kGrowFadeInUntil = 0.4f;   // the grow reaches full opacity at this progress
+    static constexpr size_t kMaxGrowing = 16;         // a bigger step (a mass undo) shows its new cables at once
 
     struct Options {
         bool growAdded = false;    // also grow the cables in `after` that are not in `before` (undo and redo)
@@ -55,8 +57,30 @@ public:
     /** Test seam: chains animate although the canvas is not showing (GraphEditor::morphCablesSince). */
     void setForceMotionForTest(bool force) noexcept { forceMotion_ = force; }
     bool forcesMotionForTest() const noexcept { return forceMotion_; }
-    /** How long the armed motion runs: 220 ms, or 80 ms under Reduce Motion. */
-    double durationMs() const noexcept { return reduced_ ? kReducedMs : kFullMs; }
+    /** How long the armed motion runs: 320 ms with a cable retracting, else 220 ms, or 80 ms under Reduce Motion. */
+    double durationMs() const noexcept { return reduced_ ? kReducedMs : (!ghosts_.empty() ? kRetractMs : kFullMs); }
+    /** Cables after their card (docs/layout/animation.md): the motion waits `ms` at its start, every cable drawn as on
+     *  its first frame (a growing one not yet drawn, a split still the old cable). arm() clears it. */
+    void setHoldMs(double ms) noexcept { holdMs_ = ms > 0.0 ? ms : 0.0; }
+    double holdMs() const noexcept { return holdMs_; }
+    /** A step that swaps cards: the leaving cables go at once and the arriving ones (grows and splits) wait `ms`, until
+     *  the new card has grown, then take their own length. 0: all move together. arm() clears it. */
+    void setArrivalHoldMs(double ms) noexcept { arrivalHoldMs_ = ms > 0.0 ? ms : 0.0; }
+    double arrivalHoldMs() const noexcept { return arrivalHoldMs_; }
+    double arrivalMs() const noexcept { return arrivalHoldMs_ <= 0.0 ? durationMs() : reduced_ ? kReducedMs : kFullMs; }
+    /** The holds and the motion after them. */
+    double totalMs() const noexcept {
+        return arrivalHoldMs_ <= 0.0 ? holdMs_ + durationMs()
+                                     : juce::jmax(holdMs_ + durationMs(), arrivalHoldMs_ + arrivalMs());
+    }
+    /** `elapsedMs` since the motion was armed, the hold included: what the driver and the tests step. */
+    void applyAtMs(double elapsedMs) noexcept {
+        applyTweenAt(static_cast<float>((elapsedMs - holdMs_) / durationMs()));
+        if (arrivalHoldMs_ > 0.0)
+            arrivalProgress_ = juce::jlimit(0.0f, 1.0f, static_cast<float>((elapsedMs - arrivalHoldMs_) / arrivalMs()));
+    }
+    /** Whether anything leaves: a retracting cable or the halves of a join. */
+    bool hasDepartures() const noexcept { return !ghosts_.empty() || !joinHalves_.empty(); }
 
     /** The ghosts as drawn now: each destination end drawn back toward its source. */
     std::vector<VisibleCable> ghosts() const;
@@ -92,14 +116,16 @@ private:
     };
     std::vector<graph_editor_types::CableId> armChains(const std::vector<VisibleCable>& before,
                                                        const std::vector<VisibleCable>& after);
-    float chainProgress() const noexcept;
 
     std::vector<Run> splitFrom_;
     std::vector<Run> joinHalves_;
     std::vector<graph_editor_types::CableId> joinHidden_;
     std::vector<VisibleCable> ghosts_;
     std::vector<VisibleCable> growing_; // as drawn when armed
-    float progress_ = 1.0f;
+    float progress_ = 1.0f;             // the cables that leave
+    float arrivalProgress_ = 1.0f;      // the cables that arrive: the same, unless they wait for their card
+    double holdMs_ = 0.0;
+    double arrivalHoldMs_ = 0.0;
     bool forceMotion_ = false;
     bool reduced_ = false;
 };

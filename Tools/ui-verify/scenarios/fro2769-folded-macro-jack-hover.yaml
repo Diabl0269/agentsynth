@@ -1,0 +1,24 @@
+# Check: hovering a folded macro's output jack draws no ring (as on a module's jack) and its tooltip names the output and
+# what is wired inside it, never the card's member list (docs/macros/ports.md#how-a-port-is-drawn).
+#
+# What a user does (a real saved project: macros.agsproj's folded macro with the LFO inside, plus the output port "LFO
+# Out" fed by that LFO): moves the pointer onto the folded card's output jack and waits for the tooltip, then moves
+# off the jack onto the card body, where the member list returns.
+# Proof marks: check 1, the pointer on the jack with the tooltip and no ring (jack-hover-tooltip).
+record: true
+motion: true
+save_project: fro2769-folded-macro-jack
+steps:
+  - copyFixture: {name: fro2391-folded-lfo-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro2391-folded-lfo-macro.agsproj"}
+  - wait: {}
+  - click: {id: Hide Minimap}
+  - wheel: {id: window, x: 900, y: 500, dy: -0.65}
+  - wait: {}
+  - expect: {id: "macroCard:Collapsed macro", collapsed: true, members: 3}
+  # The output jack sits at (270, 38) on the card (macroCardPortLayout: the card's width less 10, the first row).
+  - hover: {id: "macroCard:Collapsed macro", x: 270, y: 38}
+  - wait: {settleMs: 1800}
+  - expect: {id: tooltipWindow, contains: {tipText: "LFO Out: output. Inside: "}, within_ms: 3000}
+  - mark: {check: 1, name: jack-hover-tooltip}
+  - screenshot: {name: 2-jack-hover}

@@ -4,6 +4,7 @@ target_sources(Core PRIVATE
     Source/UI/Chrome/ToolbarButton/ToolbarButton.h
     Source/UI/Chrome/ToolbarButton/ToolbarButton.cpp
     Source/UI/Chrome/ToolbarButton/ToolbarButtonArt.cpp
+    Source/UI/Chrome/ToolbarButton/ToolbarButtonNeutral.cpp
     Source/UI/Chrome/ToolbarButton/SideMenuMark.h
     Source/UI/Chrome/ToolbarButton/SideMenuMark.cpp
     Source/UI/Chrome/ToolbarButton/ToolbarMenuNotch.h
@@ -11,7 +12,11 @@ target_sources(Core PRIVATE
     Source/UI/Chrome/ToolbarButton/ToolbarAiSpark.h
     Source/UI/Chrome/ToolbarButton/ToolbarAiSpark.cpp
     Source/UI/Theme/AppLookAndFeel/AppLookAndFeelToolbarButton.cpp
+    Source/UI/Theme/AppLookAndFeel/AppLookAndFeelNeutralButton.cpp
 )
 
 # The switch-styled toggle's painter, a second look-and-feel unit in Core (the root CMakeLists.txt is at its line cap).
 target_sources(Core PRIVATE Source/UI/Theme/AppLookAndFeel/AppLookAndFeelSwitchToggle.cpp)
+
+# The shared button styles (docs/layout/theming.md#buttons).
+target_sources(Core PRIVATE Source/UI/Theme/ButtonStyles.h Source/UI/Theme/ButtonStyles.cpp)

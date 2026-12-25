@@ -3,8 +3,8 @@
 // song card shows, the Play button's keyboard and mouse paths, and the look of the card in every theme.
 #include "../../../TestWait.h"
 #include "../../Layout/MainPopoverKeys.h"
+#include "../../Theme/ThemeSweep/ThemeSweepRoot.h"
 #include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
-#include "../../Theme/ThemeSweep/ThemeSweepToolbarHelpers.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/ChatEmptyState.h"
@@ -185,7 +185,6 @@ TEST(StudioGlowCard, TheTitleLineUnderTheTitleBarFollowsTheLevelAndIsOffUnderRed
     const auto base = synth::test::theme_sweep::sweepThemes().front();
     auto lineStrength = [&](DepthLevel level, bool reduced) {
         ReducedMotionGuard inner(reduced);
-        synth::test::theme_sweep::ThemedRoot env(themeAt(base, level), themeAt(base, level));
         AudioEngine engine;
         synth::AIIntegrationService service(engine.getGraph());
         juce::ApplicationProperties props;
@@ -194,6 +193,8 @@ TEST(StudioGlowCard, TheTitleLineUnderTheTitleBarFollowsTheLevelAndIsOffUnderRed
         options.filenameSuffix = "test";
         options.storageFormat = juce::PropertiesFile::storeAsXML;
         props.setStorageParameters(options);
+        // Declared after the service the chat borrows: the root deletes the chat first, while the service is alive.
+        synth::test::theme_sweep::ThemedRoot env(themeAt(base, level), themeAt(base, level));
         auto* chat = new synth::AIChatComponent(service, props);
         env.root.setSize(420, 600);
         env.root.addAndMakeVisible(chat);

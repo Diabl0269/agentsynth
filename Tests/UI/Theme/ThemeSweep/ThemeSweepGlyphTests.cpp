@@ -42,7 +42,7 @@ TEST(ThemeSweepGlyphs, TheClipSizingButtonDrawsItsOwnIconPerModeInEveryThemeAtOn
         SweepEnvironment env(theme);
         synth::ui::ClipSizingButton field;
         field.setLookAndFeel(&env.lookAndFeel());
-        field.setSize(field.getFixedWidth(), 28);
+        field.setSize(field.getFixedWidth(), 35);
         std::vector<juce::Image> images;
         for (const auto mode : kModes) {
             field.choose(mode);
@@ -80,13 +80,16 @@ TEST(ThemeSweepGlyphs, TheClipSizingNotchSitsInTheChipCornerAndNeverReachesTheGl
                 plain.setLookAndFeel(&env.lookAndFeel());
                 plain.setLayout(synth::ui::ToolbarButtonLayout::Inline);
                 plain.setIcon(field.getIcon(), synth::ui::ToolbarGroup::Edit);
-                plain.setButtonText(field.getButtonText());
+                plain.setCaption(field.getButtonText());
+                plain.setLook(synth::ui::ToolbarButtonLook::Neutral);
                 plain.setSize(field.getWidth(), field.getHeight());
 
                 const auto chip = synth::theme::toolbarChipBounds(field).toNearestInt();
                 const int leg =
-                    (int)synth::ui::sideMenuNotchLegFor(synth::ui::toolbarChipSpec(field.getLayout()).chipRadius);
-                const auto corner = chip.withTrimmedLeft(chip.getWidth() - leg).withTrimmedTop(chip.getHeight() - leg);
+                    (int)synth::ui::sideMenuNotchLegFor(synth::ui::neutralChipSpec(field.getLayout()).radius);
+                // The notch's antialiased edge may touch one pixel more.
+                const auto corner =
+                    chip.withTrimmedLeft(chip.getWidth() - leg).withTrimmedTop(chip.getHeight() - leg).expanded(1);
                 const auto withNotch = renderToImage(field);
                 const auto without = renderToImage(plain);
                 const juce::String label = juce::String(theme.id) + " / " + synth::clipSizingModeKey(mode) +
@@ -155,16 +158,15 @@ TEST(ThemeSweepGlyphs, TheClipSizingNotchIsTwelvePixelsAndReadsInEveryThemeAndNe
             field.setCaptionShown(captionShown);
             field.setSize(field.getFixedWidth(), 28);
             const auto chip = synth::theme::toolbarChipBounds(field);
-            const auto glyphSize = synth::ui::toolbarChipSpec(field.getLayout()).glyphSize;
-            const auto glyph = juce::Rectangle<float>(glyphSize, glyphSize).withCentre(chip.getCentre());
+            const auto spec = synth::ui::neutralChipSpec(field.getLayout());
+            const auto cell = chip.withWidth(spec.iconCell);
+            const auto glyph = juce::Rectangle<float>(spec.glyphBox, spec.glyphBox).withCentre(cell.getCentre());
             const juce::String label = juce::String(theme.id) + (captionShown ? " / labels" : " / no labels");
-            expectGlyphClearOfNotch(chip, glyph, synth::ui::toolbarChipSpec(field.getLayout()).chipRadius, label);
-            EXPECT_FLOAT_EQ(glyph.getCentreX(), chip.getCentreX()) << label << ": glyph centred";
+            expectGlyphClearOfNotch(chip, glyph, spec.radius, label);
 
             const auto image = renderToImage(field);
             expectNotchReads(image, theme.colors.bg0, {(int)chip.getRight(), (int)chip.getBottom()},
-                             {(int)chip.getX() + 3, (int)chip.getCentreY()},
-                             synth::ui::toolbarChipSpec(field.getLayout()).chipRadius, label);
+                             {(int)chip.getX() + 3, (int)chip.getCentreY()}, spec.radius, label);
             field.setLookAndFeel(nullptr);
         }
     }

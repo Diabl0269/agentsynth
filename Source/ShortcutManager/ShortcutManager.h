@@ -83,6 +83,7 @@ public:
     void addFocusDefaultBindings(); // called by addGeneralDefaultBindings
     void addGraphDefaultBindings();
     void addTimelineDefaultBindings();
+    void addClipLevelDefaultBindings(); // an audio clip's fade and gain keys
     void addPianoRollDefaultBindings();
     void addDrumMachineDefaultBindings();
     void addLayoutEditorDefaultBindings();

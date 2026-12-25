@@ -6,6 +6,14 @@
 
 namespace synth {
 
+/** Which section is open: by name, and which one of that name, since a plan may repeat a name. Empty name: none. */
+struct SongSectionRef {
+    juce::String name;
+    int nth = 0;
+};
+
+struct PlaceState; // PlaceState.h
+
 // Everything the two song cards show, kept in the chat message (MessageData::song) and never in a card: the chat
 // rebuilds its bubbles on a redraw, so a card is only a view of this.
 struct SongSession {
@@ -13,9 +21,13 @@ struct SongSession {
 
     juce::String requestText;
     songsteps::PlanReply reply;
-    juce::String sentMelodyName; // the melody the first plan request carried; kept through re-plans
-    int lengthIndex = 1;         // 0 short (2 min), 1 medium (3 min), 2 long (4+)
-    int detailIndex = 1;         // 0 light, 1 full, 2 rich
+    juce::String sentMelodyName;     // the melody the first plan request carried; kept through re-plans
+    std::int64_t sentMelodyClip = 0; // the timeline clip id of that melody (0 when unknown); kept through re-plans
+    // The session came back from a saved chat, so the clip id may belong to another project: the clip only counts when
+    // it still has the melody's name.
+    bool melodyClipNeedsNameMatch = false;
+    int lengthIndex = 1; // 0 short (2 min), 1 medium (3 min), 2 long (4+)
+    int detailIndex = 1; // 0 light, 1 full, 2 rich
     Phase phase = Phase::ready;
 
     juce::String notice;           // one line under the buttons: the plan timed out, a re-plan failed
@@ -24,8 +36,13 @@ struct SongSession {
     bool waitingForSignIn = false; // Build was pressed while signed out: a sign-in builds this card
     songsteps::BuildModel model;
     bool listOpen = false;
+    std::shared_ptr<PlaceState> place; // where the song goes when music is in the way (AIChatComponentPlacement.h)
+    SongSectionRef openSection;        // the section whose details are open on the card
     // The built song described in plain words (SongDetailsText), kept once the build is done; "Show details" reads it.
     juce::String detailsText;
+    // The same details as data, which the card draws as rows (SongDetails in SongDetailsText.h); detailsText is its
+    // plain text.
+    juce::var details; // songsteps::SongDetails::toVar()
     bool detailsOpen = false;
     // The thumbs on the built song: 0 none, 1 up, 2 down (AIChatComponent::PatchRatingUiState), and the comment.
     int rating = 0;
@@ -33,6 +50,10 @@ struct SongSession {
     bool cancelled = false;
     // The built song's edit plan is kept with the message, so the card offers "Apply again".
     bool canApplyAgain = false;
+    // The live project around the build is kept for this session, so the card offers Undo while the song is in the
+    // project and Apply again once it is taken out (the rest of the time, only Apply again).
+    bool undoable = false;
+    bool undone = false;
     juce::String failureText;
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;

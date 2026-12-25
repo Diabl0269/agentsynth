@@ -74,6 +74,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     setOpaque(true); // paint() fills every pixel
 
     map_.setShowLabels(true);
+    map_.setWheelChangesDepth(true); // nothing under a window pans, so the wheel is free for depth
     addAndMakeVisible(map_);
     map_.setExplicitFocusOrder(1);
 
@@ -294,7 +295,9 @@ void ShapeListEditor::timerCallback() {
         clearStatus();
     }
     pollResponse();
-    controller_.syncCursor(); // the map's cursor follows Morph X/Y modulation
+    controller_.pollCursor(); // the map's cursor follows Morph X/Y modulation, at display rate while it moves
+    if (map_.is3D() != laidOut3D_)
+        resized(); // the map's height follows its margins
     if (pitchRows_ != nullptr)
         pitchRows_->poll();
     if (curveGestureOpen_ || adapter_->getGeneration() == lastGeneration_)
@@ -348,14 +351,6 @@ void ShapeListEditor::edit(const std::function<void(std::vector<ShapeItem>&)>& m
     shapes_ = adapter_->getShapes();
     lastGeneration_ = adapter_->getGeneration();
     syncAll();
-}
-
-void ShapeListEditor::applyStartFrom(int index) {
-    const auto entries = startFromEntries();
-    if (index < 0 || index >= (int)entries.size() || shapes_.empty())
-        return;
-    const auto curve = entries[(size_t)index].curve;
-    edit([&](std::vector<ShapeItem>& shapes) { shapes[(size_t)selected_].curve = curve; });
 }
 
 void ShapeListEditor::showMenuNow(juce::PopupMenu& menu, juce::Component& target) {
@@ -437,7 +432,9 @@ void ShapeListEditor::resized() {
         perNote_->setBounds(bottom);
 
     auto left = area.removeFromLeft(kMapSize);
-    map_.setBounds(left.removeFromTop(juce::jmin(left.getHeight(), kMapSize)));
+    laidOut3D_ = map_.is3D();
+    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_); // the plot stays square
+    map_.setBounds(left.removeFromTop(juce::jmin(left.getHeight(), mapHeight)));
     statusLabel_.setBounds(left.removeFromTop(kStatusHeight).withTrimmedTop(kGap));
     area.removeFromLeft(kMargin);
 

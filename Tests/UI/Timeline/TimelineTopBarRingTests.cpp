@@ -9,6 +9,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <algorithm>
@@ -44,7 +45,6 @@ struct TopBarFixture {
                                           &bar.getRecordButton(),
                                           &bar.getLoopButton(),
                                           &bar.getMetronomeButton(),
-                                          &bar.getCountInCombo(),
                                           &bar.getBpmLabel(),
                                           &bar.getTimeSigLabel(),
                                           &bar.getSongKeyField()};

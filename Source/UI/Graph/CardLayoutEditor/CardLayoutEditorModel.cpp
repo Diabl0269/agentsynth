@@ -96,6 +96,7 @@ void CardLayoutEditorModel::load(const CardLayout& layout) {
     hidden_.clear();
     missing_.clear();
     basedOn_ = layout.basedOn;
+    widthStep_ = layout.widthStep;
     juce::StringArray seen;
     for (const auto& source : layout.sections) {
         CardSection section = source;
@@ -145,6 +146,7 @@ CardLayout CardLayoutEditorModel::toLayout() const {
     CardLayout layout;
     layout.version = CardLayout::kCurrentVersion;
     layout.basedOn = basedOn_;
+    layout.widthStep = widthStep_;
     layout.sections = sections_;
     layout.hidden = hidden_;
     return layout;

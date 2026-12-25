@@ -2,6 +2,7 @@
 // band maths in ParametricEQFilterDesign.cpp. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/ModulationLaws.h"
 #include "Modules/ParameterText.h"
 
 #include <algorithm>
@@ -70,7 +71,14 @@ ParametricEQModule::ParametricEQModule()
         addBandParameters(b);
     for (int b = 0; b < kMaxBands; ++b)
         addTypeAndSlopeParameters(b);
+    for (auto& band : bands)
+        band.on->addListener(this);
     enableVisualBuffer(true);
+}
+
+ParametricEQModule::~ParametricEQModule() {
+    for (auto& band : bands)
+        band.on->removeListener(this);
 }
 
 // The on/off parameter's display name doubles as the card's row label ("1 Low Shelf", not "Band 1 On").
@@ -132,6 +140,18 @@ juce::String ParametricEQModule::getInputPortLabel(int i) const {
     return stereoInputLabel(i, kNumCvInputs, cv);
 }
 
+// The two bell bands sweep with their own laws (applyFreqCV, applyGainCV); every other knob follows the default.
+float ParametricEQModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    for (const int band : kBellBandIndex) {
+        const auto hz = [](float v) { return juce::jlimit(kMinFreq, kMaxFreq, v); };
+        if (&param == bands[(size_t)band].freq)
+            return synth::modlaw::exponentialSweepCv(hz(base), hz(value), kMinFreq, kMaxFreq);
+        if (&param == bands[(size_t)band].gain)
+            return synth::modlaw::offsetCv(base, value, kMaxGainDb);
+    }
+    return ModuleBase::cvForModulatedValue(param, base, value);
+}
+
 // A band's Freq, Gain and Q are reached through the knobs of the card's selected-band row (and the pop-out window's),
 // never through a gutter jack of their own, so none of them takes a gutter row whichever band the card shows. Output
 // is the one knob that always stays on the card.
@@ -174,6 +194,7 @@ ParametricEQModule::BandSnapshots ParametricEQModule::getBandSnapshots() const {
         snap.type = typeOf(b);
         snap.slopeDbPerOct = slopeOf(b);
         snap.enabled = band.on->get();
+        snap.shown = snap.enabled || kept[(size_t)b].load(std::memory_order_relaxed);
         snap.freqHz = freqCVActive[(size_t)b].load(std::memory_order_relaxed)
                           ? resolvedFreq[(size_t)b].load(std::memory_order_relaxed)
                           : band.freq->get();
@@ -212,9 +233,62 @@ int ParametricEQModule::getBandSlope(int band) const {
     return isValidBand(band) ? slopeOf(band) : synth::eq::slopeDbFor(synth::eq::kDefaultSlopeIndex);
 }
 
+// Switching a band on or deleting it both end its "kept" mark. The mark is cleared after the write: the write's own
+// listener call (parameterValueChanged) marks a band going off as kept, which a delete then undoes.
 void ParametricEQModule::setBandEnabled(int band, bool enabled) {
-    if (isValidBand(band))
-        bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+    if (!isValidBand(band))
+        return;
+    bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+    kept[(size_t)band].store(false, std::memory_order_relaxed);
+}
+
+void ParametricEQModule::setBandSwitchedOff(int band) {
+    if (!isValidBand(band))
+        return;
+    kept[(size_t)band].store(true, std::memory_order_relaxed);
+    bands[(size_t)band].on->setValueNotifyingHost(0.0f);
+}
+
+// Every way a band's On goes to off (the power button, an automation lane, a MIDI controller, the host, a patch) only
+// switches it off: the band stays shown and its slot is not reused. Deleting is setBandEnabled(band, false) alone. May
+// run on the audio thread (automation): atomic stores, nothing else. Only a band that was on is marked: loading a
+// project or a patch writes every band's On, and a free slot written off must stay free.
+void ParametricEQModule::parameterValueChanged(int parameterIndex, float newValue) {
+    for (size_t b = 0; b < bands.size(); ++b)
+        if (bands[b].on != nullptr && bands[b].on->getParameterIndex() == parameterIndex) {
+            const bool on = newValue >= 0.5f;
+            if (!on && wasOn[b].exchange(on, std::memory_order_relaxed))
+                kept[b].store(true, std::memory_order_relaxed);
+            wasOn[b].store(on, std::memory_order_relaxed);
+            return;
+        }
+}
+
+bool ParametricEQModule::isBandShown(int band) const {
+    return isValidBand(band) && (bands[(size_t)band].on->get() || kept[(size_t)band].load(std::memory_order_relaxed));
+}
+
+// Only an off band's mark is saved: an on band is shown by its parameter, and a fresh or older EQ saves nothing. The
+// band numbers are 1-based, as the parameter ids are.
+juce::var ParametricEQModule::getExtraState() const {
+    juce::Array<juce::var> off;
+    for (int b = 0; b < kMaxBands; ++b)
+        if (kept[(size_t)b].load(std::memory_order_relaxed) && !bands[(size_t)b].on->get())
+            off.add(b + 1);
+    if (off.isEmpty())
+        return {};
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("keptOff", off);
+    return juce::var(obj);
+}
+
+void ParametricEQModule::setExtraState(const juce::var& state) {
+    for (auto& k : kept)
+        k.store(false, std::memory_order_relaxed);
+    if (const auto* list = state.getProperty("keptOff", {}).getArray())
+        for (const auto& v : *list)
+            if (const int b = (int)v - 1; isValidBand(b) && (v.isInt() || v.isInt64() || v.isDouble()))
+                kept[(size_t)b].store(true, std::memory_order_relaxed);
 }
 
 void ParametricEQModule::setBandFreq(int band, float freqHz) {
@@ -255,7 +329,7 @@ int ParametricEQModule::findBandForNewPoint(float freqHz) const {
     float bestDistance = 0.0f;
     const float target = std::log(juce::jlimit(kMinFreq, kMaxFreq, freqHz));
     for (int b = 0; b < kOriginalBands; ++b) {
-        if (bands[(size_t)b].on->get())
+        if (isBandShown(b))
             continue;
         const float distance = std::abs(target - std::log(defaultFreqFor(b)));
         if (best < 0 || distance < bestDistance) {
@@ -268,7 +342,7 @@ int ParametricEQModule::findBandForNewPoint(float freqHz) const {
 
 int ParametricEQModule::findFreeBand() const {
     for (int b = 0; b < kMaxBands; ++b)
-        if (!bands[(size_t)b].on->get())
+        if (!isBandShown(b))
             return b;
     return -1;
 }
@@ -331,9 +405,7 @@ float ParametricEQModule::applyFreqCV(float base, float cv) noexcept {
     cv = juce::jlimit(-1.0f, 1.0f, cv);
     if (cv == 0.0f)
         return base;
-    if (cv > 0.0f)
-        return juce::jlimit(kMinFreq, kMaxFreq, base * std::pow(kMaxFreq / base, cv));
-    return juce::jlimit(kMinFreq, kMaxFreq, base * std::pow(kMinFreq / base, -cv));
+    return juce::jlimit(kMinFreq, kMaxFreq, synth::modlaw::exponentialSweep(base, cv, kMinFreq, kMaxFreq));
 }
 
 float ParametricEQModule::applyGainCV(float baseDb, float cv) noexcept {

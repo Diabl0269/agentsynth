@@ -7,6 +7,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Mixer/MixerColumnComponent.h"
+#include "UI/Mixer/MixerLoudnessReadouts.h"
 
 namespace synth::ui {
 
@@ -110,9 +111,18 @@ void MixerPanelComponent::refreshShortcutHints() {
             column->setColourEditable(state->second.colourEditable, colourShortcutText());
         column->setPanShortcutText(panShortcutText());
         column->setFaderShortcutText(faderShortcutText());
+        column->setLinkShortcutText(linkShortcutText());
     }
-    if (masterColumn_ != nullptr)
+    if (masterColumn_ != nullptr) {
         masterColumn_->setFaderShortcutText(faderShortcutText());
+        masterColumn_->getLoudnessReadouts().setResetShortcutText(loudnessShortcutText());
+    }
+}
+
+juce::String MixerPanelComponent::loudnessShortcutText() const {
+    if (shortcuts_ == nullptr)
+        return {};
+    return ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("mixerResetLoudness"));
 }
 
 // Both pan keys, for the pan knobs' tooltips.

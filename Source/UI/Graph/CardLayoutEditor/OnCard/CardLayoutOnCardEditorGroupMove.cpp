@@ -36,7 +36,7 @@ int headerTopOf(const CardBodyPlan::Section& s) { return s.cellTop - cardbody::k
 } // namespace
 
 juce::Rectangle<int> CardLayoutOnCardEditor::groupBlockOf(int planSection) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || planSection < 0 || planSection >= (int)body->getPlan().sections.size())
         return {};
     const auto& s = body->getPlan().sections[(size_t)planSection];
@@ -46,7 +46,7 @@ juce::Rectangle<int> CardLayoutOnCardEditor::groupBlockOf(int planSection) const
 }
 
 int CardLayoutOnCardEditor::planSectionOfGroup(const juce::String& sectionId) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return -1;
     const auto& sections = body->getPlan().sections;
@@ -60,7 +60,7 @@ int CardLayoutOnCardEditor::planSectionOfGroup(const juce::String& sectionId) co
 // (a group between them that is not movable, or a gap, ends the run), in card order. Empty when it cannot move or
 // be renamed at all.
 std::vector<int> CardLayoutOnCardEditor::groupRunOf(int planSection) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || planSection < 0)
         return {};
     const auto& sections = body->getPlan().sections;
@@ -85,7 +85,7 @@ std::vector<int> CardLayoutOnCardEditor::groupRunOf(int planSection) const {
 
 std::vector<CardLayoutOnCardEditor::GroupBase> CardLayoutOnCardEditor::readGroupRun(const std::vector<int>& run) const {
     std::vector<GroupBase> bases;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return bases;
     for (int section : run) {
@@ -98,7 +98,7 @@ std::vector<CardLayoutOnCardEditor::GroupBase> CardLayoutOnCardEditor::readGroup
         base.header = s.header != nullptr ? s.header->getBounds() : juce::Rectangle<int>();
         for (int i : cellsOfSection(section))
             base.cells.emplace_back(i, cells_[(size_t)i].rect);
-        for (const auto& view : collectViews(*card_, section))
+        for (const auto& view : collectViews(*surface(), section))
             base.views.emplace_back(view.view, view.rect);
         bases.push_back(std::move(base));
     }
@@ -108,7 +108,7 @@ std::vector<CardLayoutOnCardEditor::GroupBase> CardLayoutOnCardEditor::readGroup
 // One handle per movable group, kept (with its keyboard focus) across a write; a group that stops being movable
 // loses its handle.
 void CardLayoutOnCardEditor::reconcileGroupHandles() {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     std::vector<int> movable;
     if (body != nullptr)
         for (int i = 0; i < (int)body->getPlan().sections.size(); ++i)
@@ -263,10 +263,10 @@ void CardLayoutOnCardEditor::releaseGroup(const juce::MouseEvent&) {
 // it stood (the dragged group, from where it was let go) to where the card put it.
 void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run, const std::vector<int>& order,
                                               int moved) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr || order.size() != run.size())
         return;
-    const auto layout = body->explicitLayout();
+    const auto layout = source_->currentLayout();
     std::vector<int> slots;
     std::vector<juce::String> titles;
     for (const auto& g : run) {
@@ -303,7 +303,7 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
     }
     announce(oncard::describeGroupMove(titles, order, moved));
 
-    const auto* after = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* after = card_ != nullptr ? surface()->getCardBody() : nullptr;
     std::vector<Move> moves;
     for (const auto& [key, rect] : before) {
         juce::Rectangle<int> to;
@@ -365,7 +365,7 @@ bool CardLayoutOnCardEditor::handleGroupKey(const juce::String& sectionId, const
 // Where every group's title and views stand now, under the glide keys, for an undo to glide them back from.
 void CardLayoutOnCardEditor::rememberGroupShapes() {
     groupShapes_.clear();
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return;
     for (int i = 0; i < (int)body->getPlan().sections.size(); ++i) {
@@ -373,7 +373,7 @@ void CardLayoutOnCardEditor::rememberGroupShapes() {
         if (!isMovable(s))
             continue;
         groupShapes_[kGroupKey + s.id] = s.header->getBounds();
-        for (const auto& view : collectViews(*card_, i))
+        for (const auto& view : collectViews(*surface(), i))
             groupShapes_[kViewKey + juce::String((int)view.view)] = view.rect;
     }
     if (isLaneCard())
@@ -388,8 +388,8 @@ bool CardLayoutOnCardEditor::hasMoveTarget(const juce::String& key) const {
     if (key.startsWith(kGroupKey))
         return planSectionOfGroup(key.substring(kGroupKey.length())) >= 0;
     if (key.startsWith(kViewKey))
-        return card_ != nullptr && card_->getCardBody() != nullptr &&
-               card_->getCardBody()->findView((CardView)key.substring(kViewKey.length()).getIntValue()) != nullptr;
+        return card_ != nullptr && surface()->getCardBody() != nullptr &&
+               surface()->getCardBody()->findView((CardView)key.substring(kViewKey.length()).getIntValue()) != nullptr;
     if (key.startsWith(kItemKey) || key == kMoreKey)
         return chromeComponentOf(key) != nullptr;
     return indexOfCell(key) >= 0;
@@ -397,7 +397,7 @@ bool CardLayoutOnCardEditor::hasMoveTarget(const juce::String& key) const {
 
 // A glide's moving thing: a cell, a group's title (with its handle) or a view. Groups only ever move vertically.
 void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<int> rect) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return;
     if (isLaneKey(key)) {
@@ -431,7 +431,7 @@ void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<
 // Every group title and view the editor can move, as drawn at the press.
 void CardLayoutOnCardEditor::readKeyBaseline() {
     drag_.keyBaseline.clear();
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return;
     const auto& sections = body->getPlan().sections;
@@ -441,7 +441,7 @@ void CardLayoutOnCardEditor::readKeyBaseline() {
             drag_.keyBaseline[kGroupKey + s.id] = s.header->getBounds();
         if (!s.visible)
             continue;
-        for (const auto& view : collectViews(*card_, i))
+        for (const auto& view : collectViews(*surface(), i))
             drag_.keyBaseline[kViewKey + juce::String((int)view.view)] = view.rect;
     }
     for (const auto& [key, component, section] : chromeOf())
@@ -456,7 +456,7 @@ void CardLayoutOnCardEditor::readKeyBaseline() {
 // belongs to (-1 for the More row).
 std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEditor::chromeOf() const {
     std::vector<std::tuple<juce::String, juce::Component*, int>> out;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return out;
     std::vector<const juce::Component*> owned;
@@ -481,7 +481,7 @@ std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEdi
         if (body->getPlan().sections[(size_t)i].footer)
             footerSection = i;
     int toggleIndex = 0;
-    for (auto* toggle : card_->footerChromeToggles(/*visibleOnly*/ true))
+    for (auto* toggle : surface()->footerChromeToggles(/*visibleOnly*/ true))
         if (!toggle->getBounds().isEmpty() && body->getPlan().hasFooter())
             out.emplace_back(kItemKey + "t" + juce::String(toggleIndex++), toggle, footerSection);
     if (auto* more = body->getMoreButton(); more != nullptr && more->isVisible())
@@ -500,7 +500,7 @@ juce::Component* CardLayoutOnCardEditor::chromeComponentOf(const juce::String& k
 // their own; -1 for none): the guard holds each against the cells of the other groups.
 std::map<juce::String, std::pair<juce::Rectangle<int>, int>> CardLayoutOnCardEditor::getChromeRectsForTest() const {
     std::map<juce::String, std::pair<juce::Rectangle<int>, int>> out;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return out;
     const auto& sections = body->getPlan().sections;
@@ -509,7 +509,7 @@ std::map<juce::String, std::pair<juce::Rectangle<int>, int>> CardLayoutOnCardEdi
         if (s.header != nullptr && s.visible && planSectionOfGroup(s.id) == i)
             out[kGroupKey + s.id] = {s.header->getBounds(), i};
         if (s.visible)
-            for (const auto& view : collectViews(*card_, i))
+            for (const auto& view : collectViews(*surface(), i))
                 out[kViewKey + juce::String((int)view.view)] = {view.rect, i};
     }
     for (const auto& [key, component, section] : chromeOf())
@@ -518,7 +518,7 @@ std::map<juce::String, std::pair<juce::Rectangle<int>, int>> CardLayoutOnCardEdi
 }
 
 juce::Rectangle<int> CardLayoutOnCardEditor::keyRectOf(const juce::String& key) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr)
         return {};
     if (isLaneKey(key))
@@ -540,7 +540,7 @@ juce::Rectangle<int> CardLayoutOnCardEditor::keyRectOf(const juce::String& key) 
 // How far the drop grows `target`: its lowest planned cell against the bottom its group has now. Only growth is
 // planned: a group a control left keeps its hole until the release closes it.
 CardLayoutOnCardEditor::Room CardLayoutOnCardEditor::roomForDrop(int target) const {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (body == nullptr || target < 0 || target >= (int)body->getPlan().sections.size() || drag_.droppedRect.isEmpty())
         return {};
     const auto& section = body->getPlan().sections[(size_t)target];

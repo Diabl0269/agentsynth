@@ -8,18 +8,29 @@
 
 namespace synth {
 
+namespace wordreply {
+struct Sent;
+}
+namespace selectionctx {
+struct Snapshot;
+}
+
 // What one notice in the chat says (docs/ai/chat-component.md, Notices). Session-only: never saved, exported or
 // replayed, so a restored chat can neither show one nor send anything because of one.
 struct ChatNotice {
     enum class Kind { signInRequest, signInContinue, quotaFree, quotaPro, failed, signedInLine };
     Kind kind = Kind::failed;
-    juce::String refillDate;           // the quota kinds: "1 Jan 2027", empty when the server sent none
-    juce::String reason;               // failed and signInContinue: the small line
-    juce::String resendText;           // the kept request; empty when `song` is rebuilt instead
+    juce::String refillDate;        // the quota kinds: "1 Jan 2027", empty when the server sent none
+    juce::String reason;            // failed and signInContinue: the small line
+    juce::String resendText;        // the kept request; empty when `song` is rebuilt instead
+    std::int64_t resendReplyId = 0; // the card that request was asked on top of (a message id), or 0
+    std::shared_ptr<const wordreply::Sent> resendWords; // the replies to quoted words that request carried, or null
+    std::shared_ptr<const selectionctx::Snapshot> resendSelection; // the selection that request carried, or null
     std::shared_ptr<SongSession> song; // the song card whose build this notice stands for, or null
     bool canSendAgain = false;         // quotaFree: the account has uses again
     bool busy = false;                 // its request is out again
     bool fadeInPending = true;
+    bool noAnswer = false; // failed: the wait ran out, or the answer came back empty, so it says that instead
 
     bool isLimit() const { return kind == Kind::quotaFree || kind == Kind::quotaPro; }
     /** Goes when the account signs in or out; the two sign-in kinds wait for it instead. */

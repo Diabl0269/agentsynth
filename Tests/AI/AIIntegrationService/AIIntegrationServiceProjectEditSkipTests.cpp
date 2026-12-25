@@ -72,7 +72,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, APlanWithNothingToRepairCarriesN
 }
 
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ALaneOnANodeTheResponseNeverCreatesIsSkipped) {
-    const auto plan = planWith(lane("\"nodeId\": 42", "cutoff", 3000) + lane("\"nodeId\": 7002", "cutoff", 3000));
+    const auto plan = planWith(lane("\"nodeId\": 42", "gain", 3000) + lane("\"nodeId\": 7002", "cutoff", 3000));
     const auto preview = service->previewProjectEdit(plan);
     ASSERT_TRUE(preview.ok) << preview.message;
     EXPECT_EQ(preview.skippedCount, 1);
@@ -132,8 +132,8 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, ARepeatedInsertIdIsLeftOutAndLan
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ThreeBadDetailsAreRepairedAndFourRefuseThePlan) {
     juce::String three;
     for (int i = 0; i < 3; ++i)
-        three += lane("\"nodeId\": 42", "cutoff", 3000);
-    const auto four = three + lane("\"nodeId\": 43", "cutoff", 3000);
+        three += lane("\"nodeId\": 42", "gain", 3000);
+    const auto four = three + lane("\"nodeId\": 43", "gain", 3000);
     const auto ok = service->previewProjectEdit(planWith(three));
     ASSERT_TRUE(ok.ok) << ok.message;
     EXPECT_EQ(ok.skippedCount, 3);
@@ -157,7 +157,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, ABadDetailThatLeavesNoNotesRefus
     const auto plan = parse(R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
         {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator",
          "inserts": [{"type": "Filter", "id": 7002}]},
-        {"op": "writeLane", "nodeId": 42, "paramId": "cutoff", "points": [{"beat": 0, "value": 400}]}]})");
+        {"op": "writeLane", "nodeId": 42, "paramId": "gain", "points": [{"beat": 0, "value": 400}]}]})");
     const auto refused = service->previewProjectEdit(plan);
     EXPECT_FALSE(refused.ok);
     EXPECT_TRUE(refused.message.contains("is not a node this response creates")) << refused.message;
@@ -165,7 +165,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, ABadDetailThatLeavesNoNotesRefus
 
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ABadDetailOnAPlanWithOnlyThatOpRefusesIt) {
     const auto refused = service->previewProjectEdit(parse(R"({"timelineOps": [
-        {"op": "writeLane", "nodeId": 42, "paramId": "cutoff", "points": [{"beat": 0, "value": 400}]}]})"));
+        {"op": "writeLane", "nodeId": 42, "paramId": "gain", "points": [{"beat": 0, "value": 400}]}]})"));
     EXPECT_FALSE(refused.ok);
     EXPECT_TRUE(refused.message.contains("is not a node this response creates")) << refused.message;
 }
@@ -189,7 +189,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest,
 // Messages keep the response's own index even after an earlier op left the list.
 TEST_F(AIIntegrationServiceProjectEditSkipTest, RenumberingFollowsTheOpsThatStay) {
     const auto plan =
-        planWith(lane("\"nodeId\": 42", "cutoff", 3000) +
+        planWith(lane("\"nodeId\": 42", "gain", 3000) +
                  R"(, {"op": "placeClips", "track": "Nowhere", "clips": [{"startBeat": 0, "lengthBeats": 4}]})");
     const auto refused = service->previewProjectEdit(plan);
     EXPECT_FALSE(refused.ok);
@@ -197,7 +197,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, RenumberingFollowsTheOpsThatStay
 }
 
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ARepairedPlanStillUndoesAsOneStep) {
-    const auto plan = planWith(lane("\"nodeId\": 42", "cutoff", 3000) + lane("\"nodeId\": 7002", "cutoff", 1.0e9));
+    const auto plan = planWith(lane("\"nodeId\": 42", "gain", 3000) + lane("\"nodeId\": 7002", "cutoff", 1.0e9));
     const auto applied = service->applyProjectEdit(plan);
     ASSERT_TRUE(applied.ok) << applied.message;
     EXPECT_EQ(host->batches, 1);

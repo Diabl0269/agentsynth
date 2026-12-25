@@ -1,19 +1,31 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatComponentAgentAsk.h"
+#include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
+#include "AIChatComponentPlanRetry.h"
+#include "AIChatComponentSelection.h"
+#include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
+#include "AddContextButton.h"
 #include "Branding.h"
+#include "ChatAtNames.h"
 #include "ChatEmptyState.h"
 #include "FollowUpRow.h"
 #include "SpinnerDot.h"
 #include "StudioGlow.h"
 #include "ThinkingDots.h"
+#include "UI/Assistant/AccountSignIn.h"
 #include "UI/Assistant/ChatPalette.h"
-#include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
+#include "UI/Layout/TextLinkButton.h"
+#include "UI/Theme/PanelEdge.h"
 #include <cmath>
 
 namespace synth {
@@ -29,7 +41,21 @@ double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
     , appProperties(props) {
+    outline_ = std::make_unique<synth::ui::FocusRegionOutlineFade>(*this);
+    // Made before anything that lays the panel out.
+    upsellButton = std::make_unique<synth::ui::TextLinkButton>("Upgrade to Pro", juce::Justification::centredLeft,
+                                                               synth::ui::TextLinkRole::Link);
+    upsellFade_ =
+        std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{upsellButton.get()});
+    accountSignIn_ = std::make_unique<AccountSignIn>();
     setUpFollowUps(); // first: every redraw and layout below places the row
+    cardReply_ = std::make_unique<CardReply>(*this);
+    wordReplies_ = std::make_unique<WordReplies>(*this);
+    selection_ = std::make_unique<SelectionChips>(*this);
+    editVersions_ = std::make_unique<EditVersions>(*this);
+    planRetry_ = std::make_unique<PlanRetry>(*this);
+    placing_ = std::make_unique<Placing>(*this);
+    agentAsks_ = std::make_unique<AgentAsks>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -60,14 +86,6 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     juce::Logger::setCurrentLogger(this);
 #endif
 
-    // addChildComponent (NOT addAndMakeVisible): AccountRow starts invisible and stays that way
-    // until setAccountService() attaches a real AccountService — addAndMakeVisible would force
-    // it visible here and immediately override that default. Visibility from then on is
-    // controlled entirely by AccountRow's own internal state, not by this component hiding it,
-    // so it plays correctly with AIChatComponent's own top-level setVisible() calls from
-    // MainComponent.
-    addChildComponent(accountRow);
-
     addAndMakeVisible(viewport);
     viewport.setScrollBarsShown(true, false);
     viewport.setViewedComponent(&messageList);
@@ -82,10 +100,14 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // Belt and braces for Escape: keyPressed() catches the bubbled press, but a TextEditor with an
     // onEscapeKey handler consumes it before it can bubble, so the two must agree.
     // Escape cancels a request in flight, otherwise it is how focus leaves the box.
-    inputField.onEscapeKey = [this]() { isWaitingForResponse ? handleUserCancel() : grabKeyboardFocus(); };
+    inputField.onEscapeKey = [this]() {
+        if (wordReplies_->closeBox() || cardReply_->drop()) // the box or a quote showing: this Escape is theirs
+            return;
+        isWaitingForResponse ? handleUserCancel() : grabKeyboardFocus();
+    };
     inputField.addListener(this);
     inputField.setTitle("Message to the AI assistant");
-    inputField.setTooltip("Type a message and press Enter or Send (Shift+Enter for a new line)");
+    inputField.setTooltip("Type a message and press Enter or Send (Shift+Enter for a new line, @ for a name)");
 
     addAndMakeVisible(sendButton);
     sendButton.setButtonText("Send");
@@ -102,10 +124,11 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // Tab order: the input, Send (or Cancel, in the same slot), then the message list and the
     // cards inside it in message order; the rest of the chrome follows by position. Explicit
     // orders sort ahead of position, so the input row comes first although it sits at the bottom.
-    inputField.setExplicitFocusOrder(1);
-    sendButton.setExplicitFocusOrder(2);
-    cancelButton.setExplicitFocusOrder(3);
-    viewport.setExplicitFocusOrder(4);
+    selection_->addContext->setExplicitFocusOrder(1);
+    inputField.setExplicitFocusOrder(2);
+    sendButton.setExplicitFocusOrder(3);
+    cancelButton.setExplicitFocusOrder(4);
+    viewport.setExplicitFocusOrder(5);
 
     // Spinner dot — 8×8 ellipse, hidden (a new component is not visible) until waiting.
     spinnerDot = std::make_unique<SpinnerDot>();
@@ -127,36 +150,21 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
         appProperties.getUserSettings()->saveIfNeeded();
     };
 
-    // Starts invisible (same contract as accountRow) — updateHostedModeNotice(), called
-    // from refreshModels() below, sets its real visibility once a provider is known.
-    addChildComponent(hostedModeNotice);
-    hostedModeNotice.setJustificationType(juce::Justification::centredLeft);
-    hostedModeNotice.setMinimumHorizontalScale(1.0f);
-    hostedModeNotice.setFont(juce::Font(11.0f));
-    hostedModeNotice.setText("Hosted mode sends your prompt and current patch to Agent Synth's servers.",
-                             juce::dontSendNotification);
-    // Tooltip repeats the (possibly ellipsis-truncated) label text in full rather than describing
-    // the other mode — hovering a cut-off label should always reveal what it already started
-    // saying, never switch topic to something else.
-    hostedModeNotice.setTooltip(
-        "Hosted mode sends your prompt and current patch to Agent Synth's servers for processing. See " +
-        juce::String(synth::branding::kWebsiteUrl) + "/privacy for details.");
-
-    // Upsell strip. Starts visible (see the member doc comment for why this diverges from
-    // accountRow/hostedModeNotice's invisible-until-known default) — updateUpsellStrip()
-    // below sets its real state, and historyButton's tooltip, from whatever AccountSnapshot is
-    // available at this point (none, at construction).
-    addChildComponent(upsellButton);
-    upsellButton.setButtonText("Upgrade to Pro");
-    upsellButton.setTooltip(
+    // Starts visible: "not Pro" is already true with no account. updateUpsellStrip() sets the real state.
+    addChildComponent(*upsellButton);
+    upsellButton->setComponentID("aiUpgradeLink");
+    upsellButton->useUpgradeHue();
+    upsellButton->setTitle("Upgrade to Pro");
+    upsellButton->setWantsKeyboardFocus(true);
+    upsellButton->setTooltip(
         "See the Pro plan: more hosted AI requests and cloud backup of your chat history. Hosted AI is in early "
         "access and improves with every update.");
     applyChatColours();
-    upsellButton.onClick = [this] { openUpgradePage(); };
+    upsellButton->onClick = [this] { openUpgradePage(); };
 
-    // A fade frame changes a banner's height, so the stack lays out again; the spinner keeps pulsing until
+    // A fade frame changes a row's height, so the stack lays out again; the spinner keeps pulsing until
     // its fade-out has ended.
-    for (auto* fade : {&hostedNoticeFade_, &upsellFade_, &downgradeFade_})
+    for (auto* fade : {&modelFade_, upsellFade_.get(), &downgradeFade_})
         fade->onFrame = [this] { resized(); };
     spinnerFade_->onHidden = [this] { spinnerDot->stopPulse(vblankUpdater); };
 
@@ -263,8 +271,8 @@ void AIChatComponent::setAccountService(AccountService* service) {
         aiService.setAuthRefresher({});
     }
     accountServicePtr = service;
+    accountSignIn_->setAccountService(service);
     lastAuthState_ = service != nullptr ? service->getSnapshot().state : AccountState::SignedOut;
-    accountRow.setAccountService(service);
     pushUsageToTitleBar();
     updateUpsellStrip();
     updateDowngradeStrip();
@@ -279,7 +287,7 @@ void AIChatComponent::setAccountService(AccountService* service) {
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     stateListenerId = service->addStateListener([safeThis] {
         if (auto* self = safeThis.getComponent()) {
-            self->accountRow.refresh();
+            self->accountSignIn_->refresh();
             self->pushUsageToTitleBar();
             self->accountChanged();
             self->updateUpsellStrip();
@@ -329,20 +337,18 @@ void AIChatComponent::timerCallback() {
 
     // Request has timed out.
     cancelRequest();
+    agentAsks_->failed("No answer from Agent Synth's AI after " + juce::String(requestTimeoutMs / 1000) + " s.");
     recordFailure(activeTurn_, "The request timed out.");
     takeRetriedNotice();
     AIProvider::AIError error;
     error.kind = AIProvider::AIErrorKind::Timeout;
-    if (auto notice = noticeFor(error)) {
-        notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
-        notice->resendText = lastRequestText_;
-        pushNotice(std::move(notice), elapsed);
-    } else {
-        messages.push_back({"assistant",
-                            "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.",
-                            ""});
-        messages.back().responseMs = elapsed;
-    }
+    auto notice = noticeFor(error); // never null for a timeout, whatever the provider
+    notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
+    notice->resendText = lastRequestText_;
+    notice->resendReplyId = cardReply_->anchorId();
+    notice->resendWords = wordReplies_->snapshot();
+    notice->resendSelection = selection_->snapshot();
+    pushNotice(std::move(notice), elapsed);
     updateChatDisplay();
     inputField.grabKeyboardFocus();
     focusNewestRetry();
@@ -361,7 +367,8 @@ void AIChatComponent::refreshWaitingStatusLabel() {
         return;
 
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
-    const auto line = "AI is thinking... " + formatResponseTime(elapsed);
+    const auto line = juce::String(planRetry_->isRetry() ? "Trying again with the reason... " : "AI is thinking... ") +
+                      formatResponseTime(elapsed);
     waitingStatusLabel->setText(line, juce::dontSendNotification);
     // A label's own text is not its accessible name: without a title a screen reader (and the test mode's control
     // list) never meets the line. The title follows the text so the elapsed time reads too.
@@ -378,23 +385,30 @@ void AIChatComponent::attachPaneKeys() {
     // One exception: a new chat's starters follow the message box, so Down from it reaches them and then Send.
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
-             &titleBar->exportButton(), &knowledge_->songSwitch, &viewport, &accountRow, &upsellButton, &modelPicker,
-             &inputField, emptyState.get(), &sendButton})
+             &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
+             selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
-    // Escape keeps cancelling a request. Sign in and a reply's Upgrade to Pro show later; their keys bubble to
+    // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to
     // keyPressed().
     inputField.addKeyListener(&inputKeys_);
+    // The reply strip's x is left out: its Escape drops the quote (AIChatComponent::keyPressed), not the pane's.
     for (auto* stop : synth::ui::focusableDescendants(*this))
-        if (stop != &inputField)
+        if (stop != &inputField && !cardReply_->strip->isParentOf(stop))
             paneKeys_->attach(*stop);
-    paneKeys_->attach(upsellButton);
+    paneKeys_->attach(*upsellButton);
     paneKeys_->attach(cancelButton);
 }
 
 bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    if (owner.selection_->atNames->handleKey(key)) // the @ list, when it shows, has the keys first
+        return true;
     // The title bar's keys work from the message box too (a text field would otherwise take the chord).
     if (owner.handleTitleBarShortcut(key))
+        return true;
+    // Up in an empty box edits the last message sent (a rebindable key); with text in it Up steps as below.
+    if (owner.inputField.isEmpty() && !owner.inputField.isReadOnly() &&
+        owner.titleBar->keyMatches(AIChatTitleBar::kEditLastAction, key) && owner.editVersions_->beginEditLast())
         return true;
     // Shift+Enter is a new line; plain Enter stays "send" (the editor's onReturnKey).
     if (key.isKeyCode(juce::KeyPress::returnKey) && key.getModifiers().isShiftDown() &&
@@ -421,6 +435,11 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
 bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTitleBarShortcut(key))
         return true;
+    if (key == juce::KeyPress::escapeKey && editVersions_->cancel()) // an open editor or question closes first
+        return true;
+    // With a reply quote showing, Escape drops it first: it neither cancels the request nor leaves the panel.
+    if (key == juce::KeyPress::escapeKey && (wordReplies_->closeBox() || cardReply_->drop()))
+        return true;
 
     // Escape only means "cancel" while something is actually in flight; otherwise let it through
     // so it keeps whatever meaning the enclosing window gives it (closing a panel).
@@ -432,7 +451,7 @@ bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     if (synth::ui::optionStepPane(*this, key))
         return true;
     // Up and Down step through the panel's controls (FocusStepWithin.h). Controls that exist only sometimes (the
-    // account row's Sign in, a reply's Upgrade to Pro) are not attached to paneKeys_, so their keys bubble here.
+    // reply's Upgrade to Pro) are not attached to paneKeys_, so their keys bubble here.
     auto* focused = juce::Component::getCurrentlyFocusedComponent();
     const bool inside = focused != nullptr && focused != this && isParentOf(focused);
     if (!key.getModifiers().isAnyModifierKeyDown()) {
@@ -450,6 +469,7 @@ bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
 }
 
 void AIChatComponent::handleUserCancel() {
+    agentAsks_->cancelled();
     if (songBuildIndex >= 0) {
         cancelSongBuild();
         return;
@@ -505,6 +525,21 @@ void AIChatComponent::setWaiting(bool waiting) {
         onWaitingChanged(waiting);
 }
 
+// What a request in flight shows: the busy state, Cancel in Send's place, a read-only field and the status timer (which
+// also enforces the request timeout).
+void AIChatComponent::beginWaiting() {
+    setWaiting(true);
+    requestStartMs = juce::Time::getMillisecondCounter();
+    updateChatDisplay();
+    sendButton.setEnabled(false);
+    inputField.setReadOnly(true);
+    sendButton.setVisible(false);
+    cancelFade_.setShown(true);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
+    startTimer(kWaitingStatusIntervalMs);
+}
+
 void AIChatComponent::applyChatColours() {
     const auto p = synth::ui::chatPaletteFor(*this);
     inputField.setTextToShowWhenEmpty(inputHint(), p.mutedText);
@@ -513,8 +548,6 @@ void AIChatComponent::applyChatColours() {
     inputField.applyColourToAllText(inputField.findColour(juce::TextEditor::textColourId), false);
     cancelButton.setColour(juce::TextButton::buttonColourId, p.cancelFill);
     cancelButton.setColour(juce::TextButton::textColourOffId, p.cancelText);
-    upsellButton.setColour(juce::TextButton::buttonColourId, p.upgradeFill);
-    upsellButton.setColour(juce::TextButton::textColourOffId, p.upgradeText);
 #ifndef NDEBUG
     debugConsole.setColour(juce::TextEditor::backgroundColourId, p.debugBackground);
     debugConsole.setColour(juce::TextEditor::textColourId, p.debugText);
@@ -542,7 +575,12 @@ juce::Rectangle<int> AIChatComponent::titleLineBounds() const {
 
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.
-void AIChatComponent::paintOverChildren(juce::Graphics& g) { synth::ui::paintFocusRegionOutline(*this, g); }
+void AIChatComponent::paintOverChildren(juce::Graphics& g) {
+    // The edge shared with the canvas and the bottom panel, over the children so no row covers it.
+    g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
+    g.fillRect(0, 0, 1, getHeight());
+    outline_->paint(g);
+}
 
 juce::String AIChatComponent::formatResponseTime(int ms) {
     if (ms < 0)
@@ -563,14 +601,7 @@ juce::String AIChatComponent::formatResponseTime(int ms) {
 }
 
 int AIChatComponent::computeWrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
-    if (text.isEmpty())
-        return (int)std::ceil(font.getHeight());
-
-    juce::GlyphArrangement ga;
-    ga.addJustifiedText(font, text, 0.0f, 0.0f, (float)juce::jmax(20, width), juce::Justification::left);
-    const int wrapped = (int)std::ceil(ga.getBoundingBox(0, -1, true).getHeight());
-    // +2px slack for the line-boundary rounding case described in the header doc comment.
-    return juce::jmax((int)std::ceil(font.getHeight()), wrapped) + 2;
+    return synth::ui::wrappedTextHeight(font, text, width);
 }
 
 int AIChatComponent::getLastAssistantResponseMs() const {
@@ -626,5 +657,39 @@ void AIChatComponent::flushDebugLog() {
 
 void AIChatComponent::logMessage(const juce::String& message) { appendDebugLog(message); }
 #endif
+
+// The one retry of a refused hosted plan (AIChatComponentPlanRetry.h): asking again, with the reason.
+void AIChatComponent::PlanRetry::beginRequest() {
+    eligible_ = false;
+    retrying_ = false;
+    reason_ = {};
+}
+
+juce::String AIChatComponent::PlanRetry::modelText(const juce::String& text, bool projectPlan) {
+    eligible_ = projectPlan && chat.aiService.isCurrentProviderHosted();
+    if (!retrying_)
+        return text;
+    return text + "\n\n[Your previous plan could not be applied: " + reason_ +
+           ". Send a corrected plan that applies to this project.]";
+}
+
+std::optional<juce::String> AIChatComponent::PlanRetry::reasonToRetry(const MessageData& answer,
+                                                                      const juce::var& plan) const {
+    if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan))
+        return std::nullopt;
+    // attachPlanPreview already ran the preview: its first line carries the engine's reason after a fixed lead-in.
+    const auto line = answer.planPreviewLines.isEmpty() ? juce::String() : answer.planPreviewLines[0];
+    return line.fromFirstOccurrenceOf(": ", false, false);
+}
+
+void AIChatComponent::PlanRetry::retry(size_t turn, const juce::String& reason) {
+    retrying_ = true;
+    reason_ = reason.trim();
+    while (reason_.endsWithChar('.'))
+        reason_ = reason_.dropLastCharacters(1); // the sentence around it supplies the full stop
+    chat.activeTurn_ = turn;
+    chat.beginWaiting();
+    chat.dispatchRequest(chat.lastRequestText_, true, true);
+}
 
 } // namespace synth

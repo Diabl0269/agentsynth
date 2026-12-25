@@ -7,7 +7,6 @@ namespace synth {
 
 namespace {
 
-constexpr int kChannels = 2;
 constexpr int kInputs = synth::SilentAudioTestInput::kChannels;
 constexpr int kDefaultBlock = 512;
 constexpr double kDefaultRate = 44100.0;
@@ -30,9 +29,11 @@ T nearest(const T (&offered)[N], double wanted) {
 
 } // namespace
 
-SilentAudioIODevice::SilentAudioIODevice(int outputLatencySamples)
+SilentAudioIODevice::SilentAudioIODevice(int outputLatencySamples, int numOutputs)
     : juce::AudioIODevice(kDeviceName, kTypeName)
-    , juce::Thread("Silent audio device") {
+    , juce::Thread("Silent audio device")
+    , numOutputs_(juce::jlimit(1, kMaxOutputs, numOutputs)) {
+    activeOutputs_.setRange(0, juce::jmin(2, numOutputs_), true);
     setOutputLatency(outputLatencySamples);
 }
 
@@ -41,21 +42,34 @@ SilentAudioIODevice::~SilentAudioIODevice() {
     close();
 }
 
-juce::StringArray SilentAudioIODevice::getOutputChannelNames() { return {"Left", "Right"}; }
+// Two outputs keep the names a stereo device has always had; a wider one numbers them, as an interface does.
+juce::StringArray SilentAudioIODevice::getOutputChannelNames() {
+    if (numOutputs_ == 2)
+        return {"Left", "Right"};
+    juce::StringArray names;
+    for (int i = 0; i < numOutputs_; ++i)
+        names.add("Output " + juce::String(i + 1));
+    return names;
+}
 juce::StringArray SilentAudioIODevice::getInputChannelNames() { return {"Test input 1", "Test input 2"}; }
 juce::Array<double> SilentAudioIODevice::getAvailableSampleRates() { return {44100.0, 48000.0, 88200.0, 96000.0}; }
 juce::Array<int> SilentAudioIODevice::getAvailableBufferSizes() { return {64, 128, 256, 512, 1024, 2048}; }
 int SilentAudioIODevice::getDefaultBufferSize() { return kDefaultBlock; }
 
-juce::String SilentAudioIODevice::open(const juce::BigInteger& inputChannels, const juce::BigInteger&,
+// The outputs asked for that the device has, as a driver opens them; none asked for opens the first pair. Only the two
+// offered inputs can be on; anything past them in a saved or requested mask is dropped.
+juce::String SilentAudioIODevice::open(const juce::BigInteger& inputChannels, const juce::BigInteger& outputChannels,
                                        double sampleRate, int bufferSizeSamples) {
     stop();
-    // Only the two offered inputs can be on; anything past them in a saved or requested mask is dropped.
     unsigned inputs = 0;
     for (int channel = 0; channel < kInputs; ++channel)
         if (inputChannels[channel])
             inputs |= 1u << channel;
     activeInputs_.store(inputs);
+    activeOutputs_ = outputChannels;
+    activeOutputs_.setRange(numOutputs_, juce::jmax(0, outputChannels.getHighestBit() + 1 - numOutputs_), false);
+    if (activeOutputs_.isZero())
+        activeOutputs_.setRange(0, juce::jmin(2, numOutputs_), true);
     // The nearest offered rate and block size: a saved or requested value outside the lists still opens.
     sampleRate_ = nearest(kRates, sampleRate);
     blockSize_ = bufferSizeSamples <= 0 ? kDefaultBlock : nearest(kBlocks, bufferSizeSamples);
@@ -107,11 +121,7 @@ int SilentAudioIODevice::getCurrentBufferSizeSamples() { return blockSize_; }
 double SilentAudioIODevice::getCurrentSampleRate() { return sampleRate_; }
 int SilentAudioIODevice::getCurrentBitDepth() { return 32; }
 
-juce::BigInteger SilentAudioIODevice::getActiveOutputChannels() const {
-    juce::BigInteger channels;
-    channels.setRange(0, kChannels, true);
-    return channels;
-}
+juce::BigInteger SilentAudioIODevice::getActiveOutputChannels() const { return activeOutputs_; }
 
 juce::BigInteger SilentAudioIODevice::getActiveInputChannels() const {
     juce::BigInteger channels;
@@ -138,8 +148,9 @@ void SilentAudioIODevice::run() {
     const double blockMs = 1000.0 * blockSize_ / sampleRate_;
     double deadline = nowMs() + blockMs;
     // Owned by this run of the thread, so a restart never shares a buffer with the thread before it.
-    juce::AudioBuffer<float> buffer(kChannels, blockSize_);
-    float* outs[kChannels] = {buffer.getWritePointer(0), buffer.getWritePointer(1)};
+    const int channels = activeOutputs_.countNumberOfSetBits();
+    juce::AudioBuffer<float> buffer(channels, blockSize_);
+    float* const* outs = buffer.getArrayOfWritePointers();
     // One buffer per offered input; the callback gets pointers to the ones that are on, in channel order.
     juce::AudioBuffer<float> inputBuffer(kInputs, blockSize_);
     float* hardwareIns[kInputs] = {inputBuffer.getWritePointer(0), inputBuffer.getWritePointer(1)};
@@ -160,7 +171,7 @@ void SilentAudioIODevice::run() {
             const juce::ScopedLock lock(callbackLock_);
             if (callback_ != nullptr)
                 callback_->audioDeviceIOCallbackWithContext(numActiveIns > 0 ? activeIns : nullptr, numActiveIns, outs,
-                                                            kChannels, blockSize_, {});
+                                                            channels, blockSize_, {});
         }
         blocks_.fetch_add(1, std::memory_order_relaxed);
 
@@ -183,6 +194,10 @@ void SilentAudioDeviceType::setOutputLatency(int samples) noexcept {
     outputLatency_.store(juce::jlimit(0, SilentAudioIODevice::kMaxOutputLatency, samples), std::memory_order_relaxed);
 }
 
+void SilentAudioDeviceType::setOutputCount(int outputs) noexcept {
+    outputCount_.store(juce::jlimit(1, SilentAudioIODevice::kMaxOutputs, outputs), std::memory_order_relaxed);
+}
+
 void SilentAudioDeviceType::scanForDevices() {}
 
 juce::StringArray SilentAudioDeviceType::getDeviceNames(bool wantInputNames) const {
@@ -203,7 +218,8 @@ juce::AudioIODevice* SilentAudioDeviceType::createDevice(const juce::String& out
     for (const auto& name : {outputDeviceName, inputDeviceName})
         if (name.isNotEmpty() && name != SilentAudioIODevice::kDeviceName)
             return nullptr;
-    return new SilentAudioIODevice(outputLatency_.load(std::memory_order_relaxed));
+    return new SilentAudioIODevice(outputLatency_.load(std::memory_order_relaxed),
+                                   outputCount_.load(std::memory_order_relaxed));
 }
 
 } // namespace synth

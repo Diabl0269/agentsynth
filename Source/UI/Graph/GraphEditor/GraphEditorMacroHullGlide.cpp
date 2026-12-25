@@ -65,6 +65,14 @@ WorkCounters& workCounters() noexcept {
 }
 } // namespace graph_editor_paint
 
+namespace {
+std::optional<MacroHullGlide::Ghost> ghostOf(const std::optional<CardGlideAnimator::DrawnBox>& box) {
+    if (!box)
+        return std::nullopt;
+    return MacroHullGlide::Ghost{box->painted, box->full, box->scale};
+}
+} // namespace
+
 // Everything that draws or docks against a border (the dashed outline, the port strips, the chip and buttons,
 // the docked port widgets) reads this, so they all glide together. Inside a paint pass it is memoized per
 // macro (HullMemoScope above): computing it afresh per ask made a many-macro canvas spend most of each frame
@@ -76,7 +84,10 @@ juce::Rectangle<int> GraphEditor::paintedMacroHullBounds(const juce::String& mac
             return it->second;
     // A macro unfolding grows its border ahead of its modules, always holding the ones in flight.
     const auto folding = cardGlide_.fold().expandOutlineFor(macroId);
-    const auto hull = folding ? *folding : hullGlide_.apply(macroId, macroHullTargetBounds(macroId));
+    const auto hull =
+        folding ? *folding
+                : hullGlide_.apply(macroId, macroHullTargetBounds(macroId),
+                                   hullGlide_.followsCards() ? ghostOf(cardGlide_.exitEnterBox()) : std::nullopt);
     if (memo != nullptr && &memo->editor_ == this)
         memo->hulls_.emplace(macroId, hull);
     return hull;
@@ -115,6 +126,51 @@ void GraphEditor::glideHullsFrom(const MacroHullGlide::Hulls& before) {
         safeEditor->macroController_.dockMacroPortWidgets();
         safeEditor->repaintCanvas();
     };
+    // Cards arriving or leaving with the border (an undo or a click of Poly): the border runs on their timeline, held
+    // for the same lead and moving with the same phase, so it neither closes before the card starts shrinking nor
+    // opens before it grows. The cable motion has set that lead by now (retractCablesGoneSince goes first).
+    const auto cardSpan = cardGlide_.borderSpan();
+    if (cardSpan && cardSpan->endMs > cardGlide_.elapsedMs()) {
+        hullGlide_.followCards(*cardSpan);
+        // Each frame reads the card glide's own clock, and the border lands when the card's motion has ended, not
+        // when a driver of its own runs out: two drivers on one VBlank run at different paces once frames arrive late
+        // (AnimationDriver's stall guard steps a driver by a nominal frame, and it counts that in the driver's own
+        // length), so a border with its own clock finished ahead of the card it closes with, in a filmed run.
+        const auto follow = std::make_shared<std::function<void()>>();
+        const std::weak_ptr<std::function<void()>> again = follow;
+        const double endMs = cardSpan->endMs;
+        *follow = [safeEditor, frame, endMs, again] {
+            if (safeEditor == nullptr)
+                return;
+            const double now = safeEditor->cardGlide_.elapsedMs();
+            if (!safeEditor->cardGlide_.borderSpan() || now >= endMs - 1.0) {
+                safeEditor->hullGlide_.finish();
+                frame();
+                return;
+            }
+            const auto self = again.lock(); // the running driver's completion keeps this watch alive until it fires
+            safeEditor->hullGlideDriverAnim_.start(
+                safeEditor->vblankUpdater, std::max(16.0, endMs - now), [](float t) { return t; },
+                [safeEditor, frame](float) {
+                    if (safeEditor == nullptr)
+                        return;
+                    if (safeEditor->cardGlide_.borderSpan())
+                        safeEditor->hullGlide_.applyAtMs(safeEditor->cardGlide_.elapsedMs());
+                    else
+                        safeEditor->hullGlide_.finish();
+                    frame();
+                },
+                [self] {
+                    const auto watch = self; // this completion is freed when the watch restarts the driver
+                    (*watch)();
+                });
+        };
+        hullGlide_.applyAtMs(cardGlide_.elapsedMs());
+        (*follow)();
+        macroController_.dockMacroPortWidgets();
+        repaintCanvas();
+        return;
+    }
     hullGlideDriverAnim_.start(
         vblankUpdater, 220.0, synth::ui::easeOutCubic,
         [safeEditor, frame](float t) {
@@ -127,6 +183,15 @@ void GraphEditor::glideHullsFrom(const MacroHullGlide::Hulls& before) {
                 safeEditor->hullGlide_.finish();
             frame();
         });
+    macroController_.dockMacroPortWidgets();
+    repaintCanvas();
+}
+
+void GraphEditor::advanceHullGlideForTest(double elapsedMs) {
+    if (hullGlide_.followsCards())
+        hullGlide_.applyAtMs(elapsedMs);
+    else // the plain border glide, as its own driver steps it
+        hullGlide_.applyTweenAt(synth::ui::easeOutCubic(static_cast<float>(juce::jlimit(0.0, 1.0, elapsedMs / 220.0))));
     macroController_.dockMacroPortWidgets();
     repaintCanvas();
 }

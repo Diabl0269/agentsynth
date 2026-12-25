@@ -1,8 +1,8 @@
 type Channel Strip size 280x460
-  child 0 drawableButton id="" at 227,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 203,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
-  child 2 drawableButton id="" at 251,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 3 drawableButton id="" at 179,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
+  child 0 drawableButton id="" at 221,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 197,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 drawableButton id="" at 173,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O on - separate Left and Right jacks" focusOrder=0 wantsFocus=1
   child 4 knob id="Gain" at 12,114 85x58 visible=1 title="Gain" tip="Gain" focusOrder=0 wantsFocus=1
   child 5 label id="" at 12,93 85x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 6 knob id="Pan" at 97,114 85x58 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
@@ -23,11 +23,11 @@ type Channel Strip size 280x460
   child 21 label id="" at 182,277 85x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Send 4 Pan" at 12,390 85x58 visible=1 title="Send 4 Pan" tip="Send 4 Pan" focusOrder=0 wantsFocus=1
   child 23 label id="" at 12,369 85x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 component id="" at 4,52 12x12 visible=1 title="Left input" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 4,72 12x12 visible=1 title="Right input" tip="" focusOrder=0 wantsFocus=0
-  child 26 component id="" at 264,52 12x12 visible=1 title="Left output" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 264,72 12x12 visible=1 title="Right output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
-  in 1 10, 78
-  out 0 270, 58
-  out 1 270, 78
+  child 24 component id="" at 8,52 12x12 visible=1 title="Left input" tip="" focusOrder=0 wantsFocus=1
+  child 25 component id="" at 8,72 12x12 visible=1 title="Right input" tip="" focusOrder=0 wantsFocus=1
+  child 26 component id="" at 260,52 12x12 visible=1 title="Left output" tip="" focusOrder=0 wantsFocus=1
+  child 27 component id="" at 260,72 12x12 visible=1 title="Right output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
+  in 1 14, 78
+  out 0 266, 58
+  out 1 266, 78

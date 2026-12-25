@@ -5,6 +5,7 @@
 // MainComponent.h; the rest of its implementation lives in the sibling MainComponent*.cpp units
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/ModuleTitle.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
@@ -13,9 +14,11 @@
 #include "Modules/ChannelStripModule.h"
 #include "Modules/TimelineMidiSourceModule.h" // auditionTrackNote pushes into the bound Track In node
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "TestMode/AutomationHiding.h"
 #include "Timeline/AutomationBinding.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
+#include "UI/Timeline/TrackActivityDot.h"
 #include <map>
 #include <set>
 
@@ -400,7 +403,13 @@ void MainComponent::auditionTrackNote(synth::TrackId forTrack, int pitch, int ve
 
 bool MainComponent::isPluginScanInProgress() const { return getPluginScanService().isScanning(); }
 
-void MainComponent::ensureInstrumentPluginsScanned() { maybeStartEagerPluginScan(); }
+// A test-mode launch never scans the installed plugins (Main.cpp skips the startup scan the same way), so a
+// track header's instrument list does not start one either.
+void MainComponent::ensureInstrumentPluginsScanned() {
+    if (synth::testmode::isAutomationRun())
+        return;
+    maybeStartEagerPluginScan();
+}
 
 // The colour picker's favourites shelf persists here: the only TrackHeaderHost override that isn't
 // graph/timeline plumbing (see ColourPickerPopup.h).
@@ -429,6 +438,72 @@ void MainComponent::setTrackPoly(synth::TrackId forTrack, bool poly) {
         return;
     if (auto* source = findNodeByUuid(track->bindingUuid))
         graphEditor.getPolyChain().trackPolyClicked(source->nodeID, poly);
+}
+
+namespace {
+
+// Signal blocks on the device inputs an audio track records from. Cheap on purpose: the panel asks at its meter rate,
+// so it never probes a closed driver as AudioEngine::getAudioInputInfo can.
+synth::ui::TrackInputActivity audioInputActivity(AudioEngine& engine, const synth::AudioInputChoice& input) {
+    synth::ui::TrackInputActivity activity;
+    if (input.kind != synth::AudioInputChoice::Kind::Device)
+        return activity; // nothing from outside to watch
+    synth::AudioInputStatus status;
+    status.hosted = engine.isHosted();
+    for (int channel = 0; channel < 32; ++channel)
+        if (engine.isInputChannelActive(channel))
+            status.activeMask |= std::uint32_t{1} << channel;
+    if (!status.hosted) {
+        auto& manager = engine.getDeviceManager();
+        status.deviceName = manager.getAudioDeviceSetup().inputDeviceName;
+        if (auto* device = manager.getCurrentAudioDevice(); device != nullptr && input.inputName.isNotEmpty())
+            status.layout = engine.getInputLayoutStore().slotsFor(
+                manager.getCurrentAudioDeviceType(), status.deviceName, device->getInputChannelNames().size());
+    }
+    const auto resolved = synth::resolveAudioInput(input, status);
+    if (!resolved.connected)
+        return activity;
+    for (int c = resolved.firstChannel; c < resolved.firstChannel + resolved.numChannels; ++c)
+        activity.passed += engine.getInputSignalCount(c);
+    activity.inputKey = "audio " + juce::String(resolved.firstChannel) + " " + juce::String(resolved.numChannels);
+    return activity;
+}
+
+// The notes from a MIDI track's input, split into those on its channel and those on another.
+synth::ui::TrackInputActivity midiInputActivity(AudioEngine& engine, const synth::Track& track) {
+    synth::ui::TrackInputActivity activity;
+    auto& sources = engine.getMidiInputSources();
+    const auto id = synth::resolveMidiInputId(track.midiInputId, track.midiInputName, engine.getAvailableMidiInputs());
+    const int source = id.isEmpty() ? synth::MidiInputSources::kNoSource : sources.sourceFor(id);
+    if (id.isNotEmpty() && source == synth::MidiInputSources::kNoSource)
+        return activity; // every lane is taken: kNoSource would read every device
+    std::uint32_t newestFiltered = 0;
+    for (int channel = 1; channel <= synth::MidiInputSources::kNumChannels; ++channel) {
+        const auto count = sources.getNoteCount(source, channel);
+        if (track.midiInputChannel == 0 || track.midiInputChannel == channel) {
+            activity.passed += count;
+            continue;
+        }
+        activity.filtered += count;
+        if (const auto stamp = sources.getNoteStamp(source, channel); stamp > newestFiltered) {
+            newestFiltered = stamp;
+            activity.filteredChannel = channel;
+        }
+    }
+    activity.inputKey = "midi " + id + " " + juce::String(track.midiInputChannel);
+    return activity;
+}
+
+} // namespace
+
+void MainComponent::readTrackInputActivity(synth::TrackId trackId, synth::ui::TrackInputActivity& activity) {
+    const auto* track = timelineDoc.getTrack(trackId);
+    if (track == nullptr)
+        return;
+    if (track->kind == synth::TrackKind::Midi)
+        activity = midiInputActivity(audioEngine, *track);
+    else if (track->kind == synth::TrackKind::Audio)
+        activity = audioInputActivity(audioEngine, track->audioInput);
 }
 
 std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> MainComponent::getMidiInputDevices() {

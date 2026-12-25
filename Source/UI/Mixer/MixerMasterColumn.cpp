@@ -3,15 +3,20 @@
 // has exactly one learnable control, so the whole feature is a handful of lines -- see
 // MixerColumnMidiLearn.cpp's own file comment for the design this mirrors.
 #include "MixerMasterColumn.h"
+#include "MixerLoudnessReadouts.h"
 #include "UI/Theme/CardDepth.h"
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Mixer/MasterLoudness.h"
 #include "Mixer/PeakMeterLatch.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -32,7 +37,10 @@ void MixerMasterColumn::setHeaderContextMenu(std::function<void(const juce::Mous
     header_.onContextMenu = std::move(callback);
 }
 
-MixerMasterColumn::MixerMasterColumn() {
+MixerMasterColumn::~MixerMasterColumn() = default;
+
+MixerMasterColumn::MixerMasterColumn()
+    : loudness_(std::make_unique<MixerLoudnessReadouts>()) {
     // Without this, Master's own group AccessibilityHandler (the default, unspecified-role
     // one Component provides) reads an empty title -- MixerDirectColumn's ctor sets the same "own
     // component" title for the identical reason (that class's own comment on setTitle("Direct")).
@@ -79,6 +87,12 @@ MixerMasterColumn::MixerMasterColumn() {
     fader_.setLevelFieldId("Master level field");
     addAndMakeVisible(meterReadout_);
     meterReadout_.onResetAllRequested = [this] {
+        if (onResetAllMetersRequested)
+            onResetAllMetersRequested();
+    };
+    addAndMakeVisible(*loudness_);
+    loudness_->onResetWholeSong = [this] { resetWholeSongLoudness(); };
+    loudness_->onResetAllRequested = [this] {
         if (onResetAllMetersRequested)
             onResetAllMetersRequested();
     };
@@ -193,6 +207,7 @@ void MixerMasterColumn::setNodeId(juce::AudioProcessorGraph::NodeID nodeId) {
     if (processor == nullptr)
         return;
     if (auto* gainParam = findFloatParam(*processor, "gain")) {
+        fader_.setRestoreGlideKey(synth::ui::restoreGlideKey(*processor, *gainParam));
         fader_.bind(*graph_, *undoManager_, *gainParam);
         midiLearnableFaderParam_ = gainParam;
     }
@@ -230,7 +245,7 @@ void MixerMasterColumn::toggleMuted() {
 // menu pick (setPanLaw(), below), and from refreshLiveVisuals() when a sibling live view (the mixer
 // mirror, docs/mixer/panel.md) reports its own pan-law change via onLiveStateChanged. An undo/redo
 // of the setting still only reaches this button the next time refreshMeter()'s tick or a rebuild
-// calls it -- see MixerPanLawAction in AppUndoManager.cpp, which has no restore-notification hook
+// calls it -- see MixerPanLawAction in AppUndoManagerDeltaSteps.cpp, which has no restore-notification hook
 // at all (see docs/mixer/mixer.md#pan-law).
 void MixerMasterColumn::refreshPanLawButton() {
     if (audioEngine_ == nullptr)
@@ -289,6 +304,8 @@ void MixerMasterColumn::refreshLiveVisuals() {
     refreshPanLawButton();
 }
 
+bool MixerMasterColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerMasterColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -298,6 +315,7 @@ void MixerMasterColumn::setKeyboardFocused(bool focused) {
 
 void MixerMasterColumn::unbindFromGraph() {
     fader_.unbind();
+    fader_.setMidiMappingLabel({});
     // Same use-after-free-on-undo hazard as fader_.unbind() above -- see MidiLearnMenu.h.
     midiLearnableFaderParam_ = nullptr;
     muteButton_.onClick = nullptr;
@@ -308,11 +326,22 @@ void MixerMasterColumn::refreshMeter(float elapsedSeconds) {
     meter_.peakProvider = [this](int leg) { return takeMeterPeak(leg); };
     meter_.refresh(elapsedSeconds);
     meterReadout_.updatePeak(std::max(meter_.getDisplayedDbForTest(0), meter_.getDisplayedDbForTest(1)));
+    if (audioEngine_ != nullptr)
+        loudness_->update(audioEngine_->getMasterLoudness().read(), elapsedSeconds);
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     // Same tick also keeps the armed breathing outline animating -- see
     // repaintArmedMidiLearnOutline()'s own comment.
     repaintArmedMidiLearnOutline();
+}
+
+// The engine's number, not this column's: every open mixer view shows the reset.
+bool MixerMasterColumn::resetWholeSongLoudness() {
+    if (audioEngine_ == nullptr)
+        return false;
+    audioEngine_->getMasterLoudness().requestIntegratedReset();
+    loudness_->update(audioEngine_->getMasterLoudness().read(), 0.0f);
+    return true;
 }
 
 // ============================================================================
@@ -357,6 +386,7 @@ void MixerMasterColumn::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Master");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
@@ -388,7 +418,9 @@ void MixerMasterColumn::refreshMidiLearnBadges() {
     if (graphEditor_ == nullptr || !graphEditor_->onQueryMidiMappingsForNode || midiLearnableFaderParam_ == nullptr)
         return;
     const auto mappings = graphEditor_->onQueryMidiMappingsForNode(nodeId_);
-    const bool mapped = mappings.find(midiLearnableFaderParam_->paramID) != mappings.end();
+    const auto found = mappings.find(midiLearnableFaderParam_->paramID);
+    const bool mapped = found != mappings.end();
+    fader_.setMidiMappingLabel(mapped ? found->second : juce::String()); // the fader's tooltip names the assignment
     if (mapped == midiLearnBadgeMapped_)
         return;
     midiLearnBadgeMapped_ = mapped;
@@ -430,7 +462,8 @@ void MixerMasterColumn::paintMidiLearnOverlays(juce::Graphics& g) {
 }
 
 void MixerMasterColumn::paint(juce::Graphics& g) {
-    const auto bg = synth::theme::themeOf(*this).colors.surfaceHi;
+    // `surface` like a strip, bus and Direct: the header's lighter `surfaceHi` band then reads as a header.
+    const auto bg = synth::theme::themeOf(*this).colors.surface;
     const auto border = synth::theme::themeOf(*this).colors.border;
     g.setColour(bg);
     g.fillRect(getLocalBounds());
@@ -443,13 +476,13 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
     paintMidiLearnOverlays(g);
     paintAutomatedMarkers(g);
 
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 
 // Master lays out against the SAME shared MixerSectionLayout geometry as every strip column, so its
-// Inserts row and its fader line up with theirs: the Sends, EQ and pan rows Master has no content for
-// stay empty.
+// Inserts row and its fader line up with theirs: the Sends and EQ rows Master has no content for stay
+// empty, and the pan row holds its loudness.
 void MixerMasterColumn::resized() {
     const auto geometry = sectionLayout_->resolve(getHeight());
     const auto inner = getLocalBounds().reduced(MixerSectionLayout::kColumnInset);
@@ -466,6 +499,8 @@ void MixerMasterColumn::resized() {
         insertsArea.withHeight(juce::jmin(insertsArea.getHeight(), MixerSectionLayout::kCollapsedHeight)));
     for (size_t i = 0; i < dividers_.size(); ++i)
         dividers_[i].setBounds(row(geometry.dividerTop[i], MixerSectionLayout::kDividerHeight));
+
+    loudness_->setBounds(row(geometry.panTop, geometry.panHeight));
 
     // Shares the mute row -- mute on the left, the pan-law control on the right.
     // The two buttons keep the same inset and gap as a strip's mute and solo pair.

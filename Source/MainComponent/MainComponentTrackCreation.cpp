@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
+#include "MainComponentMidiImport.h"
 #include "MainComponentTrackDefaultStages.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -38,8 +39,8 @@ constexpr int kChannelCardGapX = 40;
 // The per-type default track preset settings keys — duplicated from PreferencesSettingsTabInternal.h's own copy for
 // the same "one-line string not worth a header dependency" reason every other cross-file settings key in this
 // codebase is (see docs/mixer/track-presets.md#saving-and-setting-a-default).
-constexpr const char* kMixerDefaultTrackPresetAudioKey = "mixerDefaultTrackPresetAudio";
-constexpr const char* kMixerDefaultTrackPresetInstrumentKey = "mixerDefaultTrackPresetInstrument";
+constexpr const char* kNewAudioTrackPresetKey = "mixerDefaultTrackPresetAudio";
+constexpr const char* kNewInstrumentTrackPresetKey = "mixerDefaultTrackPresetInstrument";
 
 // `base` made unique against the document's current track names ("Diva", else "Diva 2", "Diva 3"...).
 juce::String uniqueTrackName(const synth::TimelineDoc& doc, const juce::String& base) {
@@ -82,21 +83,25 @@ void MainComponent::addMidiTrack() {
     // ONE compound undo step: the Track In node, its auto-wire, the track, its binding and its
     // colour are a single gesture, so a single Cmd+Z removes all of it.
     const bool pushed = undoManager.recordCombinedChange(audioEngine.getGraph(), timelineDoc, [this, index] {
-        // Doc side FIRST. addTrack refuses at kMaxTracks, and a node created before that refusal
-        // stays in the graph with no track to feed — recordCombinedChange RECORDS the mutation, it
-        // does not undo it. A track with no binding yet is never flagged orphaned, so the order
-        // costs nothing.
-        const auto trackId = timelineDoc.addTrack(synth::TrackKind::Midi, "Track " + juce::String(index + 1));
-        if (!trackId.isValid())
-            return; // at kMaxTracks: nothing added, and no node created
-        const juce::String uuid = createTrackInNode();
-        if (uuid.isNotEmpty())
-            timelineDoc.setTrackBinding(trackId, uuid);
-        timelineDoc.setTrackColour(trackId, synth::ui::trackPaletteColour(index).getARGB());
+        MainComponentMidiImport::buildMidiTrack(*this, index, "Track " + juce::String(index + 1));
     });
 
     reconcileTimelineAfterGraphChange();
     statusBar.showMessage(pushed ? "Added Track " + juce::String(index + 1) : "Could not add a track");
+}
+
+synth::TrackId MainComponentMidiImport::buildMidiTrack(MainComponent& mc, int index, const juce::String& name) {
+    // Doc side FIRST. addTrack refuses at kMaxTracks, and a node created before that refusal stays in the graph
+    // with no track to feed — recordCombinedChange RECORDS the mutation, it does not undo it. A track with no
+    // binding yet is never flagged orphaned, so the order costs nothing.
+    const auto trackId = mc.timelineDoc.addTrack(synth::TrackKind::Midi, name);
+    if (!trackId.isValid())
+        return {}; // at kMaxTracks: nothing added, and no node created
+    const juce::String uuid = mc.createTrackInNode();
+    if (uuid.isNotEmpty())
+        mc.timelineDoc.setTrackBinding(trackId, uuid);
+    mc.timelineDoc.setTrackColour(trackId, synth::ui::trackPaletteColour(index).getARGB());
+    return trackId;
 }
 
 std::function<void(juce::AudioProcessor&, const juce::String&)> MainComponent::newModuleHook() {
@@ -114,8 +119,7 @@ synth::TrackId MainComponentAudioImport::buildAudioTrackChannel(MainComponent& m
     // Audio" gesture — a saved preset is always reachable regardless via the grouped list / file insert
     // (TimelinePanelTrackHeaders.cpp), independent of what's set here
     // (see docs/mixer/track-presets.md#saving-and-setting-a-default).
-    const juce::String defaultPresetName =
-        mc.appProperties.getUserSettings()->getValue(kMixerDefaultTrackPresetAudioKey, {});
+    const juce::String defaultPresetName = mc.appProperties.getUserSettings()->getValue(kNewAudioTrackPresetKey, {});
     if (defaultPresetName.isNotEmpty()) {
         auto preset = synth::TrackPresetManager::loadTrackPreset(
             synth::TrackPresetManager::getDefaultTrackPresetsDirectory(), defaultPresetName);
@@ -281,7 +285,7 @@ void MainComponent::buildInstrumentTrackAndChain(std::unique_ptr<juce::AudioProc
             // (including `stagedInstrument`, which is simply discarded unused when a default wins — never
             // added to the graph) (see docs/mixer/track-presets.md#saving-and-setting-a-default).
             const juce::String defaultPresetName =
-                appProperties.getUserSettings()->getValue(kMixerDefaultTrackPresetInstrumentKey, {});
+                appProperties.getUserSettings()->getValue(kNewInstrumentTrackPresetKey, {});
             if (defaultPresetName.isNotEmpty()) {
                 auto preset = synth::TrackPresetManager::loadTrackPreset(
                     synth::TrackPresetManager::getDefaultTrackPresetsDirectory(), defaultPresetName);
@@ -353,8 +357,8 @@ MainComponent::buildInstrumentTrackBody(std::shared_ptr<std::unique_ptr<juce::Au
     // Inside the caller's mutation, not after: MacroSet::retainOnly() (run by updateComponents())
     // must see every node above still alive to keep the macro's membership.
     graphEditor.updateComponents();
-    return synth::InstrumentTrackBuildResult{build.trackInUuid, build.instrumentUuid, build.insertUuids,
-                                             build.adsrUuid};
+    return synth::InstrumentTrackBuildResult{
+        build.trackInUuid, build.instrumentUuid, build.insertUuids, build.adsrUuid, false, build.filterUuid};
 }
 
 // buildInstrumentTrackBody step 3a: the op's "envelope" params onto the ADSR step 3 built (poly or

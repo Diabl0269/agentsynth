@@ -39,6 +39,11 @@ Fast checks first, so a lint failure does not wait on a full build.
    [`comment-provenance-guard.md`](comment-provenance-guard.md).
 5c. `bash scripts/check-fixed-waits.sh` against the real tree — tests that pump the message loop for a
    fixed time and then assert; see [`testing.md`](testing.md#waiting-for-async-work).
+5c2. `bash scripts/check-block-loops.sh` against the real tree: DSP tests that step a signal in whole
+   blocks without clamping the last one; see [`testing.md`](testing.md#block-loops).
+5c3. `bash scripts/check-child-mouse-listeners.sh` against the real tree: a mouse handler that reads a
+   child's event in a class never added as its listener; see
+   [`testing.md`](testing.md#child-mouse-listeners).
 5d. `bash scripts/check-header-reach.sh` against the real tree — how many `.cpp` files reach each
    header; see [Header reach guard](#header-reach-guard) below.
 5e. The four whole-tree ratchets (file sizes, function sizes, header comments, header reach) again on a
@@ -46,6 +51,7 @@ Fast checks first, so a lint failure does not wait on a full build.
    grows, so a ratchet that passes on the branch alone can fail there. See
    [Trial merge](#trial-merge-with-originmain) below.
 6. `bash scripts/check-docs.sh` against the real tree — see [`docs-guard.md`](docs-guard.md).
+6b. Three small tree guards, also in the `Docs` workflow job and the pre-commit hook: `scripts/check-doc-paths.sh` (every test-file and script path named in docs, `CLAUDE.md` files and `Source/`, `Tests/`, `Tools/` comments exists; deliberate exceptions in `scripts/doc-paths-allowlist.txt` with a reason), `scripts/check-tests-in-cmake.sh` (every `Tests/**/*Tests.cpp` is named in a CMake list, because a file in none is never built) and `scripts/check-timer-gates.sh` (a `Source/UI` file that starts a timer also stops it or checks `isShowing()` / `isScrolledOutOfView`; strict ratchet baseline `scripts/timer-gates-baseline.txt`). Each has a `scripts/tests/*.test.sh`. There is no dead-member guard: no C++ check finds an unused member cheaply without false positives (virtuals, templates, macros, test-only seams), so dead members are found by reading `git grep -nw`.
 7. Every `scripts/tests/*.test.sh`, globbed, so a newly added one is picked up automatically without
    editing this script. A test that checks a script against fixtures reruns only when it, a file it
    names, or what those name changed since it last passed (see
@@ -130,7 +136,7 @@ runs the four ratchet guards there. A branch that is not behind main skips it. A
 is best effort (about 15 s of network stall at most); a gate in the sandbox or offline uses the copy it has.
 A branch that conflicts with `origin/main` fails the gate (CI could not merge it either): rebase first. If
 the merge itself cannot be built the step warns and is skipped; it never fails the gate on its own
-trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it with the other guards.
+trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it.
 
 ## Deliberately not reproduced
 
@@ -233,6 +239,9 @@ cmake, no compiler and no real worktree needed:
   checkout's copy (`git apply --check --reverse`): a reused source dir skips FetchContent's patch step, so an
   unpatched copy would build without the patch ([`juce-patches.md`](juce-patches.md)). The other sources are
   still reused and the one-line message says JUCE was skipped.
+- A cached `CMAKE_OSX_SYSROOT` whose folder is gone (an Xcode update removes the versioned SDK) drops the
+  configure state of that build folder, keeping fetched sources (`scripts/lib/stale-sdk.sh`, tested by
+  `scripts/tests/stale-sdk.test.sh`).
 - `CI_LOCAL_NO_DEPS_REUSE=1` opts out unconditionally, forcing a normal from-scratch fetch.
 - Prints exactly one line saying what was reused, or why not (not a worktree, pins differ, nothing
   fetched yet in the main checkout, or the opt-out env is set).
@@ -283,7 +292,7 @@ audio device, which a stuck run can wedge for everyone.
   incremental build starts at once, the folder lock still applies), the count is cores / jobs (2 on 16 cores at 8 jobs) and `CI_LOCAL_BUILD_SLOTS` overrides it.
   With none free it prints `waiting for a build slot` once and polls every `CI_LOCAL_BUILD_POLL` seconds (default
   3), giving up after `CI_LOCAL_BUILD_SLOT_TIMEOUT` (default 7200). Both are advisory locks, so a crashed run
-  frees them. `--priority` (or `CI_LOCAL_PRIORITY=1`) lets one build take a single reserved slot beyond `CI_LOCAL_BUILD_SLOTS`, so an urgent run starts at once when every normal slot is busy; at most one priority build holds it at a time, and ordinary builds never use it. Every build appends a line (time, worktree, steps, seconds waited, build seconds while the slot is held, slots in use, `priority` or empty, user+sys CPU seconds of the build and its children)
+  frees them. A free slot goes to the builds that have waited longest: each waiting build keeps an entry (start time and pid) in the `queue` folder beside the slot files and tries a slot only while it is among the oldest N, N being the slot count. An entry goes when its build starts, gives up or exits; one left by a dead process is deleted, and one not touched for `BUILD_SLOT_QUEUE_STALE` seconds (default 120) does not count, so nothing left behind can block the queue. A build started from an older checkout does not queue, it only polls. `--priority` (or `CI_LOCAL_PRIORITY=1`) lets one build take a single reserved slot beyond `CI_LOCAL_BUILD_SLOTS`, so an urgent run starts at once when every normal slot is busy; at most one priority build holds it at a time, and ordinary builds never use it. Every build appends a line (time, worktree, steps, seconds waited, build seconds while the slot is held, slots in use, `priority` or empty, user+sys CPU seconds of the build and its children)
   to `ci-local-build-times.log` in the git common dir, for tuning the slot count. A build that holds a slot but writes no `.o`/`.a` file in its build folder for `BUILD_SLOT_STALL_SECS` (default 1800; 0 turns it off) gets a warning and its slot is released so queued gates can start; the build is not killed and keeps running without a slot. Without `flock` or `lockf` the gate warns and builds with no limit.
   Every run, passed or failed, also appends one JSON line to `ci-local-runs.jsonl` in the git common dir (run log for timing history): `at`, `name` (always `ci-local`), `worktree`, `branch`, `sha`, `ok`, `seconds`, `flags` (the arguments) and `steps` (seconds per step, keyed by step name).
 
@@ -296,8 +305,11 @@ filtered suite while iterating) takes no slot, so keep such runs short.
 `bash scripts/ci-local.sh --fast` is for iterating. It checks formatting of changed files only, builds
 only `Tests`, and runs only the suites whose test files include a changed header or changed themselves
 (`scripts/lib/changed-tests.py`, reading the build's own dependency data). A build-input change, or one
-reaching over 40% of the test files, runs the full suite. It skips the guards and the script self-tests
-entirely and prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
+reaching over 40% of the test files, runs the full suite. It runs the quick guards in parallel (a few seconds) but skips the slow ones (`check-docs`, `check-doc-paths`,
+`check-tests-in-cmake`, `check-incomplete-unique-ptr`, `check-unity-clashes`; the list is `SLOW_GUARDS` in
+`scripts/ci-local.sh`) and the trial merge. Of the script self-tests it runs only the tree-scanning ones (`tree_scanning`
+in `ci-local.sh`; they scan the real tree, a few seconds in parallel, and catch what CI's Lint job catches on a changed
+script) and skips the fixture-based ones. It prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
 everything, so `--fast` passing is not a promise that CI passes.
 
 `--fast` builds no app bundle and does not rebuild `Tools/AIEvalHarness`, so it ends by warning (never failing)
@@ -369,7 +381,7 @@ the option on while `base_dir` is set. See [ci-pipeline.md](ci-pipeline.md#optim
 
 ## Build commit
 
-Every macOS build of `AgentSynth` writes the key `BuildCommit` into the bundle's `Contents/Info.plist` as a `POST_BUILD` step (`cmake/BuildCommit.cmake`, `scripts/write-build-commit.sh`, before dev-signing so the signature covers it): the full `git rev-parse HEAD` of the source tree, `-dirty` appended when tracked files differ from HEAD, `unknown` outside git. Read it with `/usr/libexec/PlistBuddy -c "Print :BuildCommit" "<app>/Contents/Info.plist"`.
+Every macOS build of `AgentSynth` writes the key `BuildCommit` into the bundle's `Contents/Info.plist` as a `POST_BUILD` step (`cmake/BuildCommit.cmake`, `scripts/write-build-commit.sh`, before dev-signing so the signature covers it): the full `git rev-parse HEAD` of the source tree, `-dirty` appended when tracked files differ from HEAD, `unknown` outside git. Read it with `/usr/libexec/PlistBuddy -c "Print :BuildCommit" "<app>/Contents/Info.plist"`. A CMake regenerate of the build folder (any configure, `--fast` included) copies CMake's own generated `Info.plist` over the bundle's, since the key makes them differ: the key goes and the signature no longer matches, so macOS kills the app at launch (exit 137, `codesign --verify`: "invalid Info.plist"). The script therefore also keeps the commit beside the bundle (`Agent Synth.app.build-commit`), and `ci-local.sh --fast` puts it back with `write-build-commit.sh --restore` and re-signs when it finds the key gone. Test: `scripts/tests/write-build-commit.test.sh`.
 
 `scripts/run-latest.sh [build-dir]` is the way to run the newest build by hand: it builds, refuses a bundle whose `BuildCommit` is not `HEAD` (`RUN_LATEST_ALLOW_STALE=1` overrides), warns on a dirty tree, asks a running Agent Synth to quit (never kills it; exits 4 if it stays open), starts the new bundle with `open -n` (a plain `open` on a running bundle only raises the old process) and prints the commit and build time. Test: `scripts/tests/run-latest.test.sh`.
 

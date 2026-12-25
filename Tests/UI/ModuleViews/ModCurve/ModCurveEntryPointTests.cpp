@@ -1,6 +1,7 @@
 // The places that open a curve (dot-row chip, matrix chip, cable) all reach the one attenuverter curve, and the cable
 // menu and cable chips behave by cable kind and by the preference. Every glyph of a curve (the chip, a Macros knob's
-// glyph, the chip on a cable) morphs through a preset, an add, a delete, undo and redo, and follows a drag.
+// chip in its output's panel, the chip on a cable) morphs through a preset, an add, a delete, undo and redo, and
+// follows a drag.
 
 #include "../../Graph/ModuleComponent/ModuleComponentTestFixture.h"
 #include "../ShapeEditor/ShapeEditorTestHelpers.h"
@@ -12,15 +13,16 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
-#include "UI/Graph/CardBody/MacroCurveGlyph.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableCurveChips.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableMenu.h"
 #include "UI/Graph/ModMatrixCurveColumn.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
+#include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
@@ -120,7 +122,9 @@ TEST_F(ModuleComponentTest, CableChipHasNoHitAreaWhilePreferenceIsOffAndOpensBox
         if (c.kind == Cable::Kind::AttenuverterChain)
             chain = &c;
     ASSERT_NE(chain, nullptr);
-    const auto centre = synth::ui::cable_curve_chips::chipRect(*chain).getCentre();
+    const auto centre =
+        synth::ui::cable_curve_chips::rectOf(synth::ui::cable_curve_chips::layoutFor(*f.editor), chain->id.attenUid)
+            .getCentre();
 
     f.editor->showCurvesOnCables = false;
     EXPECT_EQ(synth::ui::cable_curve_chips::chipAt(*f.editor, centre).uid, 0u);
@@ -264,6 +268,96 @@ TEST_F(ModuleComponentTest, ShapeWindowsDrawBothEndDotsWhole) {
     lfoEditor.setSize(720, 460);
     expectEndDotsInside(lfoEditor.getCurveEditor(), "LFO shape window");
     expectSpansTheBox(lfoEditor.getCurveEditor(), "LFO shape window");
+}
+
+// The morph map joins the same guard: a dot or the cursor at any corner of its plot, with its selected ring and its
+// keyboard stop's ring, lies inside the plot's border, in every host of a map (the Filter card, the LFO card and the
+// shape window). A host missing from `registeredMapOwners()` fails the scan, so a new map cannot join without a check.
+namespace {
+
+void expectMorphMapCornersInside(synth::ui::MorphMap& map, const juce::String& what) {
+    using synth::ui::MorphMap;
+    ASSERT_GT(map.getWidth(), 40) << what;
+    const auto plot = map.getPlotArea();
+    constexpr float kRing = MorphMap::kDotRadius + MorphMap::kDotRingGap + 1.0f;
+    std::vector<MorphMap::Dot> dots;
+    int slot = 0;
+    for (const float x : {0.0f, 1.0f})
+        for (const float y : {0.0f, 1.0f})
+            dots.push_back({"corner" + juce::String(slot), x, y, std::nullopt, slot++});
+    map.setDots(dots);
+    for (int i = 0; i < 4; ++i) {
+        map.setSelected(i);
+        EXPECT_TRUE(plot.contains(juce::Rectangle<float>(kRing * 2.0f, kRing * 2.0f).withCentre(map.getDotCentre(i))))
+            << what << ": dot " << i << " crosses the border";
+        EXPECT_TRUE(plot.contains(map.getDotStop(i)->getBounds().toFloat()))
+            << what << ": dot " << i << "'s keyboard ring crosses the border";
+    }
+}
+
+std::set<juce::String> registeredMapOwners() {
+    return {"Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h", "ModuleViews/ShapeEditor/ShapeListEditor.h"};
+}
+
+} // namespace
+
+TEST_F(ModuleComponentTest, EveryMorphMapOwnerIsCoveredByTheEdgeDotGuard) {
+    auto root = juce::File::getCurrentWorkingDirectory();
+    const juce::String thisTest = "Tests/UI/ModuleViews/ModCurve/ModCurveEntryPointTests.cpp";
+    while (root.getParentDirectory() != root &&
+           !(root.getChildFile("Source/UI").isDirectory() && root.getChildFile(thisTest).existsAsFile()))
+        root = root.getParentDirectory();
+    const auto source = root.getChildFile("Source/UI");
+    ASSERT_TRUE(source.isDirectory()) << source.getFullPathName();
+    std::set<juce::String> found;
+    for (const auto& file : source.findChildFiles(juce::File::findFiles, true, "*.h;*.cpp")) {
+        const auto text = file.loadFileAsString();
+        if (text.contains("ShapeWindowMap map") || text.contains(" MorphMap map") ||
+            text.contains("make_unique<MorphMap>") || text.contains("make_unique<synth::ui::MorphMap>"))
+            found.insert(file.getRelativePathFrom(source).replaceCharacter('\\', '/'));
+    }
+    EXPECT_FALSE(found.empty());
+    for (const auto& path : found)
+        if (!path.startsWith("ModuleViews/MorphMap/"))
+            EXPECT_TRUE(registeredMapOwners().count(path) > 0)
+                << path << " owns a morph map but the edge-dot guard does not cover it: add a case below";
+}
+
+TEST_F(ModuleComponentTest, EveryMorphMapHostKeepsItsCornerDotsInsideTheBorder) {
+    {
+        synth::ui::test::ShapeRig rig;
+        synth::ui::ShapeListEditor editor(rig.adapter, 0);
+        editor.setSize(720, 460);
+        expectMorphMapCornersInside(editor.getMap(), "shape window");
+    }
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    AppUndoManager undo;
+    {
+        auto* filter = new FilterModule();
+        const auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(filter));
+        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) =
+            FilterModule::kCustomTypeIndex;
+        ModuleComponent card(filter, node->nodeID, editor, &undo);
+        card.timerCallback();
+        ASSERT_NE(card.getMorphCard(), nullptr);
+        expectMorphMapCornersInside(card.getMorphCard()->getMap(), "Filter card");
+    }
+    {
+        auto* lfo = new LFOModule();
+        const auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(lfo));
+        synth::LfoCustomShapes list;
+        for (int i = 0; i < 3; ++i)
+            list.shapes.push_back({"s" + juce::String(i),
+                                   synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle),
+                                   {0.2f * (float)i + 0.1f, 0.5f}});
+        lfo->setCustomShapes(list);
+        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(lfo, "shape")) = LFOModule::kCustomShapeIndex;
+        ModuleComponent card(lfo, node->nodeID, editor, &undo);
+        card.timerCallback();
+        ASSERT_NE(card.getMorphCard(), nullptr);
+        expectMorphMapCornersInside(card.getMorphCard()->getMap(), "LFO card");
+    }
 }
 
 TEST_F(ModuleComponentTest, LfoAndEnvelopeCardsDrawBothEndDotsWhole) {
@@ -437,27 +531,19 @@ struct ChipOwner {
     }
 };
 
-struct MacroGlyphOwner {
+// The "All cables" row of a Macros output's jack panel: the same chip, on the knob's own curve.
+struct MacroChipOwner {
     OwnerRig r{true};
-    juce::Component knob;
-    std::unique_ptr<synth::MacroCurveGlyph> glyph;
-    MacroGlyphOwner() {
-        knob.setSize(80, 80);
-        glyph = std::make_unique<synth::MacroCurveGlyph>(knob);
-        poll()();
+    synth::ui::ModCurveChip chip;
+    MacroChipOwner() {
+        chip.setTarget(r.target, "Macro 1");
+        chip.setSize(synth::ui::ModCurveChip::kWidth, synth::ui::ModCurveChip::kHeight);
     }
-    // What the Macros card's poll runs (CardBody::refreshMacroCurves).
     std::function<void()> poll() {
-        return [this] { glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(r.bank, 0), r.curve()); };
+        return [] {}; // the chip hears every change and restore itself
     }
     std::function<GlyphLevels()> paint() {
-        return [this] {
-            juce::Image image(juce::Image::ARGB, glyph->getWidth(), glyph->getHeight(), true,
-                              juce::SoftwareImageType());
-            juce::Graphics g(image);
-            glyph->paintEntireComponent(g, false);
-            return glyph->paintedLevelsForTest();
-        };
+        return [this] { return paintChip(chip); };
     }
 };
 
@@ -469,15 +555,17 @@ struct CableChipOwner {
         return [] {};
     }
     juce::Image paintImage() {
-        for (const auto& cable : r.rig.f.editor->buildVisibleCables())
+        const auto& cables = r.rig.f.editor->buildVisibleCables();
+        const auto chips = synth::ui::cable_curve_chips::layout(cables);
+        for (const auto& cable : cables)
             if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
                 cable.id.attenUid == r.rig.f.attenId.uid) {
-                const auto rect = synth::ui::cable_curve_chips::chipRect(cable);
+                const auto rect = synth::ui::cable_curve_chips::rectOf(chips, cable.id.attenUid);
                 juce::Image image(juce::Image::ARGB, (int)rect.getWidth() + 4, (int)rect.getHeight() + 4, true,
                                   juce::SoftwareImageType());
                 juce::Graphics g(image);
                 g.addTransform(juce::AffineTransform::translation(2.0f - rect.getX(), 2.0f - rect.getY()));
-                synth::ui::cable_curve_chips::paint(g, *r.rig.f.editor, cable);
+                synth::ui::cable_curve_chips::paint(g, *r.rig.f.editor, cable, chips);
                 return image;
             }
         ADD_FAILURE() << "no curve chip on the modulation cable";
@@ -534,34 +622,33 @@ TEST(ModCurveGlyphMorph, AChipBuiltMidMorphContinuesItsPredecessorsMorph) {
     EXPECT_TRUE(strictlyBetween(mid, before, glyphLevels(preset("Exp"))));
 }
 
-TEST(ModCurveGlyphMorph, TheMacroKnobGlyphMorphsThroughEveryEdit) {
-    MacroGlyphOwner o;
+TEST(ModCurveGlyphMorph, TheMacroKnobChipMorphsThroughEveryEdit) {
+    MacroChipOwner o;
     o.r.checkEveryEdit(o.poll(), o.paint());
 }
 
-TEST(ModCurveGlyphMorph, TheMacroKnobGlyphFollowsADragAndLandsUnderAnimationsOff) {
+TEST(ModCurveGlyphMorph, TheMacroKnobChipFollowsADragAndLandsUnderAnimationsOff) {
     {
-        MacroGlyphOwner o;
+        MacroChipOwner o;
         o.r.checkDragFollows(o.poll(), o.paint());
     }
-    MacroGlyphOwner o;
+    MacroChipOwner o;
     o.r.checkOffLands(o.poll(), o.paint());
 }
 
-TEST(ModCurveGlyphMorph, AMacroGlyphARebuiltCardMakesCarriesOnTheMorph) {
-    MacroGlyphOwner o;
+TEST(ModCurveGlyphMorph, AMacroChipARebuiltPanelMakesCarriesOnTheMorph) {
+    MacroChipOwner o;
     (void)o.paint()();
     o.r.clock.t += 1000.0;
     o.r.target->setOnce(preset("Exp"));
-    o.poll()();
     (void)o.paint()();
     o.r.clock.t += 60.0;
     const auto mid = o.paint()();
-    o.glyph.reset(); // the card rebuilt its body
-    o.glyph = std::make_unique<synth::MacroCurveGlyph>(o.knob);
-    o.poll()();
-    EXPECT_TRUE(sameLevels(o.paint()(), mid, 1e-4f));
-    EXPECT_TRUE(o.glyph->isBent()) << "bent follows the real curve, not the drawn one";
+    synth::ui::ModCurveChip rebuilt; // the panel was rebuilt
+    rebuilt.setTarget(o.r.target, "Macro 1");
+    rebuilt.setSize(synth::ui::ModCurveChip::kWidth, synth::ui::ModCurveChip::kHeight);
+    EXPECT_TRUE(sameLevels(paintChip(rebuilt), mid, 1e-4f));
+    EXPECT_TRUE(rebuilt.showsBentCurve()) << "bent follows the real curve, not the drawn one";
 }
 
 TEST(ModCurveGlyphMorph, TheCableChipMorphsThroughEveryEdit) {

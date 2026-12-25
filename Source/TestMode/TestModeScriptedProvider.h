@@ -10,8 +10,11 @@ namespace synth::testmode {
 
 // Read each time an answer is given, so a later `aiServer` changes what a retry gets.
 struct ScriptedAnswers {
-    juce::String mode = "ok"; // ok, network, server, quota, auth
+    juce::String mode = "ok"; // ok, network, server, quota, auth, stall (never answers)
+    bool hosted = true;       // false stands in for a local model
     juce::String text = "I added a Distortion after the bass oscillator and set Drive to 40%.";
+    juce::StringArray texts; // when set: request N answers texts[N] (the last one repeats) instead of `text`
+    size_t requestsSeen = 0; // how many requests `texts` has answered
 };
 
 std::unique_ptr<AIProvider> makeScriptedProvider(std::shared_ptr<ScriptedAnswers> answers);

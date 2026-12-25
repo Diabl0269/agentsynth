@@ -26,11 +26,13 @@
 #include "Modules/VCAModule.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/OfflineTransportDriver.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <iostream>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -269,6 +271,18 @@ TEST(AutomationSlicingTest, SliceDifferenceOnBlockRateFx) {
               << std::endl;
 }
 
+namespace {
+// Ratio of the fastest "on" sample to the fastest "off" sample. Taking the minimum of each side drops the
+// runs a busy machine stretched, so the ratio reflects the code, not what else ran at the time.
+double bestOfRatio(const std::vector<double>& offSamples, const std::vector<double>& onSamples) {
+    const double off = *std::min_element(offSamples.begin(), offSamples.end());
+    const double on = *std::min_element(onSamples.begin(), onSamples.end());
+    return on / std::max(off, 1.0);
+}
+
+constexpr double kSlicingCostLimit = 4.0;
+} // namespace
+
 // ============================================================================
 // 4. Cost tripwire (NOT a benchmark)
 // ============================================================================
@@ -314,12 +328,34 @@ TEST(AutomationSlicingTest, SlicingCostTripwire) {
         return elapsedMs;
     };
 
-    const double offMs = timeRender(false);
-    const double onMs = timeRender(true);
+    // A busy shared runner can stall one render for seconds (PR 8: 153.9 ms off vs 1208.6 ms on), so one
+    // sample each is noise. Interleave several off/on renders, so a slow patch of the machine hits both
+    // sides alike, and compare each side's fastest, the run least disturbed by other work.
+    constexpr int kRepeats = 5;
+    std::vector<double> offSamples;
+    std::vector<double> onSamples;
+    for (int i = 0; i < kRepeats; ++i) {
+        offSamples.push_back(timeRender(false));
+        onSamples.push_back(timeRender(true));
+    }
+    const double offMs = *std::min_element(offSamples.begin(), offSamples.end());
+    const double onMs = *std::min_element(onSamples.begin(), onSamples.end());
 
-    std::cout << "[ SLICING ] " << kBlocks << " blocks x " << (kVoices * 3 + 1) << " nodes: off = " << offMs
-              << " ms, on = " << onMs << " ms, ratio = " << (onMs / std::max(offMs, 1.0e-3)) << "x" << std::endl;
+    std::cout << "[ SLICING ] " << kBlocks << " blocks x " << (kVoices * 3 + 1) << " nodes, best of " << kRepeats
+              << ": off = " << offMs << " ms, on = " << onMs << " ms, ratio = " << bestOfRatio(offSamples, onSamples)
+              << "x" << std::endl;
 
-    EXPECT_LT(onMs, 4.0 * std::max(offMs, 1.0)) << "slicing cost " << onMs << " ms vs " << offMs
-                                                << " ms unsliced — something is scaling far worse than 8x overhead";
+    EXPECT_LT(bestOfRatio(offSamples, onSamples), kSlicingCostLimit)
+        << "slicing cost " << onMs << " ms vs " << offMs << " ms unsliced (fastest of " << kRepeats
+        << " each) - something is scaling far worse than 8x overhead";
+}
+
+// The tripwire's ratio must shrug off one stalled run and still catch a genuine 8x slowdown.
+TEST(AutomationSlicingTest, CostRatioIgnoresOneStalledRunButCatchesARealSlowdown) {
+    // Normal: slicing costs 2x. One "on" run stalled to 8x and one "off" run stalled to 6x: still 2x.
+    EXPECT_LT(bestOfRatio({30.0, 31.0, 180.0, 30.5, 32.0}, {60.0, 240.0, 62.0, 61.0, 63.0}), kSlicingCostLimit);
+    // The PR 8 sample alone (153.9 ms off, 1208.6 ms on) is 7.85x, but beside normal runs it is ignored.
+    EXPECT_LT(bestOfRatio({153.9, 40.0, 41.0}, {1208.6, 80.0, 82.0}), kSlicingCostLimit);
+    // Genuinely 8x slower on every run: caught, whatever the noise.
+    EXPECT_GE(bestOfRatio({30.0, 31.0, 180.0, 30.5, 32.0}, {240.0, 248.0, 250.0, 244.0, 400.0}), kSlicingCostLimit);
 }

@@ -73,6 +73,7 @@ const std::set<std::string>& notNoteSources() {
         "Gate",
         "LFO",
         "Limiter",
+        "MIDI CC",
         "MIDI Keyboard",
         "Macro In",
         "Macro MIDI In",

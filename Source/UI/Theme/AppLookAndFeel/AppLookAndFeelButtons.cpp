@@ -1,12 +1,14 @@
 #include "AppLookAndFeel.h"
 #include "TickToggleMetrics.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
+#include "UI/Theme/IconGlyphs.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
-#include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
 #include "UI/Timeline/TrackColour.h"
 
 namespace synth::theme {
@@ -37,6 +39,19 @@ juce::Rectangle<float> steppedInFill(const juce::Button& button, juce::Rectangle
         .withTrimmedRight(juce::jmax(0.0f, right - ((float)button.getWidth() - bounds.getRight())))
         .withTrimmedTop(juce::jmax(0.0f, top - bounds.getY()))
         .withTrimmedBottom(juce::jmax(0.0f, bottom - ((float)button.getHeight() - bounds.getBottom())));
+}
+} // namespace
+
+namespace {
+// The ringed state (ButtonStateEase::kRingProperty): a 2 px edge in the lit colour over the border, the middle left
+// empty, so "held by something else" reads apart from both lit and a disabled control. A lit fill eases in over it.
+void paintStateRing(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour ink, float radius) {
+    if (ink.getAlpha() == 0)
+        return;
+    constexpr float kRingWidth = 2.0f;
+    g.setColour(ink);
+    g.drawRoundedRectangle(bounds.reduced(kRingWidth * 0.5f - 0.5f), juce::jmax(0.0f, radius - kRingWidth * 0.5f),
+                           kRingWidth);
 }
 } // namespace
 
@@ -77,15 +92,13 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // "accent outline when focused, same border weight" convention rather than inventing a new
     // style, so every plain TextButton in the app shows focus. The focused ring is the shared one
     // (thicker on a light theme, where a 1 px accent line beside the grey border read as no ring).
-    if (auto* pen = dynamic_cast<const synth::ui::DrawPenButton*>(&button))
-        pen->paintMarkUnderBorder(g);
-
     // A button may name its own border (juce's usual outline id): a filled chip needs one that stands off the page.
     const auto border = button.isColourSpecified(juce::ComboBox::outlineColourId)
                             ? button.findColour(juce::ComboBox::outlineColourId)
                             : c.border;
     g.setColour(border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
+    paintStateRing(g, bounds, onFill.withMultipliedAlpha(dim * amounts.ring), m.pillRadius);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, m.pillRadius);
 }
 
@@ -99,19 +112,30 @@ juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton& button, int butto
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool /*shouldDrawButtonAsHighlighted*/,
                                     bool /*shouldDrawButtonAsDown*/) {
     g.setFont(getTextButtonFont(button, button.getHeight()));
-    const auto textOff = button.findColour(juce::TextButton::textColourOffId);
-    const auto textOn = button.findColour(juce::TextButton::textColourOnId);
-    const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
-    g.setColour(ButtonStateEase::mix(textOff, textOn, ButtonStateEase::current(button).on).withMultipliedAlpha(alpha));
-
+    g.setColour(textButtonInk(button));
     g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
 }
 
+juce::Colour AppLookAndFeel::textButtonInk(const juce::TextButton& button) {
+    const auto textOff = button.findColour(juce::TextButton::textColourOffId);
+    const auto textOn = button.findColour(juce::TextButton::textColourOnId);
+    const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
+    // A ringed button's label takes the ring's colour, as the lit one takes the lit ink.
+    const auto amounts = ButtonStateEase::current(button);
+    const auto restInk =
+        ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
+    return ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha);
+}
+
 juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button) {
+    return textButtonLabelArea(button, button.getWidth());
+}
+
+juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button, int width) {
     // A negative inset gives back some of the 4 px each side (a segment too narrow to spare them).
     const int left = 4 + static_cast<int>(button.getProperties()[kTextInsetLeftProperty]);
     const int right = 4 + static_cast<int>(button.getProperties()[kTextInsetRightProperty]);
-    return {left, 0, juce::jmax(0, button.getWidth() - left - right), button.getHeight()};
+    return {left, 0, juce::jmax(0, width - left - right), button.getHeight()};
 }
 
 void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton& button,
@@ -136,6 +160,7 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
     const bool isEnabled = button.isEnabled();
     const bool isHot = shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown; // hover OR press
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    const float radius = m.pillRadius;
 
     // Background pill. Disabled never fills. Toggled-on reads as "active", not as a big filled
     // button: a light ~13-15% accent wash, with hover/press only nudging it a couple of points
@@ -155,14 +180,14 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
 
     if (!fill.isTransparent()) {
         g.setColour(fill);
-        g.fillRoundedRectangle(bounds, m.pillRadius);
+        g.fillRoundedRectangle(bounds, radius);
     }
 
     // A hairline accent stroke at low alpha reinforces "toggled on" without outlining the whole
     // pill heavily (the old 0.6-alpha ring read as a button, not a state). It fades with the toggle.
     if (isEnabled && amounts.on > 0.0f) {
         g.setColour(c.accent.withAlpha(0.35f * amounts.on));
-        g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
+        g.drawRoundedRectangle(bounds, radius, m.borderWidth);
     }
 
     // Label colour follows the same rest -> hover -> toggled-on ladder as the icon Drawable
@@ -356,7 +381,8 @@ void AppLookAndFeel::drawIconButton(juce::Graphics& g, synth::ui::IconButton& bu
 
 void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                       bool /*shouldDrawButtonAsDown*/) {
-    paintToggleButton(g, button, shouldDrawButtonAsHighlighted, button.hasKeyboardFocus(false));
+    paintToggleButton(g, button, shouldDrawButtonAsHighlighted,
+                      button.hasKeyboardFocus(false) && synth::ui::focusMarksShown());
 }
 
 void AppLookAndFeel::paintToggleButton(juce::Graphics& g, juce::ToggleButton& button,
@@ -393,6 +419,11 @@ int AppLookAndFeel::togglePillWidth(const juce::String& text) {
     return uiTextWidth(text, kTogglePillFontHeight) + 2 * kSidePadding;
 }
 
+namespace {
+constexpr float kPillGlyphSize = 13.0f;
+constexpr float kPillChipRadius = 5.0f; // the corner of a timeline row's chips
+} // namespace
+
 // The footer row's small toggle: a rounded pill, filled with the tick colour when on (text in the
 // background colour), an outlined surface when off; the accent focus ring hugs the pill (a lit pill steps in from it).
 void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
@@ -403,25 +434,62 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
         g.beginTransparencyLayer(kDisabledControlAlpha);
 
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
-    const float radius = bounds.getHeight() * 0.5f;
+    const bool chip = button.getProperties()[kPillChipProperty];
+    const float radius = chip ? kPillChipRadius : bounds.getHeight() * 0.5f;
+    const auto offFill = chip ? c.bg1 : c.surface;
     // Toggled-on and hover ease (ButtonStateEase).
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, false);
     const auto tick = button.findColour(juce::ToggleButton::tickColourId);
-    const auto outline = button.findColour(juce::ToggleButton::tickDisabledColourId);
+    // The off outline reaches the 3:1 border floor on the surface and the window background, like a chip's border.
+    const auto restOutline = synth::theme::nudgeToContrast(button.findColour(juce::ToggleButton::tickDisabledColourId),
+                                                           {c.surface, c.bg0}, 3.0);
+    const auto outline = chip ? ButtonStateEase::mix(restOutline, c.accent, amounts.hover) : restOutline;
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
     // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
     // step in from it (focusSteppedFill), so the surface shows as a band between them.
-    const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, amounts.on);
-    const float bodyRadius = body.getHeight() * 0.5f;
-    g.setColour(ButtonStateEase::mix(c.surface, tick, amounts.on));
+    // Between mixed and on the two amounts swap places; their sum keeps the half already lit from dimming on the way.
+    const float filled = juce::jmin(1.0f, amounts.on + amounts.mixed);
+    const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, filled);
+    const float bodyRadius = chip ? radius * body.getHeight() / bounds.getHeight() : body.getHeight() * 0.5f;
+    g.setColour(ButtonStateEase::mix(offFill, tick, amounts.on));
     g.fillRoundedRectangle(body, bodyRadius);
-    g.setColour(ButtonStateEase::mix(outline, tick, amounts.on));
+    // Mixed: the fill covers the left half only, the same half-filled mark a macro card's mixed bypass and mute use.
+    const auto leftHalf = body.withWidth(body.getWidth() * 0.5f).getSmallestIntegerContainer();
+    if (amounts.mixed > 0.0f) {
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
+        g.setColour(ButtonStateEase::mix(offFill, tick, filled));
+        g.fillRoundedRectangle(body, bodyRadius);
+    }
+    g.setColour(ButtonStateEase::mix(outline, tick, filled));
     g.drawRoundedRectangle(body, bodyRadius, theme.metrics.borderWidth);
 
-    const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * amounts.on);
-    g.setColour(ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha));
+    const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * filled);
+    const auto textColour = ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha);
+    g.setColour(textColour);
     g.setFont(uiFont(kTogglePillFontHeight));
-    g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    const auto offWord = button.getProperties()[kPillOffWordProperty].toString();
+    if (const auto* glyph = button.getProperties().getVarPointer(kPillGlyphProperty);
+        glyph != nullptr && button.getButtonText().isNotEmpty()) {
+        synth::theme::paintGlyph(
+            g, static_cast<Glyph>((int)*glyph),
+            button.getLocalBounds().toFloat().withSizeKeepingCentre(kPillGlyphSize, kPillGlyphSize),
+            ButtonStateEase::mix(textOff, c.iconInk, amounts.on).withMultipliedAlpha(textAlpha));
+    } else if (offWord.isEmpty()) {
+        g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    } else { // never a blank pill: one word fades out as the other fades in
+        g.setColour(textColour.withMultipliedAlpha(1.0f - amounts.on));
+        g.drawFittedText(offWord, button.getLocalBounds(), juce::Justification::centred, 1);
+        g.setColour(textColour.withMultipliedAlpha(amounts.on));
+        g.drawFittedText(button.getProperties()[kPillOnWordProperty].toString(), button.getLocalBounds(),
+                         juce::Justification::centred, 1);
+    }
+    if (amounts.mixed > 0.0f) { // the letters on the filled half read in the lit pill's ink
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
+        g.setColour(ButtonStateEase::mix(textOff, c.bg0, filled).withMultipliedAlpha(textAlpha));
+        g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    }
 
     if (disabled)
         g.endTransparencyLayer();

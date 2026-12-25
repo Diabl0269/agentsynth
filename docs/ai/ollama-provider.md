@@ -52,7 +52,10 @@ Three rules make that hold:
    (`FATAL: exception not rethrown`).
 3. **Shutdown fails the queue instead of discarding it.** `~OllamaProvider()` sets `isShuttingDown`,
    so late `sendPrompt()` calls fail immediately rather than resurrecting a thread on a dying
-   object, then calls `stopThread(2000)`. Requests still queued are failed with `"Error: Request
+   object, cancels every accepted request (aborting the stream the worker is blocked on, which never
+   looks at the thread's exit flag), then calls `stopThread(2000)`. Without the abort JUCE force-kills
+   the worker inside the system's network code, whose lock stays held for every later web request of
+   the process. Requests still queued are failed with `"Error: Request
    cancelled - the Ollama provider is shutting down."` **inline**, not via
    `MessageManager::callAsync`, because the message loop cannot be trusted to run a deferred
    callback before the provider is gone. Every shutdown callback has therefore already fired by the
@@ -112,8 +115,8 @@ How the read is aborted, in order of preference:
 - **The `cancelled` flag alone** — the fallback for any other stream type. The worker finishes the
   read and discards the response. Still correct, just not prompt.
 
-Model discovery (`fetchAvailableModels`) passes a no-op publisher: it is not cancellable and is
-bounded by its own 4 s connection timeout.
+Model discovery (`fetchAvailableModels`) publishes its stream too, so the destructor can abort it.
+It has no user-visible Cancel, and its own 4 s connection timeout bounds it otherwise.
 
 Locked by `OllamaProviderTest.CancelledRequestInvokesCallbackWithCancelledKind`,
 `CancelDoesNotBlockSubsequentRequest`, `CancelOfUnknownRequestIdIsSafeNoOp`,
@@ -194,8 +197,8 @@ rejecting the plan (`ParamNameRepair::repairInventedParamNames`); "poly" inside 
 new track with a name already used in the answer is numbered (`repairTrackOpSlips`). The same function leaves out what would
 sink a whole song or build a silent part: a plain "addTrack" restating a new instrument track (same name, or an empty one named by a word of it); an "addTrack" sharing an earlier
 new track's "instrumentId" (that track takes its name); a restated track (kept, numbered, when a cable, modulation or lane
-names its modules), or an effect module written as a track, that no clips go to; and a "writeLane" with no points. No track is left out when an op names tracks by index. In a "song", a track none of
-whose patterns any section plays gets its first pattern added to the fullest sections (`repairSongBars`). A cutoff aimed at a missing id or
+names its modules), or an effect module written as a track, that no clips go to; and a "writeLane" with no points. No track is left out when an op names tracks by index. A reply to the plan's card and the eval harness's saved-project check name and count tracks from `ProjectEditResult::playedPlan`, the plan as it runs, not the answer. In a "song", a track none of
+whose patterns any section plays gets its first pattern added to the fullest sections (`repairSongBars`). A bass Oscillator track of a "song" (name contains "bass") written below octave 0 is lifted by whole octaves until its lowest note sounds at or above E1 (a model's octave -2 on notes near A1 put the fundamental at 14 Hz, inaudible on small speakers), and a bass level under 0.8 (0.4 for a Square wave) is raised to it, because a 0.4 Saw rendered 6 to 8 dB under the kit (`repairSongBass`, [`SongBassRepair`](../../Source/AI/ProjectGenerate/SongBassRepair.h); each a plan note). Locked by `SongBassRepair` and `LocalSongAnswersGuard`, which checks the instrument settings of the ten saved answers, not a render. A cutoff aimed at a missing id or
 at the track's own instrument goes to the track's Filter. The validator itself is never relaxed.
 
 Measured on gemma4:e4b, 5 sound-design requests x 3 runs, temperature 0 (`--local-prompt minimal|full` on the eval
@@ -203,6 +206,14 @@ harness; run folders in the suite's `analytics/ai-evals/2026-11-20-fro2115-minim
 9 of 15 (two seeds) with the median reply 19 and 27 s, against 7 of 15 and 40 s for the whole vendored prompt. Whole
 tracks (10 requests) valid 5 vs 0, median 31 s vs 64 s. Locked by `LocalProjectPromptTest` and
 `AIIntegrationServiceProjectEditTest`.
+
+**One custom module.** The edit-plan schema (`AIStateMapper::getProjectEditSchema`) offers the optional closed
+`"module"` object ([patch-format](patch-format.md#the-module-request)); the whole-song schema does not. A request that
+contains the word "module" (`asksForOneModule`, never for a song) adds the module rule and one worked answer to the
+local prompt; every other request gets the prompt it always had. Measured on gemma4:e4b-mlx, the 8 sound-design
+requests x 3 runs, temperature 0, seed 1: valid plans 22 and 24 of 24 before (two runs, shape 21 and 18) and 24 of 24
+after (shape 18); "make me a wobble bass as one module with cutoff, wobble and speed on the front" came back valid with
+a `"module"` key 3 of 3 (`one-module` scenario of `--mode project`).
 
 ## Context length (`num_ctx`)
 

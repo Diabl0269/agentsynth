@@ -5,6 +5,8 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
+#include <typeinfo>
+
 namespace synth::ui {
 
 namespace {
@@ -47,6 +49,16 @@ public:
                                      : severity == Severity::warning ? "warning"
                                                                      : "info");
         into.setProperty("message", toast_.message_);
+        into.setProperty("shown", toast_.shown_);
+        into.setProperty("actionFocusable", toast_.hasFocusableAction());
+        into.setProperty("actionFocused", toast_.action_.hasKeyboardFocus(false));
+        // Where the keys are now, by the component's title (else its id, else its class): a scenario reads where focus
+        // went back to.
+        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        into.setProperty("focusedOn", focused == nullptr                       ? juce::String()
+                                      : focused->getTitle().isNotEmpty()       ? focused->getTitle()
+                                      : focused->getComponentID().isNotEmpty() ? focused->getComponentID()
+                                                                               : juce::String(typeid(*focused).name()));
     }
 
 private:
@@ -66,6 +78,7 @@ ToastComponent::ToastComponent() {
     action_.onClick = [this] {
         auto action = std::move(onAction_);
         onAction_ = nullptr;
+        releaseActionFocus();
         dismiss();
         if (action)
             action();
@@ -155,6 +168,8 @@ void ToastComponent::show(const juce::String& message, const juce::String& actio
         action_.setTitle(actionLabel);
     }
     action_.setTooltip(actionTooltip);
+    if (!hasAction)
+        releaseActionFocus(); // a button about to go cannot keep the keys
     action_.setVisible(hasAction || actionLeaves);
     action_.setInterceptsMouseClicks(!actionLeaves, !actionLeaves);
     actionLeaving_ = actionLeaves;
@@ -226,14 +241,34 @@ void ToastComponent::dismiss() {
     stopTimer();
     if (!shown_)
         return;
-    if (action_.hasKeyboardFocus(false))
-        action_.giveAwayKeyboardFocus();
+    releaseActionFocus();
     animateTo(false);
+}
+
+void ToastComponent::focusAction(juce::Component* from) {
+    if (!hasFocusableAction())
+        return;
+    restoreTarget_ = from;
+    action_.grabKeyboardFocus();
+}
+
+// A toast that gives its action up (pressed, dismissed, replaced by one with none) hands the keys back to where Tab
+// found them, so the user is not left with focus on nothing.
+void ToastComponent::releaseActionFocus() {
+    auto* target = focusRestoreTarget(restoreTarget_.getComponent());
+    restoreTarget_ = nullptr;
+    if (!action_.hasKeyboardFocus(false))
+        return;
+    if (target != nullptr)
+        target->grabKeyboardFocus();
+    else
+        action_.giveAwayKeyboardFocus();
 }
 
 void ToastComponent::dismissNow() {
     stopTimer();
     shown_ = false;
+    restoreTarget_ = nullptr;
     driver_.stop(updater_);
     endSwap();
     applyProgress(0.0f);

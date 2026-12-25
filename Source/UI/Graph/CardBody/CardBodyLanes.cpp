@@ -113,6 +113,7 @@ struct LaneCell {
     bool small = false;
     bool pill = false;
     bool under = false;   // placed under the lane's columns (CardBodyItem::underColumns)
+    bool fullInk = false; // its widget is drawn across the cell's whole width
     int sync = -1;        // the Sync button (an item index) at the end of this cell's caption, or -1
     int captionWidth = 0; // that caption's box, sized to its words
     int syncWidth = 0;    // and the button
@@ -228,7 +229,8 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = f
     out.pill = item != nullptr && item->pill && cell.group < 0;
     out.small = !notSmall && (asSmall || cellIsSmall(plan, cell));
     out.under = cellIsUnder(plan, cell);
-    out.height = laneCellHeight(cell.runKind);
+    out.height = item != nullptr && cell.runKind == Kind::XYPad ? kLabelHeight + xyPadHeight(*item)
+                                                                : laneCellHeight(cell.runKind);
     out.width = laneCellWidth(cell.runKind);
     if (out.small) {
         out.width = kSmallKnobCellWidth;
@@ -256,6 +258,9 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = f
             out.width = std::max(out.width, out.captionWidth + kSyncCaptionGap + out.syncWidth);
         }
     }
+    out.fullInk = !out.small && !out.pill &&
+                  (cell.runKind == Kind::Choice || cell.runKind == Kind::Stepper || cell.runKind == Kind::Segmented ||
+                   cell.runKind == Kind::FaderH);
     out.height += kLaneCellGap; // a cell's slot in its column includes the gap to the next one
     return out;
 }
@@ -297,7 +302,7 @@ void shapeGrid(LaneGrid& grid) {
         shape.titled = lane.titled;
         shape.titleWidth = lane.titleWidth;
         for (const auto& cell : lane.cells)
-            shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill, cell.under});
+            shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill, cell.under, cell.fullInk});
         shapes.push_back(std::move(shape));
     }
     grid.shape = shapeLaneGrid(std::move(shapes));
@@ -379,7 +384,7 @@ void placeCaptionSync(const CardBodyPlan& plan, const LaneCell& cell, int x, int
                           cell.syncWidth, kSyncButtonHeight);
 }
 
-void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor& module, const LaneCell& cell, int x, int y,
+void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor* module, const LaneCell& cell, int x, int y,
                        const cardbody::BodyGeometry& g) {
     const auto* item = cell.cell.item >= 0 ? &plan.items[(size_t)cell.cell.item] : nullptr;
     if (item == nullptr)
@@ -412,7 +417,7 @@ void placeLaneCellBody(const CardBodyPlan& plan, juce::AudioProcessor& module, c
     }
 }
 
-void placeLaneCell(const CardBodyPlan& plan, juce::AudioProcessor& module, const LaneCell& cell, int x, int y,
+void placeLaneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const LaneCell& cell, int x, int y,
                    const cardbody::BodyGeometry& g) {
     placeLaneCellBody(plan, module, cell, x, y, g);
     for (int member : cellMembers(plan, cell.cell)) // the cell is as wide as the words, so they are never squeezed
@@ -477,7 +482,7 @@ void raiseCell(const CardBodyPlan& plan, const LaneCell& cell) {
                 part->toFront(false);
 }
 
-void placeLane(const CardBodyPlan& plan, juce::AudioProcessor& module, const Lane& lane, int index,
+void placeLane(const CardBodyPlan& plan, juce::AudioProcessor* module, const Lane& lane, int index,
                const LaneGridPlace& place, const cardbody::BodyGeometry& g) {
     const auto& section = plan.sections[(size_t)lane.section];
     const auto slot = place.slots[(size_t)index];
@@ -606,7 +611,7 @@ int cardBodyLaneWidthNeeded(const CardBodyPlan& plan) {
     return laneCardWidthFor(laneGridWidthNeeded(laneGridFrom(plan, first).shape), modeWidthNeeded(plan));
 }
 
-int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor& module, int first, int y,
+int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                         const cardbody::BodyGeometry& g, bool apply) {
     const auto grid = laneGridFrom(plan, first);
     if (grid.lanes.empty())
@@ -628,7 +633,7 @@ int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor& module, 
     return y + titleBand + grid.shape.band;
 }
 
-int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor&, int section, int y,
+int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor*, int section, int y,
                           const cardbody::BodyGeometry& g, bool apply) {
     const auto row = modeRowOf(plan, section);
     const bool selector = row.selector >= 0;
@@ -693,11 +698,11 @@ LaneCellView cellViewOf(const CardBodyPlan& plan, const LaneGrid& grid, const La
     return view;
 }
 
-LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentWidth,
-                    const juce::String& unnudged = {}) {
+LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentWidth, const juce::String& unnudged = {},
+                    int roomLane = -1, int room = 0) {
     LaneGridView view;
     view.cardWidth = contentWidth + 2 * kContentMargin;
-    const auto place = placeLaneGrid(grid.shape, kContentMargin, contentWidth, 0);
+    const auto place = placeLaneGrid(grid.shape, kContentMargin, contentWidth, 0, roomLane, room);
     view.titleBand = place.titleBand;
     view.band = place.band;
     view.slots = place.slots;
@@ -749,7 +754,8 @@ LaneGridView laneGridView(const CardBodyPlan& plan, int contentWidth) {
 }
 
 LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedParamId, int targetSection,
-                            int visibleSlot, int contentWidth) {
+                            int visibleSlot, int contentWidth, int hoverRoom,
+                            const std::function<int(int)>& fitCardWidth) {
     LanePreview preview;
     const int first = firstLaneSection(plan);
     if (first < 0)
@@ -778,11 +784,19 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
     target.insert(target.begin() + slot, cell);
     shapeGrid(grid);
     // The card only widens while a cell is carried: the lanes may need more than it has, never less than it keeps.
-    const int needed = laneCardWidthFor(laneGridWidthNeeded(grid.shape), modeWidthNeeded(plan));
+    const auto fitted = [&fitCardWidth](int width) { return fitCardWidth ? fitCardWidth(width) : width; };
+    const int needed = fitted(laneCardWidthFor(laneGridWidthNeeded(grid.shape), modeWidthNeeded(plan)));
     const int current = contentWidth + 2 * kContentMargin;
     preview.widens = needed > current;
+    // The hover room is drawn only: what the drop writes (and so whether the card widens) is measured without it.
+    const int room = std::max(0, hoverRoom);
+    // The room is drawn at the lanes' own pixels, not at a width step, so only the lit lane takes it; the drop then
+    // settles the card on its step.
+    const int drawn =
+        room > 0 ? laneCardWidthFor(laneGridWidthNeeded(grid.shape) + room, modeWidthNeeded(plan)) : needed;
     const bool sameSlot = from.lane == to && from.index == slot;
-    preview.view = viewOf(plan, grid, std::max(needed, current) - 2 * kContentMargin, sameSlot ? "" : movedParamId);
+    preview.view = viewOf(plan, grid, std::max(drawn, current) - 2 * kContentMargin, sameSlot ? "" : movedParamId,
+                          room > 0 ? to : -1, room);
     for (const auto& placed : preview.view.cells)
         if (std::find(placed.paramIds.begin(), placed.paramIds.end(), movedParamId) != placed.paramIds.end())
             preview.moved = placed.rect;

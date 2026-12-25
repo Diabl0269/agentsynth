@@ -19,6 +19,8 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 #include <set>
 
 // Wires the third card-control claim: a plain press on the landing dot of a knob that has at least one
@@ -58,13 +60,18 @@ void ModuleComponent::syncModDotButtons() {
         for (auto* button : modDotButtons_)
             if (button->isVisible())
                 button->setVisible(false);
+        setEqChipBadges({});
         return;
     }
     std::set<int> live;
+    std::vector<int> chipBadges; // an EQ band's channels whose cables land on its chip (its knobs are not shown)
     std::vector<ModulationTarget> fresh;
     for (const auto& target : modulationTargetsForPass(fresh)) {
         // The control the dot belongs to: the knob or fader.
         const int si = sliderIndexForModTarget(target);
+        if (si < 0 && eqBand_ != nullptr && owner.getModDot().knobSourceCount(nodeId, target.channelIndex) > 0 &&
+            getModTargetKnobAnchor(target.channelIndex).has_value())
+            chipBadges.push_back(target.channelIndex);
         juce::Component* control = si >= 0 ? static_cast<juce::Component*>(sliders[si]) : nullptr;
         bool onPadKnob = false;
         if (control == nullptr) {
@@ -121,6 +128,7 @@ void ModuleComponent::syncModDotButtons() {
     for (auto* button : modDotButtons_)
         if (live.count(button->getDestChannel()) == 0 && button->isVisible())
             button->setVisible(false);
+    setEqChipBadges(chipBadges);
 }
 
 // A double-click on a visible CV jack that drives a knob: the knob's own dot menu logic instead of disconnecting
@@ -163,7 +171,7 @@ ModuleComponent::PadKnob ModuleComponent::padKnobForTarget(const ModulationTarge
         host->modChannelForParam(target.paramId) != target.channelIndex ||
         dynamic_cast<const synth::HostedPluginModule*>(module) != nullptr)
         return {};
-    for (const auto& entry : midiLearnableRegistry_.entries()) {
+    for (const auto& entry : midiLearnableRegistry_->entries()) {
         if (entry.hosted || entry.paramId != target.paramId)
             continue;
         auto* knob = dynamic_cast<juce::Slider*>(entry.component);
@@ -181,7 +189,7 @@ std::optional<ModuleComponent::Port> ModuleComponent::padSlotPortForPoint(juce::
     auto* host = dynamic_cast<const synth::ModSlotHost*>(module);
     if (host == nullptr || dynamic_cast<const synth::HostedPluginModule*>(module) != nullptr)
         return std::nullopt;
-    const auto& entries = midiLearnableRegistry_.entries();
+    const auto& entries = midiLearnableRegistry_->entries();
     for (size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         if (entry.hosted || !DrumKitModule::isPadParamId(entry.paramId) || entry.component == nullptr ||
@@ -220,7 +228,7 @@ ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* comp
     auto* param = index >= 0 ? sliderParams[index] : nullptr;
     ModControl control{slider, param, destChannelForKnob(param, *slider), {}, {}};
     if (auto* slots = dynamic_cast<synth::ModSlotHost*>(module)) {
-        for (const auto& entry : midiLearnableRegistry_.entries())
+        for (const auto& entry : midiLearnableRegistry_->entries())
             if (entry.component == slider && entry.param != nullptr && slots->canModulateParam(entry.paramId)) {
                 control.slotParamId = entry.paramId;
                 control.slotParamName = entry.param->getName(100);
@@ -280,7 +288,8 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
     auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
-    appendModulateItem(menu, ModControl{control, param, channel, {}, {}}, param->getName(100));
+    appendModulateItem(menu, ModControl{control, param, channel, {}, {}},
+                       synth::ui::midilearn::paramMenuName(module, *param));
 }
 
 // Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's. A Macros card's
@@ -292,9 +301,11 @@ bool ModuleComponent::showFocusedControlMenu() {
         auto* focused = currentKeyboardFocus();
         if (focused == nullptr || !isParentOf(focused))
             return false;
+        if (showCurveMenuFor(*focused))
+            return true;
         const auto area = focused->getScreenBounds();
         if (dynamic_cast<synth::ui::CardButton*>(focused) != nullptr) {
-            const auto* entry = midiLearnableRegistry_.find(focused);
+            const auto* entry = midiLearnableRegistry_->find(focused);
             auto* ranged = entry != nullptr ? dynamic_cast<juce::RangedAudioParameter*>(entry->param) : nullptr;
             if (ranged != nullptr)
                 showAutomateMenuForSlider(ranged, area);
@@ -313,7 +324,7 @@ bool ModuleComponent::showFocusedControlMenu() {
         showAutomateMenuForSlider(target.param, area);
         return true;
     }
-    const auto* entry = midiLearnableRegistry_.find(slider);
+    const auto* entry = midiLearnableRegistry_->find(slider);
     if (entry == nullptr || entry->param == nullptr)
         return false;
     menuAnchor_ = area;

@@ -1,9 +1,13 @@
 #include "SnippetManager.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "MacroFaceSnippet.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
+#include "Modules/ModuleBase.h"
+#include "Project/SafeFileWrite.h"
+#include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <limits>
@@ -69,24 +73,6 @@ const juce::Array<juce::var>* arrayProperty(const juce::DynamicObject* obj, cons
     return obj->getProperty(key).getArray();
 }
 
-// A snippet macro's "parent" is the index of its parent's entry in the same "macros" array, or -1
-// (absent) for a top-level macro. Clears an out-of-range, self-referencing or cyclic link (a
-// hand-edited file could carry one, and a cycle would make the whole MacroSet unloadable later).
-void sanitiseMacroParents(std::vector<int>& parents) {
-    const int n = (int)parents.size();
-    for (int i = 0; i < n; ++i) {
-        if (parents[(size_t)i] < 0 || parents[(size_t)i] >= n || parents[(size_t)i] == i) {
-            parents[(size_t)i] = -1;
-            continue;
-        }
-        int cur = parents[(size_t)i];
-        for (int step = 0; cur >= 0 && cur != i && step <= n; ++step)
-            cur = parents[(size_t)cur];
-        if (cur >= 0)
-            parents[(size_t)i] = -1;
-    }
-}
-
 // Which macros survive an insert, given each one's surviving direct-member count (-1 = unusable
 // entry) and its sanitised parent link -- MacroSet::fromVar's rule: valid with any direct member,
 // or, for a container with none, while a surviving child sits inside it.
@@ -106,14 +92,6 @@ std::vector<bool> macrosToKeep(const std::vector<int>& memberCounts, const std::
     return keep;
 }
 
-std::vector<int> readMacroParents(const juce::Array<juce::var>& macrosList) {
-    std::vector<int> parents;
-    for (const auto& macroVar : macrosList)
-        parents.push_back(intProperty(macroVar.getDynamicObject(), "parent", -1));
-    sanitiseMacroParents(parents);
-    return parents;
-}
-
 struct SnippetNameComparator {
     static int compareElements(const SnippetInfo& a, const SnippetInfo& b) { return a.name.compareIgnoreCase(b.name); }
 };
@@ -124,7 +102,56 @@ bool stateIsSafeInSnippetFile(const juce::var& type) {
     return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer");
 }
 
+// The node key that carries a module's still-missing sound names through the in-app clipboard.
+constexpr const char* kSavedWithKey = "savedWith";
+
+// Only the in-memory copy carries the key (prepareForInsert drops it from a file).
+void restoreSavedWith(const juce::Array<juce::var>& preparedNodes,
+                      const std::map<int, juce::AudioProcessorGraph::NodeID>& idMap, juce::AudioProcessorGraph& graph) {
+    for (const auto& prepared : preparedNodes) {
+        const auto it = idMap.find((int)prepared.getProperty("id", -1));
+        auto* node = it != idMap.end() ? graph.getNodeForId(it->second) : nullptr;
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        const auto saved = savedSoundsFromVar(prepared.getProperty(kSavedWithKey, {}));
+        if (module == nullptr || saved.empty())
+            continue;
+        auto view = module->getCardViewState();
+        view.savedWith = saved;
+        module->setCardViewState(view);
+    }
+}
+
 } // namespace
+
+namespace snippet_detail {
+
+// A snippet macro's "parent" is the index of its parent's entry in the same "macros" array, or -1
+// (absent) for a top-level macro. Clears an out-of-range, self-referencing or cyclic link (a
+// hand-edited file could carry one, and a cycle would make the whole MacroSet unloadable later).
+static void sanitiseMacroParents(std::vector<int>& parents) {
+    const int n = (int)parents.size();
+    for (int i = 0; i < n; ++i) {
+        if (parents[(size_t)i] < 0 || parents[(size_t)i] >= n || parents[(size_t)i] == i) {
+            parents[(size_t)i] = -1;
+            continue;
+        }
+        int cur = parents[(size_t)i];
+        for (int step = 0; cur >= 0 && cur != i && step <= n; ++step)
+            cur = parents[(size_t)cur];
+        if (cur >= 0)
+            parents[(size_t)i] = -1;
+    }
+}
+
+std::vector<int> readMacroParents(const juce::Array<juce::var>& macrosList) {
+    std::vector<int> parents;
+    for (const auto& macroVar : macrosList)
+        parents.push_back(intProperty(macroVar.getDynamicObject(), "parent", -1));
+    sanitiseMacroParents(parents);
+    return parents;
+}
+
+} // namespace snippet_detail
 
 // ---------------------------------------------------------------------------------------
 // Storage location
@@ -241,6 +268,8 @@ static void captureMacros(juce::DynamicObject& root, juce::AudioProcessorGraph& 
             portArr.add(juce::var(p.get()));
         }
         m->setProperty("ports", portArr);
+        if (macro.face)
+            m->setProperty("face", macroFaceToSnippet(*macro.face, idForUuid));
 
         macrosArr.add(juce::var(m.get()));
     }
@@ -260,7 +289,7 @@ static void remapMacros(juce::DynamicObject& root, const juce::DynamicObject* sr
         return;
 
     const size_t n = (size_t)macrosList->size();
-    const auto parents = readMacroParents(*macrosList);
+    const auto parents = snippet_detail::readMacroParents(*macrosList);
     std::vector<juce::Array<juce::var>> newMembers(n);
     std::vector<int> counts(n, -1);
     for (size_t i = 0; i < n; ++i) {
@@ -330,6 +359,10 @@ static void remapMacros(juce::DynamicObject& root, const juce::DynamicObject* sr
             }
         }
         m->setProperty("ports", newPorts);
+        // Face: its nodes renumber through the same idMap as members and ports (rebuilt key by key, like them).
+        if (macroObj->hasProperty("face"))
+            if (auto face = remapSnippetMacroFace(macroObj->getProperty("face"), idMap); !face.isVoid())
+                m->setProperty("face", face);
 
         macrosArr.add(juce::var(m.get()));
     }
@@ -400,6 +433,10 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
                 n->setProperty(kCardLayoutNodeProperty, nObj->getProperty(kCardLayoutNodeProperty));
             if (includeExtraState && nObj->getProperty(kControlStyleNodeProperty).isObject())
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
+            // The sounds a module is still waiting for, so a copy names them too.
+            if (const auto saved = nObj->getProperty("cardView").getProperty("savedWith", {});
+                includeExtraState && saved.isArray())
+                n->setProperty(kSavedWithKey, saved);
             auto pos = readPosition(nObj);
             n->setProperty("position", makePosition({pos.x - origin.x, pos.y - origin.y}));
             nodes.add(juce::var(n.get()));
@@ -510,6 +547,8 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
                 n->setProperty(kCardLayoutNodeProperty, nObj->getProperty(kCardLayoutNodeProperty));
             if (includeExtraState && nObj->getProperty(kControlStyleNodeProperty).isObject())
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
+            if (includeExtraState && nObj->hasProperty(kSavedWithKey))
+                n->setProperty(kSavedWithKey, nObj->getProperty(kSavedWithKey));
             auto pos = readPosition(nObj);
             n->setProperty("position", makePosition({pos.x + dropPos.x, pos.y + dropPos.y}));
             nodes.add(juce::var(n.get()));
@@ -577,6 +616,32 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
 // Insertion
 // ---------------------------------------------------------------------------------------
 
+// Second pass of restoreMacros, once every kept macro has its members and parent: each face resolves against the
+// macro's restored descendants (minus every port node) and is validated there; a bad face is dropped alone.
+static void restoreMacroFaces(std::vector<Macro>& macros, const std::vector<bool>& keep,
+                              const juce::Array<juce::var>& macrosList,
+                              const std::map<int, juce::String>& uuidForSnippetId, juce::AudioProcessorGraph& graph) {
+    MacroSet restored;
+    std::set<juce::String> portNodes;
+    for (size_t i = 0; i < macros.size(); ++i) {
+        if (!keep[i])
+            continue;
+        restored.add(macros[i]);
+        for (const auto& port : macros[i].ports)
+            portNodes.insert(port.nodeUuid);
+    }
+    for (size_t i = 0; i < macros.size(); ++i) {
+        auto* macroObj = macrosList[(int)i].getDynamicObject();
+        if (!keep[i] || macroObj == nullptr || !macroObj->hasProperty("face"))
+            continue;
+        auto faceNodes = restored.descendantMembers(macros[i].id);
+        for (const auto& port : portNodes)
+            faceNodes.erase(port);
+        if (auto face = restoreSnippetMacroFace(macroObj->getProperty("face"), uuidForSnippetId, faceNodes, graph))
+            macros[i].face = *face;
+    }
+}
+
 // Turns the prepared snippet's "macros" entries into live synth::Macro values with freshly
 // resolved node uuids. Every entry gets a fresh macro id up front so a child's parentId can name
 // its parent whichever of the two is listed first (MacroSet::add keeps an id that is already set).
@@ -587,9 +652,11 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
         return;
 
     const size_t n = (size_t)macrosList->size();
-    const auto parents = readMacroParents(*macrosList);
+    const auto parents = snippet_detail::readMacroParents(*macrosList);
     std::vector<Macro> macros(n);
     std::vector<int> counts(n, -1);
+    // Every macro's resolved members, snippet-wide: a parent's face may name a nested child's member.
+    std::map<int, juce::String> uuidForAnySnippetId;
     for (size_t i = 0; i < n; ++i) {
         auto* macroObj = (*macrosList)[(int)i].getDynamicObject();
         if (macroObj == nullptr)
@@ -627,6 +694,7 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
             if (uuid.isNotEmpty()) {
                 macro.members.push_back(uuid);
                 uuidForSnippetId[snippetId] = uuid;
+                uuidForAnySnippetId[snippetId] = uuid;
             }
         }
         counts[i] = (int)macro.members.size();
@@ -671,6 +739,7 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
     for (size_t i = 0; i < n; ++i)
         if (keep[i] && parents[i] >= 0 && keep[(size_t)parents[i]])
             macros[i].parentId = macros[(size_t)parents[i]].id;
+    restoreMacroFaces(macros, keep, *macrosList, uuidForAnySnippetId, graph);
     for (size_t i = 0; i < n; ++i)
         if (keep[i])
             out.push_back(std::move(macros[i]));
@@ -761,6 +830,8 @@ std::vector<SnippetManager::NodeID> SnippetManager::insertSnippet(const juce::va
         added.push_back(node->nodeID);
     }
 
+    restoreSavedWith(*preparedNodes, idMap, graph);
+
     if (outMacros != nullptr)
         restoreMacros(*outMacros, arrayProperty(preparedObj, "macros"), idMap, graph);
 
@@ -834,7 +905,7 @@ bool SnippetManager::saveSnippet(const juce::File& dir, const juce::String& name
         obj->setProperty("name", safe);
 
     auto file = dir.getChildFile(safe + kFileExtension);
-    return file.replaceWithText(juce::JSON::toString(stored));
+    return writeTextSafely(file, juce::JSON::toString(stored));
 }
 
 juce::var SnippetManager::loadSnippet(const juce::File& file) {
@@ -865,6 +936,9 @@ juce::Array<SnippetInfo> SnippetManager::listSnippets(const juce::File& dir) {
         if (info.name.isEmpty())
             info.name = file.getFileNameWithoutExtension();
         info.moduleCount = getModuleCount(json);
+        info.customModule = isCustomModuleSnippet(json);
+        if (info.customModule)
+            info.memberTypes = customModuleMemberTypes(json);
         result.add(info);
     }
 

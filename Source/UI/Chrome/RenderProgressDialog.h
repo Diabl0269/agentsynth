@@ -21,6 +21,12 @@ public:
     /** Puts keyboard focus on Cancel, the dialog's only control. */
     void focusCancelButton();
 
+    /** The line above the bar ("Rendering to audio..." until a caller says what it is rendering for). */
+    void setStatusText(const juce::String& text) {
+        statusLabel_.setText(text, juce::dontSendNotification);
+        statusLabel_.setTooltip(text);
+    }
+
     juce::TextButton& getCancelButtonForTest() noexcept { return cancelButton_; }
 
     bool keyPressed(const juce::KeyPress& key) override;

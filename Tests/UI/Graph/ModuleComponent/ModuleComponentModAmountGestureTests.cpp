@@ -83,7 +83,7 @@ struct Fixture {
         auto vcaNode = graph.addNode(std::make_unique<VCAModule>());
         lfoId = lfoNode->nodeID;
         vcaId = vcaNode->nodeID;
-        attenId = engine.addModRouting(lfoId, 0, vcaId, 1); // LFO CV -> atten -> VCA.gain (ch1)
+        attenId = engine.addModRouting(lfoId, 0, vcaId, VCAModule::kLevelCVChannel); // LFO -> atten -> VCA Level
         if (gainAsKnob)
             showGainAsKnob(graph, vcaId);
         else

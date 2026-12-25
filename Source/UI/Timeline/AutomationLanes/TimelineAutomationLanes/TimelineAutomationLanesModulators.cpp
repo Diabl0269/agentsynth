@@ -1,12 +1,15 @@
 // Concern: TimelineAutomationLanes' modulator rows -- the routings into each visible lane's CV jack,
 // re-derived from the graph through the host, pooled per lane, and their live values and amounts -- and
 // which lanes are really a modulator's amount lane.
+#include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "AppUndoManager.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <algorithm>
 #include <cmath>
@@ -90,18 +93,14 @@ bool TimelineAutomationLanes::deriveRoutings() {
         }
     }
     noteReplacedRoutings();
-    // A folded row's state goes with its routing (to the routing that replaced it in place, see noteReplacedRoutings):
-    // a routing that is gone starts open if it ever comes back.
+    // The height a row had before it went to the smallest goes with its routing (to the routing that replaced it in
+    // place, see noteReplacedRoutings).
     std::set<juce::String> live;
     for (const auto& [laneId, infos] : routings_)
         for (const auto& info : infos)
             live.insert(info.key());
-    for (auto it = collapsedMods_.begin(); it != collapsedMods_.end();)
-        it = live.count(*it) == 0 ? collapsedMods_.erase(it) : std::next(it);
-    for (auto it = foldTweens_.begin(); it != foldTweens_.end();)
-        it = live.count(it->first) == 0 ? foldTweens_.erase(it) : std::next(it);
-    for (auto it = crowdTweens_.begin(); it != crowdTweens_.end();)
-        it = live.count(it->first) == 0 ? crowdTweens_.erase(it) : std::next(it);
+    for (auto it = openScales_.begin(); it != openScales_.end();)
+        it = live.count(it->first) == 0 ? openScales_.erase(it) : std::next(it);
 
     const bool changed = amounts != amountLanes_;
     amountLanes_ = std::move(amounts);
@@ -111,9 +110,9 @@ bool TimelineAutomationLanes::deriveRoutings() {
 // Each lane's routings in row order, against the same from the last derivation. Every edit that re-cables a routing
 // gives it a new Attenuverter and so a new key: Change parameter re-cables each routing from the same source, Change
 // source puts a new source into the old routing's slot, and an undo of either swaps them back. Seen by key alone that
-// is a row removed and another added; replacedRoutings pairs them instead, and the replaced routing hands its fold
-// state and glide to its successor here, and its row and band in syncModulators (rekeyed_), so nothing jumps or
-// re-fades.
+// is a row removed and another added; replacedRoutings pairs them instead, and the replaced routing hands its
+// remembered height and glide to its successor here, and its row and band in syncModulators (rekeyed_), so nothing
+// jumps or re-fades.
 void TimelineAutomationLanes::noteReplacedRoutings() {
     rekeyed_.clear();
     std::map<synth::LaneId, std::vector<ModulatorInfo>> shown;
@@ -126,9 +125,7 @@ void TimelineAutomationLanes::noteReplacedRoutings() {
         }
     shownRoutings_ = std::move(shown);
     for (const auto& [from, to] : rekeyed_) {
-        if (collapsedMods_.erase(from) > 0)
-            collapsedMods_.insert(to);
-        renameKey(foldTweens_, from, to);
+        renameKey(openScales_, from, to);
         renameKey(glideTweens_, from, to);
     }
 }
@@ -157,7 +154,8 @@ bool TimelineAutomationLanes::syncModulators() {
     for (const auto& track : doc_->getTracks()) {
         if (!isVisibleLane(track))
             continue;
-        for (const auto& lane : track.lanes) {
+        for (const auto* shown : displayLanes(track)) {
+            const auto& lane = *shown;
             if (isAmountLane(lane.id))
                 continue;
             visible.insert(lane.id);
@@ -188,7 +186,6 @@ bool TimelineAutomationLanes::syncModulators() {
             entry.infos = std::move(infos);
         }
     }
-    applyModulatorFold();
     refreshModulatorAmounts(std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
     if (!dragModKeys_.empty() && modDrag_.isReordering()) {
         // The dragged routing went (removed, undone, moved by the drop itself): the gesture ends with it.
@@ -211,7 +208,7 @@ bool TimelineAutomationLanes::syncModulators() {
 }
 
 // A routing replaced in place keeps its row and band: they re-bind to the routing that took its slot (the row swaps its
-// name and icon in place) instead of one fading out while another fades in. Keyboard focus and a fold survive it.
+// name and icon in place) instead of one fading out while another fades in. Keyboard focus survives it.
 void TimelineAutomationLanes::rekeyModulators(LaneModulators& entry, synth::LaneId lane,
                                               const std::vector<ModulatorInfo>& infos,
                                               const juce::String& parameterName) {
@@ -275,9 +272,10 @@ void TimelineAutomationLanes::rebuildModulators(LaneModulators& entry, synth::La
             if (onLayoutChanged)
                 onLayoutChanged();
         };
-        rowPtr->onFoldRequested = [this, rowPtr](bool collapse) {
-            setModulatorCollapsed(rowPtr->getInfo().key(), collapse);
+        rowPtr->onSmallestRequested = [this, lane, rowPtr](bool smallest) {
+            return setModulatorSmallest(lane, rowPtr->getInfo(), smallest);
         };
+        rowPtr->readTabKey = [this](const juce::KeyPress& key) { return focusCycleDirection(key, shortcuts_); };
         rowPtr->onMoveKey = [this, lane, rowPtr](const juce::KeyPress& key) {
             return handleModulatorKey(lane, rowPtr->getInfo(), key);
         };
@@ -386,6 +384,14 @@ void TimelineAutomationLanes::refreshModulators() {
         restoredWhileHeld_ = restoredWhileHeld_ || (undo_ != nullptr && undo_->isRestoring());
         return;
     }
+    // A cable or a rename can move a lane under another heading without the timeline changing at all.
+    if (refreshPatchSections()) {
+        sync();
+        if (onLayoutChanged)
+            onLayoutChanged();
+        return;
+    }
+    refreshSharedMarks();
     // A cable patched or removed by hand can turn an amount lane back into a lane row (or the reverse),
     // which the lane pools and the track's lane count must follow.
     const bool amountLanesChanged = deriveRoutings();
@@ -444,7 +450,7 @@ void TimelineAutomationLanes::refreshModulatorAmounts(int visibleTop, int visibl
     const auto unassigned = unassignedColour();
     const double beat = std::max(0.0, lastReadoutBeat_);
     for (auto& [laneId, entry] : modulators_) {
-        const auto colour = laneColourFor(*doc_, laneId, unassigned);
+        const auto colour = laneColourFor(*doc_, laneId, unassigned, host_);
         for (size_t i = 0; i < entry.rows.size(); ++i) {
             auto& row = *entry.rows[i];
             const auto b = row.getBounds();
@@ -472,13 +478,18 @@ std::vector<juce::Component*> TimelineAutomationLanes::keyboardStopsFor(const sy
     std::vector<juce::Component*> stops;
     if (!isVisibleLane(track))
         return stops;
-    for (const auto& lane : track.lanes) {
-        auto* header = headerFor(lane.id);
-        if (isAmountLane(lane.id) || header == nullptr)
+    for (const auto& entry : entriesOf(track)) {
+        if (entry.heading != nullptr) {
+            if (const auto row = headingRows_.find(entry.heading->key); row != headingRows_.end())
+                stops.push_back(row->second.get());
+            continue;
+        }
+        auto* header = headerFor(entry.lane->id);
+        if (isAmountLane(entry.lane->id) || header == nullptr)
             continue;
         stops.push_back(header);
-        for (int i = 0; i < modulatorCount(lane.id); ++i)
-            stops.push_back(modulatorRowFor(lane.id, i));
+        for (int i = 0; i < modulatorCount(entry.lane->id); ++i)
+            stops.push_back(modulatorRowFor(entry.lane->id, i));
     }
     return stops;
 }

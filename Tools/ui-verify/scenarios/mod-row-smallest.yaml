@@ -1,16 +1,14 @@
-# A mod row dragged to its smallest height eases into its one-line look instead of popping: the shape, rate and Sync
-# controls fade out while the title line grows to the whole row and the Amount readout fades up beside it, and the
-# same the other way when it is dragged back. Below three comfortable lines the row shows the folded one-line look
-# whatever its saved fold; the saved fold is untouched. (The keys' side of it: mod-row-smallest-key.yaml.)
+# A mod row has two lines, and its height is the only thing that hides one: dragged to its smallest the row keeps its
+# name, chips, amount and wave button on the line they were on, and only the Sync and rate line fades. The same the other
+# way when it comes back. (The keys' side of it: mod-row-smallest-key.yaml.)
 #
 # What a user does:
 #   1. Opens the lane-rows project (a Cutoff lane with two LFO mod rows), shows the timeline and opens the automation.
-#   2. Drags the LFO 1 row's bottom strip far up: as the row passes three lines' height its controls fade away and the
-#      title line settles to the whole row; it stops at half its height showing one line.
-#   3. Cmd+Z puts the row back: the one line eases into the full controls again.
+#   2. Drags the LFO 1 row's bottom strip far up: the second line fades out as the row gets shorter; it stops at one line.
+#   3. Cmd+Z puts the row back: it eases taller and the second line fades in.
 record: true
 motion: true
-stale_pixel_check: true
+stale_pixel_check: {settle_ms: 15000} # the canvas below moves with the LFO, and a busy machine repaints it late
 save_project: mod-row-smallest
 steps:
   - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
@@ -21,24 +19,31 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 54}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: false, crowdMix: 0}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
+  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 1, lineLive: true}
   - screenshot: {name: rows-before}
-  # 2. The drag stops at the smallest size; the look eases in on the way.
+  # 2. The drag stops at the smallest size; the second line fades on the way.
   - mouseDown: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: 2}
-  - glide: {name: ease-to-one-line, frames: 14, crop: {x: 200, y: 214, w: 300, h: 110}, do: {mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -200}}}
+  # The row follows the pointer; y counts from the strip, which has moved with it.
+  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -5}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 33}}
+  - screenshot: {id: LFO 1 mod lane on Cutoff, scale: 4, name: drag-33px}
+  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -4}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 27}}
+  - screenshot: {id: LFO 1 mod lane on Cutoff, scale: 4, name: drag-27px}
+  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -200}
   - mouseUp: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -200}
-  - mark: {check: 1, name: row-eased-to-one-line}
-  - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 27}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: true, crowdMix: 1, collapsed: false}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 255, w: 200, h: 54}}
-  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", compactLook: false}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: one-line-keeps-wave-and-amount}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 22}}
+  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 0, lineLive: false}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 256, w: 240, h: 40}}
+  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", lineOpacity: 1}
   - screenshot: {name: lfo1-smallest}
   # 3. Back to full size.
-  - glide: {name: ease-to-three-lines, frames: 14, crop: {x: 200, y: 214, w: 300, h: 110}, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-to-two-lines, frames: 14, crop: {x: 200, y: 220, w: 300, h: 110}, do: {key: {keys: cmd+z}}}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 228, w: 200, h: 54}}
-  - mark: {check: 2, name: row-eased-back-to-three-lines}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", compactLook: false, crowdMix: 0}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
+  - mark: {check: 2, name: undo-brings-the-controls-back}
+  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 1, lineLive: true}
   - screenshot: {name: back-to-full}

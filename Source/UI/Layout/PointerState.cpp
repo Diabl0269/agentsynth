@@ -54,6 +54,19 @@ void setSyntheticPointer(juce::Point<int> screen, juce::ModifierKeys mods) {
 
 void clearSyntheticPointer() { synthetic() = {}; }
 
+void usePopupMenuSyntheticPointer(bool on) {
+    if (!on) {
+        juce::PopupMenu::screenPointerOverride = nullptr;
+        return;
+    }
+    juce::PopupMenu::screenPointerOverride = [] {
+        // Off every display when no synthetic event came yet: a menu opened by a key must not see the real cursor.
+        static constexpr int nowhere = -100000;
+        const auto at = synthetic().position.value_or(juce::Point<int>(nowhere, nowhere));
+        return at.toFloat();
+    };
+}
+
 ScopedSyntheticModifiers::ScopedSyntheticModifiers(juce::ModifierKeys mods)
     : previous_(synthetic().modifiers) {
     synthetic().modifiers = mods;

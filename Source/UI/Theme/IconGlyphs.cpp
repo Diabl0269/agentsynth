@@ -75,11 +75,13 @@ void paintReturnToStart(juce::Graphics& g, juce::Rectangle<float> area) {
 void paintMetronome(juce::Graphics& g, juce::Rectangle<float> area) {
     // A plain "quarter note" glyph (notehead + stem): asset-free and distinct at a glance from the
     // record circle, proportioned as a group inside the square so it reads as a note rather than a
-    // blob hugging one corner.
+    // blob hugging one corner. The note (head and the stem on its right edge) is narrower than the
+    // square, so it is centred across it: its ink's box shares the square's centre.
     const auto glyphArea = insetSquare(area);
     const float headWidth = glyphArea.getWidth() * 0.58f;
     const float headHeight = headWidth * 0.72f;
-    const juce::Rectangle<float> head(glyphArea.getX(), glyphArea.getBottom() - headHeight, headWidth, headHeight);
+    const juce::Rectangle<float> head(glyphArea.getCentreX() - headWidth * 0.5f, glyphArea.getBottom() - headHeight,
+                                      headWidth, headHeight);
     g.fillEllipse(head);
     const float stemWidth = juce::jmax(1.0f, headWidth * 0.18f);
     g.fillRect(head.getRight() - stemWidth, glyphArea.getY(), stemWidth, glyphArea.getHeight() - headHeight * 0.5f);
@@ -90,20 +92,24 @@ void paintCross(juce::Graphics& g, juce::Rectangle<float> inner) {
     g.drawLine(inner.getX(), inner.getBottom(), inner.getRight(), inner.getY(), 1.6f);
 }
 
+// The head sits higher in the square than the point is low, so the finished ink is moved onto the square's centre. The
+// joints are round: a mitred point would spill out of the square.
 void paintPin(juce::Graphics& g, juce::Rectangle<float> area, bool pinned) {
     const auto square = centredSquare(area);
     const float headR = square.getWidth() * 0.22f;
     const auto centre = square.getCentre();
-    juce::Path p;
-    p.addEllipse(centre.x - headR, square.getY() + headR * 0.4f, headR * 2.0f, headR * 2.0f);
-    p.addTriangle(centre.x - headR * 0.7f, square.getY() + headR * 1.8f, centre.x + headR * 0.7f,
-                  square.getY() + headR * 1.8f, centre.x, square.getBottom());
+    juce::Path pin;
+    pin.addEllipse(centre.x - headR, square.getY() + headR * 0.4f, headR * 2.0f, headR * 2.0f);
+    pin.addTriangle(centre.x - headR * 0.7f, square.getY() + headR * 1.8f, centre.x + headR * 0.7f,
+                    square.getY() + headR * 1.8f, centre.x, square.getBottom());
+    juce::Path ink;
     if (pinned) {
-        p.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f, centre.x, centre.y));
-        g.fillPath(p);
+        ink = pin;
+        ink.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f));
     } else {
-        g.strokePath(p, juce::PathStrokeType(1.4f));
+        juce::PathStrokeType(1.4f, juce::PathStrokeType::curved).createStrokedPath(ink, pin);
     }
+    g.fillPath(ink, juce::AffineTransform::translation(centre - ink.getBounds().getCentre()));
 }
 
 // Three dots drawn rather than a text ellipsis, so the glyph never depends on font coverage.
@@ -221,12 +227,12 @@ void paintLaneMarker(juce::Graphics& g, juce::Rectangle<float> area, bool mod) {
         g.strokePath(path, stroke);
         return;
     }
-    path.startNewSubPath(at(1, 11));
-    path.lineTo(at(5, 4));
-    path.lineTo(at(9, 8));
-    path.lineTo(at(13, 2));
+    path.startNewSubPath(at(1, 11.5f));
+    path.lineTo(at(5, 4.5f));
+    path.lineTo(at(9, 8.5f));
+    path.lineTo(at(13, 2.5f));
     g.strokePath(path, stroke);
-    for (const auto dot : {at(5, 4), at(9, 8)})
+    for (const auto dot : {at(5, 4.5f), at(9, 8.5f)})
         g.fillEllipse(juce::Rectangle<float>(3.2f * scale, 3.2f * scale).withCentre(dot));
 }
 
@@ -337,6 +343,15 @@ void paintPlus(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// Two facing pages and the spine, on the 16 px grid.
+void paintKnowledge(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    auto book = juce::Drawable::parseSVGPath(
+        "M8 4C6.6 2.9 4.4 2.6 2 3v9.5c2.4-.4 4.6-.1 6 1 1.4-1.1 3.6-1.4 6-1V3c-2.4-.4-4.6-.1-6 1ZM8 4v9.5");
+    book.applyTransform(juce::AffineTransform::scale(f.scale).translated(f.square.getX(), f.square.getY()));
+    g.strokePath(book, f.stroke());
+}
+
 void paintClock(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
     juce::Path path;
@@ -411,6 +426,72 @@ void paintRetry(juce::Graphics& g, juce::Rectangle<float> area) {
     path.lineTo(f.at(13.0f, 6.3f));
     path.lineTo(f.at(9.4f, 5.6f));
     g.strokePath(path, f.stroke());
+}
+
+// A head pointing left on a line that hooks down at its right end: the reply arrow.
+void paintReply(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(6.6f, 3.4f));
+    path.lineTo(f.at(3.2f, 6.8f));
+    path.lineTo(f.at(6.6f, 10.2f));
+    path.startNewSubPath(f.at(3.2f, 6.8f));
+    path.lineTo(f.at(9.6f, 6.8f));
+    path.quadraticTo(f.at(13.0f, 6.8f), f.at(13.0f, 10.2f));
+    path.lineTo(f.at(13.0f, 12.6f));
+    g.strokePath(path, f.stroke());
+}
+
+// A speech bubble with a plus inside it: add this reply to the message.
+void paintReplyAdd(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path bubble;
+    bubble.addRoundedRectangle(f.square.getX() + 1.5f * f.scale, f.square.getY() + 2.0f * f.scale, 13.0f * f.scale,
+                               9.0f * f.scale, 2.0f * f.scale);
+    bubble.startNewSubPath(f.at(5.0f, 11.0f));
+    bubble.lineTo(f.at(4.0f, 14.2f));
+    bubble.lineTo(f.at(8.0f, 11.0f));
+    g.strokePath(bubble, f.stroke());
+    juce::Path plus;
+    plus.startNewSubPath(f.at(8.0f, 4.4f));
+    plus.lineTo(f.at(8.0f, 8.6f));
+    plus.startNewSubPath(f.at(5.9f, 6.5f));
+    plus.lineTo(f.at(10.1f, 6.5f));
+    g.strokePath(plus, f.stroke());
+}
+
+// A pencil on the diagonal, tip at the lower left: edit the message it sits on.
+void paintEdit(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(2.6f, 13.4f)); // the tip
+    path.lineTo(f.at(3.2f, 10.2f));
+    path.lineTo(f.at(10.6f, 2.8f));
+    path.lineTo(f.at(13.2f, 5.4f));
+    path.lineTo(f.at(5.8f, 12.8f));
+    path.closeSubPath();
+    path.startNewSubPath(f.at(9.0f, 4.4f)); // the line between the eraser end and the barrel
+    path.lineTo(f.at(11.6f, 7.0f));
+    g.strokePath(path, f.stroke());
+}
+
+// One note standing between two beat lines, on a 14 x 14 grid.
+void paintSync(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto square = centredSquare(area);
+    const float scale = square.getWidth() / 14.0f;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(square.getX() + x * scale, square.getY() + y * scale);
+    };
+    juce::Path lines;
+    for (const float x : {1.5f, 12.5f}) {
+        lines.startNewSubPath(at(x, 2.0f));
+        lines.lineTo(at(x, 12.0f));
+    }
+    lines.startNewSubPath(at(8.4f, 9.2f));
+    lines.lineTo(at(8.4f, 2.6f));
+    g.strokePath(lines,
+                 juce::PathStrokeType(1.3f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillEllipse(juce::Rectangle<float>(3.6f * scale, 2.7f * scale).withCentre(at(6.8f, 9.6f)));
 }
 
 // Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
@@ -613,8 +694,23 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
     case Glyph::Retry:
         paintRetry(g, area);
         break;
+    case Glyph::Knowledge:
+        paintKnowledge(g, area);
+        break;
     case Glyph::Note:
         paintNote(g, area);
+        break;
+    case Glyph::Reply:
+        paintReply(g, area);
+        break;
+    case Glyph::ReplyAdd:
+        paintReplyAdd(g, area);
+        break;
+    case Glyph::Edit:
+        paintEdit(g, area);
+        break;
+    case Glyph::Sync:
+        paintSync(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:
@@ -625,5 +721,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     }
 }
+
+// Named for the Sync pills, which need this one glyph and not the whole list.
+extern const Glyph kSyncGlyph;
+const Glyph kSyncGlyph = Glyph::Sync;
 
 } // namespace synth::theme

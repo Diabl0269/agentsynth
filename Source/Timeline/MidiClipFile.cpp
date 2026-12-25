@@ -1,4 +1,6 @@
 #include "MidiClipFile.h"
+#include "Timeline/ControllerLanes.h"
+#include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -31,11 +33,24 @@ MidiNote makeImportedNote(double startBeat, double lengthBeats, int pitch, int v
 // Pairs note-on/note-off events in one SMF track into clip-relative-beat MidiNotes, FIFO per
 // (pitch, channel). Returns std::nullopt the moment the track's note count would exceed
 // TimelineDoc::kMaxNotesPerClip — the caller rejects the WHOLE import on that signal.
-std::optional<MidiClipFile::ImportedTrack> pairTrack(const juce::MidiMessageSequence& sequence, double ticksPerBeat) {
+std::optional<MidiClipFile::ImportedTrack> pairTrack(const juce::MidiMessageSequence& sequence, double ticksPerBeat,
+                                                     bool readControllers, juce::String& rejection) {
     MidiClipFile::ImportedTrack imported;
     std::map<std::pair<int, int>, std::vector<OpenNoteOn>> open;
+    std::map<int, std::vector<CcPoint>> controllers;
+    // A loop that ends in silence is as long as the file says, not as long as its last note.
+    double endOfTrackBeat = 0.0;
+    std::size_t openCount = 0;
 
-    const auto overCap = [&imported] { return imported.notes.size() > (std::size_t)TimelineDoc::kMaxNotesPerClip; };
+    // Open note-ons count too: each becomes a note, and an unbounded pile of them would make the pairing quadratic.
+    const auto overCap = [&imported, &openCount] {
+        return imported.notes.size() + openCount > (std::size_t)TimelineDoc::kMaxNotesPerClip;
+    };
+    const auto tooManyNotes = [&rejection] {
+        rejection = "Track exceeds the maximum of " + juce::String(TimelineDoc::kMaxNotesPerClip) +
+                    " notes per clip; import rejected";
+        return std::nullopt;
+    };
 
     for (int i = 0; i < sequence.getNumEvents(); ++i) {
         const auto& message = sequence.getEventPointer(i)->message;
@@ -45,9 +60,28 @@ std::optional<MidiClipFile::ImportedTrack> pairTrack(const juce::MidiMessageSequ
 
         // isNoteOn()/isNoteOff() default arguments already implement the SMF convention that a
         // note-on with velocity 0 is a note-off — see juce_MidiMessage.h.
+        if (readControllers && message.isEndOfTrackMetaEvent())
+            endOfTrackBeat = message.getTimeStamp() / ticksPerBeat;
+
         if (message.isNoteOn()) {
             const auto key = std::make_pair(message.getNoteNumber(), message.getChannel());
             open[key].push_back({message.getTimeStamp() / ticksPerBeat, (int)message.getVelocity()});
+            ++openCount;
+            if (overCap())
+                return tooManyNotes();
+        } else if (readControllers && message.isController() && isClipController(message.getControllerNumber())) {
+            auto& points = controllers[message.getControllerNumber()];
+            const double beat = message.getTimeStamp() / ticksPerBeat;
+            const double value = (double)message.getControllerValue();
+            if (!points.empty() && points.back().beat == beat)
+                points.back().value = value; // two on one tick: the later one wins
+            else if (points.empty() || points.back().value != value)
+                points.push_back({beat, value, 0.0f, (int)BreakpointCurve::Hold});
+            if (points.size() > (std::size_t)TimelineDoc::kMaxBreakpointsPerLane) {
+                rejection = "Track exceeds the maximum of " + juce::String(TimelineDoc::kMaxBreakpointsPerLane) +
+                            " points on one controller; import rejected";
+                return std::nullopt;
+            }
         } else if (message.isNoteOff()) {
             const auto key = std::make_pair(message.getNoteNumber(), message.getChannel());
             auto it = open.find(key);
@@ -56,14 +90,13 @@ std::optional<MidiClipFile::ImportedTrack> pairTrack(const juce::MidiMessageSequ
 
             const OpenNoteOn on = it->second.front();
             it->second.erase(it->second.begin());
+            --openCount;
             const double offBeat = message.getTimeStamp() / ticksPerBeat;
             double length = offBeat - on.startBeat;
             if (!(length > 0.0))
                 length = MidiClipFile::kMinNoteLengthBeats; // on/off landed on the same tick
 
             imported.notes.push_back(makeImportedNote(on.startBeat, length, key.first, on.velocity, key.second));
-            if (overCap())
-                return std::nullopt;
         }
     }
 
@@ -73,8 +106,6 @@ std::optional<MidiClipFile::ImportedTrack> pairTrack(const juce::MidiMessageSequ
         for (const auto& on : opens) {
             imported.notes.push_back(
                 makeImportedNote(on.startBeat, MidiClipFile::kMinNoteLengthBeats, key.first, on.velocity, key.second));
-            if (overCap())
-                return std::nullopt;
         }
     }
 
@@ -84,12 +115,28 @@ std::optional<MidiClipFile::ImportedTrack> pairTrack(const juce::MidiMessageSequ
         return a.pitch < b.pitch;
     });
 
+    imported.endBeat = endOfTrackBeat;
+    for (auto& [controller, points] : controllers)
+        imported.ccLanes.push_back({controller, std::move(points)});
+
     return imported;
+}
+
+// A named track with no notes is a part left silent (a muted or empty track in an export); one carrying the tempo or
+// signature is the conductor, not a part.
+bool isEmptyPart(const juce::MidiMessageSequence& sequence) {
+    bool named = false;
+    for (const auto* event : sequence) {
+        if (event->message.isTempoMetaEvent() || event->message.isTimeSignatureMetaEvent())
+            return false;
+        named = named || event->message.isTrackNameEvent();
+    }
+    return named;
 }
 
 } // namespace
 
-MidiClipFile::ImportResult MidiClipFile::importFromStream(juce::InputStream& stream) {
+MidiClipFile::ImportResult MidiClipFile::importFromStream(juce::InputStream& stream, bool readControllers) {
     ImportResult result;
 
     juce::MidiFile midiFile;
@@ -107,20 +154,25 @@ MidiClipFile::ImportResult MidiClipFile::importFromStream(juce::InputStream& str
     }
     const double ticksPerBeat = (double)timeFormat;
 
+    int parts = 0;
     for (int t = 0; t < midiFile.getNumTracks(); ++t) {
         const auto* sequence = midiFile.getTrack(t);
         if (sequence == nullptr)
             continue;
 
-        auto imported = pairTrack(*sequence, ticksPerBeat);
+        juce::String rejection;
+        auto imported = pairTrack(*sequence, ticksPerBeat, readControllers, rejection);
         if (!imported.has_value()) {
             ImportResult rejected;
-            rejected.message = "Track exceeds the maximum of " + juce::String(TimelineDoc::kMaxNotesPerClip) +
-                               " notes per clip; import rejected";
+            rejected.message = rejection;
             return rejected;
         }
-        if (!imported->notes.empty())
+        if (!imported->notes.empty()) {
+            imported->part = parts++;
             result.tracks.push_back(std::move(*imported));
+        } else if (isEmptyPart(*sequence)) {
+            ++parts;
+        }
     }
 
     result.ok = true;
@@ -128,13 +180,35 @@ MidiClipFile::ImportResult MidiClipFile::importFromStream(juce::InputStream& str
 }
 
 MidiClipFile::ImportResult MidiClipFile::importFromFile(const juce::File& file) {
+    ImportResult result;
     auto stream = file.createInputStream();
     if (stream == nullptr) {
-        ImportResult result;
         result.message = "Could not open file: " + file.getFullPathName();
         return result;
     }
-    return importFromStream(*stream);
+    // Checked before a byte is read: the parser holds the whole file in memory.
+    if (stream->getTotalLength() > kMaxImportFileBytes) {
+        result.message =
+            "The file is larger than " + juce::String(kMaxImportFileBytes / (1024 * 1024)) + " MB; import rejected";
+        return result;
+    }
+    result = importFromStream(*stream, true);
+    if (result.tracks.size() > (std::size_t)kMaxImportTracks) {
+        result = {};
+        result.message = "The file has more than " + juce::String(kMaxImportTracks) + " tracks; import rejected";
+    }
+    return result;
+}
+
+double MidiClipFile::clipLengthBeats(const ImportedTrack& track) {
+    double lastEnd = 0.0;
+    for (const auto& note : track.notes)
+        lastEnd = std::max(lastEnd, note.startBeat + note.lengthBeats);
+    for (const auto& lane : track.ccLanes)
+        if (!lane.points.empty())
+            lastEnd = std::max(lastEnd, lane.points.back().beat);
+    lastEnd = std::max(lastEnd, track.endBeat);
+    return std::max(std::ceil(lastEnd), 1.0);
 }
 
 bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double startBeat, const ImportResult& result) {
@@ -159,10 +233,7 @@ bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double sta
         return false;
 
     for (const auto* imported : nonEmpty) {
-        double lastEnd = 0.0;
-        for (const auto& note : imported->notes)
-            lastEnd = std::max(lastEnd, note.startBeat + note.lengthBeats);
-        const double clipLength = std::max(std::ceil(lastEnd), 1.0);
+        const double clipLength = clipLengthBeats(*imported);
 
         const juce::String clipName = imported->name.isNotEmpty() ? imported->name : juce::String("Imported");
         const ClipId clip = doc.addClip(trackId, startBeat, clipLength, clipName);
@@ -171,10 +242,45 @@ bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double sta
 
         for (const auto& note : imported->notes)
             doc.addNote(clip, note);
+        for (const auto& lane : imported->ccLanes)
+            doc.setClipControllerLane(clip, lane.controller, lane.points);
     }
 
     return true;
 }
+
+namespace {
+
+// How finely a controller curve is written out: a ramp becomes one event per changed value, at most this far apart.
+constexpr double kControllerExportStepBeats = 1.0 / 64.0;
+
+// One clip's curves as CC events over [from, to) clip-relative beats, written at `tickBeat + beat`. A value is written
+// when it changes, starting with the value in effect at `from`.
+void addControllerEvents(juce::MidiMessageSequence& sequence, const Clip& clip, double from, double to,
+                         double tickBeat) {
+    for (const auto& lane : clip.ccLanes) {
+        std::vector<double> beats{from};
+        for (double beat = from + kControllerExportStepBeats; beat < to; beat += kControllerExportStepBeats)
+            beats.push_back(beat);
+        for (const auto& point : lane.points)
+            if (point.beat > from && point.beat < to)
+                beats.push_back(point.beat);
+        std::sort(beats.begin(), beats.end());
+
+        int last = -1;
+        for (const double beat : beats) {
+            const int value = juce::jlimit(0, 127, static_cast<int>(std::lround(evaluateCc(lane.points, beat))));
+            if (value == last)
+                continue;
+            auto message = juce::MidiMessage::controllerEvent(1, lane.controller, value);
+            message.setTimeStamp((double)std::llround((tickBeat + beat) * (double)MidiClipFile::kExportPpq));
+            sequence.addEvent(message);
+            last = value;
+        }
+    }
+}
+
+} // namespace
 
 bool MidiClipFile::exportClip(const TimelineDoc& doc, ClipId clipId, juce::OutputStream& stream) {
     const Clip* clip = doc.getClip(clipId);
@@ -182,6 +288,7 @@ bool MidiClipFile::exportClip(const TimelineDoc& doc, ClipId clipId, juce::Outpu
         return false;
 
     juce::MidiMessageSequence sequence;
+    addControllerEvents(sequence, *clip, 0.0, clip->lengthBeats, 0.0); // first, so they precede notes on the same tick
     for (const auto& note : clip->notes) {
         const double onTick = note.startBeat * (double)kExportPpq;
         const double offTick = (note.startBeat + note.lengthBeats) * (double)kExportPpq;
@@ -250,6 +357,10 @@ juce::MidiMessageSequence buildTrackSequence(const Track& track, double origin, 
         endBeat = std::max(endBeat, clip.startBeat + clip.lengthBeats);
         if (track.muted || clip.muted)
             continue;
+        const double from = trimmed ? std::max(0.0, origin - clip.startBeat) : 0.0;
+        const double to = trimmed ? std::min(clip.lengthBeats, limit - clip.startBeat) : clip.lengthBeats;
+        if (to > from)
+            addControllerEvents(sequence, clip, from, to, clip.startBeat - origin);
         for (const auto& note : clip.notes) {
             if (note.muted)
                 continue;
@@ -280,6 +391,23 @@ juce::MidiMessageSequence buildConductorSequence(const MidiClipFile::Arrangement
     sequence.addEvent(juce::MidiMessage::textMetaEvent(3, "Tempo"));
     sequence.addEvent(juce::MidiMessage::tempoMetaEvent((int)std::llround(60.0e6 / options.bpm)));
     sequence.addEvent(juce::MidiMessage::timeSignatureMetaEvent(options.timeSigNumerator, options.timeSigDenominator));
+    // A trimmed export starts at the range: a change before it lands on tick 0, where the last one wins.
+    const double origin = options.rangeBeats.has_value() ? options.rangeBeats->first : 0.0;
+    for (const auto& event : options.tempoEvents) {
+        if (event.bpm <= 0.0 || (options.rangeBeats.has_value() && event.beat >= options.rangeBeats->second))
+            continue;
+        const double tick = (double)toTick(std::max(event.beat - origin, 0.0));
+        auto tempo =
+            juce::MidiMessage::tempoMetaEvent((int)std::min<long long>(0xffffff, std::llround(60.0e6 / event.bpm)));
+        tempo.setTimeStamp(tick);
+        sequence.addEvent(tempo);
+        if (event.tempoOnly)
+            continue;
+        auto signature = juce::MidiMessage::timeSignatureMetaEvent(event.numerator, event.denominator);
+        signature.setTimeStamp(tick);
+        sequence.addEvent(signature);
+    }
+    endTick = std::max(endTick, sequence.getEndTime());
     auto endOfTrack = juce::MidiMessage::endOfTrack();
     endOfTrack.setTimeStamp(endTick);
     sequence.addEvent(endOfTrack);
@@ -339,6 +467,31 @@ bool MidiClipFile::exportArrangementToFile(const TimelineDoc& doc, const Arrange
         return false;
 
     return exportArrangement(doc, options, *stream);
+}
+
+// A file holds only jumps, so a ramp is written as a step every sixteenth, each at the average tempo of its own
+// sixteenth: every step then ends exactly when the song does, and the file's beats keep the song's time.
+void MidiClipFile::setTempoFromMap(ArrangementExportOptions& options, const TempoMapData& map) {
+    constexpr double kRampStepBeats = 0.25;
+    const auto& first = map.segment(0);
+    options.bpm = first.ramps() ? map.averageBpm(0.0, std::min(kRampStepBeats, first.lengthBeats)) : first.bpm;
+    options.timeSigNumerator = first.numerator;
+    options.timeSigDenominator = first.denominator;
+    options.tempoEvents.clear();
+    for (int i = 0; i < map.segmentCount(); ++i) {
+        const auto& s = map.segment(i);
+        if (i > 0) {
+            const double bpm =
+                s.ramps() ? map.averageBpm(s.startBeat, s.startBeat + std::min(kRampStepBeats, s.lengthBeats)) : s.bpm;
+            options.tempoEvents.push_back({s.startBeat, bpm, s.numerator, s.denominator, false});
+        }
+        if (!s.ramps())
+            continue;
+        const double end = s.startBeat + s.lengthBeats;
+        for (double beat = s.startBeat + kRampStepBeats; beat < end - 1.0e-9; beat += kRampStepBeats)
+            options.tempoEvents.push_back(
+                {beat, map.averageBpm(beat, std::min(beat + kRampStepBeats, end)), s.numerator, s.denominator, true});
+    }
 }
 
 } // namespace synth

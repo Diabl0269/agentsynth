@@ -48,7 +48,8 @@ const char* kDefaultSongPlan =
     "price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}],"token":"tok"})";
 
 // {plan?: "<plan reply data JSON>", phase: plan|replanning|building|built, steps?: 30, done?: 12, sentMelody?: "<clip
-// name>", envelope?: "<edit plan JSON>, applied and saved as a built song"}; the AI panel must be showing.
+// name>", melodyClip?: "<name of the project's clip the melody came from; default sentMelody>", envelope?: "<edit plan
+// JSON>, applied and saved as a built song"}; the AI panel must be showing.
 StepResult cmdSongCard(const juce::var& args, Scratch&, int) {
     auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
     auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
@@ -60,11 +61,18 @@ StepResult cmdSongCard(const juce::var& args, Scratch&, int) {
     const auto phase = args.getProperty("phase", "plan").toString();
     const int steps = (int)args.getProperty("steps", 30);
     const int done = (int)args.getProperty("done", 12);
-    if (!mc->getAiChatComponent().showSongCardForTesting(plan, phase, steps, done,
-                                                         args.getProperty("sentMelody", {}).toString(),
-                                                         args.getProperty("envelope", {}).toString()))
+    const auto sentMelody = args.getProperty("sentMelody", {}).toString();
+    const auto clipName = args.getProperty("melodyClip", sentMelody).toString();
+    std::int64_t melodyClip = 0;
+    if (clipName.isNotEmpty())
+        for (const auto& track : mc->getTimelineDoc().getTracks())
+            for (const auto& clip : track.clips)
+                if (melodyClip == 0 && clip.name == clipName)
+                    melodyClip = clip.id.value;
+    if (!mc->getAiChatComponent().showSongCardForTesting(plan, phase, steps, done, sentMelody,
+                                                         args.getProperty("envelope", {}).toString(), melodyClip))
         return StepResult::failed("songCard takes {plan?: \"<plan data JSON>\", phase: plan|replanning|building|built, "
-                                  "steps?, done?, sentMelody?, envelope?}");
+                                  "steps?, done?, sentMelody?, melodyClip?, envelope?}");
     auto* o = new juce::DynamicObject();
     o->setProperty("shown", true);
     return StepResult::done(juce::var(o));
@@ -178,7 +186,8 @@ StepResult cmdLook(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
-// {mode?: ok|network|server|quota|auth, text?: the answer when ok}. The first call installs the provider.
+// {mode?: ok|network|server|quota|auth|stall, text?: the answer when ok, hosted?: false for a local model}. The first
+// call installs the provider.
 StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
     auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
     auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
@@ -186,8 +195,8 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
         return StepResult::failed("no main window");
     static std::weak_ptr<ScriptedAnswers> installed;
     const auto mode = args.getProperty("mode", "ok").toString();
-    if (!juce::StringArray{"ok", "network", "server", "quota", "auth"}.contains(mode))
-        return StepResult::failed("aiServer takes {mode?: ok|network|server|quota|auth, text?}");
+    if (!juce::StringArray{"ok", "network", "server", "quota", "auth", "stall"}.contains(mode))
+        return StepResult::failed("aiServer takes {mode?: ok|network|server|quota|auth|stall, text?, texts?, hosted?}");
     auto script = installed.lock();
     if (script == nullptr) {
         script = std::make_shared<ScriptedAnswers>();
@@ -196,9 +205,16 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
             return StepResult::failed("aiServer works only in a test-mode launch with --test-account");
     }
     script->mode = mode;
+    script->hosted = (bool)args.getProperty("hosted", true);
     const auto text = args.getProperty("text", {}).toString();
     if (text.isNotEmpty())
         script->text = text;
+    if (const auto* texts = args.getProperty("texts", {}).getArray()) {
+        script->texts.clear();
+        for (const auto& t : *texts)
+            script->texts.add(t.toString());
+        script->requestsSeen = 0;
+    }
     auto* o = new juce::DynamicObject();
     o->setProperty("mode", mode);
     return StepResult::done(juce::var(o));

@@ -22,8 +22,11 @@
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/SectionColours.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
@@ -192,7 +195,7 @@ void TimelineClipLaneArea::paintRange(juce::Graphics& g) {
     const juce::Colour wash = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
     const juce::Colour edge = synth::theme::themeOf(*this).colors.accent;
 
-    const auto rectF = rect.toFloat();
+    const auto rectF = paintableRect(rect, g.getClipBounds()).toFloat();
     g.setColour(wash.withAlpha(0.16f));
     g.fillRect(rectF);
     g.setColour(edge.withAlpha(0.9f));
@@ -212,6 +215,15 @@ bool TimelineClipLaneArea::applyRangeChoice(RangeChoice choice) {
     const auto span = getRangeSpan();
     if (!span)
         return false;
+    if (choice != RangeChoice::MakeSection) {
+        for (const auto track : span->tracks)
+            if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track))
+                return false;
+        if (choice == RangeChoice::DeleteCloseGap) // closing the gap moves every track, so any frozen one refuses it
+            for (const auto& track : doc_->getTracks())
+                if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
+                    return false;
+    }
     const double spb = secondsPerBeat();
     const auto revisionBefore = doc_->getRevision();
 
@@ -257,6 +269,7 @@ juce::PopupMenu TimelineClipLaneArea::buildRangeContextMenu() {
     makeSection.shortcutKeyDescription = shortcutHintFor(shortcuts_, "timelineMakeSection", sectionKey());
     menu.addItem(makeSection);
     addRenderToAudioItem(menu, renderSpansForRange());
+    synth::ui::asksynthy::appendItem(menu, {}); // the range is the selection already
     return menu;
 }
 

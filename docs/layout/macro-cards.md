@@ -1,6 +1,6 @@
 # Macro Cards on the Canvas
 
-`Source/MacroSet.h`, `Source/UI/Macros/MacroCardComponent/` (`MacroCardComponent.{h,cpp}`, `MacroCardComponentPorts.cpp`). How a macro looks and behaves on the
+`Source/MacroSet.h`, `Source/UI/Macros/MacroCardComponent/` (`MacroCardComponent.{h,cpp}`, `MacroCardComponentPorts.cpp`, `MacroCardFace.cpp`, `MacroFaceMeasure.h`). How a macro looks and behaves on the
 patch canvas. The Macro I/O port model — node types, port ordering, poly/stereo shape, cable
 rendering across the boundary — is [`docs/macros/ports.md#cable-rendering-across-the-boundary`](../macros/ports.md#cable-rendering-across-the-boundary); the container concept is
 [`docs/macros/macros.md`](../macros/macros.md).
@@ -143,7 +143,7 @@ still just selects the macro (a click on the hull of an already-selected macro c
 ## The macro menu
 
 `GraphEditor::buildMacroMenu(macroId, renameAction)` is the single builder behind both the collapsed
-card's right-click menu and the expanded hull's: Expand/Collapse, Rename, Change Colour, Save as
+card's right-click menu and the expanded hull's: Expand/Collapse, Edit Layout (folded only), Rename, Change Colour, Save as
 Snippet, Ungroup, Delete Macro & Modules (on a track's macro this deletes the track with it, after a question: [tracks](../timeline/tracks.md#row-context-menu)). Rename is the one item that varies by caller — the
 collapsed card passes its own inline-`TextEditor` opener (`MacroCardComponent::beginRename`), and
 every other caller falls back to `GraphEditor::promptRenameMacro`'s `juce::AlertWindow` dialog (the
@@ -219,8 +219,9 @@ canvas (`MacroGroupController::nudgeHullIntoCanvas`), persisted as an ordinary n
 remembered on the macro (transient, never saved); collapsing puts the card and its hidden members back by that nudge, so the
 card lands exactly where it was before expanding, unless a member has been moved since or the spot is taken.
 `MacroCardComponent` also implements `juce::TooltipClient`: a newline-separated, capped list of member
-names, shown by `MainComponent`'s `juce::TooltipWindow` — except while a jack is hovered and its name is
-faded or ellipsised, when the tooltip is that port's full name.
+names, shown by `MainComponent`'s `juce::TooltipWindow` — except while a jack is hovered, when the tooltip is
+that port's own (`portTooltip`): "<name>: input|output", then "Nothing connected inside" or "Inside: <modules>" read
+from the graph (a folded macro hides its inner cables), never the member list.
 
 ## Direct port add/remove from the collapsed card
 
@@ -250,9 +251,9 @@ The direction is fixed by which side's '+' was clicked. `addMacroPort()`'s own
 its side (`MacroGroupController::deleteBottomMacroPort`) through the same
 `deleteMacroPortManually()` path the port panel's Delete port uses, so it is also one undo step.
 
-**Delete a port from its panel.** Hovering a configured jack draws a ring round that ONE jack's dot
+**Delete a port from its panel.** Hovering a configured jack draws nothing extra, as on a module card's jack
 (`MacroCardComponent::mouseMove`/`mouseExit` track `hoveredPortUuid_` via the SAME `macroCardPortForPoint()`
-hit-test the drop-target path and the hover ring both read, so hovering, drawing and clicking can never disagree about
+hit-test the drop-target path and the tooltip both read, so hovering, pointing and clicking can never disagree about
 which jack the mouse is on). A plain click on the dot opens the
 [port connections panel](cables.md#port-connections-panel), whose **Delete port** button calls
 `MacroGroupController::deleteMacroPortManually()` — the FRO235 entry point that drops the cable by default and
@@ -338,6 +339,79 @@ hit-tests them as described here, and ungroup, delete, collapse and drag in and 
   one undo step for this reason.
 - **Cables** map a hidden node to its outermost collapsed ancestor, the one card drawn for it; see
   [cables](cables.md#nested-macros).
+
+## A folded macro with a face
+
+A macro that has a face (`Macro::face`, [custom-module-design.md](../macros/custom-module-design.md)) draws it as its
+folded card; a macro without one is drawn as everything above says. `MacroCardComponent::syncFace`
+(`MacroCardFace.cpp`) runs in every `syncMacroCards` pass.
+
+- **The body.** A `CardBody` built with the face constructor and a `MacroFaceBodyHost` (`CardBodyHost` for the card).
+  Each face item resolves through `MacroGroupController::resolveMemberNodeId` to the member's processor and parameter;
+  only a descendant, non-port, built-in member counts, and a `poly` item is left out (the face has one Poly switch of
+  its own, below). The controls sit on a panel in the theme's card surface under the macro-coloured header, so a knob reads as
+  on any module card. The preview boxes and the member count are not drawn. The body is rebuilt when the face, a
+  resolved processor or the membership changes, and dropped, before the processors go, from
+  `GraphEditor::fireBeforeDetachAllModuleComponents` and `detachModuleComponentsFor`, and, for a removal that goes
+  around those seams (a mixer row's Remove, `MixerInsertList::removeRow`), from `MacroGroupController::dropFacesBoundTo`, so no
+  attachment outlives a member. A knob's undo comes from the member's own (hidden) card, which listens to the same parameter.
+- **Jacks along the top.** `macroCardPortLayout` places them like a module card's: inputs left, outputs right, a row
+  every 20 px from a 38 px header, the body below the lowest jack (`MacroFaceGeometry.h`). The side strips and the
+  '+' and '-' buttons are not drawn (`macroCardStripWidths` is {0, 0}). Every consumer of the layout (painting, hit
+  testing, the port panel, `collapsedCardJackAnchor` and so every cable end) follows it, and a stereo port keeps its
+  one or two rows by its own Dual I/O state. The body rides the card's bottom edge while a port glide changes the
+  height.
+- **Size.** Width is `cardwidth::widthFor(280, face.widthStep)` (280, 420, 560 or 700). Height is the lowest jack,
+  `CardBody::layout(.., apply = false)`, the footer row and the bottom padding, at least 90; the same measure the
+  apply pass uses. `syncMacroCards` gives the card that size. A face write, or a fold of a faced macro, that grows
+  the card runs `makeRoomFor` inside its undo record. The Library's drop outline and a landed custom module use the same
+  measure from the face's plan alone (`MacroFaceMeasure.h`, defined in `MacroCardFace.cpp`: `faceCardHeight`, `estimateSnippetCardSize`, which
+  inserts the snippet into a scratch graph), so the outline is the card that lands.
+- **Mouse.** A press on a face control belongs to the control and never starts a card drag; a press on the body's empty
+  area drags and selects the card like a plain folded card.
+- **Fold motion.** The existing fly. `macro_preview::faceBoxes` is the face mode of `boxes`: each member flies to the
+  bounding box of its own controls, or to a small box at the card's centre when it has none, and the card (face
+  included) takes over from the ghosts on the same frames as a plain card.
+- **Control menu.** Right-click (or the menu key on a focused control, which puts the menu beside it) gives the items
+  the member's own module card gives: a knob or fader "Automate", then the MIDI Learn block
+  (`UI/MidiRemote/NodeParamMenu.h`, shared with the module card), then a Filter cutoff's "Snap to notes"; a choice or
+  switch the MIDI Learn block alone. The module card's "Modulate" and card layout items are not offered, and a mod dot,
+  ring-amount drag or cable drop on a face knob is not built. Items act on the member node.
+- **Marks and rings.** The face keeps one `MidiLearnableRegistry` per member node, the module card's own class
+  (`UI/MidiRemote/MidiLearnableRegistry.h`), so MIDI badges, the armed outline, automated markers and their tooltip and
+  screen-reader lines match. Rings use the module card's fades and painter (`ModRingFades`, `ModRingPaint.h`). The card
+  has no picture cache: rings are drawn in `paint`, and a ring frame repaints only the ring's own box
+  (`GraphEditor::timerCallback` -> `tickFace`, `ModRingPump` for its frames).
+- **The Poly switch.** One pill in the footer (`MacroFacePoly.h`) over every member, nested ones included, that has a
+  Poly switch: lit when all are poly, half lit when they differ, dark when none; none at all without such a member. A
+  click makes all poly, or all mono when all already are, through `PolyChainController::setNodesPoly` as one undo step;
+  modules outside the macro are not switched. Its accessible name is "Poly, mixed, 2 of 3 modules" (the module names
+  follow when there are three or fewer). Its tooltip lists the modules it switches by their card titles, each with
+  its state, and says what a click does ("Poly: Oscillator on, Filter off. Click to switch both on"); more than fit
+  the 90-character tooltip cap become "and N more" (`macroPolyTooltip`). It has no MIDI Learn (it stands for several
+  parameters).
+- **The Edit button.** A faced card has a pencil chip in its header, left of the bypass/mute badge slots and level
+  with the expand chevron (a `CardIconToggle` with the `edit` glyph, id `editFace`, title "Edit Layout"). It opens the
+  Edit Layout the right-click item opens. It is the last Tab stop of the face (after the Poly switch), and the Open
+  Card Editor key (E) presses it with the card selected or focused. A faceless folded card has none (its menu item
+  still suggests a face). The chevron's tooltip reads "Show the modules inside". The chip sits inside the header band,
+  so the card's height and jacks do not move; a long name shortens to leave it room.
+- **Keyboard and screen reader.** The arrows select a folded card like any module card, Return steps into its face,
+  Tab and Option+arrows walk the controls and the Poly switch in reading order, then the Edit button, Esc (or Tab past either end) goes back
+  to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter". Double-click
+  elsewhere on the card still opens the macro, and folding it again brings the face back with the values the parameters
+  have. With a folded card selected, the menu key (Shift+F10) opens the card's own menu beside it, so Edit Layout
+  needs no mouse.
+- **Test mode.** The card's state adds `face`, `faceControls`, `faceWidthStep` and `faceWidth`; a control is
+  `macroCard:<name> > <parameter name>`. The open macro's own fold control (the hull's collapse button, painted on the
+  canvas) is `macroCard:<name> > fold`. The hidden `macroCard:<name> > faceState` reports `rings` (each ringed control
+  as `name:position`), `badges` and `automated`; the pill is `macroCard:<name> > Poly`.
+
+- **Edit Layout.** The module card's on-card editor opens over the face
+  ([custom-module-design.md](../macros/custom-module-design.md#rendering-and-editing)). A faceless macro draws the
+  suggested face from the transient `Macro::previewFace` while the editor is open; it is never saved, and every geometry
+  read (`macro_face::drawsFace`, `Macro::shownFace`) sees it. A rebuild of the body tells the open editor, so an undo
+  re-syncs its outlines.
 
 ## Undo and persistence
 

@@ -1,10 +1,10 @@
 #include "BuildStepsCard.h"
+#include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
-#include "DetailsPanelStyle.h"
-#include "EditPlanDetailsText.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/ButtonStyles.h"
 #include <cmath>
 
 namespace synth {
@@ -20,7 +20,6 @@ constexpr int kClockWidth = 44;
 constexpr int kNowIconSize = 34;
 constexpr float kHeightMs = 300.0f;
 constexpr int kFeedbackRowHeight = 24;
-constexpr int kDetailsPanelHeight = 160;
 
 juce::String cardDot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
@@ -120,12 +119,9 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     commentSaveButton.setTooltip("Send your feedback comment");
     commentSaveButton.onClick = [this] { notifyRate(); };
 
-    addChildComponent(detailsDisplay);
-    detailsDisplay.setMultiLine(true);
-    detailsDisplay.setReadOnly(true);
-    detailsDisplay.setTitle("Song details");
-    detailsDisplay.setTooltip("What was built, track by track");
-    synth::ui::removeHiddenTabStops(detailsDisplay);
+    addChildComponent(detailsRows);
+    detailsRows.setTooltip("What was built, track by track. Cmd+C copies it.");
+    detailsRows.onShowClip = [this] { showMelodyClip(); };
 
     detailsFoldFade_.onFrame = [this] { layoutChanged(); };
     thumbsFade_.onFrame = [this] { layoutChanged(); };
@@ -133,11 +129,32 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     applyAgainButton.setComponentID("songApplyAgain");
     applyAgainButton.setTitle("Apply this song again");
     applyAgainButton.setTooltip("Add this song to the project again. One Undo takes it back. No uses are spent.");
-    applyAgainButton.onClick = [this] {
-        if (this->actions.onApplyAgain)
-            this->actions.onApplyAgain();
-    };
+    applyAgainButton.onClick = [this] { pressApplyAgainOrUndo(); };
     addChildComponent(applyAgainButton);
+    addChildComponent(statusLabel);
+    statusLabel.setComponentID("songStatus");
+    statusLabel.setFont(juce::Font(12.0f));
+    statusLabel.setInterceptsMouseClicks(false, false);
+    statusLabel.setMinimumHorizontalScale(1.0f);
+    addChildComponent(conflict);
+    conflict.onCancel = [this] {
+        const bool hadKeys = conflict.hasKeyboardFocus(true);
+        conflictFade_.setShown(false);
+        if (hadKeys && applyAgainButton.isShowing())
+            applyAgainButton.grabKeyboardFocus();
+    };
+    conflict.onKeepMine = [this] {
+        conflictFade_.setShown(false);
+        if (this->actions.onUndo)
+            this->actions.onUndo(true);
+    };
+    conflict.onUndoAll = [this] {
+        conflictFade_.setShown(false);
+        if (this->actions.onUndo)
+            this->actions.onUndo(false);
+    };
+    statusFade_.onFrame = [this] { layoutChanged(); };
+    conflictFade_.onFrame = [this] { layoutChanged(); };
     applyAgainNote.setComponentID("songApplyAgainNote");
     applyAgainNote.setFont(juce::Font(12.0f));
     applyAgainNote.setJustificationType(juce::Justification::topLeft);
@@ -149,11 +166,13 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     commentFade_.onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
 
+    summary.onLayoutChanged = [this] { layoutChanged(); };
     syncBlocks();
     setListOpen(session.listOpen, false);
     detailsFold.setOpen(false);
     progressShown = session.model.progress();
     refresh();
+    summary.sectionDetails().bind(session.openSection);
     if (session.phase == SongSession::Phase::built) {
         if (session.detailsOpen)
             setDetailsOpen(true, false);
@@ -270,10 +289,20 @@ void BuildStepsCard::refresh() {
     detailsFoldFade_.setShown(phase == SongSession::Phase::built);
     thumbsFade_.setShown(phase == SongSession::Phase::built);
     applyAgainFade_.setShown(built && session.canApplyAgain);
+    // Undo while the song is in the project and can be taken out; Apply again once it is out (or when it cannot be).
+    showApplyAgainMode(session.undoable && !session.undone);
+    statusLabel.setText(session.undone ? juce::String("Undone") : juce::String::fromUTF8("\xE2\x9C\x93 Applied"),
+                        juce::dontSendNotification);
+    statusLabel.setTitle(session.undone ? "Undone" : "Applied");
+    statusLabel.setColour(juce::Label::textColourId, c.textMuted);
+    statusFade_.setShown(built && session.canApplyAgain && session.undoable);
+    conflict.applyColours(*this);
+    if (!(built && session.undoable && !session.undone))
+        conflictFade_.setShown(false);
     if (built && session.notice.isNotEmpty())
         applyAgainNote.setText(session.notice, juce::dontSendNotification);
     applyAgainNote.setColour(juce::Label::textColourId, session.noticeIsError ? c.warning : c.textMuted);
-    synth::ui::cardactions::applyOutlinedStyle(applyAgainButton, c);
+    synth::theme::applyOutlinedStyle(applyAgainButton, c);
     applyAgainNoteFade_.setShown(built && session.notice.isNotEmpty());
     styleFeedbackControls();
     if (building)
@@ -341,7 +370,6 @@ void BuildStepsCard::styleFeedbackControls() {
     thumbsUpButton.setSelected(session.rating == 1);
     thumbsDownButton.setSelected(session.rating == 2);
     commentField.setTextToShowWhenEmpty("Optional: why? (Enter to send)", c.textMuted);
-    synth::detailspanel::style(detailsDisplay, c);
 }
 
 void BuildStepsCard::setRating(int rating) {
@@ -360,26 +388,43 @@ void BuildStepsCard::notifyRate() {
 // The details text is laid out the first time the panel opens, not when the card is built.
 void BuildStepsCard::setDetailsOpen(bool open, bool animate) {
     session.detailsOpen = open;
-    if (open && !detailsFilled) {
-        detailsFilled = true;
-        detailsDisplay.setText(buildEditPlanDetailsText(session.detailsText.isNotEmpty()
-                                                            ? session.detailsText
-                                                            : juce::String("No further details for this song.")),
-                               juce::dontSendNotification);
-    }
+    if (open)
+        fillDetails(); // read again at each opening: the melody's clip may have gone since
     detailsFold.setOpen(open);
     detailsFade_.setShown(open);
     if (animate)
         layoutChanged();
 }
 
+void BuildStepsCard::fillDetails() {
+    detailsFilled = true;
+    auto details = songsteps::SongDetails::fromVar(session.details);
+    if (details.isEmpty())
+        details = songsteps::SongDetails::fromPlainText(session.detailsText);
+    const bool clipThere = actions.melodyClipPresent && actions.melodyClipPresent();
+    detailsRows.setDetails(details, clipThere, actions.trackColour);
+}
+
+// Show clip: the host scrolls the timeline to the melody's clip. A clip that has gone since the row was drawn turns the
+// row into "not in this project".
+void BuildStepsCard::showMelodyClip() {
+    if (actions.onShowMelodyClip && actions.onShowMelodyClip())
+        return;
+    fillDetails();
+    layoutChanged();
+}
+
+int BuildStepsCard::detailsPanelHeight(int inner) const {
+    return detailsFilled ? detailsRows.heightFor(inner) : 2 * SongDetailsRows::kPadY;
+}
+
 // The Details fold, its panel, the thumbs row and the comment row: each opens with its own fade and a height that
 // follows it.
-int BuildStepsCard::feedbackHeight() const {
+int BuildStepsCard::feedbackHeight(int inner) const {
     const float fold = detailsFoldFade_.progress();
     const float thumbs = thumbsFade_.progress();
     return juce::roundToInt((float)(synth::ui::kFoldSectionHeaderHeight + kGap) * fold) +
-           juce::roundToInt((float)(kDetailsPanelHeight + kGap) * detailsFade_.progress() * fold) +
+           juce::roundToInt((float)(detailsPanelHeight(inner) + kGap) * detailsFade_.progress() * fold) +
            juce::roundToInt((float)(kThumbRowHeight + kGap) * thumbs) +
            juce::roundToInt((float)(kFeedbackRowHeight + kGap) * commentFade_.progress() * thumbs);
 }
@@ -396,14 +441,15 @@ int BuildStepsCard::layoutBuiltHeader(int inner, bool apply) {
     const int nameX = playSize + kGap + kLedGutter;
     const int nameW = inner - nameX;
     int y = kPadding;
-    const int nameH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), nameW));
+    const int titleW = nameW - titleReserve_;
+    const int nameH = juce::jmax(18, wrappedCardHeight(titleLabel.getFont(), titleLabel.getText(), titleW));
     const int metaH = juce::jmax(16, wrappedCardHeight(metaLabel.getFont(), metaLabel.getText(), nameW));
     const int block = nameH + 2 + metaH;
     const int rowH = juce::jmax(playSize, block);
     if (apply) {
         playButton.setBounds(kPadding, y + (rowH - playSize) / 2, playSize, playSize);
         const int textY = y + (rowH - block) / 2;
-        titleLabel.setBounds(kPadding + nameX, textY, nameW, nameH);
+        titleLabel.setBounds(kPadding + nameX, textY, titleW, nameH);
         metaLabel.setBounds(kPadding + nameX, textY + nameH + 2, nameW, metaH);
         ledBounds = {kPadding + playSize + kGap, textY + (18 - 8) / 2, 8, 8};
     }
@@ -486,9 +532,9 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         detailsFold.setBounds(kPadding, y, inner, synth::ui::kFoldSectionHeaderHeight);
         const float fold = detailsFoldFade_.progress();
         const int panelY = y + juce::roundToInt((float)(synth::ui::kFoldSectionHeaderHeight + kGap) * fold);
-        detailsDisplay.setBounds(kPadding, panelY, inner, kDetailsPanelHeight);
+        detailsRows.setBounds(kPadding, panelY, inner, detailsPanelHeight(inner));
         const int thumbsY =
-            panelY + juce::roundToInt((float)(kDetailsPanelHeight + kGap) * detailsFade_.progress() * fold);
+            panelY + juce::roundToInt((float)(detailsPanelHeight(inner) + kGap) * detailsFade_.progress() * fold);
         // Icon-only, at the right end of the row (the card content's right edge), like the rating of the chat apps.
         const int right = kPadding + inner;
         thumbsDownButton.setBounds(right - ThumbButton::kSize, thumbsY, ThumbButton::kSize, kThumbRowHeight);
@@ -499,13 +545,16 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         commentSaveButton.setBounds(commentRow.removeFromRight(55).reduced(2));
         commentField.setBounds(commentRow.reduced(2));
     }
-    y += feedbackHeight();
+    y += feedbackHeight(inner);
 
     // The same action row as the other AI cards (CardActionRow): Cancel is the outlined stop button at the far left.
     // Cancel while building, Apply again once built: one row, whichever is showing.
     const float rowShown = juce::jmax(cancelFade_.progress(), applyAgainFade_.progress());
     const int actionH = juce::roundToInt((float)(synth::ui::cardactions::kRowHeight + kGap) * rowShown);
     if (apply) {
+        const int buttonWidth = synth::ui::cardactions::fitWidth(applyAgainButton, 10, 64);
+        statusLabel.setBounds(kPadding, y, juce::jmax(0, inner - buttonWidth - 2 * synth::ui::cardactions::kButtonGap),
+                              synth::ui::cardactions::kRowHeight);
         synth::ui::cardactions::Row row;
         row.link = &cancelButton;
         row.linkWidth = cancelButton.getIdealWidth();
@@ -520,7 +569,74 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
     if (apply)
         applyAgainNote.setBounds(kPadding, y, inner, noteFull);
     y += juce::roundToInt((float)(noteFull + kGap) * applyAgainNoteFade_.progress());
+    // The Undo question opens under the line, at its full size, and the card grows to it as it fades in.
+    if (apply)
+        conflict.setBounds(kPadding, y, inner, conflict.heightFor(inner));
+    y += conflictSlot(inner);
     return y - kGap + kPadding;
+}
+
+int BuildStepsCard::conflictSlot(int width) const {
+    return juce::roundToInt((float)(conflict.heightFor(width) + kGap) * conflictFade_.progress());
+}
+
+// The one button of a built song: Undo while the song is in the project, Apply again after it is taken out. The old
+// word fades out and the new one in, so the button does not change under the pointer.
+void BuildStepsCard::showApplyAgainMode(bool undoMode) {
+    if (undoModeShown_ == undoMode)
+        return;
+    undoModeShown_ = undoMode;
+    // A keyboard user on the button stays on it while its word changes (Cmd+Z, Return).
+    const bool hadKeys = applyAgainButton.hasKeyboardFocus(false);
+    auto refocus = [this, hadKeys] {
+        if (hadKeys && applyAgainButton.isShowing())
+            applyAgainButton.grabKeyboardFocus();
+    };
+    auto set = [this] {
+        applyAgainButton.setButtonText(undoModeShown_ ? "Undo" : "Apply again");
+        applyAgainButton.setTitle(undoModeShown_ ? "Undo song" : "Apply this song again");
+        applyAgainButton.setTooltip(undoModeShown_
+                                        ? "Take this song out of the project. It is one step: Cmd+Z brings it back"
+                                        : "Put this song back into the project. No uses are spent.");
+        layoutChanged();
+    };
+    if (!applyAgainFade_.isShown()) {
+        set();
+        return;
+    }
+    applyAgainFade_.setShown(false);
+    if (!applyAgainFade_.isFading()) {
+        set();
+        applyAgainFade_.setShown(true);
+        refocus();
+        return;
+    }
+    applyAgainFade_.onHidden = [this, set, refocus] {
+        applyAgainFade_.onHidden = nullptr;
+        set();
+        applyAgainFade_.setShown(true);
+        refocus();
+    };
+}
+
+void BuildStepsCard::pressApplyAgainOrUndo() {
+    if (!undoModeShown_) {
+        if (actions.onApplyAgain)
+            actions.onApplyAgain();
+        return;
+    }
+    if (conflictFade_.isShown())
+        return;
+    if (actions.probeUndo)
+        if (const auto conflicts = actions.probeUndo(); !conflicts.empty()) {
+            conflict.setConflicts(conflicts);
+            conflictFade_.setShown(true);
+            layoutChanged();
+            conflict.focusFirstButton();
+            return;
+        }
+    if (actions.onUndo)
+        actions.onUndo(true);
 }
 
 void BuildStepsCard::paint(juce::Graphics& g) {

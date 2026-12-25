@@ -380,7 +380,9 @@ rather than raw channel numbers.
 (The same switch is on each instrument track's header as one note / chord icon toggle: [the Mono/Poly switch](../timeline/tracks.md#the-monopoly-switch).)
 
 A user click on the **Poly** pill (or Space on it) of an Oscillator, Wavetable, Noise, Filter, ADSR or VCA
-switches the whole **voice graph** of that module, not the one card. `PolyChainController`
+switches the whole **voice graph** of that module, not the one card. (A folded macro face's Poly switch is different:
+it sets exactly the poly-capable members of the macro through `setNodesPoly`, as one undo step, and asks no
+other-tracks question; [macro cards](../layout/macro-cards.md#a-folded-macro-with-a-face).) `PolyChainController`
 (`Source/UI/Graph/PolyChain/`) does it as ONE undo step:
 
 1. **The voice graph** (`planPolyVoiceGraph`, `Source/Mixer/ChannelFlows/PolyVoiceGraph.cpp`) is an undirected walk
@@ -525,7 +527,7 @@ The drag itself goes through `GraphEditor::beginModAmountGesture()` /
 `adjustModAmount(attenuverterNodeID, delta)` / `commitModAmountGesture()`
 (`GraphEditorModAmount.cpp`) — the SAME path the cable's own midpoint amount knob
 (`docs/layout/cables.md`) has always used, so the two gestures can never diverge: same delta/clamp
-math, same undo shape (`captureBeforeState` on the first mouseDown, `pushSnapshotFromCapture` on
+math, same undo shape (`beginGesture` on the first mouseDown, `endGesture` on
 mouseUp).
 
 ### A target binds to its parameter, never to a label
@@ -541,7 +543,8 @@ sliderIndexForModTarget()` turns into a knob index:
 The reverse also holds: a knob can have no jack. The Oscillator's Phase and Rand have none, because they are read once when a note starts; its Fixed rate takes a cable on the knob (ch28, no gutter jack).
 
 A module sets `paramId` whenever its jack label is not the knob's name — the jack is "Rate", the
-knob "Rate"; the VCA's jack is "CV", its knob "Level"; Wavetable's "Warp" jack drives
+knob "Rate"; the VCA's Level knob takes its cable on its own knob-only "Level" channel (its "CV" jack is
+the gate and binds no knob, [modules.md](modules.md#vca-amplifier-module)); Wavetable's "Warp" jack drives
 "Warp Amt". Matching the label against the knob's `componentID` (the parameter's display name) was
 the pre-`paramId` rule, and it silently found nothing on every FX module whose labels carry no
 unit: no ring, and a cable released on the knob fell through to the canvas. `paramId` is a third
@@ -860,7 +863,7 @@ on ch7/ch8, which keep their channels, so the Knee jack is the last visible one)
 on ch5 (after Input Gain) and Sampler End on ch8 and Fine on ch9 (after Root Note). Compressor
 Knee and Limiter Ceiling follow the [normalised convention](#cv-in-normalised-units) and are read
 once per block. The Sampler's two follow its own per-sample convention (End: the parameter's 0-1
-span; Fine: 100 cents per unit). The Sampler's Reverse switch is a toggle and has no jack — see
+span; Fine: 100 cents per unit; ch16-18: [`sampler-granular.md`](sampler-granular.md#motion-controls)). Its Reverse and Chords switches have no jack — see
 [`fx-modules.md`](fx-modules.md#compressor-module),
 [`fx-modules.md`](fx-modules.md#limiter-module) and
 [`modules.md#sampler-module`](modules.md#sampler-module).
@@ -932,7 +935,7 @@ static float modulateNormalised(const juce::RangedAudioParameter&, float base, f
 modulated this way rings exactly as far as it moves, and a bipolar LFO through a full-depth
 attenuverter swings the knob across its whole travel. `base` is the module's current base value:
 the smoothed value for a parameter the module ramps (Compressor Threshold, Chorus Centre Delay),
-`*param` for one it does not.
+`*param` for one it does not. Some knobs sweep by a law of their own: [CV laws](modulation-cv-laws.md).
 
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a
@@ -941,7 +944,9 @@ Flanger Rate and Pitch Shifter Pitch and Shift used to add their own scaling (`c
 `cv * 24 semitones`, `cv * 1000 Hz`); they follow the rule now, so a saved patch that cables an LFO
 to one of them sweeps further or less far than before and rings exactly as far as it sounds. The
 Sampler's Pitch jack follows it too (it used to add `cv * 24 semitones`), in Sample, Granular and
-Instrument modes alike.
+Instrument modes alike. So does the VCA's Level knob (it used to multiply: Level 0 times any envelope was silence),
+read per sample because it is the amplitude itself; its CV jack stays a multiplying gate, a separate input
+([modules.md](modules.md#vca-amplifier-module)).
 
 ## Smart cables, poly-bus wires and the mod matrix
 

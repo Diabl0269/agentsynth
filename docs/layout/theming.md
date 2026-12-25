@@ -166,8 +166,8 @@ rather than repeating it.
 | `iconSize` | `16` | Icon render size in library and status-bar contexts (px) |
 | `timelinePanelHeight` | `220` | Timeline panel **default** height and minimum drag height (px) — the live height is the user's, persisted under the `timelinePanelHeight` setting key (see [timeline](../timeline/timeline.md#panel-height)) |
 | `timelineTrackHeaderWidth` | `240` | Timeline track-header column width (px) — wide enough that the M/S/R/Monitor toggle row and the fold arrow still leave a name like "AI Pad A" whole, so tracks named alike (an A/B pair) stay distinguishable |
-| `timelineTransportBarHeight` | `34` | Timeline transport-bar strip height (px) — sized so `TimelineTransportBar`'s 26 px glyph buttons are not clamped back down by the strip |
-| `timelineRulerHeight` | `30` | Timeline ruler strip height, top of the lanes region (px) — the strip carries TWO tiled rows, the bar/beat numbers (17 px) and the marker band (13 px); at 24 the marker flag was squeezed to 9 px |
+| `timelineTransportBarHeight` | `35` | Timeline transport-bar strip height (px) — the bar's 24 px [chips](chrome.md#neutral-chips) sit in its middle |
+| `timelineRulerHeight` | `35` | Timeline ruler strip height, top of the lanes region (px) — the strip carries TWO tiled rows, the bar/beat numbers (17 px) and the marker band (13 px); at 24 the marker flag was squeezed to 9 px |
 | `timelineSectionStripHeight` | `24` | The Sections strip above the timeline ruler (px); 0 when the strip is hidden. Code-only, not in the theme JSON ([sections](../timeline/sections.md)) |
 | `timelineTrackRowHeight` | `56` | The row height BOTH the track-header column and the clip-lane area lay their rows out at — the single source keeping header rows and clip rows aligned. `TimelineTrackHeaderComponent::kRowHeight` is only the headless literal fallback and is kept equal to this default. |
 | `timelineAutomationLaneRowHeight` | `40` | One automation lane row folded out under its track (px), scaled by the vertical zoom like `timelineTrackRowHeight` ([automation](../timeline/automation.md#lane-rows)) |
@@ -337,6 +337,20 @@ ratio = (max(L1,L2) + 0.05) / (min(L1,L2) + 0.05)
 
 `Tests/UI/Theme/ThemeTests.cpp` enforces `ratio >= 4.5` for every built-in automatically.
 
+### Buttons
+
+The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); apply one again after a theme change.
+
+| Style | Use it for |
+|---|---|
+| Plain `juce::TextButton` | The default, including a card's primary action (filled with the accent). |
+| `applyOutlinedStyle` | A second action beside a primary one. |
+| `applyChipStyle` | A small choice or suggestion that sits in content and must read as a button: a follow-up suggestion, the reply quote. 12 px text, `surfaceHi` fill, accent while lit. |
+
+**The 3:1 border rule.** A chip's border reaches 3:1 (WCAG 1.4.11) against `bg0` **and** against whatever it sits on.
+On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
+A translucent colour is taken as drawn over `bg0`. A footer toggle pill's off outline shares the floor: it is nudged to 3:1 against `surface` and `bg0` at paint time (a lit pill's rim mixes to the tick colour and is unchanged).
+
 ## Colour-code kinds
 
 Every type label in the app is colour-coded: one hue per kind, so a row's kind reads at a glance without reading the
@@ -358,6 +372,7 @@ and a test fails for any tag the code can set that does.
 | Marker | Sources |
 | Action | Sequencing |
 | Project | Utility |
+| Template | Utility |
 | View | Utility |
 | Setting | Utility |
 | New | text (`textPrimary`) |
@@ -517,7 +532,11 @@ implemented in `AppLookAndFeel`:
   80 ms under Reduce Motion (colours only, nothing moves); Animations: Off and any button that is not on screen
   (headless tests, pixel goldens) land on the final state at once, so a draw with no VBlank reads the final
   look. Frames run only while a tween runs and repaint only that button. A `DrawableButton`'s icon image is a
-  child the owner tints itself (`setImages`), so it still swaps instantly with the state.
+  child the owner tints itself (`setImages`), so it still swaps instantly with the state. Two more states ease
+  the same way, set as button properties: mixed (`kMixedProperty`) and ringed (`kRingProperty`): a 2 px edge in
+  `buttonOnColourId` and the label in it, the middle left empty, for a state the button does not hold itself (the
+  ringed M of a track muted by its folder, [muted looks](../timeline/tracks.md#muted-looks)). The solid on fill
+  draws over the ring, so a ringed M that is also pressed fills in.
 - **On/off switch** — `synth::ui::SwitchGlide` (`Source/UI/Layout/SwitchGlide.h`) is the one hand-painted switch (a
   pill with a round knob; the Cmd+K rows and every switch-styled toggle use it). A `juce::ToggleButton` marked
   `AppLookAndFeel::kSwitchToggleProperty` (the Preferences rows and the Appearance family toggle) is drawn by
@@ -531,10 +550,10 @@ implemented in `AppLookAndFeel`:
   bar's button: a group-coloured chip, a multi-role glyph and a caption, painted by
   `AppLookAndFeel::drawToolbarButton` (free function `paintToolbarButton` outside any
   `AppLookAndFeel`). See [toolbar buttons](chrome.md#toolbar-buttons).
-- **Side-pane toggle** — `SidePaneToggleButton` is a `Bare` `IconButton` whose glyph is
+- **Side-pane toggle** — `SidePaneToggleButton` is a [neutral](chrome.md#neutral-chips) `ToolbarButton` whose glyph is
   `Glyph::SidePane` (a window with a divider after its left strip) while the pane is closed and
-  `Glyph::SidePaneOpen` (the strip filled) while it is open, via `setGlyphWhenOn`. It keeps its tooltip,
-  title, description and its binding to the pane; colours and the focus ring come from `drawIconButton`.
+  `Glyph::SidePaneOpen` (the strip filled) while it is open. It keeps its tooltip, title, description and its binding
+  to the pane.
 - **Chip** — `AppLookAndFeel::drawChip(g, bounds, ChipState)` (free function `synth::theme::paintChip`,
   which a control outside any `AppLookAndFeel` calls with a default `Theme`) paints the chip surface and
   nothing else: `surface` fill (`surfaceHi` when `raised`, `toolActive` when `active`), brighter on hover
@@ -682,7 +701,7 @@ implemented in `AppLookAndFeel`:
   `tooltipWindow{ this }`). The tooltip `ColourIds` and the `drawTooltip` override live in
   `AppLookAndFeel`; this instance is what causes them to take effect. Feature code calls
   `setTooltip()` on individual controls. **No second `TooltipWindow` should be created anywhere
-  else.**
+  else**, apart from the pop-up menu switch rows' own ([Menu switch rows](#menu-switch-rows)).
 
 **MidiKeyboardComponent is themed by the card, not by `applyTheme()`.** `juce_audio_utils` is not
 linked into `Core` — it would bloat the headless test binary — so `AppLookAndFeel::applyTheme()`
@@ -727,6 +746,27 @@ and `AppLookAndFeel::knobStyleFor` / `faderStyleFor` walk the parent chain for t
 does for the family. `refreshControlStyle` (`ControlStyleCards.h`) runs when a card is built, in every
 `updateComponents` pass (so undo and redo restore it) and when `MainComponent` sees the setting text change.
 Controls with no card above them (the mixer strips, the controller surfaces) keep the app-wide style.
+
+## Menu switch rows
+
+`synth::ui::addMenuSwitchRow` (`Source/UI/Layout/MenuSwitchRow.h`) is the pop-up menu row with a trailing on/off
+switch. The track Input menu and the mixer Output menu use it, so both look and behave the same.
+
+- The switch is `SwitchGlide`; the name fades from muted to full with it. The row has one width in both states, so
+  the menu never resizes.
+- A click on the switch flips it and the menu stays open. A click on the rest of the row picks it, when it can be
+  picked (an off input cannot).
+- Up and Down reach every row, off ones included; Space flips; Return picks; Esc closes the menu.
+- The row reads the real state (`MenuSwitch::read`, ten times a second) and never flips on its own, so a refused
+  microphone permission or an unplugged interface shows as it is. With the device gone the switch is dimmed and does
+  nothing.
+- The menu is its own desktop window, so it shows the switches' tooltips through its own `AppTooltipWindow`. Up,
+  Down and Space hide the tip until the pointer moves again, so it never covers the row the keys went to.
+- `showSwitch = false` makes an action row (the Input menu's "Turn on all its inputs"): the menu stays open while
+  the switches change things, so the row turns muted, with `blockedTip` as its reason, once it is not pickable.
+- A screen reader hears the name and state ("In 3, off", "In 1, on, selected"), with press and toggle actions.
+- The row is a `CustomComponent` that JUCE does not trigger itself, or a click on the switch would close the menu.
+  One key listener on the menu window therefore moves the highlight across the whole menu.
 
 ## Implementation notes
 

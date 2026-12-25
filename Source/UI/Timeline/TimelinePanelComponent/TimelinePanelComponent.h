@@ -53,13 +53,17 @@ namespace synth {
 class TransportService;
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 namespace ui {
+class EditToolStrip;    // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
 class ClipSizingButton; // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
 class PopoverSlot;      // Forward declaration (Source/UI/Layout/PopupHost.h)
 class DrumMachineComponent;
 class KeyRing; // Forward declaration (Source/UI/Layout/KeyRing.h): kept out of this widely included header
 struct DrumMachineHost;
+struct AudioClipEditorHost;
+class AudioClipEditorComponent;
 class ModMatrixPicker;      // Forward declaration (Source/UI/Graph/ModMatrixPicker.h): the add-automation picker
 class TimelineSectionStrip; // Forward declaration (Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h)
+class TempoLane;            // Forward declaration (Source/UI/Timeline/TempoLane/TempoLane.h)
 template <typename Id>
 class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelectionModel.h): keeps its reach low
 } // namespace ui
@@ -89,11 +93,15 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 // with the ruler; getViewState() exposes it so every consumer maps beats to pixels identically.
 // Headless-safe: paint()/resized() fall back to literal colours when the themed LnF is absent.
 namespace synth::ui {
-
+class TrackDropPreview;
+class TrackFolderFold;
+class TrackFreezeUi; // UI/Timeline/TrackFreezeUi.h
+class TimelineTakeLanes;
+class TimelineViewFit;
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
-    , private synth::TimelineDoc::Listener
+    , public synth::TimelineDoc::Listener // public: a channel strip's M re-runs it (MainComponentSetupTimeline.cpp)
     , private juce::ChangeListener
     // ONE shared timer for the header column's channel-chip meters -- see timerCallback() below.
     , private juce::Timer {
@@ -111,9 +119,7 @@ public:
     bool focusTransportBar();
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
-    // Wheel = horizontal scroll; Cmd+wheel (Ctrl on platforms without a Cmd key) = zoom around the
-    // cursor. See mouseWheelMove()'s definition in TimelinePanelLayout.cpp for the full modifier
-    // table and the ScrollPolicy rationale.
+    // Wheel = horizontal scroll; Cmd+wheel = zoom around the cursor (modifier table: TimelinePanelLayout.cpp).
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
 
     // Non-owning; may be null (tests, or before MainComponent finishes wiring).
@@ -121,8 +127,7 @@ public:
 
     void setMetronome(synth::Metronome* metronome); // Non-owning; may be null.
 
-    // Called from MainComponent's existing 10 Hz timer (only while this panel is visible); adds no
-    // timer of its own. See its definition in TimelinePanelComponent.cpp for what it does with the snapshot.
+    // Called from MainComponent's 10 Hz timer, only while this panel is visible; adds no timer of its own.
     void updateFromTransport(const synth::TransportService::PositionSnapshot& snapshot, double outputLatencySeconds);
 
     // Non-owning. Restores/persists the snap-selector choice, forwards to the transport bar and the
@@ -153,6 +158,7 @@ public:
     // model; the lane area only holds a reference to it (see TimelineClipLaneArea's ctor).
     synth::ui::ClipSelectionModel& getClipSelection() noexcept { return clipSelection_; }
     synth::ui::TimelineClipLaneArea& getClipLaneArea() noexcept { return clipLaneArea_; }
+    bool revealClip(synth::ClipId id); // scrolls to the clip and selects it; false when the doc has none
     // const overload: MainComponent::resolveEditSurface() is const; it only compares addresses.
     const synth::ui::TimelineClipLaneArea& getClipLaneArea() const noexcept { return clipLaneArea_; }
 
@@ -164,6 +170,7 @@ public:
     EditTool getActiveTool() const noexcept { return activeTool_; }
     /** The strip button for a tool. Never null once the panel is constructed. */
     juce::DrawableButton* getToolButton(EditTool tool) const noexcept;
+    EditToolStrip& getToolStrip() noexcept { return *toolStrip_; }
     /** Every button this panel owns that has a keyboard shortcut, with its action id: the hint overlay's targets. */
     std::vector<std::pair<juce::Component*, juce::String>> getShortcutHintTargets();
 
@@ -173,7 +180,7 @@ public:
     /** Picks Draw and `shape`, and stamps it over the lane range when there is one: a shape button or key. */
     void pickDrawShape(DrawShape shape);
     /** The Draw tool button: shows the current shape, opens the flyout (corner click, hold or shape-menu key). */
-    DrawPenButton& getDrawPenButton() noexcept { return *penButton_; }
+    DrawPenButton& getDrawPenButton() noexcept;
     /** Opens the pen's shape flyout (a toggle: a second call closes it). */
     void openShapeFlyout();
     TimelineAutomationLanes& getAutomationLanes() noexcept { return automationLanes_; }
@@ -225,10 +232,8 @@ public:
     // copyRange() then deletes the range as ONE recordTimelineChange. False when the copy fails.
     bool cutRange();
 
-    // ---- Clip editors (piano roll, drum machine) ----
-    // Each swaps the lanes for an editor on clip `id` (a no-op if not a live clip); openClipEditor picks the drum
-    // machine on a Drum Kit track, else the roll. openDrumMachineOnTrack opens the clip under the playhead or adds a
-    // one-bar one.
+    // ---- Clip editors (piano roll, drum machine, audio editor) ----
+    // Each swaps the lanes for an editor on clip `id` (a no-op if not a live clip); openClipEditor picks by the clip.
     void openClipEditor(synth::ClipId id);
     void openPianoRoll(synth::ClipId id);
     void closePianoRoll();
@@ -236,6 +241,9 @@ public:
     void openDrumMachine(synth::ClipId id);
     bool openDrumMachineOnTrack(synth::TrackId trackId);
     void closeDrumMachine();
+    void openAudioClipEditor(synth::ClipId id);
+    void closeAudioClipEditor();
+    synth::ui::AudioClipEditorComponent& getAudioClipEditor() const noexcept;
     bool clipEditorOpen() const noexcept; // THE test for "an editor covers the clip lanes"; never ask one editor alone
     bool isPianoRollOpen() const noexcept { return pianoRoll_.isOpen(); }
     synth::ui::DrumMachineComponent& getDrumMachine() const noexcept;
@@ -301,8 +309,7 @@ public:
     // The panel's own keys (tools, snap, loop, follow) -- see TimelinePanelShortcuts.cpp.
     bool keyPressed(const juce::KeyPress& key) override;
 
-    // The cursor-glide keys are held, so their release has to be seen -- see TimelinePanelCursorGlide.cpp.
-    // Both return false: they only observe, so the event keeps bubbling.
+    // Held glide keys: their release has to be seen (TimelinePanelCursorGlide.cpp); both only observe, so return false.
     bool keyStateChanged(bool isKeyDown) override;
     void modifierKeysChanged(const juce::ModifierKeys& modifiers) override;
 
@@ -313,12 +320,12 @@ public:
     }
     synth::ui::TimelineCursorGlide& getCursorGlide() noexcept { return cursorGlide_; }
     void setGlideClockForTest(std::function<double()> nowMs) { glideClockForTest_ = std::move(nowMs); }
+    void setKeyedWhileClosed(bool closed) noexcept { keyedWhileClosed_ = closed; } // a global key, timeline off screen
 
     // Trackpad pinch: plain = time and row height together, Option/Shift = rows only, Cmd = time only.
     void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
 
-    // Pure geometry getters — later tasks and tests build on the same rects rather than
-    // re-deriving the arithmetic in resized().
+    // Pure geometry getters: later tasks and tests reuse these rects rather than re-deriving resized()'s arithmetic.
     juce::Rectangle<int> getTransportBarBounds() const noexcept { return transportBarBounds_; }
     // The WHOLE left column, including the "+ MIDI Track" strip at its top — the three regions
     // still tile the panel exactly (see TimelinePanelComponentTest.PanelRegionsTile).
@@ -353,8 +360,8 @@ public:
      *  @return true when the division changed. */
     bool cycleSnapValue(int direction);
 
-    /** Horizontal zoom by `factor` (> 1 in, < 1 out) around the CENTRE of the visible lanes. A
-     *  non-finite or non-positive factor is ignored. */
+    /** Horizontal zoom by `factor` (> 1 in, < 1 out) around the centre of the visible lanes; a bad factor is ignored.
+     */
     void zoomTimelineHorizontal(double factor);
 
     /** Vertical (track row height) zoom by `factor`, anchored on the middle row of the visible lanes. */
@@ -368,24 +375,21 @@ public:
     void setScrollInverted(bool inverted) noexcept;
     bool isScrollInverted() const noexcept { return scrollInverted_; }
 
-    /** App-level ZOOM-direction preference for the Cmd/Cmd+Shift wheel-zoom gestures (horizontal
-     *  and vertical) — independent of setScrollInverted above, which governs the PLAIN-scroll
-     *  branches only. Default false = "up zooms in". Forwarded to the piano roll for the same
-     *  reason setScrollInverted is. */
+    /** App-level zoom-direction preference for the Cmd and Cmd+Shift wheel zooms, apart from setScrollInverted
+     *  (plain scroll). Default false = "up zooms in". Forwarded to the piano roll too. */
     void setZoomScrollInverted(bool inverted) noexcept;
     bool isZoomScrollInverted() const noexcept { return zoomScrollInverted_; }
 
-    /** The user's bindings for this panel's OWN keys: the seven tool digits, the snap toggle, the loop
-     *  toggle and loop-the-selection. Non-owning and may stay null -- with no manager installed
-     *  keyPressed() falls back to the hardcoded Cubase defaults. Escape and anything the app
-     *  dispatches as a command (Cmd+C/V/X/D, Space, the grid commands) are not resolved through
-     *  here -- see its definition in TimelinePanelComponent.cpp for the rest of the contract. */
+    /** The user's bindings for this panel's OWN keys (tool digits, snap, loop, loop-the-selection); non-owning, may
+     *  stay null (then the hardcoded Cubase defaults). Commands the app dispatches are not resolved here. */
     void setShortcutManager(ShortcutManager* manager);
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
 
     TimelineViewState& getViewState() noexcept { return viewState_; }
+    TimelineViewFit& viewFit(); // zoom to song, selection or loop, and back (TimelinePanelViewFit.cpp)
     TimelineRulerComponent& getRuler() noexcept { return ruler_; }
     TimelineSectionStrip& getSectionStrip() noexcept; // defined in the .cpp: the strip header stays out of here
+    TempoLane& getTempoLane() noexcept { return *tempoLane_; }
     // Re-reads the "show the Sections strip" setting and re-lays out when the strip's height must change.
     void refreshSectionsStripSetting();
     TimelinePlayheadOverlay& getPlayhead() noexcept { return playhead_; }
@@ -393,10 +397,10 @@ public:
     SnapToggleButton& getSnapToggleButton() noexcept { return snapToggleButton_; }
     // play/stop/record/loop + BPM/time-sig editors + the bar:beat readout.
     TimelineTransportBar& getTransportBar() noexcept { return transportBar_; }
+    bool stopClipLoopIfRunning(); // Play / Stop ends a clip editor's loop first; true when that was the whole job
 
     // ---- Follow playhead ----
-    // "Keep the playhead on screen while it plays" (default OFF, TimelinePanelFollowMode.cpp); the mode and pin point
-    // are separate.
+    // "Keep the playhead on screen while it plays" (default OFF, TimelinePanelFollowMode.cpp); mode and point apart.
     void setFollowPlayheadEnabled(bool enabled);
     bool isFollowPlayheadEnabled() const noexcept { return follow_.enabled; }
     FollowMode getFollowMode() const noexcept { return follow_.mode; }
@@ -408,9 +412,7 @@ public:
     std::function<void(const juce::String&)> onShowMessage;
     /** Test seam: a test drives the click via `getFollowPlayheadButtonForTest().onClick()`. */
     FollowPlayheadButton& getFollowPlayheadButtonForTest() noexcept { return followPlayheadButton_; }
-    ClipSizingButton& getClipSizingButton() noexcept {
-        return *clipSizingButton_;
-    } // the edit-tool strip's Sizing field
+    ClipSizingButton& getClipSizingButton() noexcept { return *clipSizingButton_; } // the tool strip's Sizing field
 
     /** How many times updateFromTransport() has run; proves the 10 Hz poll never reaches a hidden panel. */
     int getTransportUpdateCountForTest() const noexcept { return transportUpdateCount_; }
@@ -428,10 +430,10 @@ public:
     void refreshRoutingPane();
     /** The selected track: the header row that was last clicked or moved to with the arrow keys; invalid when none. */
     synth::TrackId getSelectedTrackId() const;
-    /** Every selected track, in timeline order. A view-state selection (never on TimelineDoc, never undoable); the
-     *  primary track (getSelectedTrackId()) may be absent after a Cmd/Ctrl-click took it out. */
+    /** Every selected track, in timeline order (view state, never undoable). */
     std::vector<synth::TrackId> selectedTracks() const;
     bool isTrackSelected(synth::TrackId id) const;
+    void revealTrack(synth::TrackId id); // scrolls its row into view, only when it is off screen; moves no focus
     /** Selects exactly `ids` and moves focus to `primary` (a duplicate's or a paste's new tracks). */
     void selectTracks(const std::vector<synth::TrackId>& ids, synth::TrackId primary);
     void selectAllTracks();                                                         // Cmd+A on a track row: every track
@@ -496,19 +498,15 @@ public:
     static constexpr int kAddTrackPresetInstrumentMenuIdBase = 6000;
     static constexpr int kAddTrackPresetBusMenuIdBase = 7000; // same contract as the two above
 
-    /** Adds a marker at the transport's current position, named "Marker N", coloured from the
-     *  theme (see defaultMarkerColourArgb) — ONE recordTimelineChange when an undo manager is
-     *  installed. Returns the new id, or an invalid one when there is no doc or the doc refused
-     *  (kMaxMarkers). Public because it IS the "Add Track" menu's Add Marker action and the seam a
-     *  test drives instead of the async menu. */
+    /** Adds a marker "Marker N" at the playhead, ONE undo step; its id, or invalid when the doc refused (kMaxMarkers).
+     */
     synth::MarkerId addMarkerAtPlayhead();
 
     ToolbarButton& getAddTrackButton() noexcept { return addTrackButton_; }
     /** The "Show button labels" preference for Add Track and Snap: names beside the icons, or icons only. */
     void setToolbarLabelsShown(bool shown);
 
-    /** Applies an "Add Track" menu choice. Exposed as the headless test seam for a menu that never
-     *  runs in a test process. Anything else is ignored. */
+    /** Applies an "Add Track" menu choice (the headless test seam for a menu that never runs in a test process). */
     void applyAddTrackMenuChoice(int menuId);
     juce::Viewport& getTrackHeaderViewport() noexcept { return trackHeaderViewport_; }
     juce::Component& getTrackHeaderListForTest() noexcept { return trackHeaderList_; } // what a reorder drag paints
@@ -516,7 +514,7 @@ public:
     synth::ui::WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
     /** Lets the undo/redo row glide run on an off-screen panel (no peer, so isShowing() is false). */
     void forceTrackGlideForTest(bool on) noexcept { trackGlideForcedForTest_ = on; }
-    /** One frame of the row glide, as the VBlank pump would run it; the setter below swaps its clock (empty: real). */
+    /** One frame of the row glide, as the VBlank pump would run it. */
     void advanceTrackGlideForTest() { onTrackReorderFrame(); }
     void setTrackGlideClockForTest(std::function<double()> nowMs) { trackReorder_.setClock(std::move(nowMs)); }
     /** True from the first drag step of a track reorder until its drop has finished settling. */
@@ -534,27 +532,31 @@ public:
                    : nullptr;
     }
 
-    // ---- focused track (ephemeral UI state — NOT on TimelineDoc, never touches undo/reconcile) ----
-    // Which track header row currently holds keyboard focus, as an index into the doc's track order
-    // (-1 = none) -- see TimelinePanelTrackHeaders.cpp for the full focus-movement contract.
+    // The track header row holding keyboard focus, as an index into the doc's track order (-1 = none).
     int getFocusedTrackIndexForTest() const noexcept { return focusedTrackIndex_; }
     /** Track header rows constructed since this panel was made (a row kept across a sync is not counted). */
     int getTrackHeadersBuiltForTest() const noexcept { return trackHeadersBuilt_; }
     /** The lane header or modulator row keyboard focus last moved to, or null on a track row or "Add Track". */
     juce::Component* getKeyboardLaneStopForTest() const noexcept { return keyboardStop_.getComponent(); }
     bool selectAdjacentTrack(int direction);
-    /** Delete and undo motion (TimelinePanelTrackListMotion.cpp). Call noteTracksLeaving() before a change that may
-     *  remove tracks (a delete, or an undo/redo that drops one) and finishTrackListChange() once the change and every
-     *  re-sync it caused have landed: a removed row shrinks away and the rows below close the gap; a row an undo
-     *  brings back is made room for, grows back and gets a fading outline. Both are no-ops off screen.
-     *  armTrackInsertMotion() before an add or a duplicate makes the new row grow as the rows below make room, in one
-     *  movement; the arm lasts until the next finishTrackListChange(). */
+    /** Delete and undo motion (TimelinePanelTrackListMotion.cpp). noteTracksLeaving() before a change that may remove
+     *  tracks, finishTrackListChange() once it and every re-sync have landed: a removed row shrinks away and the rows
+     *  below close the gap; an undo makes room and grows the row back. armTrackInsertMotion() before an add or
+     *  duplicate grows the new row in one movement (until finishTrackListChange()). Off screen all are no-ops. */
     void noteTracksLeaving();
-    void armTrackInsertMotion(); // call before the add: it pictures the list as it stands
+    void armTrackInsertMotion();
     void finishTrackListChange();
-    /** `copy` is a duplicate of `source`: its row comes out of the source row (and, on undo, goes back into it) in one
-     *  movement with the rows below, instead of growing out of nothing. Call before finishTrackListChange(). */
+    /** `copy` came out of `source` (a duplicate, or a folder out of its first member): its row grows out of that row
+     *  and, on undo, goes back into it. Call before finishTrackListChange(). */
     void noteDuplicateOrigin(synth::TrackId copy, synth::TrackId source);
+    void groupSelectedTracks();                // the selected Midi and Audio tracks into one folder row
+    void ungroupFolder(synth::TrackId folder); // dissolve it; its members stay where they are
+    void toggleFolderCollapsed(synth::TrackId folder);
+    TrackFolderFold& getFolderFoldForTest() noexcept { return foldState(); }
+    TrackDropPreview& dropPreview(); // where a row drag would land
+    /** The frozen tracks' shared look, toggle and edit lock; the host sets its callbacks (TimelinePanelFreeze.cpp). */
+    TrackFreezeUi& freezeUi();
+    TimelineTakeLanes& takeLanes(); // the take lanes under audio tracks with takes; made on first use
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
@@ -565,7 +567,8 @@ public:
     void focusAddTrackButton();
     /** True while "Add Track" holds keyboard focus (or, in test mode, was last focused through this panel). */
     bool isAddTrackButtonFocused() const;
-    /** Keys for "Add Track" while it holds focus; false for any other focus owner or an unclaimed key. */
+    /** Keys for the Add row (Tempo, "Add Track") while one holds focus; false for any other owner or an unclaimed key.
+     */
     bool handleAddTrackButtonKey(const juce::KeyPress& key);
     /** The "Add Track" picker's close callback (rationale beside the definition). */
     void finishAddTrackMenu(int result, bool openedFromKeyboard);
@@ -617,6 +620,8 @@ private:
     bool handleDrawShapeKey(const juce::KeyPress& key);
     // Lays out the transport row (snap, follow, tool strip, transport bar).
     void layoutTransportRow();
+    bool barCaptionsFit() const;
+    void showBarCaptions(bool shown);
 
     // ---- Side pane (TimelinePanelSidePane.cpp) ----
     void initSidePane();
@@ -645,16 +650,12 @@ private:
     std::unique_ptr<ListSelectionModel<synth::TrackId>> trackSelection_; // built in the constructor
     // A plain press on one of several selected tracks: they collapse to it on release, so the press can drag them all.
     synth::TrackId pendingClickCollapse_;
-    // onFocusMoveRequested's destination: `direction` is -1 (Up) or +1 (Down) -- see its definition
-    // in TimelinePanelTrackHeaders.cpp for the clamping rule.
+    // onFocusMoveRequested's destination: `direction` is -1 (Up) or +1 (Down), clamped.
     void moveFocusedTrack(int direction);
-    // Brings row `index` fully inside the header viewport's visible window -- see its definition in
-    // TimelinePanelTrackHeaders.cpp for why it reads trackScrollY rather than the viewport's own
-    // cached visible area.
+    // Brings row `index` fully inside the header viewport's visible window.
     void ensureTrackVisible(int index);
     int focusedTrackIndex_ = -1;
     void stepTrackFocusFromHeader(int direction);
-
     // ---- Lanes in the arrow order (TimelinePanelLaneKeyboard.cpp) ----
     // Under a track whose lanes are open, Up/Down visit each lane header and its modulator rows before the next track;
     // folded lanes are skipped. `keyboardStop_` is the lane header or modulator row last moved to (null while a track
@@ -668,28 +669,21 @@ private:
     bool recordFocusForTest_ = false;
     bool addTrackFocusRecorded_ = false;
     bool addTrackFromTop_ = false; // "Add Track" entered from above (root Down, Up off row 0), not from the last row
-
     // ---- Clip keyboard mode (TimelinePanelClipKeyboard.cpp) ----
     bool enterTrackClips(synth::TrackId trackId);
     void followKeyboardClip(synth::ClipId id);
     void returnToTrackHeader(synth::TrackId trackId);
     void wireClipLaneCallbacks();
-
     // ---- Instrument -> Plugin submenu click-resolution snapshot ----
     // The exact option list `buildAddTrackMenu()` used to populate the "Plugin" sub-submenu, so
     // `applyAddTrackMenuChoice` resolves `kAddInstrumentPluginMenuIdBase + index` against what the
-    // user actually saw rather than re-running collectInstrumentPluginMenuOptions() (which can have
-    // changed — see kAddInstrumentPluginNoneMenuId's comment). Left as-is between menu builds
-    // (never cleared on dismiss/apply): a stale snapshot from a menu that was shown but never acted
-    // on is harmless, since nothing indexes it until another click arrives.
+    // user actually saw (see kAddInstrumentPluginNoneMenuId's comment). Never cleared: nothing indexes it until
+    // another click arrives.
     std::vector<synth::PluginIdentity> instrumentPluginMenuSnapshot_;
-    // Same snapshot-not-re-collect contract, for the two grouped preset submenus.
     std::vector<synth::TrackPresetInfo> audioTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> instrumentTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> busTrackPresetMenuSnapshot_; // same contract
-
-    // ---- track-reorder drag: raw screen Y from the row feeds the shared ReorderDragAnimator
-    // (TimelinePanelTrackDrag.cpp)
+    // ---- track-reorder drag (TimelinePanelTrackDrag.cpp) ----
     void beginTrackDrag(synth::TrackId trackId, int screenY);
     void updateTrackDrag(int screenY);
     void endTrackDrag();
@@ -711,9 +705,22 @@ private:
     bool trackGlideForcedForTest_ = false;
     void glideTrackRowsFrom(const std::vector<GlideRow>& old);
     float trackPointerY(int screenY) const;
-    // Places every row: static slots, or the animator's positions while a reorder is in flight.
-    void placeTrackHeaders();
-    // The resize strip along the bottom of a track's open lane block (see TimelinePanelTrackHeight.cpp).
+    void placeTrackHeaders(); // every row: static slots, or the animator's positions while a reorder is in flight
+    void retargetFolders(bool animate);                // the fold tween follows the doc's collapsed flags
+    void applyFolderFold();                            // row heights, header visibility and lane pools follow the tween
+    int stepVisibleRow(int from, int direction) const; // the next row not folded away, or -1
+    bool isRowHiddenInFolder(int index) const;
+    bool handleFolderKey(const juce::KeyPress& key);
+    void moveSelectedRows(int direction);        // the move keys (Alt+Up / Down by default) on a track row
+    void leaveFoldedRows(synth::TrackId folder); // selection and cursor off rows that fold away, onto `folder`
+    bool movingRowsByKey_ = false;
+    std::unique_ptr<TrackDropPreview> dropPreview_; // made on the first drag
+    std::unique_ptr<TrackFolderFold> folderFold_;   // made on first use (keeps its header out of this one)
+    TrackFolderFold& foldState();
+    std::unique_ptr<TrackFreezeUi> freezeUi_;      // made on first use (TimelinePanelFreeze.cpp)
+    std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)
+    std::unique_ptr<TimelineViewFit> viewFit_;     // made on first use (TimelinePanelViewFit.cpp)
+    bool handleTakeKey(const juce::KeyPress& key);
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 
     // Delete and undo motion: the picture of the rows taken before a removal, which tracks the last rebuild added and
@@ -753,14 +760,10 @@ private:
     void initAutomationLanes();
     void initSongKeyField(); // the transport bar Key field's hooks, part of the constructor
     void fitProjectToSongKey(const MusicalScale& key);
-    // Re-syncs the lane pools, pushes their row geometry into the clip lanes and relayouts.
-    void syncAutomationLanes();
-    // Pushes the lanes' extra heights and the section-row override into the clip lanes' layout.
-    void pushAutomationGeometry();
-    // Pushes fold state into the track headers, relayouts the rows and re-clamps the scroll.
-    void layoutAutomationRows();
-    // Repositions the lane editors after a scroll, resize or relayout.
-    void placeLaneBodies();
+    void syncAutomationLanes();    // re-syncs the lane pools, pushes their row geometry and relayouts
+    void pushAutomationGeometry(); // the lane and take extra heights and the section-row override, into the layout
+    void layoutAutomationRows();   // pushes fold state into the headers, relayouts and re-clamps the scroll
+    void placeLaneBodies();        // repositions the lane and take editors after a scroll, resize or relayout
     // The picker for `track`, wired to create and show the chosen lane; null without a host or doc.
     std::unique_ptr<ModMatrixPicker> buildAddAutomationPickerFor(synth::TrackId track);
     void addAutomationLaneFromPicker(synth::TrackId track, const TrackHeaderHost::AutomatableParameter& parameter);
@@ -779,15 +782,10 @@ private:
 
     // ---- Edit-tool strip ----
     EditTool activeTool_ = EditTool::Select;
-    // Seven radio-group icon buttons, indexed by EditTool. unique_ptrs because juce::DrawableButton
-    // has no default constructor (it needs a name and a style up front).
-    std::array<std::unique_ptr<juce::DrawableButton>, kAllEditTools.size()> toolButtons_;
-    // Re-applies the strip icons and highlight from the LookAndFeel (constructor, lookAndFeelChanged, parent change).
-    void applyToolStripTheme();
+    std::unique_ptr<EditToolStrip> toolStrip_;
+    bool toolbarLabelsShown_ = true; // the preference; a narrow bar still drops its captions
     void announceTool(EditTool tool);
     void lookAndFeelChanged() override;
-    // Needed beside lookAndFeelChanged(): see TimelinePanelStrips.cpp.
-    void parentHierarchyChanged() override;
 
     // The Viewport's content: a plain container whose height is (track count * row height). Also
     // draws the track-reorder gap marker -- see its paint() definition in
@@ -808,22 +806,21 @@ private:
     synth::ui::ClipSelectionModel clipSelection_;
     TimelineRulerComponent ruler_{viewState_};
     // Above the ruler, same x origin; 0 px while the piano roll or drum editor is open or the setting is off.
-    std::unique_ptr<TimelineSectionStrip>
-        sectionStrip_; // built in the constructor; forward-declared to keep header reach low
+    std::unique_ptr<TimelineSectionStrip> sectionStrip_; // built in the constructor
+    std::unique_ptr<TempoLane> tempoLane_; // pinned under the ruler; its button on the Add row (tempo-lane.md)
     int sectionStripHeight() const;
     // Over gridLanesBounds_, the rect this panel's paint() fills with the grid; a child added before playhead_, so
     // z-order reads grid -> clips -> playhead with no second place ever painting the grid.
     synth::ui::TimelineClipLaneArea clipLaneArea_{viewState_, clipSelection_};
-    // Occupies the same rect as clipLaneArea_, added right after it and invisible until opened, so z-order reads grid
-    // -> clips/editor -> playhead. It owns its own beat<->x mapping, so it is a LocalPlayheadClient of playhead_.
+    // Same rect as clipLaneArea_, added after it, hidden until opened; a LocalPlayheadClient of playhead_.
     synth::ui::PianoRollComponent pianoRoll_{viewState_};
     // The clip lanes and the roll cross-fade as one replaces the other (animation.md, "Fading things in and out").
     synth::ui::FadeVisibility clipLaneFade_{&clipLaneArea_};
     synth::ui::FadeVisibility rollFade_{&pianoRoll_};
     synth::ui::FadeOutPicture rollLeaving_;            // the roll or drum machine as it was, fading away over the lanes
     std::unique_ptr<synth::ui::DrumMachineHost> drum_; // same rect and cross-fade as the roll
-    // Added LAST in the constructor so it sits on top of the ruler AND the clip lane area/piano
-    // roll; spans ruler + lanes and intercepts no mouse clicks (see TimelinePlayheadOverlay's ctor).
+    std::unique_ptr<synth::ui::AudioClipEditorHost> audioEditor_; // likewise, for an audio clip
+    // Added LAST: over the ruler, lanes and editors; takes no clicks (see TimelinePlayheadOverlay's ctor).
     TimelinePlayheadOverlay playhead_{viewState_};
     NoteLengthBox snapCombo_;
     // Toggles TimelineViewState::snapEnabled; its state mirrors the shared flag via setSnapEnabled(), never owns it.
@@ -839,10 +836,11 @@ private:
     FollowPlayheadState follow_;
     void followViewToBeat(double beat);
     void wireFollowPlayheadModes();
-    FollowPlayheadButton followPlayheadButton_{"Follow Playhead", juce::DrawableButton::ImageOnButtonBackground};
+    FollowPlayheadButton followPlayheadButton_{"Follow Playhead"};
     void persistFollowPlayheadChoice();
     void wirePianoRollLoopRequest();
     void wireDrumMachine();
+    void wireAudioClipEditor();
     void wireClipPreview();
     void placeRollViewSwitch();
     bool isDrumKitClip(synth::ClipId id) const;
@@ -857,10 +855,11 @@ private:
         bool looping = false;
         double loopStartPpq = 0.0;
         double loopEndPpq = 0.0;
-
+        std::uint32_t tempoRevision = 0;
         bool operator==(const RulerTransportState& other) const noexcept {
             return timeSigNumerator == other.timeSigNumerator && timeSigDenominator == other.timeSigDenominator &&
-                   looping == other.looping && loopStartPpq == other.loopStartPpq && loopEndPpq == other.loopEndPpq;
+                   looping == other.looping && loopStartPpq == other.loopStartPpq && loopEndPpq == other.loopEndPpq &&
+                   tempoRevision == other.tempoRevision;
         }
     };
     RulerTransportState rulerState_;
@@ -881,7 +880,8 @@ private:
     synth::ui::TimelineCursorGlide::Host makeCursorGlideHost();
     synth::TransportNudgeState ownNudge_;
     synth::TransportNudgeState* nudge_ = &ownNudge_;
-    double lastOutputLatencySeconds_ = 0.0;     // as last handed to updateFromTransport
+    double lastOutputLatencySeconds_ = 0.0; // as last handed to updateFromTransport
+    bool keyedWhileClosed_ = false;
     std::function<double()> glideClockForTest_; // declared before cursorGlide_, whose host reads it
     synth::ui::TimelineCursorGlide cursorGlide_{*this, makeCursorGlideHost()};
 
@@ -981,7 +981,6 @@ private:
     synth::LaneId selectedAutomationLane_;
 
     DrawShape drawShape_ = DrawShape::Free;
-    DrawPenButton* penButton_ = nullptr;                        // the Draw entry of toolButtons_
     std::unique_ptr<PopoverSlot> shapeFlyoutSlot_;              // made on first use
     juce::Component::SafePointer<DrawShapeFlyout> shapeFlyout_; // the open flyout (or the test hook's)
     juce::Rectangle<int> transportBarBounds_;

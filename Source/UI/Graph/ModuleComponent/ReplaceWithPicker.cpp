@@ -45,6 +45,7 @@ const std::vector<ModuleChoiceCategory>& moduleChoiceCategories() {
         {"Utility",
          {{"Sample & Hold", ModuleType::SampleHold},
           {"Comparator", ModuleType::Comparator},
+          {"MIDI CC", ModuleType::MidiCc},
           {"Math", ModuleType::Math}}},
     };
     return categories;

@@ -19,6 +19,11 @@ ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, juce::AudioProcessorG
                                       juce::Component& anchor, juce::Rectangle<int> anchorScreenBounds,
                                       bool anchorIsRegion);
 
+/** The same for any curve target (a Macros knob's own curve). */
+ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, std::shared_ptr<ModCurveEditTarget> target,
+                                      juce::Component& anchor, juce::Rectangle<int> anchorScreenBounds,
+                                      bool anchorIsRegion);
+
 /** What an anchor's click runs: closes the box when it is open for `attenuverter` (returns false), else opens it
  *  (returns true). A press on the anchor never dismisses the box itself, so every anchor goes through here. */
 bool toggleModCurvePopover(GraphEditor& editor, juce::AudioProcessorGraph::NodeID attenuverter, juce::Component& anchor,
@@ -33,6 +38,14 @@ void closeModCurvePopover();
 bool modCurvePopoverContains(juce::Point<int> screenPoint);
 /** Run from the editor's 30 Hz tick: closes the open box when its attenuverter has vanished. */
 void tickModCurvePopover();
+
+/** Closes the box when it is open on this very target (returns false), else opens it (returns true). */
+bool toggleModCurvePopover(GraphEditor& editor, const std::shared_ptr<ModCurveEditTarget>& target,
+                           juce::Component& anchor, juce::Rectangle<int> anchorScreenBounds, bool anchorIsRegion);
+
+/** Makes `chip` edit a Macros knob's own curve and open the box on a click (a second click closes it). */
+void wireModCurveChip(ModCurveChip& chip, GraphEditor& editor, std::shared_ptr<ModCurveEditTarget> target,
+                      const juce::String& sourceName);
 
 /** Makes `chip` edit `attenuverter` and open the box on a click (a second click closes it). */
 void wireModCurveChip(ModCurveChip& chip, GraphEditor& editor, juce::AudioProcessorGraph::NodeID attenuverter,

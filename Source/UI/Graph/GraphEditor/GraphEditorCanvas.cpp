@@ -12,6 +12,7 @@
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Graph/CableScope/CableScopeController.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardStack.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -64,6 +65,10 @@ ModuleComponent* rebuildCard(juce::OwnedArray<ModuleComponent>& modules, juce::C
 // Ends the mod dot's "pick on canvas" mode (it holds no node pointer, but it highlights cards that are going away)
 // and then runs the owner's unbind hook.
 void GraphEditor::fireBeforeDetachAllModuleComponents() {
+    // A folded macro's face holds attachments on its members' parameters, which a removal frees: it goes first and
+    // syncMacroCards builds it again from whatever members are left.
+    for (auto* card : content.getMacroCards())
+        card->dropFaceBody();
     modDot_->endCanvasPick();
     if (onBeforeDetachAllModuleComponents)
         onBeforeDetachAllModuleComponents();
@@ -109,6 +114,9 @@ void GraphEditor::detachModuleComponentsFor(const std::vector<juce::AudioProcess
     std::set<juce::uint32> gone;
     for (auto id : doomed)
         gone.insert(id.uid);
+    for (auto* card : content.getMacroCards()) // see fireBeforeDetachAllModuleComponents
+        if (card->faceBoundTo(doomed))
+            card->dropFaceBody();
     auto& modules = content.getModules();
     for (auto* comp : modules) // pictured while still bound; a no-op outside a restore's glide Scope
         if (gone.count(comp->getNodeId().uid) != 0)
@@ -135,6 +143,8 @@ void GraphEditor::detachModuleComponentsFor(const std::vector<juce::AudioProcess
     modMatrix.clearRows();
 }
 
+// A removal that goes around the restore seams (a mixer row's Remove) frees processors a folded macro's face is bound
+// to; the face goes first and the next sync builds it again from the members that are left.
 void GraphEditor::updateComponents() {
     // Not re-entrant: a card constructed below is not in `modules` until this pass adds it, so a nested pass
     // would not see it and would build a second card for the same node, and so on without end. Nothing may
@@ -696,6 +706,7 @@ void GraphEditor::mouseMove(const juce::MouseEvent& e) {
     std::optional<VisibleCable> newCable = getCableAt(localPos.toFloat());
     if (newCable)
         newId = newCable->id;
+    canvasMemo_->cableScope().pointerMoved(e.getPosition(), newCable);
 
     // Repaint only when the hovered cable actually CHANGES, not on every mouse move. (The canvas
     // already repaints at 30Hz for the wire animation, so this just marks the next frame dirty
@@ -732,6 +743,7 @@ void GraphEditor::mouseExit(const juce::MouseEvent&) {
 }
 
 void GraphEditor::mouseDown(const juce::MouseEvent& e) {
+    canvasMemo_->cableScope().pressed();
     edgeScroll_->notePointer(e); // the global listener hears the press only after this handler arms a drag
     // Clicking away from an inline title editor commits it. Done explicitly and FIRST rather than
     // leaning on the grabKeyboardFocus() below to fire onFocusLost: that ordering happens to work
@@ -831,7 +843,7 @@ void GraphEditor::mouseDown(const juce::MouseEvent& e) {
         const auto beginMacroBodyDrag = [this, &localPos](const juce::String& macroId) {
             macroController_.selectMacroForDrag(macroId); // kept when it is selected with others: they all move
             if (undoManager)
-                undoManager->captureBeforeState(audioEngine.getGraph());
+                macroDragUndo_ = undoManager->beginGesture(audioEngine.getGraph());
             beginSelectionDrag();
             macroController_.beginMacroUnitDrag(macroId); // holds the parent's border still while it drags
             macroChipDragId = macroId;

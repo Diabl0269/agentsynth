@@ -201,6 +201,84 @@ TEST(FocusRegionRegistryTest, FocusRegionByIdUnknownIdReturnsFalse) {
     EXPECT_FALSE(reg.focusRegionById("nope"));
 }
 
+// The transient stop (the action toast): Tab from any region enters it while it is live, Tab from inside it goes on
+// after the region focus came from, and while it is not live the cycle is the plain region cycle.
+namespace {
+struct TransientStopRig {
+    juce::Component parent, a, b, c, stopRoot, stopButton;
+    synth::ui::FocusRegionRegistry reg;
+    bool live = true;
+    std::vector<juce::String> focused;
+    juce::Component* enteredFrom = nullptr;
+    int entries = 0;
+    TransientStopRig() {
+        for (auto* comp : {&a, &b, &c, &stopRoot})
+            parent.addAndMakeVisible(*comp);
+        stopRoot.addAndMakeVisible(stopButton);
+        reg.addRegion({"a", &a, nullptr, nullptr});
+        reg.addRegion({"b", &b, nullptr, nullptr});
+        reg.addRegion({"c", &c, nullptr, nullptr});
+        reg.onRegionFocused = [this](const juce::String& id) { focused.push_back(id); };
+        reg.setTransientStop({&stopRoot, [this] { return live; },
+                              [this](juce::Component* from) {
+                                  enteredFrom = from;
+                                  ++entries;
+                              }});
+    }
+};
+} // namespace
+
+TEST(FocusRegionRegistryTest, TabFromEveryRegionEntersALiveTransientStopInBothDirections) {
+    TransientStopRig rig;
+    for (auto* from : {&rig.a, &rig.b, &rig.c})
+        for (const bool forward : {true, false}) {
+            rig.entries = 0;
+            EXPECT_TRUE(rig.reg.shouldEnterTransientStop(from));
+            EXPECT_TRUE(rig.reg.cycleFocusFrom(from, forward));
+            EXPECT_EQ(rig.entries, 1);
+            EXPECT_EQ(rig.enteredFrom, from);
+        }
+    EXPECT_TRUE(rig.focused.empty()) << "no region took focus while the stop was entered";
+}
+
+TEST(FocusRegionRegistryTest, TabFromInsideTheTransientStopContinuesAfterTheRegionItCameFrom) {
+    TransientStopRig rig;
+    ASSERT_TRUE(rig.reg.cycleFocusFrom(&rig.b, true));
+    EXPECT_FALSE(rig.reg.shouldEnterTransientStop(&rig.stopButton));
+    EXPECT_TRUE(rig.reg.cycleFocusFrom(&rig.stopButton, true));
+    ASSERT_EQ(rig.focused.size(), 1u);
+    EXPECT_EQ(rig.focused.back(), "c");
+
+    rig.focused.clear();
+    ASSERT_TRUE(rig.reg.cycleFocusFrom(&rig.b, false));
+    EXPECT_TRUE(rig.reg.cycleFocusFrom(&rig.stopButton, false));
+    EXPECT_EQ(rig.focused.back(), "a") << "Shift+Tab goes before the region it came from";
+}
+
+TEST(FocusRegionRegistryTest, TabFromInsideTheStopWithItsOriginGoneStartsTheCycleAtTheEdge) {
+    TransientStopRig rig;
+    auto origin = std::make_unique<juce::Component>();
+    ASSERT_TRUE(rig.reg.cycleFocusFrom(origin.get(), true));
+    origin.reset();
+    EXPECT_TRUE(rig.reg.cycleFocusFrom(&rig.stopButton, true));
+    EXPECT_EQ(rig.focused.back(), "a");
+}
+
+TEST(FocusRegionRegistryTest, ATransientStopThatIsNotLiveLeavesTheCycleAlone) {
+    TransientStopRig rig;
+    rig.live = false;
+    EXPECT_FALSE(rig.reg.shouldEnterTransientStop(&rig.a));
+    EXPECT_TRUE(rig.reg.cycleFocusFrom(&rig.a, true));
+    EXPECT_EQ(rig.focused.back(), "b");
+    EXPECT_EQ(rig.entries, 0);
+}
+
+TEST(FocusRegionRegistryTest, ClearingTheRegionsKeepsTheTransientStop) {
+    TransientStopRig rig;
+    rig.reg.clear();
+    EXPECT_TRUE(rig.reg.shouldEnterTransientStop(&rig.a));
+}
+
 // ============================================================================
 // 2. Production wiring: what MainComponent actually registers, welcome-screen suppression, and the
 //    two direct-focus commands.
@@ -290,7 +368,7 @@ private:
 
 // The registry MainComponent builds must be exactly the documented regions, in the documented Tab-cycle order
 // (Toolbar, Library, Canvas toolbar, Canvas, Dock tabs, Timeline, Routing pane, Scale pane, Mixer, Controllers, AI
-// Panel, Mod Matrix).
+// Panel, Undo History, Mod Matrix).
 TEST_F(FocusRegionMainComponentTest, RegistersExactlyTheDocumentedRegionsInOrder) {
     // The mixer panel joined as a 7th region, registered right after "timeline" -- the two
     // share one dock (one tab visible at a time), so it belongs next to the region it splits from,
@@ -302,9 +380,9 @@ TEST_F(FocusRegionMainComponentTest, RegistersExactlyTheDocumentedRegionsInOrder
     juce::StringArray ids;
     for (const auto& region : mc.getFocusRegionsForTest().getRegions())
         ids.add(region.id);
-    EXPECT_EQ(ids,
-              juce::StringArray({"toolbar", "library", "canvasToolbar", "canvas", "dockTabs", "timeline",
-                                 "timelineRouting", "scaleAssist", "mixer", "midiRemote", "aiPanel", "modMatrix"}));
+    EXPECT_EQ(ids, juce::StringArray({"toolbar", "library", "canvasToolbar", "canvas", "dockTabs", "timeline",
+                                      "timelineRouting", "scaleAssist", "mixer", "midiRemote", "aiPanel", "undoHistory",
+                                      "modMatrix"}));
 
     // Every region's root must actually be the live component it claims to wrap.
     auto& regs = mc.getFocusRegionsForTest();

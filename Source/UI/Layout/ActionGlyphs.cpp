@@ -1,5 +1,6 @@
 // Concern: the shared painters for actions drawn on several surfaces (see ActionGlyphs.h).
 #include "UI/Layout/ActionGlyphs.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
@@ -88,6 +89,29 @@ void paintHeadphonesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::
         g.fillRoundedRectangle({at(x, 6.2f), at(x + 2.6f, 10.8f)}, 1.1f * unit);
 }
 
+// The power symbol: a ring open at the top with a stem through the gap. It fills the same height as the headphones, so
+// the two sit as a matched pair (the EQ band chip shows them side by side).
+void paintPowerGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink);
+    juce::Path ring;
+    const auto centre = at(6.0f, 6.6f);
+    const float radius = 4.2f * unit;
+    constexpr float kGap = 0.7f; // radians either side of the top
+    ring.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, kGap, juce::MathConstants<float>::twoPi - kGap, true);
+    const juce::PathStrokeType stroke(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.strokePath(ring, stroke);
+    juce::Path stem;
+    stem.startNewSubPath(at(6.0f, 1.6f));
+    stem.lineTo(at(6.0f, 6.4f));
+    g.strokePath(stem, stroke);
+}
+
 // A low-pass response: level, a small bump at the corner, then the roll-off, over a faint baseline.
 void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
     const auto glyph = squareIn(area);
@@ -120,18 +144,6 @@ void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
         g.fillRoundedRectangle(x, bottom - height * unit, width, height * unit, width * 0.4f);
         ++index;
     }
-}
-
-// A window: a rounded frame with a title bar line.
-void paintWindowGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
-    const auto glyph = squareIn(area);
-    const float unit = glyph.getWidth() / kGridSize;
-    const float thickness = kRingThickness * unit * strokeScale;
-    const auto frame =
-        juce::Rectangle<float>(glyph.getX() + 1.0f * unit, glyph.getY() + 1.6f * unit, 10.0f * unit, 8.8f * unit);
-    g.setColour(ink);
-    g.drawRoundedRectangle(frame, 1.2f * unit, thickness);
-    g.drawLine({frame.getX(), frame.getY() + 2.6f * unit, frame.getRight(), frame.getY() + 2.6f * unit}, thickness);
 }
 
 // A pencil: a slanted body ending in a point, with a short line under the tip.
@@ -178,6 +190,19 @@ void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour
     g.setColour(ink);
     g.drawLine({at(6.0f, 2.2f), at(6.0f, 9.8f)}, thickness);
     g.drawLine({at(2.2f, 6.0f), at(9.8f, 6.0f)}, thickness);
+}
+
+// Three stacked lines (full, 70%, 85% of the width). The outer lines sit flush with the square's top and bottom, so the
+// ink's vertical extent is the whole square and its centre is the square's centre.
+void paintTakesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+    const auto glyph = squareIn(area);
+    const float thickness = std::max(1.0f, glyph.getHeight() * 0.18f);
+    const float widths[3] = {1.0f, 0.7f, 0.85f};
+    g.setColour(ink);
+    for (int row = 0; row < 3; ++row) {
+        const float top = glyph.getY() + (glyph.getHeight() - thickness) * (float)row * 0.5f;
+        g.fillRoundedRectangle(glyph.getX(), top, glyph.getWidth() * widths[row], thickness, thickness * 0.4f);
+    }
 }
 
 // The lit disc: a radial light from the top left (38% to 10% of `ink`), a 1 px rim at

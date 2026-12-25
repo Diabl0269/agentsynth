@@ -1,0 +1,44 @@
+# Add context from anywhere (FRO2694), the + menu. With the AI panel open the user presses the + beside the request
+# field: the menu lists Selection, Point at something, Track or clip, Preset, Sound or sample, Earlier AI card and
+# Whole project. They open Preset, then a category, and pick a preset: a chip "Preset: <name>" shows above the field.
+# Check 1: the Preset submenu open (the chip is not there yet), then the chip after the pick.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the open menu and the chip"}
+save_project: fro2694 add context menu
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'Fine.'}
+  - expect: {id: aiSelectionChips, added: ""}
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - expect: {id: aiAddContext, contains: {menuOpen: "true", menuItems: "Preset"}}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: preset-menu-open}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: preset-category-open}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {added: "Preset:"}, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - hover: {id: window, x: 700, y: 500}
+  - mark: {check: 1, name: preset-chip}

@@ -30,8 +30,8 @@ struct DockHintInfo {
 
 // ShortcutHintOverlay: hold Cmd (or, on macOS, Ctrl; or Option/Alt; or Shift) on its own for ~500 ms and a
 // key-cap bubble appears on every visible registered button (Ctrl too); Option and Shift show only the
-// buttons whose live binding uses that modifier. Release and they fade out. Any other key, a mouse click or a loss of
-// window focus cancels at once. A full-window child of the host that paints only while showing and
+// buttons whose live binding uses that modifier. Release and they fade out. Any other key, a mouse click, a scroll or
+// pinch, or a loss of window focus cancels at once. A full-window child of the host that paints only while showing and
 // never takes a click (docs/control/shortcuts.md#shortcut-hints).
 //
 // Each bubble grows out of the button it labels (or, for the hidden-panel pills, rises into place):
@@ -116,12 +116,16 @@ private:
     // A modifier change makes JUCE send a fake mouse move, which reaches this global listener with the
     // live modifiers -- so a press or release is noticed at once, wherever the pointer is.
     void mouseMove(const juce::MouseEvent& e) override { sample(e.mods); }
+    // Cmd or Option held to zoom is the modifier in use, not a request for hints.
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails&) override { useModifier(e.mods); }
+    void mouseMagnify(const juce::MouseEvent& e, float) override { useModifier(e.mods); }
     void componentMovedOrResized(juce::Component&, bool, bool) override;
 
     static HintModifier hintModifierOf(const juce::ModifierKeys& mods) noexcept;
     static bool isAnyHintModifierDown(const juce::ModifierKeys& mods) noexcept;
     bool bindingShownInMode(const juce::KeyPress& binding) const noexcept;
     void cancelNow();
+    void useModifier(const juce::ModifierKeys& mods);
     void showHints();
     void beginFadeOut();
     void resumeFadeIn();

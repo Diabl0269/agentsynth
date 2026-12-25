@@ -25,17 +25,28 @@ constexpr float kChipHoverLight = 0.16f;
 constexpr float kGroundHoverAlpha = 0.60f;
 constexpr float kGroundPressAlpha = 0.85f;
 constexpr float kDisabledIconAlpha = 0.40f;
+
+// The chip of an icon-only inline button standing in `full` (its local bounds): centred both ways.
+juce::Rectangle<float> toolbarIconChipIn(juce::Rectangle<float> full) {
+    const auto spec = synth::ui::toolbarChipSpec(synth::ui::ToolbarButtonLayout::Inline);
+    return {full.getCentreX() - spec.chipWidth * 0.5f, juce::jmax(0.0f, (full.getHeight() - spec.chipHeight) * 0.5f),
+            spec.chipWidth, spec.chipHeight};
+}
 } // namespace
 
 // Stacked, with a caption, the chip sits 4 px from the top and the caption 2 px under it; without one (narrow
 // mode drops the text) the chip is centred in the button. Inline, the chip is centred vertically and sits at the
 // left with a caption, or in the middle without one.
 juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button) {
+    if (button.isNeutral())
+        return neutralChipBounds(button);
     const auto spec = synth::ui::toolbarChipSpec(button.getLayout());
     const auto full = button.getLocalBounds().toFloat();
     const float middleY = juce::jmax(0.0f, (full.getHeight() - spec.chipHeight) * 0.5f);
     if (button.isInline()) {
-        const float room = synth::ui::toolbarChipRingRoom(button.getLayout(), button.getButtonText().isNotEmpty());
+        if (button.getButtonText().isEmpty() && button.getLayout() == synth::ui::ToolbarButtonLayout::Inline)
+            return toolbarIconChipIn(full);
+        const float room = synth::ui::toolbarChipRingRoom(button.getLayout());
         const float x = button.getButtonText().isEmpty()
                             ? full.getCentreX() - spec.chipWidth * 0.5f
                             : spec.inlineLeftInset + room + button.getInlineContentOffset();
@@ -46,6 +57,8 @@ juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button)
 }
 
 juce::AffineTransform toolbarIconTransform(const synth::ui::ToolbarButton& button) {
+    if (button.isNeutral())
+        return neutralIconTransform(button);
     const auto chip = toolbarChipBounds(button);
     const float glyph = synth::ui::toolbarChipSpec(button.getLayout()).glyphSize;
     return juce::AffineTransform::scale(glyph / kIconGrid)
@@ -64,11 +77,13 @@ juce::Rectangle<float> toolbarBodyRect(const synth::ui::ToolbarButton& button) {
 // body.
 std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::ToolbarButton& button, const Theme& theme) {
     const auto body = toolbarBodyRect(button);
-    if (!button.isInline() || button.getButtonText().isEmpty())
+    if (!button.isInline())
         return {body, theme.metrics.pillRadius};
     const auto chip = toolbarChipBounds(button);
+    if (button.getButtonText().isEmpty()) // an icon-only inline chip is its tile, with its ring room around it
+        return {chip, synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
     // A centred button (Add Track) stops as far short of its right edge as its content stands in from the left.
-    const float room = synth::ui::toolbarChipRingRoom(button.getLayout(), true);
+    const float room = synth::ui::toolbarChipRingRoom(button.getLayout());
     return {chip.withRight(body.getRight() - room - button.getInlineContentOffset()),
             synth::ui::toolbarChipSpec(button.getLayout()).chipRadius};
 }
@@ -77,7 +92,7 @@ std::pair<juce::Rectangle<float>, float> toolbarBackdrop(const synth::ui::Toolba
 // pill radius would cut its left corners rounder than its right ones: there the clip's outer corner (radius plus half
 // the ring) stays inside the chip's own.
 float toolbarBodyRadius(const synth::ui::ToolbarButton& button, const Theme& theme) {
-    if (!button.isInline() || button.getButtonText().isEmpty())
+    if (!button.isInline())
         return theme.metrics.pillRadius;
     const float chipRadius = synth::ui::toolbarChipSpec(button.getLayout()).chipRadius;
     return juce::jmax(0.0f, chipRadius - synth::ui::focusRingThickness(theme));
@@ -165,6 +180,10 @@ void paintInlineLitPill(juce::Graphics& g, const synth::ui::ToolbarButton& butto
 // per-part motions apply to the glyph only. Rest and lit art cross-fade with the lit tween, so a
 // toggle's glyph turns ink while its chip fills.
 void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme) {
+    if (button.isNeutral()) {
+        paintNeutralButton(g, button, theme);
+        return;
+    }
     // Everything is clipped to the ring, so a chip corner or a Rich glow never shows outside it. The ring is a stroke
     // of the body rect's inset by half its thickness, so its outer corner radius is the pill radius plus half the
     // thickness. While the ring shows, the clip is the stroke's centre line instead: a fill ends under the ring, so

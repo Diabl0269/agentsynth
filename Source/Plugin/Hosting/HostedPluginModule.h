@@ -15,6 +15,8 @@
 
 namespace synth {
 
+class HostedPluginNotes; // HostedPluginNotes.h
+
 /**
  * Hosted Plugin — a third-party VST3 (or, on macOS, AU) instrument or effect as a graph module.
  *
@@ -181,6 +183,11 @@ public:
      *
      *  Owned by MainComponent, separately from onInstanceChanged. */
     std::function<void()> onInstancePublished;
+
+    /** Message thread, before an unloaded or replaced instance is retired. It no longer resolves through this module
+     *  but is alive for the whole call: on return nothing may hold one of its parameters, the audio thread included.
+     *  Not fired by the destructor. Owned by MainComponent. */
+    std::function<void()> onInstanceGoing;
 
     /** Fired on the message thread at the end of EVERY loadPlugin() attempt — success,
      *  outright failure (the backend hands back no instance) OR the over-max refusal inside
@@ -381,8 +388,6 @@ public:
     /** Jacks of the main bus (always shown, always first), and how many aux buses show. */
     int getMainOutputJackCount() const;
     int getShownAuxOutputBusCount() const;
-    /** True when output jack `jack` belongs to a shown aux bus (what the card's fold line gathers). */
-    bool isAuxOutputJack(int jack) const;
 
     /** The card's fold line: while true the shown aux outputs gather under one "+ N more outputs" line and their
      *  cables leave from it; false shows every switched-on output. View state kept in the module's extra state
@@ -429,6 +434,10 @@ public:
 
     juce::var getExtraState() const override;
     void setExtraState(const juce::var& state) override;
+
+    /** Message thread. setExtraState() for a step that did not change the plugin itself: the layout, slots and outputs
+     *  of `state`, with the plugin's own state left as it is now. False (nothing done) when it names another plugin. */
+    bool applyStateKeepingPluginEdits(const juce::var& state);
 
 private:
     /** Message thread. The identity half of loadPlugin(), WITHOUT clearing pendingBlob_ — the state
@@ -483,6 +492,7 @@ private:
 
     juce::var modSlotsToVar() const;
     void modSlotsFromVar(const juce::var& slots);
+    void modSlotsFromVarKeepingValues(const juce::var& slots);
 
     /** Message thread. A restore of the identity already live: applies it without reloading. */
     bool applyStateInPlace(const PluginIdentity& identity, const juce::DynamicObject& object);
@@ -587,6 +597,12 @@ private:
                                juce::MidiBuffer& midiMessages);
     static constexpr int kRestartMidiBytes = 64 * 1024;
     juce::MidiBuffer restartMidi_;
+    // Audio thread only, once the constructor has sized the buffer.
+    void processWithOwedNoteOffs(juce::AudioPluginInstance& instance, juce::AudioBuffer<float>& view,
+                                 juce::MidiBuffer& midiMessages);
+    const std::unique_ptr<HostedPluginNotes> notes_;
+    const juce::AudioPluginInstance* notesInstance_ = nullptr; // whose notes those are; compared, never followed
+    juce::MidiBuffer owedMidi_;
     std::atomic<bool> voiceResetPending_{false};
     juce::ListenerList<InstanceObserver> instanceObservers_;
     void fireLoadFailedEdge();

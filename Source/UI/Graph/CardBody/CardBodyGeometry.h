@@ -27,24 +27,28 @@ inline constexpr int kCaptionSideInset = 9;
 // A caption whose words repeat its group's title (the group's one control, titled the same) is emptied and takes no
 // slot: the word shows once, in the title. The label carries this property.
 inline constexpr const char* kCaptionMergedProperty = "captionMergedIntoTitle";
-inline constexpr int kRowHeight = 24;         // combo box / toggle / button
-inline constexpr int kKnobHeight = 58;        // rotary + its text box
-inline constexpr int kKnobLargeHeight = 80;   // a 60 px dial + its text box
-inline constexpr int kFaderVHeight = 96;      // a vertical fader's travel + its text box
-inline constexpr int kFaderVLongHeight = 144; // a long vertical fader: half again the travel
-inline constexpr int kButtonHeight = 28;      // a Macros knob shown as a button (CardButton::kHeight)
-inline constexpr int kButtonWidth = 56;       // its widest face; a narrower cell narrows it
-inline constexpr int kXYPadWidth = 104;       // an XY pad: its square plot (CardXYPad::kSize)
-inline constexpr int kXYPadHeight = 120;      // the pad and the readout under it (CardXYPad::kHeight)
-inline constexpr int kFaderHHeight = 28;      // a horizontal fader, cap, modulation bar and text box
+inline constexpr int kRowHeight = 24;          // combo box / toggle / button
+inline constexpr int kKnobHeight = 58;         // rotary + its text box
+inline constexpr int kKnobLargeHeight = 80;    // a 60 px dial + its text box
+inline constexpr int kFaderVHeight = 96;       // a vertical fader's travel + its text box
+inline constexpr int kFaderVLongHeight = 144;  // a long vertical fader: half again the travel
+inline constexpr int kButtonHeight = 28;       // a Macros knob shown as a button (CardButton::kHeight)
+inline constexpr int kButtonWidth = 56;        // its widest face; a narrower cell narrows it
+inline constexpr int kXYPadWidth = 104;        // an XY pad: its square plot (CardXYPad::kSize)
+inline constexpr int kXYPadHeight = 120;       // the pad and the readout under it (CardXYPad::kHeight)
+inline constexpr int kXYPadStripsHeight = 156; // a Macros pad: an axis strip either side (CardXYPad::kStripsHeight)
+inline constexpr int kFaderHHeight = 28;       // a horizontal fader, cap, modulation bar and text box
 inline constexpr int kWaveformHeight = 72;
-inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown
-inline constexpr int kFilterPictureStripHeight = 24; // what is left of it while hidden: room for its icon toggles
+inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown (without the strip)
+inline constexpr int kFilterPictureStripHeight = 28; // the row of icon toggles above the picture, always there
 inline constexpr int kPanelGap = 6;                  // between the controls and a response or scope panel under them
 // The one gap between a button row and the map or curve under it, between neighbouring map/curve blocks, and between
 // a control row and the captioned row under it: wide enough that Edit Layout's outlines, which keep clear room round
 // every caption, do not touch the row above.
 inline constexpr int kBlockGap = 13;
+// Between two stacked toggles: the pills' ink is shorter than their row, and Edit Layout's outlines keep clear room
+// round every control's ink, so the next row starts far enough down for the two outlines not to touch.
+inline constexpr int kToggleRunGap = 9;
 // The one gap between the body above (the controls, footer rows and panels) and the More button under it, on every
 // card in every mode, so the button never touches the fader value boxes or pills above it.
 inline constexpr int kMoreRowGap = kBlockGap;
@@ -66,9 +70,6 @@ inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or 
 inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
 inline constexpr const char* kShowResponseText = "Show Response";
 
-// A lane's Sync button: the one small button with the word Sync at the end of the caption of the control it syncs.
-inline constexpr const char* kSyncTooltip = "Sync to tempo";
-
 // The tooltip every Out lane output control carries (Level, Output, Makeup, Gain, Ceiling): one sentence, so the four
 // names read as the one job they are (docs: module-card-layout.md#lane-presentation).
 inline constexpr const char* kOutputControlTip =
@@ -80,7 +81,7 @@ inline bool isOutputControlId(const juce::String& paramId) {
 }
 
 // The Macros card's output jacks sit in the right-edge gutter, labels to their left; its body keeps clear of it.
-inline constexpr int kMacroJackGutter = 60;
+inline constexpr int kMacroJackGutter = 68;
 
 /** Where body content may go on a card of `width`. */
 struct BodyGeometry {

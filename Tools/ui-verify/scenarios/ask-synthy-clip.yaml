@@ -1,0 +1,28 @@
+# Ask Synthy about this on a timeline clip. With the AI panel closed the user right-clicks Clip 1 (not selected) and
+# picks the menu's last item, "Ask Synthy about this": the panel opens with the chip "Clip: Clip 1, bars 1-2" above the
+# field and the keys in the field.
+# Check 1: right-click the clip, pick the item, the chat opens with the clip's chip and the caret in the field.
+record: true
+test_account: true
+save_project: fro2798 ask synthy clip
+skip_reopen_check: "the chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - expect: {id: aiSelectionChips, showing: false}
+  - click: {id: timelineClipLaneArea, x: 120, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: window, name: clip-menu}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, showing: true, within_ms: 3000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Clip: Clip 1", fieldHasKeys: "true", asks: "1"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: clip-chip}

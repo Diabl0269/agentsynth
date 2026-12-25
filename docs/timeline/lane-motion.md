@@ -26,6 +26,14 @@ runs one shared grow / shrink tween for them (`TimelineAutomationLanesBlockMotio
   and its old lane's gap closes, so neither lane block and nothing below jumps. Its old row is not drawn fading in the
   old slot (`droppedRoutingKey_` hides it at once): it is the row growing in the new one. The undo moves it back the
   same way.
+- **A row's height changing.** A lane row's or modulator row's height scale set by a key step (Alt+= / Alt+-, or
+  Left / Right on a modulator row), the double-click reset or an undo or redo eases to the new height on the same block clock (`heightTweens_`, from the
+  height drawn now, 160 ms `easeOutCubic`; `noteRowHeightChanges` in `TimelineAutomationLanesHeight.cpp`), so the rows
+  and tracks below glide instead of popping. A drag's own preview follows the pointer and its release eases nothing; a
+  project load, Reduce Motion and Animations Off land at once. A modulator row's second line fades with the height drawn,
+  so it has no motion of its own.
+- A track's empty **+ Add automation…** row gives up its height on the same clock as the first lane grows in, and
+  takes it back as the last one leaves, so the rows below never step.
 - Every height feeds `extraHeights()`, so the track headers and lanes below glide through the usual `onLayoutChanged`
   layout, frame by frame.
 - Opening or folding a track, loading a project, a lane turning into a modulator's amount band, or a lane that comes and
@@ -47,3 +55,20 @@ Cmd+Z and Cmd+Shift+Z of a reorder glide like the move itself did ([the rule](..
   restored slot, and `glideModulatorRows` then slides them there (160 ms `easeOutCubic`).
 - Both land at once under Reduce Motion, Animations Off or with the timeline not showing. Tests pin the lane glide's
   clock (`setLaneGlideClockForTest`) and step the row glide by hand (`AutomationLanesUndoGlideTests.cpp`).
+
+## Lanes that change home
+
+A lane or Patch heading whose place changes glides there (`TimelineAutomationLanesPatch.cpp`, the block clock's
+160 ms `easeOutCubic`). A lane that moves to another track leaves a closing gap behind, grows into its new slot
+and is drawn whole on the way, over the
+blocks it only pushes aside. Its colour blends from the old track's to the new one's on the same clock, and back
+on undo. Under Patch, blocks displaced by a reassigned or re-sorted heading glide at full
+height; a new heading grows from nothing. A second change mid-glide starts from where the block is drawn, and an
+undo or redo glides back. A plain lane reorder keeps [its own glide](../layout/animation.md#reorder-drag). A
+project load, Reduce Motion and Animations Off place everything at once.
+
+## The add row's two looks
+
+A track's "+ Add automation..." row becomes a small "+" once the track has a lane, and back again when its last
+lane goes. The two looks cross-fade (`AddAutomationRow::placeAs`, `FadeVisibility`'s fade-out): the old one
+fades where it stood while the new one comes up.

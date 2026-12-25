@@ -25,10 +25,11 @@ steps:
   - wait: {}
   - click: {id: macroCard, clicks: 2, instant: "setup: not under test"}                        # open the track on the canvas
   - wait: {}
-  - wheel: {id: window, x: 900, y: 300, dy: -0.5, mods: cmd}      # zoom out, then scroll right to the Channel Strip
-  - wheel: {id: window, x: 900, y: 300, dx: -3}
-  - wheel: {id: window, x: 900, y: 300, dx: -3}
-  - wheel: {id: window, x: 900, y: 300, dx: -2.5}
+  - key: {keys: "cmd+-", instant: "setup: not under test"}                                   # zoom out, then scroll right to the Channel Strip
+  - key: {keys: "cmd+-", instant: "setup: not under test"}
+  - key: {keys: "cmd+-", instant: "setup: not under test"}
+  - wheel: {id: window, x: 900, y: 300, dx: -3, instant: "setup: not under test"}
+  - wheel: {id: window, x: 900, y: 300, dx: -1.5, instant: "setup: not under test"}
   - wait: {}
   - expect: {id: "card:Channel Strip > Dual I/O", toggleState: false}
   - screenshot: {name: 1-collapsed}

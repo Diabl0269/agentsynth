@@ -19,7 +19,7 @@ using namespace synth::test::theme_sweep;
 
 namespace {
 
-constexpr int kEdgeBand = 5;     // the columns between a card's edge and the left of a jack dot (centre 10, radius 5)
+constexpr int kEdgeBand = 5;     // the columns between a card's edge and the left of a jack dot (centre 14, radius 5)
 constexpr int kMaxEdgeDelta = 8; // per channel: a faint texture or shadow is fine, a second line (14 to 32) is not
 constexpr int kCornerClearance = 16; // rows kept clear of the rounded bottom corners and the bottom shade
 

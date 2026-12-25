@@ -18,6 +18,7 @@
 #include "UI/Graph/PluginKnobPicker/HostedParameterCardMenu.h"
 #include "UI/Graph/PluginKnobPicker/PluginKnobPickerComponent.h"
 #include "UI/Layout/CardEditorKeyButton.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 using namespace detail;
@@ -508,6 +509,7 @@ void ModuleComponent::unbindHostedPluginCard(bool paramsAlive) {
     if (hostedCard_ != nullptr) {
         hostedCard_->boundInstance = nullptr;
         hostedCard_->activeGestures.clear();
+        hostedCard_->undoGesture.reset();
     }
 }
 
@@ -544,7 +546,8 @@ void ModuleComponent::relayoutHostedPluginCard() {
 
 // One begin/end pair -> exactly ONE undo step, however the gesture was made. The snapshot is taken at the
 // first gesture start and pushed at the last end, so two gestures overlapping (the plugin's own editor
-// and this card) still collapse into one step instead of the second capture overwriting the first.
+// and this card) still collapse into one step. The step says it changes the plugin itself, so undoing it puts the
+// plugin's state back.
 void ModuleComponent::handleHostedGesture(const juce::AudioProcessorParameter& param, bool starting) {
     if (undoManager == nullptr || module == nullptr || hostedCard_ == nullptr)
         return;
@@ -553,10 +556,11 @@ void ModuleComponent::handleHostedGesture(const juce::AudioProcessorParameter& p
     auto& graph = owner.getAudioEngine().getGraph();
     if (starting) {
         if (active.empty())
-            undoManager->captureBeforeState(graph);
+            hostedCard_->undoGesture = undoManager->beginGesture(graph);
+        undoManager->gestureChangesPluginState(graph, nodeId);
         active.insert(&param);
     } else if (active.erase(&param) > 0 && active.empty()) {
-        undoManager->pushSnapshotFromCapture(graph);
+        undoManager->endGesture(graph, hostedCard_->undoGesture);
     }
 }
 

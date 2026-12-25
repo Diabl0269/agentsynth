@@ -30,6 +30,7 @@
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
@@ -105,8 +106,9 @@ TEST(CableEndGlide, FoldingTheRowGlidesTheCableEndFromTheKnobToTheMoreButton) {
     EXPECT_GT(distance(onKnob, onButton), 5.0f) << "the knob and the More button are different places";
     EXPECT_LT(distance(mid, onKnob + (onButton - onKnob) * 0.5f), 0.5f) << "halfway through, halfway there";
     EXPECT_FALSE(rig.cable()->landsOnKnob);
-    const auto button = rig.osc->getPosition().toFloat() +
-                        juce::Point<float>(10.0f, (float)rig.body->getMoreButton()->getBounds().getCentreY());
+    const auto button =
+        rig.osc->getPosition().toFloat() +
+        juce::Point<float>((float)synth::ui::kJackInset, (float)rig.body->getMoreButton()->getBounds().getCentreY());
     EXPECT_LT(distance(onButton, button), 0.5f) << "it ends at the left edge of the More button";
     EXPECT_FALSE(rig.glide().isLive());
     EXPECT_FALSE(rig.glide().isDriverRunningForTest());
@@ -148,8 +150,9 @@ TEST(CableEndGlide, WithAnimationsOffTheEndLandsAtOnce) {
     EXPECT_FALSE(rig.glide().isLive());
     EXPECT_FALSE(rig.glide().isDriverRunningForTest());
     EXPECT_FALSE(rig.cable()->landsOnKnob);
-    const auto button = rig.osc->getPosition().toFloat() +
-                        juce::Point<float>(10.0f, (float)rig.body->getMoreButton()->getBounds().getCentreY());
+    const auto button =
+        rig.osc->getPosition().toFloat() +
+        juce::Point<float>((float)synth::ui::kJackInset, (float)rig.body->getMoreButton()->getBounds().getCentreY());
     EXPECT_LT(distance(rig.end(), button), 0.5f);
 }
 
@@ -331,7 +334,7 @@ juce::Rectangle<float> tabButtonRect(TabRig& rig, const Wire& w) {
 }
 
 // Checks every wire with the tab of `picked` shown: its own knob, dot and Tab stop when shown; parked or on its jack
-// otherwise; and no two ends at one place.
+// otherwise; and no two ends at one place but those sharing a tab's one dot.
 void expectEndsFor(TabRig& rig, const Wire& picked, const juce::String& type) {
     SCOPED_TRACE((type + ", tab of " + picked.paramId).toStdString());
     const auto cables = rig.cables();
@@ -362,11 +365,11 @@ void expectEndsFor(TabRig& rig, const Wire& picked, const juce::String& type) {
             if (w.knobOnly) {
                 const auto tab = tabButtonRect(rig, w);
                 const float radius = ModuleComponent::kKnobLandingDotDiameter * 0.5f;
-                EXPECT_NEAR(cable.p2.x, tab.getX() + synth::ui::kParkedEdgeMargin + radius, 0.5f)
-                    << "parked 10 px in from the tab button's left edge";
-                // Regression test for FRO2220: the 7 px dot overlapped the tab's left border.
-                EXPECT_GE(cable.p2.x - radius, tab.getX() + synth::ui::kParkedEdgeMargin - 0.01f)
-                    << "the dot clears the tab's border on the left";
+                EXPECT_NEAR(cable.p2.x, tab.getRight() - synth::ui::kParkedEdgeMargin - radius, 0.5f)
+                    << "parked 10 px in from the tab button's right edge";
+                // Regression test for FRO2220: the 7 px dot overlapped the tab's border.
+                EXPECT_LE(cable.p2.x + radius, tab.getRight() - synth::ui::kParkedEdgeMargin + 0.01f)
+                    << "the dot clears the tab's border on the right";
                 EXPECT_LE(cable.p2.y + radius, tab.getBottom() - 1.0f) << "and the one below";
                 EXPECT_GE(cable.p2.y, tab.getY());
                 EXPECT_LE(cable.p2.y, tab.getBottom()) << "inside the tab button";
@@ -381,7 +384,8 @@ void expectEndsFor(TabRig& rig, const Wire& picked, const juce::String& type) {
     }
     for (const auto& a : rig.wires)
         for (const auto& b : rig.wires)
-            if (a.channel < b.channel)
+            if (a.channel < b.channel && !(cables.at(a.channel).parkedEnd && cables.at(b.channel).parkedEnd &&
+                                           tabButtonRect(rig, a) == tabButtonRect(rig, b)))
                 EXPECT_GT(cables.at(a.channel).p2.getDistanceFrom(cables.at(b.channel).p2), 3.0f)
                     << a.paramId << " and " << b.paramId << " end at one place";
 }
@@ -517,21 +521,21 @@ const Wire& wireFor(const TabRig& rig, const juce::String& paramId) {
 } // namespace
 
 // Regression test for FRO1797: a cable to a knob on a tab not shown parked at a spot that named no control.
-TEST(TabbedKnobCables, ALFOOnTuneViewedOnAnotherTabEndsOnTheTuneTabsLeftEdge) {
+TEST(TabbedKnobCables, ALFOOnTuneViewedOnAnotherTabEndsOnTheTuneTabsRightEdge) {
     TabRig rig(makeModule("Pluck"), {"decay", "tune"});
     const auto& tune = wireFor(rig, "tune");
     rig.showTabOf(wireFor(rig, "decay"));
     ASSERT_FALSE(rig.shown(tune));
     const auto tab = tabButtonRect(rig, tune);
     const auto end = rig.end(tune);
-    EXPECT_NEAR(end.x, tab.getX() + 13.5f, 0.5f);
+    EXPECT_NEAR(end.x, tab.getRight() - 13.5f, 0.5f);
     EXPECT_GE(end.y, tab.getY());
     EXPECT_LE(end.y, tab.getBottom());
     EXPECT_NE(tabButtonRect(rig, wireFor(rig, "decay")), tab) << "not on the shown tab's button";
     EXPECT_TRUE(rig.cables().at(tune.channel).parkedEnd);
 }
 
-TEST(TabbedKnobCables, TwoCablesOnHiddenKnobsOfOneTabStayApartInsideItsButton) {
+TEST(TabbedKnobCables, CablesOnHiddenKnobsOfOneTabShareOneDot) {
     TabRig rig(makeModule("Pluck"), kSiblings.front().second);
     const Wire* outside = nullptr;
     std::vector<const Wire*> together;
@@ -547,11 +551,10 @@ TEST(TabbedKnobCables, TwoCablesOnHiddenKnobsOfOneTabStayApartInsideItsButton) {
     rig.showTabOf(*outside);
     for (const auto* w : together) {
         const auto end = rig.end(*w);
-        EXPECT_GE(end.y, first.getY());
-        EXPECT_LE(end.y, first.getBottom()) << w->paramId << " stays inside the button";
-        EXPECT_NEAR(end.x, first.getX() + 13.5f, 0.5f);
+        EXPECT_NEAR(end.y, first.getCentreY(), 0.5f) << w->paramId << " is on the tab's middle line";
+        EXPECT_NEAR(end.x, first.getRight() - 13.5f, 0.5f);
+        EXPECT_LT(end.getDistanceFrom(rig.end(*together[0])), 0.01f) << "one dot, with no step between the cables";
     }
-    EXPECT_GT(rig.end(*together[0]).getDistanceFrom(rig.end(*together[1])), 3.0f);
 }
 
 // Under Full, Reduce Motion and Off the end runs between the Tune tab's button and the Tune knob and rests on the
@@ -576,7 +579,7 @@ TEST(TabbedKnobCables, PickingAnotherTabGlidesTheEndToTheTuneTabUnderEveryMotion
             EXPECT_LT(mid.getDistanceFrom(knobEnd + (rig.end(tune) - knobEnd) * 0.5f), 0.5f);
         }
         const auto tab = tabButtonRect(rig, tune);
-        EXPECT_NEAR(rig.end(tune).x, tab.getX() + 13.5f, 0.5f);
+        EXPECT_NEAR(rig.end(tune).x, tab.getRight() - 13.5f, 0.5f);
         EXPECT_LE(rig.end(tune).y, tab.getBottom());
         EXPECT_GE(rig.end(tune).y, tab.getY());
     }
@@ -614,6 +617,8 @@ TEST(TabbedKnobCables, PressingAParkedDotStartsAConnectionDragInsteadOfPickingTh
     EXPECT_TRUE(strip->hitTest(strip->getWidth() / 2, strip->getHeight() / 2)) << "and keeps the rest of itself";
     ASSERT_TRUE(rig.card->parkedDotChannelAt(dot).has_value());
     rig.card->mouseDown(makeModuleClickWithMods(*rig.card, dot, plainLeftClick()));
+    EXPECT_FALSE(rig.editor->isCableDragFrom(*rig.card)) << "a press alone is not yet a drag";
+    rig.card->mouseDrag(makeModuleClickWithMods(*rig.card, dot + juce::Point<int>(0, 12), plainLeftClick()));
     EXPECT_TRUE(rig.editor->isCableDragFrom(*rig.card));
     EXPECT_EQ(rig.body->getSelectedTab(0), shownTab) << "the tab did not switch";
     rig.editor->cancelLiveDragGestures();

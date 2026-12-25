@@ -47,8 +47,14 @@ void CardLayoutOutline::setCell(juce::Rectangle<int> cell) {
     setBounds(bounds);
 }
 
-void CardLayoutOutline::setCaption(const juce::String& caption) {
-    caption_ = caption;
+void CardLayoutOutline::setModuleName(const juce::String& module) {
+    moduleName_ = module;
+    setCaption(caption_);
+}
+
+void CardLayoutOutline::setCaption(const juce::String& newCaption) {
+    caption_ = newCaption;
+    const auto caption = moduleName_.isEmpty() ? caption_ : caption_ + ", " + moduleName_;
     if (passThrough_) {
         setTitle(caption + ", layout: Space switches the look being edited, Return for options");
         setTooltip("Switches between the Time and Tempo looks you are editing. Right-click for options");
@@ -136,7 +142,7 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto accent = theme.colors.accent;
     const auto area = getOutlineArea();
-    const bool focused = hasKeyboardFocus(false);
+    const bool focused = showsFocusRing(*this);
     const float solid = focused ? 1.0f : hover_;
 
     if (lift_ > 0.0f)

@@ -66,18 +66,41 @@ bool ClipLoopPreview::handleKey(const juce::KeyPress& key) {
     return matches;
 }
 
+bool ClipLoopPreview::isLoopRunning() const {
+    return hooks_.clipPreviewBeat && std::isfinite(hooks_.clipPreviewBeat());
+}
+
+// The button can only be trusted as far as the audio side agrees: the module ends a loop on its own (the song started,
+// the track went, a device restart), and the UI hears of it only from the playhead frames. A press acts on the real
+// state, so a loop that already ended is forgotten first and the press starts it again instead of "stopping" silence.
+void ClipLoopPreview::forgetLoopThatEnded() {
+    if (playing_ && hooks_.clipPreviewBeat && !isLoopRunning())
+        stop();
+}
+
 void ClipLoopPreview::toggle() {
+    if (startAfterSongStops_) { // a second press before the song has stopped takes the first one back
+        startAfterSongStops_ = false;
+        return;
+    }
+    forgetLoopThatEnded();
     if (playing_)
         stop();
     else
         start();
 }
 
-// Loops the clip's own range. The owner answers false when nothing can play it.
+// Loops the clip's own range. The owner answers false when nothing can play it. With the song playing, the press
+// switches to the clip: the owner stops the song, and the loop starts on the poll that sees it stopped. Both go through
+// the transport's own order, so the module never takes the loop request in a block that still plays the song.
 void ClipLoopPreview::start() {
     double start = 0.0, end = 0.0;
     if (!clipRange || !hooks_.onStartClipPreview || !clipRange(start, end) || !(end > start))
         return;
+    if (!playing_ && hooks_.onStopSongForClipPreview && hooks_.onStopSongForClipPreview()) {
+        startAfterSongStops_ = true;
+        return;
+    }
     if (!hooks_.onStartClipPreview(start, end)) {
         stop(); // a restart the owner can no longer serve ends the loop
         return;
@@ -97,6 +120,7 @@ void ClipLoopPreview::start() {
 }
 
 void ClipLoopPreview::stop() {
+    startAfterSongStops_ = false; // every way the loop ends also cancels one waiting to start
     if (!playing_)
         return;
     playing_ = false;
@@ -126,6 +150,18 @@ void ClipLoopPreview::follow(double& beat) {
         beat = loopBeat_ = polled;
     else
         stop();
+}
+
+void ClipLoopPreview::transportChanged(bool songPlaying) {
+    if (songPlaying) {
+        if (playing_)
+            stop(); // the song takes over; the module has ended (or will end) the loop's notes itself
+        return;
+    }
+    if (startAfterSongStops_) {
+        startAfterSongStops_ = false;
+        start();
+    }
 }
 
 void ClipLoopPreview::paintPlayhead(juce::Graphics& g, juce::Rectangle<int> grid, float width, juce::Colour colour,

@@ -564,10 +564,7 @@ TimelineOpsResult runPlaceMidiClip(const juce::String& where, juce::DynamicObjec
     // since lengthBeats is always positive.
     int noteCount = 0;
     for (const auto& importedTrack : imported.tracks) {
-        double lastEnd = 0.0;
-        for (const auto& note : importedTrack.notes)
-            lastEnd = std::max(lastEnd, note.startBeat + note.lengthBeats);
-        const double clipLength = std::max(std::ceil(lastEnd), 1.0);
+        const double clipLength = MidiClipFile::clipLengthBeats(importedTrack);
         if (!isLengthInBounds(clipLength) || !isBeatInBounds(startBeat + clipLength))
             return fail(where + "carries a .mid blob whose notes end at beat " + juce::String(startBeat + clipLength) +
                         ", which is beyond " + beatRangeText() + " once \"startBeat\" is added.");
@@ -735,7 +732,7 @@ TimelineOpsResult runWriteLane(const juce::String& where, juce::DynamicObject& o
         AutomationLane::RangeSnapshot range;
         range.minValue = static_cast<float>(liveBounds.minValue);
         range.maxValue = static_cast<float>(liveBounds.maxValue);
-        range.defaultValue = static_cast<float>(laneDefaultValueFor(resolved));
+        range.defaultValue = static_cast<float>(laneCurrentValueFor(resolved));
         // Captured once, at creation, from the resolver's own exact-match result — never
         // re-derived afterwards. -1 for a non-plugin target.
         laneId = doc.addLane(automationTrack, nodeUuid, paramId, range, captureParamIndexHint(processor, paramId));

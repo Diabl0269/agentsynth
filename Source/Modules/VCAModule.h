@@ -3,6 +3,7 @@
 #include "ModuleBase.h"
 #include "Modules/ParameterText.h"
 #include "Modules/SoftLimit.h"
+#include <atomic>
 #include <cmath>
 #include <optional>
 
@@ -13,6 +14,13 @@ public:
     //
     // Audio L: ch0 in mono, ch0-7 in poly. Gain CV: ch1 (mono) / ch8-15 (poly). Both unchanged.
     //
+    // Two ways to move the level, two laws (docs/modules/modules.md#vca-amplifier-module):
+    //   * the CV jack is the gate: out = in * Level' * CV while a cable is in it, so an envelope resting at 0 between
+    //     notes leaves silence. With no cable in it the gate is 1 and the VCA passes its Level.
+    //   * the Level knob's own modulation (a mod dot, kLevelCVChannel, knob-only) moves Level the way every other
+    //     knob moves: Level' = ModuleBase::modulateNormalised(Level, cv), so Level 0 plus an envelope opens with the
+    //     envelope. Read per sample: an amplitude path, so a 1 ms attack stays 1 ms.
+    //
     // Audio R is a dedicated block at kRightBase, in AND out — a VCA is a processor, so the
     // right leg needs an input jack too. It does NOT go on ch1: that is the gain CV input.
     //
@@ -22,16 +30,17 @@ public:
     // that there is a real right leg — prefer the Audio R jack.
     // -------------------------------------------------------------------------
     static constexpr int kNumVoices = 8;
-    static constexpr int kPolyCVBase = kNumVoices;               // per-voice CV fan in poly mode
-    static constexpr int kNumInputs = kPolyCVBase + kNumVoices;  // 16
-    static constexpr int kRightBase = kNumInputs;                // Audio R block starts here
-    static constexpr int kNumChannels = kRightBase + kNumVoices; // 24, in and out
+    static constexpr int kPolyCVBase = kNumVoices;                  // per-voice CV fan in poly mode
+    static constexpr int kNumInputs = kPolyCVBase + kNumVoices;     // 16
+    static constexpr int kRightBase = kNumInputs;                   // Audio R block starts here
+    static constexpr int kLevelCVChannel = kRightBase + kNumVoices; // 24: the Level knob's modulation, knob-only
+    static constexpr int kNumChannels = kLevelCVChannel + 1;        // 25, in and out
 
     /** Raw head channel of audio leg `leg` (0 = L, 1 = R). */
     static constexpr int legBaseChannel(int leg) { return leg == 0 ? 0 : kRightBase; }
 
     VCAModule()
-        // 24 in / 24 out: Audio L on 0-7, gain CV on 8-15, Audio R on 16-23. Declaring the outputs
+        // 25 in / 25 out: Audio L on 0-7, gain CV on 8-15, Audio R on 16-23, Level mod on 24. Declaring the outputs
         // above every CV input index also makes JUCE hand this node private copies of shared CV
         // buffers, so the end-of-block clear can only ever zero its own copy.
         // StereoAudio::Declared: 24 outputs, so the Auto shape test cannot see the stereo pair — the
@@ -78,17 +87,26 @@ public:
             int cvStart = polyParam->get() ? kPolyCVBase : 1;
             for (int ch = cvStart; ch < kRightBase && ch < numChannels; ++ch)
                 buffer.clear(ch, 0, numSamples);
+            clearLevelCV(buffer);
             return;
         }
 
         smoothedGain.setTargetValue(*gainParam);
+        // A cable in the CV jack gates (an envelope at 0 is silence); with none the gate is 1. Read once per block.
+        const bool gated = gateCvConnected_.load(std::memory_order_relaxed);
+        const float* levelCv =
+            numChannels > kLevelCVChannel && hasAnyNonZero(buffer.getReadPointer(kLevelCVChannel), numSamples)
+                ? buffer.getReadPointer(kLevelCVChannel)
+                : nullptr;
 
         if (!polyParam->get()) {
-            if (sleepMonoSilentBlock(buffer, numChannels, numSamples))
+            if (sleepMonoSilentBlock(buffer, numChannels, numSamples)) {
+                clearLevelCV(buffer);
                 return;
+            }
             // --- Mono mode: read CV from ch1 (legacy) or ch8 (poly layout fallback) ---
             auto* audioData = buffer.getWritePointer(0);
-            const float* cvData = (numChannels > 1) ? buffer.getReadPointer(1) : nullptr;
+            const float* cvData = (gated && numChannels > 1) ? buffer.getReadPointer(1) : nullptr;
 
             // If ch1 carries nothing at all this block, try ch8 (poly envelope routing). The whole
             // block is probed: an envelope that idles at 0 and fires mid-block would be missed by
@@ -104,7 +122,7 @@ public:
 
             for (int s = 0; s < numSamples; ++s) {
                 float cv = (cvData != nullptr) ? cvData[s] : 1.0f;
-                const float g = smoothedGain.getNextValue() * cv;
+                const float g = levelAt(levelCv, s) * cv;
                 audioData[s] *= g;
                 if (rightData != nullptr)
                     rightData[s] *= g;
@@ -133,11 +151,11 @@ public:
                 float* outRightLeg = hasRight ? buffer.getWritePointer(kRightBase) : nullptr;
 
                 for (int s = 0; s < numSamples; ++s) {
-                    const float voiceGain = smoothedGain.getNextValue() * synth::kPolyVoiceGain;
+                    const float voiceGain = levelAt(levelCv, s) * synth::kPolyVoiceGain;
                     float sum = 0.0f;
                     float sumRight = 0.0f;
                     for (int v = 0; v < MAX_VOICES && v < numChannels; ++v) {
-                        float cv = (v + MAX_VOICES < numChannels) ? buffer.getSample(v + MAX_VOICES, s) : 1.0f;
+                        float cv = (gated && v + MAX_VOICES < numChannels) ? buffer.getSample(v + MAX_VOICES, s) : 1.0f;
                         sum += buffer.getSample(v, s) * voiceGain * cv;
                         if (hasRight && kRightBase + v < numChannels) {
                             sumRight += buffer.getSample(kRightBase + v, s) * voiceGain * cv;
@@ -169,16 +187,28 @@ public:
         // Bounded at kRightBase: running to numChannels would erase the right leg we just gated.
         for (int ch = (polyParam->get() ? kPolyCVBase : 2); ch < kRightBase && ch < numChannels; ++ch)
             buffer.clear(ch, 0, numSamples);
+        clearLevelCV(buffer);
     }
 
-    // The CV jack drives the Level knob (paramId "gain"), so the card rings and knob-drops on Level.
-    std::vector<ModulationTarget> getModulationTargets() const override { return {{"CV", 1, "gain"}}; }
+    // The CV jack is the gate and binds no knob (it multiplies, a ring would draw an add). A cable dropped on the
+    // Level knob lands on the knob-only Level channel, which adds like every other knob's modulation.
+    std::vector<ModulationTarget> getModulationTargets() const override {
+        return {{"CV", 1}, {"Level", kLevelCVChannel, "gain", /*knobOnly*/ true}};
+    }
+
+    /** True for a raw input channel of the CV (gate) jack, every voice of it in poly. */
+    static bool isGateCvChannel(int raw) { return raw == 1 || (raw >= kPolyCVBase && raw < kRightBase); }
+    /** Message thread (synth::publishSidechainConnections): whether a cable is in the CV jack. */
+    void setGateCvConnected(bool connected) { gateCvConnected_.store(connected, std::memory_order_relaxed); }
+    bool isGateCvConnected() const { return gateCvConnected_.load(std::memory_order_relaxed); }
     /** Audio R sits next to Audio L; CV keeps its raw channel, only its visible slot moves. */
     juce::String getInputPortLabel(int i) const override {
         const int audioJacks = splitAudioJackCount();
         if (i >= 0 && i < audioJacks)
             return splitAudioLabel(i);
-        return (i == audioJacks) ? "CV" : ModuleBase::getInputPortLabel(i);
+        if (i == audioJacks)
+            return "CV";
+        return (i == audioJacks + 1) ? "Level" : ModuleBase::getInputPortLabel(i);
     }
     juce::String getOutputPortLabel(int i) const override { return splitAudioLabel(i); }
     int getVisibleInputPortCount() const override { return splitAudioJackCount() + 1; }
@@ -202,6 +232,13 @@ public:
             return *audio;
 
         LogicalPort p;
+        if (raw == kLevelCVChannel) { // knob-only: a slot past the drawn jacks, as the Filter's knob-only targets
+            p.visibleJackIndex = splitAudioJackCount() + 1;
+            p.role = PortRole::ModCV;
+            p.isPolyGroupHead = true;
+            p.polyVoiceSpan = 1;
+            return p;
+        }
         if (polyParam->get()) {
             // Poly mode: raw 8-15 = per-voice ModCV fan
             if (raw >= kPolyCVBase && raw < kPolyCVBase + kNumVoices) {
@@ -310,4 +347,16 @@ private:
     juce::AudioParameterFloat* gainParam = nullptr;
     juce::AudioParameterBool* polyParam = nullptr;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedGain;
+    // Until the graph says otherwise the CV jack gates, as it always did (a module never published stays legacy).
+    std::atomic<bool> gateCvConnected_{true};
+
+    /** The ramped Level moved by the knob's modulation at sample `s` (one smoother step per call). */
+    float levelAt(const float* levelCv, int s) {
+        const float base = smoothedGain.getNextValue();
+        return levelCv != nullptr ? modulateNormalised(*gainParam, base, levelCv[s]) : base;
+    }
+    void clearLevelCV(juce::AudioBuffer<float>& buffer) const {
+        if (buffer.getNumChannels() > kLevelCVChannel)
+            buffer.clear(kLevelCVChannel, 0, buffer.getNumSamples());
+    }
 };

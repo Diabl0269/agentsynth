@@ -17,6 +17,7 @@
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TrackColour.h"
@@ -165,7 +166,7 @@ void AutomationLaneEditor::setCurveColour(juce::Colour colour) {
         curveColourGlide_->takeRestore(); // every sync, so a changed colour is told apart from a restore
     if (curveColour_ == colour)
         return;
-    curveColourGlide_->note(0, curveColour_.value_or(colour), colour, restored);
+    noteTrackColour(*curveColourGlide_, 0, curveColour_.value_or(colour), colour, restored);
     curveColour_ = colour;
     repaint();
 }
@@ -220,6 +221,9 @@ void AutomationLaneEditor::focusLost(juce::Component::FocusChangeType) {
 
 //==============================================================================
 double AutomationLaneEditor::currentBeatsPerBar() const { return beatsPerBarFor(transport_); }
+
+// A stroke that runs left of the timeline's start is drawn, and written, at beat 0.
+double AutomationLaneEditor::beatOnTimeline(int x) const { return std::max(0.0, viewState_.xToBeat((double)x)); }
 
 double AutomationLaneEditor::snappedBeatAt(double rawBeat) const {
     return viewState_.snapBeat(rawBeat, currentBeatsPerBar());
@@ -470,6 +474,8 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
         g.setColour(outline.withMultipliedAlpha(presence));
         g.drawEllipse(x - r, y - r, r * 2.0f, r * 2.0f, 1.0f);
     };
+    // A point far off screen at full zoom is past what the rasteriser takes, and none of it would show.
+    const auto offScreen = [this](float x) { return x < -(float)getWidth() || x > 2.0f * (float)getWidth(); };
 
     // Crowded handles are left out (visibleHandleMask) so a dense run reads as its curve; the one being
     // dragged, scrubbed, erased, hovered or selected is always drawn.
@@ -487,13 +493,16 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
         if (!visible[i] && !active && !erased && !hovered && !selected && !touched)
             continue;
         const auto at = drawnPointPosition(bp, moved);
+        if (offScreen(at.x))
+            continue;
         const float presence = glide_.presence(bp.beat);
         drawDot(at.x, at.y, erased ? erase : (active || selected ? accent : normal),
                 presence * pointTween_.alphaFor(lane_key::tweenKey(bp.beat)), presence);
     }
     for (const auto& gone : glide_.leaving()) { // removed points shrink and fade out where they were
         const float presence = glide_.presence(gone.beat);
-        drawDot((float)viewState_.beatToX(gone.beat), (float)valueToY(gone.value), normal, presence, presence);
+        if (const auto x = (float)viewState_.beatToX(gone.beat); !offScreen(x))
+            drawDot(x, (float)valueToY(gone.value), normal, presence, presence);
     }
 }
 
@@ -634,11 +643,11 @@ void AutomationLaneEditor::mouseDown(const juce::MouseEvent& e) {
     case Tool::Pencil:
         dragMode_ = DragMode::Pencil;
         pencilSamples_.clear();
-        pencilSamples_.push_back({viewState_.xToBeat((double)pos.x), clampValue(yToValue(pos.y))});
+        pencilSamples_.push_back({beatOnTimeline(pos.x), clampValue(yToValue(pos.y))});
         break;
     case Tool::Line:
         dragMode_ = DragMode::Line;
-        lineStartBeat_ = viewState_.xToBeat((double)pos.x);
+        lineStartBeat_ = beatOnTimeline(pos.x);
         lineStartValue_ = clampValue(yToValue(pos.y));
         lineEndBeat_ = lineStartBeat_;
         lineEndValue_ = lineStartValue_;
@@ -684,10 +693,10 @@ void AutomationLaneEditor::mouseDrag(const juce::MouseEvent& e) {
         dragBend(e);
         break;
     case DragMode::Pencil:
-        pencilSamples_.push_back({viewState_.xToBeat((double)pos.x), clampValue(yToValue(pos.y))});
+        pencilSamples_.push_back({beatOnTimeline(pos.x), clampValue(yToValue(pos.y))});
         break;
     case DragMode::Line:
-        lineEndBeat_ = viewState_.xToBeat((double)pos.x);
+        lineEndBeat_ = beatOnTimeline(pos.x);
         lineEndValue_ = clampValue(yToValue(pos.y));
         break;
     case DragMode::Eraser:

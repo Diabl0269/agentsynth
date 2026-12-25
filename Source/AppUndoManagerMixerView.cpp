@@ -1,5 +1,6 @@
 // Concern: AppUndoManager's mixer view (pin / hide) snapshot step.
 #include "AppUndoManager.h"
+#include "AppUndoManagerStepLabels.h"
 #include "Mixer/MixerViewDoc.h"
 
 namespace {
@@ -59,6 +60,7 @@ bool AppUndoManager::recordMixerViewChange(synth::MixerViewDoc& doc, const juce:
         return false;
 
     beginTransaction();
-    performAction(new MixerViewSnapshotAction(doc, beforeJson, afterJson, std::move(postRestore)));
+    performAction(new MixerViewSnapshotAction(doc, beforeJson, afterJson, std::move(postRestore)),
+                  undo_label::fixed("Change mixer view", undo_label::kValue));
     return true;
 }

@@ -1,0 +1,43 @@
+# A MIDI take drew nothing until Stop; now its notes appear on the lane as you play and a held note grows with the
+# playhead, and at Stop the clip lands with exactly those notes.
+#
+# What a user does: starts a project with one Oscillator track, arms it and presses Record (playback starts), plays a
+# short note and then holds a second one on a keyboard (the test-mode midiInject step feeds the engine's own MIDI input
+# seam, as a controller does), lets go, and presses Space to stop. The probe `timelineLiveMidi` reads the notes the
+# lane draws while recording (`liveNotes`, `liveLongestHeld`); `timelineClipPitches` reads the committed clip.
+record: true
+save_project: live-midi-take-notes
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  - expect: {id: timelineLiveMidi, liveTakes: 0}
+  - click: {id: timelineTransportRecord}
+  - hover: {id: window, x: 1420, y: 640}             # off the transport, so no tooltip covers the ruler
+  - wait: {settleMs: 600}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
+  - wait: {settleMs: 400}
+  - midiInject: {source: test-keys, bytes: [0x80, 60, 0]}
+  - midiInject: {source: test-keys, bytes: [0x90, 67, 100]}
+  - expect: {id: timelineLiveMidi, liveNoteCount: 2, within_ms: 2000}
+  - mark: {check: 1, name: notes-appear-while-recording}
+  - getState: {id: timelineLiveMidi}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineLiveMidi, above: {liveLongestHeld: 1.5}, within_ms: 3000}
+  - mark: {check: 2, name: held-note-grows}
+  - getState: {id: timelineLiveMidi}
+  - midiInject: {source: test-keys, bytes: [0x80, 67, 0]}
+  - wait: {settleMs: 500}
+  - getState: {id: timelineLiveMidi}
+  - key: {keys: space}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineLiveMidi, liveTakes: 0, within_ms: 2000}
+  - expect: {id: timelineClipPitches, contains: {clipPitches: "Take:60,67"}, within_ms: 2000}
+  - mark: {check: 3, name: clip-lands-with-the-same-notes}
+  - getState: {id: timelineClipPitches}

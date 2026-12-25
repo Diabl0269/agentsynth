@@ -10,8 +10,10 @@
 // another clip, Delete, undo) therefore ends keyboard mode without this file being told, and every
 // existing selection-based verb (copy, split, mute, loop the selection) acts on it unchanged.
 
+#include "ClipFadeGainHandles.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -20,6 +22,7 @@
 #include "UI/Timeline/ClipKeyboardNav.h"
 #include "UI/Timeline/ScrollIntoView.h"
 #include "UI/Timeline/SectionCapMessages.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
@@ -222,6 +225,8 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         target = clipnav::nearestOnAdjacentTrack(*doc_, id, 1);
     else if (matchesClipAction(key, "timelineClipOpen", plain(juce::KeyPress::returnKey))) {
         // The same hook a double-click on the clip fires.
+        if (TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+            return true;
         if (onClipDoubleClicked)
             onClipDoubleClicked(id);
         return true;
@@ -232,7 +237,7 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         moveKeyboardClipByStep(id, 1);
         return true;
     } else
-        return false;
+        return handles_->handleKey(key);
 
     // A step with nowhere to go (the last clip, no clipped track above) is consumed but
     // changes nothing, like the track header's clamped Up/Down. A clip picked with the mouse still
@@ -252,7 +257,7 @@ double TimelineClipLaneArea::keyboardGridStepBeats() const {
 // with. The clip keeps its id, so it stays the keyboard clip; it is clamped at beat 0.
 void TimelineClipLaneArea::moveKeyboardClipByStep(synth::ClipId id, int direction) {
     const auto* clip = doc_->getClip(id);
-    if (clip == nullptr)
+    if (clip == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
         return;
     const double newStart = std::max(0.0, clip->startBeat + (double)direction * keyboardGridStepBeats());
     if (std::abs(newStart - clip->startBeat) < 1e-9)
@@ -285,7 +290,7 @@ void TimelineClipLaneArea::paintKeyboardClipRing(juce::Graphics& g) {
     const auto rect = getClipRect(id);
     if (rect.isEmpty())
         return;
-    synth::ui::paintFocusRing(g, rect.toFloat().expanded(1.5f), *this, 4.0f);
+    synth::ui::paintFocusRing(g, paintableRect(rect, g.getClipBounds()).toFloat().expanded(1.5f), *this, 4.0f);
 }
 
 void TimelineClipLaneArea::focusGained(juce::Component::FocusChangeType) {

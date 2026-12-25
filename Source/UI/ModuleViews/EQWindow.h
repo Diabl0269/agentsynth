@@ -2,10 +2,9 @@
 #include <algorithm>
 
 #include "EQBandStrip.h"
-#include "EQBandTypePill.h"
+#include "EQCompare/EQCompare.h"
 #include "EQCurveComponent.h"
 #include "EQHintLine.h"
-#include "EQSoloButton.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include <functional>
@@ -31,15 +30,15 @@ inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
  *  Follows the SettingsWindow pattern: this is just the content Component; the caller wraps it in
  *  a juce::DialogWindow via PopupMotion::launchDialog().
  *
- *  Layout: the curve, the hint line (EQHintLine), the band strip (EQBandStrip), then the toolbar: the spectrum toggle,
- *  a reserved empty slot for the Compare and Suggest buttons, the selected band's type pill and the solo (headphones)
- *  button.
+ *  Layout: the curve, the hint line (EQHintLine), the band strip (EQBandStrip, whose selected chip holds the band's
+ *  power and headphones buttons and opens its type menu), then the toolbar: the spectrum toggle, the Compare button
+ *  (EQCompare; only once compareWith() gave it a project) and empty room beside it for a Suggest button.
  *
  *  Keyboard: Tab visits the curve (which edits with the keys listed on EQCurveComponent, S solos and Escape ends a
- *  solo first), the All keys link, the band chips, the spectrum toggle, the type pill and the solo button; Escape
- *  closes the window. A
+ *  solo first), the clash labels of a comparison, the All keys link, the band chips (the selected one's power and
+ *  headphones), the spectrum toggle and Compare; Escape closes the window. A
  *  solo the window's curve started ends when the window closes. A press on the window's empty area (not on the curve,
- *  a chip, a button or a knob) clears the band selection.
+ *  a chip, a button or a knob) ends a group selection (one band stays picked).
  */
 class EQWindow : public juce::Component {
 public:
@@ -55,13 +54,6 @@ public:
         strip->onPreferredHeightChanged = [this] { resized(); };
         addAndMakeVisible(*strip);
 
-        typePill = std::make_unique<synth::ui::EQBandTypePill>(*curve);
-        addAndMakeVisible(*typePill);
-
-        soloButton = std::make_unique<synth::ui::EQSoloButton>(*curve);
-        soloButton->setComponentID("eqWindowSolo");
-        addAndMakeVisible(*soloButton);
-
         spectrumToggle.setButtonText(synth::ui::actiontext::kShowSpectrum);
         spectrumToggle.setTooltip(synth::ui::actiontext::kShowSpectrumEqTip);
         spectrumToggle.setToggleState(curve->getShowSpectrum(), juce::dontSendNotification);
@@ -76,7 +68,7 @@ public:
 
     ~EQWindow() override = default;
 
-    /** Keeps the hosting window no smaller than the footer needs: the toggle and the type pill. The
+    /** Keeps the hosting window no smaller than the footer needs: the toggle and the reserved slot. The
      *  limits go on after the window has been sized to this content: set while the window is being built, they clamped
      *  it to the smallest size and the window opened at 480 x 320 instead of its own size. */
     void parentHierarchyChanged() override {
@@ -92,22 +84,24 @@ public:
         auto footer = area.removeFromBottom(26);
         spectrumToggle.setBounds(footer.removeFromLeft(130));
         footer.removeFromLeft(kFooterGap);
-        // The reserved slot gives way first when the window is narrow, so the pill never overlaps the toggle.
-        const int slotWidth = std::clamp(footer.getWidth() - kTypePillWidth - kSoloButtonWidth - 2 * kFooterGap, 0,
-                                         kReservedToolbarSlotWidth);
-        reservedToolbarSlot = footer.removeFromLeft(slotWidth);
-        if (slotWidth > 0)
-            footer.removeFromLeft(kFooterGap);
-        typePill->setBounds(footer.removeFromLeft(kTypePillWidth).withSizeKeepingCentre(kTypePillWidth, 22));
-        footer.removeFromLeft(kFooterGap);
-        soloButton->setBounds(footer.removeFromLeft(kSoloButtonWidth).withSizeKeepingCentre(kSoloButtonWidth, 22));
+        // The reserved slot gives way when the window is narrow.
+        reservedToolbarSlot = footer.removeFromLeft(std::clamp(footer.getWidth(), 0, kReservedToolbarSlotWidth));
+        const auto toolbar = reservedToolbarSlot;
         area.removeFromBottom(6);
         const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
-        strip->setBounds(area.removeFromBottom(stripHeight));
+        strip->setRowsBounds(area.removeFromBottom(stripHeight));
         area.removeFromBottom(kHintGap);
         hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
         area.removeFromBottom(kHintGap);
         curve->setBounds(area);
+        if (compare != nullptr)
+            reservedToolbarSlot = compare->layOut(toolbar);
+    }
+
+    /** Adds the Compare button: the tracks of `source`'s project against the EQ whose node uuid is `eqUuid`. */
+    void compareWith(synth::ui::EqCompareSource& source, const juce::String& eqUuid) {
+        compare = std::make_unique<synth::ui::EQCompare>(*this, *curve, *hint, source, eqUuid);
+        resized();
     }
 
     /** Fires when Escape is pressed. Left unset, Escape closes the dialog window hosting this
@@ -142,32 +136,29 @@ public:
         curve->onGestureEnd = std::move(onEnd);
     }
 
-    /** Width of the empty toolbar area right of the spectrum toggle, kept for the Compare and Suggest buttons. */
-    static constexpr int kReservedToolbarSlotWidth = 220;
-    static constexpr int kTypePillWidth = 110;
-    static constexpr int kSoloButtonWidth = 28;
+    /** Width of the toolbar area right of the spectrum toggle: the Compare button, then room for a Suggest button. */
+    static constexpr int kReservedToolbarSlotWidth = 260;
     static constexpr int kFooterGap = 6;
     static constexpr int kMinWidth = 480;
     static constexpr int kMinHeight = 320;
     static constexpr int kHintGap = 4;
+    /** What is still empty of that area. */
     juce::Rectangle<int> getReservedToolbarSlot() const { return reservedToolbarSlot; }
 
     // Testing hooks
     EQCurveComponent& getCurve() { return *curve; }
     synth::ui::EQBandStrip& getStrip() { return *strip; }
-    synth::ui::EQBandTypePill& getTypePill() { return *typePill; }
-    synth::ui::EQSoloButton& getSoloButton() { return *soloButton; }
     synth::ui::EQHintLine& getHintForTest() { return *hint; }
     juce::ToggleButton& getSpectrumToggle() { return spectrumToggle; }
+    synth::ui::EQCompare* getCompare() { return compare.get(); }
 
 private:
     std::unique_ptr<EQCurveComponent> curve;
     std::unique_ptr<synth::ui::EQBandStrip> strip;
-    std::unique_ptr<synth::ui::EQBandTypePill> typePill;
-    std::unique_ptr<synth::ui::EQSoloButton> soloButton;
     std::unique_ptr<synth::ui::EQHintLine> hint; // after curve, which it listens to
     juce::Rectangle<int> reservedToolbarSlot;
     juce::ToggleButton spectrumToggle;
+    std::unique_ptr<synth::ui::EQCompare> compare; // last: it holds on to the curve and the hint line
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQWindow)
 };

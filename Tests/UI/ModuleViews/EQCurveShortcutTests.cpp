@@ -18,9 +18,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/EQBandStrip.h"
-#include "UI/ModuleViews/EQBandTypePill.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
-#include "UI/ModuleViews/EQSoloButton.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -134,13 +132,14 @@ TEST(EQShortcuts, LeftAndRightSelectAndAltArrowsMoveFrequencyAndGainWithCtrlShif
     rig.starts = rig.ends = 0;
 
     EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kAlt));
-    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 12.0f), 0.5f);
+    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 120.0f), 0.05f)
+        << "a tap is a tenth of a semitone: 5.8 Hz";
     EXPECT_TRUE(rig.press(juce::KeyPress::leftKey, kFine));
-    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 0.75f / 12.0f), 0.5f) << "Ctrl+Shift is a quarter step";
+    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 0.75f / 120.0f), 0.05f) << "Ctrl+Shift is a quarter step";
     EXPECT_TRUE(rig.press(juce::KeyPress::upKey, kAlt));
-    EXPECT_NEAR(rig.band(0).gainDb, 1.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 0.1f, 0.001f) << "a tap is 0.1 dB";
     EXPECT_TRUE(rig.press(juce::KeyPress::downKey, kFine));
-    EXPECT_NEAR(rig.band(0).gainDb, 0.75f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 0.075f, 0.001f);
     EXPECT_EQ(rig.starts, 4);
     EXPECT_EQ(rig.ends, 4);
     // Regression test for FRO2005: Alt+Shift+arrows used to be the EQ's fine move; it is not a move now.
@@ -203,6 +202,7 @@ TEST(EQShortcuts, BackspaceRemovesLikeDeleteAndReturnSwitchesTheBandOffAndOn) {
     EXPECT_TRUE(rig.press(juce::KeyPress::returnKey));
     EXPECT_FALSE(rig.eq.isBandEnabled(0)) << "Return switches the selected band off";
     EXPECT_EQ(rig.curve->getSelectedBand(), 0) << "and keeps it selected";
+    EXPECT_TRUE(rig.eq.isBandShown(0)) << "and keeps its chip";
     EXPECT_TRUE(rig.press(juce::KeyPress::returnKey));
     EXPECT_TRUE(rig.eq.isBandEnabled(0)) << "Return again brings it back";
     rig.select(0);
@@ -351,17 +351,19 @@ TEST(EQShortcuts, SSolosTheSelectedBandAndTheModuleAndTheAudioSeeIt) {
     EXPECT_NEAR(eqtest::measureGainDb(rig.eq, 5000.0f, 17), -6.0f, 1.0f) << "the whole EQ plays again";
 }
 
-TEST(EQShortcuts, TheSoloFollowsTheSelectionAndEndsWhenThereIsNothingToHear) {
+TEST(EQShortcuts, TheSoloLatchesToItsBandAndEndsWhenAnotherBandIsSelected) {
     Rig rig;
     rig.select(0);
     rig.press('s');
+    ASSERT_EQ(rig.eq.getSoloBand(), 0);
     rig.curve->setSelectedBand(1);
-    EXPECT_EQ(rig.eq.getSoloBand(), 1);
-    rig.curve->setSelectedBand(5); // off
-    EXPECT_EQ(rig.eq.getSoloBand(), -1);
+    EXPECT_EQ(rig.eq.getSoloBand(), -1) << "picking another band hears it in the mix first";
     EXPECT_FALSE(rig.curve->ownsSolo());
     rig.curve->setSelectedBand(0);
     EXPECT_EQ(rig.eq.getSoloBand(), -1) << "a solo that ended stays ended";
+    rig.press('s');
+    rig.curve->setSelectedBand(5); // off
+    EXPECT_EQ(rig.eq.getSoloBand(), -1);
 }
 
 TEST(EQShortcuts, RemovingTheSoloedBandEndsTheSolo) {
@@ -470,19 +472,20 @@ TEST(EQShortcuts, TheSoloedDotGetsABrightRingAndTheOthersDimThroughAnEaseNotAPop
 
 // ---- the window ----
 
-TEST(EQShortcuts, TheWindowsSoloButtonFollowsTheSelectionAndTheModulesSoloAndHasANameAndAFocusStop) {
+TEST(EQShortcuts, TheChipsSoloButtonFollowsTheSelectionAndTheModulesSoloAndHasANameAndAFocusStop) {
     ParametricEQModule eq;
     eq.setBandEnabled(0, true);
     eq.setBandEnabled(1, true);
     ShortcutManager shortcuts;
     auto window = std::make_unique<EQWindow>(eq);
     window->setShortcutManager(&shortcuts);
-    auto& button = window->getSoloButton();
-    EXPECT_EQ(button.getTitle(), "Solo band");
-    EXPECT_FALSE(button.isEnabled()) << "no band is selected";
+    auto& button = window->getStrip().getSoloButton();
+    EXPECT_FALSE(button.isVisible()) << "no band is selected: the button has no chip to sit in";
     EXPECT_EQ(window->getCurve().getShortcutManager(), &shortcuts);
 
     window->getCurve().setSelectedBand(1);
+    EXPECT_TRUE(button.isVisible());
+    EXPECT_EQ(button.getTitle(), "Solo band 2");
     EXPECT_TRUE(button.isEnabled());
     EXPECT_TRUE(button.getWantsKeyboardFocus()) << "a Tab stop once there is a band to solo";
     EXPECT_FALSE(button.getToggleState());
@@ -498,7 +501,10 @@ TEST(EQShortcuts, TheWindowsSoloButtonFollowsTheSelectionAndTheModulesSoloAndHas
     EXPECT_EQ(eq.getSoloBand(), -1);
 
     button.onClick();
-    window->getCurve().setSelectedBand(0); // the solo this curve started follows the selection
+    ASSERT_EQ(eq.getSoloBand(), 1);
+    window->getCurve().setSelectedBand(0); // picking another band ends the solo this curve started
+    EXPECT_EQ(eq.getSoloBand(), -1);
+    button.onClick();
     EXPECT_EQ(eq.getSoloBand(), 0);
     window.reset(); // closing the window
     EXPECT_EQ(eq.getSoloBand(), -1) << "closing the window ends a solo it started";
@@ -512,8 +518,7 @@ TEST(EQShortcuts, EveryTooltipThatNamesAKeyReadsTheLiveBindingAfterARebind) {
     window.setShortcutManager(&shortcuts);
     window.getCurve().setSelectedBand(0);
 
-    EXPECT_EQ(window.getSoloButton().getTooltip(), "Solo the selected band (s)");
-    EXPECT_TRUE(window.getTypePill().getTooltip().contains("(t)"));
+    EXPECT_EQ(window.getStrip().getSoloButton().getTooltip(), "Solo this band until you pick another (s)");
     EXPECT_TRUE(window.getStrip().getAddChip()->getTooltip().contains("(+)"));
     EXPECT_TRUE(window.getCurve().getTooltip().contains("pick"));
     EXPECT_TRUE(window.getHintForTest().getHint().spoken().contains("S solos"));
@@ -524,14 +529,14 @@ TEST(EQShortcuts, EveryTooltipThatNamesAKeyReadsTheLiveBindingAfterARebind) {
     shortcuts.setBinding("eqDuplicateBand", key('b', kCmd));
     shortcuts.setBinding("eqSelectPrev", key('j'));
     const auto altH = ShortcutManager::keyPressToDisplayString(key('h', kAlt));
-    EXPECT_EQ(window.getSoloButton().getTooltip(), "Solo the selected band (" + altH + ")");
-    EXPECT_TRUE(window.getTypePill().getTooltip().contains("(y)"));
+    EXPECT_EQ(window.getStrip().getSoloButton().getTooltip(), "Solo this band until you pick another (" + altH + ")");
     EXPECT_TRUE(window.getStrip().getAddChip()->getTooltip().contains("(n)"));
     EXPECT_TRUE(window.getCurve().getTooltip().contains("j / ")) << "the curve's tip names the live pick keys";
     EXPECT_LE(window.getCurve().getTooltip().length(), 90) << "a hover tip is a name and a few keys";
 
     shortcuts.setBinding("eqSolo", juce::KeyPress());
-    EXPECT_EQ(window.getSoloButton().getTooltip(), "Solo the selected band") << "an unbound key is not named";
+    EXPECT_EQ(window.getStrip().getSoloButton().getTooltip(), "Solo this band until you pick another")
+        << "an unbound key is not named";
 }
 
 // ---- reaching the curve on a card, before the canvas and the app ----

@@ -13,7 +13,6 @@
 #include <atomic>
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
-#include <juce_dsp/juce_dsp.h>
 #include <memory>
 #include <vector>
 
@@ -188,6 +187,7 @@ public:
     static const juce::String* jackParamIds();
 
     std::vector<ModulationTarget> getModulationTargets() const override;
+    float cvForModulatedValue(const juce::RangedAudioParameter&, float base, float value) const override;
 
     juce::String getInputPortLabel(int i) const override {
         if (mods_.ownsChannel(i))
@@ -914,13 +914,13 @@ private:
     juce::SmoothedValue<float> smoothedFm;
 
     // Table handoff
-    juce::SpinLock tableLock;    // guards pendingTable / retiredTable only
-    TablePtr pendingTable;       // message thread -> audio thread
-    TablePtr retiredTable;       // audio thread -> message thread
-    TablePtr audioLoadedTable;   // audio thread only
-    TablePtr messageLoadedTable; // message thread only (UI queries, state save)
-    juce::File pendingFile;      // message thread only: a deferred decode in flight (deferWavetableLoad)
-    int fileLoadSerial = 0;      // message thread only: bumped by every load request
+    juce::SpinLock tableLock;            // guards pendingTable / retiredTable only
+    TablePtr pendingTable;               // message thread -> audio thread
+    TablePtr retiredTable;               // audio thread -> message thread
+    TablePtr audioLoadedTable;           // audio thread only
+    TablePtr messageLoadedTable;         // message thread only (UI queries, state save)
+    juce::File pendingFile, missingFile; // message thread only: a decode in flight; a restored file that would not load
+    int fileLoadSerial = 0;              // message thread only: bumped by every load request
 
     // Wavetable folder browser (message thread only)
     juce::File wavetableFolder;

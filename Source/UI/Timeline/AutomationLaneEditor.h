@@ -144,6 +144,8 @@ public:
     void setUndoManager(AppUndoManager* undoManager);
     RestoredColourGlide& curveColourGlide() noexcept { return *curveColourGlide_; }
     AppUndoManager* getUndoManager() const noexcept { return undoManager_; }
+    /** For an editor over a scratch document with no undo of its own: whose undo and redo to glide with. */
+    void setRestoreSource(const AppUndoManager* source) noexcept { restoreSource_ = source; }
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     synth::TransportService* getTransport() const noexcept { return transport_; }
 
@@ -313,6 +315,7 @@ private:
 
     double currentBeatsPerBar() const;
     double snappedBeatAt(double rawBeat) const;
+    double beatOnTimeline(int x) const; // never before beat 0, where no point can be written
     double clampValue(double value) const;
 
     // The beats of every EXISTING breakpoint in [loBeat, hiBeat] (inclusive) — a pure read, handed
@@ -480,6 +483,7 @@ private:
     TimelineViewState& viewState_;
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
+    const AppUndoManager* restoreSource_ = nullptr;
     synth::TransportService* transport_ = nullptr;
 
     synth::LaneId laneId_;

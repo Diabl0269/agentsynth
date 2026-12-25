@@ -94,6 +94,8 @@ public:
     /** Fires after the canvas body appears or disappears (a tab switch or a main-view change), once the
      *  dock has laid out, so MainComponent can place the canvas. */
     std::function<void()> onCanvasBodyChanged;
+    /** A docked-mixer M or S click (module state, no doc change), so the timeline redraws what it dims. */
+    std::function<void()> onMixerMuteSoloChanged;
 
     /** The view in the main area now: Canvas unless setMainView() moved another one up, and Canvas again while
      *  that view cannot be there (see getStoredMainView()). */
@@ -388,7 +390,7 @@ public:
     bool hitTest(int x, int y) override;
 
     /** Total tab-strip height, including the top PanelResizeHandle::kHeight px the handle overlaps. */
-    static constexpr int kTabStripHeight = 28;
+    static constexpr int kTabStripHeight = 33;
     /** How far a tab's label and icons sit in from its edge, in px: the focus ring and its gap band lie in that
      *  margin, so they never touch what the tab shows. */
     static int tabContentInset(const synth::theme::Theme& theme);

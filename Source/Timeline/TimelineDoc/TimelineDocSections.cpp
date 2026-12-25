@@ -55,6 +55,8 @@ bool TimelineDoc::insertTime(double atBeat, double lengthBeats, double secondsPe
 bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, double secondsPerBeat, bool finishesSectionEdit) {
     if (!isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(lengthBeats) || !isFinitePositive(secondsPerBeat))
         return false;
+    if (refuseTimeEdit())
+        return false;
 
     SectionEditScope scope(*this);
     // A placement the new time lands inside would be cut in two; its music stays, it stops being a placement.
@@ -138,6 +140,8 @@ bool TimelineDoc::deleteTime(double startBeat, double endBeat, double secondsPer
 bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, double secondsPerBeat, bool finishesSectionEdit) {
     if (!isValidSpan(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
         return false;
+    if (refuseTimeEdit())
+        return false;
 
     SectionEditScope scope(*this);
     if (finishesSectionEdit)
@@ -215,6 +219,8 @@ PlacementId TimelineDoc::placeSection(SectionId id, double atBeat, SectionDropMo
     if (ids.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(secondsPerBeat) ||
         static_cast<int>(placements.size()) >= kMaxPlacements || getVariation(id, letter) == nullptr)
         return {};
+    if (refuseTimeEdit())
+        return {};
 
     const double length = sectionLength(id);
     const auto content = variationContent(*getSection(id), letter);
@@ -243,6 +249,8 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
         return false;
     if (found->startBeat == newStartBeat)
         return true;
+    if (refuseTimeEdit())
+        return false;
 
     const SectionPlacement old = *found;
     const double length = sectionLength(old.section);
@@ -358,6 +366,8 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
         return movePlacement(members.front().id, landingBeat, mode, secondsPerBeat);
     if (members.front().startBeat == landingBeat)
         return true;
+    if (refuseTimeEdit())
+        return false;
     if (mode == SectionDropMode::MakeRoom)
         return moveSpanTogether(members, landingBeat, secondsPerBeat);
 
@@ -406,6 +416,8 @@ std::vector<PlacementId> TimelineDoc::placeSectionsTogether(const std::vector<Pl
     const auto members = placementsInTimeOrder(*this, ids);
     if (members.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(secondsPerBeat) ||
         static_cast<int>(placements.size() + members.size()) > kMaxPlacements)
+        return {};
+    if (refuseTimeEdit())
         return {};
     if (members.size() == 1) {
         const auto placed = placeSection(members.front().section, atBeat, mode, secondsPerBeat);
@@ -463,6 +475,8 @@ bool TimelineDoc::deletePlacementAndBars(PlacementId id, double secondsPerBeat) 
     const auto* placement = getPlacement(id);
     if (placement == nullptr || !isFinitePositive(secondsPerBeat))
         return false;
+    if (refuseTimeEdit())
+        return false; // before beginSectionEdit, which the two refused steps would leave open
     const double start = placement->startBeat;
     const double end = start + sectionLength(placement->section);
 

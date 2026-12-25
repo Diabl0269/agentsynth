@@ -32,7 +32,8 @@ bool CableRetractAnimator::arm(const std::vector<VisibleCable>& before, const st
     splitFrom_.clear();
     joinHalves_.clear();
     joinHidden_.clear();
-    progress_ = 0.0f;
+    progress_ = arrivalProgress_ = 0.0f;
+    holdMs_ = arrivalHoldMs_ = 0.0;
     reduced_ = options.reduceMotion;
     const auto stillDrawn = sortedKeys(after);
     for (const auto& was : before)
@@ -182,8 +183,6 @@ std::vector<graph_editor_types::CableId> CableRetractAnimator::armChains(const s
     return involved;
 }
 
-float CableRetractAnimator::chainProgress() const noexcept { return synth::ui::easeOutCubic(progress_); }
-
 bool CableRetractAnimator::isMorphing(const graph_editor_types::CableId& id) const noexcept {
     return std::any_of(splitFrom_.begin(), splitFrom_.end(), [&id](const Run& r) { return r.cable.id == id; });
 }
@@ -196,7 +195,7 @@ CableRetractAnimator::VisibleCable CableRetractAnimator::morphed(const VisibleCa
         std::find_if(splitFrom_.begin(), splitFrom_.end(), [&live](const Run& r) { return r.cable.id == live.id; });
     if (it == splitFrom_.end())
         return drawn;
-    const float t = chainProgress();
+    const float t = synth::ui::easeOutCubic(arrivalProgress_);
     drawn.p1 = it->from1 + (live.p1 - it->from1) * t;
     drawn.p2 = it->from2 + (live.p2 - it->from2) * t;
     return drawn;
@@ -208,7 +207,7 @@ bool CableRetractAnimator::isHidden(const graph_editor_types::CableId& id) const
 
 std::vector<CableRetractAnimator::VisibleCable> CableRetractAnimator::joinHalves() const {
     std::vector<VisibleCable> drawn;
-    const float t = chainProgress();
+    const float t = synth::ui::easeOutCubic(progress_);
     for (const auto& run : joinHalves_) {
         auto cable = run.cable;
         cable.p1 = run.from1 + (run.to1 - run.from1) * t;
@@ -218,7 +217,9 @@ std::vector<CableRetractAnimator::VisibleCable> CableRetractAnimator::joinHalves
     return drawn;
 }
 
-void CableRetractAnimator::applyTweenAt(float t) noexcept { progress_ = juce::jlimit(0.0f, 1.0f, t); }
+void CableRetractAnimator::applyTweenAt(float t) noexcept {
+    progress_ = arrivalProgress_ = juce::jlimit(0.0f, 1.0f, t);
+}
 
 void CableRetractAnimator::finish() noexcept {
     ghosts_.clear();
@@ -226,7 +227,7 @@ void CableRetractAnimator::finish() noexcept {
     splitFrom_.clear();
     joinHalves_.clear();
     joinHidden_.clear();
-    progress_ = 1.0f;
+    progress_ = arrivalProgress_ = 1.0f;
 }
 
 // Ease in and out: the cable gathers itself, pulls in, and settles into the jack (docs/layout/animation.md).
@@ -254,12 +255,12 @@ bool CableRetractAnimator::isGrowing(const graph_editor_types::CableId& id) cons
 CableRetractAnimator::VisibleCable CableRetractAnimator::grown(const VisibleCable& live) const noexcept {
     auto drawn = live;
     if (!reduced_)
-        drawn.p2 = live.p1 + (live.p2 - live.p1) * synth::ui::easeOutCubic(progress_);
+        drawn.p2 = live.p1 + (live.p2 - live.p1) * synth::ui::easeOutCubic(arrivalProgress_);
     return drawn;
 }
 
 float CableRetractAnimator::growOpacity() const noexcept {
-    return reduced_ ? progress_ : juce::jmin(1.0f, progress_ / kGrowFadeInUntil);
+    return reduced_ ? arrivalProgress_ : juce::jmin(1.0f, arrivalProgress_ / kGrowFadeInUntil);
 }
 
 juce::Rectangle<int> CableRetractAnimator::paintArea() const {

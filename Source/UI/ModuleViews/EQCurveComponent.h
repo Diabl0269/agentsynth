@@ -61,6 +61,9 @@ public:
     static constexpr float kDotHaloAlpha = 0.45f;
     /** The accent ring of a selected or hovered dot: its stroke, standing just outside the dot's ring. */
     static constexpr float kDotAccentRingPx = 1.5f;
+    /** The nearest a dot's centre sits to the component's edge: the grown dot, its accent ring and the solo ring
+     *  (unscaled; multiplied by dotScale()). */
+    static constexpr float kDotEdgeClear = kHandleRadius + kDotActiveGrow + 5.0f;
     /** The size of the band number inside a dot, in points. */
     static constexpr float kDotNumberPt = 10.0f;
     /** Click/hover radius around a band handle, in pixels. */
@@ -96,6 +99,12 @@ public:
     /** Called around every parameter-changing gesture so the host can bracket it in one undo step. Optional. */
     std::function<void()> onGestureStart;
     std::function<void()> onGestureEnd;
+    /** A double-click on no dot in the margin around the plotted area (the focus ring's room) is not a band: the owner
+     * takes it as a double-click on the surface behind the curve (the EQ card opens its window). */
+    std::function<void(const juce::MouseEvent&)> onMarginDoubleClick;
+    /** Paints over the spectrum and under the grid and curve, in the plot's own coordinates (`w` x `h` at the origin),
+     *  clipped to it. Optional. */
+    std::function<void(juce::Graphics&, float w, float h)> paintBehindCurve;
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;
@@ -127,9 +136,13 @@ public:
     ParametricEQModule& getModule() noexcept { return eqModule; }
 
     /** A press that lands inside `scope` (the card or window this curve sits in) on something that is not a control
-     *  clears the selection, as an empty press inside the curve does; a press on the curve, a chip, a button or a knob
-     *  keeps it. `scope` must outlive the curve or be destroyed with it. One scope per curve. */
+     *  ends a group selection, keeping the selected band (collapseToSelectedBand), as an empty press inside the curve
+     *  does; a press on the curve, a chip, a button or a knob keeps the group. `scope` must outlive the curve or be
+     *  destroyed with it. One scope per curve. */
     void deselectOnPressOutside(juce::Component& scope);
+    /** Ends a group selection, keeping only the selected band: a click never leaves no band selected, so the selected
+     *  band's chip stays open until another band is picked or the band is removed. */
+    void collapseToSelectedBand();
 
     /** Selects band `band` (-1 for none) alone, without switching it on; tells the listeners. */
     void setSelectedBand(int band);
@@ -167,10 +180,14 @@ public:
         return juce::jlimit(-ParametricEQModule::kMaxGainDb, ParametricEQModule::kMaxGainDb,
                             synth::ui::FrequencyGrid::yToDb(y - plot.getY(), plot.getHeight(), minDb, maxDb));
     }
+    /** Where a band's dot sits: its frequency and gain on the plot, held at least kDotEdgeClear (scaled) from every
+     *  edge of the component so a dot at 20 Hz, 20 kHz or +-24 dB is whole, its ring and halo included. */
     juce::Point<float> bandPosition(const ParametricEQModule::BandSnapshot& band) const {
         const auto plot = plotArea();
-        return {plot.getX() + freqToXStatic(band.freqHz, plot.getWidth()),
-                plot.getY() + dbToYStatic(band.gainDb, plot.getHeight())};
+        const float edge = kDotEdgeClear * dotScale();
+        const auto hold = [edge](float v, float size) { return juce::jlimit(edge, juce::jmax(edge, size - edge), v); };
+        return {hold(plot.getX() + freqToXStatic(band.freqHz, plot.getWidth()), (float)getWidth()),
+                hold(plot.getY() + dbToYStatic(band.gainDb, plot.getHeight()), (float)getHeight())};
     }
 
     // ---------- interaction primitives (public so tests can drive them directly) ----------
@@ -186,10 +203,13 @@ public:
     /** Adds a band at `p` and selects it; returns its slot, or -1 when all 24 are on. */
     int addPointAt(juce::Point<float> p);
 
+    /** Adds a Bell at `freqHz` and 0 dB, whatever slot it lands in, and selects it; -1 when all 24 are on. */
+    int addBellAt(float freqHz);
+
     /** Adds a Bell at 0 dB in the widest gap between the bands that are on (the strip's + chip). -1 when full. */
     int addBandInLargestGap();
 
-    /** Switches a band off; it keeps its settings. */
+    /** Deletes a band: it is switched off and its chip and slot are freed (an off band's too). */
     void removeBand(int band);
 
     /** Moves a band's handle to `p`: x sets frequency, y sets gain. */
@@ -209,7 +229,8 @@ public:
 
     /** The band the module is auditioning alone, or -1. */
     int getSoloBand() const noexcept { return eqModule.getSoloBand(); }
-    /** Solos the selected band, or ends the solo when it already is. False when no enabled band is selected. */
+    /** Solos the selected band, or ends the solo when it already is. False when no enabled band is selected. The solo
+     *  lasts while that band stays selected: selecting another band ends it. */
     bool toggleSoloSelectedBand();
     /** Whether this curve started the solo now playing (it ends it when it is destroyed). */
     bool ownsSolo() const noexcept { return ownsSolo_; }
@@ -244,10 +265,10 @@ public:
      *  undo step; the dots ease to their new places. */
     bool nudgeSelectedBand(float octaves, float dbDelta);
 
-    /** Selects band `band`, switching it on first if it is off. */
+    /** Selects band `band`, switching a free slot on first (a band switched off but kept stays off). */
     void selectBand(int band);
 
-    /** The bands as the chips show them: the bands that are on, plus the selected band while it is off, in
+    /** The bands as the chips show them: the bands that are on or switched off but kept, plus the selected band, in
      *  creation order (the band number, ascending). */
     std::vector<int> shownBandsInOrder() const;
 
@@ -258,8 +279,11 @@ public:
     /** Called when selectBandRelative runs past the last shown band: the host puts focus on its + chip. */
     std::function<void()> onSelectPastLast;
 
-    /** Switches the selected band on or off, keeping it selected. False when none is selected. */
+    /** Switches the selected band on or off (off keeps its chip), keeping it selected. False when none is selected. */
     bool toggleSelectedBand();
+    /** Switches band `band` on or off (off keeps its chip) as one undo step, leaving the selection alone. False for a
+     *  free slot. */
+    bool toggleBandOn(int band);
 
     /** The selected band as spoken, e.g. "Band 7, Bell, 2.4 kHz, +3.0 dB, Q 0.7"; a summary when none is. */
     juce::String getAccessibilityValueText() const;
@@ -342,7 +366,7 @@ private:
     void syncReadouts();
     /** Retargets every dot's solo look to the module's solo and tells the listeners when it changed. */
     void syncSolo();
-    int addBandAt(float freqHz, float gainDb);
+    int addBandAt(float freqHz, float gainDb, bool asBell = false);
     void refreshAccessibilityValue();
     void beginGesture() {
         if (onGestureStart)

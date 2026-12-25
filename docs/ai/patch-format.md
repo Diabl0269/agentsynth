@@ -26,6 +26,7 @@ model, and presets, snippets and undo snapshots all persist it.
   - `params`: optional key/value pairs for the module's parameters.
     A param left out takes the module's current default (an Oscillator or Wavetable with only `unison` set gets the default Detune, Blend, Width and Rand).
 - **`connections`** — the signal flow: `src`/`srcPort` to `dst`/`dstPort`, ports by index. A MIDI connection (a Sequencer or other MIDI source to an instrument) uses `srcPort` -1 and `dstPort` -1; a port index past a module's audio ports builds no cable (silently), so a sequencer cable written as port 0 to port 0 to an instrument would be lost (the Sequencer's `srcPort` 0 is its Mod CV jack, meant for a modulation target such as a Filter's cutoff) (edit plans repair that one case, see [timeline-ops](timeline-ops.md#one-edit-plan)).
+  A merge cannot cut a cable, so an edit plan's app code does it: when the plan's new cables run from a live module `A` through new modules only to a live module `B`, and `A` already feeds `B` on that channel, that cable is cut after the patch applies and the effect sits in the chain (unless the request asks for parallel, send, alongside or blend). See [timeline-ops](timeline-ops.md#one-bad-detail-does-not-sink-the-plan).
 - **`modulations`** — optional control routings, each created as an attenuverter between source and
   destination: `source`, optional `sourcePort` (default 0), `dest`, optional `amount` (-1 to 1,
   default 1) and `bypass`, and the destination channel named by **`destPort` or `destParam`** (see
@@ -258,7 +259,7 @@ A node may carry a `"controlStyle"` object, `{"knob":"neon","fader":"ring"}` wit
 module's own knob and fader style (ids as in Settings > Appearance > Controls). It follows the `cardLayout`
 rules exactly: emitted only when set, applied on the trusted path only (the restore form also removes it),
 stripped from the model-bound patch context, dropped from a `.agsnip` file and kept by the in-app
-clipboard. An id this build does not know reads as unset. Pinned by `Tests/UI/Theme/ControlStyleNodeTests.cpp`.
+clipboard. An id this build does not know reads as unset. Pinned by `Tests/UI/Graph/ControlStyle/ControlStyleNodeTests.cpp`.
 
 ## Reserved keys and forward compatibility
 
@@ -293,6 +294,54 @@ Unknown top-level keys — anything besides `nodes`, `connections`, `modulations
 validated, never fed into any apply path, and present only on the user preset save/load path. Undo,
 redo, snippets and AI apply all replay in-session graph state and must not resurrect file-level keys
 into that flow.
+
+## The module request
+
+An [edit plan](timeline-ops.md#one-edit-plan) root may carry a `"module"` key: a request that the app group modules the
+same patch creates into one folded custom module with a face ([custom module design](../macros/custom-module-design.md#ai-authoring)).
+The model never writes `"macros"` (still refused above); it asks, and the app builds the macro.
+
+```json
+"module": {
+    "name": "Wobble Bass",
+    "members": [1, 2, 3],
+    "face": {
+        "width": 1,
+        "rows": [
+            {"title": "Tone", "items": [{"node": 2, "param": "cutoff", "label": "Cutoff"}]},
+            {"title": "Wobble", "items": [{"node": 3, "param": "level", "label": "Wobble"},
+                                          {"node": 3, "param": "rateSync", "label": "Speed", "widget": "choice"}]}
+        ]
+    }
+}
+```
+
+- `name` (1 to 40 characters); `members`, 2 to 32 distinct ids of this patch's own `nodes`; `face.width` (optional,
+  1, 1.5, 2 or 2.5 card columns, default 1); `face.rows`, 1 to 16 rows of `{title?, items}` with at most 96 controls
+  in all. A control is `{node, param, widget?, label?}`: `node` one of the members, `widget` one of `auto`, `knob`,
+  `knobLarge`, `faderV`, `faderH`, `toggle`, `choice`, `label` and `title` at most 40 characters. Every object is
+  closed: an unknown field refuses the request. No positions, ranges, conditions or views: the app turns each row
+  into a grid section and lays it out.
+- **Its own gate** (`Source/AI/ModuleRequest.*`), in two steps. `readModuleRequest` checks the shape when the plan is
+  read; after the patch phase `resolveModuleRequest` checks each member is a node the patch *created* (an id that is a
+  live node's uid is an edit in a merge, and is refused), never an output module, and runs the built face through
+  `validateMacroFace` with `macroFaceParamsInGraph`, the same gate a face from a file passes. Any refusal refuses the
+  whole plan, preview and apply alike; the card shows the reason (a refused hosted plan is retried once with the
+  reason, [chat-component](chat-component.md)).
+- **Applying.** Inside the plan's one undo batch, after the new modules are placed, the app host
+  (`TimelineOpsHost::buildCustomModule`, `MacroGroupController::addCustomModule`) groups the members into one collapsed
+  macro at their top-left, splices every crossing cable through an auto port and sets the face. One Cmd+Z removes
+  the modules, the macro and its face; a host that cannot group them puts everything back. A host without custom
+  modules (`canBuildCustomModules()`, the plugin's and a patch-only apply) refuses a plan that carries one.
+- **The plan card** says it: "Adds a custom module "Wobble Bass" with 3 modules and 3 controls on its face."
+- **Who asks for it.** The hosted prompt (version 14, pinned by `kProjectGeneratePromptVersion`) teaches the key and
+  its schema offers it; the model sends it only when the person asks for one module or a custom module. The app
+  accepts it from either provider.
+
+Tests: `Tests/AI/ModuleRequestTests.cpp` (every refusal, a valid request, the card sentence),
+`Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp` (the plan rules through the service, then
+the real host: one undo step, redo, save and reopen).
+Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
 
 ## Type strings round-trip
 

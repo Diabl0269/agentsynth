@@ -22,4 +22,7 @@ steps:
   - expect: {id: "card:Macros Grid", bounds: {remembered: gridBounds}}
   - expect: {id: "card:Macros Grid > M1", bipolarMark: 0.0}
   - expect: {count: {field: title, prefix: "CV output, bipolar, -1 to +1", equals: 1}}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Uni"}
+  - screenshot: {id: "card:Macros XY", name: xy-card-opens}
+  - screenshot: {name: all-cards-open}
   - mark: {check: 2, name: bipolar-project-opens-marked}

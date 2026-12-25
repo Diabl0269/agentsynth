@@ -136,6 +136,7 @@ const std::map<juce::String, juce::String>& controlNameToRowName() {
     static const std::map<juce::String, juce::String> names{
         {"Autosave interval in minutes", "Autosave interval"},
         {"Follow playhead point, percent of the visible width", "Follow playhead point"},
+        {"Automation: take the knob back after, seconds", "Automation: take the knob back after"},
     };
     return names;
 }
@@ -641,6 +642,25 @@ TEST_F(CommandPaletteWindowTest, TheSectionDropSettingIsFoundByNameAndSetFromIts
         EXPECT_TRUE(tab.isSectionsCoverOnDropEnabled()) << "Preferences shows what the bar picked";
     }
     EXPECT_EQ(settingHint(name), Words::replaceChoice()) << "the row shows its new value";
+}
+
+// "chord symbols", Return, pick Lead sheet: the Preferences combo's setting is set from the bar, through the same key.
+TEST_F(CommandPaletteWindowTest, TheChordSymbolsSettingIsFoundByNameAndSetFromItsChoices) {
+    using synth::ui::stepgrid::ChordSymbolStyle;
+    openByKey();
+    picker().setSearchTextForTest("chord symbols");
+    ASSERT_EQ(picker().getVisibleItemTextsForTest().front(), "Chord symbols");
+    EXPECT_TRUE(picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey)));
+    const auto texts = picker().getVisibleItemTextsForTest();
+    ASSERT_EQ(texts.size(), 5u) << "the heading and the four styles";
+    picker().chooseVisibleItemForTest(4); // Standard, Spelled out, Compact, Lead sheet
+    EXPECT_EQ(synth::ui::stepgrid::chordSymbolStyle(), ChordSymbolStyle::leadSheet);
+    EXPECT_EQ(settingsFile().getValue("chordSymbolStyle"), "leadSheet");
+    {
+        PreferencesSettingsTab tab(mc_->getAppPropertiesForTest());
+        EXPECT_EQ(tab.getChordSymbolStyle(), ChordSymbolStyle::leadSheet) << "Preferences shows what the bar picked";
+    }
+    synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::standard);
 }
 
 // An on/off row that was missing writes its key and has the live effect of its Preferences checkbox.

@@ -1,9 +1,13 @@
 // OnCardDragMarksTests.cpp -- what Edit Layout draws over a lane card while a control is dragged or nudged: one
 // landing frame, its label on top of everything, no tooltip, and no offset badge or limit box left behind by an
-// earlier nudge (bug kinds drop-target-unclear, hint-off-drop-point, layout-overlap).
+// earlier nudge (bug kinds drop-target-unclear, hint-off-drop-point, layout-overlap). The chip that names the drop
+// target also never covers another control's value box or caption (readout-covers-subject): every lane card's controls
+// held over every lane, and the Filter's Pan under Mix. docs/layout/edit-layout-drop-target.md.
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyLaneView.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PointerState.h"
@@ -319,4 +323,132 @@ TEST(OnCardDragMarks, TheLandingLabelFadesInAndOutAndLandsAtOnceWithoutMotion) {
         EXPECT_FALSE(shown(chip)) << context;
         p.release();
     }
+}
+
+namespace {
+
+struct Covered {
+    juce::String what;
+    juce::Rectangle<int> rect; // card pixels
+};
+
+// What must stay readable while `dragged` is held: every other control's value box (the whole widget for one without)
+// and caption words.
+std::vector<Covered> readouts(ModuleComponent& card, const juce::String& dragged) {
+    std::vector<Covered> out;
+    for (const auto& cell : synth::ui::collectCells(card)) {
+        if (std::find(cell.paramIds.begin(), cell.paramIds.end(), dragged) != cell.paramIds.end())
+            continue;
+        if (auto* label = dynamic_cast<juce::Label*>(cell.label.getComponent()))
+            out.push_back({cell.key + " caption", synth::ui::captionTextRect(*label).getSmallestIntegerContainer()});
+        auto* widget = cell.widget.getComponent();
+        if (widget == nullptr)
+            continue;
+        juce::Rectangle<int> box = widget->getBounds();
+        if (auto* slider = dynamic_cast<juce::Slider*>(widget))
+            for (auto* child : slider->getChildren())
+                if (auto* value = dynamic_cast<juce::Label*>(child))
+                    box = value->getBounds().translated(slider->getX(), slider->getY());
+        out.push_back({cell.key + " value", box});
+    }
+    return out;
+}
+
+// The chips' overlaps with what must stay readable; empty when the chip is not shown.
+juce::StringArray chipOverlaps(CardLayoutOnCardEditor& editor, ModuleComponent& card, const juce::String& dragged) {
+    juce::StringArray bad;
+    auto* chip = editor.findChildWithID("layoutDropChip");
+    if (chip == nullptr || !chip->isVisible())
+        return bad;
+    const auto area = card.getLocalArea(&editor, chip->getBounds());
+    for (const auto& r : readouts(card, dragged))
+        if (r.rect.intersects(area))
+            bad.add(r.what + " " + r.rect.toString() + " under the chip " + area.toString());
+    return bad;
+}
+
+juce::StringArray moduleTypes() {
+    ModuleLibraryComponent library;
+    auto types = library.getDraggableModuleNames();
+    for (const char* extra : {"Amp Env", "Filter Env"})
+        types.addIfNotAlreadyThere(extra);
+    return types;
+}
+
+} // namespace
+
+TEST(OnCardDropChip, NeverCoversAValueOrCaptionOnAnyLaneTargetOfAnyCard) {
+    int shown = 0;
+    for (const auto& type : moduleTypes()) {
+        OnCardRig rig;
+        auto processor = synth::AIStateMapper::createModule(type);
+        if (processor == nullptr)
+            continue;
+        const auto id = rig.add(std::move(processor), 200, 200);
+        auto* editor = rig.openOnCard(id);
+        if (editor == nullptr)
+            continue;
+        juce::StringArray keys;
+        for (const auto& cell : synth::ui::collectCells(*rig.card(id)))
+            if (auto* outline = editor->getOutlineForTest(cell.key);
+                outline != nullptr && outline->isLane() && !outline->isPanelOnly() && !outline->isPassThrough())
+                keys.add(cell.key);
+        for (const auto& key : keys) {
+            auto& card = *rig.card(id);
+            const auto view =
+                synth::cardbody::laneGridView(card.getCardBody()->getPlan(), card.bodyGeometry().contentW);
+            auto* outline = editor->getOutlineForTest(key);
+            const auto home = outline->getBounds().getCentre();
+            Pointer p(*editor, key);
+            p.moveBy({4, 4});
+            // Every lane, at the height of every cell that stands anywhere in the grid.
+            for (const auto& slot : view.slots)
+                for (const auto& other : synth::ui::collectCells(card)) {
+                    const auto at = editor->getLocalPoint(
+                        &card,
+                        juce::Point<int>(slot.getCentreX(), other.rect.getCentreY() + other.rect.getHeight() / 2));
+                    p.moveTo(at);
+                    if (editor->getDropSlotForTest().isEmpty())
+                        continue;
+                    ++shown;
+                    const auto bad = chipOverlaps(*editor, card, key);
+                    EXPECT_TRUE(bad.isEmpty())
+                        << type << " / " << key << " at " << at.toString() << ": " << bad.joinIntoString("; ");
+                }
+            p.moveTo(home);
+            outline->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+            editor->finishMotionForTest();
+            p.release();
+        }
+    }
+    EXPECT_GT(shown, 500) << "the sweep reached the lanes";
+}
+
+// Regression test for FRO2952: the "Motion lane" chip hid Mix's value while Pan was held under it.
+TEST(OnCardDropChip, PanHeldUnderMixInTheFilterMotionLaneLeavesMixReadable) {
+    OnCardRig rig;
+    const auto id = rig.add(synth::AIStateMapper::createModule("Filter"), 200, 200);
+    auto* editor = rig.openOnCard(id);
+    ASSERT_NE(editor, nullptr);
+    const auto dragOnto = [&](const juce::String& control) {
+        return editor->getOutlineForTest("keyTrack")->getBounds().getCentre() -
+               editor->getOutlineForTest(control)->getBounds().getCentre();
+    };
+    {
+        Pointer p(*editor, "mix");
+        p.moveBy(dragOnto("mix"));
+        p.release();
+        editor->runQueuedSyncForTest();
+    }
+    Pointer p(*editor, "pan");
+    const auto mix = editor->getCellRectForTest("mix");
+    p.moveTo(editor->getLocalPoint(rig.card(id), juce::Point<int>(mix.getCentreX(), mix.getBottom() + 20)));
+    ASSERT_FALSE(editor->getDropSlotForTest().isEmpty());
+    const auto slot = editor->getDropSlotForTest();
+    ASSERT_GT(slot.getCentreY(), mix.getCentreY()) << "Pan is held under Mix";
+    ASSERT_LT(std::abs(slot.getCentreX() - mix.getCentreX()), mix.getWidth());
+    const auto bad = chipOverlaps(*editor, *rig.card(id), "pan");
+    EXPECT_TRUE(bad.isEmpty()) << bad.joinIntoString("; ");
+    editor->getOutlineForTest("pan")->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+    p.release();
 }

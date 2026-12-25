@@ -7,6 +7,7 @@
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/RenameKey.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Layout/SurfacePress.h"
@@ -118,10 +119,12 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return true;
     if (matchesAction(key, "mixerToggleChannelHidden", juce::KeyPress('h', juce::ModifierKeys::noModifiers, 0)))
         return hideFocusedChannel();
+    if (matchesAction(key, "mixerToggleChannelLink", juce::KeyPress('g', juce::ModifierKeys::noModifiers, 0)))
+        return toggleFocusedLink();
     if (const float delta = faderNudgeFor(key); delta != 0.0f)
         return nudgeFocusedFader(delta);
-    // Rebindable, Mixer category: into the focused column's insert, send and EQ rows (Down by default; with nothing to
-    // enter it is left unhandled). See MixerPanelRowKeyboard.cpp.
+    // Rebindable, Mixer category: into the focused column's insert, send, EQ and Output rows (Down by default; with
+    // nothing to enter it is left unhandled). See MixerPanelRowKeyboard.cpp.
     if (matchesAction(key, "mixerEnterRows",
                       juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::noModifiers, 0)))
         return enterRows();
@@ -179,6 +182,9 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return toggleFocusedEqBypass();
     if (matchesAction(key, "mixerOpenColour", juce::KeyPress('c', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedColour();
+
+    if (matchesAction(key, "mixerResetLoudness", juce::KeyPress('u', juce::ModifierKeys::ctrlModifier, 0)))
+        return resetWholeSongLoudness();
 
     // Rebindable, Mixer category: the toolbar's Inserts / Sends / EQ toggles, through the same
     // MixerSectionLayout::toggleHidden a click calls, so a key and a click can never diverge.
@@ -304,9 +310,9 @@ int MixerPanelComponent::columnIndexOf(const juce::Component* c) const {
 
 // No scroll: the column is under the pointer already. A pressed control that takes the keyboard itself (the rename
 // editor, the colour dot, a bypass button) keeps it and draws its own ring, so the strip draws none. Anything else
-// (a fader, a knob, a row, the strip itself) hands the keyboard to the panel, so the column's keys work at once and
-// its ring shows: left alone, JUCE would give it to the column's first focusable child, the colour dot. The ring is
-// read back from where the keys really are, never set by the press.
+// (a fader, a knob, a row, the strip itself) hands the keyboard to the panel, so the column's keys work at
+// once: left alone, JUCE would give it to the column's first focusable child, the colour dot. The ring is
+// read back from where the keys really are, never set by the press, and shows from the next key on (FocusVisible.h).
 void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
     const int index = columnIndexOf(e.eventComponent);
     if (index < 0)
@@ -317,7 +323,7 @@ void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
         grabAccessibilityFocusForFocusedColumn();
     }
     // A press on the column itself (any spot that is not a control: header, name, meter, empty space) gives the panel
-    // the keys even when the part under it wants them (the name label, for its rename), so the ring shows.
+    // the keys even when the part under it wants them (the name label, for its rename).
     const auto& pressed = columnEntries_[(size_t)index];
     const auto* strip = pressed.kind == ColumnEntry::Kind::Strip
                             ? dynamic_cast<const MixerColumnComponent*>(pressed.component)
@@ -325,7 +331,15 @@ void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
     const bool onSurface = strip != nullptr
                                ? strip->isSelectionSurface(e.eventComponent, e.getPosition())
                                : pressSelectsSurface(*pressed.component, e.eventComponent, e.getPosition());
-    if (onSurface || e.eventComponent == nullptr || !e.eventComponent->getWantsKeyboardFocus())
+    // An insert or send list has already taken the keys for its row (pressRow), and may have opened a picker since:
+    // taking them again would steal them from it. A press on a row's own button or knob does the same here.
+    auto* pressedOn = e.eventComponent;
+    const auto isRowList = [](juce::Component* c) {
+        return dynamic_cast<MixerInsertList*>(c) != nullptr || dynamic_cast<MixerSendList*>(c) != nullptr;
+    };
+    if (pressedOn != nullptr && isRowList(pressedOn->getParentComponent()))
+        pressRowOfControl(*pressedOn);
+    else if (!isRowList(pressedOn) && (onSurface || pressedOn == nullptr || !pressedOn->getWantsKeyboardFocus()))
         grabKeyboardFocus();
     keyboardAway_ = isKeyboardAwayNow();
     syncFocusVisuals();
@@ -348,10 +362,17 @@ bool MixerPanelComponent::duplicateFocusedTrack() {
     return true;
 }
 
+bool MixerPanelComponent::isFocusedColumnOutlineShownForTest() const {
+    return focusMarksShown() && !isKeyboardAwayNow() && focusedColumnIndex_ >= 0 &&
+           focusedColumnIndex_ < (int)columnEntries_.size();
+}
+
 void MixerPanelComponent::fillFocusedColumnState(juce::DynamicObject& into) const {
     const bool shown = !keyboardAway_ && juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size());
     into.setProperty("focusedColumn",
                      shown ? columnEntries_[(size_t)focusedColumnIndex_].component->getTitle() : juce::String());
+    // Whether that column draws its ring: not after a mouse press, until the next key.
+    into.setProperty("focusRingShown", isFocusedColumnOutlineShownForTest());
     // The row the keys are on (empty in column mode): its index and the text a screen reader reads for it.
     const bool inRows = shown && rowFocus_.has_value();
     into.setProperty("focusedRow", inRows ? getDescription() : juce::String());

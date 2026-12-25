@@ -19,13 +19,6 @@ void TextLinkButton::setJustification(juce::Justification justification) {
     repaint();
 }
 
-void TextLinkButton::setRole(TextLinkRole role) {
-    if (role_ == role)
-        return;
-    role_ = role;
-    repaint();
-}
-
 int TextLinkButton::getIdealWidth() const {
     const int pad = role_ == TextLinkRole::Link ? kTextLinkPadX : kTextLinkPillPadX;
     return (int)std::ceil(juce::GlyphArrangement::getStringWidth(textLinkFont(role_), getButtonText())) + 2 * pad;
