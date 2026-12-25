@@ -3,7 +3,6 @@
 // screen and under Reduce Motion or Animations Off. Message thread only.
 #pragma once
 
-#include "DrumCellBorder.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <cstdint>
 #include <optional>
