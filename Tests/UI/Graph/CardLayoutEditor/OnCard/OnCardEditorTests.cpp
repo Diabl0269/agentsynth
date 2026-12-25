@@ -15,6 +15,7 @@
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutGroupHandle.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -425,8 +426,7 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
         EXPECT_TRUE(outline->getLocalBounds().toFloat().contains(outline->getOutlineArea()))
             << context << ": the outline of " << item.param->paramID << " is clipped by its own component: area "
             << outline->getOutlineArea().toString() << " in " << outline->getLocalBounds().toString();
-        // The ADSR's Sync outline lies over the switch it passes the mouse to, tight on the switch: it is not one of
-        // the outlines whose clear room is held.
+        // The ADSR's Sync outline lies tight over its switch: its clear room is not held.
         if (!outline->isPassThrough())
             parts.push_back(outline);
         const auto area = outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY());
@@ -453,8 +453,7 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
             }
             auto content =
                 synth::ui::widgetInkRect(*item.widget).translated((float)cardInEditor.x, (float)cardInEditor.y);
-            // A lane's Sync button sits at the end of this control's caption: its pill is inside the outline, with
-            // the same gap as the rest.
+            // A lane's Sync button at the end of this caption is inside the outline too, with the same gap.
             const int hostIndex = (int)(&item - plan.items.data());
             std::vector<int> cellMembers{hostIndex}; // a swap group's cell is one outline for all its members
             if (item.swapGroup >= 0)
@@ -484,9 +483,10 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                     synth::ui::captionTextRect(*label).translated((float)cardInEditor.x, (float)cardInEditor.y);
                 content = content.isEmpty() ? words : content.getUnion(words);
             }
-            if (!content.isEmpty()) { // a length knob's outline also holds its S | T | D picker's room
-                content.setBottom(content.getBottom() +
-                                  (float)synth::cardBodyFeelRoom(plan, item.swapGroup, hostIndex));
+            if (auto* knob = dynamic_cast<synth::ui::NoteLengthKnob*>(item.widget);
+                knob && knob->getPicker().isVisible())
+                content = content.getUnion(synth::ui::widgetInkRect(knob->getPicker()) + cardInEditor.toFloat());
+            if (!content.isEmpty()) {
                 const float gaps[] = {content.getX() - area.getX(), area.getRight() - content.getRight(),
                                       content.getY() - area.getY(), area.getBottom() - content.getBottom()};
                 const auto [least, most] = std::minmax_element(std::begin(gaps), std::end(gaps));

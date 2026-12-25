@@ -54,9 +54,8 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     const int widgetWidth = rect.getWidth();
     if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
-    // A length knob's lane cell holds the room its S | T | D picker takes, shown or not, as the card's lane does.
-    const int feelRoom =
-        cell.lane ? cardBodyFeelRoom(plan, plan.items[(size_t)members.front()].swapGroup, members.front()) : 0;
+    // A length knob's cell holds the room its S | T | D picker takes, shown or not, as the card's layout does.
+    const int feelRoom = cardBodyFeelRoom(plan, plan.items[(size_t)members.front()].swapGroup, members.front());
     rect.setHeight(rect.getHeight() + feelRoom);
     cell.key = shown->key();
     cell.caption = shown->captionText();
