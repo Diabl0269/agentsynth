@@ -40,14 +40,16 @@ void WavetableTableBox::openFormulaBox() {
         formula_.open(formulaSetup(), *this, this);
 }
 
-// The label is set only by a selection, so the selection is made again for the new name to show.
+// The label is set only by a selection, so the selection is made again for the new name to show. It is read before the
+// rename: a combo whose label no longer matches its item reports nothing selected.
 void WavetableTableBox::showLoadedAsFormula(bool isFormula) {
     const juce::String name = isFormula ? "Formula" : "Loaded File";
     const int id = WavetableOscillatorModule::kLoadedTableChoice + 1;
     if (getItemText(indexOfItemId(id)) == name)
         return;
+    const bool selected = getSelectedId() == id;
     changeItemText(id, name);
-    if (getSelectedId() == id)
+    if (selected)
         setSelectedId(id, juce::dontSendNotification);
 }
 
