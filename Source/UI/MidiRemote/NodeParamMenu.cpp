@@ -109,7 +109,8 @@ void appendNodeMidiLearnItems(juce::PopupMenu& menu, GraphEditor& editor, juce::
     appendMidiBlock(menu, editor, node, paramId, displayName, stillThere);
     if (!synth::ui::asksynthy::isWired() || paramId.isEmpty())
         return;
-    synth::ui::asksynthy::appendControlItem(menu, displayName, nodeOwnerName(editor, node));
+    synth::ui::asksynthy::appendControlItem(menu, displayName, nodeOwnerName(editor, node),
+                                            "card:" + juce::String(node.uid) + ":" + paramId);
 }
 
 } // namespace synth::ui::midilearn

@@ -132,6 +132,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/depth-fade.md`](layout/depth-fade.md) — the window cross-fade when the Depth level changes
 - [`docs/timeline/automation-points.md`](timeline/automation-points.md) — selecting, moving (mouse, key taps and holds), duplicating and stretching an automation lane's points
 - [`docs/timeline/automation.md`](timeline/automation.md) — automation lanes folded out under their tracks, the Unassigned section, the curve editor
+- [`docs/timeline/modulators.md`](timeline/modulators.md) — the modulator rows under an automation lane and their amount lanes
 - [`docs/timeline/lane-motion.md`](timeline/lane-motion.md) — lane blocks and modulator rows growing in, shrinking away and gliding on undo and redo
 - [`docs/timeline/patch-section.md`](timeline/patch-section.md) — the Patch section: a heading per voice for lanes no track plays, the shared mark, and where lanes move on a group edit
 - [`docs/timeline/hand-on-a-lane.md`](timeline/hand-on-a-lane.md) — turning a knob whose lane plays: the hand wins, the lane shows it, then glides back
@@ -163,6 +164,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/engine.md`](ai/engine.md) — AIIntegrationService/AIStateMapper architecture, request flow, the AI patch undo contract
 - [`docs/ai/patch-format.md`](ai/patch-format.md) — the JSON patch dialect: nodes/connections/params, `state`/`uuid`/`displayName`, reserved keys and forward compatibility
 - [`docs/ai/patch-safety.md`](ai/patch-safety.md) — `validatePatch`, the non-authorable module set, constrained decoding/retry/repair, worked examples, the harnesses
+- [`docs/ai/edit-while-thinking.md`](ai/edit-while-thinking.md) — an edit made while a request is out: the note, the Recalculate offer and its price
 - [`docs/ai/patch-preview.md`](ai/patch-preview.md) — the edit-plan card's patch preview and `PatchDiff`'s snapshot-based diff
 - [`docs/ai/plan-placement.md`](ai/plan-placement.md) — where a plan's new part goes (New track, Replace, Merge) and plans that apply by themselves
 - [`docs/ai/plan-preset.md`](ai/plan-preset.md) — Save as preset on the edit-plan card: the patch part only, checked untrusted, written without applying
@@ -172,6 +174,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/request-context.md`](ai/request-context.md) — what the patch part of a request shows: tracks collapsed to one line unless named or selected, and replace-as-merge
 - [`docs/ai/chat-component.md`](ai/chat-component.md) — AIChatComponent: bubbles, timeout, logging rules, the model-discovery and auth-token ordering contracts
 - [`docs/ai/chat-export.md`](ai/chat-export.md) — Exporting a chat: what the file holds and what it leaves out
+- [`docs/ai/chat-pins.md`](ai/chat-pins.md) — what the user adds to the AI chat: pinned chips, their ids and lifetime, the keep-after-send setting, Ask Synthy about this
 - [`docs/ai/providers.md`](ai/providers.md) — the provider registry, which provider a launch gets, hosted-mode disclosure
 - [`docs/ai/ollama-provider.md`](ai/ollama-provider.md) — OllamaProvider: fail-fast, the worker-thread contract, request cancellation
 - [`docs/ai/remote-provider.md`](ai/remote-provider.md) — RemoteProvider: wire contract, error-kind mapping, capability requests and one plan over two transports

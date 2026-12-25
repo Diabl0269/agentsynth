@@ -404,8 +404,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     // piano roll on purpose: one binding, one key, whichever surface has focus.
     // J, not Q: Cubase's own snap key. Q is Cubase's *quantise*, which is what the piano roll
     // uses it for, so leaving snap on Q made one letter mean two different verbs depending on
-    // which timeline surface had focus. Still shared with the roll — one binding, one key,
-    // whichever surface has focus.
+    // which timeline surface had focus. Still shared with the roll.
     bindings["timelineSnapToggle"] = juce::KeyPress('j', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineLoopSelection"] = juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0);
     // F mirrors the transport strip's follow-playhead button; global like J/P (ShortcutScope.cpp). Bare L is not here:
@@ -434,7 +433,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineToolErase"] = juce::KeyPress('5', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineToolMute"] = juce::KeyPress('7', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineToolDraw"] = juce::KeyPress('8', juce::ModifierKeys::noModifiers, 0);
-    // The Draw tool's shapes (synth::ui::DrawShape), Shift+1..6 in strip order: each picks Draw and the
+    // The Draw tool's shapes (synth::ui::DrawShape), Shift+1..7 in strip order: each picks Draw and the
     // shape. Stored as Shift plus the digit, never as the shifted glyph; keyPressMatches maps the '!'
     // macOS delivers back to '1'. No shipped version bound Shift+digit, so no saved setting shadows these.
     bindings["timelineShapeFree"] = juce::KeyPress('1', juce::ModifierKeys::shiftModifier, 0);
@@ -443,6 +442,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineShapeTriangle"] = juce::KeyPress('4', juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineShapeSaw"] = juce::KeyPress('5', juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineShapeSquare"] = juce::KeyPress('6', juce::ModifierKeys::shiftModifier, 0);
+    bindings["timelineShapeNoise"] = juce::KeyPress('7', juce::ModifierKeys::shiftModifier, 0);
     // Shift+8 opens the pen's shape flyout (Shift on the Draw key): no other action uses Shift+8
     // (snapSetHundredTwentyEighth is Ctrl+Shift+8, and modifier equality is exact).
     bindings["timelineShapeMenu"] = juce::KeyPress('8', juce::ModifierKeys::shiftModifier, 0);

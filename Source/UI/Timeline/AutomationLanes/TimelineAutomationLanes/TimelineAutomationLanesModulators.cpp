@@ -3,6 +3,7 @@
 // which lanes are really a modulator's amount lane.
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "AppUndoManager.h"
@@ -233,6 +234,7 @@ void TimelineAutomationLanes::wireBand(ModulatorBand& band) {
     band.setTransport(transport_);
     band.setEditTool(editTool_);
     band.setDrawShape(drawShape_);
+    band.setNoiseSmooth(noiseSmooth_);
     band.setLaneRange(&laneRange_);
     band.onViewScrolledByDrag = [this] {
         if (onViewScrolledByDrag)
@@ -286,6 +288,8 @@ void TimelineAutomationLanes::rebuildModulators(LaneModulators& entry, synth::La
         band->onMenuRequested = [row = entry.rows.back().get()](const juce::PopupMenu::Options& options) {
             row->showMenuAt(options);
         };
+        band->onSelectedValue = [rowPtr](const std::optional<juce::String>& text) { rowPtr->setSelectedAmount(text); };
+        rowPtr->getValueEntry().begin = [bandPtr = band.get()] { return bandPtr->beginSelectedEdit(); };
         band->setModulator(info, lane, parameterName);
         bodies_->addAndMakeVisible(*band);
         entry.bands.push_back(std::move(band));

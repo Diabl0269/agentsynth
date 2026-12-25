@@ -43,6 +43,25 @@ void ModulatorRow::wireDragEdits(juce::Slider& slider, const juce::String& param
     };
 }
 
+// The Shape menu's Smooth bar is the LFO's Glide parameter: one undo step per drag, or per key press.
+void ModulatorRow::wireSmoothEdits() {
+    shape_->readSmooth = [this] {
+        return host_ != nullptr ? (double)host_->getNodeParameter(info_.sourceUuid, "glide") : 0.0;
+    };
+    shape_->onSmoothDragStart = [this] {
+        smoothDragging_ = true;
+        edit(info_.sourceUuid, "glide", (float)shape_->readSmooth(), ParameterEditPhase::Begin);
+    };
+    shape_->onSmoothChange = [this](double value) {
+        edit(info_.sourceUuid, "glide", (float)value,
+             smoothDragging_ ? ParameterEditPhase::Change : ParameterEditPhase::Once);
+    };
+    shape_->onSmoothDragEnd = [this] {
+        smoothDragging_ = false;
+        edit(info_.sourceUuid, "glide", (float)shape_->readSmooth(), ParameterEditPhase::End);
+    };
+}
+
 // Pulled by the panel's existing transport poll (and after every graph change), so an edit on the
 // canvas card shows here without a listener holding a pointer into a node an undo can free. Writes
 // only what changed, without notifications, so the refresh can never itself become an edit; a changed
@@ -176,8 +195,8 @@ void ModulatorRow::mouseDown(const juce::MouseEvent& e) {
         showMenuAt(contextMenuOptionsAtPoint(e.getScreenPosition()));
         return;
     }
-    if (!e.mods.isLeftButtonDown())
-        return;
+    if (!e.mods.isLeftButtonDown() || e.eventComponent == &selectedReadout_)
+        return; // the value slot takes its own press
     pressed_ = true;
     dragged_ = false;
     pressedOnName_ = nameButton_.getBounds().contains(e.getEventRelativeTo(this).getPosition());

@@ -388,7 +388,8 @@ void MixerMasterColumn::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
-    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Master");
+    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Master",
+                                            "strip:" + juce::String(nodeId_.uid) + ":" + paramId);
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);

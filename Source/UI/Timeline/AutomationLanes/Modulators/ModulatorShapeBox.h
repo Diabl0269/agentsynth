@@ -8,7 +8,8 @@ namespace synth::ui {
 
 // The wave button of an LFO's modulator row: a chip showing the shape's picture and a corner notch. It is the row's
 // Shape menu (a juce::ComboBox, so its keys, spoken value and onChange are a combo's), which opens under it and names
-// every shape beside its picture; the closed chip never shows the name. Message thread only.
+// every shape beside its picture; the closed chip never shows the name. With Sample & Hold picked a Smooth row
+// follows the shapes: Down from the last shape reaches it, Left/Right change it. Message thread only.
 class ModulatorShapeBox : public juce::ComboBox {
 public:
     static constexpr int kWidth = 32;
@@ -29,6 +30,15 @@ public:
     void refreshMenu();
     /** Where the menu opens: under the button, never over it as a stock combo's list may. */
     juce::PopupMenu::Options menuOptions();
+
+    /** The LFO's Smooth, shown under the shapes while Sample & Hold is picked; null callbacks = no Smooth row. */
+    std::function<double()> readSmooth;
+    std::function<void(double)> onSmoothChange;
+    std::function<void()> onSmoothDragStart;
+    std::function<void()> onSmoothDragEnd;
+    /** The menu as it opens: the shapes, plus the Smooth row for Sample & Hold. The Smooth row is never one of the
+     *  combo's own items, so no key on the closed button can select it. */
+    juce::PopupMenu popupMenuForShowing();
 
     void showPopup() override;
     void mouseDown(const juce::MouseEvent& e) override;

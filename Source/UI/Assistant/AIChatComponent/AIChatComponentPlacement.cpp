@@ -1,6 +1,8 @@
 #include "AIChatComponentPlacement.h"
+#include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanTrackRename.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatComponentEditWatch.h"
 #include "SongSession.h"
 #include "UserSettings.h"
 
@@ -80,6 +82,8 @@ planplace::Request songRequestFor(const SongSession& session) {
 
 // The request this answer is for: the person's last message before it (or the last of all, while it is being added).
 juce::String AIChatComponent::Placing::wordsBefore(const MessageData& data) const {
+    if (data.place != nullptr && data.place->words.isNotEmpty())
+        return data.place->words;
     juce::String words;
     for (const auto& m : chat.messages) {
         if (m.id == data.id)
@@ -122,7 +126,8 @@ ProjectEditResult AIChatComponent::Placing::preview(MessageData& data, const juc
         if (!next.ok || next.placement == nullptr)
             continue;
         take(state, *next.placement);
-        state.options[(size_t)failed].whyOff = "This plan cannot be placed that way. " + result.message;
+        state.options[(size_t)failed].whyOff =
+            planrejection::couldNot("This plan cannot be placed that way", result.message);
         return next;
     }
     return result;
@@ -144,28 +149,39 @@ void AIChatComponent::Placing::saveSoon(std::int64_t messageId) {
 
 const AIChatComponent::MessageData* AIChatComponent::Placing::pick(std::int64_t messageId, Choice choice) {
     for (auto& data : chat.messages) {
-        if (data.id != messageId || data.place == nullptr || data.planApplied || !data.planOk)
+        // A plan the person's own edit put off can still be moved: another place may not need what was edited.
+        if (data.id != messageId || data.place == nullptr || data.planApplied ||
+            (!data.planOk && !EditWatch::offers(data)) || EditWatch::isRecalculating(data))
             continue;
         if (!data.place->options[(size_t)choice].available())
             return nullptr;
         data.place->choice = choice;
+        data.place->picked = true;
         data.planDetails = {};
-        chat.attachPlanPreview(data, juce::JSON::parse(data.planJson));
+        const auto plan = juce::JSON::parse(data.planJson);
+        chat.attachPlanPreview(data, plan);
+        chat.editWatch_->placeChanged(data, plan);
         saveSoon(messageId);
         return &data;
     }
     return nullptr;
 }
 
-// Worked out again against the project as it is now. A card that showed no choice and meets music by now adds a second
-// track: nothing the person was not asked about is cleared.
+// A card that showed no choice and meets music by now adds a second track: nothing the person was not asked about is
+// cleared.
+planplace::Request AIChatComponent::Placing::requestFor(const MessageData& data) const {
+    planplace::Request request;
+    request.words = wordsBefore(data);
+    request.chosen = data.place != nullptr && data.place->asks ? data.place->choice : Choice::newTrack;
+    return request;
+}
+
+// Worked out again against the project as it is now.
 ProjectEditResult AIChatComponent::Placing::apply(MessageData& data) const {
     if (data.place == nullptr)
         data.place = std::make_shared<PlaceState>();
     auto& state = *data.place;
-    planplace::Request request;
-    request.words = wordsBefore(data);
-    request.chosen = state.asks ? state.choice : Choice::newTrack;
+    const auto request = requestFor(data);
     auto result = chat.aiService.applyProjectEdit(juce::JSON::parse(data.planJson), &request);
     if (!result.ok || result.placement == nullptr)
         return result;
@@ -268,14 +284,15 @@ std::shared_ptr<PlaceState> AIChatComponent::Placing::takeMarker(juce::String& c
 // here, so a chat opened from History never changes the project.
 
 // Never when the person has something to decide or somebody else already decided: music in the way, a whole song
-// (Build spends uses), a refused plan, a request an outside agent sent (it presses Apply itself).
+// (Build spends uses), a refused plan, a plan that uses something the person changed while it was being made, a request
+// an outside agent sent (it presses Apply itself).
 bool AIChatComponent::Placing::mayApplyByItself(size_t index) const {
     if (index >= chat.messages.size())
         return false;
     const auto& data = chat.messages[index];
     if (data.planJson.isEmpty() || !data.planOk || data.planApplied || data.song != nullptr || data.notice != nullptr)
         return false;
-    if (data.place != nullptr && data.place->asks)
+    if ((data.place != nullptr && data.place->asks) || EditWatch::offers(data))
         return false;
     for (size_t i = index; i-- > 0;)
         if (chat.messages[i].role == "user") {

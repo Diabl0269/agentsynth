@@ -442,6 +442,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineShapeTriangle", ShortcutCategory::Timeline},
             {"timelineShapeSaw", ShortcutCategory::Timeline},
             {"timelineShapeSquare", ShortcutCategory::Timeline},
+            {"timelineShapeNoise", ShortcutCategory::Timeline},
             {"timelineShapeMenu", ShortcutCategory::Timeline},
             {"timelineJumpToLocator1", ShortcutCategory::Timeline},
             {"timelineJumpToLocator2", ShortcutCategory::Timeline},
@@ -450,7 +451,6 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineArmFocusedTrack", ShortcutCategory::Timeline},
             {"timelineMonitorFocusedTrack", ShortcutCategory::Timeline},
             {"timelineToggleTrackAutomation", ShortcutCategory::Timeline}, // folds the focused row's lanes (bare A)
-            // The focused track header's own row height (Option+= / Option+- / Option+0).
             {"timelineIncreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineDecreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineResetTrackHeight", ShortcutCategory::Timeline},
