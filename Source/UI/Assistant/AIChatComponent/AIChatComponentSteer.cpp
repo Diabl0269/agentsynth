@@ -1,4 +1,5 @@
 #include "AIChatComponentSteer.h"
+#include "AI/AccountUsage.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponentAgentAsk.h"
@@ -89,8 +90,9 @@ void AIChatComponent::Steer::stop(const Session& session) {
     const int index = indexOf(session);
     if (songIsIn && index >= 0) {
         showBuilt((size_t)index, session);
-        session->notice = "The change was stopped. Its " + juce::String(lost) +
-                          (lost == 1 ? " use is not returned." : " uses are not returned.");
+        session->notice = "The change was stopped.";
+        if (lost > 0)
+            session->notice << " Its " << lost << (lost == 1 ? " use is not returned." : " uses are not returned.");
         return;
     }
     session->phase = Phase::failed;
@@ -276,8 +278,11 @@ void AIChatComponent::Steer::changeEnded(const Session& session, int number, con
     if (!started && outcome.httpStatus >= 400) {
         const auto refusal = songsteps::changeRefusal(outcome.httpStatus, outcome.code, true);
         steering.outOfUses = refusal.outOfUses;
-        if (refusal.outOfUses && chat.accountServicePtr != nullptr)
+        if (refusal.outOfUses && chat.accountServicePtr != nullptr) {
+            const auto usage = usageSummaryOf(chat.accountServicePtr->getSnapshot());
+            steering.leftWhenRefused = usage.known ? usage.left : -1;
             chat.accountServicePtr->refreshEntitlement(); // the count shown was too high
+        }
         if (refusal.offerStays) {
             steering.problem = refusal.text;
             setOffer(session, Offer::offered);
@@ -286,9 +291,11 @@ void AIChatComponent::Steer::changeEnded(const Session& session, int number, con
         }
         return;
     }
+    if (chat.accountServicePtr != nullptr)
+        chat.accountServicePtr->refreshEntitlement(); // the uses may be back
     const int units = steering.builds[(size_t)number].reply.units;
     juce::String uses;
-    if (units > 0)
+    if (units > 0 && (started || outcome.refunded)) // before its first line nobody here knows what was taken
         uses = outcome.refunded ? (units == 1 ? "Its use was returned. " : "Its uses were returned. ")
                                 : (units == 1 ? "Its use is not returned. " : "Its uses are not returned. ");
     refuse(session, "The change could not be made. " + uses + "The song goes on as planned.", true);

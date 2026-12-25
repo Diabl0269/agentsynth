@@ -147,7 +147,8 @@ void AIChatComponent::Steer::refreshOffer() {
         auto& steering = *session->steering;
         const auto usage =
             chat.accountServicePtr != nullptr ? usageSummaryOf(chat.accountServicePtr->getSnapshot()) : UsageSummary();
-        if (steering.outOfUses && usage.known && usage.left >= steering.change.units) { // more uses since
+        if (steering.outOfUses && usage.known && usage.left != steering.leftWhenRefused &&
+            usage.left >= steering.change.units) { // more uses since
             steering.outOfUses = false;
             steering.problem = {};
         }
@@ -190,7 +191,7 @@ SongChangeOfferView AIChatComponent::Steer::viewOf(const SongSession& session) c
                                      : "You do not have enough uses left for this change";
         view.primaryEnabled = enough;
         view.secondary = "Keep as is";
-        view.secondaryTooltip = "Drop this change. No uses are spent on it";
+        view.secondaryTooltip = "Drop this change; nothing more is spent";
         break;
     }
     case Offer::nothing:
@@ -285,7 +286,7 @@ void AIChatComponent::Steer::pressed(const Session& session, int serial, Action 
         break;
     }
     // The pressed button is gone or says something else now; a question keeps the keys on its own safe button.
-    if (boxHadKeys && !keep->view.question)
+    if (boxHadKeys && !(keep->view.shown && keep->view.question))
         chat.inputField.grabKeyboardFocus();
 }
 
@@ -316,8 +317,8 @@ void AIChatComponent::Steer::startChange(const Session& session) {
     reply.units = change.units;
     reply.estimatedUsd = change.estimatedUsd;
     reply.steps = change.steps;
+    const auto words = steering.wordsSoFar() + ", then: " + steering.asked;
     const int number = steering.chain.begin();
-    const auto words = steering.builds.back().words + ", then: " + steering.asked;
     steering.builds.push_back({{}, reply, words, change});
     steering.builds.back().asked = steering.asked;
     steering.problem = {};

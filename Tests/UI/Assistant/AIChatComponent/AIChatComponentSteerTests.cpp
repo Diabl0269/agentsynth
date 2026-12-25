@@ -9,6 +9,7 @@
 #include "Auth/InMemoryTokenStore.h"
 #include "SongChatRig.h"
 #include "TestMode/TestModeScriptedProvider.h"
+#include "UI/Assistant/AIChatComponent/SongSteering.h"
 
 using namespace song_chat_rig;
 using Action = synth::SongChangeOfferView::Action;
@@ -196,6 +197,7 @@ TEST_F(AIChatComponentTest, SteerAMessageDuringABuildIsOfferedWithItsPriceAndSpe
     EXPECT_EQ(rig.session()->phase, Phase::building);
     rig.deliverFirst();
     EXPECT_EQ(rig.tracks(), kFirst) << "Keep as is keeps the song that was planned";
+    EXPECT_NE(rig.chat->getInputHintForTesting(), juce::String("Change something while it builds"));
 }
 
 TEST_F(AIChatComponentTest, SteerWorkingItOutShowsTheMessageAndASecondMessageReplacesTheFirst) {
@@ -533,6 +535,8 @@ TEST_F(AIChatComponentTest, SteerEveryRefusalOfThePressKeepsTheFirstSongAndSpend
             rig.stream().line(rig.steps("b2"));
             rig.deliverChanged();
             EXPECT_EQ(rig.tracks(), kChanged) << refusal.code;
+            EXPECT_EQ(rig.session()->steering->builds.back().words, juce::String("dark drum and bass, then: no keys"))
+                << "the refused press is not part of what was asked";
         } else {
             rig.deliverFirst();
             EXPECT_EQ(rig.tracks(), kFirst) << refusal.code;
@@ -610,6 +614,52 @@ TEST_F(AIChatComponentTest, SteerCancelAfterTheFirstSongLandedKeepsThatSong) {
     EXPECT_EQ(rig.tracks(), kFirst);
     EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped. Its 2 uses are not returned."));
     EXPECT_FALSE(rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, SteerCancellingAFreeChangeSaysNothingAboutUses) {
+    SteerRig rig;
+    rig.provider->changeAnswer = changeAnswer("c1", 0);
+    rig.start();
+    rig.change("remove the keys");
+    rig.deliverFirst();
+    rig.chat->simulateCancelClick();
+    rig.settle();
+    EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped."));
+}
+
+// The song finishes while the server still works the change out: the offer lands on the finished card.
+TEST_F(AIChatComponentTest, SteerASongThatFinishesBeforeTheOfferArrivesStillGetsIt) {
+    SteerRig rig;
+    rig.provider->holdChange = true;
+    rig.start();
+    rig.say("no keys");
+    rig.deliverFirst();
+    EXPECT_EQ(rig.session()->phase, Phase::built);
+    ASSERT_TRUE((bool)rig.provider->heldChange) << "finishing the song does not drop the question";
+    ASSERT_TRUE(rig.offerShown());
+    synth::AIProvider::AIResponse answer;
+    answer.success = true;
+    answer.content = changeAnswer();
+    std::exchange(rig.provider->heldChange, nullptr)(answer);
+    rig.settle();
+    EXPECT_FALSE(rig.offer().working);
+    rig.press();
+    rig.stream().line(rig.steps("b2"));
+    rig.deliverChanged();
+    EXPECT_EQ(rig.tracks(), kChanged);
+    ASSERT_TRUE(rig.host.undo.undo());
+    EXPECT_EQ(rig.tracks(), kFirst);
+}
+
+TEST_F(AIChatComponentTest, SteerAChangeThatDropsBeforeItStartsDoesNotGuessAboutTheUses) {
+    SteerRig rig;
+    rig.start();
+    rig.say("no keys");
+    rig.press();
+    rig.stream().end(false);
+    rig.settle();
+    EXPECT_FALSE(rig.offer().message.contains("returned")) << rig.offer().message;
+    EXPECT_EQ(rig.session()->phase, Phase::building);
 }
 
 TEST_F(AIChatComponentTest, SteerAChangedSongCanBeChangedAgainWhileItBuilds) {

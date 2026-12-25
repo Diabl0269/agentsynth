@@ -59,10 +59,20 @@ struct SongSteering {
     juce::String problem;    // refused, or an offer the server would not start yet
     juce::StringArray moved; // the settings the user moved since the song went in
     bool canAskAgain = false, outOfUses = false;
+    int leftWhenRefused = -1; // the count shown when the server said there were too few: it was wrong
     bool keepMine = true;     // the answer to askFirst, used again when the song lands
     juce::StringArray agreed; // the moved settings it was about
     SongChangeOfferView view;
 
+    /** The words of the newest build that was not refused and did not fail: what a change adds its own to. */
+    const juce::String& wordsSoFar() const {
+        using State = songsteps::SongBuildChain::State;
+        size_t base = 0;
+        for (size_t n = 1; n < builds.size(); ++n)
+            if (const auto state = chain.build((int)n).state; state != State::failed && state != State::dropped)
+                base = n;
+        return builds[base].words;
+    }
     /** Uses spent on the builds that were not refused or refunded. */
     int usesSpent() const {
         int uses = 0;

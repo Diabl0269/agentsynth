@@ -40,6 +40,7 @@ steps:
   - expect: {count: {prefix: "songSummaryDot", equals: 3}, within_ms: 3000}
   - wait: {settleMs: 1200}
   - mark: {check: 4, name: changed-song-is-in}
+  - key: {keys: escape}   # the message field has an undo of its own: the keys leave it first
   - key: {keys: "cmd+z"}
   - expect: {count: {prefix: "songSummaryDot", equals: 4}, within_ms: 5000}
   - wait: {settleMs: 1200}
