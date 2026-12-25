@@ -158,9 +158,8 @@ public:
         return {};
     }
 
-    // Whether an outgoing message asks for an edit plan (a real module/effect type or a generic edit or arrangement
-    // word) rather than a free-text answer. Pure. `moduleTypeNames` is normally
-    // AIStateMapper::moduleFactoryTypeNames(), passed in so a test can supply a synthetic registry.
+    // Whether an outgoing message asks for an edit plan (a module type or an edit word) rather than words. Pure;
+    // `moduleTypeNames` is AIStateMapper::moduleFactoryTypeNames(), or a test's own registry.
     static bool shouldUseStructuredOutput(const juce::String& text, const juce::StringArray& moduleTypeNames);
 
     // Whether a message asks for a whole new song (the hosted song plan and steps, docs/ai/song-steps.md) rather than
@@ -168,13 +167,14 @@ public:
     /** True when an edit plan builds two or more tracks: the answer is a song, whatever route asked for it. */
     static bool isSongShapedPlan(const juce::var& plan);
     static bool shouldPlanSong(const juce::String& text, const juce::StringArray& moduleTypeNames);
+    // The same for this project: the name of one of its sounds, or knobs for a sound, asks for no new song.
+    bool wantsNewSong(const juce::String& text) const;
 
     // The follow-up suggestions a reply's `suggestions` list offers (cleaned, at most three, none that would start a
-    // song), removed from `envelope` so it is never applied or saved.
-    static std::vector<juce::String> takeFollowUps(juce::var& envelope);
+    // song; `soundNames` are not read as song words), removed from `envelope` so it is never applied or saved.
+    static std::vector<juce::String> takeFollowUps(juce::var& envelope, const juce::StringArray& soundNames = {});
 
-    // Testing hooks for the song cards: the session of the newest message that has one (null when none), and the
-    // message count.
+    // Testing hook for the song cards: the session of the newest message that has one, or null.
     std::shared_ptr<SongSession> getLastSongSessionForTesting() const {
         for (auto it = messages.rbegin(); it != messages.rend(); ++it)
             if (it->song)

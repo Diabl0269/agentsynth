@@ -427,8 +427,32 @@ TEST_F(PinsInTheApp, ACardTheMessageWasAboutIsShownInFullAfterItIsNoLongerSelect
     canvas.clearSelection();
     chips().armChips();
     chips().beginRequest();
-    const auto scope = aiScopeNodes(canvas, mc_->getAiChatComponent());
+    const auto scope = aiScopeNodes(canvas, mc_->getAiChatComponent(), mc_->getTimelineDoc());
     EXPECT_NE(std::find(scope.begin(), scope.end(), card->getNodeId()), scope.end());
+}
+
+TEST_F(PinsInTheApp, APinnedTrackOrClipCountsAsNamingTheSoundItPlays) {
+    auto& canvas = mc_->getGraphEditor();
+    auto& graph = mc_->getAudioEngine().getGraph();
+    const auto add = [&graph](const juce::String& type) {
+        auto node = graph.addNode(synth::AIStateMapper::createModule(type));
+        synth::AIStateMapper::ensureNodeUuid(node.get());
+        return node;
+    };
+    const auto trackIn = add("Track In"), osc = add("Oscillator");
+    constexpr int midi = juce::AudioProcessorGraph::midiChannelIndex;
+    ASSERT_TRUE(graph.addConnection({{trackIn->nodeID, midi}, {osc->nodeID, midi}}));
+    ASSERT_TRUE(mc_->getTimelineDoc().setTrackBinding(track, trackIn->properties["uuid"].toString()));
+    canvas.clearSelection();
+    const auto inScope = [&] {
+        const auto scope = aiScopeNodes(canvas, mc_->getAiChatComponent(), mc_->getTimelineDoc());
+        return std::find(scope.begin(), scope.end(), osc->nodeID) != scope.end();
+    };
+    EXPECT_FALSE(inScope());
+    askAboutClip(first);
+    chips().armChips();
+    chips().beginRequest();
+    EXPECT_TRUE(inScope());
 }
 
 namespace {

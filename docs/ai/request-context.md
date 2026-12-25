@@ -10,6 +10,7 @@ A track stays **expanded** when:
 
 - the request names it: its macro name appears as a whole word, ignoring case ("make the bass wobble" names `Bass`; "bassoon" does not);
 - a selected node is a member of it or of a macro inside it;
+- a [pinned](chat-pins.md) track, clip, card or control is in it;
 - it is an ancestor or descendant of an expanded macro.
 - it is the only track in the project: a lone track costs little to show, and "it" in a request can only mean that track;
 - the request is a reply on a card whose plan touched it: the reply's context block lists the card's tracks (`Tracks in that change: "TB303 Lead"`, read from the card's plan: the `name` of `addTrack` / `addInstrumentTrack` and every op's `track` name), and the name matches like any other. So "add reverb" sent as a reply on the card that built a track reaches the model with that track's real module ids, not an id range to guess from.

@@ -1,0 +1,100 @@
+# Four knobs for a sound you already have (docs/ai/quick-controls.md): the assistant picks controls of the sound itself
+# and Apply folds it into one card with them on its front.
+#
+# What a user does:
+#   1. In a project with a sound of three modules (an oscillator called "Warm Keys", a filter, a reverb), selects one of
+#      them and asks "give me 4 macro knobs for this sound". The card names four knobs and says the sound stays the same
+#      (check 1).
+#   2. Clicks Apply: the sound folds into one card "Warm Keys" with the four knobs (check 2).
+#   3. Turns each knob: the control inside follows (check 3).
+#   4. Undoes the four turns, then presses Cmd+Z once more: card, front and fold go together (check 4). Redo brings
+#      them back.
+#   5. Asks without saying which sound: the reply asks, with one chip for each sound (check 5).
+#
+# `aiServer` stands in for the hosted service (no network); its answers name the fixture's own node ids.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat is built whole by the chat redraw; the proofs are the rows, the fold's frames and the canvas after one undo"}
+save_project: fro2663 quick controls
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro2663-warm-keys.agsproj}
+  - openProject: {path: "${SCRATCH}/fro2663-warm-keys.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"quickControls":{"sound":"Warm Keys","members":[1,2,4],"controls":[{"node":2,"param":"cutoff"},{"node":2,"param":"resonance"},{"node":4,"param":"roomSize"},{"node":4,"param":"mix","label":"Reverb"}]}}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "give me 4 macro knobs for this sound"}
+  - glide: {name: answer-arrives, do: {key: {keys: return}}}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - expect: {id: planPreviewText, contains: {text: "Puts 4 knobs on the front of Warm Keys. The sound stays the same."}}
+  - expect: {id: "planRow:0", contains: {title: "Cutoff from Filter"}}
+  - expect: {id: "planRow:3", contains: {title: "Reverb from Reverb, its Mix"}}
+  - expect: {id: "macroCard:Warm Keys", exists: false}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: four-knobs-named, before_s: 3}
+  - glide: {name: folds-into-one-card, frames: 20, do: {click: {id: "Apply edit plan"}}}
+  - expect: {id: "macroCard:Warm Keys", collapsed: true, face: true, faceControls: 4, within_ms: 3000}
+  - expect: {id: planStatus, contains: {text: "Applied"}}
+  - expect: {id: planUndo, hasFocus: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: one-card-with-four-knobs, before_s: 4}
+  - expect: {id: "macroCard:Warm Keys > Cutoff", contains: {tooltip: "Cutoff, in Filter"}}
+  # A renamed knob still says which control it is: its name for the keys and the pointer is the parameter's.
+  - expect: {id: "macroCard:Warm Keys > Mix", contains: {tooltip: "Mix, in Reverb"}}
+  - remember: {id: "macroCard:Warm Keys > Cutoff", field: value, as: cutoffBefore}
+  - remember: {id: "macroCard:Warm Keys > Resonance", field: value, as: resonanceBefore}
+  - remember: {id: "macroCard:Warm Keys > Room Size", field: value, as: sizeBefore}
+  - remember: {id: "macroCard:Warm Keys > Mix", field: value, as: reverbBefore}
+  - drag: {from: "macroCard:Warm Keys > Cutoff", to: "macroCard:Warm Keys > Cutoff", toY: 4, steps: 10}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Warm Keys > Cutoff", value: {differsFrom: cutoffBefore}}
+  - drag: {from: "macroCard:Warm Keys > Resonance", to: "macroCard:Warm Keys > Resonance", toY: 4, steps: 10}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Warm Keys > Resonance", value: {differsFrom: resonanceBefore}}
+  - drag: {from: "macroCard:Warm Keys > Room Size", to: "macroCard:Warm Keys > Room Size", toY: 4, steps: 10}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Warm Keys > Room Size", value: {differsFrom: sizeBefore}}
+  - glide: {name: last-knob-turns, do: {drag: {from: "macroCard:Warm Keys > Mix", to: "macroCard:Warm Keys > Mix", toY: 4, steps: 10}}}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Warm Keys > Mix", value: {differsFrom: reverbBefore}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: every-knob-turns, before_s: 6}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Warm Keys > Cutoff", value: {remembered: cutoffBefore}}
+  - expect: {id: "macroCard:Warm Keys", collapsed: true, face: true, faceControls: 4}
+  - glide: {name: one-undo-takes-it-all, frames: 20, do: {key: {keys: cmd+z}}}
+  - expect: {id: "macroCard:Warm Keys", exists: false, within_ms: 3000}
+  - expect: {id: "card:Filter", showing: true}
+  - expect: {id: "card:Reverb", showing: true}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: card-front-and-fold-gone, before_s: 4}
+  - glide: {name: redo-brings-it-back, frames: 20, do: {key: {keys: cmd+shift+z}}}
+  - expect: {id: "macroCard:Warm Keys", collapsed: true, face: true, faceControls: 4, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"answer":"Which sound should get the knobs?","suggestions":["4 knobs for Warm Keys","4 knobs for Bass song","4 knobs for Pluck"]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "give me 4 macro knobs"}
+  - glide: {name: asks-which-sound, do: {key: {keys: return}}}
+  - expect: {id: followUpChip2, showing: true, within_ms: 8000}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 1000}
+  - mark: {check: 5, name: a-chip-for-each-sound, before_s: 3}
+  - expect: {id: "macroCard:Warm Keys", collapsed: true, face: true, faceControls: 4}

@@ -71,6 +71,7 @@ struct ProjectEditResult {
     // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
     std::vector<PlanChangeRow> changeRows;
     int patchLineCount = 0;
+    juce::String intro;          // the chat's line above the card, when the plan has its own; else empty
     bool changesNothing = false; // the plan applies and would leave the project exactly as it is
     // A real apply that pushed an undo step: the live project around it (NOT patchBefore/After, which are of the
     // scratch graph and number new nodes differently), what a card's Undo and Apply again work from.
@@ -185,6 +186,9 @@ public:
     /** True once MainComponent has wired the live timeline in (setTimelineContext). Without it
      *  there is nothing to validate against, and timeline suggestions are not offered at all. */
     bool hasTimelineContext() const { return timelineDoc != nullptr; }
+
+    /** The names of the project's sounds as a request lists them, with every nested one `request` names. */
+    juce::StringArray projectSoundNames(const juce::String& request = {}) const;
 
     /** Validates an envelope against the live timeline + graph WITHOUT applying it. Fails (applying
      *  nothing, as always) when no timeline context is installed. */
@@ -550,6 +554,11 @@ private:
     // Graph order, unbounded — each caller applies its own cap. See
     // AIIntegrationServiceRequestSending.cpp's definition for what's included/excluded.
     std::vector<AutomationTargetInfo> enumerateAutomationTargets() const;
+
+    // A "quickControls" plan, and the request's "sounds" it answers (AIIntegrationServiceQuickControls.cpp).
+    ProjectEditResult previewQuickControls(const juce::var& root, const planrevert::PlanSnapshot* asOf) const;
+    ProjectEditResult applyQuickControls(const juce::var& root);
+    juce::var projectSoundsVar(const juce::String& request) const;
 
     ProjectEditResult applyPatchOnlyPlan(const juce::var& root); // applyProjectEdit with no host installed
 

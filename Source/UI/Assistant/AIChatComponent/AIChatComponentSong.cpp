@@ -390,7 +390,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
         data.text = "Built \"" + session->reply.plan.title + "\".";
         data.responseMs = elapsed;
         juce::var envelope = outcome.done.envelope;
-        data.followUps = takeFollowUps(envelope);
+        data.followUps = takeFollowUps(envelope, aiService.projectSoundNames());
         if (data.followUps.empty())
             data.followUps = songsteps::songFollowUps(session->reply.plan);
         data.planJson = juce::JSON::toString(envelope);

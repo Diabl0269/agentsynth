@@ -4,6 +4,11 @@
 target_sources(Core PRIVATE
     Source/AI/ModuleRequest.h
     Source/AI/ModuleRequest.cpp
+    Source/AI/ProjectSounds.h
+    Source/AI/ProjectSounds.cpp
+    Source/AI/QuickControls.h
+    Source/AI/QuickControls.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServiceQuickControls.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditKeepStages.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditInsertCuts.cpp
     Source/AI/AIStateMapper/AIStateMapperMidiWiring.cpp

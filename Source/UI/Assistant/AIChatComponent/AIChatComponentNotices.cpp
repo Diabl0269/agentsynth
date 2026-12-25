@@ -256,7 +256,7 @@ bool AIChatComponent::askToSignInFirst(const juce::String& text, bool question) 
     if (!needsSignIn())
         return false;
     const bool song = !question && aiService.canPlanSongs() && aiService.hasTimelineContext() &&
-                      (pendingSongPlanIndex() >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
+                      (pendingSongPlanIndex() >= 0 || wantsNewSong(text));
     if (!song && !question)
         return false;
     removeNotices([](const ChatNotice&) { return true; });

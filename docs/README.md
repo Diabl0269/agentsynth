@@ -162,6 +162,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/usage-guide.md`](ai/usage-guide.md) — user-facing guide: prompting, one message and one card for patch and timeline changes, troubleshooting
 - [`docs/ai/engine.md`](ai/engine.md) — AIIntegrationService/AIStateMapper architecture, request flow, the AI patch undo contract
 - [`docs/ai/patch-format.md`](ai/patch-format.md) — the JSON patch dialect: nodes/connections/params, `state`/`uuid`/`displayName`, reserved keys and forward compatibility
+- [`docs/ai/quick-controls.md`](ai/quick-controls.md) — knobs for a sound the project has: the `sounds` list, the `quickControls` answer and its gate, the card, Apply
 - [`docs/ai/patch-safety.md`](ai/patch-safety.md) — `validatePatch`, the non-authorable module set, constrained decoding/retry/repair, worked examples, the harnesses
 - [`docs/ai/edit-while-thinking.md`](ai/edit-while-thinking.md) — an edit made while a request is out: the note, the Recalculate offer and its price
 - [`docs/ai/patch-preview.md`](ai/patch-preview.md) — the edit-plan card's patch preview and `PatchDiff`'s snapshot-based diff

@@ -261,7 +261,8 @@ void MainComponent::wireAiChatAndAccount() {
             graphEditor.getAutoCreateMacroPortsOnDragEnabled(), mutation);
     });
     // A request shows the model each track as one line unless it names the track or the selection is in it.
-    aiService.setScopeContext(&graphEditor.getMacros(), [this] { return aiScopeNodes(graphEditor, aiChatComponent); });
+    aiService.setScopeContext(&graphEditor.getMacros(),
+                              [this] { return aiScopeNodes(graphEditor, aiChatComponent, timelineDoc); });
     // An AI edit waits for a project to finish loading, as a canvas edit does (same refusal, same status message).
     aiService.setEditGate([this] { return graphEditor.getLoadReveal().refuseEdit(); });
     // A new song request carries the one selected MIDI clip's notes, so the plan is built around that melody.

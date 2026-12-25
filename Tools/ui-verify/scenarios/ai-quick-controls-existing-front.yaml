@@ -1,0 +1,71 @@
+# More knobs for a sound whose card has a front already (docs/ai/quick-controls.md): what is on it stays where it is, and
+# the new knobs grow in under it as "Quick controls".
+#
+# What a user does:
+#   1. Selects the folded card "Wobble Bass" (Cutoff, Resonance, Waveform and Rate on its front) and asks for 4 more
+#      knobs. One the answer names is on the front already, so the card lists three, with the reason (check 1).
+#   2. Clicks Apply: the card grows a row with Drive, Mix and Level; the first rows have not moved (check 2).
+#   3. Presses Cmd+Z once: the row shrinks away and the front is as it was (check 3). Redo brings it back.
+#   4. Asks for the same again: the reply says they are on the front, with nothing to apply (check 4).
+#   5. Asks for a control the sound does not have: the plan is refused in plain words and nothing changes (check 5).
+#
+# `aiServer` stands in for the hosted service (no network); its answers name the fixture's own node ids.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat is built whole by the chat redraw; the proofs are the card's growth frames and its first rows"}
+save_project: fro2663 quick controls row
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: faced-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4}
+  - click: {id: "macroCard:Wobble Bass", x: 200, y: 16}
+  - wait: {settleMs: 600}
+  - remember: {id: "macroCard:Wobble Bass > Cutoff", field: bounds, as: cutoffPlace}
+  - remember: {id: "macroCard:Wobble Bass > Rate", field: bounds, as: ratePlace}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"quickControls":{"sound":"Wobble Bass","members":[1,2,4],"controls":[{"node":2,"param":"cutoff"},{"node":2,"param":"drive"},{"node":2,"param":"mix"},{"node":1,"param":"level"}],"note":"Cutoff is on the front already."}}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "give me 4 macro knobs for this sound"}
+  - glide: {name: answer-arrives, do: {key: {keys: return}}}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - expect: {id: planPreviewText, contains: {text: "Puts 3 knobs on the front of Wobble Bass. Cutoff is on the front already. The sound stays the same."}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: three-new-knobs, before_s: 3}
+  - glide: {name: row-grows-in, frames: 20, do: {click: {id: "Apply edit plan"}}}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 7, within_ms: 3000}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass > Cutoff", bounds: {remembered: cutoffPlace}}
+  - expect: {id: "macroCard:Wobble Bass > Rate", bounds: {remembered: ratePlace}}
+  - expect: {id: "macroCard:Wobble Bass > Drive", showing: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: row-under-the-front, before_s: 4}
+  - glide: {name: undo-shrinks-the-row, frames: 20, do: {key: {keys: cmd+z}}}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 4, within_ms: 3000}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass > Cutoff", bounds: {remembered: cutoffPlace}}
+  - mark: {check: 3, name: front-as-it-was, before_s: 3}
+  - glide: {name: redo-grows-it-again, frames: 20, do: {key: {keys: cmd+shift+z}}}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 7, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "give me 4 macro knobs for this sound"}
+  - glide: {name: nothing-to-add, do: {key: {keys: return}}}
+  - wait: {settleMs: 2500}
+  - expect: {id: "Apply edit plan", exists: false}
+  - mark: {check: 4, name: already-on-the-front, before_s: 3}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"quickControls":{"sound":"Wobble Bass","members":[1,2,4],"controls":[{"node":2,"param":"sparkle"}],"count":1}}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "one more macro knob for this sound: sparkle"}
+  - glide: {name: refused-in-plain-words, do: {key: {keys: return}}}
+  - wait: {settleMs: 2500}
+  - mark: {check: 5, name: nothing-changed, before_s: 3}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 7}

@@ -268,6 +268,10 @@ card (`FollowUpRow.h/.cpp`; when it shows and what a press does is `AIChatCompon
   keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
   song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
   `SongFollowUps.h`. Any other reply has no row: none is made up. Session-only, never saved or replayed.
+- **A sound's name is not a song word.** `AIChatComponent::wantsNewSong` is the one test for a typed message, a pressed
+  chip and a suggestion. A question is never a new song; in "4 knobs for Bass song" only the words before "knobs for" are
+  read; and the project's sound names are taken out first (a one-word name only on a chip, which the app knows is about a
+  sound). So the chips of a "Which sound?" answer ([quick controls](quick-controls.md)) reach the edit path.
 - **A press** sends the chip's text as the user's message and costs what any message costs. The chip stays lit while
   the row fades out (120 ms); the new reply brings its own.
 - **Hiding.** The x (or Escape with the keyboard on the row) swaps the chips for "Suggestions hidden for this chat."

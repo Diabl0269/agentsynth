@@ -31,6 +31,8 @@ constexpr const char* section = "its song sections don't fit the timeline";
 constexpr const char* tempoOrKey = "it gave a tempo or song key that can't be used";
 constexpr const char* instrument = "it used an instrument or effect in a way that doesn't work";
 constexpr const char* customModule = "the custom module it asked for can't be built";
+constexpr const char* plugIn = "the controls of a plug-in cannot be put on the front of a card";
+constexpr const char* quickControls = "the knobs it chose don't fit that sound as it is now";
 constexpr const char* yours = "it tried to change something only you can change";
 constexpr const char* nothing = "there was nothing in it to apply";
 constexpr const char* unreadable = "the answer was not in a form the app can use";
@@ -57,6 +59,10 @@ constexpr Rule kRules[] = {
     {"nothing to place", says::nothing},
     {"nothing to import", says::nothing},
     {"nothing to write", says::nothing},
+    // Knobs on a sound that is there
+    {"controls of a plug-in", says::plugIn},
+    {"\"quickControls\"", says::quickControls},
+    {"could not be put on the card", says::quickControls},
     // The custom module
     {"\"module\"", says::customModule},
     {"custom module", says::customModule},

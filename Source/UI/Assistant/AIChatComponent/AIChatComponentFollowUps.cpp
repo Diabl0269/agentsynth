@@ -1,7 +1,10 @@
+#include "AI/ProjectSounds.h"
 #include "AIChatComponent.h"
+#include "ChatQuestion.h"
 #include "FollowUpRow.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UserSettings.h"
+#include <algorithm>
 
 namespace synth {
 
@@ -22,21 +25,47 @@ juce::StringArray hiddenChats(juce::ApplicationProperties& props) {
     ids.removeEmptyStrings();
     return ids;
 }
+
+// The words that say what kind of thing is asked for. "4 knobs for Bass song" asks for knobs on a sound that is there,
+// and a sound's name says nothing about the request. A typed one-word name ("Techno") may be meant as the style, so
+// only a chip, which was written about this project, has those left out too.
+bool readsAsNewSong(const juce::String& text, const juce::StringArray& soundNames, bool isChip) {
+    if (chatquestion::isQuestion(text))
+        return false;
+    auto words = text;
+    for (const char* knobs : {"knobs for", "knobs on", "knob for", "knob on"})
+        words = words.upToFirstOccurrenceOf(knobs, false, true);
+    std::vector<juce::String> names(soundNames.begin(), soundNames.end());
+    // Longest first, so "Bass song 2" is not left as "2".
+    std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return a.length() > b.length(); });
+    for (const auto& name : names)
+        if (isChip || name.trim().containsChar(' '))
+            words = withoutSoundName(words, name);
+    return AIChatComponent::shouldPlanSong(words, AIStateMapper::moduleFactoryTypeNames());
+}
 } // namespace
 
-std::vector<juce::String> AIChatComponent::takeFollowUps(juce::var& envelope) {
+bool AIChatComponent::wantsNewSong(const juce::String& text) const {
+    const auto lastAnswer =
+        std::find_if(messages.rbegin(), messages.rend(), [](const auto& m) { return m.role == "assistant"; });
+    const bool isChip =
+        lastAnswer != messages.rend() &&
+        std::find(lastAnswer->followUps.begin(), lastAnswer->followUps.end(), text) != lastAnswer->followUps.end();
+    return readsAsNewSong(text, aiService.projectSoundNames(text), isChip);
+}
+
+std::vector<juce::String> AIChatComponent::takeFollowUps(juce::var& envelope, const juce::StringArray& soundNames) {
     std::vector<juce::String> kept;
     auto* object = envelope.getDynamicObject();
     if (object == nullptr || !object->hasProperty("suggestions"))
         return kept;
     if (const auto* list = object->getProperty("suggestions").getArray()) {
         juce::StringArray seen;
-        const auto moduleTypes = AIStateMapper::moduleFactoryTypeNames();
         for (const auto& item : *list) {
             const auto text = item.isString() ? item.toString().trim() : juce::String();
             // A press sends the chip as it stands, so one that reads as a request for a new song is never offered.
             if (text.isEmpty() || text.length() > kFollowUpMaxLength || seen.contains(text, true) ||
-                shouldPlanSong(text, moduleTypes))
+                readsAsNewSong(text, soundNames, /*isChip=*/true))
                 continue;
             seen.add(text);
             kept.push_back(text);
