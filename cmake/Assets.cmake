@@ -121,6 +121,10 @@ juce_add_binary_data(Assets SOURCES
     ${CMAKE_SOURCE_DIR}/assets/icons/toolbar-snap-level.svg
     # The audio clip editor's Keep only this (a crop mark). BinaryData symbol: clipkeeponly_svg.
     ${CMAKE_SOURCE_DIR}/assets/icons/clip-keep-only.svg
+    # Its Reverse (a triangle pointing back to the start) and Normalize (a level raised to a line). BinaryData symbols:
+    # clipreverse_svg, clipnormalize_svg.
+    ${CMAKE_SOURCE_DIR}/assets/icons/clip-reverse.svg
+    ${CMAKE_SOURCE_DIR}/assets/icons/clip-normalize.svg
     # FRO134/FRO143 (docs/control/midi-remote-ui.md#templates-and-importexport): controller
     # templates (generic + vendor), enumerated via BinaryData::namedResourceList by id, not name.
     ${CMAKE_SOURCE_DIR}/assets/midi-remote-templates/template-8-knobs.json

@@ -260,7 +260,7 @@ void AudioClipEditorComponent::mouseDrag(const juce::MouseEvent& e) {
     if (handles_->isDragging())
         handles_->drag(e);
     else if (selection_->isDragging())
-        selection_->dragTo(snappedBeatAtX(e.x));
+        selection_->dragTo(selectionBeatAtX(e.x));
     else
         return;
     trackEdgeDrag(e);

@@ -12,6 +12,9 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorSelection.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorSelection.cpp
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorSelectionEdits.cpp
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorPartEdits.cpp
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorPartKeys.h
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorZeroSnap.cpp
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.cpp
     Source/UI/Timeline/RangeWash.h

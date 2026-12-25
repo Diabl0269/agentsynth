@@ -428,6 +428,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
         MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
+    // The same two on a part selected in the audio clip editor, which cuts the clip as part of the same step.
+    timelinePanel.getClipLaneArea().clipProcess().onReversePart = [this](const auto& parts, const auto& cut) {
+        MainComponentAudioImport::reverseClipParts(*this, parts, cut);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalizePart = [this](const auto& parts, const auto& cut) {
+        MainComponentAudioImport::normalizeClipParts(*this, parts, cut);
+    };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.
     timelinePanel.getClipLaneArea().renderableTracks = [this](const std::vector<synth::TrackId>& tracks) {

@@ -1,0 +1,42 @@
+// AudioClipEditorComponent: where a selection's edge lands. With snap on, the grid line; with snap off, the nearest
+// zero crossing of the piece under it, so cutting there does not click.
+
+#include "AudioClipEditorComponent.h"
+
+#include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
+#include <algorithm>
+
+namespace synth::ui {
+
+bool AudioClipEditorComponent::snapIsOff() const {
+    return timelineView_.divisionBeats(beatsPerBarFor(transport_)) <= 0.0;
+}
+
+// A piece's own start and end, and a beat in a gap or past the span, stay as they are: there is nothing to cut there.
+double AudioClipEditorComponent::atZeroCrossing(double beat) const {
+    const auto* d = doc();
+    if (d == nullptr)
+        return beat;
+    for (const auto id : pieces()) {
+        const auto* c = d->getClip(id);
+        const double end = c->startBeat + c->lengthBeats;
+        if (beat <= c->startBeat || beat >= end)
+            continue;
+        // Reversed and stretched audio are rendered files read forwards, so one mapping serves every piece.
+        const double spb = synth::clipSecondsPerBeat(*c, lane_.secondsPerBeat());
+        const auto found =
+            lane_.clipProcess().zeroCrossingNear(c->assetRef, c->sourceStartSeconds + (beat - c->startBeat) * spb,
+                                                 c->sourceStartSeconds, c->sourceStartSeconds + c->lengthBeats * spb);
+        return found ? std::clamp(c->startBeat + (*found - c->sourceStartSeconds) / spb, c->startBeat, end) : beat;
+    }
+    return beat;
+}
+
+double AudioClipEditorComponent::selectionBeatAtX(int x) const {
+    const double beat = snappedBeatAtX(x);
+    return snapIsOff() ? atZeroCrossing(beat) : beat;
+}
+
+} // namespace synth::ui

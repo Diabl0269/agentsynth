@@ -74,7 +74,7 @@ void AudioClipEditorComponent::edgeScrollTick() {
         return;
     viewport_->scrollPixels(step);
     if (selection_->isDragging())
-        selection_->dragTo(snappedBeatAtX(edgeScroll_->pointer().x));
+        selection_->dragTo(selectionBeatAtX(edgeScroll_->pointer().x));
     else
         handles_->dragTo(edgeScroll_->pointer());
 }

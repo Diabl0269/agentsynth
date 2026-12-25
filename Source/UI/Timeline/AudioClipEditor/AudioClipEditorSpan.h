@@ -46,6 +46,11 @@ PartContents contentsOf(const synth::TimelineDoc& doc, const AudioClipSpan& span
 std::vector<synth::ClipId> cutAtEdges(synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part,
                                       double songSecondsPerBeat);
 
+/** The pieces `cutAtEdges` would leave inside the part, in its order, each as the clip it would then be (where it
+ *  starts, how long, where in its audio), without cutting anything. */
+std::vector<synth::Clip> partsOf(const synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part,
+                                 double songSecondsPerBeat);
+
 /** Why gluing `right` onto `left` would change what plays (gluing keeps only `left`'s settings), as the message to
  *  show; empty when the two play exactly as one clip. */
 juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synth::ClipId right,

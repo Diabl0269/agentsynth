@@ -72,7 +72,7 @@ public:
     bool showContextMenuForKeyboardFocus() override;
 
     // ---- The selected part (AudioClipEditorSelectionEdits.cpp) ----
-    enum class SelectionEdit { Delete, KeepOnly, SplitAtEdges };
+    enum class SelectionEdit { Delete, KeepOnly, SplitAtEdges, Reverse, Normalize };
     std::optional<AudioClipSpan> selectedPart() const;
     bool canApplySelectionEdit(SelectionEdit edit) const;
     void applySelectionEdit(SelectionEdit edit); // one undo step; nothing without a selection it can act on
@@ -139,6 +139,12 @@ private:
     void beginSelection(const juce::MouseEvent& e);
     void stepSelection(int direction);
     void revealBeat(double beat);
+    void processSelectedPart(SelectionEdit edit); // AudioClipEditorPartEdits.cpp
+    bool handlePartProcessKey(const juce::KeyPress& key);
+    // Where a selection's edge goes (AudioClipEditorZeroSnap.cpp): the snapped beat, else a zero crossing.
+    bool snapIsOff() const;
+    double atZeroCrossing(double beat) const;
+    double selectionBeatAtX(int x) const;
     bool handleSelectionKey(const juce::KeyPress& key);
     void edgeScrollTick();
     void stopEdgeScroll();

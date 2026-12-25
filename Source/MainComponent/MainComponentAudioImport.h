@@ -43,6 +43,13 @@ struct MainComponentAudioImport {
     /** Normalize on the audio clips among `ids`: each clip's gain is set so its loudest peak reaches
      *  synth::kNormalizeTargetDb (no audio is written), all as one undo step. */
     static void normalizeAudioClips(MainComponent& mc, const std::vector<synth::ClipId>& ids);
+    /** The two above on parts of clips: `parts` are the clips as cut to the part. Their audio is read first, then one
+     *  undo step calls `targets` (which may cut) and changes the clips it returns, matched to `parts` by place; nothing
+     *  is called or changed when every part is refused. */
+    static void reverseClipParts(MainComponent& mc, const std::vector<synth::Clip>& parts,
+                                 const std::function<std::vector<synth::ClipId>()>& targets);
+    static void normalizeClipParts(MainComponent& mc, const std::vector<synth::Clip>& parts,
+                                   const std::function<std::vector<synth::ClipId>()>& targets);
     /** Loads `sound` into the selected Sampler, else the selected audio track at the playhead, else a new Sampler. */
     /** `loop` is how the sound fits the song (the Sounds view's loopTargetFor); an audio track takes the fitted copy,
      *  as a drop does. */

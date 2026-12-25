@@ -59,8 +59,10 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
     const auto* track = c != nullptr && d != nullptr ? d->getTrackForClip(clipId_) : nullptr;
     if (track != nullptr) {
         for (const auto id : pieces())
-            if (const auto* stored = clipInTrack(*track, id))
+            if (const auto* stored = clipInTrack(*track, id)) {
                 paintPiece(g, *stored, *track, id == clipId_);
+                cutFade_->notePaintedGain(id, handles_->valuesFor(*stored).gainDb);
+            }
         cutFade_->notePaintedCurrent(clipId_);
         cutFade_->paint(g);
         paintSplitPreview(g);

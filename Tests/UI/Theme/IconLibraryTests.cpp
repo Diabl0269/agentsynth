@@ -305,8 +305,8 @@ TEST(IconLibraryTest, ActionDetachWindowIconEnumCountAndOrdinal) {
     // from 42 to 43, and ActionDetachWindow lands at CatIO's old kCount slot (41), now 42.
     // ToolRange, MixerSources, TogglePanel, MixerSplit, ActionDockBack, the seven Timeline/Mixer toolbar glyphs and
     // the top bar's Search glyph, the three clip sizing glyphs and the three Snap mode glyphs were appended after it
-    // later, with ClipKeepOnly last, so kCount is 63 now.
-    EXPECT_EQ((int)Icon::kCount, 63);
+    // later, then ClipKeepOnly, ClipReverse and ClipNormalize, so kCount is 65 now.
+    EXPECT_EQ((int)Icon::kCount, 65);
     EXPECT_EQ((int)Icon::ActionDetachWindow, 42);
 
     IconLibrary lib;
@@ -457,7 +457,8 @@ TEST(IconLibraryTest, APlainWhiteGlyphRecoloursWholeSoAToolbarButtonCanShowItOnA
         GTEST_SKIP() << "Requires embedded assets";
     IconLibrary lib;
     const auto hue = juce::Colour(0xffe05020);
-    for (const auto icon : {Icon::ToolSplit, Icon::ModuleDelete, Icon::ClipKeepOnly, Icon::TrackAutomation}) {
+    for (const auto icon : {Icon::ToolSplit, Icon::ModuleDelete, Icon::ClipKeepOnly, Icon::ClipReverse,
+                            Icon::ClipNormalize, Icon::TrackAutomation}) {
         auto d = lib.createRecoloured(icon, {hue, hue, juce::Colours::black, juce::Colours::black});
         ASSERT_NE(d, nullptr) << (int)icon;
         std::vector<juce::Colour> colours;

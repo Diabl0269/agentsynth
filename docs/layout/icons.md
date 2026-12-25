@@ -30,7 +30,8 @@ MixerEq          MixerResetMeters MixerAddBus
 
 Appended after these (see [chrome](chrome.md#snap-mode-picker)): `ToolbarSearch`, the three clip sizing glyphs and the Snap
 mode picker's `SnapModeBoth`, `SnapModeTime` and `SnapModeLevel`, then `ClipKeepOnly` (a crop mark: Keep only this in the
-audio clip editor).
+audio clip editor) and its `ClipReverse` (a triangle
+pointing back to the start) and `ClipNormalize` (a level raised to a line).
 
 **Ordinals are append-only.** New entries go immediately before `kCount`, never grouped in beside a
 related icon, so every existing enum ordinal — and the `IconLibraryTests.cpp` spot-checks against

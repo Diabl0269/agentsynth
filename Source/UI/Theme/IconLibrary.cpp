@@ -232,6 +232,9 @@ std::pair<const void*, int> IconLibrary::binaryDataForIcon(Icon id) {
         {BinaryData::toolbarsnaplevel_svg, BinaryData::toolbarsnaplevel_svgSize},
         // The audio clip editor's Keep only this (appended after Icon::SnapModeLevel).
         {BinaryData::clipkeeponly_svg, BinaryData::clipkeeponly_svgSize},
+        // The audio clip editor's Reverse and Normalize (appended after Icon::ClipKeepOnly).
+        {BinaryData::clipreverse_svg, BinaryData::clipreverse_svgSize},
+        {BinaryData::clipnormalize_svg, BinaryData::clipnormalize_svgSize},
     };
     static_assert(std::size(kTable) == (size_t)Icon::kCount,
                   "kTable size does not match Icon::kCount - update binaryDataForIcon lookup table");

@@ -8,11 +8,13 @@
 #include "AudioClipEditorComponent.h"
 
 #include "AppUndoManager.h"
+#include "AudioClipEditorPartKeys.h"
 #include "AudioClipEditorSelection.h"
 #include "AudioClipEditorViewport.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
@@ -21,6 +23,10 @@ namespace synth::ui {
 
 namespace {
 constexpr const char* kKeepActionId = "timelineClipKeepSelection";
+using audiopart::kNormalizeActionId;
+using audiopart::kNormalizeFallback;
+using audiopart::kReverseActionId;
+using audiopart::kReverseFallback;
 const juce::KeyPress kKeepFallback('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 
 juce::String withKey(const juce::String& text, const juce::String& key) {
@@ -55,7 +61,19 @@ void AudioClipEditorComponent::wireSelection() {
          can(SelectionEdit::KeepOnly), run(SelectionEdit::KeepOnly)},
         {"audioEditorSelectionSplit", "Split at edges", Icon::ToolSplit,
          [] { return juce::String("Cut the clip where the selected part starts and ends"); },
-         can(SelectionEdit::SplitAtEdges), run(SelectionEdit::SplitAtEdges)}};
+         can(SelectionEdit::SplitAtEdges), run(SelectionEdit::SplitAtEdges)},
+        {"audioEditorSelectionReverse", "Reverse", Icon::ClipReverse,
+         [this] {
+             return withKey("Play the selected part backwards",
+                            shortcutHintFor(lane_.getShortcutManager(), kReverseActionId, kReverseFallback));
+         },
+         can(SelectionEdit::Reverse), run(SelectionEdit::Reverse)},
+        {"audioEditorSelectionNormalize", "Normalize", Icon::ClipNormalize,
+         [this] {
+             return withKey("Set the selected part's level so its loudest peak is at -1 dB",
+                            shortcutHintFor(lane_.getShortcutManager(), kNormalizeActionId, kNormalizeFallback));
+         },
+         can(SelectionEdit::Normalize), run(SelectionEdit::Normalize)}};
     selection_ = std::make_unique<AudioClipEditorSelection>(*this, std::move(host), std::move(actions));
 }
 
@@ -67,7 +85,7 @@ std::optional<AudioClipSpan> AudioClipEditorComponent::selectedPart() const {
 // ---- Mouse and keys ----
 void AudioClipEditorComponent::beginSelection(const juce::MouseEvent& e) {
     if (e.y >= canvasTop())
-        selection_->press(snappedBeatAtX(e.x), e.mods.isShiftDown());
+        selection_->press(selectionBeatAtX(e.x), e.mods.isShiftDown());
 }
 
 // Shift+Left and Shift+Right carry the moving end to the next grid line. With nothing selected they start at the
@@ -87,6 +105,19 @@ void AudioClipEditorComponent::stepSelection(int direction) {
     double to = snapped(from + direction * step);
     if (std::abs(to - from) > step * 1.001) // an end off the grid: its near line first, never one beyond
         to -= direction * step;
+    if (snapIsOff()) {
+        const auto part = selection_->part();
+        const double other = !part ? anchor : from == part->start ? part->end : part->start;
+        if (!part)
+            anchor = atZeroCrossing(anchor);
+        const double crossing = atZeroCrossing(to);
+        // Two crossings, 10 ms each at most, can leave a step short of the other end by this much.
+        const double slack = std::min(step * 0.5, 0.02 / lane_.secondsPerBeat());
+        if (part && std::abs(to - other) < slack)
+            to = other; // back onto the other end: nothing is selected, as on the grid
+        else if (direction * (crossing - from) >= step * 0.5) // never a crossing that holds the end back
+            to = crossing;
+    }
     selection_->extendFrom(anchor, to);
     revealBeat(std::clamp(to, span_.start, span_.end));
 }
@@ -119,7 +150,7 @@ bool AudioClipEditorComponent::handleSelectionKey(const juce::KeyPress& key) {
         applySelectionEdit(SelectionEdit::KeepOnly);
         return true;
     }
-    return false;
+    return handlePartProcessKey(key);
 }
 
 //==============================================================================
@@ -137,6 +168,10 @@ bool AudioClipEditorComponent::canApplySelectionEdit(SelectionEdit edit) const {
         return holds.audio && holds.audioOutside; // over a gap it would remove everything there is
     case SelectionEdit::SplitAtEdges:
         return holds.cutsAPiece;
+    case SelectionEdit::Reverse:
+        return holds.audio && lane_.clipProcess().onReversePart != nullptr;
+    case SelectionEdit::Normalize:
+        return holds.audio && lane_.clipProcess().onNormalizePart != nullptr;
     }
     return false;
 }
@@ -149,6 +184,10 @@ void AudioClipEditorComponent::applySelectionEdit(SelectionEdit edit) {
     if (d == nullptr || !part.has_value() || !canApplySelectionEdit(edit) ||
         TrackFreezeUi::refuseEdit(lane_.getFreezeUi(), *d, span_.track))
         return;
+    if (edit == SelectionEdit::Reverse || edit == SelectionEdit::Normalize) {
+        processSelectedPart(edit);
+        return;
+    }
     const auto span = span_; // the edit reaches refreshFromDoc, which may close the editor
     const double spb = lane_.secondsPerBeat();
     selection_->clear(); // first, so the strip leaves as it was, not greyed by its own edit
@@ -183,6 +222,10 @@ juce::PopupMenu AudioClipEditorComponent::buildSelectionMenu() {
     add("Keep only this", SelectionEdit::KeepOnly,
         shortcutHintFor(lane_.getShortcutManager(), kKeepActionId, kKeepFallback));
     add("Split at edges", SelectionEdit::SplitAtEdges, {});
+    add("Reverse", SelectionEdit::Reverse,
+        shortcutHintFor(lane_.getShortcutManager(), kReverseActionId, kReverseFallback));
+    add("Normalize", SelectionEdit::Normalize,
+        shortcutHintFor(lane_.getShortcutManager(), kNormalizeActionId, kNormalizeFallback));
     return menu;
 }
 

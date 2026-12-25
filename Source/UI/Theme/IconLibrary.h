@@ -105,6 +105,9 @@ enum class Icon : int {
     SnapModeLevel,
     // "Keep only this" in the audio clip editor: a crop mark -- appended, as above.
     ClipKeepOnly,
+    // Reverse and Normalize on the audio clip editor's strip -- appended, as above.
+    ClipReverse,
+    ClipNormalize,
     kCount
 };
 

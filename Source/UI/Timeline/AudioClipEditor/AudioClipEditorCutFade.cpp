@@ -6,6 +6,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -29,8 +30,14 @@ bool AudioClipEditorCutFade::differs(const synth::Track& track, const std::vecto
         const auto* a = find(track_, id);
         const auto* b = find(track, id);
         return a == nullptr || b == nullptr || a->startBeat != b->startBeat || a->lengthBeats != b->lengthBeats ||
-               a->muted != b->muted;
+               a->muted != b->muted || a->assetRef != b->assetRef || std::abs(a->gainDb - b->gainDb) > 1.0e-9;
     });
+}
+
+void AudioClipEditorCutFade::notePaintedGain(synth::ClipId id, double gainDb) noexcept {
+    for (auto& clip : track_.clips)
+        if (clip.id == id)
+            clip.gainDb = gainDb;
 }
 
 void AudioClipEditorCutFade::remember(const synth::Track& track, const std::vector<synth::ClipId>& ids) {

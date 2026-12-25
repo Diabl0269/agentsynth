@@ -258,8 +258,8 @@ void AudioClipEditorComponent::paintSplitPreview(juce::Graphics& g) {
 
 void AudioClipEditorComponent::mouseExit(const juce::MouseEvent&) { setSplitPreview(std::nullopt); }
 
-// Called once the document changed: a change in the pieces themselves (not in a fade or the gain, which are dragged
-// live) cross-fades from a picture of how they were.
+// Called once the document changed: a change in the pieces, their audio or their gain cross-fades from a picture of how
+// they were. Not a fade, and not a gain drag's commit, which was already on screen.
 void AudioClipEditorComponent::syncCutFade(bool animate) {
     const auto* d = doc();
     if (d == nullptr)

@@ -101,6 +101,24 @@ std::vector<synth::ClipId> cutAtEdges(synth::TimelineDoc& doc, const AudioClipSp
     return inside;
 }
 
+std::vector<synth::Clip> partsOf(const synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part,
+                                 double songSecondsPerBeat) {
+    std::vector<synth::Clip> out;
+    for (const auto id : piecesIn(doc, span)) {
+        auto clip = *doc.getClip(id);
+        const auto cuts = cutsOf(clip, part);
+        if (!cuts.overlaps)
+            continue;
+        const double from = cuts.atStart ? part.start : clip.startBeat;
+        const double to = cuts.atEnd ? part.end : clip.startBeat + clip.lengthBeats;
+        clip.sourceStartSeconds += (from - clip.startBeat) * synth::clipSecondsPerBeat(clip, songSecondsPerBeat);
+        clip.startBeat = from;
+        clip.lengthBeats = to - from;
+        out.push_back(std::move(clip));
+    }
+    return out;
+}
+
 juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synth::ClipId right,
                          double songSecondsPerBeat) {
     const auto* a = doc.getClip(left);

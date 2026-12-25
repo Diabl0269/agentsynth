@@ -4,9 +4,12 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/ZeroCrossing.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include "WaveformSampleCache.h"
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -15,6 +18,10 @@ constexpr const char* kReverseActionId = "timelineClipReverse";
 constexpr const char* kNormalizeActionId = "timelineClipNormalize";
 const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+
+constexpr double kZeroWindowSeconds = 0.01;
+// Read in whole chunks, so one block serves a long drag instead of a read per mouse move.
+constexpr std::int64_t kZeroReadChunk = 1 << 16;
 } // namespace
 
 ClipProcess::ClipProcess(TimelineClipLaneArea& lane)
@@ -78,6 +85,33 @@ bool ClipProcess::handleKey(const juce::KeyPress& key) {
     if (lane_.matchesClipAction(key, kNormalizeActionId, kNormalizeFallback))
         return normalizeSelected();
     return false;
+}
+
+std::optional<double> ClipProcess::zeroCrossingNear(const juce::String& assetRef, double seconds, double fromSeconds,
+                                                    double toSeconds) {
+    if (assetRef != rateRef_ || rate_ <= 0.0) {
+        rateRef_ = assetRef;
+        rate_ = lane_.assetSampleRateResolver_ ? lane_.assetSampleRateResolver_(assetRef) : 0.0;
+    }
+    if (rate_ <= 0.0 || !lane_.sampleCache_->canRead(assetRef))
+        return std::nullopt;
+    const auto target = (std::int64_t)std::llround(seconds * rate_);
+    const int radius = (int)std::llround(kZeroWindowSeconds * rate_);
+    // One sample before the window too: a crossing is told from the sample before it.
+    const std::int64_t first = std::max<std::int64_t>(0, target - radius - 1);
+    const std::int64_t start = first / kZeroReadChunk * kZeroReadChunk;
+    const std::int64_t end = ((target + radius + 1) / kZeroReadChunk + 1) * kZeroReadChunk;
+    std::int64_t blockStart = 0;
+    const auto* block = lane_.sampleCache_->find(assetRef, start, (int)(end - start), blockStart);
+    if (block == nullptr)
+        return std::nullopt;
+    const auto local = [blockStart](double sample) { return (int)((std::int64_t)sample - blockStart); };
+    const auto found = synth::nearestZeroCrossing(*block, (int)(target - blockStart), radius,
+                                                  local(std::ceil(fromSeconds * rate_ - 1.0e-6)),
+                                                  local(std::floor(toSeconds * rate_ + 1.0e-6)));
+    if (!found)
+        return std::nullopt;
+    return (double)(blockStart + *found) / rate_;
 }
 
 void ClipProcess::sync() {

@@ -1,0 +1,66 @@
+# Reverse and Normalize on a part selected in the audio clip editor: by strip button and by key, the part staying
+# selected and the waveform easing to its new shape, each undone in one step, then a drag with snap off. The probe
+# `audioClipEditorState` reads `selectionStart`, `selectionEnd`, `strip` and `pieces`.
+record: true
+motion: true
+save_project: audio editor part edits
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, pieces: 1, selectionStart: -1, strip: false, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - drag: {from: timelineAudioClipEditor, to: timelineAudioClipEditor, fromX: 400, fromY: 110, toX: 780, toY: 110, steps: 12}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: five-buttons}
+  - glide: {name: reverse, do: {click: {id: audioEditorSelectionReverse}}}
+  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 3000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: reversed}
+  - glide: {name: undo-reverse, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, pieces: 1, strip: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - glide: {name: normalize, do: {click: {id: audioEditorSelectionNormalize}}}
+  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 3000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: normalized}
+  - key: {keys: cmd+z}
+  - expect: {id: audioClipEditorState, pieces: 1, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - glide: {name: reverse-by-key, do: {key: {keys: "alt+shift+r", target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, pieces: 3, strip: true, within_ms: 3000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: reversed-by-key}
+  - glide: {name: normalize-by-key, do: {key: {keys: "alt+shift+n", target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 3000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: then-normalized}
+  - key: {keys: cmd+z}
+  - key: {keys: cmd+z}
+  - expect: {id: audioClipEditorState, pieces: 1, within_ms: 2000}
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - key: {keys: j, target: timelineAudioClipEditor, instant: "the Snap button only changes its look"}
+  - wait: {settleMs: 300}
+  - drag: {from: timelineAudioClipEditor, to: timelineAudioClipEditor, fromX: 400, fromY: 110, toX: 780, toY: 110, steps: 12}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: snap-off-selection}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: theme-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: theme-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: theme-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: theme-daylight}
