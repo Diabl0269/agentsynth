@@ -257,9 +257,9 @@ bool ToolbarComponent::keyPressed(const juce::KeyPress& key) {
         return false;
 
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
-        setFocusedSlot(ringStep(NumSlots, current, -1, [this](int slot) { return isNavigable(slot); }));
+        setFocusedSlot(synth::ui::ringStep(NumSlots, current, -1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::rightKey)) {
-        setFocusedSlot(ringStep(NumSlots, current, 1, [this](int slot) { return isNavigable(slot); }));
+        setFocusedSlot(synth::ui::ringStep(NumSlots, current, 1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::homeKey)) {
         setFocusedSlot(navigableSlotFrom(-1, 1));
     } else if (key.isKeyCode(juce::KeyPress::endKey)) {

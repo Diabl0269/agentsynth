@@ -13,6 +13,7 @@ add_executable(Tests
     TestMain.cpp
     WindowsCrashReportTests.cpp
     UI/Layout/LayoutUtilTests.cpp
+    UI/Layout/RingStepTests.cpp
     UI/Layout/LayoutUtilDisplacementTests.cpp
     UI/Layout/LayoutUtilOutputDockTests.cpp
     UI/Layout/HierarchicalArrangeTests.cpp

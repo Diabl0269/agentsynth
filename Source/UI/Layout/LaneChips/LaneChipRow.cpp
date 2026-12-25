@@ -21,8 +21,7 @@ constexpr float kChipFontHeight = 12.0f;
 
 LaneChipRow::LaneChipRow() {
     setTitle("Lanes");
-    setTooltip("Lanes: Left and Right move round the lanes, Home and End jump to the ends, Return shows or hides one, "
-               "Down or Escape goes back to the grid");
+    setTooltip("Lanes: Left/Right move, Home/End jump, Return shows or hides, Down/Esc to grid");
     setDescription("Choose which lanes show under the grid");
     setWantsKeyboardFocus(true);
     synth::testmode::setStateProvider(*this, [this](juce::DynamicObject& into) {
