@@ -331,7 +331,9 @@ Outcome run(const Gesture& gesture, bool pressEsc) {
         // Focus: the press grabbed it for the surface; with no native window in a test the focused component reads
         // null, so the walk starts at the surface itself.
         auto* focused = juce::Component::getCurrentlyFocusedComponent();
-        out.escUsed = dispatchKey(focused != nullptr ? *focused : surface, juce::KeyPress(juce::KeyPress::escapeKey));
+        // A window an earlier test left focused is not part of this gesture.
+        const bool ours = focused != nullptr && (focused == &surface || surface.isParentOf(focused));
+        out.escUsed = dispatchKey(ours ? *focused : surface, juce::KeyPress(juce::KeyPress::escapeKey));
         out.previewShownAfterEsc = !sameImage(pristine, paintOf(surface));
         // The pointer is still down: more movement must not resume the gesture.
         surface.mouseDrag(leftDrag(surface, moved(plan.drag, 30.0f), plan.down, plan.mods));
