@@ -17,9 +17,11 @@ steps:
   - resizeWindow: {id: timelineDrumMachine, width: 1800, height: 900}
   - wait: {settleMs: 600}
   - screenshot: {name: 1-drum-wide}
+  - remember: {id: drumViewSwitch, field: bounds, as: switch-wide}
   - glide: {name: switch-wide, frames: 12, do: {click: {id: drumViewSwitch, x: 140, y: 9}}}
   - wait: {}
   - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - expect: {id: pianoRollViewSwitch, bounds: {remembered: switch-wide}}
   - screenshot: {name: 2-roll-wide}
   - mark: {check: 1, name: wide-roll}
   - click: {id: pianoRollViewSwitch, x: 40, y: 9}
@@ -27,9 +29,11 @@ steps:
   - resizeWindow: {id: timelineDrumMachine, width: 1000, height: 900}
   - wait: {settleMs: 600}
   - screenshot: {name: 3-drum-narrow}
+  - remember: {id: drumViewSwitch, field: bounds, as: switch-narrow}
   - glide: {name: switch-narrow, frames: 12, do: {click: {id: drumViewSwitch, x: 140, y: 9}}}
   - wait: {}
   - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - expect: {id: pianoRollViewSwitch, bounds: {remembered: switch-narrow}}
   - screenshot: {name: 4-roll-narrow}
   - mark: {check: 2, name: narrow-roll}
   - glide: {name: switch-back, frames: 12, do: {click: {id: pianoRollViewSwitch, x: 40, y: 9}}}
