@@ -550,22 +550,20 @@ TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
     EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
 
     rig.select(kFilterReverb);
-    ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "the live selection and the pin sit together, the pin last";
-    EXPECT_EQ(rig.chips().shown().parts.back().kind, sc::Kind::pinned);
+    ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "the live selection and the pin sit together, the pin first";
+    EXPECT_EQ(rig.chips().shown().parts.front().kind, sc::Kind::pinned);
 
     rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
-    EXPECT_EQ(rig.chips().shown().parts.back().full, "Cutoff on Filter, Fader on Bass")
-        << "pins join in one chip, none twice";
+    EXPECT_EQ(rig.chips().pinTexts(), "About: Cutoff on Filter|About: Fader on Bass") << "one chip each, none twice";
 
     const auto calls = rig.replies->prompts.size();
     rig.typeAndSend("why is this dull");
     ASSERT_EQ(rig.replies->prompts.size(), calls + 1);
-    EXPECT_TRUE(rig.replies->prompts[calls].contains("About: Cutoff on Filter, Fader on Bass\n"))
+    EXPECT_TRUE(rig.replies->prompts[calls].contains("About: Cutoff on Filter\nAbout: Fader on Bass\n"))
         << rig.replies->prompts[calls];
     rig.chips().poll();
-    for (const auto& part : rig.chips().shown().parts)
-        EXPECT_NE(part.kind, sc::Kind::pinned);
+    EXPECT_EQ(rig.chips().pinTexts(), "About: Cutoff on Filter|About: Fader on Bass") << "the pins stay";
 }
 
 TEST_F(AIChatComponentTest, TheXOnAPinnedChipRemovesItForGood) {

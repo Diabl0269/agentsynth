@@ -30,7 +30,11 @@ void append(juce::PopupMenu& menu, std::function<void()> onPick) {
 }
 } // namespace
 
-void setHandler(std::function<void(const Request&)> newHandler) { handler() = std::move(newHandler); }
+void setHandler(std::function<void(const Request&)> newHandler) {
+    handler() = std::move(newHandler);
+    if (handler() == nullptr)
+        clipDragHandler() = nullptr; // wired with it, and it holds the same chat
+}
 void setKeyTextProvider(std::function<juce::String()> provider) { keyProvider() = std::move(provider); }
 bool isWired() { return handler() != nullptr; }
 

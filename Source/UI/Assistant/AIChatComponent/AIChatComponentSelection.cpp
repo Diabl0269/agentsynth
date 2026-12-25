@@ -151,8 +151,13 @@ void AIChatComponent::SelectionChips::sync() {
     for (const auto& part : live_.parts)
         if (!isHidden(part))
             visible.parts.push_back(part);
-    for (const auto& part : withoutKeys(visible, taken)) // pinned and selected: the pinned chip alone
-        show(part, Source::live);
+    for (const auto& part : withoutKeys(visible, taken)) { // pinned and selected: the pinned chip alone
+        // A control pinned by its words alone (no id) is the same control as the touched one of those words.
+        const auto byName =
+            part.kind == selectionctx::Kind::control ? selectionctx::pinnedPart(part.full) : std::nullopt;
+        if (!byName || !taken.contains(selectionctx::keyOf(*byName)))
+            show(part, Source::live);
+    }
     // Same kinds with other names change the chips' words in place: a chip never blinks empty while the selection
     // moves, and one holding the keys keeps them.
     chipRow->setEntries(entries());

@@ -19,7 +19,8 @@ struct Request {
     std::optional<selectionctx::Part> control;
 };
 
-/** Opens the AI panel and shows the request as chips. Null removes the item from every menu. Message thread only. */
+/** Opens the AI panel and shows the request as chips. Null removes the item from every menu and drops the clip
+ *  drag handler. Message thread only. */
 void setHandler(std::function<void(const Request&)> handler);
 /** The ask-about-selection key as the item shows it, read when a menu is built so a rebound key shows at once. */
 void setKeyTextProvider(std::function<juce::String()> provider);

@@ -372,7 +372,7 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 | Notes | the open piano roll's selected notes | "4 notes in Bass" |
 | Automation points | the selected points of each lane whose curve shows | "3 points in Cutoff on Filter, bars 5-6" |
 | Sections | the section strip's selected blocks | "Section: Chorus, bars 9-16" |
-| Marker, Control | what was [touched last](#selection-as-context) | "Marker: Drop, bar 9", "Control: Cutoff on Filter" |
+| Marker, Control | what was [touched last](#selection-as-context) | "Marker: Drop, bar 9", "Selected: Cutoff on Filter" |
 
 A selection chip is dashed and reads "Selected: <what>" ("Selected: bars 9-16", "Selected: marker Drop, bar 9"); the
 table's words are what the block, the sent line and a pinned chip say.

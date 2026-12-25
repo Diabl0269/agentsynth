@@ -247,13 +247,13 @@ protected:
 TEST_F(PinsInTheApp, EachClipAskedAboutGetsAChipThatFollowsItsNameDeleteAndUndo) {
     askAboutClip(first);
     askAboutClip(second);
-    EXPECT_EQ(chips().pinTexts(), "Clip: Intro, bars 1-1|Clip: Verse, bars 3-3");
+    EXPECT_EQ(chips().pinTexts(), "Clip: Intro, bars 1|Clip: Verse, bars 3");
     EXPECT_FALSE(chips().chipTexts().contains("Selected: Verse")) << "pinned and selected: one chip";
 
     auto& doc = mc_->getTimelineDoc();
     ASSERT_TRUE(doc.setClipName(first, "Opening"));
     chips().poll();
-    EXPECT_EQ(chips().pinTexts(), "Clip: Opening, bars 1-1|Clip: Verse, bars 3-3");
+    EXPECT_EQ(chips().pinTexts(), "Clip: Opening, bars 1|Clip: Verse, bars 3");
 
     timeline().getClipSelection().setSelection({first});
     auto& lane = timeline().getClipLaneArea();
@@ -261,10 +261,10 @@ TEST_F(PinsInTheApp, EachClipAskedAboutGetsAChipThatFollowsItsNameDeleteAndUndo)
     ASSERT_TRUE(lane.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
     ASSERT_EQ(doc.getClip(first), nullptr);
     chips().poll();
-    EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3-3") << "a deleted clip loses its chip";
+    EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3") << "a deleted clip loses its chip";
     ASSERT_TRUE(mc_->getUndoManager().undo());
     chips().poll();
-    EXPECT_EQ(chips().pinTexts(), "Clip: Opening, bars 1-1|Clip: Verse, bars 3-3") << "undo brings it back";
+    EXPECT_EQ(chips().pinTexts(), "Clip: Opening, bars 1|Clip: Verse, bars 3") << "undo brings it back";
 
     mc_->newPatchForTest();
     chips().poll();
@@ -310,9 +310,18 @@ TEST_F(PinsInTheApp, AClipDraggedOntoTheChatFieldIsPinnedAndDoesNotMove) {
     lane.mouseDown(event(from, false));
     lane.mouseDrag(event(to, true));
     lane.mouseUp(event(to, true));
-    EXPECT_EQ(chips().pinTexts(), "Clip: Intro, bars 1-1");
+    EXPECT_EQ(chips().pinTexts(), "Clip: Intro, bars 1");
     EXPECT_EQ(mc_->getTimelineDoc().getClip(first)->startBeat, 0.0) << "pinned, not moved";
     EXPECT_EQ(mc_->getUndoManager().canUndo(), couldUndo) << "no undo step";
+}
+
+// The handler is global and holds the chat: it has to be gone once the window that wired it is.
+TEST_F(AIChatComponentTest, ARemovedMenuHandlerTakesTheClipDragHandlerWithIt) {
+    int calls = 0;
+    synth::ui::asksynthy::setClipDragHandler([&calls](std::optional<juce::Point<int>>, bool) { return ++calls > 0; });
+    synth::ui::asksynthy::setHandler(nullptr);
+    EXPECT_FALSE(synth::ui::asksynthy::clipDrag(juce::Point<int>(), false));
+    EXPECT_EQ(calls, 0);
 }
 
 TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTakesOne) {
@@ -324,15 +333,19 @@ TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTake
     const auto focused = [] { return juce::Component::getCurrentlyFocusedComponent(); };
     const auto press = [&](const juce::KeyPress& key) { synth::test::real_keys::deliver(*focused(), key); };
     int presses = 0;
-    while (focused() != &row.chip(0) && focused() != &row.chip(1) && presses++ < 8)
+    juce::StringArray visited;
+    while (focused() != &row.chip(0) && focused() != &row.chip(1) && presses++ < 8) {
         press(juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0));
-    ASSERT_TRUE(focused() == &row.chip(0) || focused() == &row.chip(1)) << "Shift+Tab from the field";
+        visited.add(focused() != nullptr ? focused()->getTitle() : juce::String("none"));
+    }
+    ASSERT_TRUE(focused() == &row.chip(0) || focused() == &row.chip(1))
+        << "Shift+Tab from the field: " << visited.joinIntoString(", ");
     press(juce::KeyPress(juce::KeyPress::rightKey));
     EXPECT_EQ(focused(), &row.chip(1));
     press(juce::KeyPress(juce::KeyPress::leftKey));
     EXPECT_EQ(focused(), &row.chip(0));
     press(juce::KeyPress(juce::KeyPress::backspaceKey));
-    EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3-3");
+    EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3");
     EXPECT_EQ(focused(), &row.chip(0)) << "the keys move to the next chip";
     EXPECT_EQ(mc_->getTimelineDoc().getTracks()[0].clips.size(), 2u) << "no clip was deleted";
 }
