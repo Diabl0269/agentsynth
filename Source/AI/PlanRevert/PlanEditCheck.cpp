@@ -262,6 +262,12 @@ Wanted wantedBy(const juce::var& plan, const PlanSnapshot& seen, const PlanSnaps
     return wanted;
 }
 
+// A plan of timeline steps alone runs no patch, so whatever mode it carries it wipes nothing.
+bool holdsPatch(const juce::var& plan) {
+    const auto keys = {"nodes", "connections", "remove", "modulations", "removeModulations"};
+    return std::any_of(keys.begin(), keys.end(), [&plan](const char* key) { return plan.hasProperty(key); });
+}
+
 class Diff {
 public:
     // `wanted` null: everything counts.
@@ -271,7 +277,7 @@ public:
         , now(nowState)
         , before(seen)
         , after(now)
-        , everyModule(plan == nullptr || !merge)
+        , everyModule(plan == nullptr || (!merge && holdsPatch(*plan)))
         , everything(plan == nullptr) {
         driven.add(seen, before);
         driven.add(now, after);

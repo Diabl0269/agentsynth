@@ -113,6 +113,16 @@ TEST(PlanEditCheckTests, TracksCountByTheNameThePlanUses) {
     EXPECT_EQ(matter(was, gone, kNotesPlan)[0].how, Edit::How::deleted);
 }
 
+// The engine reports no merge for a plan without a patch: that is not a plan that wipes the patch.
+TEST(PlanEditCheckTests, NotesAloneDoNotMakeEveryModuleCount) {
+    Project was, is;
+    is.cutoff = "5000";
+    const juce::String notes = R"({"timelineOps":[{"op":"placeClips","track":"Bass"}]})";
+    EXPECT_TRUE(matter(was, is, notes, /*merge=*/false).empty());
+    EXPECT_EQ(matter(was, is, R"({"nodes":[{"id":2,"type":"Oscillator"}],"connections":[]})", false).size(), 1u)
+        << "a plan that replaces the patch would wipe the change";
+}
+
 // The plan that runs is the placed one: with a copy of Bass made first, the model's "track 1" is written as 2.
 TEST(PlanEditCheckTests, ThePlacedPlanSaysWhichTracksCount) {
     const juce::String bass = R"({"id":1,"name":"Bass","clips":[]})", lead = R"({"id":2,"name":"Lead","clips":[]})",
