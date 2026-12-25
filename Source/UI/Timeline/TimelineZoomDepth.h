@@ -59,7 +59,7 @@ struct FineRulerLabel {
     float x = 0.0f;
     float width = 0.0f; // the room kept for the text, from its character count
     float alpha = 1.0f;
-    bool header = false; // a full "2.3 \u00b7 smp" position, drawn over whatever number is under it
+    bool header = false; // a full "2.3 \u00b7 smp" position; the ruler draws no number under it
 };
 
 /** The labels of a ruler whose left edge is at `leftBeat`, headers first; empty when not zoomed past the default
