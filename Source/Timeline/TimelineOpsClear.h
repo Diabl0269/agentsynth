@@ -10,6 +10,7 @@
 
 namespace synth {
 
+class TempoMapData;
 class TimelineDoc;
 
 /** Reads a `clearRange` op ("startBeat" and "endBeat" in 0..kMaxPpqUntrusted with end after start, and an optional
@@ -19,7 +20,8 @@ class TimelineDoc;
  *  non-MIDI track is refused, and so is an unknown field. Sets `preview` to the phrase for the plan text, e.g.
  *  `clears bars 9-16 on 3 tracks (Bass, Pad, Lead), removing 5 clips`. Returns empty on success, else the failure
  *  text. */
-juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::String& preview);
+juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::String& preview,
+                             const TempoMapData* meter = nullptr);
 
 /** Makes a copied track ready for new notes: its clips go and it is not muted; its automation stays. False when `track`
  *  is not in `doc`. */

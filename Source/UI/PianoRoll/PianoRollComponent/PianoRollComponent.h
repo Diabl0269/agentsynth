@@ -899,7 +899,6 @@ private:
     bool quantiseLengthFlash_ = false;
 
     // ---- Scale assist panel ----
-    //
     // A child component, always present (addChildComponent — so it starts invisible), toggled by
     // the header's "Scale" button and restored from PropertiesFile in setPropertiesFile. Owned by
     // value: it outlives openClip/closeRoll exactly like the note clipboard, so switching clips

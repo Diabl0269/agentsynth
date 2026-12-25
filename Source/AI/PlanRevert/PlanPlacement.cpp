@@ -1,4 +1,5 @@
 #include "PlanPlacement.h"
+#include "Transport/BarSpan.h"
 
 #include "PlanTrackRename.h"
 #include "Timeline/MidiClipFile.h"
@@ -137,7 +138,7 @@ struct Reader {
                 addPlaceOp(ops, i);
         for (auto& part : parts) {
             addRepeatedSections(ops, part.bars);
-            part.bars = wholeBars(part.bars);
+            part.bars = wholeBars(part.bars, &project.meter);
         }
         findTargets();
     }
@@ -242,7 +243,7 @@ struct Reader {
             for (const auto& part : parts)
                 for (const auto& bar : part.bars)
                     end = juce::jmax(end, bar.end);
-        return std::ceil(end / 4.0) * 4.0;
+        return end > 0.0 ? synth::bars::endOfBarsCovering(&project.meter, 0.0, end) : 0.0;
     }
 };
 
@@ -444,7 +445,7 @@ Variant onNewTracks(const Reader& in) {
 juce::String clearedText(const Reader& in, const std::map<int, std::vector<Span>>& cleared) {
     std::vector<std::pair<juce::String, std::vector<int>>> groups;
     for (const auto& [track, bars] : cleared) {
-        const auto text = barsText(bars);
+        const auto text = barsText(bars, &in.project.meter);
         auto found = std::find_if(groups.begin(), groups.end(), [&text](const auto& g) { return g.first == text; });
         if (found == groups.end())
             found = groups.insert(groups.end(), std::make_pair(text, std::vector<int>()));
@@ -474,8 +475,8 @@ Variant inPlaceOfOldSong(const Reader& in) {
         if (const auto& track = in.project.tracks[t]; track.midi && track.frozen && overlaps(track.notes, {song}))
             option.whyOff = whyLocked(in, (int)t, false);
     out.addClear({}, song);
-    option.line = "Clears " + barsText({song}) + " on your MIDI tracks, then puts the song there";
-    option.resting = "Replaced " + barsText({song}) + " on your MIDI tracks";
+    option.line = "Clears " + barsText({song}, &in.project.meter) + " on your MIDI tracks, then puts the song there";
+    option.resting = "Replaced " + barsText({song}, &in.project.meter) + " on your MIDI tracks";
     return finished(out, std::move(option));
 }
 
@@ -505,7 +506,7 @@ Variant inPlace(const Reader& in) {
             out.dropTrackOf(part);
     }
     for (auto& [track, bars] : cleared) {
-        bars = wholeBars(bars);
+        bars = wholeBars(bars, &in.project.meter);
         out.keepMusicOf(track, bars); // one clear per run of bars, made below
     }
     std::map<std::pair<double, double>, std::vector<int>> together;

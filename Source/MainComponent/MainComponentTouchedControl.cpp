@@ -89,7 +89,7 @@ std::optional<synth::selectionctx::Part> MainComponentTouchedControl::part() {
             forget();
             return std::nullopt;
         }
-        return markerPart(marker->text, barOf(marker->beat, from_.beatsPerBar()), juce::String(marker_.value));
+        return markerPart(marker->text, barOf(marker->beat, from_.meter()), juce::String(marker_.value));
     }
     if (!control_)
         return std::nullopt;
