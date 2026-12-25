@@ -18,23 +18,26 @@ AudioClipEditorViewport::AudioClipEditorViewport(juce::Component& owner, Timelin
     , host_(std::move(host))
     , fit_(owner,
            {[this]() -> TimelineViewState& { return view_; }, [this] { return (double)host_.fitWidthPx(); },
-            [this](ViewFitKind kind) -> std::optional<BeatSpan> {
-                if (kind == ViewFitKind::Song)
-                    return host_.span();
-                if (kind == ViewFitKind::Selection)
-                    return host_.selection();
-                auto* transport = host_.transport();
-                if (kind != ViewFitKind::Loop || transport == nullptr)
-                    return std::nullopt;
-                const auto s = transport->getPositionSnapshot();
-                return BeatSpan{s.loopStartPpq, s.loopEndPpq};
-            },
-            [this](double beat) { refreshLimits(beat); }, [this] { host_.changed(); },
+            [this](ViewFitKind kind) { return spanFor(kind); }, [this](double beat) { refreshLimits(beat); },
+            [this] { host_.changed(); },
             [this](const juce::String& text) {
                 if (say)
                     say(text);
             },
             [this](const BeatSpan& span) -> std::optional<TimelineViewState::View> { return fittedView(span); }}) {}
+
+// What a fit of `kind` brings into view; none for "previous zoom", which is a view, not a span.
+std::optional<BeatSpan> AudioClipEditorViewport::spanFor(ViewFitKind kind) const {
+    if (kind == ViewFitKind::Song)
+        return host_.span();
+    if (kind == ViewFitKind::Selection)
+        return host_.selection();
+    auto* transport = host_.transport();
+    if (kind != ViewFitKind::Loop || transport == nullptr)
+        return std::nullopt;
+    const auto s = transport->getPositionSnapshot();
+    return BeatSpan{s.loopStartPpq, s.loopEndPpq};
+}
 
 // The span across the fit width, its start on the view's left edge: the framing the editor opens with.
 TimelineViewState::View AudioClipEditorViewport::fittedView(const BeatSpan& span) const {
@@ -170,12 +173,22 @@ bool AudioClipEditorViewport::handleKey(const juce::KeyPress& key, const Shortcu
     const auto kind = viewfit::kindForKey(shortcuts, key);
     if (!kind)
         return false;
-    if (*kind != ViewFitKind::Song)
-        byHand();
-    fitted_ = *kind == ViewFitKind::Song;
-    if (fitted_)
-        followSuspended_ = false;
-    return fit_.run(*kind);
+    fitTo(*kind);
+    return true;
+}
+
+void AudioClipEditorViewport::fitTo(ViewFitKind kind) {
+    const auto span = spanFor(kind);
+    const bool target = kind == ViewFitKind::Previous ? fit_.previousView().has_value()
+                                                      : span.has_value() && span->second > span->first;
+    if (target) {
+        if (kind != ViewFitKind::Song)
+            byHand();
+        fitted_ = kind == ViewFitKind::Song;
+        if (fitted_)
+            followSuspended_ = false;
+    }
+    fit_.run(kind); // says why when there is nothing to fit
 }
 
 void AudioClipEditorViewport::setFollow(bool enabled, FollowMode mode, int pointPercent) noexcept {

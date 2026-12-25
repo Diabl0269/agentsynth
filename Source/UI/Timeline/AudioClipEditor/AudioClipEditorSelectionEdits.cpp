@@ -8,7 +8,6 @@
 #include "AudioClipEditorComponent.h"
 
 #include "AppUndoManager.h"
-#include "AudioClipEditorPartKeys.h"
 #include "AudioClipEditorSelection.h"
 #include "AudioClipEditorViewport.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -23,10 +22,10 @@ namespace synth::ui {
 
 namespace {
 constexpr const char* kKeepActionId = "timelineClipKeepSelection";
-using audiopart::kNormalizeActionId;
-using audiopart::kNormalizeFallback;
-using audiopart::kReverseActionId;
-using audiopart::kReverseFallback;
+using clipprocess::kNormalizeActionId;
+using clipprocess::kNormalizeFallback;
+using clipprocess::kReverseActionId;
+using clipprocess::kReverseFallback;
 const juce::KeyPress kKeepFallback('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 
 juce::String withKey(const juce::String& text, const juce::String& key) {
@@ -112,7 +111,7 @@ void AudioClipEditorComponent::stepSelection(int direction) {
             anchor = atZeroCrossing(anchor);
         const double crossing = atZeroCrossing(to);
         // Two crossings, 10 ms each at most, can leave a step short of the other end by this much.
-        const double slack = std::min(step * 0.5, 0.02 / lane_.secondsPerBeat());
+        const double slack = std::min(step * 0.5, 0.02 / lane_.songTempo().secondsPerBeatAt(to));
         if (part && std::abs(to - other) < slack)
             to = other; // back onto the other end: nothing is selected, as on the grid
         else if (direction * (crossing - from) >= step * 0.5) // never a crossing that holds the end back
@@ -184,16 +183,24 @@ void AudioClipEditorComponent::applySelectionEdit(SelectionEdit edit) {
     if (d == nullptr || !part.has_value() || !canApplySelectionEdit(edit) ||
         TrackFreezeUi::refuseEdit(lane_.getFreezeUi(), *d, span_.track))
         return;
+    if (!audiospan::hasRoomToCut(*d, span_, *part)) { // before anything is cut or rendered
+        if (onShowMessage)
+            onShowMessage("Can't cut: this track already holds as many clips as it can");
+        return;
+    }
     if (edit == SelectionEdit::Reverse || edit == SelectionEdit::Normalize) {
         processSelectedPart(edit);
         return;
     }
     const auto span = span_; // the edit reaches refreshFromDoc, which may close the editor
-    const double spb = lane_.secondsPerBeat();
+    const auto song = lane_.songTempo();
     selection_->clear(); // first, so the strip leaves as it was, not greyed by its own edit
     std::vector<synth::ClipId> inside;
     const auto mutate = [&] {
-        inside = audiospan::cutAtEdges(*d, span, *part, spb);
+        const auto cut = audiospan::cutAtEdges(*d, span, *part, song);
+        if (!cut.has_value())
+            return; // without the cut nothing is known to be inside the part, so nothing is removed
+        inside = *cut;
         if (edit == SelectionEdit::SplitAtEdges)
             return;
         const bool removeInside = edit == SelectionEdit::Delete;

@@ -187,7 +187,8 @@ private:
     TimelineViewState view_; // this editor's own beat-to-x mapping, moved only through viewport_
     synth::ClipId clipId_;
     AudioClipSpan span_;
-    double currentStart_ = 0.0; // where the current piece was, to hand over to a neighbour if it goes
+    std::vector<synth::ClipId> known_; // the pieces at the last document change
+    double currentStart_ = 0.0;        // where the current piece was, to hand over to a neighbour if it goes
     EditTool tool_ = EditTool::Select;
     int rulerBandHeight_ = 0;
     double playheadBeat_ = 0.0;

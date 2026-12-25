@@ -17,10 +17,12 @@ AudioClipEditorStrip::AudioClipEditorStrip(std::vector<Action> actions)
     : actions_(std::move(actions)) {
     setComponentID("audioEditorSelectionStrip");
     setTitle("Selected part");
+    setMouseClickGrabsKeyboardFocus(false);
     for (const auto& action : actions_) {
         auto button = std::make_unique<ToolbarButton>(action.label);
         button->setComponentID(action.componentID);
-        button->setLook(ToolbarButtonLook::Neutral); // the look of the timeline bar's own tools
+        button->setMouseClickGrabsKeyboardFocus(false); // the editor keeps the keyboard, so its keys still answer
+        button->setLook(ToolbarButtonLook::Neutral);    // the look of the timeline bar's own tools
         button->setLayout(ToolbarButtonLayout::InlineStrip);
         button->setIcon(action.icon, ToolbarGroup::Edit);
         button->setLabel(action.label, true);

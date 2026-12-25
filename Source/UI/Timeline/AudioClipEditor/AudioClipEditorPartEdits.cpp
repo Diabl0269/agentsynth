@@ -3,7 +3,6 @@
 
 #include "AudioClipEditorComponent.h"
 
-#include "AudioClipEditorPartKeys.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
@@ -17,10 +16,10 @@ void AudioClipEditorComponent::processSelectedPart(SelectionEdit edit) {
     if (d == nullptr || !part.has_value() || !handler)
         return;
     const auto span = span_; // the edit reaches refreshFromDoc, which may close the editor
-    const double spb = lane_.secondsPerBeat();
+    const auto song = lane_.songTempo();
     std::vector<synth::ClipId> inside;
-    handler(audiospan::partsOf(*d, span, *part, spb), [&] {
-        inside = audiospan::cutAtEdges(*d, span, *part, spb);
+    handler(audiospan::partsOf(*d, span, *part, song), [&] {
+        inside = audiospan::cutAtEdges(*d, span, *part, song).value_or(std::vector<synth::ClipId>{});
         return inside;
     });
     if (isOpen() && !inside.empty())
@@ -28,11 +27,11 @@ void AudioClipEditorComponent::processSelectedPart(SelectionEdit edit) {
 }
 
 bool AudioClipEditorComponent::handlePartProcessKey(const juce::KeyPress& key) {
-    if (keyMatches(key, audiopart::kReverseActionId, audiopart::kReverseFallback)) {
+    if (keyMatches(key, clipprocess::kReverseActionId, clipprocess::kReverseFallback)) {
         applySelectionEdit(SelectionEdit::Reverse);
         return true;
     }
-    if (keyMatches(key, audiopart::kNormalizeActionId, audiopart::kNormalizeFallback)) {
+    if (keyMatches(key, clipprocess::kNormalizeActionId, clipprocess::kNormalizeFallback)) {
         applySelectionEdit(SelectionEdit::Normalize);
         return true;
     }

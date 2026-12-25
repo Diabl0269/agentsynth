@@ -25,6 +25,13 @@ steps:
   - expect: {id: audioClipEditorState, pieces: 2, within_ms: 2000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: split-two-pieces}
+  - glide: {name: undo-split, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, pieces: 1, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: split-undone}
+  - key: {keys: cmd+shift+z}
+  - expect: {id: audioClipEditorState, pieces: 2, within_ms: 2000}
+  - wait: {settleMs: 300}
   - key: {keys: "shift+up", target: timelineAudioClipEditor, instant: "a gain key step redraws the value at once"}
   - click: {id: timelineToolGlue}
   - click: {id: timelineAudioClipEditor, x: 100, y: 100}
@@ -38,6 +45,12 @@ steps:
   - expect: {id: audioClipEditorState, mutedPieces: 1, within_ms: 2000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: one-piece-muted}
+  - glide: {name: undo-mute, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, mutedPieces: 0, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: mute-undone}
+  - key: {keys: cmd+shift+z}
+  - expect: {id: audioClipEditorState, mutedPieces: 1, within_ms: 2000}
   - click: {id: timelineAudioClipEditor, x: 100, y: 100}
   - expect: {id: audioClipEditorState, mutedPieces: 0, within_ms: 2000}
   - click: {id: timelineToolGlue}

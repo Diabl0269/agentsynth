@@ -132,8 +132,9 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
         return;
     }
     clipId_ = id;
-    span_ = audiospan::of(d->getTrackForClip(id)->id, *c);
+    span_ = audiospan::opened(*d, d->getTrackForClip(id)->id, *c);
     currentStart_ = c->startBeat;
+    known_ = pieces();
     tabWalk_->reset();
     viewport_->open();
     syncCutFade(false);
@@ -168,7 +169,8 @@ void AudioClipEditorComponent::refreshFromDoc() {
     if (!clipId_.isValid())
         return;
     auto* d = doc();
-    const auto next = d != nullptr ? audiospan::follow(*d, span_, clipId_, currentStart_) : audiospan::Followed{};
+    const auto next =
+        d != nullptr ? audiospan::follow(*d, span_, clipId_, currentStart_, known_) : audiospan::Followed{};
     if (!next.current.isValid()) {
         requestClose();
         return;
@@ -179,6 +181,7 @@ void AudioClipEditorComponent::refreshFromDoc() {
     clipId_ = next.current;
     span_ = next.span;
     currentStart_ = d->getClip(clipId_)->startBeat;
+    known_ = pieces();
     if (moved) {
         selection_->clear(); // its beats were the old span's
         viewport_->resized();
@@ -223,7 +226,8 @@ juce::Rectangle<int> AudioClipEditorComponent::pieceBounds(synth::ClipId id) con
     const auto* c = d != nullptr && isOpen() ? d->getClip(id) : nullptr;
     const auto* track = c != nullptr ? d->getTrackForClip(id) : nullptr;
     if (track == nullptr || c->assetRef.isEmpty() || track->id.value != span_.track.value ||
-        !audiospan::holds(span_, *c))
+        !audiospan::holds(span_, *c) ||
+        std::find(span_.outsiders.begin(), span_.outsiders.end(), id) != span_.outsiders.end())
         return {};
     return boundsFor(*c);
 }

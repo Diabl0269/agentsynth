@@ -14,10 +14,10 @@
 namespace synth::ui {
 
 namespace {
-constexpr const char* kReverseActionId = "timelineClipReverse";
-constexpr const char* kNormalizeActionId = "timelineClipNormalize";
-const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+using clipprocess::kNormalizeActionId;
+using clipprocess::kNormalizeFallback;
+using clipprocess::kReverseActionId;
+using clipprocess::kReverseFallback;
 
 constexpr double kZeroWindowSeconds = 0.01;
 // Read in whole chunks, so one block serves a long drag instead of a read per mouse move.

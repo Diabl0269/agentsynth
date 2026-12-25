@@ -27,11 +27,13 @@ double AudioClipEditorComponent::atZeroCrossing(double beat) const {
         if (beat <= c->startBeat || beat >= end)
             continue;
         // Reversed and stretched audio are rendered files read forwards, so one mapping serves every piece.
-        const double spb = synth::clipSecondsPerBeat(*c, lane_.secondsPerBeat());
-        const auto found =
-            lane_.clipProcess().zeroCrossingNear(c->assetRef, c->sourceStartSeconds + (beat - c->startBeat) * spb,
-                                                 c->sourceStartSeconds, c->sourceStartSeconds + c->lengthBeats * spb);
-        return found ? std::clamp(c->startBeat + (*found - c->sourceStartSeconds) / spb, c->startBeat, end) : beat;
+        const auto song = lane_.songTempo();
+        const double first = c->sourceStartSeconds;
+        const auto found = lane_.clipProcess().zeroCrossingNear(
+            c->assetRef, first + synth::clipSecondsBetween(*c, c->startBeat, beat, song), first,
+            first + synth::clipSecondsBetween(*c, c->startBeat, end, song));
+        return found ? std::clamp(synth::clipBeatAfter(*c, c->startBeat, *found - first, song), c->startBeat, end)
+                     : beat;
     }
     return beat;
 }

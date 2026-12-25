@@ -5,6 +5,7 @@
 // TimelinePanelComponent is declared in TimelinePanelComponent.h; sibling
 // TimelinePanel*.cpp files in this directory hold the rest of the class.
 
+#include "Timeline/ClipSourceTime.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyRing.h"
@@ -299,7 +300,7 @@ bool TimelinePanelComponent::splitAtPlayhead() {
         return false;
     const auto& audio = audioEditor_->editor;
     const auto result = splitatplayhead::splitAt(*doc_, audio.isOpen() ? audio.pieces() : clipSelection_.getSelected(),
-                                                 transport_->getPositionSnapshot().ppq, clipLaneArea_.secondsPerBeat(),
+                                                 transport_->getPositionSnapshot().ppq, clipLaneArea_.songTempo(),
                                                  undoManager_, &freezeUi());
     if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
         onShowMessage(splitatplayhead::messageFor(result));

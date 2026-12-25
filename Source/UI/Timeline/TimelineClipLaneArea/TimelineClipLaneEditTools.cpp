@@ -6,6 +6,7 @@
 // rest of the class.
 
 #include "ClipRenderDrop.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneProcess.h"
@@ -151,6 +152,20 @@ void TimelineClipLaneArea::handleToolMouseDown(const juce::MouseEvent& e) {
 // "the next clip that does not overlap" is exactly the set of legal targets — picking the abutting
 // clip only would make the tool silently inert on the very arrangement (clips with gaps) where
 // gluing is most useful.
+// Nothing to join with is no mutation, so no undo entry. `target` is absorbed into `id`, which keeps its own id, so
+// only the swallowed one has to leave the selection.
+void TimelineClipLaneArea::glueClips(synth::ClipId id, synth::ClipId target) {
+    if (doc_ == nullptr || !target.isValid() || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+        return;
+    auto mutate = [this, id, target] { doc_->joinClips(id, target); };
+    if (undoManager_)
+        undoManager_->recordTimelineChange(*doc_, mutate);
+    else
+        mutate();
+    selection_.remove(target);
+    repaint();
+}
+
 synth::ClipId TimelineClipLaneArea::findGlueTarget(synth::ClipId id) const {
     if (doc_ == nullptr)
         return {};
@@ -462,7 +477,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         shortcutHintFor(shortcuts_, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0));
     splitAtPlayhead.action = [this, playheadTargets, playheadBeat] {
         if (doc_ != nullptr)
-            splitatplayhead::splitAt(*doc_, playheadTargets, playheadBeat, secondsPerBeat(), undoManager_, freezeUi_);
+            splitatplayhead::splitAt(*doc_, playheadTargets, playheadBeat, songTempo(), undoManager_, freezeUi_);
     };
     menu.addItem(splitAtPlayhead);
 
@@ -573,7 +588,9 @@ void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextC
         if (!(atBeat > 0.0 && atBeat < clip->lengthBeats))
             return; // must land strictly inside
 
-        auto mutate = [this, id, atBeat] { doc_->splitClipAtTempo(id, atBeat, secondsPerBeat()); };
+        auto mutate = [this, id, snappedPointer] {
+            synth::splitClipAtSongBeat(*doc_, id, snappedPointer, songTempo());
+        };
         if (undoManager_)
             undoManager_->recordTimelineChange(*doc_, mutate);
         else
@@ -644,18 +661,7 @@ void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextC
         break;
     }
     case ClipContextChoice::GlueWithNext: {
-        const auto target = findGlueTarget(id);
-        if (!target.isValid())
-            return; // nothing after this clip: no mutation, and therefore no undo entry
-
-        auto mutate = [this, id, target] { doc_->joinClips(id, target); };
-        if (undoManager_)
-            undoManager_->recordTimelineChange(*doc_, mutate);
-        else
-            mutate();
-        // `target` was absorbed into `id` — the survivor keeps its own id, so only the swallowed
-        // one has to leave the selection.
-        selection_.remove(target);
+        glueClips(id, findGlueTarget(id));
         break;
     }
     case ClipContextChoice::FitToKey: {

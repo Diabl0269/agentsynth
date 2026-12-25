@@ -138,9 +138,9 @@ void AudioClipEditorComponent::gluePiece(synth::ClipId id) {
     if (d == nullptr || at == all.end())
         return;
     const auto refusal = at + 1 == all.end() ? juce::String("Nothing to glue: this is the last piece")
-                                             : audiospan::glueRefusal(*d, id, *(at + 1), lane_.secondsPerBeat());
+                                             : audiospan::glueRefusal(*d, id, *(at + 1), lane_.songTempo());
     if (refusal.isEmpty())
-        lane_.applyClipContextChoice(id, Choice::GlueWithNext, 0.0);
+        lane_.glueClips(id, *(at + 1)); // the piece checked, not whichever clip of the track comes next
     else if (onShowMessage)
         onShowMessage(refusal);
 }

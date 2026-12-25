@@ -24,6 +24,8 @@ steps:
   - expect: {id: audioClipEditorState, fitted: false, within_ms: 2000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: zoomed-by-key}
+  - glide: {name: zoom-out-key, do: {key: {keys: "cmd+-", target: timelineAudioClipEditor}}}
+  - wait: {}
   - wheel: {id: timelineAudioClipEditor, dy: 0.5, mods: cmd}
   - wait: {}
   - wheel: {id: timelineAudioClipEditor, dy: -0.5}
@@ -39,3 +41,16 @@ steps:
   - expect: {id: audioClipEditorState, fitted: true, within_ms: 2000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: fitted-again}
+  # Follow: zoomed in on one beat, Space plays and the view goes with the playhead.
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - wait: {settleMs: 400}
+  - expect: {id: audioClipEditorState, fitted: false}
+  - key: {keys: space, target: timelineAudioClipEditor, instant: "the Play button only changes its look and the playhead starts where it is"}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 1500}
+  - expect: {id: audioClipEditorState, above: {firstBeat: 2.2}, within_ms: 6000}
+  - mark: {check: 2, name: follow-playing}
+  - key: {keys: space, target: timelineAudioClipEditor, instant: "the Stop button only changes its look"}

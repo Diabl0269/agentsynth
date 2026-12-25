@@ -15,6 +15,16 @@ namespace synth::ui {
 
 class TimelineClipLaneArea;
 
+// Reverse's and Normalize's rebindable keys, shared with the audio clip editor's selected part.
+namespace clipprocess {
+inline constexpr const char* kReverseActionId = "timelineClipReverse";
+inline constexpr const char* kNormalizeActionId = "timelineClipNormalize";
+inline const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
+                                             0);
+inline const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
+                                               0);
+} // namespace clipprocess
+
 class ClipProcess {
 public:
     explicit ClipProcess(TimelineClipLaneArea& lane);
@@ -36,6 +46,12 @@ public:
      *  empty when it does not, or the audio cannot be read. Reads a cached block, never the whole file. */
     std::optional<double> zeroCrossingNear(const juce::String& assetRef, double seconds, double fromSeconds,
                                            double toSeconds);
+
+    /** Forgets the sample rate read for the last asset: the files or their resolver changed. */
+    void forgetSampleRate() noexcept {
+        rateRef_ = {};
+        rate_ = 0.0;
+    }
 
     /** The selected audio clips (not on a frozen track); false, with nothing fired, when there are none. */
     bool reverseSelected();

@@ -28,6 +28,12 @@ steps:
   - mark: {check: 1, name: selected-with-strip}
   - glide: {name: strip-shrinks, do: {key: {keys: escape, target: timelineAudioClipEditor}}}
   - expect: {id: audioClipEditorState, open: true, selectionStart: -1, strip: false, within_ms: 1000}
+  # Esc during a drag cancels the drag, and nothing else.
+  - mouseDown: {id: timelineAudioClipEditor, x: 400, y: 110}
+  - mouseMoveHeld: {id: timelineAudioClipEditor, x: 700, y: 110}
+  - key: {keys: escape, target: timelineAudioClipEditor, instant: "a cancelled drag drops its wash at once, as in the lanes"}
+  - mouseUp: {id: timelineAudioClipEditor, x: 700, y: 110}
+  - expect: {id: audioClipEditorState, open: true, selectionStart: -1, strip: false, within_ms: 1000}
   - drag: {from: timelineAudioClipEditor, to: timelineAudioClipEditor, fromX: 400, fromY: 110, toX: 780, toY: 110, steps: 12}
   - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
   - wait: {settleMs: 300}
@@ -82,3 +88,12 @@ steps:
   - look: {theme: daylight, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 300}
   - mark: {check: 3, name: theme-daylight}
+  # Esc order: the first lets the part go, the second closes the editor.
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, open: true, selectionStart: -1, strip: false, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: esc-lets-the-part-go}
+  - glide: {name: esc-closes, do: {key: {keys: escape, target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: esc-closed}

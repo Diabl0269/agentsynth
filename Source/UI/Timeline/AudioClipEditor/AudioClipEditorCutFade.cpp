@@ -2,6 +2,7 @@
 
 #include "AudioClipEditorCutFade.h"
 
+#include "AudioClipEditorSpan.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
@@ -9,13 +10,6 @@
 #include <cmath>
 
 namespace synth::ui {
-
-namespace {
-const synth::Clip* find(const synth::Track& track, synth::ClipId id) {
-    const auto it = std::find_if(track.clips.begin(), track.clips.end(), [id](const auto& c) { return c.id == id; });
-    return it != track.clips.end() ? &*it : nullptr;
-}
-} // namespace
 
 AudioClipEditorCutFade::AudioClipEditorCutFade(juce::Component& owner)
     : owner_(owner)
@@ -27,8 +21,8 @@ bool AudioClipEditorCutFade::differs(const synth::Track& track, const std::vecto
     if (ids != ids_)
         return true;
     return std::any_of(ids.begin(), ids.end(), [&](synth::ClipId id) {
-        const auto* a = find(track_, id);
-        const auto* b = find(track, id);
+        const auto* a = audiospan::clipIn(track_, id);
+        const auto* b = audiospan::clipIn(track, id);
         return a == nullptr || b == nullptr || a->startBeat != b->startBeat || a->lengthBeats != b->lengthBeats ||
                a->muted != b->muted || a->assetRef != b->assetRef || std::abs(a->gainDb - b->gainDb) > 1.0e-9;
     });

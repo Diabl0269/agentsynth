@@ -21,6 +21,7 @@
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Transport/TransportService.h"
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -46,6 +47,18 @@ juce::Rectangle<int> unionOf(juce::Rectangle<int> a, juce::Rectangle<int> b) {
     if (b.isEmpty())
         return a;
     return a.getUnion(b);
+}
+
+// Every clip of the range's tracks, cut at both edges. The ids are taken first: a cut re-seats a track's clips.
+void splitRangeEdges(synth::TimelineDoc& doc, const TimelineClipLaneArea::RangeSpan& span,
+                     const synth::SongTempo& song) {
+    std::vector<synth::ClipId> ids;
+    for (const auto& track : doc.getTracks())
+        if (std::find(span.tracks.begin(), span.tracks.end(), track.id) != span.tracks.end())
+            for (const auto& clip : track.clips)
+                ids.push_back(clip.id);
+    for (const auto id : ids)
+        synth::splitClipAtSongEdges(doc, id, span.startBeat, span.endBeat, song);
 }
 } // namespace
 
@@ -104,6 +117,10 @@ double TimelineClipLaneArea::secondsPerBeat() const {
             bpm = live;
     }
     return 60.0 / bpm;
+}
+
+synth::SongTempo TimelineClipLaneArea::songTempo() const {
+    return {secondsPerBeat(), transport_ != nullptr ? &transport_->getTempoMap() : nullptr};
 }
 
 //==============================================================================
@@ -217,12 +234,13 @@ bool TimelineClipLaneArea::applyRangeChoice(RangeChoice choice) {
                     return false;
     }
     const double spb = secondsPerBeat();
+    const auto song = songTempo();
     const auto revisionBefore = doc_->getRevision();
 
-    auto mutate = [this, &span, choice, spb] {
+    auto mutate = [this, &span, &song, choice, spb] {
         switch (choice) {
         case RangeChoice::SplitAtEdges:
-            doc_->splitClipsAtRangeEdges(span->tracks, span->startBeat, span->endBeat, spb);
+            splitRangeEdges(*doc_, *span, song);
             break;
         case RangeChoice::Delete:
             doc_->deleteRange(span->tracks, span->startBeat, span->endBeat, false, spb);

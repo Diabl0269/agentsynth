@@ -7,11 +7,16 @@
 #include "AudioClipEditorAudioBed.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentAudioImport.h"
+#include "MainComponent/MainComponentCommandPalette.h"
+#include "ShortcutManager/AppCommands.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
+#include "UI/CommandPalette/CommandPaletteComponent.h"
+#include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorSelection.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include <cmath>
 #include <gtest/gtest.h>
 
@@ -73,7 +78,7 @@ protected:
         }
     }
     void SetUp() override {
-        recentProjects.emplace(juce::StringArray{"recentProjects"});
+        recentProjects.emplace(juce::StringArray{"recentProjects", synth::kCommandPaletteRecentSettingKey});
         resetKeys();
         root = synth::userSettingsRootDirectory().getChildFile("agentsynth-part-edit");
         root.deleteRecursively();
@@ -128,6 +133,11 @@ protected:
     juce::AudioBuffer<float> render() {
         Fixture f;
         EXPECT_TRUE(f.build(0.0, 4.0));
+        const auto& song = mc->getAudioEngine().getTransport().getTempoMap();
+        if (song.hasTempoChanges()) { // the same song tempo as the app under test
+            EXPECT_TRUE(f.driver->getTransport().setTimeSignature(1, 4));
+            EXPECT_TRUE(f.driver->getTransport().setTempoChanges(tempo));
+        }
         f.doc.removeClip(f.clipId);
         for (const auto& c : doc().getTrack(track)->clips) {
             const auto copy = f.bundle.dir.getChildFile(c.assetRef);
@@ -140,9 +150,10 @@ protected:
         }
         f.publishAndPump();
         EXPECT_TRUE(f.driver->getTransport().play());
-        return f.render(188);
+        return f.render(tempo.count > 0 ? 290 : 188);
     }
 
+    synth::TempoChangeList tempo; // empty: the song keeps 120 bpm
     std::optional<synth::test::PersistedKeysGuard> recentProjects;
     juce::File root, bundle;
     std::unique_ptr<MainComponent> mc;
@@ -485,6 +496,56 @@ TEST(AudioClipEditorZeroSnap, ReleasingAGainDragDoesNotCrossFade) {
     e.mouseUp(makeTimelineMouseEvent(e, to, leftButton(), true, at));
     ASSERT_NE(bed.stored().gainDb, 0.0);
     EXPECT_FALSE(e.isCutFadingForTest());
+}
+
+// Regression test for FRO3228: the part's audio was read from the place the playhead's tempo put it.
+TEST_F(AudioClipEditorPartEdit, ReverseUnderATempoChangePlaysExactlyThatPartBackwards) {
+    openClip();
+    auto& transport = mc->getAudioEngine().getTransport();
+    ASSERT_TRUE(transport.setTimeSignature(1, 4)); // one beat a bar, so a change can fall inside the clip
+    tempo.items[0].bar = 2;
+    tempo.items[0].bpm = 60.0;
+    tempo.count = 1;
+    ASSERT_TRUE(transport.setTempoChanges(tempo));
+    select(3.0, 3.5); // after the change: 2 s to 2.5 s into the file
+    ed().applySelectionEdit(Edit::Reverse);
+    EXPECT_EQ(layout(), "0-3 3-3.5 3.5-4");
+    const auto out = render();
+    constexpr int from = 4 * kBeatSamples, to = 5 * kBeatSamples, end = 6 * kBeatSamples;
+    EXPECT_EQ(countMismatches(
+                  out, 0,
+                  [](int i) {
+                      if (i >= from && i < to)
+                          return sourceSample(to - 1 - (i - from), 0) * ramp(i - from) * ramp(to - i);
+                      if (i < from)
+                          return sourceSample(i, 0) * ramp(from - i);
+                      return i < end ? sourceSample(i, 0) * ramp(i - to) : 0.0f; // the clip ends where its file does
+                  },
+                  1.0e-4f),
+              0);
+}
+
+// Regression test for FRO3228: the command palette's Reverse ignored the editor's selected part.
+TEST_F(AudioClipEditorPartEdit, ThePalettesReverseActsOnTheSelectedPartAndItsZoomFitMovesTheEditor) {
+    openClip();
+    select(1.0, 3.0);
+    auto& palette = MainComponentCommandPalette::of(*mc);
+    const auto pick = [&](const juce::String& name) {
+        ASSERT_TRUE(mc->getCommandManager().invokeDirectly(AppCommands::openCommandPalette, false));
+        auto& picker = palette.getPaletteForTest()->getPicker();
+        picker.setSearchTextForTest(name);
+        ASSERT_FALSE(picker.getVisibleItemTextsForTest().empty()) << name;
+        const auto items = picker.getVisibleItemTextsForTest();
+        int row = 0;
+        while (row + 1 < (int)items.size() && !juce::String(items[(size_t)row]).equalsIgnoreCase(name))
+            ++row;
+        picker.chooseVisibleItemForTest(row);
+    };
+    pick("Reverse");
+    EXPECT_EQ(layout(), "0-1 1-3 3-4");
+    ASSERT_TRUE(ed().viewport().isFitted());
+    pick(ShortcutManager::getActionDescription("timelineZoomToSelection"));
+    EXPECT_FALSE(ed().viewport().isFitted());
 }
 
 } // namespace audio_editor_tests

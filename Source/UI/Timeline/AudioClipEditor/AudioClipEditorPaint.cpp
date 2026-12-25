@@ -22,11 +22,6 @@ namespace {
 constexpr float kPlayheadLineWidth = 1.5f;
 constexpr int kReadoutWidth = 320;
 
-// The clip as its track holds it: the handles find the clip's crossfade by its place in `track.clips`.
-const synth::Clip* clipInTrack(const synth::Track& track, synth::ClipId id) {
-    const auto it = std::find_if(track.clips.begin(), track.clips.end(), [id](const auto& c) { return c.id == id; });
-    return it != track.clips.end() ? &*it : nullptr;
-}
 } // namespace
 
 juce::String AudioClipEditorComponent::headerReadout() const {
@@ -59,7 +54,7 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
     const auto* track = c != nullptr && d != nullptr ? d->getTrackForClip(clipId_) : nullptr;
     if (track != nullptr) {
         for (const auto id : pieces())
-            if (const auto* stored = clipInTrack(*track, id)) {
+            if (const auto* stored = audiospan::clipIn(*track, id)) {
                 paintPiece(g, *stored, *track, id == clipId_);
                 cutFade_->notePaintedGain(id, handles_->valuesFor(*stored).gainDb);
             }

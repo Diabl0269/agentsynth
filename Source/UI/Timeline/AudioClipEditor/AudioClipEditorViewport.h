@@ -45,6 +45,9 @@ public:
     void scrollPixels(double px);
     void wheel(juce::Component& surface, const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel);
     void magnify(const juce::MouseEvent& e, float scaleFactor);
+    /** A zoom to fit, from a key or the command palette. The view counts as fitted, or as moved by hand, only when
+     *  the fit has something to go to; with nothing, it only says so. */
+    void fitTo(ViewFitKind kind);
     /** The zoom-to-fit keys the lanes use: song = the whole span, selection = the current piece, loop, previous. */
     bool handleKey(const juce::KeyPress& key, const ShortcutManager* shortcuts);
     TimelineViewFit& fit() noexcept { return fit_; }
@@ -58,6 +61,7 @@ public:
 
 private:
     TimelineViewState::View fittedView(const BeatSpan& span) const;
+    std::optional<BeatSpan> spanFor(ViewFitKind kind) const;
     void refreshLimits(double beat);
     void clampScroll() noexcept;
     void byHand();

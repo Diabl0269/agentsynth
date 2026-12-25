@@ -12,6 +12,7 @@
 #include "SoundBrowser/LoopStretchFile.h"
 #include "Timeline/AudioClipEdgeDeclick.h"
 #include "Timeline/AudioClipProcess.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/RenderEdgeDeclick.h"
 #include <optional>
 
@@ -19,17 +20,12 @@ namespace {
 
 constexpr double kFallbackBpm = 120.0;
 
-// Seconds of the file one beat of `clip` covers: its own tempo when it follows the song's, else the song's beat
-// (averaged over the clip when the tempo changes, as a stretch reads it).
-double secondsPerBeatFor(MainComponent& mc, const synth::Clip& clip) {
-    if (clip.sourceBpm > 0.0)
-        return 60.0 / clip.sourceBpm;
-    const auto snap = mc.getAudioEngine().getTransport().getPositionSnapshot();
-    const auto& tempo = mc.getAudioEngine().getTransport().getTempoMap();
-    const double bpm = tempo.hasTempoChanges() ? tempo.averageBpm(clip.startBeat, clip.startBeat + clip.lengthBeats)
-                       : snap.bpm > 0.0        ? snap.bpm
-                                               : kFallbackBpm;
-    return 60.0 / bpm;
+// The seconds of its file that `clip` plays.
+double fileSecondsOf(MainComponent& mc, const synth::Clip& clip) {
+    auto& transport = mc.getAudioEngine().getTransport();
+    const double bpm = transport.getPositionSnapshot().bpm;
+    const synth::SongTempo song{60.0 / (bpm > 0.0 ? bpm : kFallbackBpm), &transport.getTempoMap()};
+    return synth::clipSecondsBetween(clip, clip.startBeat, clip.startBeat + clip.lengthBeats, song);
 }
 
 std::vector<synth::ClipId> audioClipsAmong(MainComponent& mc, const std::vector<synth::ClipId>& ids) {
@@ -111,7 +107,7 @@ void MainComponentAudioImport::reverseClipParts(MainComponent& mc, const std::ve
     for (size_t i = 0; i < parts.size(); ++i) {
         const auto& clip = parts[i];
         const auto source = mc.getAudioEngine().getAudioClipStreamer().resolveAssetRef(clip.assetRef);
-        const double lengthSeconds = clip.lengthBeats * secondsPerBeatFor(mc, clip);
+        const double lengthSeconds = fileSecondsOf(mc, clip);
         if (!source.existsAsFile()) {
             failure = "The clip's audio file is missing";
             continue;
@@ -171,7 +167,7 @@ void MainComponentAudioImport::normalizeClipParts(MainComponent& mc, const std::
     for (size_t i = 0; i < parts.size(); ++i) {
         const auto& clip = parts[i];
         const auto source = mc.getAudioEngine().getAudioClipStreamer().resolveAssetRef(clip.assetRef);
-        const double lengthSeconds = clip.lengthBeats * secondsPerBeatFor(mc, clip);
+        const double lengthSeconds = fileSecondsOf(mc, clip);
         const float peak = synth::soundbrowser::windowPeak(source, clip.sourceStartSeconds, lengthSeconds);
         if (peak < 0.0f) {
             ++missing;
