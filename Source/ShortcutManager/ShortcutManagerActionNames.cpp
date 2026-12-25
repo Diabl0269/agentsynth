@@ -98,6 +98,14 @@ juce::String drumMachineActionName(const juce::String& actionId) {
         return "Carry the Focused Cell's Hit Right";
     if (actionId == "drumMachineCarryLeft")
         return "Carry the Focused Cell's Hit Left";
+    if (actionId == "drumMachineSelectLeft")
+        return "Extend Step Selection Left";
+    if (actionId == "drumMachineSelectRight")
+        return "Extend Step Selection Right";
+    if (actionId == "drumMachineSelectUp")
+        return "Extend Step Selection Up";
+    if (actionId == "drumMachineSelectDown")
+        return "Extend Step Selection Down";
     if (actionId == "drumMachinePlayClip")
         return "Play or Stop the Clip";
     if (actionId == "drumMachineRowShorter")

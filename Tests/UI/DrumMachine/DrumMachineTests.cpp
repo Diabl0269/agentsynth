@@ -175,7 +175,7 @@ TEST(DrumMachineGridTest, KeyboardTogglesHitAccentAndLoudness) {
     EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0)));
     EXPECT_EQ(f.c().notes[0].velocity, 127);
     EXPECT_TRUE(f.grid.getAccessibilityValueText().endsWith("accent"));
-    EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0)));
     EXPECT_EQ(f.c().notes[0].velocity, 117);
     EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_TRUE(f.c().notes.empty());

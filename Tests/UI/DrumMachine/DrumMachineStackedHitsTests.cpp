@@ -289,24 +289,24 @@ TEST(DrumMachineStackedHitsTest, ADragMovesBothHitsAndStopsWhenTheQuietOneReache
 TEST(DrumMachineStackedHitsTest, ShiftUpAndDownMoveBothHitsAndStopAtTheEnds) {
     StackedFixture f(16, evenRow(2, 0.125));
     f.grid.setFocusCell({f.row(), 0});
-    f.press(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier);
+    f.press(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier);
     const auto once = f.velocities();
     EXPECT_GT(once[0], 100);
     EXPECT_EQ(once[0] - once[1], 40);
     f.undoOnce();
     EXPECT_EQ(f.velocities(), (Velocities{100, 60})) << "one undo step";
     for (int i = 0; i < 20; ++i)
-        f.press(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier);
+        f.press(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier);
     EXPECT_EQ(f.velocities(), (Velocities{127, 87}));
     for (int i = 0; i < 30; ++i)
-        f.press(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier);
+        f.press(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier);
     EXPECT_EQ(f.velocities(), (Velocities{41, 1}));
 }
 
 TEST(DrumMachineStackedHitsTest, AKeyThatCannotMoveTheCellLeavesNothingToUndo) {
     StackedFixture f(16, {{0.0, 127}, {0.125, 60}});
     f.grid.setFocusCell({f.row(), 0});
-    f.press(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier);
+    f.press(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier);
     EXPECT_EQ(f.velocities(), (Velocities{127, 60}));
     EXPECT_FALSE(f.undo.canUndo());
 }
@@ -489,7 +489,7 @@ TEST(DrumMachineStackedHitsTest, AnUndoneEditGlidesEveryBlockAndItsBarPartTogeth
     f.setSteps(16);
     f.grid.setFocusCell({f.row(), 0});
     for (int i = 0; i < 2; ++i)
-        f.press(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier);
+        f.press(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier);
     const auto lowered = f.velocities();
     EXPECT_FALSE(f.grid.isVelocityGlideActive()) << "a live edit lands at once";
     f.undoOnce();
