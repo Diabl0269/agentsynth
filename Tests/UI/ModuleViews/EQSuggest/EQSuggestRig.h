@@ -45,7 +45,9 @@ private:
 struct SuggestRig {
     juce::ScopedJuceInitialiser_GUI gui;
     FakeEqCompareSource source;
-    AudioEngine engine;
+    // On the heap: a test with several rigs would overflow the 1 MB stack of a Windows thread.
+    const std::unique_ptr<AudioEngine> engineOwner = std::make_unique<AudioEngine>();
+    AudioEngine& engine = *engineOwner;
     AppUndoManager undo;
     juce::AudioProcessorGraph::Node::Ptr node;
     ParametricEQModule* eq = nullptr;
