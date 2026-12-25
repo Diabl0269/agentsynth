@@ -1,0 +1,73 @@
+# An edit made while the AI works, for a part that meets music on the edited track: the card shows the Place row and
+# the Recalculate offer together. Picking New track leaves Drums alone, so the offer leaves.
+#
+# What a user does: has Drums playing bars 1-16, asks to replace the drums in bars 5 to 8, deletes the first Drums clip
+# while Synthy thinks, then picks New track on the card. Each state in the four themes.
+# The answer takes 20 s: a filmed step on a busy machine takes seconds, and the edit must land before the answer.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the card is built whole by the chat redraw"}
+save_project: fro2994 changed drums with a place to pick
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - click: {id: "No thanks"}
+  - click: {id: "New empty project"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiAnswer: {text: '{"nodes":[],"connections":[],"mode":"merge","timelineOps":[{"op":"addInstrumentTrack","name":"Drums","instrument":"Drum Kit","instrumentId":1,"inserts":[{"type":"Filter","id":2,"params":{"cutoff":9000}}]},{"op":"placeClips","track":"Drums","clips":[{"startBeat":0,"lengthBeats":16,"name":"Beat A","notes":[{"startBeat":0,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":1,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":2,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":2.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":3,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":4,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":5,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":6,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":6.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":7,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":8,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":9,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":10,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":10.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":11,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":12,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":13,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":14,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":14.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":15,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":15.25,"lengthBeats":0.25,"pitch":45,"velocity":100},{"startBeat":15.5,"lengthBeats":0.25,"pitch":45,"velocity":100},{"startBeat":15.75,"lengthBeats":0.25,"pitch":45,"velocity":100}]},{"startBeat":16,"lengthBeats":16,"name":"Beat B","notes":[{"startBeat":0,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":1,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":2,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":2.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":3,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":4,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":5,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":6,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":6.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":7,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":8,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":9,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":10,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":10.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":11,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":12,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":13,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":14,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":14.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":15,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":15.25,"lengthBeats":0.25,"pitch":47,"velocity":100},{"startBeat":15.5,"lengthBeats":0.25,"pitch":47,"velocity":100},{"startBeat":15.75,"lengthBeats":0.25,"pitch":47,"velocity":100}]},{"startBeat":32,"lengthBeats":16,"name":"Beat C","notes":[{"startBeat":0,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":1,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":2,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":2.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":3,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":4,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":5,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":6,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":6.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":7,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":8,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":9,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":10,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":10.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":11,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":12,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":13,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":14,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":14.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":15,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":15.25,"lengthBeats":0.25,"pitch":48,"velocity":100},{"startBeat":15.5,"lengthBeats":0.25,"pitch":48,"velocity":100},{"startBeat":15.75,"lengthBeats":0.25,"pitch":48,"velocity":100}]},{"startBeat":48,"lengthBeats":16,"name":"Beat D","notes":[{"startBeat":0,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":1,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":2,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":2.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":3,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":4,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":5,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":6,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":6.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":7,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":8,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":9,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":10,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":10.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":11,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":12,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":13,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":14,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":14.5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":15,"lengthBeats":0.25,"pitch":38,"velocity":100},{"startBeat":15.25,"lengthBeats":0.25,"pitch":50,"velocity":100},{"startBeat":15.5,"lengthBeats":0.25,"pitch":50,"velocity":100},{"startBeat":15.75,"lengthBeats":0.25,"pitch":50,"velocity":100}]}]},{"op":"writeLane","nodeId":2,"paramId":"cutoff","points":[{"beat":0,"value":2000,"curve":1},{"beat":64,"value":12000,"curve":1}]}]}'}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 1500}
+  - aiServer: {delayMs: 20000, text: '{"timelineOps":[{"op":"addInstrumentTrack","name":"Drums","instrument":"Drum Kit"},{"op":"placeClips","track":"Drums","clips":[{"startBeat":16,"lengthBeats":16,"name":"New beat","notes":[{"startBeat":0.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":0.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":1.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":1.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":2.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":2.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":3.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":3.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":4.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":4.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":5.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":5.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":6.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":6.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":7.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":7.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":8.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":8.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":9.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":9.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":10.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":10.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":11.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":11.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":12.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":12.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":13.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":13.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":14.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":14.5,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":15.0,"lengthBeats":0.25,"pitch":42,"velocity":80},{"startBeat":15.5,"lengthBeats":0.25,"pitch":42,"velocity":80}]}]}]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "replace the drums in bars 5 to 8"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - click: {id: timelineClipLaneArea, x: 30, y: 30}
+  - key: {keys: delete}
+  - expect: {id: recalculateNote, showing: true, within_ms: 3000}
+  - expect: {id: recalculateButton, showing: true, within_ms: 40000}
+  - expect: {id: placeRow, showing: true, choice: replace}
+  - expect: {id: recalculateNote, title: "You changed Drums while I was working. Recalculate with your change?"}
+  - expect: {id: "Apply edit plan anyway", showing: true, enabled: true}
+  - hover: {id: window, x: 700, y: 60}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: offer-and-place-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: offer-and-place-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: offer-and-place-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: offer-and-place-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - glide: {name: new-track-drops-the-offer, frames: 14, do: {key: {keys: left, target: placeRow}}}
+  - expect: {id: placeRow, choice: new}
+  - expect: {id: recalculateNote, showing: false, within_ms: 3000}
+  - expect: {id: "Apply edit plan", showing: true, enabled: true}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: new-track-no-note-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: new-track-no-note-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: new-track-no-note-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: new-track-no-note-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
