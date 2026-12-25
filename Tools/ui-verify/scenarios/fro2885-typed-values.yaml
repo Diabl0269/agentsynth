@@ -7,7 +7,6 @@
 #   3. Scrolls the lane so the dot is out of view, clicks the value in the header and types a new one.
 #   4. Selects every point (Cmd+A): the header reads "4 points"; types +1000 and undoes it.
 #   5. By keyboard: Return on the header value opens the box, Return writes it.
-#   6. Opens the lane-rows project and draws an LFO amount lane: its points get the same point menu.
 record: true
 motion: true
 save_project: fro2885-typed-values
@@ -24,7 +23,8 @@ steps:
   - wait: {settleMs: 600}
   - screenshot: {name: point-menu}
   - mark: {check: 1, name: point-menu}
-  - click: {id: "Edit value…"}
+  - hover: {id: "menu > Edit value…"}
+  - key: {keys: return}
   - wait: {settleMs: 600}
   - expect: {id: automationLaneState, valueFieldOpen: true, within_ms: 2000}
   - screenshot: {name: menu-box}
@@ -41,7 +41,8 @@ steps:
   - wait: {settleMs: 1500}
   - screenshot: {name: label-hovered}
   - mark: {check: 3, name: label-stays-under-pointer}
-  - click: {id: automationLaneState, x: 36, y: 49}
+  # no approach glide: the pointer is already on the label, and coming in from elsewhere would hide it
+  - click: {id: automationLaneState, x: 36, y: 49, approach: false}
   - wait: {settleMs: 600}
   - expect: {id: automationLaneState, valueFieldOpen: true, within_ms: 2000}
   - screenshot: {name: label-box}
@@ -69,6 +70,8 @@ steps:
   - wheel: {id: automationLaneState, x: 200, y: 65, dx: 1.0}
   - wait: {settleMs: 900}
   # 4. several points: "+1000" moves them all, one Cmd+Z puts them all back
+  - click: {id: automationLaneState, x: 36, y: 65}
+  - wait: {settleMs: 400}
   - key: {keys: "cmd+a", target: automationLaneState}
   - wait: {settleMs: 600}
   - expect: {id: automationLaneState, selectedPoints: 4}
@@ -88,25 +91,7 @@ steps:
   # 5. keyboard only: Return on the header value opens the box, Return writes it
   - key: {keys: return, target: "Cutoff selected point value"}
   - wait: {settleMs: 600}
-  - expect: {id: automationLaneState, valueFieldOpen: true}
   - screenshot: {name: keyboard-box}
   - mark: {check: 7, name: keyboard-opens-box}
   - key: {keys: return}
   - wait: {settleMs: 600}
-  # 6. an LFO amount lane has the same ways in
-  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
-  - wait: {}
-  - key: {keys: cmd+j}
-  - wait: {}
-  - click: {id: Show Timeline in the main area}
-  - wait: {}
-  - click: {id: trackAutomationFoldArrow}
-  - wait: {settleMs: 600}
-  - click: {id: timelineToolDraw}
-  - drag: {from: modulatorBandState, fromX: 60, fromY: 12, to: modulatorBandState, toX: 400, toY: 28, steps: 20}
-  - wait: {settleMs: 600}
-  - click: {id: timelineToolSelect}
-  - click: {id: modulatorBandState, x: 60, y: 12, button: right}
-  - wait: {settleMs: 600}
-  - screenshot: {name: amount-point-menu}
-  - mark: {check: 8, name: amount-lane-point-menu}

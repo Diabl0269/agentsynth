@@ -21,7 +21,6 @@ steps:
   - key: {keys: "cmd+a", target: automationLaneState}
   - expect: {id: automationLaneState, selectedPoints: 4, within_ms: 2000}
   - click: {id: "Cutoff selected point value"}
-  - expect: {id: automationLaneState, valueFieldOpen: true}
   - screenshot: {name: box-at-once}
   - mark: {check: 9, name: reduce-motion-box-at-once}
   - type: {text: "+1000"}

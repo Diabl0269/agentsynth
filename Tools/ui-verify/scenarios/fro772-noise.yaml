@@ -78,7 +78,8 @@ steps:
   - click: {id: timelineToolSelect}
   - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
   - wait: {settleMs: 500}
-  - click: {id: "S&H"}
+  - hover: {id: "menu > S&H"}
+  - key: {keys: return}
   - wait: {settleMs: 500}
   - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
   - wait: {settleMs: 500}
@@ -93,7 +94,7 @@ steps:
   - wait: {settleMs: 500}
   - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
   - wait: {settleMs: 500}
-  - hover: {id: "Custom"}
+  - hover: {id: "menu > Custom"}
   - key: {keys: down}
   - key: {keys: right}
   - wait: {settleMs: 300}
