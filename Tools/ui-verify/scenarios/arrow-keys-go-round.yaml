@@ -1,5 +1,6 @@
 # Arrow keys go round at the ends of every button bar: Left on the first button goes to the last one, Right on the last
-# goes to the first, and Down (or Escape) still leaves the bar.
+# goes to the first, and Down or Escape still leaves
+# the bar (the AI panel's title bar keeps the panel's own Up and Down walk).
 #
 # What a keyboard user does, on each bar: puts the ring on the first button, presses Left, then Right from the last one.
 # Bars: the top toolbar, the canvas toolbar, the timeline's top bar, the mixer's top bar, the drum machine's lane chips,
@@ -12,23 +13,23 @@ steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {settleMs: 600}
   - key: {keys: home, target: Toolbar}
-  - getState: {id: Toolbar}
+  - expect: {id: Toolbar, ringed: "Hide Library"}
   - key: {keys: left}
-  - getState: {id: Toolbar}
+  - expect: {id: Toolbar, ringed: "Light Mode"}
   - wait: {settleMs: 200}
   - mark: {check: 1, name: toolbar-left-to-last}
   - key: {keys: right}
-  - getState: {id: Toolbar}
+  - expect: {id: Toolbar, ringed: "Hide Library"}
   - mark: {check: 1, name: toolbar-right-to-first}
   - key: {keys: down}
   - expect: {id: Toolbar, hasFocus: false}
   - key: {keys: home, target: Canvas toolbar}
   - key: {keys: left}
-  - getState: {id: Canvas toolbar}
+  - expect: {id: Canvas toolbar, ringed: Show Matrix}
   - wait: {settleMs: 200}
   - mark: {check: 2, name: canvas-toolbar-left-to-last}
   - key: {keys: right}
-  - getState: {id: Canvas toolbar}
+  - expect: {id: Canvas toolbar, ringed: Add}
   - key: {keys: escape}
   - expect: {id: Canvas toolbar, hasFocus: false}
   - key: {keys: cmd+j}
@@ -37,26 +38,26 @@ steps:
   - wait: {}
   - key: {keys: up}
   - key: {keys: up}
-  - getState: {id: timelineTopBarRing}
+  - expect: {id: timelineTopBarRing, topBarRing: Side pane}
   - key: {keys: home}
   - key: {keys: left}
-  - getState: {id: timelineTopBarRing}
+  - expect: {id: timelineTopBarRing, topBarRing: Snap grid}
   - wait: {settleMs: 200}
   - mark: {check: 3, name: timeline-left-to-last}
   - key: {keys: right}
-  - getState: {id: timelineTopBarRing}
+  - expect: {id: timelineTopBarRing, topBarRing: Side pane}
   - key: {keys: down}
   - expect: {id: timelineTopBarRing, topBarRing: ""}
   - click: {id: Mixer}
   - wait: {}
   - key: {keys: cmd+up, target: mixerPanel}
-  - getState: {id: mixerTopBarRing}
+  - expect: {id: mixerTopBarRing, topBarRing: Side pane}
   - key: {keys: left, target: mixerPanel}
-  - getState: {id: mixerTopBarRing}
+  - expect: {id: mixerTopBarRing, topBarRing: Buses channels}
   - wait: {settleMs: 200}
   - mark: {check: 4, name: mixer-left-to-last}
   - key: {keys: right, target: mixerPanel}
-  - getState: {id: mixerTopBarRing}
+  - expect: {id: mixerTopBarRing, topBarRing: Side pane}
   - key: {keys: down, target: mixerPanel}
   - expect: {id: mixerTopBarRing, topBarRing: ""}
   - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
@@ -66,13 +67,15 @@ steps:
   - click: {id: trackDrumMachineButton}
   - wait: {settleMs: 600}
   - key: {keys: home, target: drumLaneChips}
-  - getState: {id: drumLaneChips}
+  - expect: {id: drumLaneChips, ringed: Loudness lane}
   - key: {keys: left}
-  - getState: {id: drumLaneChips}
+  - expect: {id: drumLaneChips, ringed: Condition lane}
   - wait: {settleMs: 200}
+  - hover: {id: statusBar}                                   # no tooltip over the proof
+  - wait: {settleMs: 600}
   - mark: {check: 5, name: lane-chips-left-to-last}
   - key: {keys: right}
-  - getState: {id: drumLaneChips}
+  - expect: {id: drumLaneChips, ringed: Loudness lane}
   - key: {keys: down}
   - expect: {id: drumLaneChips, hasFocus: false}
   - restart: {}                                             # a fresh window: the dock at its own size
@@ -90,15 +93,15 @@ steps:
   - wait: {settleMs: 300}
   - key: {keys: tab}
   - key: {keys: home}
-  - getState: {id: audioClipEditorState}
+  - expect: {id: audioClipEditorState, focused: Delete}
   - key: {keys: left}
-  - getState: {id: audioClipEditorState}
+  - expect: {id: audioClipEditorState, focused: Normalize}
   - wait: {settleMs: 200}
   - hover: {id: statusBar}
   - wait: {settleMs: 600}
   - mark: {check: 6, name: audio-strip-left-to-last}
   - key: {keys: right}
-  - getState: {id: audioClipEditorState}
+  - expect: {id: audioClipEditorState, focused: Delete}
   - key: {keys: down}
   - expect: {id: audioClipEditorState, focused: editor, strip: true}
   - key: {keys: escape, target: timelineAudioClipEditor}

@@ -230,7 +230,7 @@ between areas, Down or Escape leaves a bar for what it belongs to. One helper, `
 | Canvas toolbar | the canvas |
 | [Lane chips](../layout/lane-chips.md) | the editor's grid |
 | The audio clip editor's selection strip (`EditorTabWalk::setArrowRing`) | Down to the waveform; Escape clears the selected part and lands there. Tab walks on through the strip to the back chip |
-| The AI panel's title bar | as before |
+| The AI panel's title bar | As the rest of the AI panel: Down steps on to the panel's next control (the next button in the row first), Escape goes back to the panel |
 
 Not a bar, so the old ends stay: [tab strips](#tab-strips), lists in Settings and dialogs, rows where the last step
 already leads somewhere (the EQ band chips go on to "+", the piano roll and drum machine headers back to the grid).
