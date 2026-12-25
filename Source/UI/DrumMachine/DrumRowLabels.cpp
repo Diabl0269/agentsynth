@@ -20,6 +20,7 @@ constexpr int kToggleGap = 2;
 constexpr int kRightPad = 4;
 constexpr float kDimmedAlpha = 0.45f;
 constexpr int kNameLeft = kDotLeft + kDotDiameter + 6;
+constexpr int kNameInset = 4;  // the focus ring clears the first letter
 constexpr int kNameRowGap = 1; // the name buttons of two rows never touch
 
 // The drum's name as a button: it draws the text itself (accent colour while selected) and the focus ring.
@@ -50,7 +51,8 @@ public:
         const auto& theme = synth::theme::themeOf(*this);
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
         g.setColour((getToggleState() ? theme.colors.accent : theme.colors.textPrimary).withAlpha(alpha));
-        g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centredLeft, true);
+        g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(kNameInset), juce::Justification::centredLeft,
+                   true);
         if (hasKeyboardFocus(false))
             paintFocusRing(g, getLocalBounds().toFloat(), *this, theme.metrics.cornerRadiusSmall);
     }
@@ -244,7 +246,7 @@ void DrumRowLabels::layoutControls() {
         controls.mute->setVisible(whole);
         controls.solo->setVisible(whole);
         const auto nameArea = juce::Rectangle<int>(0, row.top, getWidth(), row.height)
-                                  .withTrimmedLeft(kNameLeft)
+                                  .withTrimmedLeft(kNameLeft - kNameInset)
                                   .withTrimmedRight(2 * kToggleWidth + kToggleGap + kRightPad + 2)
                                   .withTrimmedBottom(kNameRowGap);
         controls.name->setBounds(nameArea);
