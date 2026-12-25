@@ -35,14 +35,11 @@ void ControllerSurfaceCell::configure(const synth::Control& control, const juce:
     mapped_ = isMapped;
     lastValue_ = juce::jlimit(0.0f, 1.0f, initialValue);
     lastPressed_ = false;
-    // The inert widget inside is what a screen reader meets, so it carries the control's name and what
-    // it drives; hovering the cell shows the same.
-    setTooltip(control.name + ": " + (assignmentLabel.isNotEmpty() ? assignmentLabel : juce::String("not assigned")));
+    look_.reset();
+    labelMix_ = 1.0f;
     buildWidgetForKind(); // rebuilds slider_/button_ at rest (0 / not pressed) -- seed from lastValue_ below
-    if (slider_ != nullptr)
-        slider_->setValue((double)lastValue_, juce::dontSendNotification);
-    else if (button_ != nullptr)
-        button_->setToggleState(lastValue_ > 0.5f, juce::dontSendNotification);
+    describe();
+    showValue(lastValue_);
     resized();
     repaint();
 }
@@ -78,7 +75,6 @@ void ControllerSurfaceCell::buildWidgetForKind() {
 
     if (slider_ != nullptr) {
         slider_->setTitle(control_.name);
-        slider_->setDescription(assignmentLabel_);
         slider_->setRange(0.0, 1.0, 0.0);
         slider_->setValue(0.0, juce::dontSendNotification);
         slider_->setInterceptsMouseClicks(false, false);
@@ -86,7 +82,6 @@ void ControllerSurfaceCell::buildWidgetForKind() {
     }
     if (button_ != nullptr) {
         button_->setTitle(control_.name);
-        button_->setDescription(assignmentLabel_);
         button_->setClickingTogglesState(false); // mouse-inert: this cell drives the toggle state, not clicks
         button_->setToggleState(false, juce::dontSendNotification);
         button_->setInterceptsMouseClicks(false, false);
@@ -106,16 +101,15 @@ void ControllerSurfaceCell::setSelected(bool selected) {
 // the decoded state doesn't actually change, per the header's contract and this codebase's
 // no-unconditional-repaint rule (Source/UI/CLAUDE.md).
 void ControllerSurfaceCell::noteActivity(synth::midi::RemoteEventKind kind, float value) {
+    if (look_ && look_->state != ControllerCellLook::State::own)
+        return; // an automatic control shows what it drives (setJobValue), not where the hardware stands
     switch (kind) {
     case synth::midi::RemoteEventKind::absolute: {
         const float clamped = juce::jlimit(0.0f, 1.0f, value);
         if (juce::approximatelyEqual(clamped, lastValue_))
             return;
         lastValue_ = clamped;
-        if (slider_ != nullptr)
-            slider_->setValue((double)lastValue_, juce::dontSendNotification);
-        else if (button_ != nullptr)
-            button_->setToggleState(lastValue_ > 0.5f, juce::dontSendNotification);
+        showValue(lastValue_);
         repaint();
         return;
     }
@@ -124,10 +118,7 @@ void ControllerSurfaceCell::noteActivity(synth::midi::RemoteEventKind kind, floa
         if (juce::approximatelyEqual(next, lastValue_))
             return;
         lastValue_ = next;
-        if (slider_ != nullptr)
-            slider_->setValue((double)lastValue_, juce::dontSendNotification);
-        else if (button_ != nullptr)
-            button_->setToggleState(lastValue_ > 0.5f, juce::dontSendNotification);
+        showValue(lastValue_);
         repaint();
         return;
     }
@@ -159,7 +150,6 @@ void ControllerSurfaceCell::paint(juce::Graphics& g) {
 
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     const juce::Colour textColour = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
-    const juce::Colour warningColour = lf != nullptr ? lf->getTheme().colors.warning : juce::Colours::orange;
     const juce::Colour selectedColour = synth::theme::themeOf(*this).colors.accent;
     const juce::Colour badgeColour = synth::theme::themeOf(*this).colors.midiMapped;
 
@@ -171,14 +161,12 @@ void ControllerSurfaceCell::paint(juce::Graphics& g) {
     }
 
     auto nameArea = bounds.removeFromTop(kNameHeight);
-    g.setColour(textColour);
+    const bool idle = look_ && look_->state == ControllerCellLook::State::idle;
+    g.setColour(idle ? synth::theme::themeOf(*this).colors.textDisabled : textColour);
     g.setFont(juce::Font(juce::FontOptions(11.0f)));
     g.drawFittedText(control_.name, nameArea, juce::Justification::centred, 1);
 
-    auto labelArea = bounds.removeFromBottom(kLabelHeight);
-    g.setColour(assignmentIsWarning_ ? warningColour : textColour.withAlpha(0.7f));
-    g.setFont(juce::Font(juce::FontOptions(10.0f)));
-    g.drawFittedText(assignmentLabel_, labelArea, juce::Justification::centred, 1);
+    paintLabel(g, bounds.removeFromBottom(kLabelHeight));
 
     if (mapped_)
         synth::ui::midilearn::paintMidiMappedDot(g, getLocalBounds(), badgeColour);

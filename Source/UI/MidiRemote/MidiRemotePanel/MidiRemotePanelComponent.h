@@ -29,6 +29,7 @@ class MidiRemoteProjectDoc;
 namespace synth::midi {
 class RemoteEngine;
 class MidiLearnController;
+class SurfaceController;
 } // namespace synth::midi
 
 // MidiRemotePanelComponent.h (docs/control/midi-remote-ui.md#the-controllers-panel): the
@@ -63,6 +64,9 @@ public:
     void configure(AudioEngine& audioEngine, synth::midi::RemoteEngine& remoteEngine,
                    synth::midi::MidiLearnController& learnController, synth::MidiRemoteProjectDoc& doc,
                    GraphEditor& graphEditor);
+    /** Where a Launch Control XL 3's automatic jobs come from (docs/control/midi-remote-launch-control-xl3.md).
+     *  Null (the default, and at shutdown) shows its controls like any other controller's. */
+    void setSurfaceController(synth::midi::SurfaceController* surfaces);
 
     /** Re-reads the profile set (MidiLearnController::getProfiles()) and the project doc's
      *  controller refs, and rebuilds the Controllers list. Call after any mutation this panel
@@ -287,6 +291,12 @@ private:
     void selectControls(const std::vector<juce::String>& controlIds);
     void refreshSurfaceForSelectedProfile();
     void refreshInspectorForSelection();
+    // The Launch Control XL 3's own jobs (MidiRemotePanelModes.cpp).
+    void showModes(const synth::ControllerProfile& profile);
+    void applyJob(const synth::Control& control, ControllerSurfaceComponent::CellModel& cell) const;
+    void nameJobRows(const synth::ControllerProfile& profile);
+    void refreshJobs();
+    juce::String inspectorJobNote(const synth::Control& control) const;
     void handleRenameRequested(const juce::String& profileId, const juce::String& newName);
     void handleExportRequested(const juce::String& profileId);
     void handleDeleteProfileRequested(const juce::String& profileId);
@@ -336,6 +346,12 @@ private:
     synth::midi::RemoteEngine* remoteEngine_ = nullptr;
     synth::midi::MidiLearnController* learnController_ = nullptr;
     synth::MidiRemoteProjectDoc* doc_ = nullptr;
+    synth::midi::SurfaceController* surfaces_ = nullptr;
+    // The job table last shown: whose, and its two counters (-1 = the controller has none).
+    juce::String shownModesProfileId_;
+    int shownJobsLayout_ = -1;
+    int shownJobsRevision_ = -1;
+    juce::String shownJobNote_;
     GraphEditor* graphEditor_ = nullptr;
 
     juce::String selectedProfileId_;
