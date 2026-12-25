@@ -9,8 +9,10 @@
 #include "ModSourceCatalog.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/ModSlotHost.h"
+#include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 #include <algorithm>
 #include <set>
 
@@ -76,6 +78,23 @@ void ModDotPopover::setRemoveHighlighted(bool on) {
     if (on)
         juce::AccessibilityHandler::postAnnouncement("Choose a source to remove",
                                                      juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+asksynthy::ControlRef ModDotPopover::controlOwner() const {
+    asksynthy::ControlRef ref;
+    ref.canvas = &editor_;
+    ref.node = card_.uid;
+    ref.ownerName = midilearn::nodeOwnerName(editor_, card_);
+    return ref;
+}
+
+std::optional<asksynthy::ControlRef> ModDotPopover::controlAt(const juce::Component&) const {
+    if (!target_.valid() || target_.paramId.isEmpty())
+        return std::nullopt;
+    auto ref = controlOwner();
+    ref.control = target_.paramId;
+    ref.name = target_.paramName;
+    return ref;
 }
 
 void ModDotPopover::syncFromGraph() {

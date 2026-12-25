@@ -192,10 +192,11 @@ void PianoRollComponent::setDrumKitTrack(bool isDrumKit) {
     repaint();
 }
 
-void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot) {
-    if (viewSwitchSlot_ == slot)
+void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip) {
+    if (viewSwitchSlot_ == slot && drumBackChip_ == backChip)
         return;
     viewSwitchSlot_ = slot;
+    drumBackChip_ = backChip;
     resized();
     repaint();
 }

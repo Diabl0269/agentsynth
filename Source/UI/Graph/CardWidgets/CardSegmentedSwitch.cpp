@@ -251,6 +251,8 @@ bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
         setSelectedIndex(after != selected_ ? after : liveSegment(0, 1), juce::sendNotificationSync);
         return true;
     }
+    if (!upDownSelects_ && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey))
+        return false;
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::upKey)
         next = liveSegment(selected_ - 1, -1);
     else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::downKey)

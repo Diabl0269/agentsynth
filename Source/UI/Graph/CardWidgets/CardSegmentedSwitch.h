@@ -42,6 +42,9 @@ public:
     bool isSegmentEnabled(int index) const noexcept {
         return index >= 0 && index < segments_.size() && segments_[index]->isEnabled();
     }
+    /** Default true. False leaves Up/Down to the parent (a row that steps focus with them); Left/Right and
+     *  Home/End still select. */
+    void setUpDownSelects(bool upDownSelects) noexcept { upDownSelects_ = upDownSelects; }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
@@ -92,6 +95,7 @@ private:
     bool dotGlideOffScreen_ = false; ///< test seam
     bool tight_ = false;             ///< Too narrow to pad its words: the focus ring moves out over the border.
     bool arrowsSelect_ = true;
+    bool upDownSelects_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };

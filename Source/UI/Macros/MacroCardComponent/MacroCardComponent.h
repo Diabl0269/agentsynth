@@ -26,6 +26,9 @@ class MacroFaceBodyHost;
 namespace synth::ui {
 class ShownFade;
 }
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::theme {
 struct Colors;
 }
@@ -57,6 +60,8 @@ public:
     ~MacroCardComponent() override;
 
     const juce::String& getMacroId() const noexcept { return macroId; }
+    /** The control on its face that is or holds a component, on the member module it sets, for the AI panel. */
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     /** Test mode: the macro's `name` and `collapsed` flag, and `members` (its direct member count). */
     void addTestModeState(juce::DynamicObject& into) const override;

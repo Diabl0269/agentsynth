@@ -108,6 +108,12 @@ void ModulatorBand::setDrawShape(DrawShape shape) {
     updateMouseCursor();
 }
 
+void ModulatorBand::setNoiseSmooth(double smooth) {
+    noiseSmooth_ = smooth;
+    if (editor_ != nullptr)
+        editor_->setNoiseSmooth(smooth);
+}
+
 void ModulatorBand::setLaneRange(LaneRangeSelection* range) {
     laneRange_ = range;
     if (editor_ != nullptr)
@@ -128,6 +134,7 @@ void ModulatorBand::setModulator(const ModulatorInfo& info, synth::LaneId ownerL
         editor_->setTransport(transport_);
         editor_->setEditTool(tool_);
         editor_->setDrawShape(drawShape_);
+        editor_->setNoiseSmooth(noiseSmooth_);
         editor_->setLaneRange(laneRange_);
         // The band is the one Tab stop and the one accessible node: the editor's press hands focus up to it.
         editor_->setWantsKeyboardFocus(false);
@@ -140,6 +147,14 @@ void ModulatorBand::setModulator(const ModulatorInfo& info, synth::LaneId ownerL
                 onViewScrolledByDrag();
         };
         editor_->setAccessible(false);
+        // An amount reads and types as the percent the row shows.
+        editor_->valueToText = [](double amount) { return amountText(amount); };
+        editor_->textToValue = [](const juce::String& text) -> std::optional<double> {
+            if (const auto percent = PointValueField::parseNumber(text))
+                return *percent / 100.0;
+            return std::nullopt;
+        };
+        editor_->onSelectionChanged = [this] { reportSelection(); };
         addAndMakeVisible(*editor_);
         editor_->setBounds(getLocalBounds());
     } else if (!isEditable()) {

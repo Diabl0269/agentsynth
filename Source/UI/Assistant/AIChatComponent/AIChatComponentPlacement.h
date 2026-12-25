@@ -20,6 +20,8 @@ struct AIChatComponent::Placing {
 
     /** The preview of `plan` for `data`, in the choice it carries; the first one works out the starting choice. */
     ProjectEditResult preview(MessageData& data, const juce::var& plan) const;
+    /** What the message's plan is placed by now that its choice is worked out: what Apply runs. */
+    planplace::Request requestFor(const MessageData& data) const;
     /** Moves the message's plan to `choice` and reads its preview again. Null when that cannot be. */
     const MessageData* pick(std::int64_t messageId, planplace::Choice choice);
     /** Runs the message's plan in its choice; what it did is then `data.place->resting`. */

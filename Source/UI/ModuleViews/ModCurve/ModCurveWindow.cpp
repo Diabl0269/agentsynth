@@ -7,6 +7,7 @@
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveGridNoteLength.h"
@@ -279,8 +280,10 @@ std::function<void(std::unique_ptr<ModCurveWindowContent>)>& modCurveWindowHookF
 }
 } // namespace test_hooks
 
-juce::DialogWindow* openModCurveWindow(std::shared_ptr<ModCurveEditTarget> target, juce::Component* anchor) {
+juce::DialogWindow* openModCurveWindow(std::shared_ptr<ModCurveEditTarget> target, juce::Component* anchor,
+                                       juce::Component* openedBy) {
     auto content = std::make_unique<ModCurveWindowContent>(std::move(target));
+    setOpenedFrom(*content, openedBy);
     if (auto& hook = test_hooks::modCurveWindowHookForTest()) {
         hook(std::move(content));
         return nullptr;

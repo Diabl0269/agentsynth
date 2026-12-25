@@ -85,25 +85,27 @@ bool TimelineDoc::resizeClipLeft(ClipId id, double newStartBeat) {
 // One edge drag of a MIDI clip, committed by the same clipEdgeResult the clip lane previews with. A left Trim
 // re-bases this clip's notes, so it leaves its link group (as every cut edge does); every other mode keeps the
 // notes shared or changes them all alike, so the group follows in the same mutation. Fades are left alone: the
-// edge is a resize, not a cut. An audio clip is refused: its left edge also moves the source offset, which is
-// trimClipStart's job.
-bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat) {
+// edge is a resize, not a cut (an audio left Trim only shortens a fade to fit). An audio clip is taken only for a left
+// Trim with a tempo, which also moves its source offset; every other audio edge is refused.
+bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat,
+                                 const TempoMapData* tempo) {
     if (!isFiniteAtOrAfterZero(edgeBeat))
         return false;
     Track* owner = nullptr;
     auto* clip = findClip(id, &owner);
-    if (clip == nullptr || clip->assetRef.isNotEmpty())
+    if (clip == nullptr ||
+        (clip->assetRef.isNotEmpty() && !(edge == ClipEdge::Left && mode == ClipSizingMode::Trim && tempo != nullptr)))
         return false;
     const double end = clip->startBeat + clip->lengthBeats;
     const double newStart = edge == ClipEdge::Left ? edgeBeat : clip->startBeat;
     const double newLength = edge == ClipEdge::Left ? end - edgeBeat : edgeBeat - clip->startBeat;
     if (!(newLength > 0.0))
         return false;
-    if (newStart == clip->startBeat && newLength == clip->lengthBeats)
+    auto result = clipEdgeResult(*clip, edge, mode, newStart, newLength, tempo);
+    if (result.startBeat == clip->startBeat && result.lengthBeats == clip->lengthBeats)
         return true;
 
     return applyMutation([&] {
-        auto result = clipEdgeResult(*clip, edge, mode, newStart, newLength);
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
         const auto index = clip - owner->clips.data();
         Clip moved = std::move(*clip);
@@ -111,6 +113,9 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         moved.ccLanes = std::move(result.ccLanes);
         moved.startBeat = result.startBeat;
         moved.lengthBeats = result.lengthBeats;
+        moved.sourceStartSeconds = result.sourceStartSeconds;
+        moved.fadeInBeats = result.fadeInBeats;
+        moved.fadeOutBeats = result.fadeOutBeats;
         if (edge == ClipEdge::Left && mode == ClipSizingMode::Trim)
             moved.linkGroup = 0;
         owner->clips.erase(owner->clips.begin() + index);
