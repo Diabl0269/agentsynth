@@ -5,6 +5,7 @@
 #include "AIChatComponentTestFixture.h"
 #include "EditWatchRig.h"
 #include "PlaceRowRig.h"
+#include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 
 using namespace edit_watch_rig;
 using namespace place_row_rig;
@@ -132,7 +133,8 @@ TEST_F(AIChatComponentTest, AnAnswerThatCannotBeUsedNamesBarsAndCanStillBeMoved)
 }
 
 TEST_F(AIChatComponentTest, RecalculatingKeepsThePlaceThatWasPicked) {
-    for (const bool picked : {false, true}) {
+    const std::vector<std::pair<bool, bool>> cases = {{false, false}, {true, false}, {true, true}};
+    for (const auto& [picked, fails] : cases) {
         PlacedRig t;
         t.ask("write a beat and close the filter");
         t.turn(t.filter, "cutoff", 5000.0);
@@ -141,6 +143,17 @@ TEST_F(AIChatComponentTest, RecalculatingKeepsThePlaceThatWasPicked) {
             pickByKeys(t.row(), 1);
         t.recalculate();
         ASSERT_EQ(t.provider->requests.size(), 2u);
+        if (fails) { // Try again recalculates the same card, place and all
+            synth::AIProvider::AIResponse none;
+            none.error.kind = synth::AIProvider::AIErrorKind::Timeout;
+            std::exchange(t.provider->held, nullptr)(none);
+            synth::test::flushMessageQueue(300);
+            auto* notice = t.rig.chat->noticeViewForTesting(t.messages() - 1);
+            ASSERT_NE(notice, nullptr);
+            notice->primaryButtonForTesting().triggerClick();
+            synth::test::flushMessageQueue(300);
+            ASSERT_EQ(t.provider->requests.size(), 3u);
+        }
         EXPECT_FALSE(asks(*t.rig.chat)) << "nothing to pick while the answer is on its way";
         t.answer(t.bothPlan());
         ASSERT_TRUE(asks(*t.rig.chat));
@@ -167,7 +180,7 @@ TEST_F(AIChatComponentTest, ARecalculatedAnswerWithNothingInItsWayAsksNothing) {
     EXPECT_EQ(t.drums(), "16:50");
 }
 
-// The answer lands at the end of the chat, under a later request that asked for something else.
+// The answer takes the place of a card with a later request under it, which asked for something else.
 TEST_F(AIChatComponentTest, ARecalculatedAnswerIsPlacedByItsOwnRequestsWords) {
     PlacedRig t;
     t.ask("replace my drums and close the filter");

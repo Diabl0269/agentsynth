@@ -348,10 +348,7 @@ void AIChatComponent::timerCallback() {
     error.kind = AIProvider::AIErrorKind::Timeout;
     auto notice = noticeFor(error); // never null for a timeout, whatever the provider
     notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
-    notice->resendText = lastRequestText_;
-    notice->resendReplyId = cardReply_->anchorId();
-    notice->resendWords = wordReplies_->snapshot();
-    notice->resendSelection = selection_->snapshot();
+    editWatch_->keepRequest(*notice);
     pushNotice(std::move(notice), elapsed);
     updateChatDisplay();
     inputField.grabKeyboardFocus();

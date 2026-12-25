@@ -1,5 +1,7 @@
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "AddContextButton.h"
@@ -333,6 +335,17 @@ void AIChatComponent::SelectionChips::toggleSelection(bool panelWasOpen) {
         focusField();
 }
 
+void AIChatComponent::SelectionChips::projectReplaced() {
+    chat.editVersions_->dropSnapshots();
+    chat.editWatch_->dropSnapshots();
+    clearPins();
+}
+
+void AIChatComponent::SelectionChips::forgetSent() {
+    armed_ = {};
+    current_ = {};
+}
+
 void AIChatComponent::SelectionChips::clearPins() {
     pins.clear();
     dropped_.clear();
@@ -385,7 +398,7 @@ void AIChatComponent::SelectionChips::armChips() {
 }
 
 void AIChatComponent::SelectionChips::arm(const std::shared_ptr<const selectionctx::Snapshot>& sent) {
-    armed_ = sent != nullptr ? *sent : selectionctx::Snapshot{};
+    armed_ = sent != nullptr ? pins.asOfNow(*sent) : selectionctx::Snapshot{};
 }
 
 void AIChatComponent::SelectionChips::beginRequest() {

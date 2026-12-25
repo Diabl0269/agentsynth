@@ -2,6 +2,7 @@
 #include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "Mixer/MixerModel/MixerModel.h"
 #include "Music/NoteNames.h"
 #include "PresetManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -263,8 +264,38 @@ std::optional<Part> cardPinOf(const AISelectionSources& from, const juce::AudioP
     return std::nullopt;
 }
 
+// A knob or other control by its ControlRef::id() ("card:12:cutoff", "strip:7:volume"), worded as it is now.
+std::optional<Part> controlPinOf(const AISelectionSources& from, const Part& pin) {
+    auto& graph = from.graph.getAudioEngine().getGraph();
+    const auto rest = pin.id.fromFirstOccurrenceOf(":", false, false);
+    const juce::AudioProcessorGraph::NodeID node((juce::uint32)rest.getLargeIntValue());
+    if (node.uid != 0 && graph.getNodeForId(node) == nullptr)
+        return std::nullopt;
+    const auto control = rest.fromFirstOccurrenceOf(":", false, false);
+    auto name = synth::ui::midilearn::paramNameNow(from.graph, node, control);
+    juce::String owner;
+    if (pin.id.startsWith("strip:")) {
+        owner = synth::mixerStripName(graph, from.doc, from.graph.getMacros(), node);
+        if (name.isEmpty()) // a strip's control with no parameter goes by its id
+            name = control == "solo" ? juce::String("Solo") : control;
+        if (owner.isEmpty())
+            name = {};
+    } else {
+        owner = synth::ui::midilearn::nodeOwnerName(from.graph, node);
+    }
+    auto now = pin;
+    if (name.isNotEmpty())
+        now.full = oneLine(synth::ui::asksynthy::controlLabel(name, owner));
+    return now;
+}
+
 // A pin as the project words it now, by the id it was made with; none once what it names is gone.
 std::optional<Part> resolvePin(const AISelectionSources& from, const Part& pin) {
+    if (pin.kind == Kind::marker) {
+        const auto* marker = from.doc.getMarker(synth::MarkerId{pin.id.getLargeIntValue()});
+        return marker != nullptr ? markerPart(marker->text, barOf(marker->beat, from.barLength()), pin.id)
+                                 : std::nullopt;
+    }
     juce::StringArray bits;
     bits.addTokens(pin.id, ":", "");
     const auto head = bits[0];
@@ -290,19 +321,8 @@ std::optional<Part> resolvePin(const AISelectionSources& from, const Part& pin) 
         return barsPartOf(from.doc, {bits[1].getIntValue(), bits[2].getIntValue()}, list);
     if (head == "notes")
         return notesPartOf(from.doc, synth::ClipId{bits[1].getLargeIntValue()}, list);
-    if (head == "card" || head == "strip") { // a control: ControlRef::id()'s form
-        const juce::AudioProcessorGraph::NodeID node((juce::uint32)bits[1].getLargeIntValue());
-        if (node.uid != 0 && from.graph.getAudioEngine().getGraph().getNodeForId(node) == nullptr)
-            return std::nullopt;
-        auto now = pin;
-        if (head == "card") {
-            const auto name = synth::ui::midilearn::paramNameNow(from.graph, node, bits[2]);
-            if (name.isNotEmpty())
-                now.full = oneLine(
-                    synth::ui::asksynthy::controlLabel(name, synth::ui::midilearn::nodeOwnerName(from.graph, node)));
-        }
-        return now;
-    }
+    if (head == "card" || head == "strip")
+        return controlPinOf(from, pin);
     return pin;
 }
 

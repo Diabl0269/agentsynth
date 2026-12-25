@@ -2,6 +2,7 @@
 #include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -114,8 +115,10 @@ void AIChatComponent::EditVersions::dropSnapshots() {
     for (auto& [id, entry] : entries_) {
         entry.projectless = true;
         entry.shownAt = nullptr;
-        for (auto& version : entry.versions)
+        for (auto& version : entry.versions) {
             version.endState = nullptr;
+            EditWatch::forgetProject(version.tail);
+        }
     }
 }
 

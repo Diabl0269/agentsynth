@@ -10,5 +10,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/PlanRevert/PlanEditCheckTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentEditWatchPlacementTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentEditWatchTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentRecalculateTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/FreeRetryCountTests.cpp
 )

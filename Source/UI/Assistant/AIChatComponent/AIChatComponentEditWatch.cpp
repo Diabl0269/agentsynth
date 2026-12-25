@@ -3,6 +3,7 @@
 #include "AI/PlanRevert/PlanEditCheck.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
@@ -13,6 +14,7 @@
 #include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ButtonStyles.h"
+#include <set>
 
 namespace synth {
 
@@ -30,6 +32,7 @@ constexpr const char* kProposal = "Here is what I would change.";
 constexpr const char* kWaitingLine =
     "You can keep working. If you change something this answer uses, I may need to recalculate.";
 constexpr const char* kRecalculatingLine = "Recalculating with your change...";
+constexpr const char* kRecalculatingCardsLine = "Recalculating with the change...";
 constexpr const char* kAfterAnswer = " after this answer. ";
 constexpr int kNoteInset = 2;
 
@@ -37,14 +40,40 @@ bool onlyAdded(const std::vector<Edit>& edits) {
     return std::all_of(edits.begin(), edits.end(), [](const auto& edit) { return edit.how == Edit::How::added; });
 }
 
-// "You deleted Filter while I was working. Recalculate without it?"
-juce::String offerLine(const std::vector<Edit>& edits, bool afterAnswer) {
+// "You deleted Filter while I was working. Recalculate without it?" What a card of the chat changed is not put on the
+// user (`yours` false): "Drums changed after this answer. Recalculate with the change?"
+juce::String offerLine(const std::vector<Edit>& edits, bool afterAnswer, bool yours) {
     const bool many = edits.size() > 1;
     const bool deleted = planedits::onlyDeleted(edits), added = onlyAdded(edits);
-    return juce::String(deleted ? "You deleted " : (added ? "You added " : "You changed ")) +
-           planedits::nameList(edits) + (afterAnswer ? kAfterAnswer : " while I was working. ") +
+    const auto names = planedits::nameList(edits);
+    const auto what = yours              ? (deleted ? "You deleted " : (added ? "You added " : "You changed ")) + names
+                      : deleted || added ? names + (many ? " were " : " was ") + (deleted ? "deleted" : "added")
+                                         : names + " changed";
+    return what + (afterAnswer ? kAfterAnswer : " while I was working. ") +
            (deleted ? (many ? "Recalculate without them?" : "Recalculate without it?")
-                    : (many ? "Recalculate with your changes?" : "Recalculate with your change?"));
+                    : juce::String("Recalculate with ") + (yours ? "your" : "the") + (many ? " changes?" : " change?"));
+}
+
+// Those of `found` the user changed: the time between two changes made by cards is theirs.
+std::vector<Edit> madeByUser(const std::vector<Edit>& found, const PlanEdits& edits,
+                             const planrevert::PlanSnapshot& now) {
+    if (edits.byCards.empty())
+        return found;
+    std::set<juce::String> names;
+    const auto collect = [&names](const planrevert::PlanSnapshot& from, const planrevert::PlanSnapshot& to) {
+        for (const auto& edit : planedits::editsBetween(from, to))
+            names.insert(edit.name);
+    };
+    const auto* from = edits.seen.get();
+    for (const auto& change : edits.byCards) {
+        collect(*from, *change.before);
+        from = change.after.get();
+    }
+    collect(*from, now);
+    std::vector<Edit> mine;
+    std::copy_if(found.begin(), found.end(), std::back_inserter(mine),
+                 [&names](const Edit& edit) { return names.count(edit.name) > 0; });
+    return mine;
 }
 
 } // namespace
@@ -91,12 +120,13 @@ void AIChatComponent::EditWatch::beginRequest() {
     noted_ = false;
     marked_ = false;
     recalculating_ = 0;
-    placeBefore_ = nullptr;
+    lastAnswer_ = 0;
 }
 
 void AIChatComponent::EditWatch::dispatching(bool projectPlan, bool marked) {
     const auto now = projectPlan ? chat.aiService.capturePlanSnapshot() : std::nullopt;
     seen_ = now.has_value() ? std::make_shared<const planrevert::PlanSnapshot>(*now) : nullptr;
+    byCards_.clear();
     serial_ = chat.aiService.undoEditSerial();
     if (undoHook_ == nullptr)
         undoHook_ = chat.aiService.addUndoSettledHook([this] { settled(); });
@@ -125,11 +155,13 @@ void AIChatComponent::EditWatch::tick() {
 
 void AIChatComponent::EditWatch::landed(MessageData& answer, const juce::var& plan) {
     const auto seen = std::exchange(seen_, nullptr);
+    auto byCards = std::exchange(byCards_, {});
     marked_ = false;
     if (answer.planEdits == nullptr || answer.planJson.isEmpty() || seen == nullptr)
         return;
     auto& edits = *answer.planEdits;
     edits.seen = seen;
+    edits.byCards = std::move(byCards);
     edits.text = chat.lastRequestText_;
     edits.replyId = chat.cardReply_->anchorId();
     edits.words = chat.wordReplies_->snapshot();
@@ -159,15 +191,18 @@ void AIChatComponent::EditWatch::placeChanged(MessageData& data, const juce::var
         announce(edits.line);
 }
 
-// Not only the choice: the answer may land under a later message, so it also keeps the request's own words.
+// Not only the choice: the answer is judged as the last message, under later ones, so it also keeps the request's own
+// words.
 void AIChatComponent::EditWatch::keepPlace(MessageData& answer) const {
-    if (placeBefore_ == nullptr)
+    const int card = indexOf(recalculating_);
+    const auto before = card < 0 ? nullptr : chat.messages[(size_t)card].place;
+    if (before == nullptr)
         return;
     answer.place = std::make_shared<PlaceState>();
     answer.place->words = chat.lastRequestText_;
-    if (!placeBefore_->asks || !placeBefore_->picked)
+    if (!before->asks || !before->picked)
         return;
-    answer.place->choice = placeBefore_->choice;
+    answer.place->choice = before->choice;
     answer.place->settled = answer.place->picked = true;
 }
 
@@ -215,8 +250,11 @@ void AIChatComponent::EditWatch::judge(MessageData& data, const juce::var& plan,
     if (found.empty())
         return;
     edits.offer = data.planOk ? Offer::usable : Offer::unusable;
-    edits.changed = planedits::nameList(found);
-    edits.line = offerLine(found, afterAnswer);
+    const auto mine = madeByUser(found, edits, *now);
+    edits.yours = !mine.empty();
+    const auto& named = edits.yours ? mine : found;
+    edits.changed = planedits::nameList(named);
+    edits.line = offerLine(named, afterAnswer, edits.yours);
 }
 
 // The plan against the project its request saw, in the place the card shows.
@@ -274,8 +312,19 @@ void AIChatComponent::EditWatch::applied(MessageData& data) {
         return;
     data.planEdits->offer = Offer::none;
     data.planEdits->seen = nullptr;
+    data.planEdits->byCards.clear();
     if (const int index = indexOf(data.id); index >= 0)
         showOffer((size_t)index);
+}
+
+void AIChatComponent::EditWatch::changedByCard(const CardUndoState& change) {
+    if (!change.usable())
+        return;
+    if (seen_ != nullptr)
+        byCards_.push_back(change);
+    for (auto& m : chat.messages)
+        if (m.planEdits != nullptr && m.planEdits->seen != nullptr)
+            m.planEdits->byCards.push_back(change);
 }
 
 // After every undo or redo: an edit that was taken back is no reason to recalculate.
@@ -291,20 +340,20 @@ void AIChatComponent::EditWatch::settled() {
 
 // Runs on the next message-loop turn: it redraws the list, which deletes the button that was pressed. What the card
 // shows is checked again first, so the price and the reason are never those of a moment ago.
-void AIChatComponent::EditWatch::recalculate(std::int64_t id) {
+bool AIChatComponent::EditWatch::recalculate(std::int64_t id) {
     int found = indexOf(id);
     if (found < 0 || chat.isWaitingForResponse || chat.projectLoading_ || !offers(chat.messages[(size_t)found]))
-        return;
+        return false;
     const auto edits = chat.messages[(size_t)found].planEdits;
     if (edits->offer == Offer::recalculating)
-        return;
+        return false;
     const auto shownOffer = edits->offer;
     const auto* card = cardAt((size_t)found);
     const auto shownPrice = card != nullptr ? card->offerPrice() : price(shownOffer);
     judgeAgain(chat.messages[(size_t)found]);
     if (edits->offer != shownOffer || price(edits->offer) != shownPrice) {
         showOffer((size_t)found);
-        return;
+        return false;
     }
     juce::Image was;
     if (auto* bubble = chat.bubbleComponent((size_t)found); bubble != nullptr && !bubble->getBounds().isEmpty())
@@ -320,7 +369,7 @@ void AIChatComponent::EditWatch::recalculate(std::int64_t id) {
     chat.planRetry_->beginRequest();
     beginRequest();
     recalculating_ = id;
-    marked_ = shownOffer == Offer::unusable;
+    marked_ = shownOffer == Offer::unusable && signedInAccount().isNotEmpty(); // a trial request always counts
     edits->before = shownOffer;
     edits->offer = Offer::recalculating;
     chat.lastRequestText_ = edits->text;
@@ -332,11 +381,37 @@ void AIChatComponent::EditWatch::recalculate(std::int64_t id) {
     if (auto* body = context.getDynamicObject())
         body->removeProperty("userPrompt"); // already the turn's request
     chat.transcript.updateTurn(chat.activeTurn_, [&](ChatTurn& turn) { turn.context = context; });
+    const int top = chat.viewport.getViewPositionY();
     chat.beginWaiting();
+    follow(index, top);
     chat.crossFadeTo(index, was);
     // The pressed button is gone with the redraw; the caret goes where the rest of the chat leaves it.
     chat.inputField.grabKeyboardFocus();
     chat.dispatchRequest(edits->text, true, true);
+    return true;
+}
+
+void AIChatComponent::EditWatch::keepRequest(ChatNotice& notice) {
+    notice.resendText = chat.lastRequestText_;
+    notice.resendReplyId = chat.cardReply_->anchorId();
+    notice.resendWords = chat.wordReplies_->snapshot();
+    notice.resendSelection = chat.selection_->snapshot();
+    notice.recalculates = std::exchange(recalculating_, 0);
+}
+
+bool AIChatComponent::EditWatch::tryAgain(const ChatNotice& notice) {
+    const auto id = notice.recalculates;
+    if (const int index = indexOf(id); index < 0 || chat.messages[(size_t)index].planApplied)
+        return false;
+    if (recalculate(id))
+        return true;
+    // The edit was put back or its price changed: the card says what can be done now, and the failure is over.
+    const int top = chat.viewport.getViewPositionY();
+    chat.removeNotices([&notice](const ChatNotice& n) { return &n == &notice; });
+    chat.updateChatDisplay();
+    follow((size_t)indexOf(id), top);
+    chat.inputField.grabKeyboardFocus();
+    return true;
 }
 
 void AIChatComponent::EditWatch::waitEnded() {
@@ -345,16 +420,36 @@ void AIChatComponent::EditWatch::waitEnded() {
             edits.offer = edits.before;
 }
 
-juce::Image AIChatComponent::EditWatch::takeRecalculated() {
-    const int index = indexOf(std::exchange(recalculating_, 0));
-    if (index < 0)
-        return {};
-    juce::Image was;
-    if (auto* bubble = chat.bubbleComponent((size_t)index); bubble != nullptr && !bubble->getBounds().isEmpty())
-        was = bubble->createComponentSnapshot(bubble->getLocalBounds());
-    placeBefore_ = chat.messages[(size_t)index].place;
-    chat.messages.erase(chat.messages.begin() + index);
-    return was;
+size_t AIChatComponent::EditWatch::settle(bool asksAgain, juce::Image& was) {
+    auto& messages = chat.messages;
+    const int card = indexOf(recalculating_);
+    if (card < 0)
+        return messages.size() - 1;
+    const int above = juce::jmax(card, indexOf(lastAnswer_));
+    auto at = messages.begin() + above + 1;
+    std::rotate(at, messages.end() - 1, messages.end());
+    lastAnswer_ = 0;
+    if (at->planOk && at->planJson.isNotEmpty()) {
+        recalculating_ = 0;
+        if (auto* bubble = chat.bubbleComponent((size_t)card); bubble != nullptr && !bubble->getBounds().isEmpty())
+            was = bubble->createComponentSnapshot(bubble->getLocalBounds());
+        messages.erase(messages.begin() + card);
+        return (size_t)above;
+    }
+    if (asksAgain) {
+        lastAnswer_ = at->id;
+        messages[(size_t)card].planEdits->offer = Offer::recalculating;
+    } else {
+        recalculating_ = 0;
+    }
+    return (size_t)above + 1;
+}
+
+void AIChatComponent::EditWatch::follow(size_t index, int topBefore) {
+    if (index + 1 >= chat.messages.size())
+        return; // the redraw went to the end already
+    chat.viewport.setViewPosition(0, topBefore);
+    chat.editVersions_->showBubble(index);
 }
 
 bool AIChatComponent::EditWatch::cardShowsWait() const {
@@ -362,19 +457,45 @@ bool AIChatComponent::EditWatch::cardShowsWait() const {
            chat.messages.back().planEdits->offer == Offer::recalculating;
 }
 
+// A failed request's Try again goes with its project; a sign-in or a limit still says something, so it stays and sends
+// its words alone.
+bool AIChatComponent::EditWatch::forgetProject(std::vector<MessageData>& list) {
+    const auto before = list.size();
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [](const MessageData& m) {
+                                  return m.notice && m.notice->kind == ChatNotice::Kind::failed && !m.notice->busy &&
+                                         m.notice->song == nullptr;
+                              }),
+               list.end());
+    for (auto& m : list) {
+        if (m.notice) {
+            m.notice->resendSelection = nullptr;
+            m.notice->recalculates = 0;
+        }
+        if (m.planEdits == nullptr)
+            continue;
+        auto& edits = *m.planEdits;
+        edits.seen = nullptr;
+        edits.byCards.clear();
+        edits.before = Offer::none;
+        if (edits.offer != Offer::recalculating)
+            edits.offer = Offer::none; // the plan was judged against the project that is going away
+    }
+    return list.size() != before;
+}
+
 void AIChatComponent::EditWatch::dropSnapshots() {
     seen_ = nullptr;
-    for (size_t i = 0; i < chat.messages.size(); ++i) {
-        const auto edits = chat.messages[i].planEdits;
-        if (edits == nullptr)
-            continue;
-        edits->seen = nullptr;
-        edits->before = Offer::none;
-        if (edits->offer == Offer::none || edits->offer == Offer::recalculating)
-            continue;
-        edits->offer = Offer::none; // the plan was judged against the project that is going away
-        showOffer(i);
-    }
+    byCards_.clear();
+    chat.selection_->forgetSent();
+    std::vector<std::int64_t> offered;
+    for (const auto& m : chat.messages)
+        if (offers(m) && !isRecalculating(m))
+            offered.push_back(m.id);
+    if (forgetProject(chat.messages))
+        chat.updateChatDisplay();
+    for (const auto id : offered)
+        showOffer((size_t)indexOf(id));
 }
 
 void AIChatComponent::EditWatch::refreshPrices() {
@@ -433,7 +554,8 @@ void AIChatComponent::EditWatch::fillNote(RecalculateNote& note, const PlanEdits
     const auto kind = edits.offer == Offer::unusable ? RecalculateNote::Kind::unusable
                       : edits.offer == Offer::usable ? RecalculateNote::Kind::usable
                                                      : RecalculateNote::Kind::recalculating;
-    note.setContent(kind, edits.offer == Offer::recalculating ? juce::String(kRecalculatingLine) : edits.line, cost,
+    const juce::String working = edits.yours ? kRecalculatingLine : kRecalculatingCardsLine;
+    note.setContent(kind, edits.offer == Offer::recalculating ? working : edits.line, cost,
                     cost == "Free" ? "Up to " + juce::String(FreeRetryCount::kFreeADay) + " a day are free"
                                    : "Recalculating counts as one use");
 }

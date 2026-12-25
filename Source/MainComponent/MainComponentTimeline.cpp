@@ -334,7 +334,7 @@ void MainComponent::startFreshUndoHistory() {
     synth::ui::glyph_morph::forgetDocument();
     if (touchedControl_ != nullptr)
         touchedControl_->forget();
-    aiChatComponent.selectionChips().clearPins(); // another project: its things are not the ones pinned
+    aiChatComponent.selectionChips().projectReplaced(); // its things are not the ones pinned or sent
 }
 
 // The graph node carrying this uuid, or nullptr.

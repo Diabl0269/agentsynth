@@ -8,6 +8,7 @@
 #include "../../Layout/RealKeyDelivery.h"
 #include "AIChatComponentTestFixture.h"
 #include "MainComponent/MainComponentAISelection.h"
+#include "Mixer/MixerModel/MixerModel.h"
 #include "PlanRig.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentWordReply.h"
@@ -266,9 +267,13 @@ TEST_F(PinsInTheApp, EachClipAskedAboutGetsAChipThatFollowsItsNameDeleteAndUndo)
     chips().poll();
     EXPECT_EQ(chips().pinTexts(), "Clip: Opening, bars 1|Clip: Verse, bars 3") << "undo brings it back";
 
+    chips().armChips();
+    chips().beginRequest();
+    ASSERT_FALSE(chips().sentIds().isEmpty());
     mc_->newPatchForTest();
     chips().poll();
     EXPECT_EQ(chips().pinTexts(), "") << "another project: nothing stays pinned";
+    EXPECT_TRUE(chips().sentIds().isEmpty()) << "nor counts as what the last message was about";
 }
 
 TEST_F(PinsInTheApp, ACardPinIsGoneWithItsCardAndBackWithUndo) {
@@ -291,6 +296,26 @@ TEST_F(PinsInTheApp, ACardPinIsGoneWithItsCardAndBackWithUndo) {
     ASSERT_TRUE(mc_->getUndoManager().undo());
     chips().poll();
     EXPECT_EQ(chips().pinTexts(), "Card: Filter") << "the card is the same one again";
+}
+
+TEST_F(PinsInTheApp, AMixerControlPinFollowsItsTracksName) {
+    auto& doc = mc_->getTimelineDoc();
+    mc_->simulateAddAudioTrackClick();
+    const auto added = doc.getTracks().back().id;
+    ASSERT_TRUE(doc.setTrackName(added, "Vocals"));
+    const auto snapshot =
+        synth::buildMixerSnapshot(mc_->getAudioEngine().getGraph(), doc, mc_->getGraphEditor().getMacros());
+    const auto strip = std::find_if(snapshot.columns.begin(), snapshot.columns.end(),
+                                    [](const auto& column) { return column.name == "Vocals"; });
+    ASSERT_TRUE(strip != snapshot.columns.end());
+    const auto on = "strip:" + juce::String(strip->nodeId.uid) + ":";
+    mc_->getAiChatComponent().askAboutSelection(
+        {pin("Gain on Vocals", on + "gain"), pin("Solo on Vocals", on + "solo")});
+    chips().poll();
+    ASSERT_EQ(chips().pinTexts(), "About: Gain on Vocals|About: Solo on Vocals");
+    ASSERT_TRUE(doc.setTrackName(added, "Choir"));
+    chips().poll();
+    EXPECT_EQ(chips().pinTexts(), "About: Gain on Choir|About: Solo on Choir");
 }
 
 TEST_F(PinsInTheApp, AClipDraggedOntoTheChatFieldIsPinnedAndDoesNotMove) {

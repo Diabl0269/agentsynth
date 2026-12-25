@@ -274,8 +274,6 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         juce::String prose;
         juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
         auto followUps = takeFollowUps(plan);
-        if (const auto was = editWatch_->takeRecalculated(); was.isValid())
-            retried = was;
         messages.push_back({"assistant", prose.trim(), ""});
         messages.back().responseMs = elapsed;
         cardReply_->stamp(messages.back());
@@ -299,7 +297,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         if (!plan.isVoid() && isSongShapedPlan(plan))
             transcript.updateTurn(turn, [](ChatTurn& t) { t.kind = ChatTurn::Kind::song; });
         retryReason = planRetry_->reasonToRetry(messages.back(), plan);
-        answerIndex = messages.size() - 1;
+        answerIndex = editWatch_->settle(retryReason.has_value(), retried);
 
         // Local-first — every session writes here regardless of plan, right after the assistant
         // turn lands and `messages` reflects the full exchange. Not in the service's own callback:
@@ -310,10 +308,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         recordFailure(turn, error.message);
         if (blank || dropped)
             notice->reason = dropped ? "The request was dropped" : "The answer came back empty";
-        notice->resendText = lastRequestText_;
-        notice->resendReplyId = cardReply_->anchorId();
-        notice->resendWords = wordReplies_->snapshot();
-        notice->resendSelection = selection_->snapshot();
+        editWatch_->keepRequest(*notice);
         pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
@@ -324,15 +319,20 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         messages.back().responseMs = elapsed;
     }
 
+    const int top = viewport.getViewPositionY();
+    const size_t shown = answerIndex.value_or(messages.size() - 1);
     updateChatDisplay();
+    editWatch_->follow(shown, top);
     if (aiResponse.success)
-        crossFadeTo(messages.size() - 1, retried);
+        crossFadeTo(shown, retried);
     inputField.grabKeyboardFocus();
     focusNewestRetry();
     agentAsks_->answered(answerIndex, error, retryReason.has_value());
     placing_->applyByItself(answerIndex, retryReason.has_value());
-    if (retryReason)
+    if (retryReason) {
         planRetry_->retry(turn, *retryReason);
+        editWatch_->follow(shown, top); // the wait's redraw went to the end
+    }
 }
 
 // Called when a message carrying a plan is created (a live answer or a history replay), through

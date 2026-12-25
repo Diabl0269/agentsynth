@@ -2,6 +2,7 @@
 
 #include "AI/PlanRevert/PlanPlacement.h"
 #include "AIChatComponent.h"
+#include "CardUndoState.h"
 #include "RecalculateNote.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "WordReplyContext.h"
@@ -18,7 +19,8 @@ struct PlanEdits {
     bool merge = true;      // the mode the preview ran the plan in
     std::shared_ptr<const planrevert::PlanSnapshot> seen;  // null: nothing to compare with
     std::shared_ptr<const planplace::Placement> placement; // where its new parts go, as the card shows it; may be null
-    bool editedMeanwhile = false; // something in the project changed while the AI worked, used or not
+    std::vector<CardUndoState> byCards; // what cards of this chat did to the project since `seen`, in order
+    bool editedMeanwhile = false;       // something in the project changed while the AI worked, used or not
 
     juce::String text; // the request, sent again by Recalculate with what it carried
     std::int64_t replyId = 0;
@@ -26,7 +28,8 @@ struct PlanEdits {
     std::shared_ptr<const selectionctx::Snapshot> selection;
 
     Offer offer = Offer::none;
-    juce::String line, changed; // the offer's sentence, and what it says the user changed
+    juce::String line, changed; // the offer's sentence, and what it says has changed
+    bool yours = true;          // the user changed it; false: a card of this chat did
     Offer before = Offer::none; // what a recalculation that ends with no answer goes back to
     bool accepted = false;      // Apply anyway was pressed for this offer
     bool fadeInPending = false; // the card is new: its note slides in once it is on screen
@@ -69,20 +72,34 @@ struct AIChatComponent::EditWatch {
     void landed(MessageData& answer, const juce::var& plan);
     /** The person moved the plan's new part to another place, and `data` holds that preview: other tracks may count. */
     void placeChanged(MessageData& data, const juce::var& plan);
-    /** Before a recalculated answer is previewed: it keeps the place picked on the card it replaces. */
+    /** Before a recalculated answer is previewed: it keeps the place picked on the card it is to replace. */
     void keepPlace(MessageData& answer) const;
+    /** The answer is last in the chat and judged; a recalculated one moves to its card. It takes the card's place when
+     *  its plan can be applied (`was` becomes a picture of the card to fade from), else it goes under the card, which
+     *  keeps its offer. `asksAgain`: the automatic retry follows, for the same card. Returns the answer's index. */
+    size_t settle(bool asksAgain, juce::Image& was);
+    /** After a redraw: an answer that is not the last message is brought into view from where the list was. */
+    void follow(size_t index, int topBefore);
     /** The one gate every Apply goes through. False when the card asks first. */
     bool mayApply(size_t index);
     void applied(MessageData& data);
-    void recalculate(std::int64_t id);
+    /** A card's Apply, Undo or Apply again changed the project: no edit of the user's. */
+    void changedByCard(const CardUndoState& change);
+    /** False when nothing was sent: the card offers nothing, or something else than it showed. */
+    bool recalculate(std::int64_t id);
+    /** Puts the request that just failed into the notice about it. */
+    void keepRequest(ChatNotice& notice);
+    /** The notice's button for a failed Recalculate: the card recalculates again, or shows what it can do by now. False
+     *  when the notice is about an ordinary request, or its card is gone or applied. */
+    bool tryAgain(const ChatNotice& notice);
     /** The wait is over, however it ended: a card that was recalculating has its offer back. */
     void waitEnded();
-    /** Takes the recalculated message out as its answer arrives; a picture of its card to fade from. */
-    juce::Image takeRecalculated();
     /** The card itself says it is working, so the chat needs no thinking row. */
     bool cardShowsWait() const;
     /** Another project is open: what the requests saw means nothing now. */
     void dropSnapshots();
+    /** The same for a list of messages that is not on screen; true when a notice left it. */
+    static bool forgetProject(std::vector<MessageData>& list);
     /** The account changed, so prices may have. */
     void refreshPrices();
     void fillNote(RecalculateNote& note, const PlanEdits& edits) const;
@@ -111,8 +128,9 @@ private:
     bool noted_ = false; // the user has edited something during this wait
     int noteY_ = 0;      // where the note sat last, for leaving
     bool marked_ = false;
-    std::int64_t recalculating_ = 0;                // the message id whose request is out again
-    std::shared_ptr<const PlaceState> placeBefore_; // of the card the recalculated answer replaces
+    std::int64_t recalculating_ = 0;     // the message id whose request is out again
+    std::int64_t lastAnswer_ = 0;        // the refused answer to it that the automatic retry follows, or 0
+    std::vector<CardUndoState> byCards_; // for the request in flight, as PlanEdits::byCards
     std::shared_ptr<void> undoHook_;
     std::unique_ptr<RecalculateNote> note_;
     std::unique_ptr<synth::ui::FadeVisibility> noteFade_;
