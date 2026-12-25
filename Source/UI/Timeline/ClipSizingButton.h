@@ -32,6 +32,10 @@ public:
     bool isCaptionShown() const noexcept { return captionShown_; }
     // The width the control needs: the same in every mode, so choosing one never moves its neighbours.
     int getFixedWidth() const;
+    // The same while the caption slides in or out: the width it has reached.
+    int getSlidingWidth() const;
+    // The width with the captions on, whether or not they are.
+    int getWidestCaptionWidth() const;
 
     std::function<void(synth::ClipSizingMode)> onModeChanged;
     // A test replaces the real popup with a capture of the menu.
