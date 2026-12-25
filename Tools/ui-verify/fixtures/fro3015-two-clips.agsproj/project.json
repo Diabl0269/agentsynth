@@ -5,7 +5,7 @@
     "nextTrackId": 3,
     "nextClipId": 3,
     "nextLaneId": 1,
-    "nextNoteId": 3,
+    "nextNoteId": 5,
     "nextMarkerId": 1,
     "tracks": [
       {
@@ -65,7 +65,7 @@
             "muted": false,
             "notes": [
               {
-                "id": 1,
+                "id": 3,
                 "startBeat": 0.0,
                 "lengthBeats": 1.0,
                 "pitch": 60,
@@ -74,7 +74,7 @@
                 "muted": false
               },
               {
-                "id": 2,
+                "id": 4,
                 "startBeat": 2.0,
                 "lengthBeats": 1.0,
                 "pitch": 64,

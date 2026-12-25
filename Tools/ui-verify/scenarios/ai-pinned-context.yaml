@@ -60,7 +60,6 @@ steps:
   - mark: {check: 4, name: delete-and-undo, before_s: 4}
   - click: {id: "Message to the AI assistant"}
   - key: {keys: "shift+tab"}
-  - key: {keys: "shift+tab"}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: keys-on-a-chip}
   - glide: {name: backspace-one-chip, do: {key: {keys: backspace}}}

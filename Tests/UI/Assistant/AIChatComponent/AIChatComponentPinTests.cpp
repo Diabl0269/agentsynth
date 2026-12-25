@@ -24,6 +24,7 @@
 #include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/OpenedFrom.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
@@ -312,8 +313,18 @@ TEST_F(PinsInTheApp, ACardPinIsGoneWithItsCardAndBackWithUndo) {
 TEST_F(PinsInTheApp, AMixerControlPinFollowsItsTracksName) {
     auto& doc = mc_->getTimelineDoc();
     mc_->simulateAddAudioTrackClick();
-    const auto added = doc.getTracks().back().id;
-    ASSERT_TRUE(doc.setTrackName(added, "Vocals"));
+    const auto made = doc.getTracks().back().name;
+    // A boxed channel goes by its macro's name, and renaming the macro renames its track with it.
+    const auto rename = [this](const juce::String& from, const juce::String& to) {
+        auto& editor = mc_->getGraphEditor();
+        for (const auto& macro : editor.getMacros().getAll())
+            if (macro.name == from) {
+                editor.getMacroController().renameMacro(juce::String(macro.id), to);
+                return true;
+            }
+        return false;
+    };
+    ASSERT_TRUE(rename(made, "Vocals")) << made;
     const auto snapshot =
         synth::buildMixerSnapshot(mc_->getAudioEngine().getGraph(), doc, mc_->getGraphEditor().getMacros());
     const auto strip = std::find_if(snapshot.columns.begin(), snapshot.columns.end(),
@@ -324,7 +335,7 @@ TEST_F(PinsInTheApp, AMixerControlPinFollowsItsTracksName) {
         {pin("Gain on Vocals", on + "gain"), pin("Solo on Vocals", on + "solo")});
     chips().poll();
     ASSERT_EQ(chips().pinTexts(), "About: Gain on Vocals|About: Solo on Vocals");
-    ASSERT_TRUE(doc.setTrackName(added, "Choir"));
+    ASSERT_TRUE(rename("Vocals", "Choir"));
     chips().poll();
     EXPECT_EQ(chips().pinTexts(), "About: Gain on Choir|About: Solo on Choir");
 }
