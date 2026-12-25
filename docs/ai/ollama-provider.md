@@ -52,7 +52,10 @@ Three rules make that hold:
    (`FATAL: exception not rethrown`).
 3. **Shutdown fails the queue instead of discarding it.** `~OllamaProvider()` sets `isShuttingDown`,
    so late `sendPrompt()` calls fail immediately rather than resurrecting a thread on a dying
-   object, then calls `stopThread(2000)`. Requests still queued are failed with `"Error: Request
+   object, cancels every accepted request (aborting the stream the worker is blocked on, which never
+   looks at the thread's exit flag), then calls `stopThread(2000)`. Without the abort JUCE force-kills
+   the worker inside the system's network code, whose lock stays held for every later web request of
+   the process. Requests still queued are failed with `"Error: Request
    cancelled - the Ollama provider is shutting down."` **inline**, not via
    `MessageManager::callAsync`, because the message loop cannot be trusted to run a deferred
    callback before the provider is gone. Every shutdown callback has therefore already fired by the
@@ -112,8 +115,8 @@ How the read is aborted, in order of preference:
 - **The `cancelled` flag alone** — the fallback for any other stream type. The worker finishes the
   read and discards the response. Still correct, just not prompt.
 
-Model discovery (`fetchAvailableModels`) passes a no-op publisher: it is not cancellable and is
-bounded by its own 4 s connection timeout.
+Model discovery (`fetchAvailableModels`) publishes its stream too, so the destructor can abort it.
+It has no user-visible Cancel, and its own 4 s connection timeout bounds it otherwise.
 
 Locked by `OllamaProviderTest.CancelledRequestInvokesCallbackWithCancelledKind`,
 `CancelDoesNotBlockSubsequentRequest`, `CancelOfUnknownRequestIdIsSafeNoOp`,

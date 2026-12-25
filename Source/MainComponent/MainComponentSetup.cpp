@@ -311,6 +311,12 @@ void MainComponent::wireAiChatAndAccount() {
 
     aiService.addListener(this);
     undoManager.setGraphEditor(&graphEditor);
+    // A step can take away the track or the recording tap a take is writing through, and with it the take.
+    undoManager.setUndoBlocker([this] {
+        if (isRecordingActive())
+            statusBar.showMessage("Can't undo or redo while recording");
+        return isRecordingActive();
+    });
     setWantsKeyboardFocus(true);
 }
 
@@ -506,12 +512,14 @@ void MainComponent::wirePluginScanAndRecents() {
     // startPluginScan). The list IS needed in a hosted build, because a DAW session that hosts a
     // plugin still has to resolve its identity to something.
     auto* pluginBackend = dynamic_cast<synth::DefaultHostedPluginBackend*>(&synth::HostedPluginBackend::getDefault());
-    if (ownedAudioEngine == nullptr && pluginBackend != nullptr && pluginBackend->getScanService() != nullptr) {
-        // The plugin path with a resolver already installed: it is AgentSynthAudioProcessor's, and
-        // it outlives this editor (a host closes and reopens the window freely). Adopt it instead of
-        // installing ours over it — replacing it would leave the session with a resolver that dies
-        // with the window, which is the bug this branch exists to prevent.
-        activeScanService = pluginBackend->getScanService();
+    auto* installed = pluginBackend != nullptr ? pluginBackend->getScanService() : nullptr;
+    auto* adopted = audioEngine.getPluginScanService() != nullptr ? audioEngine.getPluginScanService() : installed;
+    if (ownedAudioEngine == nullptr && adopted != nullptr) {
+        // The plugin path: our processor's service, which outlives this editor. Never the installed one when we have
+        // our own: with a second instance loaded that one is its, and dies with it. Installed only over nothing.
+        activeScanService = adopted;
+        if (pluginBackend != nullptr && installed == nullptr)
+            pluginBackend->setScanService(adopted);
     } else {
         if (auto savedScanList = juce::parseXML(appProperties.getUserSettings()->getValue(kPluginScanListKey)))
             pluginScanService.loadFromXml(*savedScanList);

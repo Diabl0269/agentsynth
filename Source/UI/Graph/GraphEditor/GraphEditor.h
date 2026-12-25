@@ -146,7 +146,7 @@ public:
     void updateModulePosition(ModuleComponent* module);
 
     // Preset Management
-    void savePreset(juce::File file);
+    bool savePreset(juce::File file); // false when the write failed; the old file is then untouched
     juce::String loadPreset(juce::File file, bool append = false); // empty on success, else why not
     bool loadFactoryPreset(int index);
     void newPatch();
@@ -867,12 +867,12 @@ private:
     // replaceModule()'s undo-recording step (graph-only, or combined with the MIDI Remote doc).
     void recordReplaceModuleUndo(juce::AudioProcessorGraph& graph, const std::function<void()>& doReplace);
     AppUndoManager* undoManager = nullptr;
-    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_; // never null
+    AppUndoManager::Gesture modAmountUndo_, macroDragUndo_; // open while that drag runs
+    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_;      // never null
     synth::PluginCardLayoutStore* pluginCardLayoutStore_ = nullptr;
     synth::MidiRemoteProjectDoc* midiRemoteDocForUndo_ = nullptr; // see setMidiRemoteProjectDocForUndo
 
-    // See setPropertiesFile.
-    juce::PropertiesFile* propertiesFile_ = nullptr;
+    juce::PropertiesFile* propertiesFile_ = nullptr; // see setPropertiesFile
 
     // Unknown top-level JSON keys stashed on load and re-merged on save; only savePreset/loadPreset
     // touch it (newPatch() clears it).

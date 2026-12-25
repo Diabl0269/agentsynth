@@ -217,21 +217,23 @@ void ModuleComponent::wireEnvelopeGestureCallbacks() {
         return;
 
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    envelopeCurveEditor->onGestureStart = [safeThis] {
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the curve if its end never comes
+    envelopeCurveEditor->onGestureStart = [safeThis, gesture] {
         if (safeThis == nullptr)
             return;
         safeThis->envelopeCurveGestureActive = true;
         if (safeThis->undoManager != nullptr && safeThis->module != nullptr)
-            safeThis->undoManager->captureBeforeState(safeThis->owner.getAudioEngine().getGraph());
+            *gesture = safeThis->undoManager->beginGesture(safeThis->owner.getAudioEngine().getGraph());
     };
     // One undo entry per whole drag (mirrors wireEqGestureCallbacks), not per intermediate delta:
     // writeEnvelopeParamsFromCurve's setValueNotifyingHost calls never bracket themselves with
     // beginChangeGesture/endChangeGesture, so parameterGestureChanged never fires for them.
-    envelopeCurveEditor->onGestureEnd = [safeThis] {
+    envelopeCurveEditor->onGestureEnd = [safeThis, gesture] {
         if (safeThis == nullptr)
             return;
         if (safeThis->undoManager != nullptr && safeThis->module != nullptr)
-            safeThis->undoManager->pushSnapshotFromCapture(safeThis->owner.getAudioEngine().getGraph());
+            safeThis->undoManager->endGesture(safeThis->owner.getAudioEngine().getGraph(), *gesture);
+        gesture->reset();
         safeThis->envelopeCurveGestureActive = false;
         // Snap the graph to the quantised/clamped param values now that the gesture (and this
         // component's own suppression of the reverse sync) has ended.

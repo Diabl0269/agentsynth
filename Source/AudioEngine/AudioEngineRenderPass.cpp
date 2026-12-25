@@ -14,27 +14,6 @@
 
 namespace {
 
-/** Counts a render pass in and out for the whole of renderNextBlock — the audio half of the
- *  teardown handshake in AudioEngine::drainAudioCallbacks(). Allocation-free and lock-free; the
- *  cost is two atomic RMWs per pass.
- *
- *  Two monotonic counters rather than one in-flight count, because a plugin's audio thread renders
- *  back-to-back: a drain polling "is anything in flight?" can miss the microscopic gap between one
- *  block and the next forever, where "have the passes that were already running finished?" always
- *  completes within one block. */
-struct ScopedRenderPass {
-    ScopedRenderPass(std::atomic<std::uint64_t>& started, std::atomic<std::uint64_t>& finished) noexcept
-        : finished_(finished) {
-        // seq_cst, not acq_rel: this increment must not be reordered after the borrowed-pointer
-        // reads it protects, and a message thread that has already published a new pointer must
-        // then see this pass. Anything weaker leaves the Dekker-style store/load pair open.
-        started.fetch_add(1, std::memory_order_seq_cst);
-    }
-    ~ScopedRenderPass() { finished_.fetch_add(1, std::memory_order_release); }
-
-    std::atomic<std::uint64_t>& finished_;
-};
-
 // Replaces a non-finite sample (NaN or +-Inf) with silence. A raw IEEE-754 bit test, not
 // std::isfinite -- an exponent field of all 1s (0x7f800000) means Inf (zero mantissa) or NaN (any
 // nonzero mantissa); every other bit pattern, including -0.0 and every denormal, is finite and
@@ -218,11 +197,11 @@ void AudioEngine::drainRemoteSinkCalls() noexcept {
 }
 
 void AudioEngine::renderNextBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
-    // The one place a render pass is declared in flight. Both entry points (the standalone device
-    // callback and the hosted processBlock) funnel through here, so this single guard covers every
-    // read of the borrowed midiCaptureSink_ / automationRecordState_ pointers below — see
-    // drainAudioCallbacks(), which is what an owner destroying either of them waits on.
-    const ScopedRenderPass renderPassGuard(renderPassesStarted_, renderPassesFinished_);
+    // Both entry points (the standalone device callback and the hosted processBlock) funnel through here, so this
+    // guard covers every read of the borrowed midiCaptureSink_ / automationRecordState_ pointers below — see
+    // drainAudioCallbacks(), which is what an owner destroying either of them waits on. processHostBlock holds an
+    // outer one too, for its gate; nesting only makes the drain wait for the outer block.
+    const ScopedRenderPass renderPassGuard(*this);
     // Armed only in the run-rtsan build: an allocation, lock or I/O below is reported with its call stack.
     const synth::RealtimeScope realtimeScope;
 
@@ -394,7 +373,8 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     }
 
     // Every strip slot records what its channel strip just tapped, anchored where pushInputTakes anchored.
-    inputRecorder_.pushStripSlots(buffer.getNumSamples(), transport.getCurrentBlockInfo().blockStartSample);
+    inputRecorder_.pushStripSlots(buffer.getNumSamples(), transport.getCurrentBlockInfo().blockStartSample,
+                                  transport.getCurrentBlockInfo().looping);
 
     // The output peak the Master column reads once Master has inserts. Latched HERE -- straight after the graph,
     // before the metronome click -- so it is exactly what left the master chain and never includes the click. One

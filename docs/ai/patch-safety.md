@@ -114,6 +114,10 @@ still runs; the scope only changes which ids exist. A modulation's destination i
 `destPort` or `destParam`, at least one and agreeing when both are given
 ([patch format](patch-format.md#a-modulations-destination-destport-or-destparam)).
 
+**A module modulating itself is refused in a patch, not in the app's own data.** The user may route an LFO to its own
+rate, so a saved project, snippet or plugin state (`allowInternalModuleTypes`) may hold such a route and opens with it; a
+model-authored patch gets `ModulationSelfCycle`.
+
 ### Repair, one rule only
 
 A patch that states no `"mode"` and is rejected as a *replace* is re-validated as a *merge*, and

@@ -35,6 +35,8 @@ public:
     juce::AudioPluginInstance* boundInstance = nullptr;
     /** Parameters with a gesture in flight, so overlapping gestures still make one undo step. */
     std::set<const juce::AudioProcessorParameter*> activeGestures;
+    /** The undo gesture they share, open while any of them is. */
+    std::shared_ptr<void> undoGesture;
     /** "Add by moving a control in the plugin" while it is on; null otherwise. */
     std::unique_ptr<synth::ui::PluginTouchToAdd> touchToAdd;
 
