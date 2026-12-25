@@ -49,7 +49,7 @@ TEST(FormulaPanel, EmptyItSaysHowToStartDrawsAFlatLineAndOffersNeitherSaveNorUse
 
 TEST(FormulaPanel, AFormulaIsPicturedAsItIsTypedAndReturnUsesIt) {
     Box box;
-    box.panel.getField().setText("x*0.5");
+    box.panel.setText("x*0.5");
     EXPECT_EQ(box.panel.getHint(), "x runs from -1 to 1 across the shape");
     EXPECT_FLOAT_EQ(box.pictured(0), -0.5f);
     EXPECT_NEAR(box.pictured(kMiddle), 0.0f, 1e-6f);
@@ -63,9 +63,9 @@ TEST(FormulaPanel, AFormulaIsPicturedAsItIsTypedAndReturnUsesIt) {
 
 TEST(FormulaPanel, AMistakeKeepsTheLastGoodPictureSaysWhyAndTurnsUseOff) {
     Box box;
-    box.panel.getField().setText("sin(3*pi*x)");
+    box.panel.setText("sin(3*pi*x)");
     const auto good = box.panel.getPicture().getTargetCurve();
-    box.panel.getField().setText("sin(3*pi*x");
+    box.panel.setText("sin(3*pi*x");
     EXPECT_TRUE(box.panel.showsMistake());
     EXPECT_EQ(box.panel.getHint(), "A bracket is still open");
     EXPECT_EQ(box.panel.getField().getDescription(), "A bracket is still open") << "a screen reader finds it too";
@@ -78,7 +78,7 @@ TEST(FormulaPanel, AMistakeKeepsTheLastGoodPictureSaysWhyAndTurnsUseOff) {
 
 TEST(FormulaPanel, WIsForWavetablesOnlyAndThePictureStandsAtTheCardsPosition) {
     Box lane;
-    lane.panel.getField().setText("x*w");
+    lane.panel.setText("x*w");
     EXPECT_TRUE(lane.panel.showsMistake());
 
     Box table(FormulaTarget::Wavetable, "x*w", 0.5);

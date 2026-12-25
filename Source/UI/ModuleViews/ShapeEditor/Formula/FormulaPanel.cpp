@@ -162,11 +162,15 @@ void FormulaPanel::read() {
 }
 
 void FormulaPanel::setText(const juce::String& text) {
-    field_.setText(text, true);
+    field_.setText(text, false);
     field_.moveCaretToEnd();
+    read();
 }
 
+// The field reports a change in a later message, so Use and Save read the text themselves: what is used is what is
+// shown.
 void FormulaPanel::use() {
+    read();
     if (!formula_.has_value()) {
         juce::AccessibilityHandler::postAnnouncement(hint_.getText(),
                                                      juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -182,6 +186,7 @@ void FormulaPanel::use() {
 }
 
 void FormulaPanel::save() {
+    read();
     if (formula_.has_value())
         saveShapeAskingForName(synth::shapes::ShapeKind::Lfo, "Formula",
                                synth::shapes::waveFromFormula(*formula_, setup_.pictureW));

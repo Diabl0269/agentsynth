@@ -136,8 +136,9 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
             {"FormulaPanel",
              [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x)*x"}); },
              {}});
+        // The same box with a mistake in the text.
         list.push_back(
-            {"FormulaPanel (mistake)",
+            {"FormulaPanel",
              [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x"}); },
              {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
