@@ -51,6 +51,8 @@ steps:
   - key: {keys: right}
   - key: {keys: right}
   - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
   - expect: {id: timelineTopBarRing, topBarRing: "Select Tool"}
   - wait: {settleMs: 300}
   - screenshot: {id: timelinePanel, name: 4-ring-select, scale: 6}

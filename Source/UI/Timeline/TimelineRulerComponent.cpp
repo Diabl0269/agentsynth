@@ -20,7 +20,6 @@ namespace synth::ui {
 namespace {
 // Adaptive density thresholds (paint()). Deterministic and cheap — no font-width measurement —
 // so behaviour is identical across platforms/fonts, which is what the guard tests below rely on.
-constexpr double kMinLabelSpacingPx = 40.0; // never draw two bar labels closer than this
 // The beat-tick / beat-label band edges live in the header next to rulerTickPlanFor(), so the tests
 // assert against the same constants paint() reads.
 constexpr float kBarLabelFontHeight = 11.0f;
@@ -771,12 +770,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     const double startBeat = mapFirstVisibleBeat();
     const double endBeat = mapXToBeat(widthPx);
 
-    // Adaptive bar-label density: widen the stride by powers of two until labelled bars are at
-    // least kMinLabelSpacingPx apart, so labels never overlap regardless of zoom.
-    const double barWidthPx = beatsPerBar * mapPixelsPerBeat();
-    juce::int64 labelEveryNBars = 1;
-    while (barWidthPx * (double)labelEveryNBars < kMinLabelSpacingPx)
-        labelEveryNBars *= 2;
+    const auto labelStride = labelStrideFor(beatsPerBar * mapPixelsPerBeat());
 
     // Both fonts built once per paint, outside the bar sweep — the loop itself allocates nothing.
     const juce::Font barFont{juce::FontOptions(kBarLabelFontHeight)};
@@ -827,12 +821,12 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             g.drawVerticalLine((int)std::llround(x), 0.0f, (float)bounds.getHeight());
 
             const int numberWidth = (int)std::llround((double)juce::String(bar + 1).length() * 6.5);
-            if (bar >= 0 && (bar % labelEveryNBars) == 0 &&
-                !underChip((int)std::llround(x) + 3, numberWidth, labelRowHeight)) {
-                g.setColour(textMuted);
-                g.drawText(juce::String(bar + 1), (int)std::llround(x) + 3, 0, kBarLabelWidth, labelRowHeight,
-                           juce::Justification::centredLeft, false);
-            }
+            if (bar >= 0 && !underChip((int)std::llround(x) + 3, numberWidth, labelRowHeight))
+                paintBarLabel(g, bar, barBeat, (int)std::llround(x) + 3, labelRowHeight, labelStride, textMuted,
+                              [&](int clockX, int width) {
+                                  return underChip(clockX, width, labelRowHeight) ||
+                                         (tickPlan.drawBeatLabels && clockX + width > x + 3 + mapPixelsPerBeat());
+                              });
         }
 
         if (tickPlan.drawBeatTicks) {

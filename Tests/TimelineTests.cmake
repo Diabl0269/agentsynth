@@ -164,6 +164,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineTransportBarTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TrackMidiInputRecordTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TransportBarMidiLearnTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TransportReadoutTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineTransportBarTapAndReadoutTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TapTempoTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRowLayoutTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/AutomationLanes/AutomationLanesFoldTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/AutomationLanes/AutomationLanesAddRowTests.cpp

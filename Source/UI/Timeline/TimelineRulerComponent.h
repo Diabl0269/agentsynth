@@ -2,7 +2,9 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TimelineViewState.h"
+#include "Transport/TransportDoc.h"
 #include "UI/Chrome/ColourPickerPopup.h"
+#include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -176,6 +178,17 @@ public:
         adoptPunchState();
     }
     synth::TransportService* getTransport() const noexcept { return transport_; }
+
+    /** Labels each bar's number with its clock time ("00:08") beside it; the transport readout's Time and Both modes.
+     *  The labels then keep further apart, so the extra text never overlaps the next. */
+    void setShowClockLabels(bool show);
+    bool getShowClockLabels() const noexcept { return showClockLabels_; }
+    /** The owner's transport poll: repaints when the tempo map the clock times are read from has changed. */
+    void refreshClockLabels();
+    /** 0 = no clock times, 1 = fully shown; between while they fade. */
+    float getClockLabelAmountForTest() const noexcept { return clockAmount_; }
+    bool isClockFadingForTest() const noexcept { return clockAnim_.isRunning(); }
+    void completeClockFadeForTest() { clockAnim_.completeForTest(); }
 
     // ---- Markers ----
     //
@@ -412,6 +425,15 @@ private:
 
     juce::Rectangle<float> tempoChipBounds(int bar, const juce::String& text, float glyph = 0.0f) const;
     void paintTempoChips(juce::Graphics& g) const;
+    /** Every how many bars a number is drawn, without and with the clock times beside them (TimelineRulerClock.cpp). */
+    struct LabelStride {
+        juce::int64 plain = 1, withClock = 1;
+    };
+    LabelStride labelStrideFor(double barWidthPx) const noexcept;
+    /** One bar's number (and clock time) at `x`, faded as the stride and the times come and go. */
+    void paintBarLabel(juce::Graphics& g, juce::int64 bar, double barBeat, int x, int labelRowHeight,
+                       LabelStride stride, juce::Colour numberColour,
+                       const std::function<bool(int x, int width)>& covered) const;
     void syncRampGlyphs();
     void setHoveredTempoBar(int bar);
     bool handleTempoMouseDown(const juce::MouseEvent& e);
@@ -470,6 +492,11 @@ private:
     double lastPostedLoopEnd_ = -1.0;
     double lastPostedSeekBeat_ = -1.0;
     int seekPostCount_ = 0;
+    bool showClockLabels_ = false;
+    float clockAmount_ = 0.0f;
+    std::optional<synth::TransportDoc> clockDoc_; // the tempo map the painted times came from
+    juce::VBlankAnimatorUpdater clockUpdater_{this};
+    AnimationDriver clockAnim_;
     bool zoneDragging_ = false; // a loop or scrub gesture is live (press to release)
     struct LoopBefore {
         double start = 0.0, end = 0.0;
