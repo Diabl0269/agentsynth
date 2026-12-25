@@ -6,4 +6,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/SongSteps/SongDetailsTextTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/SongSteps/SongStepsServiceTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/SongSteps/SongStepsLiveTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentSteerTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/SongChangeOfferTests.cpp
 )

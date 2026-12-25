@@ -4,6 +4,8 @@
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/KnowledgeStore.h"
 #include "AI/PatchEval.h"
+#include "AI/PlanRevert/PlanRevert.h"
+#include "AI/SongSteps/SongChange.h"
 #include "Music/SongKey.h"
 #include <gtest/gtest.h>
 
@@ -29,6 +31,11 @@ public:
         routes.push_back(route);
         lastPlanBody = body;
         AIResponse response;
+        if (route == "/v1/song/change") {
+            response = changeAnswer;
+            cb(response);
+            return {3};
+        }
         response.success = planStatus == 200;
         response.content = kPlanData;
         response.error.httpStatus = planStatus == 200 ? 0 : planStatus;
@@ -60,6 +67,7 @@ public:
     int planStatus = 200;
     std::vector<juce::String> lines;
     AIResponse finish{true, {}, {}, {}, {}, {}};
+    AIResponse changeAnswer{true, {}, {}, {}, {}, {}};
     std::vector<juce::String> routes;
     juce::var lastPlanBody, lastBuildBody;
     std::vector<uint64_t> cancelled;
@@ -314,11 +322,12 @@ TEST_F(SongStepsServiceTest, AnErrorLineEndsTheBuildAsFailedWithTheRefund) {
     EXPECT_EQ(graph->getNumNodes(), 0);
 }
 
-TEST_F(SongStepsServiceTest, AStreamThatEndsWithoutAFinalLineIsAFailureNotASilentSuccess) {
+// A dropped connection is the app leaving, to the server: the uses stay spent, so nothing may say they came back.
+TEST_F(SongStepsServiceTest, AStreamThatEndsWithoutAFinalLineIsAFailureThatPromisesNoRefund) {
     provider->lines = {R"({"type":"step","id":"track:Kit","status":"running"})"};
     const auto outcome = build();
     EXPECT_EQ(outcome.kind, AIIntegrationService::SongBuildOutcome::Kind::failed);
-    EXPECT_TRUE(outcome.refunded);
+    EXPECT_FALSE(outcome.refunded);
 }
 
 TEST_F(SongStepsServiceTest, ExpiredQuotaAndCancelledHaveTheirOwnOutcomes) {
@@ -373,6 +382,148 @@ TEST_F(SongStepsServiceTest, KnowledgeReasonsAreNeverInThePlanOrBuildBody) {
         EXPECT_TRUE(json.contains("Slow, dark pads")) << json;
         EXPECT_FALSE(json.contains("SECRET")) << json;
     }
+}
+
+namespace {
+
+const char* kChangeData = R"({"changeId":"c9","changesNothing":false,"removed":["Keys"],"added":[],
+    "redone":{"notes":["Kit"],"sounds":[],"automation":false},"kept":{"notes":[],"sounds":["Kit"],"automation":true},
+    "sections":{"removed":[],"added":[],"changed":[]},"tempo":null,"key":null,"price":{"units":2,"estimatedUsd":0.01},
+    "planCharged":0,"plan":{"title":"Darker","bpm":174,"key":"C major","sections":[],"tracks":[]},"steps":[]})";
+
+// One MIDI track of this name with one note, and an oscillator: a song small enough to compare whole.
+juce::var songWithTrack(const juce::String& name) {
+    return juce::JSON::parse(R"({"mode":"merge","nodes":[],"timelineOps":[{"op":"addTrack","kind":"midi","name":")" +
+                             name + R"("},{"op":"placeClips","track":")" + name +
+                             R"(","clips":[{"startBeat":0,"lengthBeats":4,"name":"A","notes":[
+                             {"startBeat":0,"lengthBeats":1,"pitch":60,"velocity":100}]}]}]})");
+}
+
+juce::StringArray trackNames(const TimelineDoc& doc) {
+    juce::StringArray names;
+    for (const auto& track : doc.getTracks())
+        names.add(track.name);
+    return names;
+}
+
+} // namespace
+
+TEST_F(SongStepsServiceTest, AChangeAsksWithTheBuildIdAndSpendsNothing) {
+    provider->changeAnswer.content = kChangeData;
+    std::optional<songsteps::SongChange> answer;
+    service->changeSong("b1", "no keys", [&](const songsteps::SongChange* change, const AIProvider::AIError&) {
+        if (change != nullptr)
+            answer = *change;
+    });
+    EXPECT_EQ(provider->routes, std::vector<juce::String>{"/v1/song/change"}) << "no build is asked for";
+    EXPECT_EQ(provider->lastPlanBody["buildId"].toString(), juce::String("b1"));
+    EXPECT_EQ(provider->lastPlanBody["userPrompt"].toString(), juce::String("no keys"));
+    ASSERT_TRUE(answer.has_value());
+    EXPECT_EQ(answer->changeId, juce::String("c9"));
+    EXPECT_EQ(answer->units, 2);
+}
+
+TEST_F(SongStepsServiceTest, ARefusedChangeCarriesTheCodeAndA404NeverHidesTheSongRoutes) {
+    provider->changeAnswer.success = false;
+    provider->changeAnswer.error.kind = AIProvider::AIErrorKind::Schema;
+    provider->changeAnswer.error.httpStatus = 404;
+    provider->changeAnswer.error.code = "BUILD_NOT_FOUND";
+    AIProvider::AIError refused;
+    service->changeSong("b1", "no keys", [&](const songsteps::SongChange* change, const AIProvider::AIError& error) {
+        EXPECT_EQ(change, nullptr);
+        refused = error;
+    });
+    EXPECT_EQ(refused.httpStatus, 404);
+    EXPECT_EQ(refused.code, juce::String("BUILD_NOT_FOUND"));
+    EXPECT_TRUE(service->canPlanSongs()) << "a build the server forgot is not a server without songs";
+}
+
+TEST_F(SongStepsServiceTest, AnUnreadableChangeAnswerIsAFailureNotAFreeChange) {
+    provider->changeAnswer.content = R"({"changeId":"c9","changesNothing":false})";
+    bool failed = false;
+    service->changeSong("b1", "x", [&](const songsteps::SongChange* change, const AIProvider::AIError& error) {
+        failed = change == nullptr && error.kind == AIProvider::AIErrorKind::Schema;
+    });
+    EXPECT_TRUE(failed);
+}
+
+TEST_F(SongStepsServiceTest, AChangeBuildSendsOnlyItsIdAndAppliesWithTheChangedKey) {
+    TimelineDoc doc;
+    PlanFakeHost host(doc, *graph);
+    service->setTimelineContext(&doc, nullptr);
+    service->setTimelineOpsHost(&host);
+    provider->lines = {doneLine()};
+    auto changed = plan().plan;
+    changed.key = "C major";
+    AIIntegrationService::SongBuildOutcome outcome;
+    AIIntegrationService::SongBuildCallbacks callbacks;
+    callbacks.onFinished = [&](const auto& o) { outcome = o; };
+    service->buildSongChange("c9", changed, "no keys", callbacks);
+    EXPECT_EQ(provider->routes.back(), juce::String("/v1/song/change/build"));
+    EXPECT_EQ(provider->lastBuildBody["changeId"].toString(), juce::String("c9"));
+    EXPECT_FALSE(provider->lastBuildBody.hasProperty("plan"));
+    EXPECT_EQ(outcome.kind, AIIntegrationService::SongBuildOutcome::Kind::applied) << outcome.message;
+    ASSERT_EQ(host.songKeys.size(), 1u);
+    EXPECT_TRUE(sameKey(host.songKeys[0], makeScale(0, scalePresetIndex("Major"))));
+}
+
+TEST_F(SongStepsServiceTest, ASupersededStreamEndsAsSupersededAndNeverAsAFailure) {
+    provider->lines = {R"({"type":"steps","buildId":"b1","steps":[]})", R"({"type":"superseded"})"};
+    const auto outcome = build();
+    EXPECT_EQ(outcome.kind, AIIntegrationService::SongBuildOutcome::Kind::superseded);
+    EXPECT_EQ(graph->getNumNodes(), 0);
+}
+
+TEST_F(SongStepsServiceTest, AnArrivingSongIsHeldOrDroppedWhenTheCallerSaysSo) {
+    provider->lines = {doneLine()};
+    using Arrival = AIIntegrationService::SongArrival;
+    using Kind = AIIntegrationService::SongBuildOutcome::Kind;
+    for (const auto& [arrival, kind] : {std::pair{Arrival::hold, Kind::held}, {Arrival::discard, Kind::superseded}}) {
+        AIIntegrationService::SongBuildOutcome outcome;
+        AIIntegrationService::SongBuildCallbacks callbacks;
+        callbacks.onArrival = [arrival = arrival] { return arrival; };
+        callbacks.onFinished = [&](const auto& o) { outcome = o; };
+        service->buildSong("x", plan(), callbacks);
+        EXPECT_EQ(outcome.kind, kind);
+        EXPECT_EQ(graph->getNumNodes(), 0) << "nothing reaches the project";
+        EXPECT_EQ(outcome.done.envelope.isObject(), true) << "the song is kept for the caller";
+    }
+}
+
+TEST_F(SongStepsServiceTest, ReplacingASongIsOneUndoStepBackToTheFirstOne) {
+    TimelineDoc doc;
+    PlanFakeHost host(doc, *graph);
+    service->setTimelineContext(&doc, nullptr);
+    service->setTimelineOpsHost(&host);
+    service->setUndoManager(&host.undo);
+    const auto empty = service->capturePlanSnapshot();
+    ASSERT_TRUE(empty.has_value());
+    ASSERT_TRUE(service->applyProjectEdit(songWithTrack("First")).ok);
+    ASSERT_EQ(trackNames(doc), juce::StringArray("First"));
+
+    const auto result = service->replaceSong(&*empty, songWithTrack("Second"), nullptr, "darker", "Second song");
+    ASSERT_TRUE(result.ok) << result.message;
+    EXPECT_EQ(trackNames(doc), juce::StringArray("Second"));
+    EXPECT_EQ(service->getHistory().back().content, juce::String("Built the song Second song."));
+    host.undo.undo();
+    EXPECT_EQ(trackNames(doc), juce::StringArray("First")) << "one Cmd+Z brings the first song back whole";
+    host.undo.undo();
+    EXPECT_TRUE(trackNames(doc).isEmpty());
+}
+
+TEST_F(SongStepsServiceTest, ARefusedReplacementLeavesTheFirstSongInTheProject) {
+    TimelineDoc doc;
+    PlanFakeHost host(doc, *graph);
+    service->setTimelineContext(&doc, nullptr);
+    service->setTimelineOpsHost(&host);
+    service->setUndoManager(&host.undo);
+    const auto empty = service->capturePlanSnapshot();
+    ASSERT_TRUE(service->applyProjectEdit(songWithTrack("First")).ok);
+    const auto turns = service->getHistory().size();
+    const auto broken = juce::JSON::parse(R"({"mode":"merge","nodes":[{"id":1,"type":"NoSuchModule"}]})");
+    EXPECT_FALSE(service->replaceSong(&*empty, broken, nullptr, "darker", "x").ok);
+    EXPECT_EQ(trackNames(doc), juce::StringArray("First"));
+    EXPECT_EQ(service->getHistory().size(), turns) << "a song that was never put in is not remembered as built";
 }
 
 } // namespace synth

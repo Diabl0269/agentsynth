@@ -7,6 +7,7 @@
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "ChatQuestion.h"
@@ -98,6 +99,7 @@ void AIChatComponent::setProjectLoading(bool loading) {
     if (loading) {
         dropCardSnapshots();
         agentAsks_->cleared();
+        steer_->leave(); // a song still building belongs to the project that is closing
     }
     // A request in flight keeps Send disabled either way; its reply re-enables it (unless a load is running again).
     sendButton.setEnabled(!loading && !isWaitingForResponse);
@@ -106,7 +108,11 @@ void AIChatComponent::setProjectLoading(bool loading) {
 
 void AIChatComponent::sendButtonClicked() {
     if (projectLoading_)
-        return; // Enter in the input reaches here too: nothing goes out while a project loads
+        return;                   // Enter in the input reaches here too: nothing goes out while a project loads
+    if (steer_->takesMessage()) { // a song is building: the message is a change to it
+        steer_->askFromField();
+        return;
+    }
     const auto field = inputField.getText().trim();
     if (field.isEmpty() && !wordReplies_->hasChips())
         return;

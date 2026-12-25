@@ -1,0 +1,50 @@
+# The song finishes before the offer is answered. Check 3 and 4.
+#
+# What a user does: asks for a change and lets the song finish. The offer stays on the finished card with its price;
+# "Change it" builds the change and puts the new song in place of the first one. One Cmd+Z brings the first song back,
+# four tracks with Keys, and Shift+Cmd+Z the changed one.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat draws its cards again when a build starts and ends; the proof is the offer and the song"}
+save_project: ai steer song finished first
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, songStepMs: 700, songChange: keys}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make me a dark techno song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: planBuildButton, showing: true, within_ms: 8000}
+  - click: {id: planBuildButton}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 5000}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "no keys, darker drop"}
+  - key: {keys: return}
+  - expect: {id: songChangeConfirm, showing: true, within_ms: 6000}
+  - expect: {id: songPlay, showing: true, within_ms: 30000}
+  - expect: {count: {prefix: "songSummaryDot", equals: 4}, within_ms: 3000}
+  - expect: {id: songChangeConfirm, contains: {text: "2 more uses"}}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: finished-with-offer}
+  - glide: {name: change-starts, do: {click: {id: songChangeConfirm}}}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 3000}
+  - expect: {id: songPlay, showing: true, within_ms: 30000}
+  - expect: {count: {prefix: "songSummaryDot", equals: 3}, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: changed-song-is-in}
+  - key: {keys: "cmd+z"}
+  - expect: {count: {prefix: "songSummaryDot", equals: 4}, within_ms: 5000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: one-undo-first-song-back}
+  - key: {keys: "cmd+shift+z"}
+  - expect: {count: {prefix: "songSummaryDot", equals: 3}, within_ms: 5000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: redo-changed-song}

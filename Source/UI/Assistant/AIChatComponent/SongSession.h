@@ -12,7 +12,8 @@ struct SongSectionRef {
     int nth = 0;
 };
 
-struct PlaceState; // PlaceState.h
+struct PlaceState;   // PlaceState.h
+struct SongSteering; // SongSteering.h
 
 // Everything the two song cards show, kept in the chat message (MessageData::song) and never in a card: the chat
 // rebuilds its bubbles on a redraw, so a card is only a view of this.
@@ -55,9 +56,10 @@ struct SongSession {
     bool undoable = false;
     bool undone = false;
     juce::String failureText;
+    int usesToSay = 0;                      // cancelled or refunded: how many uses the card names; 0 = the plan's price
+    std::shared_ptr<SongSteering> steering; // its builds and the change asked for, once Build was pressed
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;
-    AIProvider::RequestId requestId;
     int turnIndex = -1;              // the ChatTranscript turn this session's plan and build are recorded in
     bool fadeInPending = true;       // the card that takes this phase fades in once
     bool buildAfterDownload = false; // Download first was pressed: build as soon as the core instruments are installed

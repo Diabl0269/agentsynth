@@ -76,7 +76,8 @@ as it was before.
 only if its build is newer than the one already there. `superseded`, or an older build failing, never ends the work
 while a newer build runs. A change that fails gives the card back to the build before it, whose finished steps may run
 again: the two streams race, so that is allowed from the moment the change starts. The card moves to the change's steps
-when they arrive, not when the button is pressed.
+when they arrive, not when the button is pressed. What the card shows in each state is in
+[changing a song](song-change.md).
 
 ## The cards
 

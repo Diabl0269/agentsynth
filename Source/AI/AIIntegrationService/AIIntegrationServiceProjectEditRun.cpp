@@ -5,7 +5,6 @@
 // live doc and graph, with the app's builds), which is what keeps a preview from describing an
 // apply that then fails. Documented in docs/ai/timeline-ops.md#one-edit-plan. Every literal here
 // reaches a chat card, so each is ASCII.
-#include "AIIntegrationService.h"
 #include "AIIntegrationServiceInternal.h"
 
 #include "AI/PatchEval.h"

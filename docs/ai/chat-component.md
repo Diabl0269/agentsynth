@@ -175,8 +175,9 @@ Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp`.
 A whole-song request on a hosted provider shows a plan card and then a live build card instead of one edit-plan card;
 the flow, the routing rule (`shouldPlanSong`) and the 404 fallback are in [song steps](song-steps.md). The state of both
 cards is `MessageData::song` (a `SongSession`), because the bubbles are rebuilt on every redraw. While a build runs the
-chat is waiting (Cancel, Escape, read-only input) but shows the build card instead of the thinking line and the one-answer
-timeout does not apply; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
+chat is waiting (Cancel, Escape) but shows the build card instead of the thinking line and the one-answer
+timeout does not apply; the message field stays open when the build can be [changed](song-change.md) and is
+read-only when it cannot; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
 geometry the bubble measures and places from.
 
 ## The song card
@@ -692,7 +693,7 @@ left.
   applied with `applyEditPlan(index)`, exactly the card's Apply (one undo step; the redrawn card reads Applied with
   Undo); a refused plan that `PlanRetry` asks for again keeps the job working; anything else ends it. A song plan
   (`handleSongPlan`) is built with `buildSongAt(index)` when the known uses left cover its price; the build's ending
-  (`handleSongFinished`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
+  (`AIChatComponent::Steer::settle`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
 - **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
   a new chat, a restored chat, a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`) or the document replaced at once by New or a preset (`documentReplacing`, from `MainComponent::guardUnsavedChanges`). After
   those, a late answer is shown as before but never applied for the agent.
@@ -881,6 +882,9 @@ focus ring, named "Apply edit plan" with the tooltip "Apply this answer to your 
 takes it back."; Save as preset is named "Save patch as preset" ("Preset saved" once
 saved) with the tooltip "Save this plan's patch as a preset without applying it to the project"; Show details, the
 thumbs and the comment field are named and tipped too.
+
+The offer to change a song is a **group** titled "Change to this song" whose description is everything it says; it is
+announced once, when it lands.
 
 Tab order is the input, Send (or Cancel, in the same slot), the message list, then the cards inside
 it in message order (`setExplicitFocusOrder` 1 to 4 on the input row and the list; the rest of the

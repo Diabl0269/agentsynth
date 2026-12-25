@@ -20,6 +20,9 @@ class AppUndoManager; // Forward declaration — the service only holds a non-ow
 namespace synth::planrevert {
 struct PlanSnapshot;
 }
+namespace synth::songsteps {
+struct SongChange;
+}
 namespace synth::planplace {
 enum class Choice;
 struct Placement;
@@ -279,25 +282,45 @@ public:
                                    const juce::var& previousPlan, SongPlanCallback callback);
 
     struct SongBuildOutcome {
-        enum class Kind { applied, rejected, failed, cancelled, expired, quotaExceeded };
+        // superseded: a change of this song took its place. held: the song is ready and waits for replaceSong().
+        enum class Kind { applied, rejected, failed, cancelled, expired, quotaExceeded, superseded, held };
         Kind kind = Kind::failed;
         juce::String message;        // failed, rejected, expired and quotaExceeded: the reason, in words for the user
         bool refunded = false;       // failed: the server gave the uses back
         ProjectEditResult edit;      // applied: what the one undo step did
-        songsteps::StreamEvent done; // applied and rejected: the final event (notes, summary)
+        songsteps::StreamEvent done; // applied, rejected and held: the final event (notes, summary)
+        int httpStatus = 0;          // the server refused the request: its status and error code
+        juce::String code;
     };
+    /** What becomes of a song that has arrived: into the project, kept for replaceSong(), or dropped for a newer. */
+    enum class SongArrival { apply, hold, discard };
     struct SongBuildCallbacks {
         std::function<void(const songsteps::StreamEvent&)> onEvent; // every event of the stream, in order
         std::function<void(const SongBuildOutcome&)> onFinished;    // exactly once
         std::shared_ptr<const planplace::Request> placement;        // where the song goes next to music that is there
+        std::function<SongArrival()> onArrival;                     // asked when the song arrives; none = apply
     };
 
     /** Spends the plan's price and builds it: streams the steps to `callbacks.onEvent`, and on the final `done`
      * previews and applies its edit plan as one undo step. `requestText` is the user's own words, kept in the chat
      * history with a one-line answer so later edits have the context. cancelRequest() on the returned id closes the
-     * stream; the server gives the uses back. */
+     * stream; the uses stay spent. */
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
+
+    /** Asks what changing the running build `buildId` to `text` would do and cost. The callback fires once, with the
+     *  answer, or null and the error. */
+    AIProvider::RequestId
+    changeSong(const juce::String& buildId, const juce::String& text,
+               std::function<void(const songsteps::SongChange*, const AIProvider::AIError&)> callback);
+    /** Spends a change's price and builds the changed song, beside the first build's open stream; as buildSong(). */
+    AIProvider::RequestId buildSongChange(const juce::String& changeId, const songsteps::SongPlan& plan,
+                                          const juce::String& requestText, SongBuildCallbacks callbacks);
+    /** Puts a held song into the project as ONE undo step, first taking the project back to `backTo` (the project
+     *  without the song it replaces) when given. A refused song leaves the project as it was. */
+    ProjectEditResult replaceSong(const planrevert::PlanSnapshot* backTo, const juce::var& envelope,
+                                  const planplace::Request* placement, const juce::String& requestText,
+                                  const juce::String& title);
 
     /** Where the Knowledge lines of a request come from (the store's `linesToSend`); empty source = none. Read at each
      *  hosted `patch.generate` and `project.generate` request, never cached. */
@@ -480,6 +503,13 @@ private:
                      const std::set<juce::uint32>& uidsBefore, projectedit::RunResult& run);
     bool writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok);
     void runWithRestoreMotion(bool nodesComeBack, const std::function<void()>& edit);
+    juce::var songBuildBody() const;
+    AIProvider::RequestId streamSong(const juce::String& route, const juce::var& body, const songsteps::SongPlan& plan,
+                                     const juce::String& requestText, SongBuildCallbacks callbacks);
+    SongBuildOutcome takeSong(const songsteps::StreamEvent& done, const juce::String& planKey,
+                              const juce::String& title, const juce::String& requestText,
+                              const SongBuildCallbacks& callbacks);
+    void rememberSong(const juce::String& requestText, const juce::String& title);
     void noteTracksLeaving();
     bool ownEditRunning_ = false; // see addUndoSettledHook()
 
