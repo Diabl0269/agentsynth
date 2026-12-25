@@ -14,6 +14,7 @@
 #include "MainComponentNameLinks.h"
 #include "MainComponentPoint.h"
 #include "MainComponentSnippetShareSeams.h"
+#include "MainComponentTouchedControl.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
@@ -277,9 +278,13 @@ void MainComponent::wireAiChatAndAccount() {
     aiChatComponent.setAccountService(&accountService);
     aiChatComponent.setShortcutManager(&shortcutManager);
     // The AI panel shows what is selected as chips above its field, and sends it with the next message.
-    aiChatComponent.setSelectionProvider([this] {
-        return readAISelection(graphEditor, timelinePanel, timelineDoc,
-                               synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
+    const auto barLength = [this] { return synth::ui::beatsPerBarFor(&audioEngine.getTransport()); };
+    touchedControl_ = std::make_unique<MainComponentTouchedControl>(MainComponentTouchedControl::Sources{
+        graphEditor, timelinePanel.getRuler(), timelineDoc, [this] { return &bottomDock.getMixerPanel(); }, barLength});
+    aiChatComponent.setSelectionProvider([this, barLength] {
+        auto now = readAISelection(graphEditor, timelinePanel, timelineDoc, barLength());
+        synth::selectionctx::add(now, touchedControl_ != nullptr ? touchedControl_->part() : std::nullopt);
+        return now;
     });
     wireAIContextSources(
         aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });

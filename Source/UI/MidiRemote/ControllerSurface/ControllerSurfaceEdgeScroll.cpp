@@ -48,6 +48,7 @@ bool ControllerSurfaceComponent::panByForEdgeScroll(juce::Point<float> d) {
                                   clampAxis(panOffset_.y, d.y, (float)getHeight(), extent));
     if (next == panOffset_)
         return false;
+    noteUserMovedView();
     panOffset_ = next;
     updateTransform();
     return true;

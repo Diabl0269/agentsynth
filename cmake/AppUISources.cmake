@@ -158,6 +158,7 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerLoudnessReadouts.h
     Source/UI/Mixer/MixerLoudnessReadouts.cpp
     Source/UI/Mixer/MixerValueField.h
+    Source/UI/Mixer/MixerStripText.cpp
     Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
     Source/UI/Mixer/MixerFaderSlider.h
@@ -575,6 +576,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp
     Source/UI/MidiRemote/Detect/DetectModeController.h
     Source/UI/MidiRemote/Detect/DetectModeController.cpp
+    Source/UI/MidiRemote/Detect/DetectTypeRow.cpp
     Source/UI/MidiRemote/AddController/AddControllerPopover.h
     Source/UI/MidiRemote/AddController/AddControllerPopover.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h
@@ -590,6 +592,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceGroupDrag.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceMotion.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceView.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceFollow.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.cpp
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.h

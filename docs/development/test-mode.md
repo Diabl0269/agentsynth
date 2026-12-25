@@ -68,7 +68,7 @@ thread is never blocked and timers and animations run in between.
 | `getState` | `id` | the `list` fields plus `enabled`, `hasFocus`, and per type: Button `text`/`toggleState`, Label `text`, Slider `value`/`min`/`max`/`text` (the readout with its unit) and, on a control whose polarity is a switch, `bipolarMark` (0..1, [polarity-mark](../layout/polarity-mark.md)); a card XY pad `bipolarMarkX`/`bipolarMarkY`/`readout` (names and values)/`drawnReadout`/`cursor` ("x y" in the pad), ComboBox `text`/`selectedId`, TextEditor `text`; a module card adds `selected`, `moduleType`, `title`, `nodeId`, `cableFlowPhase` (the canvas's cable flow-dot phase) and `animationMode` (the Animations mode in force) |
 | `screenshot` | `id` or `window`, `path` (absolute), `scale` (1) | `{path, width, height}`; parent folders are created. `id: "screen"` is what a user sees (see [Screen frame](#screen-frame)) and also answers `windows` and `pointer` |
 | `openProject` | `path` (a `.agsproj` bundle) | `{name}` once it has loaded; refused while the open project has unsaved changes or the bundle has an autosave sidecar, because opening would ask first |
-| `saveProject` | `path` (ends in `.agsproj`) | `{path}` once written; what the Save dialog runs, without the dialog |
+| `saveProject` | `path` (ends in `.agsproj`), `chat?` (`true`) | `{path}` once written; what the Save dialog runs, without the dialog. With `chat` the open AI conversation goes into the bundle ([A project with its chat](#a-project-with-its-chat)) and the reply adds `messages`; an empty chat fails and writes nothing |
 | `snippetFilePick` | `path?` (an absolute file path) | `{path}`; what choosing a file in a snippet's Export... and the Snippets header's Import... dialogs does, without the dialog: both answer `path` (the file to write, the file to read) until the command is sent again with no path |
 | `knowledgeFilePick` | `path?` (an absolute file path) | `{path}`; what choosing a file in the Knowledge card's Import... dialog does, without the dialog, until the command is sent again with no path |
 | `dropFiles` | `id`, `x?`, `y?` (local, default centre), `files` (absolute paths), `phase?` (`move`, `drop` (default), `exit`) | `{taken}`; files dragged in from outside, through the window peer's own drag entry: `move` holds them over the point (the drop highlight shows), `drop` lets go there, `exit` takes them away |
@@ -351,7 +351,8 @@ hands one raw message to `AudioEngine::handleIncomingMidiMessageFromSource`, the
 through, keyed by `source` as if the input with that identifier had sent it. A Mackie Control profile whose input
 identifier is `source` hears it through the MIDI Remote router exactly as from hardware, and its drain tick applies it
 within a frame: `{source: "fake-mcu", bytes: [0xE0, 0, 96]}` is a pitch bend on channel 1, the first strip's fader
-(`Tools/ui-verify/scenarios/mcu-fader-moves-mixer.yaml`). The bytes must be exactly one message; sysex includes its
+(`Tools/ui-verify/scenarios/mcu-fader-moves-mixer.yaml`). From the first inject on, `source` also counts as
+an open input, so MIDI Remote's Detect hears it on a profile bound to it (`scenarios/detect-types-rows.yaml`). The bytes must be exactly one message; sysex includes its
 `F0` and `F7` (`Source/TestMode/TestModeMidiInject.cpp`).
 
 ### feedVisual
@@ -393,7 +394,7 @@ gets. Sign-in presses then open no window; `accountUsage` plays the sign-in (`To
 
 A check that says "sign in" no longer needs a real account. With `--test-account` the app starts signed in as a fixed
 account (`test-account@example.invalid`, plan Free): no Google or device sign-in, no keychain item read or written (the
-launch is already memory-only), no request to any server. Its access token is a fixed string that is not shaped like a
+launch is already memory-only), no request to any server (its use count and settings are never asked for). Its access token is a fixed string that is not shaped like a
 credential, so no server accepts it: a request that reaches a real host is refused, never charged to anyone. The switch
 exists only for a test-mode launch: `isTestAccountLaunch` needs `--automation`, `Main.cpp` sets it behind
 `AGENTSYNTH_AUTOMATION`, and `AccountService::signInAsTestAccount()` refuses unless that switch is on and its token store
@@ -460,6 +461,7 @@ Two more scenario options leave what someone needs to look at a run in seconds, 
 record: true          # <out>/<scenario>.mp4
 record_target: {id: randomizeRangePicker, scale: 4}   # optional: film this component (zoomed) instead of the main window
 save_project: end     # <out>/end.agsproj, saved after the last step
+save_project_chat: true   # optional: with the AI chat in it
 steps: ...
 ```
 
@@ -472,6 +474,16 @@ Recording permission and works on hidden windows. It has no sound: for an audio 
 in real time, along a hand's path (see [Realism rules](#realism-rules)). A drag whose two ends are the same component is sent to that component in its own coordinates (so it also works in a window of its own, such as a shape window). A drag with an end outside the main window (a shape dropped from the main window onto the shape window's map, `scenarios/filter-shapes-window-drop-filmed.yaml`); `scenarios/filter-shapes-drop-map-curve-pick.yaml` drags a shape from the Sounds list onto the Filter card's map and curve view with held-mouse steps in the main window is filmed too: both ends resolve to screen coordinates (every `getState` `bounds` is relative to the main window's corner, whatever window the component is in), the press goes to `from`, and each move and the release go to `to` as `captured` steps, so the composited frame shows the shape in flight over both windows. Without ffmpeg
 the run prints a warning and still passes. A failed scenario keeps both: they show what went wrong. `save_project` is a plain
 name (it cannot leave `<out>`), overwrites the last run's bundle and fails the scenario if the save fails. A file the project names inside the run's scratch folder (the own copy of a fixture pack instrument, say) is copied into the bundle's `Samples/` and named by a bundle-relative path, because the scratch folder is deleted when the run ends; without that the saved project opened with an empty instrument.
+
+### A project with its chat
+
+`save_project_chat: true` (or the command `saveProject: {path: ..., chat: true}`) writes the open AI conversation into the bundle as `review-chat.json`. Opened in a build made with `AGENTSYNTH_AUTOMATION=ON`, that project shows the AI panel open on the conversation, its cards ready to try, with the caret in the message field: use it for any check a person makes in the chat. The app needs no `--automation` for it:
+
+```bash
+open -a "<the build's Agent Synth.app>" "<out>/end.agsproj"
+```
+
+macOS hands an opened project to the app the same way whether it was running or not, so try both. Add `--args --settings-dir <absolute dir>` to a cold start to keep your own settings and History out of it. What comes back and what does not: [history.md](../ai/history.md#a-chat-inside-a-project). `scenarios/ai-review-chat-reopens.yaml` drives a save, a new start and the reopened cards.
 
 ### Proof marks
 

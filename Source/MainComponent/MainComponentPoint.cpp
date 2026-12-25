@@ -221,9 +221,7 @@ std::optional<MainComponentPoint::Resolved> MainComponentPoint::resolveBox(juce:
 std::optional<MainComponentPoint::Resolved> MainComponentPoint::resolveClick(juce::Point<int> at) {
     // A control under the pointer is the point alone ("Cutoff on Filter"); otherwise the innermost part there.
     if (auto* under = overlay_->componentBeneath(at)) {
-        auto label = synth::ui::asksynthy::cardControlLabel(under);
-        if (label.isEmpty())
-            label = synth::ui::asksynthy::mixerControlLabel(under);
+        const auto label = synth::ui::asksynthy::controlLabelAt(under);
         if (label.isNotEmpty()) {
             Resolved resolved;
             resolved.text = label;
@@ -282,9 +280,7 @@ std::vector<PointOverlay::Candidate> MainComponentPoint::candidates(juce::Compon
         candidateParts_.push_back(std::move(part));
     };
     if (before != nullptr) {
-        auto label = synth::ui::asksynthy::cardControlLabel(before);
-        if (label.isEmpty())
-            label = synth::ui::asksynthy::mixerControlLabel(before);
+        const auto label = synth::ui::asksynthy::controlLabelAt(before);
         if (label.isNotEmpty() && before->isShowing())
             push(label, "control", links_.host.getLocalArea(before, before->getLocalBounds()), std::nullopt);
     }

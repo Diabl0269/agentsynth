@@ -8,6 +8,7 @@
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
+#include "ChatQuestion.h"
 #include "SpinnerDot.h"
 
 namespace synth {
@@ -19,12 +20,13 @@ namespace synth {
 namespace {
 
 // readPlan's own patch keys plus "timelineOps": a JSON object with none of them is not a plan, and
-// is shown as text rather than as a card that could only say "nothing to apply".
+// is shown as text rather than as a card that could only say "nothing to apply". "answer" alone is a reply in words.
 bool isEditPlan(const juce::var& root) {
     auto* object = root.getDynamicObject();
     if (object == nullptr)
         return false;
-    for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations", "timelineOps"})
+    for (const char* key :
+         {"nodes", "connections", "remove", "modulations", "removeModulations", "timelineOps", "answer"})
         if (object->hasProperty(key))
             return true;
     return false;
@@ -132,12 +134,17 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // edit plan through sendProjectMessage: hosted project.generate, or the local model with the
     // combined schema. A local conversational question still gets a free-text answer. With no
     // timeline (tests, a host without one) the request is the patch request it has always been.
-    const bool editRequest = shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
-                             selection_->carriesProject(); // the whole project goes with the message: a local model too
+    // A question on a local model is neither: it gets the project to read and answers in words. The hosted service
+    // answers a question through the same project request, so there only the song routes step aside for it.
+    const bool question = chatquestion::isQuestion(text);
+    const bool localQuestion = question && !aiService.isCurrentProviderHosted();
+    const bool editRequest =
+        !localQuestion && (shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
+                           selection_->carriesProject()); // the whole project goes with the message: a local model too
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
 
-    // A song asked for while signed out is not sent: the chat asks to sign in and keeps the request.
-    if (askToSignInForSong(text))
+    // A song or a question asked while signed out is not sent: the chat asks to sign in and keeps the request.
+    if (askToSignInFirst(text, question))
         return;
 
     // A message is going out to the assistant (usage statistics count requests, never their text).
@@ -172,7 +179,10 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // rest, and a service without the song routes, use the single project request.
     // A reply on a plan that is still waiting changes THAT plan, not the newest one.
     const int quotedPlan = cardReply_->anchoredWaitingPlan();
-    const int pendingPlan = quotedPlan >= 0 ? quotedPlan : pendingSongPlanIndex();
+    // A question about it changes nothing: the card waits on, and the model is told what the plan holds.
+    const int waitingPlan = quotedPlan >= 0 ? quotedPlan : pendingSongPlanIndex();
+    const int pendingPlan = question ? -1 : waitingPlan;
+    cardReply_->setQuestion(question, waitingPlan < 0 ? 0 : messages[(size_t)waitingPlan].id);
     const bool songRequest = aiService.hasTimelineContext() && aiService.canPlanSongs() &&
                              (pendingPlan >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
     beginTurn(text, songRequest   ? ChatTurn::Kind::song
@@ -210,6 +220,8 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
     const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
     const auto requestId = projectPlan
                                ? aiService.sendProjectMessage(modelText, std::move(completion), planRetry_->isRetry())
+                           : !wantsPlan && chatquestion::isQuestion(text)
+                               ? aiService.sendQuestion(modelText, std::move(completion))
                                : aiService.sendMessage(modelText, std::move(completion), editRequest);
 
     // Only record the handle if we are still waiting. A provider that answers synchronously (test
@@ -257,8 +269,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         juce::String prose;
         juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
         auto followUps = takeFollowUps(plan);
-        const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-        messages.push_back({"assistant", prose.trim(), planJson});
+        messages.push_back({"assistant", prose.trim(), ""});
         messages.back().responseMs = elapsed;
         cardReply_->stamp(messages.back());
         messages.back().followUps = std::move(followUps);
@@ -266,10 +277,15 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // AIResponse::messageId's doc comment) — empty for every other case (local Ollama, free
         // plan, no provider), which is exactly what keeps the later rating-sync check a no-op.
         messages.back().serverMessageId = aiResponse.messageId;
-        attachPlanPreview(messages.back(), plan);
+        const bool structured = !plan.isVoid();
+        presentPlan(messages.back(), plan, /*live=*/true);
         messages.back().turnIndex = turn == kNoTurn ? -1 : (int)turn;
-        recordAnswer(turn, aiResponse.content, plan, messages.back());
+        const bool inWords = structured && plan.isVoid();
+        recordAnswer(turn, inWords ? messages.back().text : aiResponse.content, plan, messages.back());
         transcript.updateTurn(turn, [elapsed](ChatTurn& t) { t.durationMs = elapsed; });
+        if (inWords)
+            transcript.updateTurn(
+                turn, [](ChatTurn& t) { t.kind = t.kind == ChatTurn::Kind::song ? t.kind : ChatTurn::Kind::chat; });
         // Backstop: whichever route asked, an answer that builds a whole song is recorded as one.
         if (!plan.isVoid() && isSongShapedPlan(plan))
             transcript.updateTurn(turn, [](ChatTurn& t) { t.kind = ChatTurn::Kind::song; });
@@ -327,9 +343,9 @@ juce::String plainRejectionReason(const juce::String& message) {
 // Called when a message carrying a plan is created (a live answer or a history replay), through
 // AIIntegrationService::previewProjectEdit. Never from updateChatDisplay(), which reruns on every redraw and would
 // build a scratch graph and doc per plan each time.
-void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan) {
+bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan) {
     if (data.planJson.isEmpty())
-        return;
+        return false;
 
     const auto preview = placing_->preview(data, plan);
     data.planOk = preview.ok;
@@ -339,7 +355,7 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
         if (data.text.isEmpty())
             data.text = "I couldn't produce changes that apply to this project" +
                         (reason.isEmpty() ? juce::String() : ": " + reason) + ".";
-        return;
+        return false;
     }
     data.planPreviewLines = preview.previewLines;
     data.planRows = preview.changeRows;
@@ -347,14 +363,12 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     data.planNotes = preview.notes;
     data.planPlayed = preview.playedPlan;
     data.planSkippedCount = preview.skippedCount;
-    if (data.text.isEmpty())
-        data.text = "Here is what I would change.";
 
     // The details behind the card's toggle, from the same before/after snapshots the preview
     // sentence counts (PatchDiff.h): a merge as one line per change, a replace as what the new patch
     // holds, since a replace has no stable node identity to diff against.
     if (preview.patchBefore.isVoid())
-        return;
+        return preview.changesNothing;
     juce::StringArray lines;
     if (preview.merge) {
         for (const auto& group : groupChangesByKind(computeDiff(preview.patchBefore, preview.patchAfter)))
@@ -370,6 +384,7 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
                       (summary.connectionCount == 1 ? " connection" : " connections"));
     }
     data.planDetails = lines.joinIntoString("\n");
+    return preview.changesNothing;
 }
 
 } // namespace synth
