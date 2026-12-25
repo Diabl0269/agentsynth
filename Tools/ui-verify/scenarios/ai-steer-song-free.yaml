@@ -41,6 +41,7 @@ steps:
   - mark: {check: 3, name: free-offer}
   - click: {id: songChangeConfirm}
   - expect: {id: songPlay, showing: true, within_ms: 40000}
-  - expect: {count: {prefix: "songSummaryDot", equals: 3}, within_ms: 3000}
+  - expect: {id: songSummaryDot2, exists: true, within_ms: 3000}
+  - expect: {id: songSummaryDot3, exists: false, within_ms: 3000}
   - wait: {settleMs: 1200}
   - mark: {check: 4, name: free-change-is-in}

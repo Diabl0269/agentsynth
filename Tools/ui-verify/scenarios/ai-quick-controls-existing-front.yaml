@@ -22,6 +22,7 @@ steps:
   - copyFixture: {name: faced-macro.agsproj}
   - openProject: {path: "${SCRATCH}/faced-macro.agsproj"}
   - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the new row in the stills"}
   - click: {id: toggleAiPanel}
   - wait: {}
   - accountUsage: {state: free, used: 7}
@@ -62,7 +63,7 @@ steps:
   - glide: {name: nothing-to-add, do: {key: {keys: return}}}
   - expect: {id: "Assistant: These controls are already on the front of Wobble Bass. > chatMessageText", showing: true, within_ms: 8000}
   - wait: {settleMs: 800}
-  - expect: {id: "Apply edit plan", exists: false}
+  - expect: {id: "Apply edit plan", showing: false}
   - mark: {check: 4, name: already-on-the-front, before_s: 3}
   - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"quickControls":{"sound":"Wobble Bass","members":[1,2,4],"controls":[{"node":2,"param":"sparkle"}],"count":1}}'}
   - click: {id: "Message to the AI assistant"}
@@ -70,7 +71,7 @@ steps:
   - glide: {name: refused-in-plain-words, do: {key: {keys: return}}}
   - expect: {id: "Assistant: I couldn't make changes that fit this project.", exists: true, within_ms: 8000}
   - expect: {id: "Apply is off", showing: true, enabled: false}
-  - expect: {id: planPreviewText, contains: {text: "the knobs it chose don't fit that sound as it is now"}}
+  - expect: {id: "Why this plan cannot apply", contains: {text: "the knobs it chose don't fit that sound as it is now"}}
   - wait: {settleMs: 800}
   - mark: {check: 5, name: nothing-changed, before_s: 3}
   - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 7}

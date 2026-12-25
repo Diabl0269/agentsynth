@@ -9,7 +9,7 @@ is session-only and is never saved: a reopened chat shows the song that landed a
 
 Its placeholder is "Change something while it builds" while a message can change the song (`takesMessage`).
 Enter sends the message to the song, not to the chat's routing; pins and quotes do not go with it. A second message
-replaces an offer nobody pressed. The caret stays in the field when the offer lands, and Tab reaches the buttons.
+replaces an offer nobody pressed. The caret stays in the field when the offer lands, and Up from the field steps to the buttons.
 
 ## The offer
 

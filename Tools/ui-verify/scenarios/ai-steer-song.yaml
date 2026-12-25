@@ -45,18 +45,23 @@ steps:
   - key: {keys: return}
   - expect: {id: songChangeConfirm, contains: {text: "2 more uses"}, within_ms: 6000}
   - wait: {settleMs: 800}
-  - key: {keys: tab}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}   # back past +, Cancel and Keep as is
+  - expect: {id: songChangeConfirm, hasFocus: true}
   - wait: {settleMs: 400}
   - mark: {check: 3, name: price-before-press}
-  - glide: {name: change-starts, do: {click: {id: songChangeConfirm}}}
+  - glide: {name: change-starts, do: {key: {keys: return}}}
   - expect: {id: songChangeConfirm, showing: false, within_ms: 3000}
   - expect: {id: "Cancel song build", showing: true}
   - wait: {settleMs: 2500}
   - mark: {check: 3, name: change-being-made}
   - expect: {id: songPlay, showing: true, within_ms: 60000}
-  - expect: {count: {prefix: "songSummaryDot", equals: 3}, within_ms: 3000}
+  - expect: {id: songSummaryDot2, exists: true, within_ms: 3000}
+  - expect: {id: songSummaryDot3, exists: false, within_ms: 3000}
   - click: {id: songPlay}
-  - wait: {settleMs: 6000}
+  - wait: {settleMs: 6000, timeoutMs: 12000}
   - mark: {check: 4, name: changed-song-plays, before_s: 6}
   - click: {id: songPlay}
   - click: {id: "Message to the AI assistant"}
