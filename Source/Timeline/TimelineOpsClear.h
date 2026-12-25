@@ -5,6 +5,7 @@
 // file is at its size cap). It needs no host, so it runs inside the batch's one undo step. Errors carry no
 // "timelineOps[i] (op): " prefix; the caller adds it.
 
+#include "TimelineDoc/TimelineTypes.h"
 #include <juce_core/juce_core.h>
 
 namespace synth {
@@ -19,5 +20,9 @@ class TimelineDoc;
  *  `clears bars 9-16 on 3 tracks (Bass, Pad, Lead), removing 5 clips`. Returns empty on success, else the failure
  *  text. */
 juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::String& preview);
+
+/** Makes a copied track ready for new notes: its clips go and it is not muted; its automation stays. False when `track`
+ *  is not in `doc`. */
+bool emptyCopiedTrack(TimelineDoc& doc, TrackId track);
 
 } // namespace synth

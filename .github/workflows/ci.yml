@@ -995,5 +995,4 @@ jobs:
         set -euo pipefail
         exe=$(find build -name Tests.exe | head -n 1)
         test -n "$exe" || { echo "::error::Tests.exe not found under build/"; exit 1; }
-        bash scripts/ci-early-suites.sh "$exe" # keyboard/focus suites first (AGE128)
-        "$exe"
+        bash scripts/ci-windows-run-tests.sh "$exe" # early suites, then all, under a watchdog

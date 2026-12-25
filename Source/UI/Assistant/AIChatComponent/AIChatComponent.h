@@ -675,7 +675,8 @@ private:
         juce::String replyTitle;           // that card's title, as it read when the reply was sent
         std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
         std::shared_ptr<const selectionctx::Snapshot> selection;         // the selection it carried (SelectionChips)
-        bool fromAgent = false; // sent by an outside agent (AgentAsks): the bubble says so
+        bool fromAgent = false;            // sent by an outside agent (AgentAsks): the bubble says so
+        std::shared_ptr<PlaceState> place; // where the plan's new part goes (Placing)
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -744,6 +745,7 @@ private:
         std::function<std::vector<planrevert::Conflict>()> probeUndo;
         std::function<void(bool keepMine)> onUndo;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
+        std::function<void(planplace::Choice)> onPlace;
         std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
         std::function<bool()> melodyClipPresent;                                     // the Details' Show clip
         std::function<bool()> onShowMelodyClip;
@@ -796,6 +798,8 @@ private:
     std::unique_ptr<PlanRetry> planRetry_;
     struct AgentAsks; // an outside agent's requests, sent as chat messages (AIChatComponentAgentAsk.h)
     std::unique_ptr<AgentAsks> agentAsks_;
+    struct Placing; // where a plan's new part goes, and plans that apply by themselves (AIChatComponentPlacement.h)
+    std::unique_ptr<Placing> placing_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.

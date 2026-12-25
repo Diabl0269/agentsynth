@@ -42,4 +42,9 @@ target_sources(Core PRIVATE
     Source/AI/PlanRevert/PlanRevert.cpp
     Source/AI/PlanRevert/PlanTrackRename.h
     Source/AI/PlanRevert/PlanTrackRename.cpp
+    Source/AI/PlanRevert/PlanPlacement.h
+    Source/AI/PlanRevert/PlanPlacement.cpp
+    Source/AI/PlanRevert/PlanPlacementModules.cpp
+    Source/AI/PlanRevert/PlanPlacementText.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServicePlacement.cpp
 )
