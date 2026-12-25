@@ -1,6 +1,8 @@
 // AutomationLanesNoiseTests.cpp -- the Noise draw shape: its seeded random steps, what Smooth does to them, the
 // stroke that draws them, the Smooth row under the shape list and the one in an LFO row's Shape menu.
 
+#include "../../../TestMode/TestModeRig.h"
+#include "../../../TestWait.h"
 #include "AutomationLanesModulatorHost.h"
 #include "AutomationLanesTestFixture.h"
 #include "UI/Timeline/AutomationLaneEditor.h"
@@ -135,8 +137,10 @@ TEST(AutomationLanesNoiseTest, ABoxStrokeDrawsStepsThePreviewShowedAsOneUndoStep
 
     const auto drawn = valuesOf(f.points());
     ASSERT_EQ(drawn.size(), 5u);
+    // The box's ends as the editor reads them: a press lands on a whole pixel, not on the asked-for value.
+    const double lo = f.editor->yToValue(juce::roundToInt(to.y)), hi = f.editor->yToValue(juce::roundToInt(from.y));
     for (std::size_t i = 0; i < 4; ++i)
-        EXPECT_NEAR(drawn[i], 10.0 + 80.0 * synth::ui::noiseStepValue(seed, (long long)i), 1.0) << "step " << i;
+        EXPECT_NEAR(drawn[i], lo + (hi - lo) * synth::ui::noiseStepValue(seed, (long long)i), 1.0) << "step " << i;
     EXPECT_TRUE(f.undo.undo());
     EXPECT_TRUE(f.points().empty()) << "one stroke, one undo step";
     EXPECT_TRUE(f.undo.redo());
@@ -213,8 +217,10 @@ TEST(AutomationLanesNoiseTest, ACloseBracketDuringTheDragKeepsTheEarlierSteps) {
     f.editor->mouseUp(makeClickEvent(*f.editor, to, leftButton()));
     EXPECT_EQ(seed, 1u) << "one stroke, one seed";
     ASSERT_EQ(f.points().size(), 6u);
+    // The box's ends as the editor reads them: a press lands on a whole pixel, not on the asked-for value.
+    const double lo = f.editor->yToValue(juce::roundToInt(to.y)), hi = f.editor->yToValue(juce::roundToInt(from.y));
     for (std::size_t i = 0; i < 5; ++i)
-        EXPECT_NEAR(f.points()[i].value, 10.0 + 80.0 * synth::ui::noiseStepValue(seed, (long long)i), 1.0) << i;
+        EXPECT_NEAR(f.points()[i].value, lo + (hi - lo) * synth::ui::noiseStepValue(seed, (long long)i), 1.0) << i;
 }
 
 TEST(AutomationLanesNoiseTest, AStampOverARangeTakesAFreshSeedAndIsOneUndoStep) {
@@ -301,4 +307,60 @@ TEST(AutomationLanesNoiseTest, AnLfoRowsMenuOffersSmoothForSampleAndHoldOnlyAndW
     EXPECT_EQ(h.host.phases, (std::vector<ParameterEditPhase>{ParameterEditPhase::Begin, ParameterEditPhase::Change,
                                                               ParameterEditPhase::End}))
         << "a drag is one undo step";
+}
+
+// The keys on a real menu window: the arrows skip a row no click triggers, so Down from the last shape has to reach the
+// bar by itself, and Return has to close the menu without picking the shape still highlighted behind it.
+TEST(AutomationLanesNoiseTest, ReturnOnTheSmoothRowClosesTheShapeMenuAndKeepsSampleAndHold) {
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        GTEST_SKIP() << "no native menu window in this environment";
+    HostedLanes h;
+    h.host.modulators = {lfoInfo("1")};
+    auto& f = h.f;
+    const auto bass = f.doc.addTrack(TrackKind::Midi, "Bass");
+    const auto cutoff = f.addLane(bass, "cutoff");
+    f.panel.setTrackAutomationExpanded(bass, true);
+    auto* row = f.panel.modulatorRowForTest(cutoff, 0);
+    ASSERT_NE(row, nullptr);
+    h.host.values["lfo-1.shape"] = 4.0f;
+    row->refreshValues();
+    auto& shape = row->getShapeCombo();
+
+    auto& desktop = juce::Desktop::getInstance();
+    const auto smoothRowIn = [](juce::Component& window) -> synth::ui::SmoothRow* {
+        for (auto* item : window.getChildren())
+            for (auto* custom : item->getChildren())
+                for (auto* child : custom->getChildren())
+                    if (auto* smooth = dynamic_cast<synth::ui::SmoothRow*>(child))
+                        return smooth;
+        return nullptr;
+    };
+    juce::Component::SafePointer<juce::Component> window;
+    shape.showPopup();
+    ASSERT_TRUE(synth::test::waitUntil(
+        [&] {
+            for (int i = 0; i < desktop.getNumComponents(); ++i)
+                if (smoothRowIn(*desktop.getComponent(i)) != nullptr)
+                    window = desktop.getComponent(i);
+            return window != nullptr;
+        },
+        2000));
+    auto* smooth = smoothRowIn(*window);
+    ASSERT_NE(smooth, nullptr);
+    const auto press = [&](int code) {
+        window->getPeer()->handleKeyPress(juce::KeyPress(code));
+        testmode_rig::pump(20);
+    };
+
+    press(juce::KeyPress::downKey); // S&H, highlighted on open, to Custom
+    press(juce::KeyPress::downKey); // on to the bar
+    EXPECT_TRUE(smooth->isKeyed());
+    const auto before = h.host.values["lfo-1.glide"];
+    press(juce::KeyPress::rightKey);
+    EXPECT_GT(h.host.values["lfo-1.glide"], before);
+    press(juce::KeyPress::returnKey);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return window == nullptr || !window->isVisible(); }, 2000));
+    EXPECT_EQ(shape.getSelectedId(), 5) << "Sample & Hold stays";
+    juce::PopupMenu::dismissAllActiveMenus();
+    testmode_rig::pump(50);
 }

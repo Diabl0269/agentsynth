@@ -288,9 +288,8 @@ void TimelineAutomationLanes::rebuildModulators(LaneModulators& entry, synth::La
         band->onMenuRequested = [row = entry.rows.back().get()](const juce::PopupMenu::Options& options) {
             row->showMenuAt(options);
         };
-        auto* row = entry.rows.back().get();
-        band->onSelectedValue = [row](const std::optional<juce::String>& text) { row->setSelectedAmount(text); };
-        row->getValueEntry().begin = [bandPtr = band.get()] { return bandPtr->beginSelectedEdit(); };
+        band->onSelectedValue = [rowPtr](const std::optional<juce::String>& text) { rowPtr->setSelectedAmount(text); };
+        rowPtr->getValueEntry().begin = [bandPtr = band.get()] { return bandPtr->beginSelectedEdit(); };
         band->setModulator(info, lane, parameterName);
         bodies_->addAndMakeVisible(*band);
         entry.bands.push_back(std::move(band));

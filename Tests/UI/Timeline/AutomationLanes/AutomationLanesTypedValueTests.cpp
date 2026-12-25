@@ -115,6 +115,7 @@ TEST(AutomationLanesTypedValueTest, APlainValueForSeveralSetsTheFirstAndMovesThe
     TypedLanes f;
     AppUndoManager undo;
     f.panel.setUndoManager(&undo);
+    f.panel.resized(); // the rebuilt headers need their bounds before a press lands
     f.editor = f.panel.laneEditorForTest(f.lane);
     f.header = f.panel.laneHeaderForTest(f.lane);
     f.editor->getPointSelection().setSelection({1.0, 2.0, 3.0});

@@ -234,14 +234,14 @@ void ModulatorShapeBox::showPopup() {
         return;
     refreshMenu();
     auto menu = popupMenuForShowing();
-    menu.setLookAndFeel(&getLookAndFeel());
-    menu.showMenuAsync(menuOptions(), [self = SafePointer<ModulatorShapeBox>(this)](int picked) {
-        if (self == nullptr)
-            return;
-        self->hidePopup(); // lowers the combo's own "menu is open" latch
-        if (picked > 0 && picked <= kShapeCount)
-            self->setSelectedId(picked);
-    });
+    menu.showMenuAsync(menuOptions().withTargetComponent(this),
+                       [self = SafePointer<ModulatorShapeBox>(this)](int picked) {
+                           if (self == nullptr)
+                               return;
+                           self->hidePopup(); // lowers the combo's own "menu is open" latch
+                           if (picked > 0 && picked <= kShapeCount)
+                               self->setSelectedId(picked);
+                       });
 }
 
 void ModulatorShapeBox::mouseDown(const juce::MouseEvent& e) {

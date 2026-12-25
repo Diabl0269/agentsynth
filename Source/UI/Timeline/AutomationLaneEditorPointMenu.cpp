@@ -1,6 +1,7 @@
 // AutomationLaneEditor -- the menu of one point, and its hover value label as a button onto the value box. The class
 // is declared in AutomationLaneEditor.h.
 
+#include "AppUndoManager.h"
 #include "AutomationLaneEditor.h"
 #include "AutomationLanes/AutomationToolMapping.h"
 
