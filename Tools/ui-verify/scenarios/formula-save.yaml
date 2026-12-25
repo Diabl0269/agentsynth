@@ -1,0 +1,33 @@
+# Feature: Save in the formula box asks for a name over the box, and the shape is then in the pen's saved shapes.
+#
+# What a user does: opens Formula... from the pen's shape list, types a formula, presses Save, types a name, presses
+# Return, and goes on in the box, which stayed open with the formula in it.
+settings:
+  themeId: obsidian
+record: true
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw, x: 20, y: 24}
+  - wait: {settleMs: 400}
+  - click: {id: timelineShapeRowFormula}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - type: {text: "sin(3*pi*x)*x"}
+  - wait: {settleMs: 400}
+  - click: {id: formulaSave}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: asks-for-a-name}
+  - type: {text: "my wobble"}
+  - wait: {settleMs: 300}
+  - expect: {id: name, text: my wobble}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: true}
+  - expect: {id: formulaUse, enabled: true}
+  - mark: {check: 2, name: box-stays-open}
