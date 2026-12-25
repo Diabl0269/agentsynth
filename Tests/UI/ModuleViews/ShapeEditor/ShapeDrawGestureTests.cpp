@@ -1,8 +1,8 @@
 // ShapeDrawGestureTests.cpp -- the shape window's Draw pen: a stroke replaces only the dragged stretch of the curve,
-// Free follows the mouse and is thinned, Line ramps, Escape cancels, a stroke is one undo step, the grid snaps its
-// ends (Shift frees them), a periodic pen spans the press's and the drag's levels like the lane's box, what the drag
-// previews is what the release commits, and with the pen off points edit as before. Run for both the Filter's and the
-// LFO's window.
+// Free follows the mouse and leaves few points, Line ramps, Escape cancels, a stroke is one undo step, the grid snaps
+// its ends (Shift frees them), a periodic pen spans the press's and the drag's levels like the lane's box, what the
+// drag previews is what the release commits, and with the pen off points edit as before. Run for both the Filter's and
+// the LFO's window.
 #include "../../../TestSettingsHelpers.h"
 #include "../../Timeline/AutomationLanes/CountLane.h"
 #include "AppUndoManager.h"
@@ -319,6 +319,8 @@ TEST(ShapeDrawGesture, APlainClickWithThePenOnChangesNothing) {
 
 TEST(ShapeDrawGesture, PreviewAtTheLastDragEqualsTheCommit) {
     for (const auto shape : kAllDrawShapes) {
+        if (shape == DrawShape::Free)
+            continue; // its release writes fewer points than the drag shows: ShapeDrawFreePenTests
         for (const bool lfo : {false, true}) {
             ShapeRig filterRig;
             LfoRig lfoRig;
@@ -624,30 +626,6 @@ TEST(ShapeDrawGesture, AStrokeThatCannotFitUnderThePointCapIsRefusedWithAReason)
     EXPECT_FALSE(result.changed);
     EXPECT_TRUE(result.refusal.isNotEmpty());
     EXPECT_EQ(result.curve, full);
-}
-
-// Regression test for FRO2095: with the cap at 64 a dense stroke was thinned or cut short instead of kept whole.
-TEST(ShapeDrawGesture, ADenseFreeStrokeOnAFilterShapeKeepsMoreThanSixtyFourPointsAsOneUndoStep) {
-    ShapeRig rig;
-    ShapeListEditor editor(rig.adapter, 0);
-    Pen pen(editor, rig.undo, rig.adapter);
-    editor.setPen(DrawShape::Free);
-    const int serial = rig.undo.getEditSerial();
-    const auto before = pen.stored();
-
-    pen.press(0.0, 0.5f);
-    for (int i = 1; i <= 200; ++i)
-        pen.drag(i / 200.0, i % 2 == 0 ? 0.3f : 0.7f);
-    const auto result = pen.curve().getDrawGesture().result();
-    pen.release();
-
-    EXPECT_TRUE(result.refusal.isEmpty()) << result.refusal;
-    EXPECT_GT((int)result.curve.points.size(), 64) << "every corner of a zigzag is kept";
-    EXPECT_LE((int)result.curve.points.size(), LfoCustomWave::kMaxPoints);
-    EXPECT_EQ(pen.stored(), result.curve) << "the preview is what the release commits";
-    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1) << "one undo step";
-    rig.undo.undo();
-    EXPECT_EQ(pen.stored(), before);
 }
 
 TEST(ShapeDrawGesture, AnLfoTriangleOnAFineGridCommitsEveryCycleAboveSixtyFourPoints) {

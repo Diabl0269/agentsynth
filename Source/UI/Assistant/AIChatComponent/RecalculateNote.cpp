@@ -1,8 +1,8 @@
 #include "RecalculateNote.h"
 #include "CardActionRow.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Theme/ReadableText.h"
-#include "WrappedTextHeight.h"
 
 namespace synth {
 
@@ -87,7 +87,7 @@ int RecalculateNote::slideFor(float progress) {
 
 int RecalculateNote::textHeight(int width) const {
     const int dots = kind_ == Kind::recalculating ? dots_.getWidth() + kDotsGap : 0;
-    return wrappedTextHeight(font(), line_, juce::jmax(40, width - 2 * kPadX - dots - kEditorSlack));
+    return synth::ui::wrappedTextHeight(font(), line_, juce::jmax(40, width - 2 * kPadX - dots - kEditorSlack));
 }
 
 int RecalculateNote::heightFor(int width) const {

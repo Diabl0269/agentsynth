@@ -3,11 +3,13 @@
 #include "AI/PlanRevert/PlanEditCheck.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "FreeRetryCount.h"
+#include "PlaceRow.h"
 #include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ButtonStyles.h"
@@ -28,6 +30,7 @@ constexpr const char* kProposal = "Here is what I would change.";
 constexpr const char* kWaitingLine =
     "You can keep working. If you change something this answer uses, I may need to recalculate.";
 constexpr const char* kRecalculatingLine = "Recalculating with your change...";
+constexpr const char* kAfterAnswer = " after this answer. ";
 constexpr int kNoteInset = 2;
 
 bool onlyAdded(const std::vector<Edit>& edits) {
@@ -39,7 +42,7 @@ juce::String offerLine(const std::vector<Edit>& edits, bool afterAnswer) {
     const bool many = edits.size() > 1;
     const bool deleted = planedits::onlyDeleted(edits), added = onlyAdded(edits);
     return juce::String(deleted ? "You deleted " : (added ? "You added " : "You changed ")) +
-           planedits::nameList(edits) + (afterAnswer ? " after this answer. " : " while I was working. ") +
+           planedits::nameList(edits) + (afterAnswer ? kAfterAnswer : " while I was working. ") +
            (deleted ? (many ? "Recalculate without them?" : "Recalculate without it?")
                     : (many ? "Recalculate with your changes?" : "Recalculate with your change?"));
 }
@@ -74,8 +77,12 @@ bool AIChatComponent::EditWatch::offers(const MessageData& data) {
     return data.planEdits != nullptr && data.planEdits->offer != Offer::none;
 }
 
+bool AIChatComponent::EditWatch::isRecalculating(const MessageData& data) {
+    return data.planEdits != nullptr && data.planEdits->offer == Offer::recalculating;
+}
+
 juce::String AIChatComponent::EditWatch::spokenName(const MessageData& data) {
-    const bool waits = data.planEdits != nullptr && data.planEdits->offer == Offer::recalculating;
+    const bool waits = isRecalculating(data);
     return synth::ui::describeChatMessageForAccessibility(
         data.role, data.text, data.planOk && !waits && data.planJson.isNotEmpty() && !data.song);
 }
@@ -84,6 +91,7 @@ void AIChatComponent::EditWatch::beginRequest() {
     noted_ = false;
     marked_ = false;
     recalculating_ = 0;
+    placeBefore_ = nullptr;
 }
 
 void AIChatComponent::EditWatch::dispatching(bool projectPlan, bool marked) {
@@ -126,6 +134,8 @@ void AIChatComponent::EditWatch::landed(MessageData& answer, const juce::var& pl
     edits.replyId = chat.cardReply_->anchorId();
     edits.words = chat.wordReplies_->snapshot();
     edits.selection = chat.selection_->snapshot();
+    if (const auto now = chat.aiService.capturePlanSnapshot(); now.has_value())
+        edits.editedMeanwhile = !planedits::editsBetween(*seen, *now).empty();
     judge(answer, plan, /*afterAnswer=*/false);
     if (edits.offer == Offer::none)
         return;
@@ -135,8 +145,36 @@ void AIChatComponent::EditWatch::landed(MessageData& answer, const juce::var& pl
     announce(edits.line);
 }
 
+// A pick can bring a track the user edited into the plan, or take it out: the offer follows. The project the request
+// saw stays, so nothing said about it is lost.
+void AIChatComponent::EditWatch::placeChanged(MessageData& data, const juce::var& plan) {
+    auto& edits = *data.planEdits;
+    if (edits.seen == nullptr)
+        return;
+    const auto was = edits.offer == Offer::none ? juce::String() : edits.line;
+    judge(data, plan, was.isEmpty() ? !edits.editedMeanwhile : was.contains(kAfterAnswer));
+    if (const int index = indexOf(data.id); index >= 0)
+        showOffer((size_t)index);
+    if (edits.offer != Offer::none && edits.line != was)
+        announce(edits.line);
+}
+
+// Not only the choice: the answer may land under a later message, so it also keeps the request's own words.
+void AIChatComponent::EditWatch::keepPlace(MessageData& answer) const {
+    if (placeBefore_ == nullptr)
+        return;
+    answer.place = std::make_shared<PlaceState>();
+    answer.place->words = chat.lastRequestText_;
+    if (!placeBefore_->asks || !placeBefore_->picked)
+        return;
+    answer.place->choice = placeBefore_->choice;
+    answer.place->settled = answer.place->picked = true;
+}
+
 // `data` already holds what the live preview said. Leaves the offer that fits it: none, still usable, or unusable.
-void AIChatComponent::EditWatch::judge(MessageData& data, const juce::var& plan, bool afterAnswer) {
+// `shown` = where the card says the new parts go, when that is not where they would go now.
+void AIChatComponent::EditWatch::judge(MessageData& data, const juce::var& plan, bool afterAnswer,
+                                       const planplace::Placement* shown) {
     auto& edits = *data.planEdits;
     edits.offer = Offer::none;
     edits.accepted = false;
@@ -145,21 +183,27 @@ void AIChatComponent::EditWatch::judge(MessageData& data, const juce::var& plan,
         return;
     std::vector<Edit> found;
     if (data.planOk) {
-        found = planedits::editsThatMatter(*edits.seen, *now, plan, edits.merge);
+        found = planedits::editsThatMatter(*edits.seen, *now, plan, edits.merge, edits.placement.get());
+        // "Merge into Drums" with Drums gone would quietly become a track of its own.
+        if (found.empty() && shown != nullptr && shown->asks &&
+            (edits.placement == nullptr || !edits.placement->asks || edits.placement->choice != shown->choice))
+            found = planedits::editsThatMatter(*edits.seen, *now, plan, edits.merge, shown);
         // The engine reads an id it does not know as a new module, so a plan for a deleted Filter still "fits": it
         // would put a second, unwired one in. That is no answer to what was asked.
         if (const auto lost = std::find_if(found.begin(), found.end(), [](const auto& edit) { return edit.lost; });
-            lost != found.end() && chat.aiService.previewProjectEdit(plan, edits.seen.get()).ok) {
+            lost != found.end() && previewAsSeen(data, plan).ok) {
             data.planOk = false;
             edits.rejection =
                 "Patch: the plan changes \"" + lost->name + "\", which no module in the current patch has.";
         }
     }
     if (!data.planOk) {
-        const auto then = chat.aiService.previewProjectEdit(plan, edits.seen.get());
+        const auto then = previewAsSeen(data, plan);
         if (!then.ok)
             return; // it never fitted: not the user's doing
-        found = planedits::editsThatMatter(*edits.seen, *now, plan, then.merge);
+        found = planedits::editsThatMatter(*edits.seen, *now, plan, then.merge, then.placement.get());
+        if (found.empty()) // or something only the model's own plan names, which the choice of place wrote around
+            found = planedits::editsThatMatter(*edits.seen, *now, plan, then.merge);
         // An edit the plan does not name can still be the cause (it used up the last free track).
         if (found.empty())
             found = planedits::editsBetween(*edits.seen, *now);
@@ -175,18 +219,29 @@ void AIChatComponent::EditWatch::judge(MessageData& data, const juce::var& plan,
     edits.line = offerLine(found, afterAnswer);
 }
 
+// The plan against the project its request saw, in the place the card shows.
+ProjectEditResult AIChatComponent::EditWatch::previewAsSeen(const MessageData& data, const juce::var& plan) const {
+    auto place = chat.placing_->requestFor(data);
+    if (data.place == nullptr || !data.place->asks)
+        place.chosen.reset(); // nobody was asked: the place it would have started in
+    return chat.aiService.previewProjectEdit(plan, &place, data.planEdits->seen.get());
+}
+
 // The project may have moved since the card last looked. True when what it offers is no longer what it showed.
 bool AIChatComponent::EditWatch::judgeAgain(MessageData& data) {
     auto& edits = *data.planEdits;
     const auto offer = edits.offer;
     const auto line = edits.line;
     const bool wasOk = data.planOk;
-    const bool afterAnswer = offer == Offer::none || line.contains(" after this answer. ");
+    const bool afterAnswer = offer == Offer::none || line.contains(kAfterAnswer);
     const auto plan = juce::JSON::parse(data.planJson);
-    const auto live = chat.aiService.previewProjectEdit(plan);
+    const auto place = chat.placing_->requestFor(data); // as Apply would run it
+    const auto live = chat.aiService.previewProjectEdit(plan, &place);
     data.planOk = live.ok;
     edits.rejection = live.ok ? juce::String() : live.message;
-    judge(data, plan, afterAnswer);
+    const auto shown = std::exchange(edits.placement, live.placement);
+    judge(data, plan, afterAnswer, shown.get());
+    edits.placement = shown; // the card still says what it said
     if (edits.offer == Offer::none)
         data.planOk = live.ok || wasOk; // a refusal nothing here explains is Apply's to report
     return edits.offer != offer || (edits.offer != Offer::none && edits.line != line);
@@ -297,6 +352,7 @@ juce::Image AIChatComponent::EditWatch::takeRecalculated() {
     juce::Image was;
     if (auto* bubble = chat.bubbleComponent((size_t)index); bubble != nullptr && !bubble->getBounds().isEmpty())
         was = bubble->createComponentSnapshot(bubble->getLocalBounds());
+    placeBefore_ = chat.messages[(size_t)index].place;
     chat.messages.erase(chat.messages.begin() + index);
     return was;
 }
@@ -455,6 +511,7 @@ void AIChatComponent::EditPlanCard::setUpOffer(const MessageData& data) {
     };
     if (offerEdits_ != nullptr && offerEdits_->offer != Offer::none)
         offerFade_.snapTo(true);
+    placeRow->setPickable(!EditWatch::isRecalculating(data));
 }
 
 // Once the card is in the chat: the words need the chat's account for the price, and a new card's note slides in.
@@ -481,6 +538,7 @@ void AIChatComponent::EditPlanCard::showOffer(bool planFits) {
     const bool hadKeys = offerNote_.hasKeyboardFocus(true);
     const bool applyHadKeys = applyButton != nullptr && applyButton->hasKeyboardFocus(false);
     planOk = planFits;
+    placeRow->setPickable(offerEdits_->offer != Offer::recalculating);
     chat->editWatch_->fillNote(offerNote_, *offerEdits_);
     offerArrives_ = false;
     offerFade_.setShown(offerEdits_->offer != Offer::none);

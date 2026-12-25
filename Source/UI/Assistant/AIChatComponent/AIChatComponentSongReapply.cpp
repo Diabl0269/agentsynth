@@ -1,8 +1,7 @@
 #include "AI/JsonDepth.h"
 #include "AI/PlanRejectionReasons.h"
-#include "AI/PlanRevert/PlanTrackRename.h"
 #include "AI/SongSteps/SongDetailsText.h"
-#include "AIChatComponent.h"
+#include "AIChatComponentPlacement.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 
 namespace synth {
@@ -83,21 +82,15 @@ void AIChatComponent::applySongAgain(size_t index) {
     } else {
         // A song from a saved chat, or one whose snapshots went with the project it was built in: the plan again, on
         // top of what is there, with new names for tracks that are still in the project.
-        std::vector<juce::String> existing;
-        if (const auto* doc = aiService.getTimelineDoc())
-            for (const auto& track : doc->getTracks())
-                existing.push_back(track.name);
-        const auto renamed = planrevert::renameClashingTracks(juce::JSON::parse(messages[index].planJson), existing);
-        const auto result = aiService.applyProjectEdit(renamed.plan);
+        const auto [result, added] = placing_->applyAgain(messages[index]);
         juce::Logger::writeToLog("Song apply again: " + (result.ok ? juce::String("applied") : result.message));
         recordApplied(messages[index], result);
         session->noticeIsError = !result.ok;
         if (result.ok) {
             rememberApplied(messages[index], result);
             session->undone = false;
-            session->notice = renamed.renames.empty()
-                                  ? juce::String("Added to the project again. One Undo takes it back.")
-                                  : planrevert::addedOnTopNotice(renamed);
+            session->notice =
+                added.isEmpty() ? juce::String("Added to the project again. One Undo takes it back.") : added;
         } else {
             session->notice = planrejection::couldNot("Could not apply this song", result.message);
         }

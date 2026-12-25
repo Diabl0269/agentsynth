@@ -12,7 +12,6 @@
 #include "SweepPlatform.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ThemeManager.h"
 #if defined(__GNUG__)
 #include <cxxabi.h>
@@ -156,7 +155,7 @@ protected:
         popupMotionWas_ = synth::ui::PopupMotion::isEnabled();
         synth::ui::PopupMotion::setEnabled(false);
         previousDefault_ = &juce::LookAndFeel::getDefaultLookAndFeel();
-        lookAndFeel_.applyTheme(synth::theme::builtInThemes().front());
+        lookAndFeel_.applyTheme(themeManager_.getThemes().front());
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel_);
         mc_ = std::make_unique<MainComponent>(themeManager_, lookAndFeel_, std::make_unique<MockProvider>());
         mc_->setSize(1400, 900);

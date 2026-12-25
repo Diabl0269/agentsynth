@@ -64,6 +64,8 @@ public:
         }
     }
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Color", 8, "color"}, {"Level", 9, "level"}};
     }

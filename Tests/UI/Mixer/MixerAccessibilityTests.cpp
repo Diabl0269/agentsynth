@@ -13,6 +13,7 @@
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/DetachablePanelHost/DetachablePanelHost.h"
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
+#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerColumnHeader.h"
 #include "UI/Mixer/MixerDirectColumn.h"

@@ -75,6 +75,8 @@ public:
         }
     }
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override { return {{"Amount", 1, "amount"}}; }
     juce::String getInputPortLabel(int i) const override { return i == 0 ? "Signal" : "Amount"; }
     juce::String getOutputPortLabel(int) const override { return "Out"; }

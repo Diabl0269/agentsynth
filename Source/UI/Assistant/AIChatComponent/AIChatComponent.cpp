@@ -5,6 +5,7 @@
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentEditWatch.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -23,9 +24,9 @@
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/PanelEdge.h"
-#include "WrappedTextHeight.h"
 #include <cmath>
 
 namespace synth {
@@ -55,6 +56,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     editVersions_ = std::make_unique<EditVersions>(*this);
     planRetry_ = std::make_unique<PlanRetry>(*this);
     editWatch_ = std::make_unique<EditWatch>(*this);
+    placing_ = std::make_unique<Placing>(*this);
     agentAsks_ = std::make_unique<AgentAsks>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
@@ -603,11 +605,8 @@ juce::String AIChatComponent::formatResponseTime(int ms) {
     return juce::String(minutes) + "m " + juce::String(seconds) + "s";
 }
 
-// Measured with a juce::GlyphArrangement (the wrapping drawFittedText()/drawLabel() use) and rounded up, so a box that
-// lands exactly on a line boundary gets the extra line rather than one short: a fixed single-line height clipped the
-// "Preview unavailable..." status line and truncated the downgrade notice.
 int AIChatComponent::computeWrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
-    return wrappedTextHeight(font, text, width);
+    return synth::ui::wrappedTextHeight(font, text, width);
 }
 
 int AIChatComponent::getLastAssistantResponseMs() const {

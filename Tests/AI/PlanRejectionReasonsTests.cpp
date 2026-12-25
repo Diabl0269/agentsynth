@@ -21,4 +21,10 @@ TEST(PlanRejectionReasonsTest, AnUnknownMessageIsNeverPassedOn) {
               "Could not apply this song: it named a module that isn't in this project.");
 }
 
+// Reached only through a build failing in the app, so no plan in the guard can provoke it.
+TEST(PlanRejectionReasonsTest, ASecondTrackThatCouldNotBeMadeIsToldWithoutItsName) {
+    EXPECT_EQ(planrejection::plainReason("The track Drums 2 could not be made, so nothing was applied."),
+              "part of it could not be built");
+}
+
 } // namespace synth

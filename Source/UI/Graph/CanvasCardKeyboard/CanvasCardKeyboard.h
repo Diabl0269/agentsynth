@@ -2,6 +2,7 @@
 
 #include "UI/Graph/CardNavigation.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <optional>
 
 class AppUndoManager;
@@ -11,8 +12,9 @@ class ShortcutManager;
 namespace synth {
 class PolarityChip;
 namespace ui {
+class EqCompareSource;
 struct MacroController;
-}
+} // namespace ui
 } // namespace synth
 
 // The canvas's card keys: the arrows select the nearest card in that direction, Alt+arrows move
@@ -21,11 +23,16 @@ struct MacroController;
 class CanvasCardKeyboard {
 public:
     CanvasCardKeyboard(GraphEditor& editor, AppUndoManager* undoManager);
+    ~CanvasCardKeyboard();
 
     /** Non-owning; null falls back to the default keys. Message thread. */
     void setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
     /** The installed manager, or null. */
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
+
+    /** What an EQ card's window compares its channel with; null (no Compare button) until the app gives one. */
+    void setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source);
+    synth::ui::EqCompareSource* getEqCompareSource() const noexcept { return eqCompare_.get(); }
 
     /** True when `key` was one of the card actions and was consumed. Keys arriving from a control
      *  inside a card (or the Mod Matrix) are left alone. */
@@ -83,4 +90,5 @@ private:
     GraphEditor& editor_;
     AppUndoManager* undo_ = nullptr;
     const ShortcutManager* shortcuts_ = nullptr;
+    std::unique_ptr<synth::ui::EqCompareSource> eqCompare_;
 };

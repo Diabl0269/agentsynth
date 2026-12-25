@@ -2,6 +2,7 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSavedChat.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -92,7 +93,8 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
     if (data.planJson.isEmpty())
         return text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +
-           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + took;
+           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + Placing::markerFor(data) +
+           took;
 }
 
 int AIChatComponent::takeDurationMarker(juce::String& content) {

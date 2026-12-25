@@ -2,6 +2,7 @@
 #include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "CardUndoState.h"
@@ -331,6 +332,7 @@ std::vector<AIProvider::Message> AIChatComponent::EditVersions::historyUpTo(size
             continue;
         auto content = reconstructMessageContent(m);
         takeDurationMarker(content);
+        Placing::takeMarker(content);
         takeSongMarker(content);
         turns.push_back({m.role, content});
     }
@@ -529,21 +531,25 @@ AIChatComponent::MessageData AIChatComponent::EditVersions::replayed(const juce:
         }
     }
     const int tookMs = takeDurationMarker(content);
+    auto place = Placing::takeMarker(content);
     const auto savedSong = takeSongMarker(content);
     const bool applied = content.contains(kPlanAppliedMarker);
     juce::String cleanText;
     juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
                                      /*wholeResponseIsJson=*/role == "assistant", cleanText);
     MessageData data{role, cleanText.trim(), ""};
+    data.place = std::move(place); // the preview reads the saved choice, and whether the plan was applied
+    data.planApplied = applied && !plan.isVoid();
     chat.presentPlan(data, plan, /*live=*/false);
     data.replyTitle = replyTitle;
     data.selection = selection;
     if (!wordReplies.empty())
         data.wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
-    data.planApplied = applied && !data.planJson.isEmpty();
     data.responseMs = role == "assistant" ? tookMs : -1;
     if (role == "assistant")
         restoreBuiltSong(data, savedSong);
+    if (data.song != nullptr)
+        data.song->place = std::exchange(data.place, nullptr);
     return data;
 }
 

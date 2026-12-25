@@ -2,6 +2,7 @@
 // The class, channel map and mode processing: WavetableOscillatorModule.h / .cpp; restarts and the unison mix:
 // WavetableOscillatorModuleNotes.cpp / WavetableOscillatorModuleVoicing.cpp.
 
+#include "Modules/ModulationLaws.h"
 #include "WavetableOscillatorModule.h"
 #include <juce_dsp/juce_dsp.h>
 
@@ -143,9 +144,9 @@ void WavetableOscillatorModule::renderVoice(const Wavetable& wt, VoiceState& voi
         if (bs.pitchModulated) {
             float semis = 0.0f;
             if (hasCV(kJackOctave))
-                semis += std::round(cvAt(kJackOctave, idx) * 4.0f) * 12.0f;
+                semis += std::round(cvAt(kJackOctave, idx) * synth::modlaw::kOctavesPerCv) * 12.0f;
             if (hasCV(kJackCoarse))
-                semis += std::round(cvAt(kJackCoarse, idx) * 12.0f);
+                semis += std::round(cvAt(kJackCoarse, idx) * synth::modlaw::kSemitonesPerCv);
             if (hasCV(kJackFine))
                 semis += cvAt(kJackFine, idx);
             if (semis != 0.0f)

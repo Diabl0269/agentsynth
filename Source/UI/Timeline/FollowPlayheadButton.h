@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Timeline/FollowPlayhead.h"
@@ -9,21 +10,20 @@
 
 namespace synth::ui {
 
-// The transport strip's follow toggle. A left click is the toggle (the owner wires onClick); a right click or Shift+F10
-// opens a Page / Smooth menu instead, with a check on the current mode, and does not toggle.
+// The transport bar's follow toggle, a neutral chip like the buttons beside it. A left click is the toggle (the owner
+// wires onClick); a right click or Shift+F10 opens a Page / Smooth menu instead, with a check on the current mode, and
+// does not toggle.
 class FollowPlayheadButton
-    : public juce::DrawableButton
+    : public ToolbarButton
     , public KeyboardContextMenuProvider {
 public:
-    // Painted by the look-and-feel as the Snap chip's rows with its own single outline, visible at rest in every theme
-    // and with no icon asset; the panel adds nothing behind it. ImageFitted: the look-and-feel's chip painter draws
-    // it, never the pill JUCE puts under an ImageOnButtonBackground button.
     explicit FollowPlayheadButton(const juce::String& name)
-        : juce::DrawableButton(name, juce::DrawableButton::ImageFitted) {
-        setEdgeIndent(kGlyphIndent);
+        : ToolbarButton(name) {
+        setLabel(name, false);
+        setLook(ToolbarButtonLook::Neutral);
+        setLayout(ToolbarButtonLayout::Inline);
+        setIcon(synth::theme::Icon::FollowPlayhead, ToolbarGroup::View);
     }
-
-    static constexpr int kGlyphIndent = 8; // a 41 x 35 box leaves a 19 px glyph, the Snap chip's
 
     FollowMode mode = FollowMode::Page;
     std::function<void(FollowMode)> onModeChosen;
@@ -60,11 +60,11 @@ public:
         if (e.mods.isPopupMenu())
             showMenu();
         else
-            juce::DrawableButton::mouseDown(e);
+            ToolbarButton::mouseDown(e);
     }
     void mouseUp(const juce::MouseEvent& e) override {
         if (!e.mods.isPopupMenu())
-            juce::DrawableButton::mouseUp(e);
+            ToolbarButton::mouseUp(e);
     }
 
     static constexpr int kPageItemId = 1;

@@ -127,6 +127,7 @@ constexpr Rule kRules[] = {
     // Building
     {"could not build", says::notBuilt},
     {"could not create", says::notBuilt},
+    {"could not be made, so nothing was applied", says::notBuilt},
     {"was not built", says::notBuilt},
     {"could not be applied", says::notBuilt},
     {"could not be put back", says::notBuilt},

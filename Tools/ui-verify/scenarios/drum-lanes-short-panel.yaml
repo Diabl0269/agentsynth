@@ -1,0 +1,43 @@
+# All five drum lanes open with the bottom panel at its default height: the rows and the header stay clear, and the
+# lanes that do not fit are scrolled to.
+#
+# What a user does: opens the drum machine on a clip, turns on every lane chip, scrolls the lanes with the wheel up to
+# Loudness and back down to Condition.
+# Proof marks: 1 five-open (rows and header clear), 2 scrolled-to-last.
+# Geometry (local to the grid, 152 px tall): the Kick row is at y 62, the chips at y 137.
+motion: true
+pop_check: {undo: false}
+record: true
+save_project: fro3216 five lanes
+skip_reopen_check: "which lanes are open is view state a project does not hold"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - click: {id: timelineDrumMachine, x: 33, y: 137}
+  - wait: {settleMs: 600}
+  - glide: {name: open-second-lane, frames: 12, do: {click: {id: timelineDrumMachine, x: 91, y: 137}}}
+  - wait: {settleMs: 600}
+  - expect: {id: drumLaneScroller, lanesInView: Chance}
+  - click: {id: timelineDrumMachine, x: 143, y: 137}
+  - click: {id: timelineDrumMachine, x: 193, y: 137}
+  - click: {id: timelineDrumMachine, x: 248, y: 137}
+  - wait: {settleMs: 800}
+  - expect: {id: drumLaneScroller, lanesInView: Condition, scrollBarShown: true, within_ms: 1500}
+  - getState: {id: drumLaneScroller}
+  - screenshot: {name: five-open}
+  - mark: {check: 1, name: five-open}
+  - glide: {name: wheel-to-first, frames: 14, do: {wheel: {id: drumLaneScroller, dy: 0.15, smooth: true, count: 16, everyMs: 40}}}
+  - wait: {settleMs: 800}
+  - expect: {id: drumLaneScroller, laneScroll: 0, lanesInView: Loudness}
+  - glide: {name: wheel-to-last, frames: 14, do: {wheel: {id: drumLaneScroller, dy: -0.15, smooth: true, count: 16, everyMs: 40}}}
+  - wait: {settleMs: 800}
+  - expect: {id: drumLaneScroller, lanesInView: Condition}
+  - mark: {check: 2, name: scrolled-to-last}

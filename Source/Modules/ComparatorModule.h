@@ -115,6 +115,8 @@ public:
             vb->pushBlock(gateOut, numSamples);
     }
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override { return {{"Threshold", 1, "trigThreshold"}}; }
 
     juce::String getInputPortLabel(int i) const override {

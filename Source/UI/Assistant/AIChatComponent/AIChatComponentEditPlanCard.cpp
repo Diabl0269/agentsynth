@@ -1,10 +1,13 @@
 #include "AIChatComponentEditPlanCard.h"
 #include "AI/PlanPreset.h"
 #include "AI/PlanRejectionReasons.h"
+#include "AI/PlanRevert/PlanPlacement.h"
 #include "AIChatComponentEditWatch.h"
+#include "AIChatComponentPlacement.h"
 #include "CardActionRow.h"
 #include "DetailsPanelStyle.h"
 #include "EditPlanDetailsText.h"
+#include "PlaceRow.h"
 #include "SongCardThumbs.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Layout/DialogKeyboard.h"
@@ -23,79 +26,27 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     , undoHooks(std::move(hooks))
     , planJson(data.planJson)
     , canSavePreset(EditWatch::showsPlan(data) && planpreset::patchValidates(data.planJson))
-    , previewLines(data.planPreviewLines)
-    , planSummary(data.planDetails)
     , currentRating(data.ratingState)
-    , onRate(std::move(rateCallback)) {
+    , onRate(std::move(rateCallback))
+    , messageId(data.id)
+    , place(data.place)
+    , placeRow(std::make_unique<PlaceRow>()) {
     setTitle("Edit plan");
     if (data.responseMs >= 0)
         setDescription("Took " + AIChatComponent::formatResponseTime(data.responseMs));
-    {
-        // Sizing needs only the first lines: the panel is at most kDetailsHeight tall.
-        const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
-        for (int i = 0; i < juce::jmin(all.size(), 40); ++i)
-            detailsLines.add(all[i]);
-    }
-
     addAndMakeVisible(headerLabel);
     headerLabel.setMessage(headerText(data.responseMs), juce::Font(14.0f, juce::Font::bold), juce::Colours::white);
     headerLabel.setTabStop(false);
     headerLabel.setComponentID("planHeaderText");
     headerLabel.setAccessible(false); // the card's own group title says it
 
-    // The patch phase's sentence gives way to one row per change, when the plan has them.
-    if (showsPlan && !data.planRows.empty()) {
-        for (int i = 0; i < data.planPatchLines && !previewLines.isEmpty(); ++i)
-            previewLines.remove(0);
-        juce::StringArray spoken;
-        for (size_t i = 0; i < data.planRows.size(); ++i) {
-            rowViews.push_back(std::make_unique<PlanRowView>(data.planRows[i], (int)i));
-            addAndMakeVisible(*rowViews.back());
-            spoken.add(rowViews.back()->spoken());
-        }
-        setDescription(spoken.joinIntoString("; "));
-    }
-    const juce::String preview = previewLines.joinIntoString("\n");
-    addAndMakeVisible(previewLabel);
-    // previewHeight() measures the text at the editor's width less the 2 px it keeps free at its right edge (see
-    // SelectableChatText), so a long line wraps as measured and its last line is not clipped under the buttons.
-    previewLabel.setMessage(preview, juce::Font(12.0f), juce::Colours::white);
-    previewLabel.setTabStop(false);
-    previewLabel.setComponentID("planPreviewText");
-    previewLabel.setTitle(showsPlan ? "What this plan changes" : "Why this plan cannot apply");
-    previewLabel.setDescription(preview);
-
-    if (showsPlan) {
-        std::vector<songsteps::StepKind> kinds;
-        for (const auto& row : data.planRows)
-            kinds.push_back(row.kind);
-        for (const auto& line : previewLines)
-            kinds.push_back(kindForPlanLine(line));
-        if (rowViews.empty())
-            kinds.erase(kinds.begin(), kinds.begin() + (long)data.planRows.size());
-        for (const auto kind : kinds) {
-            auto icon = std::make_unique<synth::ui::StepIconView>();
-            icon->setKind(kind);
-            // Still until Apply, which plays each once in order and settles it into a check.
-            icon->setState(data.planApplied ? synth::ui::StepIconState::done : synth::ui::StepIconState::still);
-            addAndMakeVisible(*icon);
-            rowIcons.push_back(std::move(icon));
-        }
-    }
-
-    planNotes = data.planNotes;
-    sizeDetailsForNotes();
-    notesLine = buildNotesLine(data.planNotes, data.planSkippedCount);
-    if (notesLine.isNotEmpty()) {
-        const juce::String all = data.planNotes.joinIntoString("\n");
-        addAndMakeVisible(notesLabel);
-        notesLabel.setMessage(notesLine, juce::Font(11.0f), juce::Colours::white);
-        notesLabel.setTabStop(false);
-        notesLabel.setComponentID("planNotesText");
-        notesLabel.setTitle("Parts of this plan that were left out or adjusted");
-        notesLabel.setDescription(all);
-        notesLabel.setTooltip(all);
-    }
+    showPreview(data);
+    addChildComponent(*placeRow); // after the rows and before the buttons, which is also where Tab reaches it
+    placeRow->show(place.get(), false);
+    placeRow->onPicked = [this](planplace::Choice choice) { pickPlace(choice); };
+    placeRow->onHeightChanged = [this] { relayout(); };
+    addChildComponent(previewWas);
+    previewWas.onFrame = [this] { relayout(); };
 
     setUpOffer(data); // before the buttons, so Tab meets Recalculate first
 
@@ -227,6 +178,120 @@ void AIChatComponent::EditPlanCard::setUpApply(std::function<bool()> onApply, bo
     }
 }
 
+AIChatComponent::EditPlanCard::~EditPlanCard() = default;
+
+// What the plan would do, in its choice of place: a row per change of the patch, then a sentence per timeline phase,
+// each with its icon, and the notes line. Runs at construction and again when the choice changes.
+void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
+    previewLines = data.planPreviewLines;
+    if (showsPlan) // a refusal is one plain sentence
+        for (auto& line : previewLines)
+            line = planplace::beatsAsBars(line);
+    planSummary = data.planDetails;
+    detailsFilled = false;
+    detailsLines.clear();
+    // Sizing needs only the first lines: the panel is at most kDetailsHeight tall.
+    const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
+    for (int i = 0; i < juce::jmin(all.size(), 40); ++i)
+        detailsLines.add(all[i]);
+    rowViews.clear();
+    rowIcons.clear();
+
+    // The patch phase's sentence gives way to one row per change, when the plan has them.
+    if (showsPlan && !data.planRows.empty()) {
+        for (int i = 0; i < data.planPatchLines && !previewLines.isEmpty(); ++i)
+            previewLines.remove(0);
+        juce::StringArray spoken;
+        for (size_t i = 0; i < data.planRows.size(); ++i) {
+            rowViews.push_back(std::make_unique<PlanRowView>(data.planRows[i], (int)i));
+            addAndMakeVisible(*rowViews.back());
+            spoken.add(rowViews.back()->spoken());
+        }
+        setDescription(spoken.joinIntoString("; "));
+    }
+    const juce::String preview = previewLines.joinIntoString("\n");
+    addAndMakeVisible(previewLabel);
+    // previewHeight() measures the text at the editor's width less the 2 px it keeps free at its right edge (see
+    // SelectableChatText), so a long line wraps as measured and its last line is not clipped under the buttons.
+    previewLabel.setMessage(preview, juce::Font(12.0f), juce::Colours::white);
+    previewLabel.setTabStop(false);
+    previewLabel.setComponentID("planPreviewText");
+    previewLabel.setTitle(showsPlan ? "What this plan changes" : "Why this plan cannot apply");
+    previewLabel.setDescription(preview);
+
+    if (showsPlan) {
+        std::vector<songsteps::StepKind> kinds;
+        for (const auto& row : data.planRows)
+            kinds.push_back(row.kind);
+        for (const auto& line : previewLines)
+            kinds.push_back(kindForPlanLine(line));
+        if (rowViews.empty())
+            kinds.erase(kinds.begin(), kinds.begin() + (long)data.planRows.size());
+        for (const auto kind : kinds) {
+            auto icon = std::make_unique<synth::ui::StepIconView>();
+            icon->setKind(kind);
+            // Still until Apply, which plays each once in order and settles it into a check.
+            icon->setState(data.planApplied ? synth::ui::StepIconState::done : synth::ui::StepIconState::still);
+            addAndMakeVisible(*icon);
+            rowIcons.push_back(std::move(icon));
+        }
+    }
+
+    planNotes = data.planNotes;
+    sizeDetailsForNotes();
+    notesLine = buildNotesLine(data.planNotes, data.planSkippedCount);
+    notesLabel.setVisible(notesLine.isNotEmpty());
+    if (notesLine.isNotEmpty()) {
+        const juce::String notes = data.planNotes.joinIntoString("\n");
+        addAndMakeVisible(notesLabel);
+        notesLabel.setMessage(notesLine, juce::Font(11.0f), juce::Colours::white);
+        notesLabel.setTabStop(false);
+        notesLabel.setComponentID("planNotesText");
+        notesLabel.setTitle("Parts of this plan that were left out or adjusted");
+        notesLabel.setDescription(notes);
+        notesLabel.setTooltip(notes);
+    }
+}
+
+// The chat moves the plan and reads its preview again; nothing is sent. The card stays, so the keyboard stays on the
+// row, and only what changed in it cross-fades.
+void AIChatComponent::EditPlanCard::pickPlace(planplace::Choice choice) {
+    auto* chat = findParentComponentOfClass<AIChatComponent>();
+    if (chat == nullptr || phase != CardPhase::notApplied)
+        return;
+    const int width = getWidth() - kPadding * 2;
+    const int heightWas = previewBlockNow(width);
+    const juce::Rectangle<int> area(kPadding, kPadding + kHeaderHeight + kRowGap, width, heightWas);
+    const bool move = !area.isEmpty() && synth::ui::FadeVisibility::canAnimateIn(this);
+    auto was = move ? createComponentSnapshot(area) : juce::Image();
+    const auto* data = chat->placing_->pick(messageId, choice);
+    if (data == nullptr)
+        return;
+    showPreview(*data);
+    if (isExpanded)
+        fillDetails();
+    applyThemeColours();
+    previewHeightWas = heightWas;
+    if (was.isValid()) {
+        previewWas.setBounds(area);
+        previewWas.show(std::move(was));
+    }
+    placeRow->show(place.get(), true);
+    relayout();
+}
+
+int AIChatComponent::EditPlanCard::previewBlockHeight(int width) const {
+    return rowsHeight() + previewHeight(width) + notesHeight(width);
+}
+
+// While one choice's rows replace another's the block glides between the two heights (at once under Reduce Motion).
+int AIChatComponent::EditPlanCard::previewBlockNow(int width) const {
+    const int to = previewBlockHeight(width);
+    if (!previewWas.isVisible() || synth::ui::prefersReducedMotion())
+        return to;
+    return juce::roundToInt((float)previewHeightWas + (float)(to - previewHeightWas) * previewWas.incoming());
+}
+
 // fillDetails() puts several notes above the summary, so the panel is sized for them too.
 void AIChatComponent::EditPlanCard::sizeDetailsForNotes() {
     if (planNotes.size() < 2)
@@ -337,6 +402,8 @@ void AIChatComponent::EditPlanCard::showPhase() {
     statusFade_.setShown(statusShown);
     if (phase != CardPhase::applied || !undoable)
         conflictFade_.setShown(false);
+    // Applied, the row rests as the line saying what was done; taken back, there is nothing for it to say.
+    placeRow->show(phase == CardPhase::undone ? nullptr : place.get(), true);
     applyThemeColours();
     if (auto* shown = undoable ? static_cast<juce::Component*>(&undoButton) : applyButton.get();
         hadKeys && shown->isShowing() && shown->getWantsKeyboardFocus())
@@ -515,32 +582,48 @@ int AIChatComponent::EditPlanCard::notesHeight(int width) const {
                                                                    juce::jmax(40, width - kEditorSlack));
 }
 
-void AIChatComponent::EditPlanCard::resized() {
-    auto b = getLocalBounds().reduced(kPadding);
-    headerLabel.setBounds(b.removeFromTop(kHeaderHeight).withTrimmedRight(titleReserve));
-    b.removeFromTop(kRowGap);
+// The rows, the sentences under them and the notes line, from the top of `area`; what a gliding block has no room for
+// yet is cut at its bottom, never drawn over the row below.
+void AIChatComponent::EditPlanCard::layoutPreview(juce::Rectangle<int> area) {
+    const float shown = previewWas.incoming();
+    const auto place = [&](juce::Component& c, juce::Rectangle<int> r) {
+        c.setBounds(r.withBottom(juce::jmax(r.getY(), juce::jmin(r.getBottom(), area.getBottom()))));
+        c.setAlpha(shown);
+    };
+    auto b = area.withHeight(previewBlockHeight(area.getWidth()));
     auto rowsArea = b.removeFromTop(rowsHeight());
     for (size_t i = 0; i < rowViews.size(); ++i) {
         auto line = rowsArea.removeFromTop(PlanRowView::kHeight);
-        rowIcons[i]->setBounds(line.getX(), line.getY() + 1, kIconSize, kIconSize);
-        rowViews[i]->setBounds(line.withTrimmedLeft(textInset()));
+        place(*rowIcons[i], {line.getX(), line.getY() + 1, kIconSize, kIconSize});
+        place(*rowViews[i], line.withTrimmedLeft(textInset()));
     }
     auto previewArea = b.removeFromTop(previewHeight(b.getWidth()));
     // Each icon sits at the top of its sentence, which wraps at the narrower text width.
     int rowY = previewArea.getY();
     for (int i = 0; i < previewLines.size(); ++i) {
         if (const auto at = rowViews.size() + (size_t)i; at < rowIcons.size())
-            rowIcons[at]->setBounds(previewArea.getX(), rowY, kIconSize, kIconSize);
+            place(*rowIcons[at], {previewArea.getX(), rowY, kIconSize, kIconSize});
         rowY += AIChatComponent::computeWrappedTextHeight(
             previewLabel.getFont(), previewLines[i],
             juce::jmax(40, previewArea.getWidth() - textInset() - kEditorSlack));
     }
-    previewLabel.setBounds(previewArea.withTrimmedLeft(textInset()));
+    place(previewLabel, previewArea.withTrimmedLeft(textInset()));
     previewLabel.setVisible(!previewLines.isEmpty() || rowViews.empty());
     if (notesLine.isNotEmpty()) {
         b.removeFromTop(kRowGap / 2);
-        notesLabel.setBounds(b.removeFromTop(notesHeight(b.getWidth()) - kRowGap / 2));
+        place(notesLabel, b.removeFromTop(notesHeight(b.getWidth()) - kRowGap / 2));
     }
+}
+
+void AIChatComponent::EditPlanCard::resized() {
+    auto b = getLocalBounds().reduced(kPadding);
+    headerLabel.setBounds(b.removeFromTop(kHeaderHeight).withTrimmedRight(titleReserve));
+    b.removeFromTop(kRowGap);
+    layoutPreview(b.removeFromTop(previewBlockNow(b.getWidth())));
+    b.removeFromTop(kRowGap);
+    placeRow->setBounds(b.getX(), b.getY(), b.getWidth(), placeRow->heightNow(b.getWidth()));
+    b.removeFromTop(placeRow->extraHeight(b.getWidth(), kRowGap));
+    b.setTop(b.getY() - kRowGap); // the note brings its own gap
     placeOffer(b);
     b.removeFromTop(kRowGap);
 
@@ -643,8 +726,8 @@ int AIChatComponent::EditPlanCard::commentRowSlot() const {
 }
 
 int AIChatComponent::EditPlanCard::getRequiredHeight(int width) const {
-    int height = kPadding * 2 + kHeaderHeight + kRowGap + rowsHeight() + previewHeight(width - kPadding * 2) +
-                 notesHeight(width - kPadding * 2) + kRowGap + synth::ui::cardactions::kRowHeight + kRowGap +
+    int height = kPadding * 2 + kHeaderHeight + kRowGap + previewBlockNow(width - kPadding * 2) + kRowGap +
+                 placeRow->extraHeight(width - kPadding * 2, kRowGap) + synth::ui::cardactions::kRowHeight + kRowGap +
                  kFeedbackRowHeight;
     height += commentRowSlot() + offerSlot(width - kPadding * 2);
     if (applyButton)
@@ -683,7 +766,7 @@ bool AIChatComponent::applyEditPlan(size_t index) {
         return false;
     if (!editWatch_->mayApply(index))
         return false; // the card asks first: an edit the plan depends on was made meanwhile
-    const auto result = aiService.applyProjectEdit(juce::JSON::parse(messages[index].planJson));
+    const auto result = placing_->apply(messages[index]);
     juce::Logger::writeToLog("Edit plan apply: " + (result.ok ? juce::String("applied") : result.message));
     recordApplied(messages[index], result);
     if (result.ok) {

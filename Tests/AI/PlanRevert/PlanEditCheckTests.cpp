@@ -113,6 +113,42 @@ TEST(PlanEditCheckTests, TracksCountByTheNameThePlanUses) {
     EXPECT_EQ(matter(was, gone, kNotesPlan)[0].how, Edit::How::deleted);
 }
 
+// The plan that runs is the placed one: with a copy of Bass made first, the model's "track 1" is written as 2.
+TEST(PlanEditCheckTests, ThePlacedPlanSaysWhichTracksCount) {
+    const juce::String bass = R"({"id":1,"name":"Bass","clips":[]})", lead = R"({"id":2,"name":"Lead","clips":[]})",
+                       leadEdited = R"({"id":2,"name":"Lead","clips":[{"id":9}]})",
+                       top = R"({"id":3,"name":"Top","clips":[]})", twin = R"({"id":4,"name":"Bass","clips":[]})";
+    const auto with = [](const juce::StringArray& tracks) {
+        Project project;
+        project.tracks = "[" + tracks.joinIntoString(",") + "]";
+        return project.snapshot();
+    };
+    const auto ops = [](const juce::String& track) {
+        return parse(R"({"mode":"merge","nodes":[],"timelineOps":[{"op":"placeClips","track":)" + track + "}]}");
+    };
+    planplace::Placement placed;
+    placed.copies = {{0, "Bass 2"}};
+    placed.plan = ops(R"({"index":2})");
+    const auto byIndex = ops(R"({"index":1})");
+    const auto edits = editsThatMatter(with({bass, lead}), with({bass, leadEdited}), byIndex, true, &placed);
+    ASSERT_EQ(edits.size(), 1u);
+    EXPECT_EQ(edits[0].name, "Lead");
+    const auto moved = editsThatMatter(with({bass, lead}), with({top, bass, lead}), byIndex, true, &placed);
+    ASSERT_EQ(moved.size(), 1u) << "track 1 is another track now";
+
+    // A second track with the sound of Bass leaves Bass alone, and an old "Bass 2" that went has no part in it.
+    placed.plan = ops(R"("Bass 2")");
+    const juce::String old = bass.replace("Bass", "Bass 2").replace(R"("id":1)", R"("id":7)");
+    const auto byName = ops(R"("Bass")");
+    EXPECT_TRUE(
+        editsThatMatter(with({bass, old}), with({bass.replace("[]", R"([{"id":9}])")}), byName, true, &placed).empty());
+
+    // The placement writes an index of its own for two tracks of one name, counted in the project as it is now.
+    placed.copies.clear();
+    placed.plan = ops(R"({"index":1})");
+    EXPECT_TRUE(editsThatMatter(with({bass, twin}), with({top, bass, twin}), byName, true, &placed).empty());
+}
+
 TEST(PlanEditCheckTests, AValueALaneDrivesIsNotTheUsersEdit) {
     const juce::String lane = R"("lanes":[{"nodeUuid":"f1","paramId":"cutoff","recordMode":1,"points":[]}])";
     Project was, is;

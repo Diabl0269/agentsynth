@@ -58,6 +58,8 @@ void AIChatComponent::presentPlan(MessageData& data, juce::var& plan, bool live)
     const auto leftOut = data.planNotes.joinIntoString("\n");
     data.planJson = {};
     data.planOk = false;
+    data.planApplied = false;
+    data.place = nullptr;
     data.planPreviewLines = {};
     data.planRows = {};
     data.planPatchLines = 0;

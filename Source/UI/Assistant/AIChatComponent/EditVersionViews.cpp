@@ -3,9 +3,9 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
-#include "WrappedTextHeight.h"
 
 namespace synth {
 
@@ -134,8 +134,8 @@ void EditQuestionCard::applyColours(const juce::Component& themed) {
 
 int EditQuestionCard::heightFor(int width) const {
     const int textWidth = juce::jmax(40, width - 2);
-    return 18 + rows_.height() + kVersionGap + wrappedTextHeight(versionBodyFont(), dimText_, textWidth) + kVersionGap +
-           synth::ui::cardactions::kRowHeight;
+    return 18 + rows_.height() + kVersionGap + synth::ui::wrappedTextHeight(versionBodyFont(), dimText_, textWidth) +
+           kVersionGap + synth::ui::cardactions::kRowHeight;
 }
 
 void EditQuestionCard::focusAskBelow() {
@@ -160,7 +160,7 @@ void EditQuestionCard::resized() {
     title_.setBounds(b.removeFromTop(18));
     rows_.setBounds(b.removeFromTop(rows_.height()));
     b.removeFromTop(kVersionGap);
-    dim_.setBounds(b.removeFromTop(wrappedTextHeight(versionBodyFont(), dimText_, textWidth)));
+    dim_.setBounds(b.removeFromTop(synth::ui::wrappedTextHeight(versionBodyFont(), dimText_, textWidth)));
     b.removeFromTop(kVersionGap);
     using synth::ui::cardactions::fitWidth;
     synth::ui::cardactions::Row row;
@@ -386,14 +386,14 @@ void UserEditViews::placeHeader() {
 }
 
 int UserEditViews::noteHeight(int width) const {
-    return spec_.projectNote ? wrappedTextHeight(noteFont(), note_.getText(), width) + kVersionGap : 0;
+    return spec_.projectNote ? synth::ui::wrappedTextHeight(noteFont(), note_.getText(), width) + kVersionGap : 0;
 }
 
 int UserEditViews::editorHeight(int width) const {
     if (!spec_.editing)
         return 0;
     const int inner = juce::jmax(40, width - 2 * kIndentX - 4);
-    return wrappedTextHeight(messageFont(), field_.getText(), inner) + 2 * kIndentY + 4;
+    return synth::ui::wrappedTextHeight(messageFont(), field_.getText(), inner) + 2 * kIndentY + 4;
 }
 
 int UserEditViews::questionHeight(int width) const {

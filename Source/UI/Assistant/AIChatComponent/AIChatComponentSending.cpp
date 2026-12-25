@@ -4,6 +4,7 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentEditWatch.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -282,6 +283,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // plan, no provider), which is exactly what keeps the later rating-sync check a no-op.
         messages.back().serverMessageId = aiResponse.messageId;
         const bool structured = !plan.isVoid();
+        editWatch_->keepPlace(messages.back());
         presentPlan(messages.back(), plan, /*live=*/true);
         messages.back().turnIndex = turn == kNoTurn ? -1 : (int)turn;
         const bool inWords = structured && plan.isVoid();
@@ -326,6 +328,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     inputField.grabKeyboardFocus();
     focusNewestRetry();
     agentAsks_->answered(answerIndex, error, retryReason.has_value());
+    placing_->applyByItself(answerIndex, retryReason.has_value());
     if (retryReason)
         planRetry_->retry(turn, *retryReason);
 }
@@ -337,10 +340,14 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     if (data.planJson.isEmpty())
         return false;
 
-    const auto preview = aiService.previewProjectEdit(plan);
+    const auto preview = placing_->preview(data, plan);
     data.planOk = preview.ok;
-    data.planEdits = std::make_shared<PlanEdits>();
+    if (data.planEdits ==
+        nullptr) // another choice of place keeps what the request saw, and the card's own copy of this
+        data.planEdits = std::make_shared<PlanEdits>();
     data.planEdits->merge = preview.merge;
+    data.planEdits->placement = preview.placement;
+    data.planEdits->rejection = {};
     if (!preview.ok) {
         // Shown in plain words; the engine's own message is kept for the retry and the export.
         data.planEdits->rejection = preview.message;

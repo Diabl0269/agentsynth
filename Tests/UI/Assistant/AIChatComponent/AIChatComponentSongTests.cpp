@@ -581,6 +581,13 @@ void build(SongRig& rig) {
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2 && rig.buildCard() != nullptr; });
 }
 
+void reopen(SongRig& rig) {
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    rig.chat->simulateRestoreConversationForTesting(saved.front().id, false);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+}
+
 juce::StringArray trackNames(SongRig& rig) {
     juce::StringArray names;
     for (const auto& track : rig.doc.getTracks())
@@ -637,6 +644,46 @@ TEST_F(AIChatComponentTest, AReopenedChatShowsTheSongCardAndItsApplyAgainStillWo
     rig.buildCard()->applyAgainButtonForTesting().onClick();
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
     EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
+
+// The saved card keeps the plan, so its sections open with the same lines; it starts closed.
+TEST_F(AIChatComponentTest, AReopenedSongCardOpensTheSameSectionDetails) {
+    SongRig rig;
+    build(rig);
+    auto open = [&rig] {
+        auto& summary = rig.buildCard()->summaryForTesting();
+        summary.sectionStrip().toggleOpen(0);
+        return summary.sectionDetails().rowTexts();
+    };
+    const auto before = open();
+    ASSERT_FALSE(before.isEmpty());
+    reopen(rig);
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.buildCard()->summaryForTesting().sectionStrip().openIndex(), -1);
+    EXPECT_EQ(open(), before);
+}
+
+// A saved card whose sections carry only names, lengths and levels keeps the tip: a click opens nothing.
+TEST_F(AIChatComponentTest, AReopenedSongCardWithoutSectionDataKeepsTheTipOnly) {
+    SongRig rig;
+    rig.provider->planAnswers = {
+        R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",)"
+        R"("sections":[{"name":"Intro","bars":16,"energy":1},{"name":"Drop","bars":32,"energy":5}],)"
+        R"("tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x"}],"lanes":[]},)"
+        R"("price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"track:Kit","kind":"track","label":"Kit"}],)"
+        R"("token":"tok"})"};
+    build(rig);
+    reopen(rig);
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    auto& summary = rig.buildCard()->summaryForTesting();
+    summary.sectionStrip().setOpen(0);
+    EXPECT_EQ(summary.sectionStrip().openIndex(), -1);
+    EXPECT_FALSE(summary.sectionDetails().isVisible());
+    auto* tip = dynamic_cast<juce::TooltipClient*>(summary.sectionStrip().block(0));
+    ASSERT_NE(tip, nullptr);
+    EXPECT_FALSE(tip->getTooltip().isEmpty());
 }
 
 // A song from a reopened chat has no snapshots; its tracks may still be in the project. The engine keeps refusing a

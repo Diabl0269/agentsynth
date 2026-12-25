@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AI/PlanRevert/PlanPlacement.h"
 #include "AIChatComponent.h"
 #include "RecalculateNote.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -15,7 +16,9 @@ struct PlanEdits {
 
     juce::String rejection; // the engine's own words, for the model and the export; empty for a usable plan
     bool merge = true;      // the mode the preview ran the plan in
-    std::shared_ptr<const planrevert::PlanSnapshot> seen; // null: nothing to compare with
+    std::shared_ptr<const planrevert::PlanSnapshot> seen;  // null: nothing to compare with
+    std::shared_ptr<const planplace::Placement> placement; // where its new parts go, as the card shows it; may be null
+    bool editedMeanwhile = false; // something in the project changed while the AI worked, used or not
 
     juce::String text; // the request, sent again by Recalculate with what it carried
     std::int64_t replyId = 0;
@@ -52,6 +55,7 @@ struct AIChatComponent::EditWatch {
     /** The card shows what the plan would change: it applies, or only the user's own edit stops it. */
     static bool showsPlan(const MessageData& data);
     static bool offers(const MessageData& data);
+    static bool isRecalculating(const MessageData& data);
     /** What a screen reader says for the message. It speaks of a plan to apply only while Apply is on. */
     static juce::String spokenName(const MessageData& data);
 
@@ -63,6 +67,10 @@ struct AIChatComponent::EditWatch {
     void tick();
     /** The answer is in: compares, and may put an offer on it. */
     void landed(MessageData& answer, const juce::var& plan);
+    /** The person moved the plan's new part to another place, and `data` holds that preview: other tracks may count. */
+    void placeChanged(MessageData& data, const juce::var& plan);
+    /** Before a recalculated answer is previewed: it keeps the place picked on the card it replaces. */
+    void keepPlace(MessageData& answer) const;
     /** The one gate every Apply goes through. False when the card asks first. */
     bool mayApply(size_t index);
     void applied(MessageData& data);
@@ -86,7 +94,8 @@ struct AIChatComponent::EditWatch {
     bool placeNote(const juce::Component* child, int listWidth, int& y);
 
 private:
-    void judge(MessageData& data, const juce::var& plan, bool afterAnswer);
+    void judge(MessageData& data, const juce::var& plan, bool afterAnswer, const planplace::Placement* shown = nullptr);
+    ProjectEditResult previewAsSeen(const MessageData& data, const juce::var& plan) const;
     bool judgeAgain(MessageData& data);
     EditPlanCard* cardAt(size_t index) const;
     void settled();
@@ -102,7 +111,8 @@ private:
     bool noted_ = false; // the user has edited something during this wait
     int noteY_ = 0;      // where the note sat last, for leaving
     bool marked_ = false;
-    std::int64_t recalculating_ = 0; // the message id whose request is out again
+    std::int64_t recalculating_ = 0;                // the message id whose request is out again
+    std::shared_ptr<const PlaceState> placeBefore_; // of the card the recalculated answer replaces
     std::shared_ptr<void> undoHook_;
     std::unique_ptr<RecalculateNote> note_;
     std::unique_ptr<synth::ui::FadeVisibility> noteFade_;

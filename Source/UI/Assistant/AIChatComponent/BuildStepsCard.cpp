@@ -166,11 +166,13 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     commentFade_.onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
 
+    summary.onLayoutChanged = [this] { layoutChanged(); };
     syncBlocks();
     setListOpen(session.listOpen, false);
     detailsFold.setOpen(false);
     progressShown = session.model.progress();
     refresh();
+    summary.sectionDetails().bind(session.openSection);
     if (session.phase == SongSession::Phase::built) {
         if (session.detailsOpen)
             setDetailsOpen(true, false);

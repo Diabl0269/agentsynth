@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PlanPlacement.h"
 #include "PlanRevert.h"
 #include <vector>
 
@@ -21,9 +22,10 @@ struct Edit {
 std::vector<Edit> editsBetween(const planrevert::PlanSnapshot& seen, const planrevert::PlanSnapshot& now);
 
 /** The part of editsBetween() that `plan` names or needs. `merge` false (the plan replaces the patch) makes every
- *  changed module count, because the plan would wipe the change. */
+ *  changed module count, because the plan would wipe the change. With `placed` (where the plan's new parts go) the
+ *  tracks are the ones that variant writes to: "Merge into Drums" needs Drums, a second track does not. */
 std::vector<Edit> editsThatMatter(const planrevert::PlanSnapshot& seen, const planrevert::PlanSnapshot& now,
-                                  const juce::var& plan, bool merge);
+                                  const juce::var& plan, bool merge, const planplace::Placement* placed = nullptr);
 
 /** "Filter", "Filter and 2 more". A deleted thing is named first. */
 juce::String nameList(const std::vector<Edit>& edits);

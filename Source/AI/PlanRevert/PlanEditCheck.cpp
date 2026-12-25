@@ -135,9 +135,11 @@ struct Wanted {
     std::set<juce::String> wired;   // modules whose cables the plan touches
     std::set<juce::int64> ids;      // every module id the plan uses, known or new
     std::set<juce::int64> tracks;   // by track id
+    std::set<juce::int64> shifted;  // tracks named by an index that means another track by now
     std::set<juce::String> newTracks, sections;
     std::set<juce::String> lanes; // "uuid/param"
     std::vector<std::pair<double, double>> newSections;
+    bool liveIndexes = false; // the indexes are the placement's, counted in the project as it is now
     bool allTracks = false, tempo = false, songKey = false, placesSections = false;
 };
 
@@ -148,19 +150,50 @@ const juce::var* trackById(const PlanSnapshot& snapshot, juce::int64 id) {
     return nullptr;
 }
 
-void wantTrack(const juce::var& selector, const PlanSnapshot& seen, Wanted& wanted) {
+// A placed plan counts its indexes with the copies already in, each right below its source: the index without them.
+int indexBeforeCopies(int index, const planplace::Placement* placed) {
+    if (placed == nullptr)
+        return index;
+    for (int before = 0; before <= index; ++before) {
+        const auto copies = std::count_if(placed->copies.begin(), placed->copies.end(),
+                                          [before](const auto& copy) { return copy.source < before; });
+        if (before + (int)copies == index)
+            return before;
+    }
+    return index;
+}
+
+void wantTrack(const juce::var& selector, const PlanSnapshot& seen, const PlanSnapshot& now,
+               const planplace::Placement* placed, Wanted& wanted) {
     const auto& tracks = list(seen.timeline, "tracks");
     if (selector.isObject()) {
-        if (const auto index = number(selector, "index"); juce::isPositiveAndBelow(index, (juce::int64)tracks.size()))
-            wanted.tracks.insert(number(tracks[(int)index], "id"));
+        const auto index = indexBeforeCopies((int)number(selector, "index"), placed);
+        const auto& live = list(now.timeline, "tracks");
+        const juce::int64 is = juce::isPositiveAndBelow(index, live.size()) ? number(live[index], "id") : -1;
+        if (wanted.liveIndexes) { // written by the placement for two tracks of one name, not by the model
+            wanted.tracks.insert(is);
+            return;
+        }
+        const juce::int64 was = juce::isPositiveAndBelow(index, tracks.size()) ? number(tracks[index], "id") : -1;
+        for (const auto id : {was, is})
+            if (id >= 0)
+                wanted.tracks.insert(id);
+        if (was >= 0 && was != is)
+            wanted.shifted.insert(was);
         return;
     }
+    if (wanted.newTracks.count(selector.toString()) > 0)
+        return; // a track the plan makes, whatever once had that name
     for (const auto& track : tracks)
         if (text(track, "name") == selector.toString())
             wanted.tracks.insert(number(track, "id"));
 }
 
-void readOps(const juce::var& plan, const PlanSnapshot& seen, const Graph& graph, Wanted& wanted) {
+void readOps(const juce::var& plan, const PlanSnapshot& seen, const PlanSnapshot& now, const Graph& graph,
+             const planplace::Placement* placed, Wanted& wanted) {
+    if (placed != nullptr)
+        for (const auto& copy : placed->copies)
+            wanted.newTracks.insert(copy.name);
     for (const auto& op : list(plan, "timelineOps")) {
         const auto name = text(op, "op");
         if (name == "writeLane") {
@@ -184,14 +217,16 @@ void readOps(const juce::var& plan, const PlanSnapshot& seen, const Graph& graph
             const auto& named = list(op, "tracks");
             wanted.allTracks = wanted.allTracks || named.isEmpty();
             for (const auto& track : named)
-                wantTrack(track, seen, wanted);
+                wantTrack(track, seen, now, placed, wanted);
         } else if (op.hasProperty("track")) {
-            wantTrack(op.getProperty("track", {}), seen, wanted);
+            wantTrack(op.getProperty("track", {}), seen, now, placed, wanted);
         }
     }
 }
 
-Wanted wantedBy(const juce::var& plan, const PlanSnapshot& seen, const Graph& graph) {
+// The modules come from the model's own patch; the timeline steps from the plan as placed.
+Wanted wantedBy(const juce::var& plan, const PlanSnapshot& seen, const PlanSnapshot& now, const Graph& graph,
+                const planplace::Placement* placed) {
     Wanted wanted;
     const auto want = [&](juce::int64 id, bool wired) {
         wanted.ids.insert(id);
@@ -214,7 +249,11 @@ Wanted wantedBy(const juce::var& plan, const PlanSnapshot& seen, const Graph& gr
         for (const auto& modulation : list(plan, key))
             for (const char* end : {"source", "dest"})
                 want(number(modulation, end), true);
-    readOps(plan, seen, graph, wanted);
+    const auto& ops = list(plan, "timelineOps");
+    wanted.liveIndexes = placed != nullptr && std::none_of(ops.begin(), ops.end(), [](const auto& op) {
+                             return op.getProperty("track", {}).isObject();
+                         });
+    readOps(placed != nullptr ? placed->plan : plan, seen, now, graph, placed, wanted);
     // A track the plan writes to needs its instrument to be heard.
     for (const auto id : wanted.tracks)
         if (const auto* track = trackById(seen, id))
@@ -226,7 +265,8 @@ Wanted wantedBy(const juce::var& plan, const PlanSnapshot& seen, const Graph& gr
 class Diff {
 public:
     // `wanted` null: everything counts.
-    Diff(const PlanSnapshot& seenState, const PlanSnapshot& nowState, const juce::var* plan, bool merge)
+    Diff(const PlanSnapshot& seenState, const PlanSnapshot& nowState, const juce::var* plan, bool merge,
+         const planplace::Placement* placed)
         : seen(seenState)
         , now(nowState)
         , before(seen)
@@ -236,7 +276,7 @@ public:
         driven.add(seen, before);
         driven.add(now, after);
         if (plan != nullptr)
-            wanted = wantedBy(*plan, seen, before);
+            wanted = wantedBy(*plan, seen, now, before, placed);
         modules();
         cables(false);
         cables(true);
@@ -314,7 +354,7 @@ private:
             if (!everything && !wanted.allTracks && wanted.tracks.count(id) == 0)
                 continue;
             const auto* track = trackById(now, id);
-            bool same = track != nullptr;
+            bool same = track != nullptr && wanted.shifted.count(id) == 0;
             for (const char* key : {"kind", "name", "bindingUuid", "clips"})
                 same = same && sameVar(were[i].getProperty(key, {}), track->getProperty(key, {}));
             if (!same)
@@ -401,12 +441,12 @@ private:
 } // namespace
 
 std::vector<Edit> editsBetween(const PlanSnapshot& seen, const PlanSnapshot& now) {
-    return Diff(seen, now, nullptr, true).edits();
+    return Diff(seen, now, nullptr, true, nullptr).edits();
 }
 
-std::vector<Edit> editsThatMatter(const PlanSnapshot& seen, const PlanSnapshot& now, const juce::var& plan,
-                                  bool merge) {
-    return Diff(seen, now, &plan, merge).edits();
+std::vector<Edit> editsThatMatter(const PlanSnapshot& seen, const PlanSnapshot& now, const juce::var& plan, bool merge,
+                                  const planplace::Placement* placed) {
+    return Diff(seen, now, &plan, merge, placed).edits();
 }
 
 juce::String nameList(const std::vector<Edit>& edits) {

@@ -9,8 +9,6 @@
 #include "UI/Theme/IconGlyphs.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
-#include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
-#include "UI/Timeline/FollowPlayheadButton.h"
 #include "UI/Timeline/TrackColour.h"
 
 namespace synth::theme {
@@ -94,9 +92,6 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // "accent outline when focused, same border weight" convention rather than inventing a new
     // style, so every plain TextButton in the app shows focus. The focused ring is the shared one
     // (thicker on a light theme, where a 1 px accent line beside the grey border read as no ring).
-    if (auto* pen = dynamic_cast<const synth::ui::DrawPenButton*>(&button))
-        pen->paintMarkUnderBorder(g);
-
     // A button may name its own border (juce's usual outline id): a filled chip needs one that stands off the page.
     const auto border = button.isColourSpecified(juce::ComboBox::outlineColourId)
                             ? button.findColour(juce::ComboBox::outlineColourId)
@@ -164,13 +159,8 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
 
     const bool isEnabled = button.isEnabled();
     const bool isHot = shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown; // hover OR press
-    // A resting chip (the timeline's Follow button) is the Snap chip's size and rows, outlined at rest: the one border
-    // is its own, so nothing is painted behind it by a parent and no pixel falls outside its shape.
-    const bool restingChip = dynamic_cast<const synth::ui::FollowPlayheadButton*>(&button) != nullptr;
-    const auto bounds = restingChip ? toolbarIconChipIn(button.getLocalBounds().toFloat()).reduced(0.5f)
-                                    : button.getLocalBounds().toFloat().reduced(1.0f);
-    const float radius =
-        restingChip ? synth::ui::toolbarChipSpec(synth::ui::ToolbarButtonLayout::Inline).chipRadius : m.pillRadius;
+    const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    const float radius = m.pillRadius;
 
     // Background pill. Disabled never fills. Toggled-on reads as "active", not as a big filled
     // button: a light ~13-15% accent wash, with hover/press only nudging it a couple of points
@@ -181,32 +171,21 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
     const juce::Colour fill = ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool down) {
         if (!isEnabled)
             return juce::Colours::transparentBlack;
-        // A resting chip lit is the button's solid on colour (the glyph turns to the dark icon ink on it), as it always
-        // was.
         if (on)
-            return restingChip ? button.findColour(juce::TextButton::buttonOnColourId)
-                               : c.accent.withAlpha(down ? 0.20f : (hot ? 0.15f : 0.13f));
+            return c.accent.withAlpha(down ? 0.20f : (hot ? 0.15f : 0.13f));
         if (down)
             return c.surfaceHi.withAlpha(0.85f);
         return hot ? c.surface.withAlpha(0.6f) : juce::Colours::transparentBlack;
     });
 
-    if (restingChip && isEnabled) {
-        g.setColour(c.border.withAlpha(0.35f));
-        g.fillRoundedRectangle(bounds, radius);
-    }
     if (!fill.isTransparent()) {
         g.setColour(fill);
         g.fillRoundedRectangle(bounds, radius);
     }
-    if (restingChip) {
-        g.setColour(c.border.withAlpha(isEnabled ? 0.7f : 0.35f));
-        g.drawRoundedRectangle(bounds, radius, m.borderWidth);
-    }
 
     // A hairline accent stroke at low alpha reinforces "toggled on" without outlining the whole
     // pill heavily (the old 0.6-alpha ring read as a button, not a state). It fades with the toggle.
-    if (isEnabled && amounts.on > 0.0f && !restingChip) {
+    if (isEnabled && amounts.on > 0.0f) {
         g.setColour(c.accent.withAlpha(0.35f * amounts.on));
         g.drawRoundedRectangle(bounds, radius, m.borderWidth);
     }
@@ -241,12 +220,6 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
         g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centred, 1);
     }
 
-    if (restingChip) {
-        // The Snap chip's ring: the button's box less 1 px, at the chip's corner less the ring's stroke.
-        synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat().reduced(1.0f), button,
-                                  juce::jmax(0.0f, radius - synth::ui::focusRingThickness(theme)));
-        return;
-    }
     synth::ui::paintFocusRing(g, bounds, button, m.pillRadius);
 }
 
@@ -349,7 +322,6 @@ void paintIconButtonBackground(juce::Graphics& g, const synth::ui::IconButton& b
             g.setColour(wash);
             g.fillRoundedRectangle(bounds, radius);
         }
-        button.paintUnderBorder(g, bounds, radius);
         g.setColour(
             ButtonStateEase::blend(amounts, [&](bool on, bool, bool) { return framedBorder(theme, button, on); }));
         g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
