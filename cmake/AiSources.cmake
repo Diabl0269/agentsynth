@@ -29,8 +29,13 @@ target_sources(Core PRIVATE
     Source/AI/ChatTranscript.h
     Source/AI/ChatTranscript.cpp
     Source/AI/SongSteps/SongSteps.h
+    Source/AI/SongSteps/LineSplitter.h
     Source/AI/SongSteps/SongSteps.cpp
     Source/AI/SongSteps/SongStepsMelody.cpp
+    Source/AI/SongSteps/SongChange.h
+    Source/AI/SongSteps/SongChange.cpp
+    Source/AI/SongSteps/SongBuildChain.h
+    Source/AI/SongSteps/SongBuildChain.cpp
     Source/AI/SongSteps/SongDetailsText.h
     Source/AI/SongSteps/SongDetailsText.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceSongSteps.cpp

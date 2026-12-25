@@ -4,6 +4,7 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditWatch.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "Branding.h"
@@ -101,6 +102,7 @@ void AIChatComponent::removeNotices(const std::function<bool(const ChatNotice&)>
                    messages.end());
     if (messages.size() != before && firstBuiltMessage_ > messages.size())
         firstBuiltMessage_ = 0;
+    steer_->followIndex();
 }
 
 // Takes the notice a Try again is running for out of the chat; the picture of its bubble is what the reply
@@ -232,6 +234,10 @@ void AIChatComponent::accountChanged() {
     if (redraw)
         updateChatDisplay();
     editWatch_->refreshPrices();
+    if (authChanged && needsSignIn())
+        steer_->closeOffer(); // the build goes on; a change needs the account
+    steer_->syncField();
+    steer_->refreshOffer();
 
     for (size_t i = 0; i < messages.size(); ++i) {
         auto& session = messages[i].song;
