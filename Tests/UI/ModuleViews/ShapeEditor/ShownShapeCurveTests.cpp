@@ -171,6 +171,31 @@ TEST_F(ModuleComponentTest, AMovingBlendAndItsDashedLineAreDrawnAsPlayedWithoutJ
     });
 }
 
+TEST_F(ModuleComponentTest, TheDashedLineOfWhatPlaysIsSeenBehindTheShape) {
+    for (const bool lfo : {true, false}) {
+        SCOPED_TRACE(lfo ? "LFO" : "Filter");
+        auto host = makeMorphHost(lfo, false);
+        host->clickDot(1);
+        host->moveRing(0.3f, 0.4f);
+        auto& curve = host->curve();
+        auto& button = host->morph().getBlendLineButton();
+        const auto picture = [&] { return curve.createComponentSnapshot(curve.getLocalBounds(), false, 1.0f); };
+        const auto without = picture();
+        button.setToggleState(true, juce::sendNotificationSync);
+        const auto with = picture();
+        int changed = 0;
+        for (int x = 0; x < with.getWidth(); ++x)
+            for (int y = 0; y < with.getHeight(); ++y)
+                if (with.getPixelAt(x, y) != without.getPixelAt(x, y)) {
+                    ++changed;
+                    break;
+                }
+        const float part = (float)changed / (float)with.getWidth();
+        EXPECT_GT(part, 0.3f) << "the line is not drawn";
+        EXPECT_LT(part, 0.95f) << "no gaps between the dashes";
+    }
+}
+
 TEST_F(ModuleComponentTest, AnEditChangesOnlyTheShownShapeAsOneUndoStep) {
     forEveryHost([](MorphHost& host) {
         host.moveRing(0.5f, 0.5f);

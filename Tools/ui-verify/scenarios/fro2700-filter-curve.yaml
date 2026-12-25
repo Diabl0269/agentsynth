@@ -50,7 +50,7 @@ steps:
   - glide: {name: to-blend, frames: 14, do: {click: {id: "card:Filter > morphCursor"}}}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:Filter", name: blend}
-  - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphCursor", toX: -30}
+  - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphDot2", toX: -30, toY: -20}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:Filter", name: blend-on-the-way}
   - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphDot0"}
