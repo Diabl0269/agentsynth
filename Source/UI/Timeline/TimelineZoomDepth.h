@@ -49,9 +49,24 @@ void forEachFineTick(const synth::TempoMapData& map, double pixelsPerBeat, doubl
     }
 }
 
-/** "2.3 +100 ms" or "2.3 +64 smp": the bar.beat it counts from, so one label says where the view is. */
+/** "+100", the offset from the beat or bar line before the tick; "+100 ms" when `withUnit`. */
 juce::String fineTickLabel(const FineTick& tick, const FineTickPlan& plan, double beatsPerBar,
-                           const synth::TempoMapData* meter = nullptr);
+                           const synth::TempoMapData* meter = nullptr, bool withUnit = false);
+
+/** One label of the ruler finer than a beat, in ruler pixels. */
+struct FineRulerLabel {
+    juce::String text;
+    float x = 0.0f;
+    float width = 0.0f; // the room kept for the text, from its character count
+    float alpha = 1.0f;
+    bool header = false; // a full "2.3 \u00b7 smp" position; the ruler draws no number under it
+};
+
+/** The labels of a ruler whose left edge is at `leftBeat`, headers first; empty when not zoomed past the default
+ *  ceiling. `occupied` are the x spans the labels must stay out of (the tempo flags). No two labels overlap. */
+std::vector<FineRulerLabel> layoutFineRulerLabels(const synth::TempoMapData& map, double pixelsPerBeat,
+                                                  double sampleRate, double beatsPerBar, double leftBeat,
+                                                  double widthPx, const std::vector<juce::Range<float>>& occupied = {});
 
 /** How far past the painted area a shape keeps its own edge, so a rounded corner never shows at the cut. */
 inline constexpr int kPaintOverhangPx = 32;
