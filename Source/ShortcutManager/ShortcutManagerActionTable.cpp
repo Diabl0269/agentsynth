@@ -472,7 +472,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineClipMoveLater", ShortcutCategory::Timeline},
             // Linked copies of the selected clips (Shift+Cmd+D), resolved by TimelineClipLaneArea.
             {"timelineClipDuplicateLinked", ShortcutCategory::Timeline},
-            // The focused automation lane up or down within its track (Alt+Up / Down).
+            // The focused track row, or automation lane within its track, up or down (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
             // Deletes the focused track, after a question that can be turned off (Backspace or Delete).

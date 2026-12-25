@@ -146,6 +146,22 @@ TrackInputActivity arrived(std::uint32_t passed, std::uint32_t filtered, const c
 
 } // namespace
 
+// The folder a row is in and the dot's text share one description: neither may wipe the other.
+TEST(TrackActivityDotTest, AFilteredNoteOnATrackInAFolderIsSaidAfterTheFolder) {
+    MonitorHeader h(TrackKind::Midi);
+    h.doc.setTrackMidiInput(h.id, {}, {}, 1);
+    h.doc.groupTracks({h.id}, "Drums", 0xff3366aa);
+    h.set(MonitorMode::Auto, true);
+    h.header->describeRow();
+    EXPECT_EQ(h.header->getDescription(), "In folder Drums");
+    h.host.arriving = arrived(0, 1);
+    h.header->tickInputActivity();
+    const auto said = h.header->getDescription();
+    EXPECT_TRUE(said.startsWith("In folder Drums. Notes arriving on channel 3")) << said;
+    h.header->describeRow();
+    EXPECT_EQ(h.header->getDescription(), said);
+}
+
 TEST(TrackActivityDotTest, APassingNoteLightsItBriefly) {
     TrackActivityDot dot;
     EXPECT_FALSE(dot.tick(arrived(7, 0), true, 0)) << "what arrived before arming is not news";

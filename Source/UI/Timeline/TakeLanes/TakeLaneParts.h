@@ -88,10 +88,11 @@ public:
     /** (beat range, then repaint) the swipe in progress, for tests and the keyboard preview. */
     std::optional<std::pair<double, double>> pendingRange() const noexcept { return pending_; }
 
-    std::function<void(double, double)> onSwipe; // [from, to) beats, on release or Enter
-    std::function<void(int)> onMoveFocus;        // Up / Down
-    std::function<void()> onFocused;             // this lane is the active one
-    std::function<double()> playheadBeat;        // where the keyboard range starts
+    std::function<void(double, double)> onSwipe;   // [from, to) beats, on release or Enter
+    std::function<void(int)> onMoveFocus;          // Up / Down
+    std::function<void()> onFocused;               // this lane is the active one
+    std::function<double()> playheadBeat;          // where the keyboard range starts
+    std::function<const TempoMapData*()> tempoMap; // the song's, or null
     /** Paints the take's waveform into `rect` (the lane's own painter); null leaves the lane without one. */
     std::function<bool(juce::Graphics&, const Clip&, juce::Rectangle<int>, juce::Colour)> paintWaveform;
 

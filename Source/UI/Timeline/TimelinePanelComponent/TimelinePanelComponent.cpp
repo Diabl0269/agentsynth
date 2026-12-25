@@ -27,6 +27,7 @@
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewFit.h"
+#include "UI/Timeline/TrackDropPreview.h"
 #include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"

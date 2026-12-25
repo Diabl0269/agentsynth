@@ -59,7 +59,10 @@ ModulatorBand::ModulatorBand(TimelineViewState& viewState)
     testModeProbe_->setVisible(true);
 }
 
+// Destroyed mid-drag, the release never comes: with no parameter named, the End only closes the undo step.
 ModulatorBand::~ModulatorBand() {
+    if (knobDragging_ && host_ != nullptr)
+        host_->setNodeParameter(info_.attenuverterUuid, {}, 0.0f, ParameterEditPhase::End);
     cancelPendingUpdate();
     editor_.reset();
     proxy_.removeListener(this);

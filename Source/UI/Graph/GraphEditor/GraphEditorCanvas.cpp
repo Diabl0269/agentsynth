@@ -843,7 +843,7 @@ void GraphEditor::mouseDown(const juce::MouseEvent& e) {
         const auto beginMacroBodyDrag = [this, &localPos](const juce::String& macroId) {
             macroController_.selectMacroForDrag(macroId); // kept when it is selected with others: they all move
             if (undoManager)
-                undoManager->captureBeforeState(audioEngine.getGraph());
+                macroDragUndo_ = undoManager->beginGesture(audioEngine.getGraph());
             beginSelectionDrag();
             macroController_.beginMacroUnitDrag(macroId); // holds the parent's border still while it drags
             macroChipDragId = macroId;

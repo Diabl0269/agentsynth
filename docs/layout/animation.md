@@ -151,7 +151,7 @@ Every reorderable list (the bottom dock's tab strip, the mixer's track columns, 
   item's position, and every other item's animated position.
 - `ReorderFramePump` — the VBlank glue (`VBlankAnimatorUpdater` + `AnimationDriver`): frames run only
   while a tween is in flight, then stop. A held drag with the pointer at rest, and a settled list,
-  cost no timer and no repaint.
+  cost no timer and no repaint. Owners hand `runElapsed`'s elapsed time to `ReorderDragAnimator::paceTo`, so a late frame (the drop's own edit) moves the settle on by one frame instead of landing it.
 - `ReorderCancelKey` — Esc during the gesture (a mouse press does not move keyboard focus, so it
   listens on the top-level window for exactly the length of the drag).
 - `ReorderDragSession` — the three above wired together for a list that owns one animator: the frame
@@ -938,7 +938,7 @@ There are exactly **eight** permitted exceptions, and all are bounded by an *act
 `zoomSettleAnim` is **not** an extra exception: it is a normal time-bounded `AnimationDriver` that
 restarts on every zoom event (the restart IS the debounce) and its `onUpdate` is a no-op, so it fires
 zero repaints of its own. Only `onComplete` does one-time work, thawing the raster freeze.
-**A stalled frame does not skip the motion:** `AnimationDriver` moves a frame over 80 ms late by one frame and re-launches the rest.
+**A stalled frame does not skip the motion:** `AnimationDriver` moves a frame over 80 ms late by one frame and re-launches the rest, also near the end.
 
 Never add:
 

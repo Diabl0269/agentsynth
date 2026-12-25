@@ -189,6 +189,7 @@ bool MainComponent::isZoomCommandActive(juce::CommandID id) const {
 }
 
 // Export is unavailable while an Export Audio/Stems render owns the engine.
-bool MainComponent::isExportAvailable() const { return !isBounceInProgress_; }
+// A take in flight would record the offline render, and be committed into the timeline being exported.
+bool MainComponent::isExportAvailable() const { return !isBounceInProgress_ && !isRecordingActive(); }
 
 bool MainComponent::isWelcomeScreenHidden() const { return welcomeFade_ == nullptr || !welcomeFade_->isShown(); }

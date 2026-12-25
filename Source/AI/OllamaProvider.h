@@ -167,6 +167,17 @@ private:
         juce::InputStream* activeStream = nullptr;
     };
 
+    /** Makes `stream` reachable for cancellation (nullptr retracts it); aborts it if `state` was cancelled already. */
+    static void publishStream(RequestState& state, juce::InputStream* stream);
+
+    /** Retracts the published stream however its scope is left. Declare it after the stream it guards. */
+    struct ScopedActiveStream {
+        RequestState* state;
+        ~ScopedActiveStream();
+    };
+
+    RequestState discoveryState{RequestId{}}; // the model-list request's, cancelled by the destructor only
+
     struct Request {
         RequestId id;
         std::vector<Message> conversation;

@@ -103,6 +103,7 @@ void TimelineTakeLanes::makeLane(const Key& key) {
     lane.header = std::make_unique<TakeHeader>();
     lane.body = std::make_unique<TakeBody>(
         viewState_, [this] { return beatsPerBar ? beatsPerBar() : 4.0; }, [this] { return secondsPerBeatNow(); });
+    lane.body->tempoMap = [this] { return tempoMapNow(); };
     const auto [trackValue, setId, take] = key;
     const synth::TrackId track{trackValue};
     lane.header->onPress = [body = lane.body.get()] { body->grabKeyboardFocus(); };
@@ -176,7 +177,7 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
 // state follows the track, and the fold is told where each track should end up.
 void TimelineTakeLanes::sync(bool animate) {
     std::set<Key> wanted;
-    std::map<std::int64_t, bool> collapsed;
+    std::map<std::int64_t, TrackFolderFold::Pose> rows; // this column's lanes fold by the same rule as folder rows
     if (doc_ != nullptr) {
         const auto& tracks = doc_->getTracks();
         for (int i = 0; i < (int)tracks.size(); ++i) {
@@ -189,7 +190,7 @@ void TimelineTakeLanes::sync(bool animate) {
                     makeLane(key);
                 refreshLane(key, track, i);
             }
-            collapsed[track.id.value] = !isExpanded(track.id);
+            rows[track.id.value].openness = isExpanded(track.id) ? 1.0f : 0.0f;
         }
     }
     for (auto it = lanes_.begin(); it != lanes_.end();) {
@@ -202,8 +203,8 @@ void TimelineTakeLanes::sync(bool animate) {
         }
     }
     for (auto it = expanded_.begin(); it != expanded_.end();)
-        it = collapsed.count(*it) == 0 ? expanded_.erase(it) : std::next(it);
-    const bool moved = fold_.retarget(collapsed, animate);
+        it = rows.count(*it) == 0 ? expanded_.erase(it) : std::next(it);
+    const bool moved = fold_.retarget(std::move(rows), animate);
     if (doc_ != nullptr)
         for (const auto& track : doc_->getTracks())
             syncTakesButton(track.id);
@@ -243,7 +244,8 @@ void TimelineTakeLanes::syncTakesButton(synth::TrackId track) {
     button->setLit(fold_.openness(track));
 }
 
-void TimelineTakeLanes::placeHeadersFor(synth::TrackId track, int firstY, int width, bool shown, float alpha) {
+void TimelineTakeLanes::placeHeadersFor(synth::TrackId track, int firstY, juce::Range<int> across, bool shown,
+                                        float alpha) {
     syncTakesButton(track);
     const float open = fold_.openness(track);
     const int blockEnd = firstY + blockHeight(track);
@@ -253,7 +255,7 @@ void TimelineTakeLanes::placeHeadersFor(synth::TrackId track, int firstY, int wi
         const int h = std::clamp(blockEnd - y, 0, kRowHeight);
         header.setVisible(shown && (isExpanded(track) || open > 0.0f));
         header.setAlpha(alpha * open);
-        header.setBounds(0, y, width, h);
+        header.setBounds(across.getStart(), y, across.getLength(), h);
         y += kRowHeight;
     }
 }
@@ -332,7 +334,7 @@ bool TimelineTakeLanes::swipe(synth::TrackId track, int setId, int take, double 
         return false;
     bool changed = false;
     const double spb = secondsPerBeatNow();
-    edit([&] { changed = synth::swipeTakeComp(*doc_, track, setId, from, to, take, spb); });
+    edit([&] { changed = synth::swipeTakeComp(*doc_, track, setId, from, to, take, spb, tempoMapNow()); });
     return changed;
 }
 
