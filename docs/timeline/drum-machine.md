@@ -6,7 +6,7 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
 
 ## What it shows
 
-- A header strip: a "◀ Clips" back button and the clip name (the same left end as the piano roll, `UI/Layout/ClipEditorHeader.h`), a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll, with focus staying on the switch; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
+- A header strip: a "◀ Clips" back button and the clip name (the same left end as the piano roll, `UI/Layout/ClipEditorHeader.h`; in a header too narrow for every group the chip keeps only its triangle, and the piano roll of the same clip takes that chip too, so a view switch moves neither it nor the name), a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll, with focus staying on the switch; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
   Grid box (a [note-length menu](../layout/note-length-menu.md#the-drum-machine-grid): 1/8 to 1/64, straight, triplet or dotted; in a header short of room it turns compact, with smaller text and no chevron, so no field is dropped for it), the Swing field, the Humanise field and the Ideas button.
   Each caption ("Grid", "Swing", "Humanise") is sized from its text at the current type size and ends 6 px
   (`kCaptionGap`) before the control it names; touching counts as a collision (`DrumMachineHeaderTest`).
@@ -396,7 +396,7 @@ undo step; nothing else touches the clip. New hits grow in from left to right, 8
 Reduce Motion).
 
 **Changed-cell outline.** Any pattern change that is not your own click, stroke or velocity drag on the grid outlines the
-cells it changed for 0.8 s in the theme's `changeOutline` colour (a line in the canvas colour just inside parts it from a hit's lane colour, leaving the accent tick clear): undo, redo, ideas, AI edits and presets included. The outline's outer edge is exactly the cell's rounded rectangle, and the hit's fill pulls in under it while it shows, so the lane colour never peeks past it; every border on a cell (resting, stroke preview, this outline) is stroked through `drumcell::strokeBorder` (`DrumCellBorder.h`), one inset rule. The keyboard focus ring on the focused cell (and on a velocity lane's focused bar) goes through the same header, `drumcell::strokeFocusRing`: the theme's ring thickness, concentric with the cell (outer radius = the cell's radius + the ring's reach, square on a dense grid), its inner edge overlapping the cell's edge by half a pixel so no seam or background shows between ring and cell; `ThemeSweepChangeOutline` reads the ring and the tick from painted pixels in every theme at render scales 1 to 3. The grid compares the notes it
+cells it changed for 0.8 s in the theme's `changeOutline` colour (a line in the canvas colour just inside parts it from a hit's lane colour, leaving the accent tick clear): undo, redo, ideas, AI edits and presets included. The outline's outer edge is exactly the cell's rounded rectangle, and the hit's fill pulls in under it while it shows, so the lane colour never peeks past it; every border on a cell (resting, stroke preview, this outline) is stroked through `drumcell::strokeBorder` (`DrumCellBorder.h`), one inset rule. The keyboard focus ring on the focused cell (and on a velocity lane's focused bar) goes through the same header, `drumcell::strokeFocusRing`: the theme's ring thickness, concentric with the cell (outer radius = the cell's radius + the ring's reach, square on a dense grid), its inner edge overlapping the cell's edge by half a pixel so no seam or background shows between an empty cell and its ring (a hit stands in from it, see [Motion](#motion)); `ThemeSweepChangeOutline` reads the ring and the tick from painted pixels in every theme at render scales 1 to 3. The grid compares the notes it
 last showed with the notes it shows now (`outlinePatternChange`, run by every `refreshFromDoc`), so Cmd+Z of a picked
 idea outlines exactly the cells the pick did. After a grid change only cells of the new grid are marked. Reduce
 Motion keeps the fade; Animations Off, or a grid not on screen, lands without it.
@@ -477,6 +477,12 @@ new grow in, and only cells whose notes are all gone shrink out at their old pla
 also changed the grid and Cmd+Z puts it back. Everything is
 time-bounded, lands in its final state at once when off screen or with Animations off, and becomes a plain 80 ms
 fade under Reduce Motion.
+
+**The focused hit stands clear of its ring.** The ring stays where it is and the hit under it (its fill, stacked parts,
+accent tick and marks; in a velocity lane the bar) steps in 2.5 px (`drumcell::focusInset`), so the empty cell shows
+between them whatever colour the row is. A cell or bar with a side under 8 px keeps its fill and the gap goes outside it
+instead, under a ring that stands that much further out. The ring moves at once; the step in and out follows over 80 ms
+(`drumcell::FocusStepIn`), at once off screen, under Reduce Motion and with Animations off.
 
 ## How it is hosted
 

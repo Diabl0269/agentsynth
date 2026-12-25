@@ -186,7 +186,7 @@ void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
     previewLines = data.planPreviewLines;
     if (showsPlan) // a refusal is one plain sentence
         for (auto& line : previewLines)
-            line = planplace::beatsAsBars(line);
+            line = planplace::beatsAsBars(line, undoHooks.meter);
     planSummary = data.planDetails;
     detailsFilled = false;
     detailsLines.clear();

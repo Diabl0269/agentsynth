@@ -1,0 +1,53 @@
+# In a 3/4 song every bar the Assistant's card names, and the bars Replace clears, match the ruler
+# (docs/ai/plan-placement.md).
+#
+# What a user does: sets the song to 3/4, has Drums playing bars 1-12, asks for a new part for bars 5 to 8 and chooses
+# Replace. The card says bars 5-8, only bars 5-8 on the ruler change, and bars 4 and 9 keep their notes.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the card is built whole by the chat redraw, as in ai-plan-place-row"}
+save_project: fro3304 three four replace
+steps:
+  - click: {id: "No thanks"}
+  - click: {id: "New empty project"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "3/4", target: "Time signature from this bar, as N/D"}
+  - key: {keys: return, target: "Time signature from this bar, as N/D"}
+  - wait: {settleMs: 800}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiAnswer: {text: '{"nodes":[],"connections":[],"mode":"merge","timelineOps":[{"op":"addInstrumentTrack","name":"Drums","instrument":"Drum Kit"},{"op":"placeClips","track":"Drums","clips":[{"startBeat":0,"lengthBeats":36,"name":"Your beat","notes":[{"startBeat":0,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":1,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":2,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":3,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":4,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":5,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":6,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":7,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":8,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":9,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":10,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":11,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":12,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":13,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":14,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":15,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":16,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":17,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":18,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":19,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":20,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":21,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":22,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":23,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":24,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":25,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":26,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":27,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":28,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":29,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":30,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":31,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":32,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":33,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":34,"lengthBeats":0.25,"pitch":36,"velocity":100},{"startBeat":35,"lengthBeats":0.25,"pitch":36,"velocity":100}]}]}]}'}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 1500}
+  - aiServer: {text: '{"timelineOps":[{"op":"addInstrumentTrack","name":"Drums","instrument":"Drum Kit"},{"op":"placeClips","track":"Drums","clips":[{"startBeat":12,"lengthBeats":12,"name":"New beat","notes":[{"startBeat":0.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":0.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":1.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":1.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":2.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":2.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":3.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":3.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":4.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":4.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":5.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":5.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":6.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":6.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":7.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":7.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":8.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":8.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":9.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":9.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":10.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":10.5,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":11.0,"lengthBeats":0.25,"pitch":42,"velocity":100},{"startBeat":11.5,"lengthBeats":0.25,"pitch":42,"velocity":100}]}]}]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "write a drum part for bars 5 to 8"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: placeRow, showing: true, choice: new, within_ms: 8000}
+  - key: {keys: right, target: placeRow}
+  - expect: {id: placeRow, choice: replace}
+  - expect: {id: placeRow, line: "Clears bars 5-8 on Drums, then puts the new part there"}
+  - hover: {id: window, x: 700, y: 60}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: card-says-bars-5-to-8}
+  - glide: {name: replace-applies, frames: 14, do: {click: {id: "Apply edit plan"}}}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - expect: {id: placeRow, resting: true}
+  - hover: {id: window, x: 700, y: 60}
+  - wait: {settleMs: 2600}
+  - mark: {check: 1, name: only-bars-5-to-8-changed}

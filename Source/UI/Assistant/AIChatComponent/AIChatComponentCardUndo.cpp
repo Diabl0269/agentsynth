@@ -62,6 +62,7 @@ void nameLikeTheRows(std::vector<planrevert::Conflict>& conflicts, const std::ve
 
 CardUndoHooks AIChatComponent::cardUndoHooks(size_t index) {
     CardUndoHooks hooks;
+    hooks.meter = aiService.tempoMap();
     hooks.canUndo = [this, index] {
         return index < messages.size() && messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();
     };

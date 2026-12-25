@@ -88,6 +88,9 @@ void DrumKitPadsSection::applyChoice(int index, const DrumPadSoundMenu::Choice& 
     case Kind::ToggleShown:
         setPadShown(index, !kit_.padKept(index));
         return;
+    case Kind::ToggleFollow:
+        setPadFollowsKeyUndoably(index, !kit_.pad(index).followsKey);
+        return;
     case Kind::ShowAll:
         toggleShowAll();
         return;

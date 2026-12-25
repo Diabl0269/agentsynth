@@ -791,8 +791,9 @@ void PianoRollComponent::resized() {
     auto bounds = getLocalBounds();
     auto header = bounds.removeFromTop(kToolbarHeight);
     bounds.removeFromTop(rulerBandHeight_);
-    backButtonBounds_ = clipsBackChipBounds(kToolbarHeight);
-    header.removeFromLeft(kClipsBackSlotWidth + 4);
+    // A clip with two views takes the drum view's Clips chip, whole or triangle only, so a view switch moves nothing.
+    backButtonBounds_ = drumKitTrack_ && !drumBackChip_.isEmpty() ? drumBackChip_ : clipsBackChipBounds(kToolbarHeight);
+    header.removeFromLeft(backButtonBounds_.getRight() + 7 - header.getX());
     // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
     // Clips, before any control is clipped.
     constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 2 + 50 + 2 + 72 + 4 + 50 + 2 + 24; // the carve below
@@ -808,7 +809,8 @@ void PianoRollComponent::resized() {
     juce::Rectangle<int> viewSwitchBounds;
     if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
         const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
-        viewSwitchBounds = viewSwitchSlot_.withX(std::max(header.getX(), x));
+        // A compact drum header has no name, so its switch starts left of where the name would: follow it there.
+        viewSwitchBounds = viewSwitchSlot_.withX(std::max(std::min(header.getX(), viewSwitchSlot_.getX()), x));
         header.removeFromLeft(viewSwitchBounds.getRight() + 4 - header.getX());
     } else {
         // No switch for the name to sit before: it takes a fixed slot, which a narrow header gives up.
