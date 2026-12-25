@@ -142,7 +142,10 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
     dismissed_ = false;
     const auto jack = anchor.localAreaToGlobal(jackArea);
     if (panelLauncher) {
-        raw->onDismiss = [this] {
+        // Weak: a panel another one replaced is no longer tracked, so it can be dismissed after this is gone.
+        raw->onDismiss = [this, self = juce::WeakReference<PortPanelController>(this)] {
+            if (self == nullptr)
+                return;
             dismissed_ = true;
             clearHighlight();
             clearPreview();
@@ -164,11 +167,14 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
     options.bindDismiss =
         [this, safe = juce::Component::SafePointer<PortConnectionsPanel>(raw)](std::function<void()> closeFrame) {
             if (safe != nullptr)
-                safe->onDismiss = [this, closeFrame = std::move(closeFrame)] {
-                    dismissed_ = true;
-                    clearHighlight();
-                    clearPreview();
-                    restoreFocus();
+                safe->onDismiss = [this, self = juce::WeakReference<PortPanelController>(this),
+                                   closeFrame = std::move(closeFrame)] {
+                    if (self != nullptr) {
+                        dismissed_ = true;
+                        clearHighlight();
+                        clearPreview();
+                        restoreFocus();
+                    }
                     closeFrame();
                 };
         };

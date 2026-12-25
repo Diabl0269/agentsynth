@@ -151,3 +151,52 @@ TEST(TimelineRulerTempoTest, ARampsFlagCarriesItsSlopeAndAJumpsDoesNotInEveryThe
         rig.ruler.setLookAndFeel(nullptr);
     }
 }
+
+namespace {
+juce::Image paintRuler(synth::ui::TimelineRulerComponent& ruler) {
+    juce::Image image(juce::Image::ARGB, ruler.getWidth(), ruler.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    ruler.paintEntireComponent(g, false);
+    return image;
+}
+
+bool samePixels(const juce::Image& a, const juce::Image& b) {
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                return false;
+    return true;
+}
+} // namespace
+
+// The clock times beside the bar numbers: drawn only when asked for, and redrawn when the tempo moves them.
+TEST(TimelineRulerTempoTest, ClockTimesAreDrawnWhenShownAndFollowTheTempo) {
+    Rig rig;
+    const auto barsOnly = paintRuler(rig.ruler);
+    rig.ruler.setShowClockLabels(true);
+    EXPECT_FLOAT_EQ(rig.ruler.getClockLabelAmountForTest(), 1.0f) << "off screen it lands at once";
+    rig.ruler.refreshClockLabels();
+    const auto at120 = paintRuler(rig.ruler);
+    EXPECT_FALSE(samePixels(barsOnly, at120));
+    ASSERT_TRUE(rig.transport.setBpm(61.0));
+    EXPECT_FALSE(samePixels(at120, paintRuler(rig.ruler)));
+    rig.ruler.setShowClockLabels(false);
+    EXPECT_TRUE(samePixels(barsOnly, paintRuler(rig.ruler)));
+}
+
+TEST(TimelineRulerTempoTest, AClockTimeGivesWayToATempoFlag) {
+    Rig rig;
+    synth::TempoChangeList changes;
+    synth::TempoChange change;
+    change.bar = 2;
+    change.bpm = 60.0;
+    ASSERT_TRUE(changes.put(change));
+    ASSERT_TRUE(rig.transport.setTempoChanges(changes));
+    rig.ruler.syncTempoChips();
+    const auto chips = rig.ruler.buildTempoChips();
+    ASSERT_EQ(chips.size(), 1u);
+    const auto flag = chips.front().bounds.getSmallestIntegerContainer();
+    const auto barsOnly = paintRuler(rig.ruler).getClippedImage(flag);
+    rig.ruler.setShowClockLabels(true);
+    EXPECT_TRUE(samePixels(barsOnly, paintRuler(rig.ruler).getClippedImage(flag)));
+}
