@@ -1,3 +1,5 @@
+#include "AI/JsonDepth.h"
+#include "AI/PlanRejectionReasons.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponentPlacement.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -39,7 +41,8 @@ juce::var AIChatComponent::takeSongMarker(juce::String& content) {
     juce::MemoryOutputStream decoded;
     if (!juce::Base64::convertFromBase64(decoded, encoded))
         return {};
-    return juce::JSON::parse(decoded.toUTF8());
+    const auto text = decoded.toUTF8();
+    return jsonNestingDepth(text) <= kMaxSavedJsonDepth ? juce::JSON::parse(text) : juce::var();
 }
 
 void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved) {
@@ -89,7 +92,7 @@ void AIChatComponent::applySongAgain(size_t index) {
             session->notice =
                 added.isEmpty() ? juce::String("Added to the project again. One Undo takes it back.") : added;
         } else {
-            session->notice = "Could not apply this song: " + result.message;
+            session->notice = planrejection::couldNot("Could not apply this song", result.message);
         }
     }
     session->undoable = messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();

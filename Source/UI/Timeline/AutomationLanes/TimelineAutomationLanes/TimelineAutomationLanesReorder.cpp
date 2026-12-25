@@ -2,6 +2,7 @@
 // Up/Down from the keyboard. The gesture is the shared ReorderDragSession; only the header column animates (a
 // block is a lane row plus its modulator rows), the curve editors follow the new order when the drop commits, like the
 // clip lanes follow a track reorder. A lane only ever moves inside its own track.
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "UI/Layout/FocusRegion.h"
@@ -23,6 +24,12 @@ int indexOfLane(const std::vector<synth::LaneId>& ids, synth::LaneId id) {
 // Wires the header's gesture and keys to the pool. The header outlives neither the pool nor the doc, and every callback
 // resolves the lane by id when it runs.
 void TimelineAutomationLanes::wireHeader(AutomationLaneHeaderComponent& header, synth::LaneId id) {
+    header.getValueEntry().begin = [this, id]() -> std::optional<LaneTypedEdit> {
+        auto* editor = editorFor(id);
+        if (editor == nullptr)
+            return std::nullopt;
+        return editor->beginTypedEdit(editor->getPointSelection().getSelected());
+    };
     header.onDragPress = [this, id](int screenY) { beginLaneDrag(id, screenY); };
     header.onDragMove = [this](int screenY) { dragLane(screenY); };
     header.onDragRelease = [this] { return endLaneDrag(); };
@@ -236,7 +243,7 @@ void TimelineAutomationLanes::onLaneDragFrame() {
         liftedLane_ = {};
     const auto origin = rowOrigin_.find(dragTrack_);
     if (origin != rowOrigin_.end())
-        placeHeadersFor(dragTrack_, origin->second, rowWidth_);
+        placeHeadersFor(dragTrack_, origin->second, {rowLeft_[dragTrack_], rowWidth_});
     headerParent_.repaint();
 }
 

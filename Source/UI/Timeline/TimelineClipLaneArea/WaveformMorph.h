@@ -9,6 +9,7 @@
 #include "UI/Layout/FadeAmount.h"
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace synth::ui {
 
@@ -24,6 +25,7 @@ public:
         juce::String assetRef;
         double sourceStartSeconds = 0.0;
         double gainDb = 0.0;
+        double startBeat = 0.0; // not part of the look: it tells a trim or a move from other audio
         bool operator==(const Look& o) const noexcept {
             return assetRef == o.assetRef && sourceStartSeconds == o.sourceStartSeconds &&
                    std::abs(gainDb - o.gainDb) < 1e-9;
@@ -32,7 +34,7 @@ public:
 
     /** The paint of `clip` drew its waveform at `gainDb` (the drawn gain, which a drag's preview overrides). */
     void notePainted(const synth::Clip& clip, double gainDb) {
-        drawn_[clip.id.value] = {clip.assetRef, clip.sourceStartSeconds, gainDb};
+        drawn_[clip.id.value] = {clip.assetRef, clip.sourceStartSeconds, gainDb, clip.startBeat};
     }
 
     /** After a document change: every audio clip that rests on another look than the one last drawn starts a fade from
@@ -44,7 +46,16 @@ public:
                 const auto seen = drawn_.find(clip.id.value);
                 if (clip.assetRef.isEmpty() || seen == drawn_.end() || seen->second.assetRef.isEmpty())
                     continue;
-                if (seen->second == Look{clip.assetRef, clip.sourceStartSeconds, clip.gainDb})
+                const auto& was = seen->second;
+                const bool startMoved = std::abs(was.startBeat - clip.startBeat) > 1e-9;
+                if (startMoved && was.sourceStartSeconds != clip.sourceStartSeconds)
+                    trimmed_.insert(clip.id.value);
+                else if (startMoved)
+                    trimmed_.erase(clip.id.value);
+                // A start that moved on the same audio is a move or a trim: the picture is not replaced.
+                if (startMoved && was.assetRef == clip.assetRef && std::abs(was.gainDb - clip.gainDb) < 1e-9)
+                    continue;
+                if (was == Look{clip.assetRef, clip.sourceStartSeconds, clip.gainDb})
                     continue;
                 from_[clip.id.value] = seen->second;
                 started = true;
@@ -56,6 +67,10 @@ public:
         if (!fade_.isFading())
             from_.clear(); // landed at once: Animations Off, or no one is looking
     }
+
+    /** True when the last change to `id`'s start also moved where it reads from: its left edge was trimmed (or that
+     *  trim undone), so the audio stays put while the edge glides. */
+    bool isTrimmed(synth::ClipId id) const { return trimmed_.count(id.value) > 0; }
 
     /** The look to fade out of for `id`, or null when it is not morphing. */
     const Look* from(synth::ClipId id) const {
@@ -72,6 +87,7 @@ private:
     FadeAmount fade_;
     std::map<std::int64_t, Look> drawn_;
     std::map<std::int64_t, Look> from_;
+    std::set<std::int64_t> trimmed_;
 };
 
 } // namespace synth::ui

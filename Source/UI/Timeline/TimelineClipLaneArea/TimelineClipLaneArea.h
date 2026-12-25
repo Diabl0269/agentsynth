@@ -70,6 +70,7 @@ template <typename T>
 class KeyedTween;
 using KeyedRectTween = KeyedTween<juce::Rectangle<float>>;
 class ClipLaneEnterExit;
+class ClipRowShift;
 class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
@@ -572,18 +573,16 @@ public:
     // False over a track's automation lanes and over the Automation track's section row.
     bool hitTest(int x, int y) override;
 
-    // The live rect for a clip id, using its CURRENT doc geometry (never a mid-drag preview) —
-    // what tests use to compute where to synthesize a mouse event. Returns an empty rect if the id
-    // does not resolve (doc null, or no such clip).
+    void setRowsMovingByKey(bool on); // on around a move-key edit: its clips glide with their rows
+    // The live rect for a clip id from its CURRENT doc geometry (never a mid-drag preview): where a test aims a mouse
+    // event. Empty if the id does not resolve (doc null, or no such clip).
     juce::Rectangle<int> getClipRect(synth::ClipId id) const;
 
     bool isMarqueeActiveForTest() const noexcept { return dragMode_ == DragMode::Marquee; }
 
     // ---- Tool-gesture test hooks (preview state is otherwise only observable as pixels) ----
 
-    // The Split tool's hover preview: the hovered clip and the SNAPPED beat the line is drawn at,
-    // or nullopt when nothing is previewed. The pair is the repaint gate — see
-    // requestToolPreviewRepaint.
+    // The Split tool's hovered clip and SNAPPED beat; the pair is the repaint gate (requestToolPreviewRepaint).
     struct SplitPreview {
         synth::ClipId clip;
         double beat = 0.0;
@@ -846,6 +845,7 @@ private:
     using NoteStartsById = std::map<std::int64_t, std::vector<synth::ClipNoteStart>>;
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
+    void glideFolderPreviews(const ClipRowShift& rows, double glideMs);
     // The notes' relative starts at the same sync, and how a restore's glide moves each clip's notes (ClipNoteGlide).
     std::map<std::int64_t, std::vector<synth::ClipNoteStart>> clipNoteStarts_;
     std::map<std::int64_t, synth::ClipNoteGlide> noteGlide_;

@@ -156,6 +156,7 @@ public:
     // The focused note: the one the selection holds (Alt+Left/Right land on it); invalid otherwise; ringed in focus.
     synth::NoteId getFocusedNote() const noexcept;
     int getSelectedNoteCount() const noexcept { return selection_.size(); }
+    decltype(auto) getSelectedNoteIds() const { return selection_.getSelected(); }
     // What a screen reader says for the grid: the focused note ("C4, bar 2 beat 1, length 1/8,
     // velocity 100"), else the clip's name and note count. Empty while no clip is open.
     juce::String getAccessibilityValueText() const;

@@ -28,6 +28,7 @@
 #include "Modules/TimelineMidiSourceModule.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineSnapshot.h"
+#include "Timeline/TrackFolderNesting.h"
 #include "Transport/OfflineTransportDriver.h"
 #include <cmath>
 #include <gtest/gtest.h>
@@ -298,12 +299,16 @@ struct FolderRender {
     synth::TrackId outside;
     juce::AudioBuffer<float> rendered;
 
-    void run(bool muteFolder, bool soloFolder, bool soloOutside) {
+    // `depth` folders around the track; the flags go on the outermost one.
+    void run(bool muteFolder, bool soloFolder, bool soloOutside, int depth = 1) {
         ASSERT_TRUE(f.build());
         ASSERT_TRUE(addStandardNotes(f));
         outside = f.doc.addTrack(TrackKind::Midi, "Outside");
         folder = f.doc.groupTracks({f.trackId}, "Drums", 0xff3366aa);
+        for (int level = 1; level < depth; ++level)
+            folder = f.doc.groupTracks({folder}, "Outer", 0xff3366aa);
         ASSERT_TRUE(folder.isValid());
+        ASSERT_EQ(synth::folderDepthOf(f.doc.getTracks(), *f.doc.getTrack(f.trackId)), depth);
         ASSERT_TRUE(f.doc.setTrackMuted(folder, muteFolder));
         ASSERT_TRUE(f.doc.setTrackSoloed(folder, soloFolder));
         ASSERT_TRUE(f.doc.setTrackSoloed(outside, soloOutside));
@@ -335,6 +340,20 @@ TEST(TimelineE2ETest, MutedFolderRendersSilenceOnItsMembers) {
 TEST(TimelineE2ETest, SoloedFolderKeepsItsMembersAudible) {
     FolderRender r;
     r.run(false, true, false);
+    EXPECT_GT(r.firstNoteRms(), kEnergyThreshold);
+}
+
+// Every folder around a track counts, however far out it is.
+TEST(TimelineE2ETest, AMutedOuterFolderSilencesATrackThreeFoldersDeep) {
+    FolderRender r;
+    r.run(true, false, false, 3);
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 0, kSilenceThreshold));
+    EXPECT_TRUE(TestAudioHelpers::isSilent(r.rendered, 1, kSilenceThreshold));
+}
+
+TEST(TimelineE2ETest, ASoloedOuterFolderKeepsATrackThreeFoldersDeepAudible) {
+    FolderRender r;
+    r.run(false, true, false, 3);
     EXPECT_GT(r.firstNoteRms(), kEnergyThreshold);
 }
 

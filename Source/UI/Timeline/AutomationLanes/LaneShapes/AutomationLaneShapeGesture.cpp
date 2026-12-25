@@ -96,7 +96,8 @@ int AutomationLaneShapeGesture::maxCycles(double startBeat, double endBeat) cons
         return 1;
     const long long kept = pointsKeptOutside(startBeat, endBeat);
     const auto fits = [&](int n) {
-        return kept + estimateShapePointCount(shape_, startBeat, endBeat, span / (double)n) <=
+        return kept + estimateShapePointCount(shape_, startBeat, endBeat, span / (double)n, kSinePointsPerCycle,
+                                              noiseSmooth_) <=
                synth::TimelineDoc::kMaxBreakpointsPerLane;
     };
     int lo = 1, hi = kMaxDrawCycles;
@@ -169,6 +170,7 @@ bool AutomationLaneShapeGesture::mouseDown(const juce::MouseEvent& e, std::optio
         statusText_.clear();
         noteText_.clear();
         stepper_->reset();
+        newNoiseSeed();
         gridHint_ = atLimit_ = false;
         boxStartBeat_ = boxEndBeat_ = snappedBeatAt(e.getPosition().x);
         boxStartValue_ = boxEndValue_ = clampValue(editor_.yToValue(e.getPosition().y));
@@ -283,7 +285,8 @@ void AutomationLaneShapeGesture::dragCount(const juce::MouseEvent& e) {
 // Taken, saying why, even when Snap sets the count instead.
 bool AutomationLaneShapeGesture::stepCount(int delta) {
     if (!countApplies()) {
-        showNote("A grid sets the cycles: turn Grid Off to change the count");
+        showNote(shape_ == DrawShape::Noise ? "A grid sets the steps: turn Grid Off to change the count"
+                                            : "A grid sets the cycles: turn Grid Off to change the count");
         return true;
     }
     const bool dragging = mode_ == Mode::Box;
@@ -297,12 +300,27 @@ bool AutomationLaneShapeGesture::stepCount(int delta) {
     const auto next = CycleCountStepper::step(now, delta, most);
     setCycles(span, next.cycles, next.over);
     if (dragging && atLimit_)
-        showNote(juce::String(most) + " cycles (most that fit)");
+        showNote(countText(most) + " (most that fit)");
     else if (!dragging)
-        showNote(juce::String(next.cycles) + (next.cycles == 1 ? " cycle" : " cycles") + " per bar");
+        showNote(countText(next.cycles) + " per bar");
     updatePointerChip();
     editor_.repaint();
     return true;
+}
+
+// "3 cycles", or for Noise "3 steps".
+juce::String AutomationLaneShapeGesture::countText(double count) const {
+    const bool noise = shape_ == DrawShape::Noise;
+    return plural(count, noise ? "step" : "cycle", noise ? "steps" : "cycles");
+}
+
+void AutomationLaneShapeGesture::newNoiseSeed() {
+    noiseSeed_ =
+        noiseSeedSource_ ? noiseSeedSource_() : static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt64());
+}
+
+void AutomationLaneShapeGesture::setNoiseSmooth(double smooth) noexcept {
+    noiseSmooth_ = juce::jlimit(0.0, 1.0, smooth);
 }
 
 void AutomationLaneShapeGesture::showNote(const juce::String& message) {
@@ -364,9 +382,12 @@ bool AutomationLaneShapeGesture::commitStamp(DrawShape shape, double startBeat, 
         return false;
     const double cycle = cycleBeatsFor(startBeat, endBeat);
     const long long kept = pointsKeptOutside(startBeat, endBeat);
-    if (kept + estimateShapePointCount(shape, startBeat, endBeat, cycle) > synth::TimelineDoc::kMaxBreakpointsPerLane)
+    if (kept + estimateShapePointCount(shape, startBeat, endBeat, cycle, kSinePointsPerCycle, noiseSmooth_) >
+        synth::TimelineDoc::kMaxBreakpointsPerLane)
         return refuse("Too many points for this lane: nothing was stamped");
-    return commitReplace(startBeat, endBeat, generateShapePoints(shape, startBeat, endBeat, cycle, lo, hi));
+    return commitReplace(
+        startBeat, endBeat,
+        generateShapePoints(shape, startBeat, endBeat, cycle, lo, hi, kSinePointsPerCycle, {noiseSeed_, noiseSmooth_}));
 }
 
 bool AutomationLaneShapeGesture::refuse(const juce::String& message) {
@@ -394,8 +415,10 @@ bool AutomationLaneShapeGesture::stampOverRange(DrawShape shape) {
     const double start = laneRange_->getStartBeat();
     const double end = laneRange_->getEndBeat();
 
-    if (isPeriodicShape(shape))
+    if (isPeriodicShape(shape)) {
+        newNoiseSeed(); // no press took one
         return commitStamp(shape, start, end, lane->range.minValue, lane->range.maxValue);
+    }
     if (shape != DrawShape::Line)
         return false;
 
@@ -427,14 +450,15 @@ juce::String AutomationLaneShapeGesture::getChipText() const {
     if (span <= kBeatEpsilon)
         return {};
     if (gridHint_)
-        return "A grid sets the cycles: turn Grid Off to count";
+        return shape_ == DrawShape::Noise ? "A grid sets the steps: turn Grid Off to count"
+                                          : "A grid sets the cycles: turn Grid Off to count";
     const juce::String limit = atLimit_ || cycleCountClamped(start, end) ? " (most that fit)" : "";
     const double bpb = beatsPerBar();
     const double bars = span / bpb;
     const bool wholeBars = bars >= 1.0 && std::abs(bars - std::round(bars)) < 1e-6;
     const auto length = wholeBars ? plural(bars, "bar", "bars") : plural(span, "beat", "beats");
-    return plural(span / cycleBeatsFor(start, end), "cycle", "cycles") + limit +
-           juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + length;
+    return countText(span / cycleBeatsFor(start, end)) + limit + juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) +
+           length;
 }
 
 juce::String AutomationLaneShapeGesture::pointerChipText() const { return gridHint_ ? juce::String() : getChipText(); }
@@ -488,10 +512,12 @@ std::vector<juce::Point<float>> AutomationLaneShapeGesture::restingPreviewLine()
     const double end = std::max(boxStartBeat_, boxEndBeat_);
     const double cycle = cycleBeatsFor(start, end);
     if (end - start <= kBeatEpsilon ||
-        estimateShapePointCount(shape_, start, end, cycle) > synth::TimelineDoc::kMaxBreakpointsPerLane)
+        estimateShapePointCount(shape_, start, end, cycle, kSinePointsPerCycle, noiseSmooth_) >
+            synth::TimelineDoc::kMaxBreakpointsPerLane)
         return line;
-    const auto points = generateShapePoints(shape_, start, end, cycle, std::min(boxStartValue_, boxEndValue_),
-                                            std::max(boxStartValue_, boxEndValue_));
+    const auto points =
+        generateShapePoints(shape_, start, end, cycle, std::min(boxStartValue_, boxEndValue_),
+                            std::max(boxStartValue_, boxEndValue_), kSinePointsPerCycle, {noiseSeed_, noiseSmooth_});
     std::vector<TimelineSnapshot::Point> pts;
     pts.reserve(points.size());
     for (const auto& bp : points)

@@ -23,7 +23,7 @@ steps:
   - type: {text: "add reverb and delay on top of it"}
   - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
   - key: {keys: return}
-  - expect: {id: "Assistant: I couldn't produce changes that apply to this project: it named a module that isn't in this project.", exists: true, within_ms: 5000}
+  - expect: {id: "Assistant: I couldn't make changes that fit this project.", exists: true, within_ms: 5000}
   - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: retry-applies}

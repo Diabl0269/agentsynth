@@ -6,6 +6,7 @@
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/DialogTooltip.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/PressBeneath.h"
@@ -314,6 +315,7 @@ PopoverLauncher& popoverLauncherForTest() {
 juce::CallOutBox* launchPopover(std::unique_ptr<juce::Component> content, juce::Rectangle<int> area,
                                 juce::Component* anchor, PopoverOptions options) {
     jassert(content != nullptr);
+    setOpenedFrom(*content, anchor);
     juce::CallOutBox* box = nullptr;
     const bool closeOnUndo = options.closeOnUndo;
     if (auto& launcher = test_hooks::popoverLauncherForTest())

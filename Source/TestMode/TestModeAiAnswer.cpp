@@ -186,8 +186,8 @@ StepResult cmdLook(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
-// {mode?: ok|network|server|quota|auth|stall, text?: the answer when ok, hosted?: false for a local model}. The first
-// call installs the provider.
+// {mode?: ok|network|server|quota|auth|stall, text?: the answer when ok, delayMs?, hosted?: false for a local model}.
+// The first call installs the provider.
 StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
     auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
     auto* mc = window != nullptr ? dynamic_cast<MainComponent*>(window->getContentComponent()) : nullptr;
@@ -196,7 +196,8 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
     static std::weak_ptr<ScriptedAnswers> installed;
     const auto mode = args.getProperty("mode", "ok").toString();
     if (!juce::StringArray{"ok", "network", "server", "quota", "auth", "stall"}.contains(mode))
-        return StepResult::failed("aiServer takes {mode?: ok|network|server|quota|auth|stall, text?, texts?, hosted?}");
+        return StepResult::failed(
+            "aiServer takes {mode?: ok|network|server|quota|auth|stall, text?, texts?, delayMs?, hosted?}");
     auto script = installed.lock();
     if (script == nullptr) {
         script = std::make_shared<ScriptedAnswers>();
@@ -205,6 +206,7 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
             return StepResult::failed("aiServer works only in a test-mode launch with --test-account");
     }
     script->mode = mode;
+    script->delayMs = juce::jlimit(0, 60000, (int)args.getProperty("delayMs", script->delayMs));
     script->hosted = (bool)args.getProperty("hosted", true);
     const auto text = args.getProperty("text", {}).toString();
     if (text.isNotEmpty())

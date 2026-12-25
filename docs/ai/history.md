@@ -151,6 +151,41 @@ appending to that same conversation rather than starting a new one.
 A built song comes back as its song card, with Apply again
 ([song steps](song-steps.md#apply-again)).
 
+### A chat inside a project
+
+A project bundle can carry one conversation, `review-chat.json`, so that a person asked to judge an AI answer opens the
+project and finds the chat there. Only test mode writes it ([test-mode.md](../development/test-mode.md#a-project-with-its-chat));
+`synth::reviewchat` (`Source/AI/ReviewChatFile.h`) holds the format: `LocalHistoryStore::conversationToVar()` plus one
+`review` key for what History does not keep.
+
+**Who reads it.** Only a build configured with `AGENTSYNTH_AUTOMATION=ON`, whether or not it was started with
+`--automation`: `Source/Main.cpp` calls `reviewchat::allowForProcess(true)` inside that `#if`, and it is off everywhere
+else. A released app ignores the file, so a shared project cannot put words in the assistant's mouth.
+`scripts/tests/automation-default-off.test.sh` guards the call.
+
+**What opening does.** `MainComponentReviewChat::showFrom()` runs last in a bundle load (and an autosave recovery):
+the AI panel is open at once, with no slide, the conversation replays through the same path as a History entry, and the
+message field has the keys. The "panel open" preference is not changed. A chat in progress is replaced as by opening a
+History entry, and a request in flight is cancelled.
+
+**Identity.** The conversation has none until its next exchange, which saves it to History under a new id. Opening
+therefore writes nothing, however often it happens, and no entry in History is changed.
+
+**What comes back**, beyond a History entry: the follow-up suggestions of the last reply; each edit card's rows, notes
+and preview as they stood (a replay would preview the plan against the project that already holds it); and Undo on edit
+and song cards. An Undo state is a pair of project snapshots. They pass the gates a project file passes, and settle
+onto the opened project: whatever loading changed is carried into them. A state that fails is left out, and Apply
+again still works.
+
+**What does not:** the project copies behind an edited message's versions, notices, ratings, a song plan that was never
+built, and the selection chips and quotes waiting above the field.
+
+**A file that is not right** (over 64 MB, nested deeper than 200 levels, not a conversation, an unknown role, no text)
+counts as no file: the project opens as it would without it.
+
+**Saving.** Save leaves the file as it is, also after the chat went on; Save As and Save as Template leave it behind.
+Collect and Archive zips the whole folder, so the file goes along.
+
 ### Names, pins and projects
 
 A chat is named by what it made, and the person can rename, pin and delete it from its row. Local only: no AI call

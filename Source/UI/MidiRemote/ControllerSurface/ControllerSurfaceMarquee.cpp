@@ -67,6 +67,7 @@ void ControllerSurfaceComponent::mouseDrag(const juce::MouseEvent& event) {
     // the zoom scale in updateTransform()'s transform, so it is already in screen pixels regardless
     // of zoomLevel_ -- see ControllerSurfaceView.cpp).
     pendingEmptyClick_ = false;
+    noteUserMovedView();
     panOffset_ += (event.position - lastPanMouse_);
     lastPanMouse_ = event.position;
     updateTransform();

@@ -20,6 +20,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/EditToolStrip.h
     Source/UI/Timeline/EditToolStrip.cpp
     Source/UI/Timeline/TrackFolderFold.h
+    Source/UI/Timeline/TrackFolderIndent.h
+    Source/UI/Timeline/TrackDropPlan.cpp
+    Source/UI/Timeline/TrackDropPlan.h
+    Source/UI/Timeline/TrackDropPreview.cpp
+    Source/UI/Timeline/TrackDropPreview.h
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTakes.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.h
@@ -36,6 +41,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TrackTakesButton.cpp
     Source/UI/Timeline/FrozenTrackLook.h
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentFolder.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentHeightHandle.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentTakes.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentActivity.cpp
     Source/UI/Timeline/TrackActivityDot.cpp
@@ -54,6 +60,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h
     Source/UI/Timeline/TimelineSectionStrip/SectionDropPlan.h
     Source/UI/Timeline/TimelineSectionStrip/SectionDeleteSurvivor.h
+    Source/UI/Timeline/TimelineSectionStrip/SelectedSections.h
     Source/UI/Timeline/TimelineSectionStrip/SectionStripGeometry.h
     Source/UI/Timeline/TimelineSectionStrip/SectionStripSettings.h
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.cpp

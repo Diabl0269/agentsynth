@@ -3,6 +3,7 @@
 // TimelineRoutingPaneActions.cpp.
 #include "TimelineRoutingPane.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Timeline/TimelineRoutingPane/BluetoothMicNote.h"
 
 #include "UI/Timeline/TrackColour.h"
@@ -25,8 +26,12 @@ juce::String chevron() { return juce::String::fromUTF8("\xE2\x80\xBA"); }
 } // namespace
 
 TimelineRoutingPane::TimelineRoutingPane()
-    : showOnCanvas_("Show on canvas " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary)
-    , showInMixer_("Show in mixer " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary) {
+    : showOnCanvas_(std::make_unique<TextLinkButton>("Show on canvas " + chevron(), juce::Justification::centredLeft,
+                                                     TextLinkRole::Secondary))
+    , showInMixer_(std::make_unique<TextLinkButton>("Show in mixer " + chevron(), juce::Justification::centredLeft,
+                                                    TextLinkRole::Secondary))
+    , showOnCanvasFade_{showOnCanvas_.get()}
+    , channelFade_{&channelChip_, showInMixer_.get()} {
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("timelineRoutingPane");
     // A control fading in or out resizes its row from the fade's progress, so the rows below slide.
@@ -60,23 +65,23 @@ TimelineRoutingPane::TimelineRoutingPane()
     midiDestinations_.setTitle("MIDI destinations");
     midiDestinations_.setDescription("The instruments this track's notes are sent to. Opens a picker to change them.");
     midiDestinations_.onClick = [this] { openMidiDestinationsPicker(); };
-    showOnCanvas_.setDescription("Selects the node that plays this track in the graph");
-    showOnCanvas_.onClick = [this] { showOnCanvas(); };
-    showInMixer_.setDescription("Finds this track's channel in the mixer");
-    showInMixer_.onClick = [this] { showInMixer(); };
+    showOnCanvas_->setDescription("Selects the node that plays this track in the graph");
+    showOnCanvas_->onClick = [this] { showOnCanvas(); };
+    showInMixer_->setDescription("Finds this track's channel in the mixer");
+    showInMixer_->onClick = [this] { showInMixer(); };
     // The channel row is read-only: the chip is only a name and a meter here, the link beside it does the finding.
     channelChip_.setInterceptsMouseClicks(false, false);
 
     // Every control is a keyboard stop, but a click on one never moves keyboard focus off the panel's focus root.
-    for (auto* link : {&showOnCanvas_, &showInMixer_}) {
+    for (auto* link : {showOnCanvas_.get(), showInMixer_.get()}) {
         link->setWantsKeyboardFocus(true);
         link->setMouseClickGrabsKeyboardFocus(false);
     }
 
     // Children in visual (and so keyboard) order.
-    const std::initializer_list<juce::Component*> controls{&canvasNode_,       &showOnCanvas_, &midiInputDevice_,
-                                                           &midiInputChannel_, &audioInput_,   &monitorSwitch_,
-                                                           &midiDestinations_, &showInMixer_};
+    const std::initializer_list<juce::Component*> controls{&canvasNode_,       showOnCanvas_.get(), &midiInputDevice_,
+                                                           &midiInputChannel_, &audioInput_,        &monitorSwitch_,
+                                                           &midiDestinations_, showInMixer_.get()};
     for (auto* child : controls)
         addChildComponent(*child);
     addChildComponent(inputMeter_);
@@ -91,6 +96,9 @@ TimelineRoutingPane::TimelineRoutingPane()
         paneKeys_.attach(*control);
     refresh();
 }
+
+juce::Button& TimelineRoutingPane::getShowOnCanvasLinkForTest() noexcept { return *showOnCanvas_; }
+juce::Button& TimelineRoutingPane::getShowInMixerLinkForTest() noexcept { return *showInMixer_; }
 
 TimelineRoutingPane::~TimelineRoutingPane() = default;
 
@@ -245,7 +253,7 @@ void TimelineRoutingPane::applyViewToChildren() {
         channelChip_.setChannelName(view_.channelText);
         // The chip takes no clicks and is no stop, so the link beside it tells a keyboard or screen-reader user which
         // channel it finds.
-        showInMixer_.setDescription("Finds this track's channel, " + view_.channelText + ", in the mixer");
+        showInMixer_->setDescription("Finds this track's channel, " + view_.channelText + ", in the mixer");
     }
     setTitle("Routing for " + view_.name);
 }
@@ -286,7 +294,7 @@ void TimelineRoutingPane::layoutSections() {
         y += kRowGap;
     }
     if (const float p = showOnCanvasFade_.progress(); p > 0.0f)
-        showOnCanvas_.setBounds(row(scaled(kLinkHeight, p)).withWidth(showOnCanvas_.getIdealWidth()));
+        showOnCanvas_->setBounds(row(scaled(kLinkHeight, p)).withWidth(showOnCanvas_->getIdealWidth()));
     endSection();
 
     if (const float p = midiInputFade_.progress(); p > 0.0f) {
@@ -311,7 +319,7 @@ void TimelineRoutingPane::layoutSections() {
     if (const float p = channelFade_.progress(); p > 0.0f) {
         channelChip_.setBounds(row(scaled(kChipHeight, p)));
         y += scaled(kRowGap, p);
-        showInMixer_.setBounds(row(scaled(kLinkHeight, p)).withWidth(showInMixer_.getIdealWidth()));
+        showInMixer_->setBounds(row(scaled(kLinkHeight, p)).withWidth(showInMixer_->getIdealWidth()));
     }
     if (const float p = channelFade_.progress(); p < 1.0f) {
         layout_.noChannelAlpha = 1.0f - p;

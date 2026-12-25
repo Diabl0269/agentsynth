@@ -441,6 +441,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineShapeTriangle", ShortcutCategory::Timeline},
             {"timelineShapeSaw", ShortcutCategory::Timeline},
             {"timelineShapeSquare", ShortcutCategory::Timeline},
+            {"timelineShapeNoise", ShortcutCategory::Timeline},
             {"timelineShapeMenu", ShortcutCategory::Timeline},
             {"timelineJumpToLocator1", ShortcutCategory::Timeline},
             {"timelineJumpToLocator2", ShortcutCategory::Timeline},
@@ -449,7 +450,6 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineArmFocusedTrack", ShortcutCategory::Timeline},
             {"timelineMonitorFocusedTrack", ShortcutCategory::Timeline},
             {"timelineToggleTrackAutomation", ShortcutCategory::Timeline}, // folds the focused row's lanes (bare A)
-            // The focused track header's own row height (Option+= / Option+- / Option+0).
             {"timelineIncreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineDecreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineResetTrackHeight", ShortcutCategory::Timeline},
@@ -471,7 +471,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineClipMoveLater", ShortcutCategory::Timeline},
             // Linked copies of the selected clips (Shift+Cmd+D), resolved by TimelineClipLaneArea.
             {"timelineClipDuplicateLinked", ShortcutCategory::Timeline},
-            // The focused automation lane up or down within its track (Alt+Up / Down).
+            // The focused track row, or automation lane within its track, up or down (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
             // Deletes the focused track, after a question that can be turned off (Backspace or Delete).

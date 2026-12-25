@@ -305,6 +305,11 @@ private:
     void showImportChooser();
     void promptEncoderStep();
     void finishEncoderAutoDetect();
+    /** Before the drain: an undo or redo since the last one starts Detect's next control clean. */
+    void syncDetectWithHistory();
+    /** After the drain (events or not): Detect's held notes, on the working copy. */
+    void tickDetect(std::optional<synth::ControllerProfile>& working, bool& profileChanged,
+                    juce::String& shownControlId, std::uint16_t nowMs);
     /** After refreshActivity()'s drain: persist Detect's additions once and drive the pulse/flash. */
     void commitDetectStep(const std::optional<synth::ControllerProfile>& working, bool profileChanged,
                           const std::vector<juce::String>& litControlIds,
@@ -377,6 +382,8 @@ private:
     std::optional<bool> holdsUndoFocusForTest_;
 
     DetectModeController detect_;
+    juce::String detectRunKey_;   // one per Detect session: its edits are one undo step
+    int detectHistorySerial_ = 0; // the history serial the session's state belongs to
     synth::midi::EncoderAutoDetect encoderDetect_;
     juce::String encoderTargetControlId_;
     PromptHook promptHook_;

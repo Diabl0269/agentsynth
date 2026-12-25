@@ -283,7 +283,7 @@ struct TrackHeaderHost {
         return {};
     }
 
-    // ---- Modulators under an automation lane (docs/timeline/automation.md#modulators) ----
+    // ---- Modulators under an automation lane (docs/timeline/modulators.md#modulators) ----
     // Every default answers "nothing", so a stub host needs none of them.
 
     /** Every routing into the CV jack of `paramId` on `nodeUuid`, in graph order. */
@@ -719,8 +719,7 @@ public:
      *  kNewTrackInNodeMenuId creates a node and binds to it, kMidiDestinationsMenuId opens the
      *  MIDI-destinations picker. Anything else is ignored. */
     void applyBindingMenuChoice(int menuId);
-    /** Whether showBindingMenu() would add the "MIDI destinations..." entry (a seam for a menu that cannot open
-     * headless). */
+    /** Whether showBindingMenu() would add "MIDI destinations..." (a seam for a menu that cannot open headless). */
     bool offersMidiDestinationsMenuEntryForTest() const;
     /** Replaces what kMidiDestinationsMenuId does in place of openMidiDestinationsPicker() (a CallOutBox cannot run
      * headless). */
@@ -738,6 +737,7 @@ public:
     bool tickChannelMeter();
     /** One meter tick of the armed track's input dot (docs/timeline/tracks.md#the-input-dot). */
     void tickInputActivity();
+    void describeRow();                 // for a screen reader: the folder the row is in, and what its input dot says
     juce::String getTooltip() override; // the filtered-note text while the dot shows it
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */

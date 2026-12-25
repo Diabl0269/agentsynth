@@ -68,7 +68,10 @@ void MixerZonesPane::startDragFramesIfNeeded() {
         return;
     generationSeen_ = reorder_.getTweenGeneration();
     if (reorder_.needsFrames())
-        frames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { onDragFrame(); });
+        frames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+            reorder_.paceTo(elapsedMs);
+            onDragFrame();
+        });
 }
 
 void MixerZonesPane::onDragFrame() {

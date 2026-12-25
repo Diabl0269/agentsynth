@@ -269,7 +269,7 @@ juce::PopupMenu TimelineClipLaneArea::buildRangeContextMenu() {
     makeSection.shortcutKeyDescription = shortcutHintFor(shortcuts_, "timelineMakeSection", sectionKey());
     menu.addItem(makeSection);
     addRenderToAudioItem(menu, renderSpansForRange());
-    synth::ui::asksynthy::appendItem(menu, {}); // the range is the selection already
+    synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::bars, {}); // the range is the selection already
     return menu;
 }
 

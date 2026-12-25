@@ -50,7 +50,7 @@ juce::String MixerPanelComponent::mutedByFolderFor(const synth::MixerColumn& col
         const auto* track = doc_->getTrack(trackId);
         if (track == nullptr || !synth::isMutedByFolderOnly(*doc_, *track))
             return {};
-        folderName = synth::folderOf(*doc_, *track)->name;
+        folderName = synth::mutingFolderOf(*doc_, *track)->name;
     }
     return folderName;
 }

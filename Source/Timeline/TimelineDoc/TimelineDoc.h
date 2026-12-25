@@ -15,6 +15,10 @@
 
 namespace synth {
 
+class TempoMapData;
+struct TrackRow;  // TrackFolderNesting.h
+struct TrackSpot; // likewise
+
 // Notes stay sorted by (startBeat, pitch, id). A new field must be added to sameClipContent
 // (TimelineDocSectionSync.cpp), or sections will not notice it changed. One Clip type covers MIDI and audio; the
 // track's TrackKind says which half a player reads. Audio fields are additive.
@@ -202,8 +206,8 @@ struct Track {
     bool soloed = false;
     bool armed = false;
     // Track folders (docs/timeline/track-folders.md). A member names its folder row; the members sit right below it.
-    TrackId folder;         // invalid = top level; never set on a Folder row (one level of folders)
-    bool collapsed = false; // Folder rows only: the members are hidden
+    TrackId folder;         // invalid = top level; a Folder row may name the folder that holds it
+    bool collapsed = false; // Folder rows only: everything inside is hidden
     // The clip row's height relative to the timeline's shared row height (1 = default). Display
     // data only, saved with the project; always within [kMinHeightScale, kMaxHeightScale].
     static constexpr double kMinHeightScale = 0.5;
@@ -357,13 +361,17 @@ public:
     // at any time. newIndex is clamped to the non-Automation slots (an Automation track never
     // moves). No-op (no revision bump, no notification) when id doesn't resolve or is at newIndex.
     bool moveTrack(TrackId id, int newIndex);
-    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one. Folder
-    // membership follows position afterwards (TimelineDocFolders.cpp).
-    // `moved` are the tracks the user dragged: their old folder is forgotten, where they landed decides.
+    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one, or when it
+    // tears a moved folder from its block. `moved` are the tracks the user dragged: where they landed decides their
+    // folder (planTrackOrder, TrackFolderNesting.h).
     bool setTrackOrder(const std::vector<TrackId>& order, const std::vector<TrackId>& moved = {});
-    // Track folders (TimelineDocFolders.cpp). groupTracks puts `members` (tracks, never folders) in one new Folder row
-    // placed where the first of them stood, as one step; invalid TrackId when nothing qualifies. ungroupFolder removes
-    // the row and frees its members. A Folder's own muted/soloed (setTrackMuted/Soloed) apply to every member at play.
+    // Track folders (TimelineDocFolders.cpp), each one step. placeTracks puts `moved` in the folder and at the place
+    // named; stepTracks moves each one place up (-1) or down (+1); both false when nothing can move. groupTracks puts
+    // `members` (tracks and folders) in a new Folder row where the first of them stood; invalid TrackId when nothing
+    // qualifies. ungroupFolder removes the row and leaves its members in the folder that held it. A Folder's own
+    // muted/soloed (setTrackMuted/Soloed) apply at play to everything inside it.
+    bool placeTracks(const std::vector<TrackId>& moved, const TrackSpot& spot);
+    bool stepTracks(const std::vector<TrackId>& moved, int direction, bool pastTracks = false);
     TrackId groupTracks(const std::vector<TrackId>& members, const juce::String& name, juce::uint32 colourArgb);
     bool ungroupFolder(TrackId folder);
     bool setFolderCollapsed(TrackId folder, bool collapsed);
@@ -512,8 +520,9 @@ public:
     bool trimClipStart(ClipId id, double newStartBeat, double secondsPerBeat);
     // MIDI clips only: left edge to `newStartBeat`, end fixed, notes keep their absolute beat.
     bool resizeClipLeft(ClipId id, double newStartBeat);
-    // MIDI clips only: the dragged edge to absolute `edgeBeat` (the other edge fixed), notes per `mode`.
-    bool resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat);
+    // The dragged edge to absolute `edgeBeat` (the other fixed), notes per `mode`. Audio: left Trim with `tempo` only.
+    bool resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat,
+                        const TempoMapData* tempo = nullptr);
     // Right edge to absolute `newEndBeat`, strictly inside the clip; notes past it are cut.
     bool trimClipEnd(ClipId id, double newEndBeat);
     // Splits `tracks`' clips at both edges; returns the clips then wholly inside [start, end).
@@ -939,9 +948,11 @@ private:
     void forgetLaneInVariations(LaneId lane);
     void eraseLanePoints(double startBeat, double endBeat);
     std::vector<TrackId> trackIds(bool includeAutomation) const;
-    bool moveFolderBlock(TrackId folder, int newIndex);
+    bool applyTrackRows(const std::vector<TrackRow>& rows); // a plan (TrackFolderNesting.h) as one edit
+    void arrangeTracks(const std::vector<TrackRow>& rows);
     void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
-    void settleFolderMembership(); // after any reorder: a track strictly inside a folder's block joins it, else leaves
+    void settleFolderMembership();
+    void handMembersToParent(TrackId folder);
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
     void openRoomAt(double atBeat, double length, double secondsPerBeat);

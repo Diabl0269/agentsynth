@@ -120,8 +120,11 @@ public:
     /** The height the add button adds to `track`'s fold-out: a row's, or 0 when it is the compact "+". */
     int addRowHeightFor(const synth::Track& track) const;
 
-    /** Places the lane headers of `track` with their first row at content y `firstRowY`. */
-    void placeHeadersFor(synth::TrackId track, int firstRowY, int width);
+    /** Places the lane headers of `track` with their first row at content y `firstRowY`, across `across` (they start in
+     *  from the left as far as the track's own row does). */
+    void placeHeadersFor(synth::TrackId track, int firstRowY, juce::Range<int> across);
+    /** -1 or +1 for the keys that move the focused lane, modulator or track row up or down, 0 for any other. */
+    int laneMoveDirection(const juce::KeyPress& key) const;
     /** Places every visible editor from `layout`, offset by the vertical scroll. */
     void placeBodies(const TimelineRowLayout& layout);
     /** The lane's row in content coordinates (before scroll); empty when it is not visible. */
@@ -129,6 +132,8 @@ public:
 
     // ---- Lane access ----
     AutomationLaneEditor* editorFor(synth::LaneId lane) const;
+    /** The lane by its parameter and module ("Cutoff on Filter"); empty for an unknown lane. */
+    juce::String laneName(synth::LaneId lane) const;
     /** The lane editor that holds keyboard focus, or nullptr; the edit commands (Cmd+A/C/X/V) act on it. */
     AutomationLaneEditor* focusedEditor() const;
     /** The lane whose editor OR header holds keyboard focus, or an invalid id; the lane commands (Duplicate) act on it.
@@ -278,6 +283,9 @@ public:
 
     // ---- Draw shapes and the lane range (TimelineAutomationLanesShapes.cpp) ----
     void setDrawShape(DrawShape shape);
+    /** The Noise shape's Smooth (0 to 1), fanned out like the shape. */
+    void setNoiseSmooth(double smooth);
+    double getNoiseSmooth() const noexcept { return noiseSmooth_; }
     /** The one lane range across every lane. */
     LaneRangeSelection& getLaneRange() noexcept { return laneRange_; }
     /** True while a lane range with width sits on a lane or a modulator band that is on screen. */
@@ -479,7 +487,6 @@ private:
     bool handleModulatorKey(synth::LaneId lane, const ModulatorInfo& info, const juce::KeyPress& key);
     bool moveModulatorToNeighbourLane(synth::LaneId lane, const ModulatorInfo& info, int delta);
     bool modulatorHasKeyboardFocus(synth::LaneId lane, const juce::String& key) const;
-    int laneMoveDirection(const juce::KeyPress& key) const;
     void permuteModulators(LaneModulators& entry, const std::vector<ModulatorInfo>& infos);
     void wireModulatorDrag(ModulatorRow& row, synth::LaneId lane);
     void beginModulatorDrag(synth::LaneId lane, const ModulatorInfo& info, int screenY);
@@ -606,6 +613,7 @@ private:
     synth::TransportService* transport_ = nullptr;
     EditTool editTool_ = EditTool::Select;
     DrawShape drawShape_ = DrawShape::Free;
+    double noiseSmooth_ = 0.0;
     LaneRangeSelection laneRange_;
     LanePointClipboard pointClipboard_; // Cmd+C/X/V across every lane editor
 
@@ -681,7 +689,9 @@ private:
     AnimationDriver dropDriver_;
     float dropFromY_ = 0.0f;
     float dropToY_ = 0.0f;
-    int rowWidth_ = 0;
+    int rowWidth_ = 0;                      // the header column's
+    std::map<synth::TrackId, int> rowLeft_; // where each open track's lane rows start, as last placed
+    int placingLeft_ = 0;                   // the same, of the track whose rows are being placed
 
     // The height drag: the row (its lane and modulatorOrderKey, empty for the lane's own row), its full height and
     // scale at press, and the scale shown while it runs. The doc is written once, on release.

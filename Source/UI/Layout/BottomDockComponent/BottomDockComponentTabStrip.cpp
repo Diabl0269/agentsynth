@@ -127,7 +127,10 @@ void BottomDockComponent::startReorderFramesIfNeeded() {
         return;
     reorderGenerationSeen_ = reorder_.getTweenGeneration();
     if (reorder_.needsFrames())
-        reorderFrames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { onReorderFrame(); });
+        reorderFrames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+            reorder_.paceTo(elapsedMs);
+            onReorderFrame();
+        });
 }
 
 void BottomDockComponent::onReorderFrame() {

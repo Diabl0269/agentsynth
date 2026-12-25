@@ -174,7 +174,7 @@ int TimelineAutomationLanes::placeHeadingRow(const PatchSection& section, int y,
     if (row != headingRows_.end()) {
         const auto key = headingMotionKey(section.key);
         const bool travelling = travel_.count(key) > 0;
-        row->second->setBounds(0, travelledY(key, y), width, travelling ? PatchHeadingRow::kHeight : height);
+        row->second->setBounds(placingLeft_, travelledY(key, y), width, travelling ? PatchHeadingRow::kHeight : height);
         if (travelling)
             row->second->toFront(false);
     }
