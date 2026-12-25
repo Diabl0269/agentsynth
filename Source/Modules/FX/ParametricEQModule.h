@@ -66,6 +66,7 @@ public:
     bool hasStereoAudioInputPair() const override { return true; }
     LogicalPort mapOutputChannel(int raw) const override { return mapStereoPairOutput(raw); }
     std::vector<ModulationTarget> getModulationTargets() const override;
+    float cvForModulatedValue(const juce::RangedAudioParameter&, float base, float value) const override;
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     ModulationCategory getModulationCategory() const override { return ModulationCategory::Filter; }

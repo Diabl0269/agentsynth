@@ -41,6 +41,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp", {"AddControllerPopover"}},
         {"Source/UI/Mixer/MixerInsertList/MixerInsertListEdits.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelColour.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompare.cpp", {"EQComparePopover"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompare.h", {"EQComparePopover"}},
         {"Source/UI/ModuleViews/EQCurveTypeMenu.cpp", {"EQBandTypeMenu"}},
         {"Source/UI/ModuleViews/EQHintLine.cpp", {"EQKeyList"}},
         {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},
@@ -95,6 +97,8 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
         {"Source/UI/Layout/PointerChip/DragReadout.cpp", "ShownFade"},
         // The live scope beside a cable: a child of the canvas, faded by its FadeVisibility.
         {"Source/UI/Graph/CableScope/CableScopePopup.cpp", "fade_.setShown"},
+        // What a clash on the EQ window's plot is: a child of the plot, faded by its FadeVisibility.
+        {"Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp", "tipFade_.setShown"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };

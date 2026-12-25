@@ -1,8 +1,8 @@
 #pragma once
 
 // ShapeDrawStroke.h -- what the pen drew on a shape curve and what that makes of the curve. No adapter and no UI, so
-// the curve editor's draw gesture can use it. ONE function, drawOnCurve, computes the result; the drag's preview and
-// the release's commit both call it (CurveDrawGesture), so what the drag shows is what the drop writes.
+// the curve editor's draw gesture can use it. drawOnCurve is the drag's preview and commitOnCurve the release's
+// write (CurveDrawGesture); they are the same for every pen except Free, whose release fits fewer points and bends.
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include <juce_core/juce_core.h>
@@ -44,5 +44,9 @@ struct ShapeDrawResult {
  *  put one peak on each line inside the stretch instead (a Sine thins its points to fit). One that cannot fit at all
  *  is refused with a sentence. The result is sanitised. */
 ShapeDrawResult drawOnCurve(const LfoCustomWave& current, const ShapeDrawStroke& stroke);
+
+/** What a release writes: drawOnCurve, except that a Free stroke becomes a few points with bent stretches that stay
+ *  within 3% of the drawn height of what was drawn. Too slow to call per mouse move. */
+ShapeDrawResult commitOnCurve(const LfoCustomWave& current, const ShapeDrawStroke& stroke);
 
 } // namespace synth::ui

@@ -267,6 +267,20 @@ TEST(EQCurveInteraction, AddPointPicksTheSlotMatchingTheClickedFrequency) {
     EXPECT_EQ(comp.addPointAt({highX, (float)kCurveHeight * 0.5f}), 3) << "a high click should take the high shelf";
 }
 
+// A band asked for at one frequency is a Bell even where a click would take a home shelf.
+TEST(EQCurveInteraction, AddBellIsABellInAShelfsHomeSlotToo) {
+    ParametricEQModule eq;
+    EQCurveComponent comp(eq);
+    comp.setBounds(0, 0, kCurveWidth, kCurveHeight);
+
+    const int low = comp.addBellAt(60.0f);
+    ASSERT_EQ(low, 0) << "the low shelf's home slot";
+    EXPECT_EQ(eq.getBandType(low), synth::eq::BandType::Peak);
+    EXPECT_NEAR(eq.getBandSnapshots()[(size_t)low].freqHz, 60.0f, 1.0f);
+    EXPECT_NEAR(eq.getBandSnapshots()[(size_t)low].gainDb, 0.0f, 0.01f);
+    EXPECT_EQ(comp.getSelectedBand(), low);
+}
+
 TEST(EQCurveInteraction, AddPointPastFourTakesTheLowestFreeSlotAsABellUntilAll24AreOn) {
     ParametricEQModule eq;
     EQCurveComponent comp(eq);

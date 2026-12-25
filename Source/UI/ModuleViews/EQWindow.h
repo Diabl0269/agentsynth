@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "EQBandStrip.h"
+#include "EQCompare/EQCompare.h"
 #include "EQCurveComponent.h"
 #include "EQHintLine.h"
 #include "UI/Layout/ActionTexts.h"
@@ -30,12 +31,12 @@ inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
  *  a juce::DialogWindow via PopupMotion::launchDialog().
  *
  *  Layout: the curve, the hint line (EQHintLine), the band strip (EQBandStrip, whose selected chip holds the band's
- *  power and headphones buttons and opens its type menu), then the toolbar: the spectrum toggle and a reserved empty
- *  slot for the Compare and Suggest buttons.
+ *  power and headphones buttons and opens its type menu), then the toolbar: the spectrum toggle, the Compare button
+ *  (EQCompare; only once compareWith() gave it a project) and empty room beside it for a Suggest button.
  *
  *  Keyboard: Tab visits the curve (which edits with the keys listed on EQCurveComponent, S solos and Escape ends a
- *  solo first), the All keys link, the band chips (the selected one's power and headphones), and the spectrum toggle;
- *  Escape closes the window. A
+ *  solo first), the clash labels of a comparison, the All keys link, the band chips (the selected one's power and
+ *  headphones), the spectrum toggle and Compare; Escape closes the window. A
  *  solo the window's curve started ends when the window closes. A press on the window's empty area (not on the curve,
  *  a chip, a button or a knob) ends a group selection (one band stays picked).
  */
@@ -85,6 +86,7 @@ public:
         footer.removeFromLeft(kFooterGap);
         // The reserved slot gives way when the window is narrow.
         reservedToolbarSlot = footer.removeFromLeft(std::clamp(footer.getWidth(), 0, kReservedToolbarSlotWidth));
+        const auto toolbar = reservedToolbarSlot;
         area.removeFromBottom(6);
         const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
         strip->setRowsBounds(area.removeFromBottom(stripHeight));
@@ -92,6 +94,14 @@ public:
         hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
         area.removeFromBottom(kHintGap);
         curve->setBounds(area);
+        if (compare != nullptr)
+            reservedToolbarSlot = compare->layOut(toolbar);
+    }
+
+    /** Adds the Compare button: the tracks of `source`'s project against the EQ whose node uuid is `eqUuid`. */
+    void compareWith(synth::ui::EqCompareSource& source, const juce::String& eqUuid) {
+        compare = std::make_unique<synth::ui::EQCompare>(*this, *curve, *hint, source, eqUuid);
+        resized();
     }
 
     /** Fires when Escape is pressed. Left unset, Escape closes the dialog window hosting this
@@ -126,12 +136,13 @@ public:
         curve->onGestureEnd = std::move(onEnd);
     }
 
-    /** Width of the empty toolbar area right of the spectrum toggle, kept for the Compare and Suggest buttons. */
-    static constexpr int kReservedToolbarSlotWidth = 220;
+    /** Width of the toolbar area right of the spectrum toggle: the Compare button, then room for a Suggest button. */
+    static constexpr int kReservedToolbarSlotWidth = 260;
     static constexpr int kFooterGap = 6;
     static constexpr int kMinWidth = 480;
     static constexpr int kMinHeight = 320;
     static constexpr int kHintGap = 4;
+    /** What is still empty of that area. */
     juce::Rectangle<int> getReservedToolbarSlot() const { return reservedToolbarSlot; }
 
     // Testing hooks
@@ -139,6 +150,7 @@ public:
     synth::ui::EQBandStrip& getStrip() { return *strip; }
     synth::ui::EQHintLine& getHintForTest() { return *hint; }
     juce::ToggleButton& getSpectrumToggle() { return spectrumToggle; }
+    synth::ui::EQCompare* getCompare() { return compare.get(); }
 
 private:
     std::unique_ptr<EQCurveComponent> curve;
@@ -146,6 +158,7 @@ private:
     std::unique_ptr<synth::ui::EQHintLine> hint; // after curve, which it listens to
     juce::Rectangle<int> reservedToolbarSlot;
     juce::ToggleButton spectrumToggle;
+    std::unique_ptr<synth::ui::EQCompare> compare; // last: it holds on to the curve and the hint line
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQWindow)
 };

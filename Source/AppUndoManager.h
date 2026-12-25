@@ -44,6 +44,12 @@ public:
     /** Appends a UI-only action to the open transaction; its perform() runs now. */
     bool recordUiAction(std::unique_ptr<juce::UndoableAction> action);
 
+    /** An edit that joins an already recorded step landed late (gain staging): the document changed without a push. */
+    void noteDeferredEdit() {
+        ++editSerial_;
+        undoManager.sendChangeMessage();
+    }
+
     /**
      * @brief Records a graph-structural mutation (add/remove module, connect/disconnect).
      *

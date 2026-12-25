@@ -24,6 +24,9 @@ public:
     explicit EQHintLine(EQCurveComponent& curve);
     ~EQHintLine() override;
 
+    /** Says `notice` instead of the keys, until it is empty again. */
+    void setNotice(const juce::String& notice);
+
     /** Re-reads the curve's ShortcutManager and follows its rebinds. Call after setting or changing it. */
     void followShortcuts();
 
@@ -50,6 +53,7 @@ private:
 
     EQCurveComponent& curve_;
     juce::ChangeBroadcaster* watched_ = nullptr;
+    juce::String notice_;
     EqHint shown_;
     EqHint leaving_;
     float progress_ = 1.0f;

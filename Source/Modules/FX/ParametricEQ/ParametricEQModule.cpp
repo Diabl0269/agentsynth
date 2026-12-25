@@ -2,6 +2,7 @@
 // band maths in ParametricEQFilterDesign.cpp. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/ModulationLaws.h"
 #include "Modules/ParameterText.h"
 
 #include <algorithm>
@@ -137,6 +138,18 @@ juce::String ParametricEQModule::getInputPortLabel(int i) const {
         return "B" + juce::String(kOriginalBands + 1 + slot / kBandCvFields) + " " + kField[slot % kBandCvFields];
     }
     return stereoInputLabel(i, kNumCvInputs, cv);
+}
+
+// The two bell bands sweep with their own laws (applyFreqCV, applyGainCV); every other knob follows the default.
+float ParametricEQModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    for (const int band : kBellBandIndex) {
+        const auto hz = [](float v) { return juce::jlimit(kMinFreq, kMaxFreq, v); };
+        if (&param == bands[(size_t)band].freq)
+            return synth::modlaw::exponentialSweepCv(hz(base), hz(value), kMinFreq, kMaxFreq);
+        if (&param == bands[(size_t)band].gain)
+            return synth::modlaw::offsetCv(base, value, kMaxGainDb);
+    }
+    return ModuleBase::cvForModulatedValue(param, base, value);
 }
 
 // A band's Freq, Gain and Q are reached through the knobs of the card's selected-band row (and the pop-out window's),
@@ -392,9 +405,7 @@ float ParametricEQModule::applyFreqCV(float base, float cv) noexcept {
     cv = juce::jlimit(-1.0f, 1.0f, cv);
     if (cv == 0.0f)
         return base;
-    if (cv > 0.0f)
-        return juce::jlimit(kMinFreq, kMaxFreq, base * std::pow(kMaxFreq / base, cv));
-    return juce::jlimit(kMinFreq, kMaxFreq, base * std::pow(kMinFreq / base, -cv));
+    return juce::jlimit(kMinFreq, kMaxFreq, synth::modlaw::exponentialSweep(base, cv, kMinFreq, kMaxFreq));
 }
 
 float ParametricEQModule::applyGainCV(float baseDb, float cv) noexcept {

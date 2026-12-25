@@ -4,6 +4,7 @@
 // Each test walks the surface's Tab order through juce::KeyboardFocusTraverser (TabOrderHelpers.h)
 // and asserts the exact sequence of control names, then sends a real juce::KeyPress through the
 // surface's keyPressed().
+#include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "AI/AccountService.h"
 #include "AccessibilitySettingsFixture.h"
 #include "Auth/InMemoryTokenStore.h"
@@ -17,6 +18,7 @@
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Library/ModuleLibraryHelpPopup.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
+#include "UI/ModuleViews/EQCompare/EQClashLabel.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Settings/ShortcutsSettingsTab.h"
@@ -269,6 +271,26 @@ TEST(DialogKeyboard, EQWindowTabOrderAndEscape) {
     host.setContentNonOwned(&hosted, false);
     EXPECT_TRUE(sendEscape(hosted));
     EXPECT_TRUE(host.closed) << "with no callback, Escape closes the hosting dialog window";
+}
+
+TEST(DialogKeyboard, EQWindowWithCompareTabOrder) {
+    synth::test::FakeEqCompareSource source;
+    source.add("Vocal");
+    ParametricEQModule eq;
+    EQWindow window(eq);
+    window.compareWith(source, "eq");
+    expectTabOrder(window, names({"EQ curve", "All keys", "Add band", "Show Spectrum", "Compare"}));
+
+    window.getCompare()->getModel().toggle({"Vocal"});
+    for (int i = 0; i < 60; ++i) {
+        source.play(1, {{"Vocal", 1010.0}});
+        window.getCompare()->getLayer().stepForTest(33.0);
+    }
+    ASSERT_EQ(window.getCompare()->getLayer().getLabels().size(), 1u);
+    const auto label = window.getCompare()->getLayer().getLabels()[0]->getTitle();
+    EXPECT_TRUE(label.startsWith("Clash, Vocal")) << label;
+    juce::StringArray stops{"EQ curve", label, "All keys", "Add band", "Show Spectrum", "Compare, 1 track"};
+    expectTabOrder(window, stops);
 }
 
 TEST(DialogKeyboard, WelcomeScreenTabOrderCyclesInsideTheOverlay) {

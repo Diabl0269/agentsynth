@@ -1,8 +1,8 @@
 # Channel listening
 
-The engine that lets a view read the live spectrum of any mixer channels and find where two of them clash. It is made
-for the Parametric EQ window's coming track comparison; nothing in the app uses it yet. Code:
-`Source/AudioEngine/Listening/`.
+The engine that lets a view read the live spectrum of any mixer channels and find where two of them clash. The
+Parametric EQ window's [Compare](../layout/visualizers.md#comparing-with-other-tracks) is its user. Code:
+`Source/AudioEngine/Listening/`, and `Source/Mixer/CompareChannels.h` for which channels to offer.
 
 A view owns one `synth::ChannelListener` and works on the message thread only:
 
@@ -38,6 +38,21 @@ loudness is judged against each track's own peak first.
 Every module can be listened to, not only strips. `ModuleBase::processBlock` captures the finished output on its way
 out, after Mix, Pan and the bypass and mute fades. A module whose point is inside its render (the strip, whose solo gate
 comes last) calls `listenPoint().captureInsideRender()` in its constructor and captures there itself, on every exit path.
+
+## What an EQ can be compared with
+
+`findCompareChannels` answers it from the graph and the project, for one edited module; ask again after any change.
+
+- **Every mixer channel but its own**, in mixer order. Left out too: any channel the edited sound flows on into (a bus,
+  or a track it sends to). That channel holds the edited sound, so it would clash with itself.
+- **A folder or a bus is a shortcut for the tracks in it**, a bus inside a bus included. The bus itself is never
+  listened to. A key send is not sound, so a kick that keys the bass is still an ordinary track to the bass.
+- **An EQ on a bus or the master** lists the tracks that feed it, but they never count as playing together with it.
+
+**Playing at the same time** is every channel with a clip inside the locators, or, when none are set, with a clip that
+overlaps a clip of the edited channel's own tracks (any clip, when those have none). Muted clips, tracks, folders and
+strips do not count. A channel driven by a sequencer that is on plays all the time. Locators count as set while the loop
+is on, or once its span is not the one a new project starts with (`setLocators`).
 
 ## Threads
 

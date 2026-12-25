@@ -15,6 +15,7 @@
 using drumtest::AnimationModeGuard;
 using drumtest::GrooveFixture;
 using drumtest::inLane;
+using drumtest::laneInGrid;
 using synth::ui::DrumCellMarks;
 using synth::ui::drumLaneSpec;
 using synth::ui::DrumMachineComponent;
@@ -82,8 +83,9 @@ TEST(DrumMachineLanesTest, EveryChipGrowsItsLaneAndFoldsItBack) {
         EXPECT_TRUE(f.grid.isLaneShown(kind));
         EXPECT_TRUE(lane.isVisible());
         EXPECT_EQ(f.grid.bottomBandHeight() - closedBand, DrumMachineComponent::kLaneHeight);
-        EXPECT_LE(lane.getBottom(), f.grid.getLaneChips().getY()) << "the lane sits under the grid, above the chips";
-        EXPECT_LE(f.grid.gridRegion().getBottom(), lane.getY());
+        EXPECT_LE(laneInGrid(f.grid, kind).getBottom(), f.grid.getLaneChips().getY())
+            << "the lane sits under the grid, above the chips";
+        EXPECT_LE(f.grid.gridRegion().getBottom(), laneInGrid(f.grid, kind).getY());
         f.clickChip(kind);
         f.grid.finishMotionsForTest();
         EXPECT_FALSE(lane.isVisible());
@@ -101,9 +103,9 @@ TEST(DrumMachineLanesTest, SeveralLanesStackUnderTheGridInChipOrderWhateverOrder
     int expectedTop = f.grid.gridRegion().getBottom();
     for (const auto kind : kAllKinds) {
         auto& lane = f.grid.getLane(kind);
-        EXPECT_EQ(lane.getY(), expectedTop) << drumLaneSpec(kind).name.toStdString();
+        EXPECT_EQ(laneInGrid(f.grid, kind).getY(), expectedTop) << drumLaneSpec(kind).name.toStdString();
         EXPECT_EQ(lane.getHeight(), DrumMachineComponent::kLaneHeight);
-        expectedTop = lane.getBottom() + 0;
+        expectedTop = laneInGrid(f.grid, kind).getBottom();
     }
     EXPECT_LE(expectedTop, f.grid.getLaneChips().getY());
 }
@@ -116,10 +118,10 @@ TEST(DrumMachineLanesTest, AShortPanelKeepsTheGridUsableAndSqueezesTheLanes) {
     int previousBottom = f.grid.gridRegion().getBottom();
     for (const auto kind : kAllKinds) {
         auto& lane = f.grid.getLane(kind);
-        EXPECT_GE(lane.getY(), previousBottom) << "lanes never overlap the grid or each other";
+        EXPECT_GE(laneInGrid(f.grid, kind).getY(), previousBottom) << "lanes never overlap the grid or each other";
         EXPECT_GE(lane.getHeight(), DrumMachineComponent::kMinLaneHeight);
         EXPECT_LE(lane.getHeight(), DrumMachineComponent::kLaneHeight);
-        previousBottom = lane.getBottom();
+        previousBottom = laneInGrid(f.grid, kind).getBottom();
     }
     EXPECT_LE(previousBottom, f.grid.getLaneChips().getY());
     EXPECT_GE(f.grid.gridRegion().getY(), DrumMachineComponent::kToolbarHeight);

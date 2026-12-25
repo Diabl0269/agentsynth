@@ -21,6 +21,7 @@ constexpr double kInViewSlackPx = 0.01; // a view that flew here is off by float
 
 void DrumMachineComponent::setRulerBandHeight(int heightPx) {
     rulerBandHeight_ = std::max(0, heightPx);
+    layoutBottom(); // the lanes' room follows the ruler
     layoutRows();
     layoutToolbar();
 }

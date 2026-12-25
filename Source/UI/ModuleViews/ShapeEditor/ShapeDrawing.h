@@ -1,11 +1,12 @@
 #pragma once
 
 // ShapeDrawing.h -- the automation lane's draw shapes applied to a shape curve. The periodic shapes come from the
-// lane's own generator (LaneShapeGenerator), so a sine here and a sine drawn on a lane are the same points, and the
-// freehand pen thins its stroke with the lane Pencil's rule (AutomationRecorder::thinPoints).
+// lane's own generator (LaneShapeGenerator), so a sine here and a sine drawn on a lane are the same points. The
+// freehand pen previews its stroke thinned with the lane Pencil's rule (AutomationRecorder::thinPoints) and writes it
+// on release fitted to a few points and bends (fitWavePoints, as "Create custom LFO" does).
 //
-// ONE function, drawOnCurve, computes what a stroke makes of a curve. The drag's preview and the release's commit
-// both call it (CurveDrawGesture), so what the drag shows is what the drop writes.
+// drawOnCurve computes the drag's preview and commitOnCurve the release's write (CurveDrawGesture). They give the
+// same curve for every pen except Free.
 #include "ShapeDrawStroke.h"
 #include "ShapeListAdapter.h"
 

@@ -1,0 +1,33 @@
+# After the AI builds a song, the channels' levels are measured on a copy of the engine: the window keeps answering,
+# the status bar counts up, and the hot channel's fader still comes down (docs/ai/gain-staging.md).
+record: true
+motion: true
+test_account: true
+save_project: ai-song-levels-balance
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the status bar while it measures"
+pop_check: {off: "the card is built whole by the chat redraw; the proof is the status bar and the mixer"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {}
+  - accountUsage: {state: pro, used: 7}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Loud Lead","instrument":"Oscillator","poly":true,"instrumentParams":{"waveform":"Saw","level":1.0,"unison":7},"inserts":[{"type":"Filter","params":{"cutoff":20000,"outputLevel":12}}]},{"op":"placeClips","track":"Loud Lead","clips":[{"startBeat":0,"lengthBeats":480,"notes":[{"startBeat":0,"lengthBeats":480,"pitch":36,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":43,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":48,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":55,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":60,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":67,"velocity":127}]}]}]}'
+  - expect: {id: statusBar, contains: {message: "Balancing channel levels"}, within_ms: 3000}
+  - remember: {id: "Loud Lead fader", as: untrimmed}
+  # The window still answers while it measures: a fader moves under the pointer and keeps where it was put.
+  - drag: {from: "Master fader", fromX: 12, fromY: 37, to: "Master fader", toX: 12, toY: 60}
+  - remember: {id: "Master fader", as: moved}
+  - expect: {id: statusBar, contains: {message: "Balancing channel levels"}, within_ms: 1000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: levels-being-measured, before_s: 4}
+  - expect: {id: statusBar, contains: {message: "Channel levels balanced"}, within_ms: 120000}
+  - wait: {settleMs: 400}
+  - expect: {id: "Master fader", value: {remembered: moved}}
+  - expect: {id: "Loud Lead fader", value: {differsFrom: untrimmed}}
+  - mark: {check: 1, name: levels-balanced, before_s: 3}

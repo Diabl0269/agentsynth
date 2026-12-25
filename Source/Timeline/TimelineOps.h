@@ -86,6 +86,7 @@ struct TimelineOpsHost {
     }
     /** Inside recordBatch after a batch applied: files each new lane under the track that plays its module. */
     virtual void assignLanesToOwners() {}
+    virtual void noteAppliedGraph(const juce::var& graph) { juce::ignoreUnused(graph); }
     /** True if this host can change the project tempo; a `setTempo` op is rejected without one. */
     virtual bool canSetTempo() const { return false; }
     /** Sets the project tempo (BPM, already range-checked) inside recordBatch, so the same undo step reverts it.

@@ -174,7 +174,7 @@ public:
                 if (rateCV != nullptr) {
                     // +/- 4 octaves of exponential CV around the knob, following the project's
                     // "map raw CV to the full native range" convention.
-                    rate = baseRate * std::exp2(juce::jlimit(-1.0f, 1.0f, rateCV[s]) * 4.0f);
+                    rate = baseRate * std::exp2(juce::jlimit(-1.0f, 1.0f, rateCV[s]) * kRateCvOctaves);
                 }
                 rate = juce::jlimit(kMinRateHz, kMaxRateHz, rate);
 
@@ -231,6 +231,8 @@ public:
             vb->pushBlock(out, numSamples);
         }
     }
+
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Rate", 2, "rate"},
@@ -306,6 +308,7 @@ public:
     static constexpr float getTriggerHysteresis() { return SchmittTrigger::kHysteresis; }
 
 private:
+    static constexpr float kRateCvOctaves = 4.0f;
     static constexpr float kMinRateHz = 0.1f;
     static constexpr float kMaxRateHz = 50.0f;
     static constexpr float kMaxSlewSeconds = 0.5f;

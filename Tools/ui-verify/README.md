@@ -129,6 +129,10 @@ open) with a Compressor lane on each track and an LFO on Audio 1's Ratio lane;
 `UiVerifyCrossTrackLanesFixture.DISABLED_WritesCrossTrackLanesProject` regenerates it and
 `scenarios/mod-row-cross-track-drag.yaml` and `scenarios/mod-row-key-move-across-lanes.yaml` drive it.
 
+`fixtures/eq-compare-band.agsproj` is a ten-track song of looped audio clips (a Drums folder, a Synths bus, an EQ on
+every track) whose tracks overlap in frequency, and `eq-compare-alone.agsproj` its Guitar track by itself;
+`fixtures/make_eq_compare_band.py` writes both. The `eq-compare-*` scenarios use them.
+
 `fixtures/macro-card-drops.agsproj` holds an open track macro (a Channel Strip) beside folded macros, and
 `scenarios/macro-card-drops.yaml` drops the strip's Left and Right cables on a folded card and on its input jack;
 `fixtures/macro-input-drop.agsproj` is a saved project (a folded macro inside the open track macro Oscillator 1, a Reverb

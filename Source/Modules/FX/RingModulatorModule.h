@@ -151,7 +151,7 @@ public:
             float* modulator = buffer.getWritePointer(1);
             for (int i = 0; i < numSamples; ++i) {
                 float driveMod = cvDriveActive ? cvDrive[i] : 0.0f;
-                float drive = juce::jlimit(0.5f, 8.0f, smoothedDrive.getNextValue() + driveMod * 4.0f);
+                float drive = juce::jlimit(0.5f, 8.0f, smoothedDrive.getNextValue() + driveMod * kDrivePerCv);
                 float characterMod = cvCharacterActive ? cvCharacter[i] : 0.0f;
                 float vb = 0.0f, vl = 0.0f;
                 characterToBreakpoints(juce::jlimit(0.0f, 1.0f, smoothedCharacter.getNextValue() + characterMod), vb,
@@ -179,7 +179,7 @@ public:
                     if (i % static_cast<size_t>(factor) == 0) {
                         const int src = std::min(sampleIdx, numSamples - 1);
                         float driveMod = cvDriveActive ? cvDrive[src] : 0.0f;
-                        currentDrive = juce::jlimit(0.5f, 8.0f, smoothedDrive.getNextValue() + driveMod * 4.0f);
+                        currentDrive = juce::jlimit(0.5f, 8.0f, smoothedDrive.getNextValue() + driveMod * kDrivePerCv);
                         float characterMod = cvCharacterActive ? cvCharacter[src] : 0.0f;
                         characterToBreakpoints(
                             juce::jlimit(0.0f, 1.0f, smoothedCharacter.getNextValue() + characterMod), currentVb,
@@ -237,6 +237,8 @@ public:
     // into this module's Modulator input. The inherited input map leaves those jacks as they
     // were, which is exactly why the base infers the output pair only.
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Mix", 2, "mix"},
                 {"Drive", 3, "drive"},
@@ -277,6 +279,7 @@ public:
     }
 
 private:
+    static constexpr float kDrivePerCv = 4.0f;
     // Parker piecewise-quadratic diode: zero below vb, quadratic to vl, linear above.
     static float diode(float v, float vb, float vl, float h) {
         if (v <= vb)

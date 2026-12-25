@@ -935,7 +935,7 @@ static float modulateNormalised(const juce::RangedAudioParameter&, float base, f
 modulated this way rings exactly as far as it moves, and a bipolar LFO through a full-depth
 attenuverter swings the knob across its whole travel. `base` is the module's current base value:
 the smoothed value for a parameter the module ramps (Compressor Threshold, Chorus Centre Delay),
-`*param` for one it does not.
+`*param` for one it does not. Some knobs sweep by a law of their own: [CV laws](modulation-cv-laws.md).
 
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a

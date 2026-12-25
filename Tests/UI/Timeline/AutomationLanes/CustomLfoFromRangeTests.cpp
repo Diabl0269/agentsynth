@@ -2,7 +2,9 @@
 // what wave, level and phase offset reproduce the drawn curve (base + CV), when the item is blocked, and how the lane
 // is flattened inside the range without touching a beat outside it.
 
+#include "Modules/FilterModule.h"
 #include "Modules/LfoRateDivisions.h"
+#include "Modules/ModulationLaws.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h"
@@ -28,29 +30,30 @@ AutomationLane makeLane(std::vector<AutomationLane::Breakpoint> points, float lo
     return lane;
 }
 
-synth::ui::ValueNormaliser straight() {
-    return [](double v) { return v / 100.0; };
+synth::ui::CvForValue straight() {
+    return [](double base, double v) { return (v - base) / 100.0; };
 }
 
-// A skewed parameter range, like a cutoff or a rate knob.
-synth::ui::ValueNormaliser skewed() {
-    return
-        [range = juce::NormalisableRange<double>(0.0, 1000.0, 0.0, 0.3)](double v) { return range.convertTo0to1(v); };
+// A skewed parameter range, like a rate knob.
+synth::ui::CvForValue skewed() {
+    return [range = juce::NormalisableRange<double>(0.0, 1000.0, 0.0, 0.3)](double base, double v) {
+        return range.convertTo0to1(v) - range.convertTo0to1(base);
+    };
 }
 
 double frac(double x) { return x - std::floor(x); }
 
-// The base plus the LFO's CV at `beat`, as the engine would add them, against the lane's own value there.
+// The CV the LFO sends at `beat` against the CV that would move the flat base to the lane's own value there.
 double worstMiss(const CustomLfoPlan& plan, const AutomationLane& lane, double start, double end,
-                 const synth::ui::ValueNormaliser& normalise) {
+                 const synth::ui::CvForValue& cvFor) {
     double worst = 0.0;
     const int n = 400;
     for (int i = 0; i < n; ++i) {
         const double beat = start + (end - start) * ((double)i + 0.37) / (double)n;
         const double phase = frac(beat / plan.divisionBeats + plan.phaseDegrees / 360.0);
-        const double played = normalise(plan.baseValue) + plan.level * plan.wave.evaluate((float)phase);
+        const double played = plan.level * plan.wave.evaluate((float)phase);
         EXPECT_NEAR(plan.level * 100.0, std::round(plan.level * 100.0), 1e-6) << "a whole Level step";
-        worst = std::max(worst, std::abs(played - normalise(synth::ui::laneValueAt(lane, beat))));
+        worst = std::max(worst, std::abs(played - cvFor(plan.baseValue, synth::ui::laneValueAt(lane, beat))));
     }
     return worst;
 }
@@ -157,33 +160,136 @@ TEST(CustomLfoFromRangeTest, HoldStepsBecomeZeroLengthStepsInTheWave) {
         if (plan.wave.points[i].x == plan.wave.points[i - 1].x)
             ++stepsAt;
     EXPECT_EQ(stepsAt, 3) << "one two-point step at each of beats 1, 2 and 3";
+    for (const auto& point : plan.wave.points)
+        EXPECT_EQ(point.bend, 0.0f);
     EXPECT_NEAR(worstMiss(plan, lane, 0.0, 4.0, straight()), 0.0, 1e-3);
 }
 
-TEST(CustomLfoFromRangeTest, BezierSegmentsWithTensionAreSampledAndStillReproduce) {
-    const auto lane = makeLane({{0.0, 0.0, 0.5f, kBezier}, {2.0, 100.0, 0.5f, kLinear}, {4.0, 20.0, 0.0f, kLinear}});
+TEST(CustomLfoFromRangeTest, BezierSegmentsWithTensionBecomeBentStretches) {
+    const auto lane = makeLane({{0.0, 0.0, 0.5f, kBezier}, {2.0, 100.0, 0.0f, kLinear}, {4.0, 20.0, 0.0f, kLinear}});
     const auto plan = planCustomLfoFromRange(lane, 0.0, 4.0, straight());
     ASSERT_TRUE(plan.ok());
-    EXPECT_GT(plan.wave.points.size(), 8u) << "a bent segment gets extra readings where it bends";
-    EXPECT_LE((int)plan.wave.points.size(), synth::LfoCustomWave::kMaxPoints);
-    EXPECT_NEAR(worstMiss(plan, lane, 0.0, 4.0, straight()), 0.0, 1e-3);
+    ASSERT_EQ(plan.wave.points.size(), 3u) << "one point per breakpoint, the bend does the rest";
+    EXPECT_LT(plan.wave.points[0].bend, -0.1f);
+    EXPECT_EQ(plan.wave.points[1].bend, 0.0f) << "a straight stretch";
+    EXPECT_LE(worstMiss(plan, lane, 0.0, 4.0, straight()), 0.10 * plan.level);
 }
 
-TEST(CustomLfoFromRangeTest, ASkewedParameterRangeStillReproducesLinearAndHoldLanes) {
+TEST(CustomLfoFromRangeTest, ASkewedParameterRangeBendsLinearStretchesAndKeepsSteps) {
     const auto linearLane = makeLane(
         {{0.0, 200.0, 0.0f, kLinear}, {2.0, 800.0, 0.0f, kLinear}, {4.0, 300.0, 0.0f, kLinear}}, 0.0f, 1000.0f);
     const auto linearPlan = planCustomLfoFromRange(linearLane, 0.0, 4.0, skewed());
     ASSERT_TRUE(linearPlan.ok());
-    EXPECT_GT(linearPlan.wave.points.size(), 6u) << "a straight segment bends once the range is skewed";
-    EXPECT_NEAR(worstMiss(linearPlan, linearLane, 0.0, 4.0, skewed()), 0.0, 1e-3);
+    EXPECT_LE(linearPlan.wave.points.size(), 5u);
+    EXPECT_NE(linearPlan.wave.points[0].bend, 0.0f) << "a straight segment bends once the range is skewed";
+    EXPECT_LE(worstMiss(linearPlan, linearLane, 0.0, 4.0, skewed()), 0.10 * linearPlan.level);
 
     const auto holdLane =
         makeLane({{0.0, 200.0, 0.0f, kHold}, {1.0, 800.0, 0.0f, kHold}, {3.0, 300.0, 0.0f, kHold}}, 0.0f, 1000.0f);
     const auto holdPlan = planCustomLfoFromRange(holdLane, 0.0, 4.0, skewed());
     ASSERT_TRUE(holdPlan.ok());
-    EXPECT_LT(holdPlan.wave.points.size(), 10u) << "steps stay steps whatever the skew";
+    EXPECT_EQ(holdPlan.wave.points.size(), 6u) << "steps stay steps whatever the skew";
     EXPECT_NEAR(worstMiss(holdPlan, holdLane, 0.0, 4.0, skewed()), 0.0, 1e-3);
-    EXPECT_NEAR(holdPlan.level, std::ceil((skewed()(800.0) - skewed()(200.0)) * 100.0) / 100.0, 1e-9);
+    EXPECT_NEAR(holdPlan.level, std::ceil(skewed()(200.0, 800.0) * 100.0) / 100.0, 1e-9);
+}
+
+namespace {
+
+// Eleven drawn points of a cutoff move, in beats and hertz.
+const std::vector<std::pair<double, double>> kCutoffMove = {{0.0, 260.0}, {0.35, 2600.0}, {0.8, 620.0}, {1.3, 5600.0},
+                                                            {1.9, 260.0}, {2.15, 1700.0}, {2.4, 300.0}, {2.65, 2300.0},
+                                                            {2.9, 340.0}, {3.6, 4200.0},  {4.0, 260.0}};
+
+AutomationLane cutoffLane(double step) {
+    std::vector<AutomationLane::Breakpoint> points;
+    for (size_t i = 0; i < kCutoffMove.size(); ++i) {
+        const auto [beat, hz] = kCutoffMove[i];
+        points.push_back({beat, hz, 0.0f, kLinear});
+        if (step <= 0.0 || i + 1 == kCutoffMove.size())
+            continue;
+        const auto [nextBeat, nextHz] = kCutoffMove[i + 1];
+        for (double b = beat + step; b < nextBeat - step * 0.5; b += step)
+            points.push_back({b, hz + (nextHz - hz) * (b - beat) / (nextBeat - beat), 0.0f, kLinear});
+    }
+    return makeLane(points, 20.0f, 20000.0f);
+}
+
+// The CV law of a real Filter's cutoff input.
+synth::ui::CvForValue filterCutoff(const FilterModule& filter) {
+    const juce::RangedAudioParameter* cutoff = nullptr;
+    for (auto* p : filter.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p); ranged && ranged->paramID == "cutoff")
+            cutoff = ranged;
+    return [&filter, cutoff](double base, double v) {
+        return (double)filter.cvForModulatedValue(*cutoff, (float)base, (float)v);
+    };
+}
+
+// The worst miss in CV between what the filter does (base + LFO through its own law) and the drawn point, at the
+// drawn points themselves.
+double worstMissAtDrawnPoints(const CustomLfoPlan& plan, const synth::ui::CvForValue& cvFor) {
+    double worst = 0.0;
+    for (size_t i = 1; i + 1 < kCutoffMove.size(); ++i) {
+        const auto [beat, hz] = kCutoffMove[i];
+        const double phase = frac(beat / plan.divisionBeats + plan.phaseDegrees / 360.0);
+        const float cv = (float)plan.level * plan.wave.evaluate((float)phase);
+        const float heard = synth::modlaw::exponentialSweep((float)plan.baseValue, cv, 20.0f, 20000.0f);
+        worst = std::max(worst, std::abs(cvFor(plan.baseValue, heard) - cvFor(plan.baseValue, hz)));
+    }
+    return worst;
+}
+
+} // namespace
+
+TEST(CustomLfoFromRangeTest, AnElevenPointCutoffMoveIsElevenPointsThroughTheFiltersOwnLaw) {
+    const FilterModule filter;
+    const auto cvFor = filterCutoff(filter);
+    const auto lane = cutoffLane(0.0);
+    const auto plan = planCustomLfoFromRange(lane, 0.0, 4.0, cvFor);
+    ASSERT_TRUE(plan.ok());
+    EXPECT_EQ(plan.wave.points.size(), kCutoffMove.size());
+    EXPECT_NEAR(plan.baseValue, 260.0, 1e-6);
+    EXPECT_NEAR(plan.level, 0.71, 0.011) << "the height of 260 -> 5600 Hz under the cutoff law";
+    EXPECT_LT(worstMissAtDrawnPoints(plan, cvFor), 1e-3);
+    EXPECT_LE(worstMiss(plan, lane, 0.0, 4.0, cvFor), 0.10 * plan.level);
+}
+
+TEST(CustomLfoFromRangeTest, AFreehandDrawingOfTheSameMoveStaysAFewPoints) {
+    const FilterModule filter;
+    const auto cvFor = filterCutoff(filter);
+    const auto lane = cutoffLane(0.01);
+    ASSERT_GT(lane.points.size(), 300u);
+    const auto plan = planCustomLfoFromRange(lane, 0.0, 4.0, cvFor);
+    ASSERT_TRUE(plan.ok());
+    std::printf("[ points ] freehand: %zu\n", plan.wave.points.size());
+    EXPECT_LE(plan.wave.points.size(), 30u);
+    EXPECT_LT(worstMissAtDrawnPoints(plan, cvFor), 0.01);
+    EXPECT_LE(worstMiss(plan, lane, 0.0, 4.0, cvFor), 0.035 * plan.level);
+}
+
+TEST(CustomLfoFromRangeTest, AStraightStretchHasNoBend) {
+    const auto lane = makeLane({{0.0, 10.0, 0.0f, kLinear},
+                                {1.0, 80.0, 0.0f, kLinear},
+                                {2.5, 30.0, 0.0f, kLinear},
+                                {4.0, 55.0, 0.0f, kLinear}});
+    const auto plan = planCustomLfoFromRange(lane, 0.0, 4.0, straight());
+    ASSERT_TRUE(plan.ok());
+    ASSERT_EQ(plan.wave.points.size(), 4u);
+    for (const auto& point : plan.wave.points)
+        EXPECT_EQ(point.bend, 0.0f);
+}
+
+TEST(CustomLfoFromRangeTest, AnSShapedSegmentIsSplit) {
+    const FilterModule filter;
+    const auto cvFor = filterCutoff(filter);
+    // A hard Bezier over a wide range: flat, then steep, then easing in the CV the filter needs; no one bend fits it.
+    const auto lane = makeLane({{0.0, 100.0, 2.5f, kBezier}, {4.0, 10000.0, 0.0f, kLinear}}, 20.0f, 20000.0f);
+    const auto plan = planCustomLfoFromRange(lane, 0.0, 4.0, cvFor);
+    ASSERT_TRUE(plan.ok());
+    std::printf("[ points ] s shape: %zu\n", plan.wave.points.size());
+    EXPECT_GT(plan.wave.points.size(), 2u);
+    EXPECT_LE(plan.wave.points.size(), 6u);
+    EXPECT_LE(worstMiss(plan, lane, 0.0, 4.0, cvFor), 0.10 * plan.level);
 }
 
 TEST(CustomLfoFromRangeTest, MoreThanTheShapePointCapAreSampledDown) {
@@ -293,7 +399,7 @@ TEST(CustomLfoFromRangeTest, ADenseSineOnASkewedRangeKeepsItsExtremesToo) {
     const auto plan = planCustomLfoFromRange(lane, 0.0, 4.0, skewed());
     ASSERT_TRUE(plan.ok());
     EXPECT_NEAR(plan.baseValue, 200.0, 1e-6);
-    EXPECT_GE(plan.level, skewed()(800.0) - skewed()(200.0) - 1e-9);
+    EXPECT_GE(plan.level, skewed()(200.0, 800.0) - 1e-9);
 }
 
 // A drawn range always becomes a straight cycle: a triplet or dotted rate that holds the range more tightly (0.75 beat
