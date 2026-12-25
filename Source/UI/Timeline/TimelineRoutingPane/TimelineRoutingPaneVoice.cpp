@@ -4,6 +4,7 @@
 // docs/timeline/tracks.md#voice-in
 #include "TimelineRoutingPane.h"
 #include "UI/Layout/LaneStateProbe.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Timeline/TimelineRoutingPane/VoiceInputWords.h"
 
 namespace synth::ui {
@@ -18,9 +19,9 @@ void TimelineRoutingPane::setupVoiceControls() {
     voiceKeyCaption_.setText(words::noKeyCaption(), juce::dontSendNotification);
     voiceKeyCaption_.setTitle(words::noKeyCaption());
     voiceKeyCaption_.setTooltip(words::noKeyTooltip());
-    voiceKeySuggestion_.setComponentID("voiceKeySuggestion");
-    voiceKeySuggestion_.setDescription(words::useKeyDescription());
-    voiceKeySuggestion_.onClick = [this] { useSuggestedVoiceKey(); };
+    voiceKeySuggestion_->setComponentID("voiceKeySuggestion");
+    voiceKeySuggestion_->setDescription(words::useKeyDescription());
+    voiceKeySuggestion_->onClick = [this] { useSuggestedVoiceKey(); };
     // The live voice note, read when asked: the engine's sounding pitch, the note-ons so far, the snap choice and the
     // key the humming suggests.
     voiceProbe_ = makeLaneStateProbe("voiceMonitorState", [this](juce::DynamicObject& into) {
@@ -63,9 +64,9 @@ void TimelineRoutingPane::applyVoiceToChildren() {
         return; // a row fading out keeps what it showed
     voiceNotes_.setSelectedIndex(view_.voiceSnap ? 1 : 0, juce::dontSendNotification);
     if (view_.suggestedKey) {
-        voiceKeySuggestion_.setButtonText(words::useKeyText(*view_.suggestedKey));
-        voiceKeySuggestion_.setTitle(words::useKeyText(*view_.suggestedKey));
-        voiceKeySuggestion_.setTooltip(words::useKeyTooltip(*view_.suggestedKey));
+        voiceKeySuggestion_->setButtonText(words::useKeyText(*view_.suggestedKey));
+        voiceKeySuggestion_->setTitle(words::useKeyText(*view_.suggestedKey));
+        voiceKeySuggestion_->setTooltip(words::useKeyTooltip(*view_.suggestedKey));
     }
 }
 

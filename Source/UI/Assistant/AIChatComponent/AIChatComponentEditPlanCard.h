@@ -6,6 +6,7 @@
 #include "PictureFadeOut.h"
 #include "PlaceState.h"
 #include "PlanRowView.h"
+#include "RecalculateNote.h"
 #include "SelectableChatText.h"
 #include "SongCardThumbs.h"
 #include "StepIcons.h"
@@ -22,11 +23,11 @@ class PlaceRow;
 // overwrite a setting the user moved since asks first (CardUndoConflict). Undone, it says "Undone" and offers Apply
 // again, which puts the plan's values back with no request. Each row's icon plays once on Apply and settles into a
 // check; Undo sets them still again. A plan the engine refused shows the
-// reason and no Apply. Below that, a details toggle (the per-change list and the plan's JSON) and
-// the thumbs feedback the patch card used to carry. A plan whose patch part is a complete patch of its own also
-// gets an enabled "Save as preset" (any other plan with an Apply shows it off, with the reason as its tooltip), which
-// asks for a name and writes just that patch as a preset file, never touching the project
-// (AIChatComponent::savePlanAsPreset, docs/ai/plan-preset.md).
+// reason, with Apply off. An edit the user made meanwhile puts an offer to recalculate above the buttons (EditWatch).
+// Below that, a details toggle (the per-change list and the plan's JSON) and the thumbs feedback the patch card used to
+// carry. A plan whose patch part is a complete patch of its own also gets an enabled "Save as preset" (any other plan
+// with an Apply shows it off, with the reason as its tooltip), which asks for a name and writes just that patch as a
+// preset file, never touching the project (AIChatComponent::savePlanAsPreset, docs/ai/plan-preset.md).
 //
 // To a screen reader the card is a group named "Edit plan"; the preview label carries the text as
 // its description. Every button is a Tab stop with the accent focus ring AppLookAndFeel draws, a
@@ -35,7 +36,7 @@ class AIChatComponent::EditPlanCard : public juce::Component {
 public:
     using RateCallback = std::function<void(AIChatComponent::PatchRatingUiState, const juce::String&)>;
 
-    // `onApply` is ignored for a refused plan (data.planOk false), which gets no Apply button. It
+    // A refused plan (data.planOk false) shows Apply off and never calls `onApply`. It
     // returns whether the plan was applied: on true the card shows "Applied" with an Undo (or a disabled "Applied"
     // when `undoHooks` cannot take it back); on false Apply stays available. data.planApplied starts a card applied;
     // with no snapshots it then offers Apply again instead of Undo.
@@ -63,7 +64,13 @@ public:
     // The header line: "Edit plan", or "Edit plan - took 21.1s" when the answer's time is known (a negative time is
     // unknown).
     static juce::String headerText(int responseMs);
-    void parentHierarchyChanged() override { applyThemeColours(); }
+    void parentHierarchyChanged() override {
+        applyThemeColours();
+        offerParented();
+    }
+    /** The offer to recalculate, or whether the plan fits, changed (AIChatComponentEditWatch.cpp). */
+    void showOffer(bool planFits);
+    juce::String offerPrice() const { return offerNote_.price(); }
     void lookAndFeelChanged() override;
 
     // The kind of change a preview sentence describes (its icon): the kind named earliest in the sentence, a module
@@ -84,6 +91,7 @@ private:
     void setRating(AIChatComponent::PatchRatingUiState rating);
     void notifyRate();
     void applyThemeColours();
+    void setUpApply(std::function<bool()> onApply, bool planApplied);
     void pressApply();
     void pressUndo();
     void finishUndo(bool keepMine);
@@ -119,13 +127,14 @@ private:
     static constexpr int kIconSize = 18;
     static constexpr int kIconGap = 6;
 
-    const bool planOk;
+    bool planOk;
+    const bool showsPlan; // the rows say what it would change, not why it was refused
     CardPhase phase = CardPhase::notApplied;
     CardUndoHooks undoHooks;
     std::function<bool()> applyFn;
     bool restoredApplied = false; // came back applied from a saved chat: no snapshots, so Apply again, never Undo
     const juce::String planJson;
-    const bool canSavePreset; // planOk and the patch part validates as a patch of its own
+    const bool canSavePreset; // showsPlan and the patch part validates as a patch of its own
     bool presetSaved = false;
     bool saveRowShown =
         false; // the Save as preset button exists: enabled for a patch of its own, else off with a reason
@@ -181,6 +190,19 @@ private:
     synth::ui::FadeVisibility statusFade_{&statusLabel};
     synth::ui::FadeVisibility conflictFade_{&conflict};
     int conflictSlot() const;
+
+    // The offer to recalculate, between the change rows and the buttons (AIChatComponentEditWatch.cpp).
+    void setUpOffer(const MessageData& data);
+    void offerParented();
+    void showApplyState();
+    bool applyIsOff() const;
+    int offerSlot(int width) const;
+    void placeOffer(juce::Rectangle<int>& area);
+    std::shared_ptr<PlanEdits> offerEdits_;
+    std::int64_t offerId_ = 0;
+    RecalculateNote offerNote_;
+    synth::ui::FadeVisibility offerFade_{&offerNote_};
+    bool offerArrives_ = false; // the card is new and already has room for its note
 };
 
 } // namespace synth

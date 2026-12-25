@@ -9,6 +9,7 @@
 #include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -206,6 +207,19 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
     if (dragMode_ == DragMode::None || doc_ == nullptr)
         return;
 
+    // Over the chat's field a dragged clip is being pinned there, not moved: it stays drawn where it was.
+    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), false)) {
+        edgeScroll_->stop();
+        limitHint_->hide();
+        previewDeltaBeats_ = 0.0;
+        previewRowDelta_ = 0;
+        setCopyDrag(false);
+        renderDrop_->end();
+        renderDrop_->press();
+        repaint();
+        return;
+    }
+
     if (dragMode_ == DragMode::Move)
         setCopyDrag(e.mods.isAltDown());
     else
@@ -373,6 +387,7 @@ bool TimelineClipLaneArea::cancelDrag() {
         return false;
     edgeScroll_->stop();
     limitHint_->hide();
+    asksynthy::clipDrag(std::nullopt, false); // the chat's field stops lighting
 
     switch (dragMode_) {
     case DragMode::Range:
@@ -416,6 +431,11 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     edgeScroll_->stop();
     limitHint_->hide(); // it said its piece during the drag: the release adds no toast
+
+    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), true)) {
+        cancelDrag(); // pinned in the chat: nothing moved, nothing to undo
+        return;
+    }
 
     if (dragMode_ == DragMode::Range) {
         endRangeGesture();
@@ -557,10 +577,10 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
             const double newStart = previewStart_;
             const double newLength = previewLength_;
             // ONE undo step, through the sizing rule the preview painted with (TimelineDoc::resizeClipEdge); an
-            // audio clip moves its start and resizes so the end stays fixed.
+            // audio clip under Carry contents (or a Stretch with no renderer) moves and resizes, its audio with it.
             const auto mode = dragSizingMode();
             auto mutate = [this, id, newStart, newLength, mode] {
-                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart)) {
+                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart, &songTempo(transport_))) {
                     doc_->moveClip(id, newStart);
                     doc_->resizeClip(id, newLength);
                 }

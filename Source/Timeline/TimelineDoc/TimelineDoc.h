@@ -15,6 +15,7 @@
 
 namespace synth {
 
+class TempoMapData;
 struct TrackRow;  // TrackFolderNesting.h
 struct TrackSpot; // likewise
 
@@ -504,8 +505,9 @@ public:
     bool trimClipStart(ClipId id, double newStartBeat, double secondsPerBeat);
     // MIDI clips only: left edge to `newStartBeat`, end fixed, notes keep their absolute beat.
     bool resizeClipLeft(ClipId id, double newStartBeat);
-    // MIDI clips only: the dragged edge to absolute `edgeBeat` (the other edge fixed), notes per `mode`.
-    bool resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat);
+    // The dragged edge to absolute `edgeBeat` (the other fixed), notes per `mode`. Audio: left Trim with `tempo` only.
+    bool resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat,
+                        const TempoMapData* tempo = nullptr);
     // Right edge to absolute `newEndBeat`, strictly inside the clip; notes past it are cut.
     bool trimClipEnd(ClipId id, double newEndBeat);
     // Splits `tracks`' clips at both edges; returns the clips then wholly inside [start, end).

@@ -563,7 +563,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     if (clip->assetRef.isNotEmpty())
         process_->addMenuItems(menu, id);
     addRenderToAudioItem(menu, renderSpansForClips(id));
-    synth::ui::asksynthy::appendItem(menu, [this, id] {
+    synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::clips, [this, id] {
         if (!selection_.contains(id)) // a clip that is one of several selected keeps the whole selection
             selection_.setSelection({id});
     });

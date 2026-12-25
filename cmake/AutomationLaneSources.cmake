@@ -25,6 +25,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.cpp
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.h
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.cpp
+    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h
+    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.cpp
     Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.h
     Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.cpp
     Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlIcons.cpp
@@ -71,6 +73,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.cpp
+    Source/UI/Timeline/AutomationLanes/LaneShapes/SmoothRow.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBandEdits.cpp
@@ -90,6 +93,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorSections.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorSections.cpp
+    Source/UI/Timeline/AutomationLanes/PointSelection/LaneTypedValue.h
+    Source/UI/Timeline/AutomationLanes/PointSelection/LaneTypedValue.cpp
     Source/UI/Timeline/AutomationLanes/PointSelection/LanePointSelection.h
     Source/UI/Timeline/AutomationLanes/PointSelection/LanePointSelection.cpp
     Source/UI/Timeline/AutomationLanes/PointSelection/LanePointEdits.h

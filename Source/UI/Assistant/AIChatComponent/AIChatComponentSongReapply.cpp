@@ -1,4 +1,5 @@
 #include "AI/JsonDepth.h"
+#include "AI/PlanRejectionReasons.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponentPlacement.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -91,7 +92,7 @@ void AIChatComponent::applySongAgain(size_t index) {
             session->notice =
                 added.isEmpty() ? juce::String("Added to the project again. One Undo takes it back.") : added;
         } else {
-            session->notice = "Could not apply this song: " + result.message;
+            session->notice = planrejection::couldNot("Could not apply this song", result.message);
         }
     }
     session->undoable = messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();

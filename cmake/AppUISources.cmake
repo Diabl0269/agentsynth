@@ -324,6 +324,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/AutomationLaneEditor.cpp
     Source/UI/Timeline/AutomationLaneEditorPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorValueField.cpp
+    Source/UI/Timeline/AutomationLaneEditorPointMenu.cpp
     Source/UI/Timeline/AutomationLaneEditorStretch.cpp
     Source/UI/Timeline/AutomationLaneEditorDrawnPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorCurvePath.cpp
@@ -576,6 +577,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp
     Source/UI/MidiRemote/Detect/DetectModeController.h
     Source/UI/MidiRemote/Detect/DetectModeController.cpp
+    Source/UI/MidiRemote/Detect/DetectTypeRow.cpp
     Source/UI/MidiRemote/AddController/AddControllerPopover.h
     Source/UI/MidiRemote/AddController/AddControllerPopover.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h
@@ -591,6 +593,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceGroupDrag.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceMotion.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceView.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceFollow.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.cpp
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.h

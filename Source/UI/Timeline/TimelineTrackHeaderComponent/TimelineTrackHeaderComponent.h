@@ -283,7 +283,7 @@ struct TrackHeaderHost {
         return {};
     }
 
-    // ---- Modulators under an automation lane (docs/timeline/automation.md#modulators) ----
+    // ---- Modulators under an automation lane (docs/timeline/modulators.md#modulators) ----
     // Every default answers "nothing", so a stub host needs none of them.
 
     /** Every routing into the CV jack of `paramId` on `nodeUuid`, in graph order. */

@@ -428,11 +428,11 @@ TEST(AutomationLanesShapeTest, TheFlyoutKeysMoveWrapPickAndClose) {
     auto& fly = *f.flyout;
     ASSERT_EQ(fly.getFocusedShape(), DrawShape::Free);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
-    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Square) << "Up wraps from the first row to the last";
+    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Noise) << "Up wraps from the first row to the last";
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
     EXPECT_EQ(fly.getFocusedShape(), DrawShape::Free) << "Down wraps back";
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
-    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Square);
+    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Noise);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::homeKey)));
     EXPECT_EQ(fly.getFocusedShape(), DrawShape::Free);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
@@ -562,9 +562,9 @@ TEST(AutomationLanesShapeTest, TheDrawKeyAgainStepsToTheNextShapeAndWraps) {
     EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Free) << "the first press only picks Draw";
     EXPECT_TRUE(f.panel.keyPressed(eight));
     EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Line);
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 6; ++i)
         f.panel.keyPressed(eight);
-    EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Free) << "wraps after Square";
+    EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Free) << "wraps after Noise";
 }
 
 //==============================================================================

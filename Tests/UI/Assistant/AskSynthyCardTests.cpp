@@ -58,7 +58,7 @@ TEST_F(ModuleComponentTest, TheCardMenuOffersAskSynthyAndPicksAskAboutTheSelecti
     EXPECT_EQ(item->shortcutKeyDescription, "Opt+Cmd+A");
     item->action();
     ASSERT_EQ(guard.asks.size(), 1u);
-    EXPECT_FALSE(guard.asks[0].pinned.has_value()) << "the card is the selection, not a pinned part";
+    EXPECT_FALSE(guard.asks[0].control.has_value()) << "the card is the selection, not a pinned part";
 }
 
 TEST_F(ModuleComponentTest, AKnobMenuOffersAskSynthyForThatKnobOnItsCard) {
@@ -71,10 +71,10 @@ TEST_F(ModuleComponentTest, AKnobMenuOffersAskSynthyForThatKnobOnItsCard) {
     ASSERT_TRUE(item.has_value());
     item->action();
     ASSERT_EQ(guard.asks.size(), 1u);
-    ASSERT_TRUE(guard.asks[0].pinned.has_value());
+    ASSERT_TRUE(guard.asks[0].control.has_value());
     const auto* param = rig.card.findMidiLearnableParamForTest(slider);
     ASSERT_NE(param, nullptr);
-    EXPECT_EQ(guard.asks[0].pinned->full, param->getName(100) + " on " + synth::moduleTitle(*rig.node));
+    EXPECT_EQ(guard.asks[0].control->full, param->getName(100) + " on " + synth::moduleTitle(*rig.node));
 }
 
 TEST_F(ModuleComponentTest, TheKnobMenuHasNoAskItemWithoutAHandler) {

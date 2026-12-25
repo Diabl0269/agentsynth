@@ -151,4 +151,7 @@ inline constexpr const char* kShowFollowUpSuggestionsSettingKey = "showFollowUpS
 // Settings, AI: an edit plan with nothing in its way goes into the project as it arrives. Off to begin with.
 inline constexpr const char* kApplyPlansByThemselvesSettingKey = "applyPlansByThemselves";
 
+// Settings > AI "Keep added context after sending" (on by default): pinned chips stay until removed or a new chat.
+inline constexpr const char* kKeepAddedContextSettingKey = "keepAddedContextAfterSending";
+
 } // namespace synth

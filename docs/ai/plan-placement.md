@@ -28,6 +28,9 @@ buttons, with a line under it that names the tracks.
   above it so no words cross. The exported chat carries it too. The
   choice is saved in the chat as a `<!-- place:... -->` marker, taken out before the turns go to the model.
 - An outside agent's request does not wait: it takes the starting choice.
+- An edit made while the AI was working is checked against the plan in the choice shown
+  ([edit-while-thinking.md](edit-while-thinking.md)). The choice stays open beside a Recalculate offer, and a
+  recalculated answer keeps a choice the person picked.
 
 Code: `AIChatComponentPlacement.{h,cpp}`. Tests: `PlaceRowTests.cpp`, `AIChatComponentPlacementTests.cpp`.
 
@@ -35,5 +38,6 @@ Code: `AIChatComponentPlacement.{h,cpp}`. Tests: `PlaceRowTests.cpp`, `AIChatCom
 
 Preferences, AI, "Apply plans by themselves" (`applyPlansByThemselves`, off to begin with; also a Cmd+K switch). On, an
 edit plan goes into the project as it arrives and its card offers Undo. It never does for a plan that asks where its
-part goes, a song (it waits for Build), a refused plan, a chat opened from History, or an outside agent's request, which
+part goes, a plan that uses something changed while the AI was working (its Recalculate offer waits), a song (it waits for
+Build), a refused plan, a chat opened from History, or an outside agent's request, which
 applies its plan itself. Code: `Placing::applyByItself`.

@@ -604,6 +604,9 @@ public:
     void openMidiDevicesForRemote(const std::vector<juce::String>& deviceNames);
     // Device *identifiers* (the MIDI Remote source key), never names. Empty in Hosted mode.
     std::vector<juce::String> getOpenMidiInputIdentifiers() const;
+    // MESSAGE THREAD, test mode's midiInject only: lists `identifier` with the open inputs from now on, so MIDI
+    // Remote hears what is injected under it as it would a real device.
+    void addInjectedMidiSource(const juce::String& identifier);
     // MESSAGE THREAD. The MIDI inputs this machine has now, for pickers; empty in Hosted mode.
     juce::Array<juce::MidiDeviceInfo> getAvailableMidiInputs() const;
     // Which device each recorded note came from; lanes are handed out on the message thread.
@@ -965,6 +968,7 @@ private:
     synth::MidiInputSources::Block midiSourcedBlock_; // this device callback's per-device notes, audio thread only
     std::unique_ptr<synth::LiveHumMonitor> liveHum_;  // runs in renderPass, before the MIDI capture
     std::vector<std::unique_ptr<juce::MidiInput>> midiInputs;
+    std::vector<juce::String> injectedMidiSources_; // test mode only: identifiers midiInject has used
     // Taken by driver threads and the message thread, never the audio thread.
     std::mutex externalMidiNodesLock_;
     std::vector<juce::AudioProcessorGraph::Node::Ptr> externalMidiNodes_;
