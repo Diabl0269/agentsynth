@@ -525,8 +525,10 @@ slider drag is one undo step (the settings are part of the module's extra state)
   other: the wave swings between the press's level and the drag's, so dragging up or down sizes it while the dashed box
   shows that height; a drag that stays within 3 px of the press's level keeps the default band's height (24 dB for the
   Filter: -18 to +6 dB) centred on the press. The keyboard route draws the default band; **Line**
-  ramps from the press to the release; **Free** follows the mouse and is thinned on release with the Pencil's rule
-  (`AutomationRecorder::thinPoints`). Only the points inside the stretch are replaced. The stretch's ends snap to the
+  ramps from the press to the release; **Free** follows the mouse, previewed with the
+  Pencil's thinning (`AutomationRecorder::thinPoints`), and on release becomes a few points with bent stretches,
+  within 3% of the drawn height (a quarter of the plot at least) of what was drawn (`commitOnCurve`, the fit "Create
+  custom LFO" uses: `fitWavePoints`). Only the points inside the stretch are replaced. The stretch's ends snap to the
   Grid unless Shift is held. **Cycle count (Grid Off):** sideways adds cycles at the remembered cycle width (three across the full width until you
   change it) and up/down sets the height. Hold **Option** during the drag to freeze the box and turn up/down into the count
   (up: more, down: fewer, 12 px per cycle, in the same width); **[** and **]** step it by key, in a drag (in the dragged
