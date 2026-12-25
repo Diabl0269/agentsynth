@@ -138,12 +138,12 @@ TEST_F(AIChatComponentTest, RecalculateSendsWhatTheMessageWentWithAsItIsNow) {
 TEST_F(AIChatComponentTest, ARecalculatedOlderCardIsReplacedWhereItStands) {
     RecalcRig t(/*signedIn=*/true);
     t.unusableCard();
-    const juce::String longAnswer = juce::String::repeatedString("What kind of sound do you have in mind? ", 150);
-    for (int i = 0; i < 3; ++i) {
+    const juce::String longAnswer = juce::String::repeatedString("What kind of sound do you have in mind? ", 60);
+    for (int i = 0; i < 8; ++i) {
         t.ask("what goes well with a bass?");
         t.answer(longAnswer);
     }
-    ASSERT_EQ(t.messages(), 8u);
+    ASSERT_EQ(t.messages(), 18u);
     t.rig.chat->scrollMessagesToForTesting(1 << 20);
     ASSERT_GT(t.rig.chat->getMessageViewTopForTesting(), 700) << "the card is well above the end of the list";
     t.rig.chat->scrollMessagesToForTesting(0);
@@ -151,10 +151,10 @@ TEST_F(AIChatComponentTest, ARecalculatedOlderCardIsReplacedWhereItStands) {
     t.recalculate();
     EXPECT_LT(t.rig.chat->getMessageViewTopForTesting(), 500) << "the card stays in view while it waits";
     t.answer(t.oscPlan());
-    ASSERT_EQ(t.messages(), 8u);
+    ASSERT_EQ(t.messages(), 18u);
     EXPECT_TRUE(t.card(1)) << "the new card stands where the old one was";
-    EXPECT_FALSE(t.card(7));
-    EXPECT_EQ(t.text(7).trim(), longAnswer.trim());
+    EXPECT_FALSE(t.card(17));
+    EXPECT_EQ(t.text(17).trim(), longAnswer.trim());
     EXPECT_NE(t.button("Apply edit plan"), nullptr);
     EXPECT_LT(t.rig.chat->getMessageViewTopForTesting(), 500) << "and is in view, not the end of the chat";
 
@@ -162,7 +162,7 @@ TEST_F(AIChatComponentTest, ARecalculatedOlderCardIsReplacedWhereItStands) {
     ASSERT_EQ(saved.size(), 1u);
     synth::LocalConversation conversation;
     ASSERT_TRUE(synth::LocalHistoryStore::get(t.rig.historyDir, saved[0].id, conversation));
-    ASSERT_EQ(conversation.messages.size(), 8u);
+    ASSERT_EQ(conversation.messages.size(), 18u);
     EXPECT_TRUE(conversation.messages[1].content.contains("Oscillator")) << "saved in the same order";
 }
 
