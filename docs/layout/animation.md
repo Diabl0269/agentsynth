@@ -938,7 +938,7 @@ There are exactly **eight** permitted exceptions, and all are bounded by an *act
 `zoomSettleAnim` is **not** an extra exception: it is a normal time-bounded `AnimationDriver` that
 restarts on every zoom event (the restart IS the debounce) and its `onUpdate` is a no-op, so it fires
 zero repaints of its own. Only `onComplete` does one-time work, thawing the raster freeze.
-**A stalled frame does not skip the motion:** `AnimationDriver` moves a frame over 80 ms late by one frame and re-launches the rest.
+**A stalled frame does not skip the motion:** `AnimationDriver` moves a frame over 80 ms late by one frame and re-launches the rest, also near the end.
 
 Never add:
 

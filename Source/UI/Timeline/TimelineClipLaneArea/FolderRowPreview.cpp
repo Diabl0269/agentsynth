@@ -139,6 +139,11 @@ void paintFolderRowPreview(juce::Graphics& g, const TimelineDoc& doc, int folder
     const auto& tracks = doc.getTracks();
     if (folderIndex < 0 || folderIndex >= (int)tracks.size() || !source.xSpan || !source.clipColour)
         return;
+    if (row.isEmpty()) // hidden in a collapsed folder
+        return;
+    // A row on its way shut is shorter than its lanes' 1 px floors: what does not fit is not drawn over the next row.
+    const juce::Graphics::ScopedSaveState clip(g);
+    g.reduceClipRegion(row);
     const auto layout = layoutFolderPreview(doc, tracks[(size_t)folderIndex].id, row);
     for (const auto& lane : layout.lanes)
         paintLane(g, doc, lane, source);
