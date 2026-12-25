@@ -62,9 +62,18 @@ steps:
   - click: {id: "Grid note length > 1/8"}
   - wait: {settleMs: 700}
   - expect: {id: drumGridStep, text: "1/8", within_ms: 1500}
-  - click: {id: drumMachineState}
-  - key: {keys: shift+tab}
-  - key: {keys: shift+tab}
-  - key: {keys: shift+tab}
-  - key: {keys: shift+tab}
-  - expect: {id: drumMachineState, contains: {focused: Drum machine}}
+  # Steps 6 and 7 now share one 1/8 cell: walk onto it for the stacked mark.
+  - key: {keys: home, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - expect: {id: drumMachineState, focusStep: 3}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: obsidian-stacked-hit}
+  # The Loudness lane: open it, then walk its bars with the arrows.
+  - click: {id: timelineDrumMachine, x: 37, y: 337}
+  - wait: {settleMs: 800}
+  - key: {keys: home, target: drumLoudnessLane}
+  - key: {keys: right, target: drumLoudnessLane}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-lane-bar}
