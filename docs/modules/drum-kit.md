@@ -140,7 +140,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - A pick announces "Snare picked".
   - The panel is the group "Snare controls", and its knobs read "Level: Snare".
   - Escape on a knob returns focus to the grid.
-  - Trigger key is a stepper like Pads, named "Trigger key key for Snare"; the Tune scale field is named "Tune scale, own key" or
+  - Trigger key is a stepper like Pads, named "Trigger key for Snare"; the Tune scale field is named "Tune scale, own key" or
     "Tune scale, following song key". Both are Tab stops with the shared focus ring (Tab goes Trigger key, Sound, the knobs,
     Show on card, then Tune scale).
   - The Sound button reads "Sound for Snare, Pluck 1, instrument"; Return or Space opens its menu. Open reads "Open
