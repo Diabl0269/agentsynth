@@ -3,7 +3,6 @@
 // SnapshotsPanel.h -- the floating panel of a card's snapshots: Add snapshot, the map with the ring, and the ring's own
 // knobs. It is a child of the canvas, not a popover: it stays open while the card's knobs are turned, takes cables and
 // follows its card. SnapshotsCard owns it and moves it. Message thread only. See docs/modules/snapshots.md.
-#include "SnapshotListAdapter.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModRingFades.h"
 #include "UI/Layout/FadeAmount.h"
@@ -12,7 +11,6 @@
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
-#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <array>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -22,6 +20,8 @@
 namespace synth::ui {
 
 class ModDotButton;
+class ShapeMapController;
+class SnapshotListAdapter;
 class SnapshotsCard;
 
 class SnapshotsPanel final
@@ -68,8 +68,6 @@ public:
     void setDropAxis(int axis);
 
     MorphMap& map() noexcept { return map_; }
-    SnapshotListAdapter& adapter() noexcept { return adapter_; }
-    ShapeMapController& controller() noexcept { return *controller_; }
     juce::TextButton& addButton() noexcept { return add_; }
     juce::Button& closeButton() noexcept { return close_; }
     juce::ToggleButton& depthToggle() noexcept { return depth_; }
@@ -103,7 +101,7 @@ private:
     int axisOf(const juce::Component& component) const;
 
     SnapshotsCard& owner_;
-    SnapshotListAdapter adapter_;
+    std::unique_ptr<SnapshotListAdapter> adapter_;
     juce::Label title_, status_, hint_;
     IconButton close_;
     juce::TextButton add_;

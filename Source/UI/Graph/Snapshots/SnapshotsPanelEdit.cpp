@@ -1,6 +1,8 @@
 // SnapshotsPanelEdit.cpp -- what the snapshots panel does to the list, and how it follows the list and the ring.
+#include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "SnapshotListAdapter.h"
 #include "SnapshotPanels.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
@@ -9,6 +11,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -19,14 +22,37 @@ constexpr float kFarEnough = 0.3f; // the mirrored place of the second dot is us
 constexpr double kFlashMs = 600.0;
 } // namespace
 
+// Here, with the only unit that knows the list and its map controller whole.
+SnapshotsPanel::~SnapshotsPanel() { detach(alive_); }
+
+/** A freed parameter must not be touched, so its attachment is given up instead of detached. */
+void SnapshotsPanel::detach(bool processorAlive) {
+    if (!alive_)
+        return;
+    alive_ = false;
+    for (auto& attachment : attachments_)
+        if (processorAlive)
+            attachment.reset();
+        else
+            (void)attachment.release();
+    if (processorAlive)
+        depthAttachment_.reset();
+    else
+        (void)depthAttachment_.release();
+    controller_->getFollowPump().stop();
+    controller_->onFollowFrame = nullptr;
+}
+
 void SnapshotsPanel::wireMap() {
-    adapter_.setApplicationProperties(owner_.editor().getModDot().host.appProperties);
-    adapter_.cardName = [this] { return owner_.card().cardTitle(); };
-    adapter_.removeAll = [this] {
+    adapter_ = std::make_unique<SnapshotListAdapter>(owner_.module(), owner_.snapshots(), owner_.undo(),
+                                                     owner_.editor().getAudioEngine().getGraph());
+    adapter_->setApplicationProperties(owner_.editor().getModDot().host.appProperties);
+    adapter_->cardName = [this] { return owner_.card().cardTitle(); };
+    adapter_->removeAll = [this] {
         if (auto* panels = SnapshotPanels::of(owner_.editor()))
             panels->removeSnapshots(owner_.card().getNodeId());
     };
-    controller_ = std::make_unique<ShapeMapController>(map_, adapter_);
+    controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     auto& snapshots = owner_.snapshots();
     controller_->onSelect = [this, &snapshots](int index) {
         snapshots.setSelected(index);
@@ -111,7 +137,7 @@ juce::Point<float> SnapshotsPanel::placeForNew() const {
     for (int i = 0; i < (int)dots.size(); ++i)
         if (controller_->ringSitsOn(i))
             return freeSpot();
-    return adapter_.getCursor();
+    return adapter_->getCursor();
 }
 
 /** A snapshot always holds the knobs as they are and the ring goes to it, so adding one never changes the sound. With
@@ -120,21 +146,21 @@ int SnapshotsPanel::addSnapshot(std::optional<juce::Point<float>> at) {
     const auto place = at.value_or(placeForNew());
     const float depth = owner_.snapshots().restingRing()[2];
     const bool blending = owner_.snapshots().isBlending();
-    if ((int)adapter_.getShapes().size() >= adapter_.getMaxShapes()) {
+    if ((int)adapter_->getShapes().size() >= adapter_->getMaxShapes()) {
         if (map_.onNotice)
             map_.onNotice("No room for another snapshot");
         return -1;
     }
-    adapter_.beginEdit();
+    adapter_->beginEdit();
     if (!blending)
-        adapter_.setCursor(place);
+        adapter_->setCursor(place);
     const int index = controller_->addShapeAt(place.x, place.y, [depth](ShapeItem& item) {
         if (item.position.size() > 2)
             item.position[2] = depth;
     });
     if (blending)
-        adapter_.setCursor(place);
-    adapter_.endEdit();
+        adapter_->setCursor(place);
+    adapter_->endEdit();
     map_.setCursor(place.x, place.y, blending);
     sync();
     owner_.followNow();
@@ -172,7 +198,7 @@ void SnapshotsPanel::sync(bool animate) {
     show(hintFade_, count == 0);
     show(*knobFade_, blending);
     show(*depthFade_, depthShown);
-    const bool full = (int)count >= adapter_.getMaxShapes();
+    const bool full = (int)count >= adapter_->getMaxShapes();
     add_.setEnabled(!full);
     setButtonTooltip(add_, full ? "The map holds no more snapshots: delete one first"
                                 : "Save the knobs as they are now as a dot on the map");

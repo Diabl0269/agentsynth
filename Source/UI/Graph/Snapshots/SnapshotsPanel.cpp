@@ -37,7 +37,6 @@ void styleKnob(juce::Slider& knob) {
 
 SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     : owner_(owner)
-    , adapter_(owner.module(), owner.snapshots(), owner.undo(), owner.editor().getAudioEngine().getGraph())
     , close_("Close snapshots", synth::theme::Glyph::Close, IconButton::Style::Round)
     , add_("Add snapshot") {
     setComponentID("snapshotsPanel");
@@ -79,26 +78,6 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     buildKnobs();
     wireMap();
     sync(false);
-}
-
-SnapshotsPanel::~SnapshotsPanel() { detach(alive_); }
-
-/** A freed parameter must not be touched, so its attachment is given up instead of detached. */
-void SnapshotsPanel::detach(bool processorAlive) {
-    if (!alive_)
-        return;
-    alive_ = false;
-    for (auto& attachment : attachments_)
-        if (processorAlive)
-            attachment.reset();
-        else
-            (void)attachment.release();
-    if (processorAlive)
-        depthAttachment_.reset();
-    else
-        (void)depthAttachment_.release();
-    controller_->getFollowPump().stop();
-    controller_->onFollowFrame = nullptr;
 }
 
 void SnapshotsPanel::buildKnobs() {

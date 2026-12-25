@@ -37,6 +37,7 @@ public:
     /** Named with the lowest "Snapshot N" not in use. */
     ShapeItem makeShapeAt(float x, float y) const override;
     bool canBeEmpty() const override { return true; }
+    LfoCustomWave blendCurve() const override { return {}; } // a snapshot has no curve to draw
 
     bool isRestoring() const override;
     int restoreSerial() const override;
