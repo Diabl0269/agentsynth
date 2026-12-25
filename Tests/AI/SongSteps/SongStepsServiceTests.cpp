@@ -389,7 +389,8 @@ namespace {
 const char* kChangeData = R"({"changeId":"c9","changesNothing":false,"removed":["Keys"],"added":[],
     "redone":{"notes":["Kit"],"sounds":[],"automation":false},"kept":{"notes":[],"sounds":["Kit"],"automation":true},
     "sections":{"removed":[],"added":[],"changed":[]},"tempo":null,"key":null,"price":{"units":2,"estimatedUsd":0.01},
-    "planCharged":0,"plan":{"title":"Darker","bpm":174,"key":"C major","sections":[],"tracks":[]},"steps":[]})";
+    "planCharged":0,"plan":{"title":"Darker","bpm":174,"key":"C major",
+    "sections":[{"name":"Drop","bars":8,"energy":4}],"tracks":[{"name":"Kit","role":"drums"}]},"steps":[]})";
 
 // One MIDI track of this name with one note, and an oscillator: a song small enough to compare whole.
 juce::var songWithTrack(const juce::String& name) {

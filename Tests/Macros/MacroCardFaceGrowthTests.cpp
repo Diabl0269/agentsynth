@@ -155,7 +155,7 @@ TEST(MacroCardFaceGrowth, AnyOtherChangeOfTheFrontIsShownAtOnce) {
 
 TEST(MacroCardFaceGrowth, ReduceMotionAndAnimationsOffShowTheRowAtOnce) {
     for (const bool off : {false, true}) {
-        Motion motion(off ? synth::ui::AnimationMode::off : synth::ui::AnimationMode::full, !off);
+        Motion motion(off ? synth::ui::AnimationMode::off : synth::ui::AnimationMode::reduced);
         Rig rig;
         rig.apply(rig.face({"cutoff"}, {"resonance"}));
         EXPECT_FALSE(rig.growth().isGliding());

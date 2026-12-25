@@ -26,6 +26,13 @@ juce::StringArray hiddenChats(juce::ApplicationProperties& props) {
     return ids;
 }
 
+constexpr const char* kDrumAndBass[] = {"drum and bass", "drum & bass", "drum n bass"};
+
+bool namesDrumAndBass(const juce::String& name) {
+    return std::any_of(std::begin(kDrumAndBass), std::end(kDrumAndBass),
+                       [&](const char* style) { return name.containsIgnoreCase(style); });
+}
+
 // The words that say what kind of thing is asked for. "4 knobs for Bass song" asks for knobs on a sound that is there,
 // and a sound's name says nothing about the request. A typed one-word name ("Techno") may be meant as the style, so
 // only a chip, which was written about this project, has those left out too.
@@ -38,9 +45,17 @@ bool readsAsNewSong(const juce::String& text, const juce::StringArray& soundName
     std::vector<juce::String> names(soundNames.begin(), soundNames.end());
     // Longest first, so "Bass song 2" is not left as "2".
     std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return a.length() > b.length(); });
-    for (const auto& name : names)
-        if (isChip || name.trim().containsChar(' '))
-            words = withoutSoundName(words, name);
+    const auto leaveOut = [&](bool styleNames) {
+        for (const auto& name : names)
+            if ((isChip || name.trim().containsChar(' ')) && namesDrumAndBass(name) == styleNames)
+                words = withoutSoundName(words, name);
+    };
+    // "a drum and bass song" is the style even beside a sound called "Bass song", so its own words are kept together
+    // while the other names are left out.
+    leaveOut(true);
+    for (const char* style : kDrumAndBass)
+        words = words.replace(style, "dnb", /*ignoreCase=*/true);
+    leaveOut(false);
     return AIChatComponent::shouldPlanSong(words, AIStateMapper::moduleFactoryTypeNames());
 }
 } // namespace

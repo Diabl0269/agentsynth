@@ -130,7 +130,8 @@ struct SteerRig : SongRig {
         return "(none)";
     }
     void setAccount(synth::AccountState state, int used) {
-        if (account == nullptr) {
+        const bool isNew = account == nullptr;
+        if (isNew) {
             synth::AccountService::allowTestAccountForProcess(true);
             account = std::make_unique<synth::AccountService>(
                 "http://mock-host:8787",
@@ -150,7 +151,8 @@ struct SteerRig : SongRig {
         snapshot.monthlyRequestLimit = 30;
         snapshot.requestsUsed = used;
         EXPECT_TRUE(account->setSnapshotForTesting(snapshot));
-        chat->setAccountService(account.get());
+        if (isNew) // attaching it again would hide the change of state from the chat
+            chat->setAccountService(account.get());
         settle();
     }
     // The user turns a knob of a part the song brought.

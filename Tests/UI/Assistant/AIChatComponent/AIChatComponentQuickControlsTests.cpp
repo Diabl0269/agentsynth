@@ -85,10 +85,11 @@ TEST_F(AIChatComponentTest, KnobsThatAreAllOnTheFrontAlreadyGetAnAnswerAndNoAppl
     r.rig.send("give me 3 macro knobs for Warm Keys");
     r.click("Apply edit plan");
     const auto messages = r.rig.chat->getMessageCountForTesting();
+    const auto applies = r.rig.findTitled("Apply edit plan").size(); // the applied card keeps its own, faded out
     r.rig.send("give me 3 macro knobs for Warm Keys");
     ASSERT_GT(r.rig.chat->getMessageCountForTesting(), messages);
     EXPECT_TRUE(r.lastMessage().contains("already on the front of Warm Keys")) << r.lastMessage();
-    EXPECT_EQ(r.rig.applyButton(), nullptr);
+    EXPECT_EQ(r.rig.findTitled("Apply edit plan").size(), applies);
 }
 
 TEST_F(AIChatComponentTest, ARefusedKnobPlanAppliesNothing) {
@@ -140,6 +141,10 @@ TEST_F(AIChatComponentTest, ASoundsNameDoesNotMakeARequestANewSong) {
         EXPECT_FALSE(r.rig.chat->wantsNewSong(edit)) << edit;
     for (const auto* song : {"make me a dark drum and bass song", "write a song about rain"})
         EXPECT_TRUE(r.rig.chat->wantsNewSong(song)) << song;
+
+    KnobsRig style("Drum and Bass Loop");
+    EXPECT_FALSE(style.rig.chat->wantsNewSong("make Drum and Bass Loop louder"));
+    EXPECT_TRUE(style.rig.chat->wantsNewSong("make me a drum and bass song"));
 }
 
 TEST(QuickControlsFollowUps, OnlyTheProjectsOwnNamesAreLeftOutOfTheFilter) {

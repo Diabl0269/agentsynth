@@ -105,13 +105,16 @@ public:
     int getRequestTimeoutMs() const override { return 240000; }
     bool isHosted() const override { return hosted; }
 
-    void line(const juce::String& json) { onLine(json); }
+    // A cancelled stream says nothing more, as over the network.
+    void line(const juce::String& json) {
+        if (onFinished)
+            onLine(json);
+    }
     void end(bool ok = true) {
         synth::AIProvider::AIResponse response;
         response.success = ok;
-        auto cb = std::move(onFinished);
-        onFinished = nullptr;
-        cb(response);
+        if (auto cb = std::exchange(onFinished, nullptr))
+            cb(response);
     }
 
     // A change to a song that builds: its question, and its own stream beside the first one.
@@ -121,7 +124,10 @@ public:
         juce::var body;
         StreamLineCallback onLine;
         CompletionCallback onFinished;
-        void line(const juce::String& json) { onLine(json); }
+        void line(const juce::String& json) {
+            if (onFinished)
+                onLine(json);
+        }
         void end(bool ok = true, int httpStatus = 0, const juce::String& code = {}) {
             AIResponse response;
             response.success = ok;
