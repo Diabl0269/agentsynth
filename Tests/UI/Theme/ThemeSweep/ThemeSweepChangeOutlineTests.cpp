@@ -393,10 +393,13 @@ WorstContrast worstContrastInBand(const juce::Image& image, juce::Rectangle<floa
 // The ring is solid accent where it should stand, the gap inside it and (for a ring on the cell's own edge) the pixels
 // just outside it read against it.
 void expectRingStandsClear(const juce::Image& image, juce::Rectangle<float> cell, const synth::theme::Theme& theme,
-                           bool gapOutside, const juce::String& what, juce::Range<float> playhead = {}) {
+                           bool gapOutside, const juce::String& what, juce::Range<float> playhead = {},
+                           juce::Rectangle<float> within = {}) {
     const float thickness = synth::ui::focusRingThickness(theme);
     const float overlap = synth::ui::drumcell::kFocusRingOverlap;
-    const auto anchor = gapOutside ? cell.expanded(kStepIn) : cell;
+    auto anchor = gapOutside ? cell.expanded(kStepIn) : cell;
+    if (gapOutside && !within.isEmpty()) // the ring never leaves the lane, so a bar near its edge has less gap there
+        anchor = anchor.getIntersection(within.reduced(thickness - overlap));
     const float radius = std::min(theme.metrics.cornerRadiusSmall + (gapOutside ? kStepIn : 0.0f),
                                   std::min(anchor.getWidth(), anchor.getHeight()) * 0.5f);
     const auto band =
@@ -529,7 +532,8 @@ TEST_F(ThemeSweepChangeOutline, TheFocusRingStandsClearOfAVelocityLaneBar) {
                 lane.setFocusedHit(0);
                 const auto image = renderScaled(lane, kContrastScale);
                 expectRingStandsClear(image, lane.drawnBarBounds(0).toFloat(), theme, test.gapOutside,
-                                      juce::String(theme.id) + " " + colour.toDisplayString(false) + " " + test.name);
+                                      juce::String(theme.id) + " " + colour.toDisplayString(false) + " " + test.name,
+                                      {}, lane.getLocalBounds().toFloat());
                 lane.setLookAndFeel(nullptr);
                 if (::testing::Test::HasFailure())
                     return;
