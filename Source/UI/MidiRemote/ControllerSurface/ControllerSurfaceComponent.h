@@ -4,6 +4,7 @@
 #include "MidiRemote/RemoteModel.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -61,6 +62,7 @@ public:
 
     /** Replaces the empty-grid text ("No controller selected"); the next setControls resets it. */
     void setEmptyMessage(const juce::String& text);
+    const juce::String& getEmptyMessage() const noexcept { return emptyMessage_; }
 
     const juce::String& getProfileId() const noexcept { return profileId_; }
 
@@ -157,6 +159,16 @@ public:
     float getZoomLevelForTest() const noexcept { return zoomLevel_; }
     juce::Point<float> getPanOffsetForTest() const noexcept { return panOffset_; }
 
+    // ---- Following Detect (ControllerSurfaceFollow.cpp) --------------------------------------------
+    /** Turning it on makes revealControl() pan again, after a hand pan or zoom stopped it. */
+    void setViewFollow(bool follow);
+    bool isFollowingView() const noexcept { return following_; }
+    /** Glides the view just far enough to show `controlId`'s cell; a no-op when it is already in view, when
+     *  the cell is not on the grid, or once the user has moved the view by hand. */
+    void revealControl(const juce::String& controlId);
+    bool isFollowGlidingForTest() const noexcept { return followGlide_.isRunning(); }
+    void completeFollowGlideForTest() { followGlide_.completeForTest(); }
+
     static constexpr int kCellSize = ControllerSurfaceCell::kCellSize;
     static constexpr int kCellMargin = ControllerSurfaceCell::kCellMargin;
     /** Zoom clamp, same shape as GraphEditor's own -- a control-surface grid never needs
@@ -182,7 +194,9 @@ private:
     std::vector<Departure> pictureDepartures(const std::vector<CellModel>& keep) const;
     /** After the rebuild: the departures shrink away and the cells whose id is not in `previousIds` grow in. */
     void startCellMotion(std::vector<Departure> departures, const std::vector<juce::String>& previousIds, bool animate);
-    void applyMotionFrame(float elapsedMs);
+    void applyMotionFrame(double nowMs);
+    /** A cell's opacity and transform: its entrance (if it is still arriving) and its move glide together. */
+    void poseCell(ControllerSurfaceCell& cell);
     void landMotion();
     /** Where each existing cell is drawn now (its bounds plus its glide's offset), by control id. */
     using DrawnRects = std::map<juce::String, juce::Rectangle<float>>;
@@ -227,6 +241,8 @@ private:
     };
 
     void updateTransform();
+    /** A pan or zoom the user made: stop following Detect. */
+    void noteUserMovedView();
     void applyZoom(float newZoomLevel, juce::Point<float> screenAnchor);
     void restoreOrResetView(const juce::String& newProfileId);
 
@@ -239,13 +255,24 @@ private:
     double pulseSinceMs_ = 0.0;
     juce::OwnedArray<ControllerSurfaceCell> cells_;
     juce::OwnedArray<synth::ui::control_motion::ShrinkGhost> ghosts_;
-    std::vector<juce::Component::SafePointer<ControllerSurfaceCell>> arriving_;
+    struct Arrival {
+        double startMs = 0.0;
+        float progress = 0.0f; // 0..1
+    };
+    // By control id, so an entrance survives the rebuild that replaces its cell.
+    std::map<juce::String, Arrival> arrivals_;
+    std::vector<double> ghostStartMs_; // parallel to ghosts_
     std::unique_ptr<StateProbe> stateProbe_;
     std::unique_ptr<KeyedRectTween> moveTween_;
     std::set<std::int64_t> movingKeys_; // cells whose transform and opacity the move glide has set
     synth::ui::ReorderFramePump motionPump_{*this};
-    double motionStartMs_ = 0.0;
+    double motionStartMs_ = 0.0; // the newest arrival or departure
     bool motionReduced_ = false;
+
+    // Following Detect (ControllerSurfaceFollow.cpp).
+    bool following_ = false;
+    juce::VBlankAnimatorUpdater followVblank_{this};
+    synth::ui::AnimationDriver followGlide_;
 
     // Marquee drag state (ControllerSurfaceMarquee.cpp), in content-local (canvas) coordinates so
     // it survives pan/zoom: a Shift-press on empty grid space that turns into a drag once the
