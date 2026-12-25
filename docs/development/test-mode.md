@@ -393,7 +393,7 @@ gets. Sign-in presses then open no window; `accountUsage` plays the sign-in (`To
 
 A check that says "sign in" no longer needs a real account. With `--test-account` the app starts signed in as a fixed
 account (`test-account@example.invalid`, plan Free): no Google or device sign-in, no keychain item read or written (the
-launch is already memory-only), no request to any server. Its access token is a fixed string that is not shaped like a
+launch is already memory-only), no request to any server (its use count and settings are never asked for). Its access token is a fixed string that is not shaped like a
 credential, so no server accepts it: a request that reaches a real host is refused, never charged to anyone. The switch
 exists only for a test-mode launch: `isTestAccountLaunch` needs `--automation`, `Main.cpp` sets it behind
 `AGENTSYNTH_AUTOMATION`, and `AccountService::signInAsTestAccount()` refuses unless that switch is on and its token store

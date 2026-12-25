@@ -4,6 +4,7 @@
 #include "Auth/InMemoryTokenStore.h"
 #include "AutomationLaunch.h"
 #include <atomic>
+#include <functional>
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -75,6 +76,23 @@ TEST_F(TestAccountStubTest, SignsInWithAFakeTokenAndNoNetworkWhenAllowed) {
     EXPECT_EQ(service.getAccessToken(), juce::String(AccountService::kTestAccountToken));
     EXPECT_TRUE(raw->load().isEmpty()) << "nothing is persisted";
     EXPECT_EQ(requests.load(), 0);
+}
+
+// A server answers the fake token with a 401, which would sign the test account out in the middle of a check.
+TEST_F(TestAccountStubTest, TheAccountsOwnCallsNeverLeaveTheMachine) {
+    AccountService::allowTestAccountForProcess(true);
+    auto service = makeService(std::make_unique<synth::InMemoryTokenStore>());
+    ASSERT_TRUE(service.signInAsTestAccount());
+    for (const auto& call : {std::function<void()>([&] { service.refreshEntitlement(); }),
+                             std::function<void()>([&] { service.refreshPromptLearningOptIn(); }),
+                             std::function<void()>([&] { service.setPromptLearningOptIn(true); })}) {
+        call();
+        const auto giveUpAt = juce::Time::getMillisecondCounter() + 150; // the worker sends within a few ms
+        while (requests.load() == 0 && juce::Time::getMillisecondCounter() < giveUpAt)
+            juce::Thread::sleep(1);
+        EXPECT_EQ(requests.load(), 0);
+    }
+    EXPECT_EQ(service.getSnapshot().state, AccountState::SignedIn);
 }
 
 TEST_F(TestAccountStubTest, TheFakeTokenIsNotShapedLikeACredential) {
