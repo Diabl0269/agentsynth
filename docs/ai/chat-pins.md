@@ -14,6 +14,10 @@ message can carry. Remove one first."); a held pin whose target is deleted gives
   (`MainComponentAISelection.cpp`, `resolvePin`), so a rename shows on the chip. A deleted target hides its chip and
   keeps the pin, so undo brings it back, and a message never names it. A mixer strip with no track keeps the words it
   was asked with.
+- **Order.** Numbered areas, then pins in the order added, then the dashed selection chips, so a pin never moves when
+  the selection chip comes and goes. The sent "With:" line and the message's block follow the same order.
+- **Keys.** Shift+Tab from the request field goes to the first chip while there is one (Up steps back to the chips too);
+  Left and Right walk them, Backspace or Delete takes one off and the keys move to the next.
 - **Pinned and selected** shows the pinned chip alone; a live part naming several things keeps the rest
   (`withoutKeys`). A thing unpinned while selected shows no selection chip until it is selected afresh.
 - **Lifetime.** A pin stays through sends until its x, Backspace, a new or restored chat, or another project. Settings >

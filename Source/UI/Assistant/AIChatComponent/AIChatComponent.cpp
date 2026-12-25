@@ -417,6 +417,10 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
     }
     if (const int step = synth::ui::optionStepDirection(key, &owner.inputField); step != 0)
         return synth::ui::stepFocusWithin(owner, step, &owner.inputField);
+    // Shift+Tab goes to the chips while there are any; the app would otherwise take it to the next panel over.
+    if (key == juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0) &&
+        owner.selection_->chipRow->focusChip(0))
+        return true;
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     // Once the text spans several lines, Up and Down move the caret between them instead.

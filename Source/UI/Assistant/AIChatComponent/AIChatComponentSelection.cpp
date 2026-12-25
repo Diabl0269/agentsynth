@@ -313,8 +313,7 @@ void AIChatComponent::SelectionChips::toggle(const std::optional<selectionctx::P
             sayFull();
         }
     }
-    if (!off)
-        keyPin_ = part;
+    keyPin_ = part; // taken off by the key, the next press brings it back (unpin forgot it)
     sync();
     if (!off || hadKeys)
         focusField();

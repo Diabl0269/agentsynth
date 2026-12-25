@@ -224,17 +224,17 @@ TEST_F(AIChatComponentTest, ASentOrRemovedControlStaysAwayUntilAnotherOneIsTouch
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     TouchedRig rig;
     rig.touch("Cutoff on Filter", "card:1:cutoff");
-    ASSERT_EQ(rig.chips().chipTexts(), "Control: Cutoff on Filter");
+    ASSERT_EQ(rig.chips().chipTexts(), "Selected: Cutoff on Filter");
     rig.sendWords("why is this dull");
     EXPECT_EQ(rig.chips().chipTexts(), "");
     rig.touch("Cutoff on Dark", "card:1:cutoff");
     EXPECT_EQ(rig.chips().chipTexts(), "") << "a new name is not another control";
     rig.touch("Resonance on Dark", "card:1:res");
-    EXPECT_EQ(rig.chips().chipTexts(), "Control: Resonance on Dark");
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Resonance on Dark");
     rig.chips().remove(0);
     EXPECT_EQ(rig.chips().chipTexts(), "");
     rig.touch("Cutoff on Dark", "card:1:cutoff");
-    EXPECT_EQ(rig.chips().chipTexts(), "Control: Cutoff on Dark");
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Cutoff on Dark");
 }
 
 TEST_F(AIChatComponentTest, APinnedControlHasOneChipAndItsOwnDoesNotTakeOverWhenThePinGoes) {
@@ -257,7 +257,7 @@ TEST_F(AIChatComponentTest, APinnedControlHasOneChipAndItsOwnDoesNotTakeOverWhen
     rig.touch("Cutoff on Filter", "card:1:cutoff");
     ASSERT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
     rig.sendWords("why is this dull");
-    EXPECT_EQ(rig.chips().chipTexts(), "") << "sent once";
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter") << "the pin stays, still one chip";
 }
 
 TEST(SelectionContext, TouchedThingsPointsAndSectionsSayWhatTheyAreAndReadBack) {

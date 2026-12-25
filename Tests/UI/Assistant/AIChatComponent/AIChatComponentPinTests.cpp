@@ -340,6 +340,7 @@ TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTake
     }
     ASSERT_TRUE(focused() == &row.chip(0) || focused() == &row.chip(1))
         << "Shift+Tab from the field: " << visited.joinIntoString(", ");
+    ASSERT_EQ(focused(), &row.chip(0)) << "the first chip";
     press(juce::KeyPress(juce::KeyPress::rightKey));
     EXPECT_EQ(focused(), &row.chip(1));
     press(juce::KeyPress(juce::KeyPress::leftKey));
@@ -348,6 +349,12 @@ TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTake
     EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3");
     EXPECT_EQ(focused(), &row.chip(0)) << "the keys move to the next chip";
     EXPECT_EQ(mc_->getTimelineDoc().getTracks()[0].clips.size(), 2u) << "no clip was deleted";
+
+    // Up from the field steps back through the row's controls and reaches the chips too.
+    panel.getInputFieldForTesting().grabKeyboardFocus();
+    for (presses = 0; focused() != &row.chip(0) && presses < 8; ++presses)
+        press(juce::KeyPress(juce::KeyPress::upKey));
+    EXPECT_EQ(focused(), &row.chip(0)) << "Up from the field";
 }
 
 TEST_F(PinsInTheApp, ACardTheMessageWasAboutIsShownInFullAfterItIsNoLongerSelected) {

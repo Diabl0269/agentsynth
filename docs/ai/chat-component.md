@@ -555,7 +555,7 @@ result: a chip above the request field and a line in the block that goes with th
 An empty submenu shows one greyed line saying why, never a missing item. Where a source is not wired (no preset list), the
 submenu reads as empty.
 
-**New kinds** (`SelectionContext.h`, `Kind::preset`, `sample`, `project`; shown after the points, in that order, each in the
+**New kinds** (`SelectionContext.h`, `Kind::preset`, `sample`, `project`; pinned like any added thing, so shown after the points in the
 order added). Block lines, split at the first " -- " (so a name never holds one: `nameOnly` turns it into " - "):
 
 ```
