@@ -604,8 +604,7 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     // loop change costs the ruler strip alone.
     if (timeSigChanged) {
         repaint();
-        if (drum_ != nullptr && drum_->grid.isOpen())
-            drum_->grid.refreshFromDoc(); // a bar-divided drum grid changes its cells with the bar
+        timeSignatureChanged();
     }
 }
 

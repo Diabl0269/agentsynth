@@ -62,8 +62,9 @@ public:
     // Message thread: counts the changes of getTempoMap(), so a view can tell it has to repaint.
     std::uint32_t getTempoMapRevision() const noexcept { return tempoMapRevision_; }
 
-    // Message thread only. Fires after a time signature that differs from the last requested one was queued, from
-    // every path (the transport bar, a project load, undo), so an owner can republish what depends on the bar length.
+    // Message thread only. Fires after a time signature that differs from the last requested one, the song's first or a
+    // change along it, was queued, from every path (the transport bar, the ruler, a project load, undo), so an owner
+    // can republish what depends on the bar length.
     std::function<void()> onTimeSignatureChanged;
 
     // Message thread only. Sets or clears (nullopt = No key) the song key; never touches the audio thread or any note.

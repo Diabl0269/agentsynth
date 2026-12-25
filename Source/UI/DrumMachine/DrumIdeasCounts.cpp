@@ -1,7 +1,6 @@
 // DrumIdeasCounts: the hit counts shown before a take is made (see DrumIdeasCounts.h).
 
 #include "DrumIdeasCounts.h"
-#include "DrumGrid.h"
 #include "DrumIdeasInternal.h"
 
 #include <algorithm>
@@ -14,10 +13,10 @@ namespace {
 
 constexpr double kCountTolerance = 1.0e-6;
 
-std::set<std::pair<int, int>> cellsOf(const std::vector<synth::MidiNote>& notes, double stepBeats) {
+std::set<std::pair<int, int>> cellsOf(const std::vector<synth::MidiNote>& notes, const synth::DrumCellGrid& grid) {
     std::set<std::pair<int, int>> cells;
     for (const auto& note : notes)
-        cells.insert({note.pitch, static_cast<int>(std::floor(note.startBeat / stepBeats + kCountTolerance))});
+        cells.insert({note.pitch, grid.cellOf(note.startBeat)});
     return cells;
 }
 
@@ -36,9 +35,9 @@ int expectedHits(const std::vector<synth::MidiNote>& notes, const Grid& grid, do
         for (const auto& note : notes)
             hits += isKick(note.pitch) || isSnare(note.pitch) ? 1.0 : 0.0;
     const auto rows = detail::randomRows(density, keepKickAndSnare);
-    const int total = drumgrid::stepCount(grid.lengthBeats, grid.stepBeats);
-    for (int step = 0; step < total; ++step) {
-        const double start = step * grid.stepBeats;
+    const auto cells = grid.cellGrid();
+    for (int step = 0; step < cells.count(); ++step) {
+        const double start = cells.start(step);
         if (start >= grid.lengthBeats - kCountTolerance)
             break;
         for (const auto& row : rows)
@@ -48,9 +47,9 @@ int expectedHits(const std::vector<synth::MidiNote>& notes, const Grid& grid, do
 }
 
 HitDiff diffHits(const std::vector<synth::MidiNote>& before, const std::vector<synth::MidiNote>& after,
-                 double stepBeats) {
-    const auto a = cellsOf(before, stepBeats);
-    const auto b = cellsOf(after, stepBeats);
+                 const synth::DrumCellGrid& cells) {
+    const auto a = cellsOf(before, cells);
+    const auto b = cellsOf(after, cells);
     HitDiff diff;
     for (const auto& cell : b)
         diff.added += a.count(cell) == 0 ? 1 : 0;
@@ -61,7 +60,7 @@ HitDiff diffHits(const std::vector<synth::MidiNote>& before, const std::vector<s
 
 void ChangeCounter::reset(const std::vector<synth::MidiNote>& notes, const Grid& grid, std::optional<Style> style) {
     if (style == style_ && grid.lengthBeats == grid_.lengthBeats && grid.beatsPerBar == grid_.beatsPerBar &&
-        grid.stepBeats == grid_.stepBeats && sameHits(notes, notes_))
+        grid.stepBeats == grid_.stepBeats && grid.cells.sameCells(grid_.cells) && sameHits(notes, notes_))
         return;
     notes_ = notes;
     grid_ = grid;
@@ -80,7 +79,7 @@ void ChangeCounter::advance() {
         return;
     const double amount = static_cast<double>(level_) / (kLevels - 1);
     const auto take = detail::varyNotes(notes_, grid_, amount, seed_ + 1, style_);
-    const auto diff = diffHits(notes_, take, grid_.stepBeats);
+    const auto diff = diffHits(notes_, take, grid_.cellGrid());
     sum_ += diff.added + diff.gone;
     if (++seed_ < kSeeds)
         return;
@@ -101,7 +100,7 @@ int ChangeCounter::rough(double amount) const {
     if (notes_.empty())
         return 0;
     const double level = static_cast<double>(levelFor(amount)) / (kLevels - 1);
-    const auto diff = diffHits(notes_, detail::varyNotes(notes_, grid_, level, 1, style_), grid_.stepBeats);
+    const auto diff = diffHits(notes_, detail::varyNotes(notes_, grid_, level, 1, style_), grid_.cellGrid());
     return std::max(1, diff.added + diff.gone);
 }
 

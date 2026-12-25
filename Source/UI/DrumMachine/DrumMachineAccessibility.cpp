@@ -138,6 +138,11 @@ public:
         into.setProperty("heard", owner_.hearNotes_->heardCount());
         into.setProperty("hitCount", static_cast<int>(owner_.cells_.size()));
         into.setProperty("stepCount", owner_.getStepCount());
+        juce::StringArray cellStarts; // absolute beats, to compare with the timeline's grid lines
+        const auto* clip = owner_.clip();
+        for (int i = 0; clip != nullptr && i < std::min(owner_.getStepCount(), 256); ++i)
+            cellStarts.add(juce::String(clip->startBeat + owner_.cellGrid().start(i), 4));
+        into.setProperty("cellStarts", cellStarts.joinIntoString(","));
         into.setProperty("stackedCells",
                          static_cast<int>(std::count_if(owner_.cells_.begin(), owner_.cells_.end(),
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));
@@ -176,19 +181,20 @@ public:
         for (const auto& [key, velocity] : velocities) {
             const int pitch = static_cast<int>(key / 1000000), step = static_cast<int>(key % 1000000);
             const auto marks = owner_.getCellMarks(owner_.rowOfPitch(pitch), step);
+            const double cellStart = owner_.cellGrid().start(step), stepBeats = owner_.getStepBeats();
             if (marks.playsOffStart)
-                playsAt.add(at(pitch, (step + marks.playOffset) * owner_.getStepBeats()));
+                playsAt.add(at(pitch, cellStart + marks.playOffset * stepBeats));
             const auto& hits = owner_.cells_.at(key);
-            const double first = step + (marks.playsOffStart ? marks.playOffset : hits.offset);
+            const double first = (marks.playsOffStart ? marks.playOffset : hits.offset);
             juce::StringArray strikes;
             for (int i = 0; hits.repeat > 1 && i < hits.repeat; ++i)
-                strikes.add(beatText((first + hits.repeatCells * i / hits.repeat) * owner_.getStepBeats()));
+                strikes.add(beatText(cellStart + (first + hits.repeatCells * i / hits.repeat) * stepBeats));
             if (!strikes.isEmpty())
                 repeatsAt.add(juce::String(pitch) + "@" + strikes.joinIntoString("+"));
         }
         for (const auto& slot : owner_.slots_)
-            if (const double length = owner_.shownRowLength(slot.lane.pitch); length > 0.0)
-                rowEnds.add(at(slot.lane.pitch, length * owner_.getStepBeats()));
+            if (const double end = owner_.shownRowLengthBeats(slot.lane.pitch); end > 0.0)
+                rowEnds.add(at(slot.lane.pitch, end));
         into.setProperty("playsAt", playsAt.joinIntoString(","));
         into.setProperty("repeatsAt", repeatsAt.joinIntoString(","));
         into.setProperty("rowEnds", rowEnds.joinIntoString(","));
