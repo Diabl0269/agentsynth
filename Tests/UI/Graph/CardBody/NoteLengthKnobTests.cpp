@@ -8,6 +8,7 @@
 #include "Modules/FX/DelayModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBodySwapTestSeam.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
 
@@ -117,6 +118,27 @@ TEST(NoteLengthKnob, ItStandsExactlyWhereTheFreeKnobDoesWithThePickerUnderItAndA
         EXPECT_FALSE(picker.isVisible()) << "the picker leaves with its knob";
         EXPECT_EQ(built.freeKnob->getBounds(), knobBounds) << "the same bounds, so nothing moves on a flip";
         EXPECT_EQ(built.card->getBounds(), cardBounds);
+    }
+}
+
+// The on-card layout editor outlines the card's own cells: the length knob's holds its picker, and is the free knob's.
+TEST(NoteLengthKnob, TheLayoutEditorsCellHoldsThePickerAndIsTheSameSizeWithSyncOnAndOff) {
+    for (const auto& c : kCases) {
+        SCOPED_TRACE(c.type);
+        CardCanvas canvas;
+        auto built = build(canvas, c);
+        ASSERT_NE(built.knob, nullptr);
+        const auto cellRect = [&built](const char* key) {
+            for (const auto& cell : synth::ui::collectCells(*built.card))
+                if (cell.key == key)
+                    return cell.rect;
+            return juce::Rectangle<int>();
+        };
+        const auto synced = cellRect(c.synced);
+        EXPECT_TRUE(synced.contains(built.knob->getBounds()));
+        EXPECT_TRUE(synced.contains(built.knob->getPicker().getBounds())) << synced.toString();
+        built.setSync(false);
+        EXPECT_EQ(cellRect(c.free), synced);
     }
 }
 
