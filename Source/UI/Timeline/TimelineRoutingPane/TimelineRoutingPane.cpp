@@ -83,6 +83,11 @@ TimelineRoutingPane::TimelineRoutingPane()
         link->setWantsKeyboardFocus(true);
         link->setMouseClickGrabsKeyboardFocus(false);
     }
+    for (auto* segmented : {&monitorSwitch_, &voiceNotes_}) {
+        segmented->setMouseClickGrabsKeyboardFocus(false);
+        for (auto* segment : segmented->getChildren())
+            segment->setMouseClickGrabsKeyboardFocus(false);
+    }
 
     // Children in visual (and so keyboard) order.
     const std::initializer_list<juce::Component*> controls{
