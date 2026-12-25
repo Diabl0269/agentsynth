@@ -134,6 +134,7 @@ TEST_F(ModuleComponentTest, TheBlendLineIsOffByDefaultDrawsWhatPlaysAndIsRemembe
         EXPECT_TRUE(host->map().getBounds().contains(button.getBounds()));
         const auto inMap = button.getBounds().translated(-host->map().getX(), -host->map().getY()).toFloat();
         EXPECT_FALSE(host->map().getPlotArea().intersects(inMap));
+        host->card->setVisible(true); // a hidden card finds nothing under a point
         EXPECT_EQ(host->card->getComponentAt(button.getBounds().getCentre()), &button) << "the map must not cover it";
         for (const auto axis : {MorphMap::Axis::X, MorphMap::Axis::Y})
             EXPECT_FALSE(host->map().getStripBounds(axis).intersects(inMap));
