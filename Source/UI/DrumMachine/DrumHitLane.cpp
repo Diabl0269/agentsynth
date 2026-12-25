@@ -262,11 +262,20 @@ void DrumHitLane::paintBar(juce::Graphics& g, int index) {
     const auto bar = drawnBarBounds(index);
     if (bar.isEmpty())
         return;
-    if (getKind() == DrumLaneKind::Loudness && !hits_[(size_t)index].cell.blocks.empty()) {
-        paintBlocks(g, index);
-    } else {
-        g.setColour(theme.colors.accent.withMultipliedAlpha(barAlpha(index)));
-        g.fillRoundedRectangle(bar.toFloat(), theme.metrics.cornerRadiusSmall);
+    {
+        juce::Graphics::ScopedSaveState state(g);
+        // The focused bar, with every part of it, stands in from the ring.
+        const auto resting = bar.toFloat();
+        const float inset = drumcell::focusInset(resting, focusStepIn_.amount(hits_[(size_t)index].step));
+        if (inset > 0.0f)
+            g.addTransform(juce::RectanglePlacement(juce::RectanglePlacement::stretchToFit)
+                               .getTransformToFit(resting, resting.reduced(inset)));
+        if (getKind() == DrumLaneKind::Loudness && !hits_[(size_t)index].cell.blocks.empty()) {
+            paintBlocks(g, index);
+        } else {
+            g.setColour(theme.colors.accent.withMultipliedAlpha(barAlpha(index)));
+            g.fillRoundedRectangle(resting, theme.metrics.cornerRadiusSmall);
+        }
     }
     // The value reads on hover or while the bar is being set: a bar this narrow has no room for it otherwise. A
     // discrete lane (Repeat, Condition) labels every bar wide enough, since its value is a word.
@@ -294,13 +303,18 @@ void DrumHitLane::paint(juce::Graphics& g) {
                                  static_cast<float>(getWidth()));
         }
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value - 1.0f, juce::Font::plain));
+        std::optional<std::int64_t> ringed;
+        if (showsFocusRing(*this) && focusedHit_ >= 0 && focusedHit_ < static_cast<int>(hits_.size()))
+            ringed = hits_[(size_t)focusedHit_].step;
+        focusStepIn_.follow(ringed);
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
     }
     if (showsFocusRing(*this) && focusedHit_ >= 0) {
         const auto bar = drawnBarBounds(focusedHit_);
         if (!bar.isEmpty())
-            drumcell::strokeFocusRing(g, theme, bar.toFloat(), theme.metrics.cornerRadiusSmall);
+            drumcell::strokeFocusRing(g, theme, bar.toFloat(), theme.metrics.cornerRadiusSmall,
+                                      getLocalBounds().toFloat());
     }
 }
 
