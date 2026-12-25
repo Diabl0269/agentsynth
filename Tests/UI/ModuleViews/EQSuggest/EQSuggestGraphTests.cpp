@@ -18,9 +18,8 @@ public:
         : ModuleBase("Noise", 0, 2) {}
     void prepareToPlay(double, int) override {}
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override {
-        const auto sound = noise.next(buffer.getNumSamples());
-        for (int ch = 0; ch < 2; ++ch)
-            buffer.copyFrom(ch, 0, sound.data(), (int)sound.size());
+        noise.fill(buffer.getWritePointer(0), buffer.getNumSamples());
+        buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
     }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }

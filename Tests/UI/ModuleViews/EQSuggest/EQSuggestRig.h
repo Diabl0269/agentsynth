@@ -18,11 +18,10 @@ public:
         synth::eq::writeBiquad(synth::eq::BandType::Peak, 300.0f, humpDb, 1.4f, kRate, low_.c);
         synth::eq::writeBiquad(synth::eq::BandType::Peak, 3000.0f, humpDb * 0.7f, 1.4f, kRate, high_.c);
     }
-    std::vector<float> next(int samples) {
-        std::vector<float> out((size_t)samples);
-        for (auto& x : out)
-            x = high_.run(low_.run(level_(random_)));
-        return out;
+    /** Allocates nothing, so a module may call it while it renders. */
+    void fill(float* out, int samples) {
+        for (int i = 0; i < samples; ++i)
+            out[i] = high_.run(low_.run(level_(random_)));
     }
     static constexpr double kRate = 48000.0;
 
@@ -78,8 +77,9 @@ struct SuggestRig {
     /** The song plays (or stands still) while the window runs. */
     void run(double seconds, bool sounding = true) {
         constexpr int kHop = 1600;
+        std::vector<float> sound((size_t)kHop);
         for (double at = 0.0; at < seconds; at += kHop / HumpedNoise::kRate) {
-            auto sound = noise.next(kHop);
+            noise.fill(sound.data(), kHop);
             if (!sounding)
                 std::fill(sound.begin(), sound.end(), 0.0f);
             source.output.tap->push(sound.data(), sound.data(), kHop, HumpedNoise::kRate);
