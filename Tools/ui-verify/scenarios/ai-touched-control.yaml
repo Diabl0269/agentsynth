@@ -18,11 +18,11 @@ steps:
   - click: {id: toggleAiPanel}
   - wait: {settleMs: 800}
   - expect: {id: aiSelectionChips, contains: {chips: "0"}}
-  - glide: {name: cutoff-chip, frames: 30, do: {drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", fromX: 14, fromY: 14, toX: 14, toY: -20}}}
+  - drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", fromX: 14, fromY: 14, toX: 14, toY: -20}
   - expect: {id: aiSelectionChips, contains: {chipTexts: "Control: Cutoff on Filter"}, within_ms: 2000}
   - wait: {settleMs: 700}
   - mark: {check: 1, name: cutoff-chip}
-  - glide: {name: resonance-chip, frames: 30, do: {drag: {from: "card:Filter > Resonance", to: "card:Filter > Resonance", fromX: 14, fromY: 14, toX: 14, toY: -20}}}
+  - drag: {from: "card:Filter > Resonance", to: "card:Filter > Resonance", fromX: 14, fromY: 14, toX: 14, toY: -20}
   - expect: {id: aiSelectionChips, contains: {chipTexts: "Control: Resonance on Filter", chips: "1"}, within_ms: 2000}
   - wait: {settleMs: 700}
   - mark: {check: 2, name: resonance-chip}

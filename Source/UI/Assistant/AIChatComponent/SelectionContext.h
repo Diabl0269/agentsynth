@@ -187,12 +187,20 @@ inline std::optional<Part> tracksPart(const juce::StringArray& tracks) {
     return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::tracks, full});
 }
 
-inline std::optional<Part> notesPart(int count, const juce::String& clipName) {
+/** The selected notes of the open clip: "4 notes in Bass", and one alone by its pitch, "C3 note in Bass" (`onlyNote`,
+ *  empty when it is not known), with `id` telling it from another note of that pitch. */
+inline std::optional<Part> notesPart(int count, const juce::String& clipName, const juce::String& onlyNote = {},
+                                     const juce::String& id = {}) {
     if (count <= 0)
         return std::nullopt;
     const auto clip = oneLine(clipName);
-    return Part{Kind::notes, juce::String(count) + (count == 1 ? " note" : " notes") +
-                                 (clip.isEmpty() ? juce::String() : " in " + clip)};
+    const bool named = count == 1 && onlyNote.isNotEmpty();
+    return Part{Kind::notes,
+                (named ? onlyNote + " note" : juce::String(count) + (count == 1 ? " note" : " notes")) +
+                    (clip.isEmpty() ? juce::String() : " in " + clip),
+                0,
+                {},
+                named ? id : juce::String()};
 }
 
 /** "3 points in Cutoff on Filter, bars 5-6": what is selected in one automation lane. */

@@ -4,11 +4,27 @@
 #include "AudioEngine/RealtimeScope.h"
 #include "RenderShortcuts.h"
 
+namespace {
+// Hands the finished output (after Mix, Pan and any fade) to whoever listens to this module, on every way out of
+// processBlock. A joined jack carries one signal on both legs. A channel strip captures inside its own render instead,
+// before the solo gate.
+struct ListenAtReturn {
+    ModuleBase& module;
+    const juce::AudioBuffer<float>& output;
+    ~ListenAtReturn() {
+        const auto& point = module.listenPoint();
+        if (point.hasTap() && !point.capturesInsideRender())
+            point.capture(output, module.isDualIO() ? module.rightAudioLegChannel() : 0, module.getSampleRate());
+    }
+};
+} // namespace
+
 void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     // Defined here, not inline in the header, so the sanitizer header is not reached by every file that includes
     // ModuleBase.h.
     const synth::RealtimeModuleScope realtimeScope; // run-rtsan build only: this module's render is checked
     const synth::CableProbeTap probeTap(outputStage_.cableProbe(), instanceSerial_, buffer); // on every way out below
+    const ListenAtReturn listenAtReturn{*this, buffer};
     if (outputStage_.frozen()) {
         // A frozen track's chain: no render, no output, nothing left over for the next module (a rendered copy plays
         // into the channel strip instead).

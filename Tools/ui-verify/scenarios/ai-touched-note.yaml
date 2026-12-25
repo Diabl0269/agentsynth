@@ -1,5 +1,5 @@
 # A plain click on a note names it in the chat. The user has the AI panel open, opens Clip 1 in the piano roll and clicks
-# its first note: the chip "1 note in Clip 1" comes in above the message field.
+# its first note: the chip "C3 note in Clip 1" comes in above the message field.
 # Check 3: open a clip and click a note, and the chip names the note.
 record: true
 motion: true
@@ -24,6 +24,6 @@ steps:
   - expect: {id: pianoRollZoomState, selectedNotes: 0}
   - glide: {name: note-chip-in, frames: 30, do: {click: {id: timelinePianoRoll, x: 110, y: 290}}}
   - expect: {id: pianoRollZoomState, selectedNotes: 1, within_ms: 2000}
-  - expect: {id: aiSelectionChips, contains: {chipTexts: "1 note in Clip 1"}, within_ms: 2000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "C3 note in Clip 1"}, within_ms: 2000}
   - wait: {settleMs: 700}
   - mark: {check: 3, name: note-chip}

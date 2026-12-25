@@ -295,6 +295,10 @@ add_library(Core STATIC
     Source/Mixer/SoloAudibleSet.h
     Source/Mixer/SoloAudibleSet.cpp
     Source/Mixer/PeakMeterLatch.h
+    Source/Mixer/LoudnessMeter.h
+    Source/Mixer/LoudnessMeter.cpp
+    Source/Mixer/MasterLoudness.h
+    Source/Mixer/MasterLoudness.cpp
     Source/Mixer/MixerViewDoc.h
     Source/Mixer/MixerViewDoc.cpp
     Source/Mixer/MixerSends/MixerSends.h
@@ -351,6 +355,7 @@ add_library(Core STATIC
     Source/Timeline/TimelineReconciler.cpp
     Source/Timeline/TimelineReconciler.h
     Source/Timeline/TimelineSnapshot.cpp
+    Source/Timeline/AudioClipEdgeDeclick.h
     Source/Timeline/TimelineSnapshot.h
     Source/Timeline/TimelineSnapshotExchange.h
     Source/Timeline/TrackOwnership.cpp
@@ -560,6 +565,7 @@ include(cmake/SoundPackSources.cmake)
 include(cmake/SoundBrowserSources.cmake)
 include(cmake/FilterSources.cmake)
 include(cmake/ParametricEQSources.cmake)
+include(cmake/ListeningSources.cmake)
 include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
 include(cmake/UndoSources.cmake)

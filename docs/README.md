@@ -10,6 +10,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/architecture/project-bundle.md`](architecture/project-bundle.md) — ProjectBundle (.agsproj): open/save, bundle-relative module file refs, recent projects, dirty state, autosave, welcome screen
 - [`docs/architecture/module-base.md`](architecture/module-base.md) — ModuleBase (logical-port API, bypass/mute contract, output level stage) + supporting components (LayoutUtil, ModuleComponent, AppUndoManager, LookAndFeel)
 - [`docs/architecture/graph-queries.md`](architecture/graph-queries.md) — per-edit passes ask the graph through lookups built once (ConnectionIndex, NodeUuidCache, MixerGraphView), and what still grows with the project
+- [`docs/architecture/channel-listening.md`](architecture/channel-listening.md) — reading the live spectrum of any channels and finding where two clash: the tap point, the background worker, lifetime, the clash rule
 - [`docs/architecture/graph-editor.md`](architecture/graph-editor.md) — GraphEditor: per-concern translation units and the three collaborator classes
 - [`docs/architecture/app-wiring.md`](architecture/app-wiring.md) — who owns the live TimelineDoc and every hook that keeps it in step; audio recording, latency alignment, AudioClipStreamer, asset management, Collect & Archive
 - [`docs/architecture/plugin-layer.md`](architecture/plugin-layer.md) — VST3/AU host modes, ownership, state format; hosting third-party plugins inside our own graph
@@ -90,8 +91,9 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/mixer/output-pairs.md`](mixer/output-pairs.md) — the strip's Output chip: a channel on interface outputs 3/4, 5/6, ... straight past Master, the fallback to Main, app only
 - [`docs/mixer/channel-link.md`](mixer/channel-link.md) — linking strips so faders, mute and solo move together: the view-doc model, the one-undo-step follow, the G key, the link chip
 - [`docs/mixer/fader.md`](mixer/fader.md) — the mixer fader's own Cubase-like taper (FRO150): UI-only position mapping vs. the linear-dB parameter, Shift fine-drag, Cmd-click/double-click reset
-- [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level and peak numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
+- [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level, peak and loudness numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
 - [`docs/mixer/meters.md`](mixer/meters.md) — the per-reader peak latch, dB scale and taper, ballistics, colour zones, user-editable meter colours, the clip readout, the track header chip
+- [`docs/mixer/loudness.md`](mixer/loudness.md) — Master's LUFS readouts (last 3 s, whole song), the BS.1770-4 meter behind them, when the whole-song number restarts, the exported file's loudness
 - [`docs/mixer/panel.md`](mixer/panel.md) — what the mixer panel shows, placement and detachable windows, unbinding before a graph change, keyboard navigation and accessibility
 - [`docs/mixer/eq-thumbnail.md`](mixer/eq-thumbnail.md) — a strip's EQ response curve and the bypass button beside it
 - [`docs/mixer/plugin-off-badge.md`](mixer/plugin-off-badge.md) — the badge on a track header and mixer column when a plugin was switched off after a crash
@@ -107,6 +109,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 
 - [`docs/timeline/timeline.md`](timeline/timeline.md) — hub: the panel shell, its regions, the bottom dock, panel height and the show/hide slide
 - [`docs/timeline/view.md`](timeline/view.md) — `TimelineViewState`: beat↔pixel mapping, snap divisions, the lanes grid, wheel/pinch/keyboard zoom and scroll
+- [`docs/timeline/punch.md`](timeline/punch.md) — punch in and out: the range, its flags and commands, what a take replaces
 - [`docs/timeline/ruler.md`](timeline/ruler.md) — the ruler strip: tick density, the two gesture zones, the loop brace, markers
 - [`docs/timeline/tracks.md`](timeline/tracks.md) — track header rows: binding and channel chips, M/S/R, focus, drag-to-reorder, the row context menu
 - [`docs/timeline/take-comping.md`](timeline/take-comping.md) — loop-recording passes kept as take lanes, swipe comping into plain crossfaded clips, keys, save format
@@ -131,7 +134,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/timeline/lane-motion.md`](timeline/lane-motion.md) — lane blocks and modulator rows growing in, shrinking away and gliding on undo and redo
 - [`docs/timeline/patch-section.md`](timeline/patch-section.md) — the Patch section: a heading per voice for lanes no track plays, the shared mark, and where lanes move on a group edit
 - [`docs/timeline/hand-on-a-lane.md`](timeline/hand-on-a-lane.md) — turning a knob whose lane plays: the hand wins, the lane shows it, then glides back
-- [`docs/timeline/modulator-row-identity.md`](timeline/modulator-row-identity.md) — a modulator row replaced in place (Change source, Change parameter, their undo) keeps its row, slot and fold
+- [`docs/timeline/modulator-row-identity.md`](timeline/modulator-row-identity.md) — a modulator row replaced in place (Change source, Change parameter, their undo) keeps its row, slot and height
 - [`docs/timeline/lane-controls.md`](timeline/lane-controls.md) — the control chips on a lane header and mod row: the catalogue, the shown set per lane kind, the "+" row and Edit controls
 - [`docs/timeline/piano-roll.md`](timeline/piano-roll.md) — the per-clip MIDI note editor
 - [`docs/timeline/controller-lanes.md`](timeline/controller-lanes.md) — mod wheel, expression and other CC curves drawn under a clip's notes: editing, data, playback

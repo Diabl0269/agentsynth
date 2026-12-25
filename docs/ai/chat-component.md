@@ -373,7 +373,7 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 | Clips | `TimelinePanelComponent::getClipSelection`: name (its track's when it has none) and bar span | "Clip: Bass, bars 17-32" |
 | Bars | the Range tool's `getRangeSpan`, with its tracks in the tooltip | "Bars 9-16" |
 | Tracks | `selectedTracks()` (the mixer strips share it), only when no clip or range is selected: those already name their tracks | "Track: Bass" |
-| Notes | the open piano roll's selected notes | "4 notes in Bass" |
+| Notes | the open piano roll's selected notes | "4 notes in Bass"; one alone by its pitch, "C3 note in Bass" |
 | Automation points | the selected points of each lane whose curve shows | "3 points in Cutoff on Filter, bars 5-6" |
 | Sections | the section strip's selected blocks | "Section: Chorus, bars 9-16" |
 | Marker, Control | what was [touched last](#selection-as-context) | "Marker: Drop, bar 9", "Control: Cutoff on Filter" |

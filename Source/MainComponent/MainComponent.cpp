@@ -295,6 +295,7 @@ MainComponent::~MainComponent() {
     synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
     touchedControl_.reset();                     // it listens to the whole desktop and reads the canvas
     nameLinks_.reset();                          // its hooks hold the canvas and the timeline
+    timelineOpsHost_.stopGainStaging();          // a timer that writes the status bar and the graph
     aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
     canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away

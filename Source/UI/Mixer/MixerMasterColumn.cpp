@@ -4,11 +4,13 @@
 // MixerColumnMidiLearn.cpp's own file comment for the design this mirrors.
 #include "MixerMasterColumn.h"
 #include "MixerColumnComponent.h"
+#include "MixerLoudnessReadouts.h"
 #include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Theme/CardDepth.h"
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Mixer/MasterLoudness.h"
 #include "Mixer/PeakMeterLatch.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
@@ -37,7 +39,10 @@ void MixerMasterColumn::setHeaderContextMenu(std::function<void(const juce::Mous
     header_.onContextMenu = std::move(callback);
 }
 
-MixerMasterColumn::MixerMasterColumn() {
+MixerMasterColumn::~MixerMasterColumn() = default;
+
+MixerMasterColumn::MixerMasterColumn()
+    : loudness_(std::make_unique<MixerLoudnessReadouts>()) {
     // Without this, Master's own group AccessibilityHandler (the default, unspecified-role
     // one Component provides) reads an empty title -- MixerDirectColumn's ctor sets the same "own
     // component" title for the identical reason (that class's own comment on setTitle("Direct")).
@@ -84,6 +89,12 @@ MixerMasterColumn::MixerMasterColumn() {
     fader_.setLevelFieldId("Master level field");
     addAndMakeVisible(meterReadout_);
     meterReadout_.onResetAllRequested = [this] {
+        if (onResetAllMetersRequested)
+            onResetAllMetersRequested();
+    };
+    addAndMakeVisible(*loudness_);
+    loudness_->onResetWholeSong = [this] { resetWholeSongLoudness(); };
+    loudness_->onResetAllRequested = [this] {
         if (onResetAllMetersRequested)
             onResetAllMetersRequested();
     };
@@ -317,11 +328,22 @@ void MixerMasterColumn::refreshMeter(float elapsedSeconds) {
     meter_.peakProvider = [this](int leg) { return takeMeterPeak(leg); };
     meter_.refresh(elapsedSeconds);
     meterReadout_.updatePeak(std::max(meter_.getDisplayedDbForTest(0), meter_.getDisplayedDbForTest(1)));
+    if (audioEngine_ != nullptr)
+        loudness_->update(audioEngine_->getMasterLoudness().read(), elapsedSeconds);
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     // Same tick also keeps the armed breathing outline animating -- see
     // repaintArmedMidiLearnOutline()'s own comment.
     repaintArmedMidiLearnOutline();
+}
+
+// The engine's number, not this column's: every open mixer view shows the reset.
+bool MixerMasterColumn::resetWholeSongLoudness() {
+    if (audioEngine_ == nullptr)
+        return false;
+    audioEngine_->getMasterLoudness().requestIntegratedReset();
+    loudness_->update(audioEngine_->getMasterLoudness().read(), 0.0f);
+    return true;
 }
 
 // ============================================================================
@@ -488,8 +510,8 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
 }
 
 // Master lays out against the SAME shared MixerSectionLayout geometry as every strip column, so its
-// Inserts row and its fader line up with theirs: the Sends, EQ and pan rows Master has no content for
-// stay empty.
+// Inserts row and its fader line up with theirs: the Sends and EQ rows Master has no content for stay
+// empty, and the pan row holds its loudness.
 void MixerMasterColumn::resized() {
     const auto geometry = sectionLayout_->resolve(getHeight());
     const auto inner = getLocalBounds().reduced(MixerSectionLayout::kColumnInset);
@@ -506,6 +528,8 @@ void MixerMasterColumn::resized() {
         insertsArea.withHeight(juce::jmin(insertsArea.getHeight(), MixerSectionLayout::kCollapsedHeight)));
     for (size_t i = 0; i < dividers_.size(); ++i)
         dividers_[i].setBounds(row(geometry.dividerTop[i], MixerSectionLayout::kDividerHeight));
+
+    loudness_->setBounds(row(geometry.panTop, geometry.panHeight));
 
     // Shares the mute row -- mute on the left, the pan-law control on the right.
     // The two buttons keep the same inset and gap as a strip's mute and solo pair.

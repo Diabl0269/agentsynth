@@ -581,7 +581,11 @@ private:
                 if (key == &kReturn && !takesReturn(*place, w.id))
                     continue;
                 // Left leaves the first strip for the side pane; the focused column is wherever the walk left it, so
-                // Left runs on to the first strip (not judged: it stays on the panel).
+                // Left runs on to the first strip (not judged: it stays on the panel). The Down keys before it may have
+                // gone more than one row into that column, which the one Up does not undo, and a row keeps Left for
+                // itself: Escape leaves the rows first, as a user would.
+                if (key == &kLeft && w.id == "mixer" && mixerFocusView(mc_).inRows)
+                    deliver(*place, kEscape);
                 if (key == &kLeft && w.id == "mixer")
                     for (int i = 0; i < 40 && juce::Component::getCurrentlyFocusedComponent() == place; ++i)
                         deliver(*place, key->press);
