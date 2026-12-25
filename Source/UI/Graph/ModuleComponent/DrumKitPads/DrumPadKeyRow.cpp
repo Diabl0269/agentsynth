@@ -16,8 +16,7 @@ DrumPadKeyRow::DrumPadKeyRow(DrumKitModule& kit)
     toggle_.getProperties().set(synth::ui::kSwitchToggleProperty, true);
     toggle_.setComponentID("drumFollowSongKey");
     toggle_.setTitle("Follow song key");
-    toggle_.setTooltip("Instrument, tuned drum and file pads with a root play the nearest note in the song key. Hats, "
-                       "cymbals, noise and recorded kit sounds stay as they are.");
+    toggle_.setTooltip("Tuned pads play the nearest note in the song key. Hats, cymbals and noise stay put.");
     toggle_.setWantsKeyboardFocus(true);
     addAndMakeVisible(toggle_);
     attachment_ = std::make_unique<juce::ButtonParameterAttachment>(kit.followSongKeyParameter(), toggle_);

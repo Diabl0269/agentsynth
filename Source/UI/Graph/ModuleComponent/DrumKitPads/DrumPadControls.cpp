@@ -168,8 +168,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
     };
     addChildComponent(open_);
     pitch_.setComponentID("drumPadPitch");
-    pitch_.setTooltip("Sound's pitch: the note this pad's instrument plays, before Tune. Trigger key is what you press "
-                      "to play the pad.");
+    pitch_.setTooltip("Sound's pitch: the note this pad's instrument plays, before Tune.");
     pitch_.setTypable(true);
     pitch_.onStep = [this](int delta) {
         if (onPitchStep)

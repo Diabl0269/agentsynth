@@ -71,8 +71,7 @@ void DrumPadControls::setUpFollowControls() {
     root_.setComponentID("drumPadRoot");
     root_.setTypable(true);
     root_.setWidestValueText("C#-2");
-    root_.setTooltip("The note this file sounds at. Set it so the pad can follow the song key. A note in the file's "
-                     "name fills it in.");
+    root_.setTooltip("The note this file sounds at. Set it so the pad can follow the song key.");
     root_.onStep = [this](int delta) {
         if (onRootStep)
             onRootStep(delta);

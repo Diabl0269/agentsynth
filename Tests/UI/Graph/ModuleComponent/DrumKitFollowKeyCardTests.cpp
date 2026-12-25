@@ -2,6 +2,7 @@
 // Following the song key on the Drum Kit's card: the switch and the key's name, the note on each tile, the picked
 // pad's tick and readout, a file pad's Root, the line naming two pads on one note, keys and undo.
 
+#include "../../../Modules/Sampler/SamplerTestWavs.h"
 #include "../CardBody/CardCanvas.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "AppUndoManager.h"
@@ -137,10 +138,10 @@ TEST(DrumKitFollowKeyCard, SwitchingOnGivesTheTickItsOwnPlaceBesideTheReadout) {
 
 TEST(DrumKitFollowKeyCard, AFilePadAsksForItsRootAndTheStepperSetsItAsOneUndoStep) {
     FollowScene scene;
-    auto pad = scene.kit().pad(0);
-    pad.kind = synth::drums::PadKind::File;
-    pad.file = "/nowhere/vox.wav";
-    scene.kit().setPad(0, pad);
+    sampler_test::TempDir dir;
+    const auto wav = dir.file("vox.wav");
+    sampler_test::writeWav(wav, 2000, 1, 44100.0, [](int, int) { return 0.5f; });
+    ASSERT_TRUE(scene.kit().setPadFile(0, wav));
     scene.pads().poll();
     scene.setKey(kDMinor);
     auto& root = scene.controls().rootStepper();
@@ -157,6 +158,7 @@ TEST(DrumKitFollowKeyCard, AFilePadAsksForItsRootAndTheStepperSetsItAsOneUndoSte
 TEST(DrumKitFollowKeyCard, TheCaptionNamesTwoPadsTheKeyPutOnOneNote) {
     FollowScene scene;
     scene.twoInstrumentPads();
+    scene.pads().grid().pick(0, true); // a silent pick's hint would hold the caption line for a moment
     EXPECT_TRUE(scene.pads().sharedNoteText().isEmpty());
     scene.setKey(kDMinor);
     EXPECT_EQ(scene.pads().caption().getText(), "Pluck hi and Pluck lo both sound F3");

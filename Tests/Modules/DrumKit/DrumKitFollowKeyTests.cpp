@@ -195,12 +195,13 @@ TEST(DrumKitFollowKey, FollowOffOrNoKeyRendersAsBefore) {
     }
 }
 
-// G# minor holds none of the kick's G, the snare's F# is in it (stays), the low tom's A2 moves; the hat never does.
+// G# minor holds neither the kick's G nor the high floor tom's (43), so both move. The snare's F# and the tom's A# (45)
+// are in it and stay, as does everything without a pitch.
 TEST(DrumKitFollowKey, TonalDrumsMoveAndUnpitchedOnesStayPut) {
     const auto key = synth::makeScale(8, 1); // G# A# B C# D# E F#
-    for (const int note : {36, 45})
+    for (const int note : {36, 43})
         EXPECT_NE(render(true, key, note), render(false, key, note)) << note;
-    for (const int note : {38, 42, 39, 49, 56, 37})
+    for (const int note : {38, 45, 42, 39, 49, 56, 37})
         EXPECT_EQ(render(true, key, note), render(false, key, note)) << note;
 }
 
