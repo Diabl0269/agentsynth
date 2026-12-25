@@ -388,7 +388,7 @@ TEST(IconLibraryTest, ActionDockBackIconEnumOrdinalAndBinaryData) {
     // Appended immediately before kCount, after MixerSplit, so no existing ordinal moved.
     EXPECT_EQ((int)Icon::ActionDockBack, 47);
     EXPECT_EQ((int)Icon::MixerSplit, 46);
-    EXPECT_EQ((int)Icon::kCount, 63);
+    EXPECT_EQ((int)Icon::kCount, 65);
     EXPECT_NE((int)Icon::ActionDockBack, (int)Icon::ActionDetachWindow);
 
     IconLibrary lib;
