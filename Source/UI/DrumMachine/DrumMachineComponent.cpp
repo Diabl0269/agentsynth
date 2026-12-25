@@ -262,6 +262,7 @@ void DrumMachineComponent::closeGrid() {
     endGesture(false);
     velocityTween_.clear();
     blockTween_.clear();
+    focusStepIn_.reset();
     motionAnim_.stop(vblank_);
     rowAnim_.stop(vblank_);
     hitMotions_.clear();
