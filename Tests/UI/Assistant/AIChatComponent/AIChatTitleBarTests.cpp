@@ -3,8 +3,8 @@
 // and theme-sweep.
 #include "../../../TestWait.h"
 #include "../../Layout/MainPopoverKeys.h"
+#include "../../Theme/ThemeSweep/ThemeSweepRoot.h"
 #include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
-#include "../../Theme/ThemeSweep/ThemeSweepToolbarHelpers.h"
 #include "AIChatComponentTestFixture.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Theme/IconGlyphs.h"

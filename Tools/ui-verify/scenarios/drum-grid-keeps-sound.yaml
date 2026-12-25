@@ -36,14 +36,14 @@ steps:
   - expect: {id: drumMachineState, rowEnds: "36@3.625"}
   - click: {id: "drumLaneChips > Nudge"}
   - wait: {settleMs: 500}
-  - click: {id: drumNudgeLane, x: 469}
+  - click: {id: drumNudgeLane, x: 469, y: 24}
   - key: {keys: right}
   - key: {keys: shift+up}
   - wait: {settleMs: 400}
   - expect: {id: drumMachineState, playsAt: "36@1.03125"}
   - click: {id: "drumLaneChips > Repeat"}
   - wait: {settleMs: 500}
-  - click: {id: drumRepeatLane, x: 152}
+  - click: {id: drumRepeatLane, x: 152, y: 24}
   - key: {keys: left}
   # Down to Off, then Up past Flam to 2.
   - key: {keys: down}

@@ -102,6 +102,9 @@ public:
     /** A double-click on no dot in the margin around the plotted area (the focus ring's room) is not a band: the owner
      * takes it as a double-click on the surface behind the curve (the EQ card opens its window). */
     std::function<void(const juce::MouseEvent&)> onMarginDoubleClick;
+    /** Paints over the spectrum and under the grid and curve, in the plot's own coordinates (`w` x `h` at the origin),
+     *  clipped to it. Optional. */
+    std::function<void(juce::Graphics&, float w, float h)> paintBehindCurve;
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;
@@ -199,6 +202,9 @@ public:
 
     /** Adds a band at `p` and selects it; returns its slot, or -1 when all 24 are on. */
     int addPointAt(juce::Point<float> p);
+
+    /** Adds a Bell at `freqHz` and 0 dB, whatever slot it lands in, and selects it; -1 when all 24 are on. */
+    int addBellAt(float freqHz);
 
     /** Adds a Bell at 0 dB in the widest gap between the bands that are on (the strip's + chip). -1 when full. */
     int addBandInLargestGap();
@@ -360,7 +366,7 @@ private:
     void syncReadouts();
     /** Retargets every dot's solo look to the module's solo and tells the listeners when it changed. */
     void syncSolo();
-    int addBandAt(float freqHz, float gainDb);
+    int addBandAt(float freqHz, float gainDb, bool asBell = false);
     void refreshAccessibilityValue();
     void beginGesture() {
         if (onGestureStart)

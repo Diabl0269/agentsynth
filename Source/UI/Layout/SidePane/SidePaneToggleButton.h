@@ -1,21 +1,21 @@
 #pragma once
 
-#include "UI/Layout/IconButton.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/SidePane/SidePane.h"
+#include "UI/Layout/SpaceClaimingButton.h"
+#include "UI/Theme/IconGlyphs.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 // SidePaneToggleButton.h (docs/layout/side-pane.md): the button at the left end of a tab's own top bar
 // that shows or hides that tab's SidePane. Follows the pane it is bound to: on while the pane is open,
-// hidden while the pane has no content. A bare synth::ui::IconButton: the window glyph's left strip fills
-// while the pane is open (Glyph::SidePaneOpen) and every colour and the focus ring come from drawIconButton.
+// hidden while the pane has no content. A neutral ToolbarButton, like the rest of its bar: the window glyph's left
+// strip fills while the pane is open (Glyph::SidePaneOpen).
 namespace synth::ui {
 
 class SidePaneToggleButton
-    : public IconButton
+    : public SpaceClaimingButton<ToolbarButton>
     , private juce::ChangeListener {
 public:
-    static constexpr int kWidth = 28;
-
     SidePaneToggleButton();
     ~SidePaneToggleButton() override;
 
@@ -23,6 +23,12 @@ public:
     void bind(SidePane* pane);
     /** The key text appended to the tooltip, e.g. "Cmd+Shift+B"; empty for none. */
     void setShortcutText(const juce::String& text);
+
+    synth::theme::Glyph currentGlyph() const noexcept {
+        return getToggleState() ? synth::theme::Glyph::SidePaneOpen : synth::theme::Glyph::SidePane;
+    }
+    bool paintsOwnGlyph() const override { return true; }
+    void paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink, bool lit) const override;
 
 private:
     void changeListenerCallback(juce::ChangeBroadcaster*) override { refresh(); }

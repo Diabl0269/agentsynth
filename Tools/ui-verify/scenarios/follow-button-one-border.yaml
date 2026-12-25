@@ -1,12 +1,12 @@
-# The timeline bar's Follow button has one outline, the Snap chip's height and the same gap to the panel's top edge,
+# The timeline bar's Follow button is one chip after the metronome, with the Snap chip's height and the same gap to the panel's top edge,
 # at rest, lit and with the keyboard ring on it (FRO2827).
 #
-# What a user does: opens the timeline and looks at the Follow button left of Snap (check 1: one outline, top and bottom
-# in line with Snap). Clicks it, so it follows the playhead (check 2: still one outline, now with the lit wash). Tabs to
+# What a user does: opens the timeline and looks at the Follow button after the metronome (check 1: one chip, top and
+# bottom in line with Snap). Clicks it, so it follows the playhead (check 2: still one chip, now filled with the accent). Tabs to
 # it with the keyboard (check 3: one focus ring). Stills at 8x of the button and the whole bar row.
 motion: true
 record: true
-pop_check: {off: "the proof is the button's outline and rows; the lit fade is filmed by the click glide"}
+pop_check: {off: "the proof is the button's chip and rows; the lit fade is filmed by the click glide"}
 save_project: fro2827 follow button
 settings:
   themeId: obsidian
@@ -35,9 +35,10 @@ steps:
   - hover: {id: timelineSnapToggle}   # the pointer comes to the bar; the keys then walk the ring onto Follow (the clip films both)
   - key: {keys: cmd+shift+up}
   - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
-  - key: {keys: end}
-  - key: {keys: left}
-  - key: {keys: left}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
   - expect: {id: timelineTopBarRing, topBarRing: "Follow Playhead"}
   - mark: {check: 3, name: follow-ring}
   - wait: {settleMs: 500}

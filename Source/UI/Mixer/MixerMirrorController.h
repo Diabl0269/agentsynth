@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
-#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -16,6 +15,7 @@ class AppLookAndFeel;
 
 namespace synth::ui {
 
+class DockBackButton;
 class MixerPanelComponent;
 
 // MixerMirrorController.h (docs/mixer/panel.md#placement-and-detachable-windows): owns
@@ -113,7 +113,7 @@ private:
     juce::ApplicationProperties& appProperties_;
     ConfigureFn configure_;
     std::unique_ptr<MixerPanelComponent> mirror_;
-    DockBackButton dockBackButton_;
+    std::unique_ptr<DockBackButton> dockBackButton_;
     // Declared LAST -- see the class comment on destruction order.
     std::unique_ptr<DetachedPanelWindow> window_;
 

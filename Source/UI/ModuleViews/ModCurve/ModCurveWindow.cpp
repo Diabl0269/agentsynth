@@ -249,7 +249,7 @@ void ModCurveWindowContent::resized() {
     doneButton_.setBounds(bottom.removeFromRight(90));
     bottom.removeFromRight(8);
     resetButton_.setBounds(bottom.removeFromRight(90));
-    // The two chips are as tall as the whole bottom row, for their ring room.
+    // The two chips paint their 24 px in the middle of the whole bottom row.
     snapButton_.setBounds(
         bottom.removeFromLeft(snapButton_.getPreferredWidth()).withY(bottomRow.getY()).withHeight(kBottomRowH));
     bottom.removeFromLeft(kBottomGap / 2);

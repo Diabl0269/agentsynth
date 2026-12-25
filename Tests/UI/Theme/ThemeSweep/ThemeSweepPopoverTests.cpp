@@ -5,6 +5,7 @@
 // exempt with a reason; a new popover content that is in neither fails ThemeSweepPopovers.EveryPopoverContentIsListed
 // (docs/layout/theming.md, "Theme sweep guard").
 #include "../../Layout/PopoverRegistry.h"
+#include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "Transport/TransportService.h"
@@ -100,6 +101,7 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return std::make_unique<Owned>();
                         },
                         {}});
+        list.push_back({"EQComparePopover", [] { return synth::test::makeComparePopover(); }, {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
         list.push_back({"GrooveFeelPanel",
                         [] {

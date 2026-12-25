@@ -5,6 +5,7 @@
 // something but was never given the other two routes.
 
 #include "../../../StubPluginInstance.h"
+#include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "../CardBody/CardCanvas.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "CardPopOutRoutes.h"
@@ -71,6 +72,20 @@ TEST(CardPopOutRoutes, ParametricEQ) {
     canvas.editor.updateComponents();
     OpenedLog log;
     expectThreeRoutes(canvas, id, log, "eq");
+}
+
+// Every way to open the window goes through one place, so one is enough here: the app's project comes with it.
+TEST(CardPopOutRoutes, ParametricEQWindowGetsCompareFromTheApp) {
+    CardCanvas canvas;
+    const auto id = canvas.add(std::make_unique<ParametricEQModule>(), 0, 0);
+    canvas.editor.updateComponents();
+    canvas.editor.getCardKeyboard().setEqCompareSource(std::make_unique<synth::test::FakeEqCompareSource>());
+    OpenedLog log;
+    canvas.editor.selectModule(id, false);
+    ASSERT_TRUE(canvas.editor.getCardKeyboard().keyPressed(juce::KeyPress('e')));
+    ASSERT_NE(log.eq, nullptr);
+    EXPECT_NE(log.eq->getCompare(), nullptr);
+    log.closeAll();
 }
 
 // Gesture double-claim guard: the EQ card has three kinds of double-click. The curve's plot adds a band (a dot

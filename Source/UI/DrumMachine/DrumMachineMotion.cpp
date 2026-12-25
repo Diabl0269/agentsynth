@@ -4,6 +4,7 @@
 // or Animations is Off, and under Reduce Motion becomes a plain 80 ms fade. docs/layout/animation.md#motion-rules.
 // The glides of a hit's block (its loudness after an undo, its place on another grid) are in DrumMachineBlocks.cpp.
 
+#include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
 
 #include "UI/Layout/FadeVisibility.h"
@@ -161,6 +162,7 @@ void DrumMachineComponent::finishMotionsForTest() {
     velocityTween_.completeForTest();
     blockTween_.completeForTest();
     laneAnim_.completeForTest();
+    laneScroller_->finishMotionForTest();
     rowAnim_.completeForTest();
     if (edgeAnim_.isRunning()) {
         edgeAnim_.completeForTest();
