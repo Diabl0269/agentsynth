@@ -217,8 +217,10 @@ public:
 
     /** Checks a plan on scratch copies, mutating nothing live. With a `placement` request a new part that meets music
      *  already in the project goes where the request says (docs/ai/timeline-ops.md#where-a-new-part-goes); `root` is
-     *  always the model's own plan. Without one the plan runs exactly as written. */
-    ProjectEditResult previewProjectEdit(const juce::var& root, const planplace::Request* placement = nullptr) const;
+     *  always the model's own plan. Without one the plan runs exactly as written. With `asOf`, against that earlier
+     *  state of the project instead of the live one: whether the plan fitted the project its request saw. */
+    ProjectEditResult previewProjectEdit(const juce::var& root, const planplace::Request* placement = nullptr,
+                                         const planrevert::PlanSnapshot* asOf = nullptr) const;
 
     /** Previews, then applies the whole plan as ONE undo step through the host; all or nothing.
      *  With no host installed (a plugin build or a test without a timeline), a plan that carries no
@@ -471,8 +473,9 @@ private:
     /** The project's song key as the requests carry it ("D Dorian (D E F G A B C)"); empty when it has none. */
     juce::String songKeyContext() const;
 
-    std::shared_ptr<const planplace::Placement> placeWith(projectedit::Plan& plan,
-                                                          const planplace::Request* request) const;
+    std::shared_ptr<const planplace::Placement> placeWith(projectedit::Plan& plan, const planplace::Request* request,
+                                                          const TimelineDoc& doc,
+                                                          const juce::AudioProcessorGraph& graph) const;
     bool runPlanLive(const juce::var& root, projectedit::Plan& plan, TimelineDoc& doc,
                      const std::set<juce::uint32>& uidsBefore, projectedit::RunResult& run);
     bool writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok);

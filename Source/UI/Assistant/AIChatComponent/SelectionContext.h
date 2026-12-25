@@ -46,9 +46,11 @@ struct Part {
     int number = 0;
     juce::String detail;
     juce::String id = {};
+    /** A live part naming several things: each on its own, with its id, so one of them can be left out of the chip. */
+    std::vector<Part> items = {};
     bool operator==(const Part& other) const {
         return kind == other.kind && full == other.full && number == other.number && detail == other.detail &&
-               id == other.id;
+               id == other.id && items == other.items;
     }
     bool operator!=(const Part& other) const { return !(*this == other); }
     /** The same thing selected, whatever its name is now: what hides a chip that was sent or removed. */
@@ -56,6 +58,16 @@ struct Part {
         return id.isNotEmpty() || other.id.isNotEmpty() ? kind == other.kind && id == other.id : *this == other;
     }
 };
+
+/** Which thing a part is, whatever it is called now: its id, else (no project thing behind it) its kind and words. */
+inline juce::String keyOf(const Part& part) {
+    return part.id.isNotEmpty() ? part.id : juce::String((int)part.kind) + ":" + part.full;
+}
+
+/** The ids of a clip's, a track's and a card's (by its node's uuid) live item and pin. */
+inline juce::String clipKey(std::int64_t id) { return "clip:" + juce::String(id); }
+inline juce::String trackKey(std::int64_t id) { return "track:" + juce::String(id); }
+inline juce::String cardKey(const juce::String& nodeUuid) { return "node:" + nodeUuid; }
 
 /** What is selected in the project: at most one part per kind, in Kind order. Empty: nothing is selected. */
 struct Snapshot {
@@ -458,7 +470,7 @@ inline std::optional<Parsed> parse(const juce::String& text) {
                         rest = rest.substring(0, at);
                     }
                 }
-                parsed.snapshot.parts.push_back({kind, rest, 0, detail, {}});
+                parsed.snapshot.parts.push_back({kind, rest, 0, detail});
                 known = true;
                 break;
             }

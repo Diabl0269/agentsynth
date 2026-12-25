@@ -13,6 +13,8 @@ struct PlaceState {
     std::array<planplace::Option, 3> options; // by Choice; empty for a card restored after its Apply
     juce::String resting;                     // what the apply did ("Merged into Drums"); empty until then
     bool settled = false; // the choice was worked out once, so later words in the chat change nothing
+    bool picked = false;  // the person chose it, so a recalculated answer keeps it
+    juce::String words;   // the request, when the message no longer stands right under it (a recalculated answer)
 };
 
 } // namespace synth

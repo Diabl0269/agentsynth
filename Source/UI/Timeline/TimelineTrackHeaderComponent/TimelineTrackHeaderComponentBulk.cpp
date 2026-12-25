@@ -142,7 +142,7 @@ void TimelineTrackHeaderComponent::toggleSoloedOne() {
 
 juce::PopupMenu detail::withAskSynthyItem(TimelineTrackHeaderComponent& header, juce::PopupMenu menu) {
     juce::Component::SafePointer<TimelineTrackHeaderComponent> safe(&header);
-    synth::ui::asksynthy::appendItem(menu, [safe] {
+    synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::tracks, [safe] {
         auto* self = safe.getComponent();
         if (self != nullptr && !self->isSelected() && self->onSelectRequested)
             self->onSelectRequested(juce::ModifierKeys()); // a row outside the selection is asked about alone
