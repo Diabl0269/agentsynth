@@ -114,6 +114,10 @@ bool MainComponentTimelineOpsHost::setTempo(double bpm) {
     return true;
 }
 
+const synth::TempoMapData* MainComponentTimelineOpsHost::tempoMap() const {
+    return &owner_.audioEngine.getTransport().getTempoMap();
+}
+
 // Same for the song key.
 bool MainComponentTimelineOpsHost::setSongKey(const synth::MusicalScale& key) { return restoreSongKey(key); }
 
