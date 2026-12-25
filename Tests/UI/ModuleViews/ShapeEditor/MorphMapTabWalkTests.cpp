@@ -1,10 +1,14 @@
 // MorphMapTabWalkTests.cpp -- Tab and Shift+Tab on a focused morph map stop walk the dots by index, then the cursor,
 // then the Morph X and Morph Y sliders; past either end the key goes on to the region cycle. Keys are delivered to the
 // focused stop's own keyPressed, as the window's peer does, and the stop the walk asks for is read from
-// getLastWalkTargetForTest (a headless test has no native window to hold focus).
+// getLastWalkTargetForTest (a headless test has no native window to hold focus). Past the map, the shape window's chips
+// turn its shape buttons back on.
+#include "../../../TestWait.h"
 #include "ShapeEditorTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 
 using namespace synth::ui;
@@ -118,4 +122,47 @@ TEST(MorphMapTabWalk, TheWalkFollowsTheRegionCycleBindings) {
     EXPECT_FALSE(rig.map.getDotStop(0)->keyPressed(kTab)) << "Tab is no longer the cycle key, so it is not a walk key";
     EXPECT_TRUE(rig.map.getDotStop(0)->keyPressed(f6));
     EXPECT_EQ(rig.map.getLastWalkTargetForTest(), rig.map.getDotStop(1));
+}
+
+TEST(ShapeEditor, TheRingTurnsTheShapeButtonsOffAndReturnOnAChipTurnsThemOn) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    auto& map = editor.getMap();
+    const std::vector<juce::Button*> shapeButtons{&editor.getDuplicateButton(), &editor.getRenameButton(),
+                                                  &editor.getPickShapeButton(), &editor.getRingButton(),
+                                                  &editor.getSaveShapeButton(), &editor.getDeleteButton()};
+    const auto stopsAfterChips = [&editor] {
+        std::vector<std::string> names;
+        const auto stops = tabStopsOf(editor);
+        const auto chip = std::find(stops.begin(), stops.end(), editor.getChip(2));
+        for (auto it = chip; it != stops.end(); ++it)
+            names.push_back((*it)->getTitle().toStdString());
+        return names;
+    };
+    const auto listed = [](const std::vector<std::string>& names, const juce::Button& button) {
+        return std::find(names.begin(), names.end(), button.getTitle().toStdString()) != names.end();
+    };
+
+    const auto ring = map.getCursorCentre();
+    map.mouseDown(curveLeftClick(map, ring));
+    map.mouseUp(curveLeftClick(map, ring));
+    ASSERT_EQ(editor.getSelected(), -1) << "the ring shows the blend";
+    const auto onBlend = stopsAfterChips();
+    for (auto* button : shapeButtons) {
+        EXPECT_FALSE(button->isEnabled()) << button->getTitle();
+        EXPECT_EQ(button->getTooltip(), "This is the blend: pick a dot first") << button->getTitle();
+        EXPECT_FALSE(listed(onBlend, *button)) << button->getTitle() << " is off, so the keys pass it";
+    }
+    EXPECT_TRUE(editor.getAddButton().isEnabled());
+
+    // A keyboard user reaches the chips after the map, and the buttons after the chips.
+    ASSERT_TRUE(editor.getChip(1)->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(editor.getSelected(), 1);
+    const auto onShape = stopsAfterChips();
+    for (auto* button : shapeButtons) {
+        EXPECT_TRUE(button->isEnabled()) << button->getTitle();
+        EXPECT_NE(button->getTooltip(), "This is the blend: pick a dot first") << button->getTitle();
+        EXPECT_TRUE(listed(onShape, *button)) << button->getTitle();
+    }
 }
