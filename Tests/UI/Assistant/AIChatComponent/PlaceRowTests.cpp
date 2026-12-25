@@ -71,8 +71,9 @@ struct ReduceMotion {
 };
 
 // How many pixels of the highlight's strong colour the row paints inside `area` (its words and bases are greys).
+// Drawn in software: on Windows the default image is Direct2D-backed and its pixels read back empty here.
 int highlightPixels(PlaceRow& row, juce::Rectangle<int> area) {
-    juce::Image image(juce::Image::ARGB, row.getWidth(), row.getHeight(), true);
+    juce::Image image(juce::Image::ARGB, row.getWidth(), row.getHeight(), true, juce::SoftwareImageType());
     juce::Graphics g(image);
     row.paint(g);
     int count = 0;
