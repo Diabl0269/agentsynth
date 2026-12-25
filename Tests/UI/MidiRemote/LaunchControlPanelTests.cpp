@@ -232,6 +232,43 @@ TEST(MidiRemoteSurfaceJobs, ANewJobKeepsTheCellFadesItsLabelAndGlidesItsValue) {
     EXPECT_FALSE(surface.isJobMotionRunningForTest());
 }
 
+TEST(MidiRemoteSurfaceJobs, TheWidgetsColourAndItsRestFadeWithTheLabel) {
+    for (const bool reduced : {false, true}) {
+        const ReducedMotion motion(reduced);
+        ControllerSurfaceComponent surface;
+        surface.setSize(600, 400);
+        surface.setJobMotionOffScreenForTest(true);
+        auto models = jobModels("Kick", 0.5f);
+        const auto dress = [&](juce::Colour colour, ControllerCellLook::State state) {
+            for (auto& model : models) {
+                model.look->valueColour = colour;
+                model.look->state = state;
+            }
+            surface.setControls("xl", models);
+        };
+        dress(juce::Colours::red, ControllerCellLook::State::automatic);
+        const auto* knob = surface.findCellForTest("knob1");
+        ASSERT_EQ(knob->getShownColourForTest(), juce::Colours::red);
+
+        dress(juce::Colours::blue, ControllerCellLook::State::automatic);
+        EXPECT_EQ(knob->getShownColourForTest(), juce::Colours::red) << "nothing jumps when the job changes";
+        surface.stepJobMotionForTest(60.0);
+        EXPECT_NE(knob->getShownColourForTest(), juce::Colours::red);
+        EXPECT_NE(knob->getShownColourForTest(), juce::Colours::blue);
+        surface.stepJobMotionForTest(1000.0);
+        EXPECT_EQ(knob->getShownColourForTest(), juce::Colours::blue);
+
+        dress(juce::Colours::blue, ControllerCellLook::State::idle);
+        surface.stepJobMotionForTest(60.0);
+        EXPECT_GT(knob->getPresenceForTest(), 0.0f);
+        EXPECT_LT(knob->getPresenceForTest(), 1.0f);
+        surface.stepJobMotionForTest(1000.0);
+        EXPECT_FLOAT_EQ(knob->getPresenceForTest(), 0.0f);
+        EXPECT_FALSE(knob->getWidgetForTest()->isEnabled());
+        EXPECT_FLOAT_EQ(knob->getWidgetForTest()->getAlpha(), 1.0f) << "the theme dims it, not twice";
+    }
+}
+
 TEST(MidiRemoteSurfaceJobs, UnderReduceMotionTheValueLandsAtOnceAndTheLabelStillFades) {
     const ReducedMotion motion(true);
     ControllerSurfaceComponent surface;

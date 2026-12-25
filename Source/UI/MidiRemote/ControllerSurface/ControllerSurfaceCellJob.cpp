@@ -46,33 +46,47 @@ bool ControllerSurfaceCell::setJob(const juce::String& assignmentLabel, bool isW
     mapped_ = isMapped;
     look_ = std::move(look);
     labelMix_ = labelMixFrom_ = animate ? 0.0f : 1.0f;
-    applyLook();
+    if (!animate)
+        showLook(targetLook());
     describe();
     repaint();
     return true;
 }
 
-// The widget's own colours, over the theme's: cleared again when the control goes back to having no job.
-void ControllerSurfaceCell::applyLook() {
-    const bool idle = look_ && look_->state == State::idle;
+ControllerSurfaceCell::WidgetLook ControllerSurfaceCell::targetLook() const {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    if (!look_)
+        return {colors.accent, 1.0f, 0.0f};
+    const bool idle = look_->state == State::idle;
+    return {idle ? colors.textDisabled : look_->valueColour, idle ? 0.0f : 1.0f, look_->centred ? 1.0f : 0.0f};
+}
+
+// The widget's own colours, over the theme's: cleared again when the control goes back to having no job. A resting
+// widget is a disabled one; on the way there or back it is enabled and see-through by the same amount, so the swap at
+// the end of the fade shows nothing.
+void ControllerSurfaceCell::showLook(const WidgetLook& look) {
+    shownLook_ = look;
+    auto* widget = getWidgetForTest();
+    if (widget == nullptr)
+        return;
+    const bool resting = look.presence <= 0.0f;
+    const bool ownColour = look_ && !resting;
     if (slider_ != nullptr) {
         auto& properties = slider_->getProperties();
-        if (look_ && !idle)
-            properties.set(synth::theme::kKnobValueColourProperty, (int)look_->valueColour.getARGB());
+        if (ownColour)
+            properties.set(synth::theme::kKnobValueColourProperty, (int)look.colour.getARGB());
         else
             properties.remove(synth::theme::kKnobValueColourProperty);
-        synth::theme::setBipolarMark(*slider_, look_ && look_->centred ? 1.0f : 0.0f);
-        slider_->setEnabled(!idle);
-        slider_->repaint();
+        synth::theme::setBipolarMark(*slider_, look.centred);
+    } else if (ownColour) {
+        button_->setColour(juce::TextButton::buttonOnColourId, look.colour);
+    } else {
+        button_->removeColour(juce::TextButton::buttonOnColourId);
     }
-    if (button_ != nullptr) {
-        if (look_ && !idle)
-            button_->setColour(juce::TextButton::buttonOnColourId, look_->valueColour);
-        else
-            button_->removeColour(juce::TextButton::buttonOnColourId);
-        button_->setEnabled(!idle);
-        button_->repaint();
-    }
+    constexpr float dim = synth::theme::AppLookAndFeel::kDisabledControlAlpha;
+    widget->setEnabled(!resting);
+    widget->setAlpha(resting ? 1.0f : dim + look.presence * (1.0f - dim));
+    widget->repaint();
 }
 
 // The inert widget inside is what a screen reader meets, so it carries what the control does; hovering the cell shows
@@ -113,11 +127,21 @@ bool ControllerSurfaceCell::setJobValue(float value, const juce::String& valueTe
     return true;
 }
 
+void ControllerSurfaceCell::beginLabelFade() {
+    labelMixFrom_ = labelMix_;
+    lookFrom_ = shownLook_;
+}
+
 void ControllerSurfaceCell::stepLabelFade(float t) {
     const float mix = t >= 1.0f ? 1.0f : labelMixFrom_ + t * (1.0f - labelMixFrom_);
     if (mix == labelMix_)
         return;
     labelMix_ = mix;
+    const auto to = targetLook();
+    showLook(t >= 1.0f ? to
+                       : WidgetLook{lookFrom_.colour.interpolatedWith(to.colour, t),
+                                    lookFrom_.presence + t * (to.presence - lookFrom_.presence),
+                                    lookFrom_.centred + t * (to.centred - lookFrom_.centred)});
     repaint();
 }
 

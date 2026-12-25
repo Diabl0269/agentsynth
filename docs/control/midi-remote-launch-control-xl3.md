@@ -113,7 +113,8 @@ Code: `MidiRemotePanelModes.cpp`, `ControllerSurfaceJobs.cpp`, `ControllerSurfac
   target, and stands where that target stands (one of a command shows the hardware). Each row's job is written to its right, as long as its controls still sit side by side.
 - The inspector says what an automatic control does. Over an own assignment it says "Used in Mixer and Control" and
   Forget reads **Clear**.
-- **Motion:** the switch's fill slides; labels and row names cross-fade; knobs and faders glide to a jump. The cells
+- **Motion:** the switch's fill slides; labels, row names and the controls' colours cross-fade,
+  a control going to rest or waking with them; knobs and faders glide to a jump. The cells
   are kept, so a press, a selection or the focus survives. Under Reduce Motion only the fades run.
 - **Keyboard:** Tab reaches the switch, Left and Right change it, Down goes to the controls, where the arrows walk from
   one to the next. Each says its job and value to a screen reader.

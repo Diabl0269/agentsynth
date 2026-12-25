@@ -30,7 +30,13 @@ steps:
   - click: {id: window, x: 234, y: 588}
   - wait: {settleMs: 600}
   - expect: {id: controlJobNote, contains: {text: "Used in Mixer and Control"}}
+  - hover: {id: statusBarStrip}                                 # no tooltip over the faders
+  - wait: {settleMs: 600}
   - screenshot: {name: own-fader}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 100]}       # Fader 1 moves the master volume, not channel 1
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 40]}
+  - wait: {settleMs: 600}
+  - screenshot: {name: own-fader-moved}
   - glide: {name: clear-gives-the-job-back, frames: 12, crop: {x: 200, y: 560, w: 700, h: 100}, do: {click: {id: assignmentForgetButton0}}}
   - wait: {settleMs: 600}
   - expect: {id: controlJobNote, contains: {text: "Automatic: Oscillator 1, Volume"}, within_ms: 3000}

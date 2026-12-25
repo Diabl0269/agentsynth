@@ -38,6 +38,7 @@ void ControllerSurfaceCell::configure(const synth::Control& control, const juce:
     look_.reset();
     labelMix_ = 1.0f;
     buildWidgetForKind(); // rebuilds slider_/button_ at rest (0 / not pressed) -- seed from lastValue_ below
+    showLook(targetLook());
     describe();
     showValue(lastValue_);
     resized();
@@ -161,8 +162,7 @@ void ControllerSurfaceCell::paint(juce::Graphics& g) {
     }
 
     auto nameArea = bounds.removeFromTop(kNameHeight);
-    const bool idle = look_ && look_->state == ControllerCellLook::State::idle;
-    g.setColour(idle ? synth::theme::themeOf(*this).colors.textDisabled : textColour);
+    g.setColour(synth::theme::themeOf(*this).colors.textDisabled.interpolatedWith(textColour, shownLook_.presence));
     g.setFont(juce::Font(juce::FontOptions(11.0f)));
     g.drawFittedText(control_.name, nameArea, juce::Justification::centred, 1);
 

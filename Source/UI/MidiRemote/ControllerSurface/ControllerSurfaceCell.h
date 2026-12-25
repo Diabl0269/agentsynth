@@ -54,7 +54,7 @@ public:
      *  jump glides as stepValueGlide() runs; true when a glide is wanted. */
     bool setJobValue(float value, const juce::String& valueText, bool animate);
     /** The owner's two animations: begin (from what is drawn now), then steps of 0..1, where 1 lands. */
-    void beginLabelFade() noexcept { labelMixFrom_ = labelMix_; }
+    void beginLabelFade();
     void stepLabelFade(float t);
     void beginValueGlide() noexcept { glideFrom_ = shownValue_; }
     void stepValueGlide(float t);
@@ -72,6 +72,8 @@ public:
     /** What is drawn now, part way through a glide or a fade. */
     float getShownValueForTest() const noexcept { return shownValue_; }
     float getLabelMixForTest() const noexcept { return labelMix_; }
+    juce::Colour getShownColourForTest() const noexcept { return shownLook_.colour; }
+    float getPresenceForTest() const noexcept { return shownLook_.presence; }
     bool isLitForTest() const noexcept { return button_ != nullptr && button_->getToggleState(); }
     juce::Component* getWidgetForTest() const noexcept;
     bool isAssignmentWarningForTest() const noexcept { return assignmentIsWarning_; }
@@ -139,7 +141,14 @@ public:
 private:
     void buildWidgetForKind();
     void showValue(float value);
-    void applyLook();
+    /** How the widget is dressed now; part way through a fade it stands between two of these. */
+    struct WidgetLook {
+        juce::Colour colour;   // the value's colour; the theme's own when the control has no job
+        float presence = 1.0f; // 0 = at rest (nothing to do), 1 = in use
+        float centred = 0.0f;
+    };
+    WidgetLook targetLook() const;
+    void showLook(const WidgetLook& look);
     void describe();
     void paintLabel(juce::Graphics& g, juce::Rectangle<int> area) const;
 
@@ -162,6 +171,8 @@ private:
     Label leaving_;         // the label fading out while labelMix_ < 1
     float labelMix_ = 1.0f; // how far the current label has faded in
     float labelMixFrom_ = 1.0f;
+    WidgetLook shownLook_;
+    WidgetLook lookFrom_;    // the widget's own fade runs from here, beside the label's
     float glideFrom_ = 0.0f; // the value glide runs from here to lastValue_
     float shownValue_ = 0.0f;
     float lastValue_ = 0.0f;
