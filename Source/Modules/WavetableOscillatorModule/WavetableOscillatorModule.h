@@ -187,6 +187,7 @@ public:
     static const juce::String* jackParamIds();
 
     std::vector<ModulationTarget> getModulationTargets() const override;
+    float cvForModulatedValue(const juce::RangedAudioParameter&, float base, float value) const override;
 
     juce::String getInputPortLabel(int i) const override {
         if (mods_.ownsChannel(i))
