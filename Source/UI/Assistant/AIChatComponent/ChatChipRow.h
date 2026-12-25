@@ -37,10 +37,15 @@ public:
     static constexpr int kMinChipWidth = kMinLabelWidth + 2 * (kHeight - 4);
     static constexpr int kMoreWidth = 28; // the "+n" count past the chips that fit
 
+    /** How a chip looks: the follow-up chip's style, a pin (accent tint, filled pin glyph) or the live selection
+     *  (dashed outline, the row's glyph). A selected chip that becomes pinned fills in place. */
+    enum class Style { plain, pinned, selected };
+
     /** What sets one row apart: its ids, names and glyph. */
     struct Look {
         juce::String rowId, rowTitle, chipId, removeId, moreId, removeTitle;
         std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
+        bool riseFromBelow = false; // arriving chips slide up into place, else down
     };
     /** What a chip shows: its words, its screen-reader name and its tooltip; a `badge` above 0 is a number drawn as a
      *  round accent token where the row's glyph would be. `shortText` is the words without their type prefix ("Filter,
@@ -51,6 +56,11 @@ public:
         int badge = 0;
         juce::String shortText;
         bool always = false; // never counted into "+n"
+        /** Which thing the chip is, so it is carried over when its words change (empty: matched by its words). */
+        juce::String key = {};
+        /** For a selected chip naming one thing, the key that thing's pin would have. */
+        juce::String pinKey = {};
+        Style style = Style::plain;
     };
 
     explicit ChatChipRow(Look look);
@@ -118,6 +128,8 @@ private:
     class ChipButton;
     struct Chip;
     void applyColours();
+    void applyColours(Chip& chip);
+    static bool sameChip(const Chip& chip, const Entry& entry);
     void relight();
     void dropChips();
     void apply(Chip& chip, const Entry& entry);

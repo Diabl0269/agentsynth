@@ -467,7 +467,8 @@ juce::PopupMenu ModuleComponent::buildModuleContextMenu() {
     deleteItem.action = [this] { owner.deleteModule(this); };
     m.addItem(deleteItem);
 
-    synth::ui::asksynthy::appendItem(m, {}); // the press that opened this menu already selected the card
+    // The press that opened this menu already selected the card.
+    synth::ui::asksynthy::appendItem(m, synth::selectionctx::Kind::cards, {});
 
     // This module's own menu also offers the macro it belongs to, as an appended submenu — never folded into the items
     // above, and never built when this module is in no macro (a module in no macro sees no change at all).

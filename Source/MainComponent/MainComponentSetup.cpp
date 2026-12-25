@@ -261,7 +261,7 @@ void MainComponent::wireAiChatAndAccount() {
             graphEditor.getAutoCreateMacroPortsOnDragEnabled(), mutation);
     });
     // A request shows the model each track as one line unless it names the track or the selection is in it.
-    aiService.setScopeContext(&graphEditor.getMacros(), [this] { return graphEditor.getSelectedNodes(); });
+    aiService.setScopeContext(&graphEditor.getMacros(), [this] { return aiScopeNodes(graphEditor, aiChatComponent); });
     // An AI edit waits for a project to finish loading, as a canvas edit does (same refusal, same status message).
     aiService.setEditGate([this] { return graphEditor.getLoadReveal().refuseEdit(); });
     // A new song request carries the one selected MIDI clip's notes, so the plan is built around that melody.
@@ -289,10 +289,12 @@ void MainComponent::wireAiChatAndAccount() {
     wireAIContextSources(
         aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });
     // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
-    wireAskSynthyMenu(aiChatComponent, shortcutManager, [this] {
-        if (!isAiPanelVisible && toggleAiPanelButton.onClick)
-            toggleAiPanelButton.onClick();
-    });
+    const auto notify = [this](const juce::String& message) { toast_->show(synth::ToastSurface::canvas, message); };
+    wireAskSynthyMenu(aiChatComponent, shortcutManager, {graphEditor, timelinePanel, timelineDoc, barLength, notify},
+                      [this] {
+                          if (!isAiPanelVisible && toggleAiPanelButton.onClick)
+                              toggleAiPanelButton.onClick();
+                      });
     // A name in Synthy's reply that is a card, track or clip links to it (hover lights it, click selects it).
     nameLinks_ = wireNameLinks(graphEditor, timelinePanel, timelineDoc, *this,
                                {[this] { ensureCanvasShowing(); },

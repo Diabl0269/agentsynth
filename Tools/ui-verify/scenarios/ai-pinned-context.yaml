@@ -1,0 +1,69 @@
+# Added things stay pinned in the AI chat (docs/ai/chat-pins.md), "Keep added context after sending" on.
+# Check 1: Ask Synthy about this on two clips gives two pinned chips. Check 2: a click on a card keeps both and adds a
+# dashed "Selected" chip. Check 3: after Send the pins stay and the message says what it was sent with. Check 4: delete a
+# pinned clip and undo: its chip leaves and comes back. Check 5: Shift+Tab to a chip and Backspace takes only that one.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the chips; the chat redraws whole on a reply"}
+save_project: fro3015 pinned context
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro3015-two-clips.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1100}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'The bass and the lead share the same two notes, so they read as one part.'}
+  - click: {id: timelineClipLaneArea, x: 60, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Bass"}, within_ms: 3000}
+  - click: {id: timelineClipLaneArea, x: 60, y: 90, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - glide: {name: second-pin, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Lead"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: two-pinned-chips}
+  - screenshot: {id: window, name: two-pinned}
+  - glide: {name: selected-joins, do: {click: {id: "card:Sequencer", x: 60, y: 12}}}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: Sequencer"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: pinned-and-selected}
+  - screenshot: {id: window, name: pinned-and-selected}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "why do these sound the same?"}
+  - glide: {name: send-keeps-pins, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionSentLine, showing: true, within_ms: 8000}
+  - expect: {id: aiSelectionChips, contains: {chips: "2"}, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 3, name: sent-pins-stay, before_s: 4}
+  - screenshot: {id: window, name: sent-pins-stay}
+  - click: {id: timelineClipLaneArea, x: 60, y: 30}
+  - glide: {name: delete-pinned-clip, do: {key: {keys: backspace}}}
+  - expect: {id: aiSelectionChips, contains: {chips: "1"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - glide: {name: undo-brings-it-back, do: {key: {keys: cmd+z}}}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Bass"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: delete-and-undo, before_s: 4}
+  - click: {id: "Message to the AI assistant"}
+  - key: {keys: "shift+tab"}
+  - key: {keys: "shift+tab"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: keys-on-a-chip}
+  - glide: {name: backspace-one-chip, do: {key: {keys: backspace}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: backspace-removes-one}
+  - screenshot: {id: window, name: after-backspace}

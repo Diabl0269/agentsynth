@@ -390,7 +390,7 @@ void AIChatComponent::attachPaneKeys() {
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
              &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
-             selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
+             selection_->chipRow.get(), selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to
@@ -424,6 +424,10 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
     }
     if (const int step = synth::ui::optionStepDirection(key, &owner.inputField); step != 0)
         return synth::ui::stepFocusWithin(owner, step, &owner.inputField);
+    // Shift+Tab goes to the chips while there are any; the app would otherwise take it to the next panel over.
+    if (key == juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0) &&
+        owner.selection_->chipRow->focusChip(0))
+        return true;
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     // Once the text spans several lines, Up and Down move the caret between them instead.

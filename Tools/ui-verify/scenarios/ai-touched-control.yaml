@@ -1,5 +1,5 @@
 # The control touched last is a chip that follows. With the AI panel open the user turns Cutoff on the Filter card: a chip
-# "Control: Cutoff on Filter" comes in above the field. They turn Resonance and the chip changes to it in place; a click on
+# "Selected: Cutoff on Filter" comes in above the field. They turn Resonance and the chip changes to it in place; a click on
 # the empty canvas takes it away. Then they open a clip and click a note: the chip names the note.
 # Check 1: the chip naming the turned knob. Check 2: the next knob replaces it, the empty canvas clears it. Check 3: the
 # note's chip is in ai-touched-note.yaml.
@@ -19,11 +19,11 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: aiSelectionChips, contains: {chips: "0"}}
   - drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", fromX: 14, fromY: 14, toX: 14, toY: -20}
-  - expect: {id: aiSelectionChips, contains: {chipTexts: "Control: Cutoff on Filter"}, within_ms: 2000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: Cutoff on Filter"}, within_ms: 2000}
   - wait: {settleMs: 700}
   - mark: {check: 1, name: cutoff-chip}
   - drag: {from: "card:Filter > Resonance", to: "card:Filter > Resonance", fromX: 14, fromY: 14, toX: 14, toY: -20}
-  - expect: {id: aiSelectionChips, contains: {chipTexts: "Control: Resonance on Filter", chips: "1"}, within_ms: 2000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: Resonance on Filter", chips: "1"}, within_ms: 2000}
   - wait: {settleMs: 700}
   - mark: {check: 2, name: resonance-chip}
   - glide: {name: canvas-clears-chip, frames: 30, do: {click: {id: window, x: 900, y: 600}}}   # empty canvas
