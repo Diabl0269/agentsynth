@@ -322,6 +322,8 @@ add_library(Core STATIC
     Source/Transport/StemExporter.h
     Source/Transport/StemRunner.cpp
     Source/Transport/StemRunner.h
+    Source/Transport/PathLatency.cpp
+    Source/Transport/PathLatency.h
     Source/Transport/StemSession.cpp
     Source/Transport/StemSession.h
     Source/Transport/TempoMap.h
@@ -435,6 +437,7 @@ add_library(Core STATIC
     Source/Plugin/Hosting/HostedPluginModule.h
     Source/Plugin/Hosting/HostedPluginModuleCardLayout.cpp
     Source/Plugin/Hosting/HostedPluginModuleModSlots.cpp
+    Source/Plugin/Hosting/HostedPluginNotes.h
     Source/Plugin/Hosting/PluginScanService.cpp
     Source/Plugin/Hosting/PluginScanService.h
     Source/Plugin/Hosting/PluginScanCrashGuard.cpp

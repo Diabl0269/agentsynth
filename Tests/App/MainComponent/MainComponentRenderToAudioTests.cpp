@@ -747,3 +747,42 @@ TEST(RenderToAudioScratchTest, EachRenderGetsItsOwnExistingFolder) {
     first.deleteRecursively();
     second.deleteRecursively();
 }
+
+// Regression test for FRO3268: Save As left a frozen track's audio behind, and the next freeze reused its file name.
+TEST_F(RenderToAudioTest, SaveAsTakesTheFrozenAudioAlongAndTheNextFreezeGetsItsOwnFile) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+
+    const auto copyDir = bundleDir.getSiblingFile(bundleDir.getFileNameWithoutExtension() + "_copy.agsproj");
+    EXPECT_TRUE(mc->saveProjectForTest(copyDir));
+    auto& doc = mc->getTimelineDoc();
+    const auto firstRef = doc.getTrack(lead)->freeze.assetRef;
+    EXPECT_TRUE(copyDir.getChildFile(firstRef).existsAsFile()) << firstRef;
+
+    const auto second = addLead(72);
+    EXPECT_TRUE(freeze(second));
+    EXPECT_TRUE(isFrozen(second));
+    if (isFrozen(second))
+        EXPECT_NE(doc.getTrack(second)->freeze.assetRef, firstRef) << "two frozen tracks never share a file";
+    copyDir.deleteRecursively();
+}
+
+// Regression test for FRO3268: a first save left a frozen track's audio outside the project.
+TEST_F(RenderToAudioTest, TheFirstSaveTakesAFrozenTracksAudioIntoTheProject) {
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+    auto& doc = mc->getTimelineDoc();
+    const auto recordedRef = doc.getTrack(lead)->freeze.assetRef;
+    ASSERT_TRUE(recordedRef.startsWith("Recordings/")) << recordedRef;
+    const auto recorded = synth::userSettingsRootDirectory().getChildFile(recordedRef);
+    recordingsToClean = {recorded, recorded.withFileExtension("agpk")};
+
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+
+    const auto adopted = doc.getTrack(lead)->freeze.assetRef;
+    EXPECT_TRUE(adopted.startsWith("Audio/")) << adopted;
+    EXPECT_TRUE(bundleDir.getChildFile(adopted).existsAsFile()) << adopted;
+}

@@ -99,7 +99,7 @@ room every section gets its full shared height and the fader takes the rest.
 
 **Every fader, pan and M or S gesture is exactly one undo step.** `MixerFader` binds its slider 1:1 to
 the strip's `gain` parameter via `juce::SliderParameterAttachment` and brackets the gesture through
-`parameterGestureChanged` to `AppUndoManager::captureBeforeState`/`pushSnapshotFromCapture`.
+`parameterGestureChanged` to `AppUndoManager::beginGesture`/`endGesture`.
 
 The Mixer's tab key is its place in the tab strip (`Cmd+2` by default, `showDockTab2`): it opens the bottom dock on the
 Mixer tab if it's hidden and switches to it; a second press is a no-op — see [**The tab strip**](#the-tab-strip) below for the
@@ -273,9 +273,8 @@ stays in the strip and active, exactly what makes this "both places" rather than
 `juce::SliderParameterAttachment` bind to the SAME live `juce::AudioParameterFloat`, and JUCE
 notifies every registered listener on a parameter change regardless of which attachment wrote it. A
 drag gesture bracketed from EITHER view still produces exactly one undo step:
-`AppUndoManager::capturedBeforeState` is a single shared field guarded by `isVoid()`, so a second
-`captureBeforeState`/`pushSnapshotFromCapture` pair from the other view's own parameter listener is
-a harmless no-op (`BottomDockMixerMirrorTests.cpp` pins this with a real synthesized drag on one
+overlapping `beginGesture`/`endGesture` pairs share one capture, which the first opens and the last to end
+records, so the other view's own parameter listener adds no step (`BottomDockMixerMirrorTests.cpp` pins this with a real synthesized drag on one
 view and an edit-serial assertion). **Mute/Solo/pan-law also sync live**, through a separate,
 explicit path: `MixerColumnComponent`/`MixerMasterColumn::onLiveStateChanged` fires at the end of a
 real interactive toggle/pick (never a rebuild-driven state application), bubbles to

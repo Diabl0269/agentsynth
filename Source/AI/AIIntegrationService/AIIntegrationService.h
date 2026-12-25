@@ -460,6 +460,7 @@ public:
     /** True when the active provider sends the prompt/patch to a remote/hosted server
      *  (RemoteProvider). False for a local provider (Ollama) or when none is installed yet. */
     bool isCurrentProviderHosted() const { return provider != nullptr && provider->isHosted(); }
+    bool hasProvider() const { return provider != nullptr; }
 
 private:
     /** The project's song key as the requests carry it ("D Dorian (D E F G A B C)"); empty when it has none. */

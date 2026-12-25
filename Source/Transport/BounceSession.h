@@ -4,6 +4,7 @@
 #include <functional>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
+#include <limits>
 #include <memory>
 
 class AudioEngine;
@@ -70,7 +71,7 @@ public:
 private:
     void restoreTransportAndEngine();
     bool writeBlock(const juce::AudioBuffer<float>& block);
-    void measureWritten(const juce::AudioBuffer<float>& block);
+    void measureWritten(const juce::AudioBuffer<float>& block, int start, int frames);
 
     AudioEngine& engine_;
     juce::File outFile_;
@@ -99,6 +100,10 @@ private:
 
     juce::int64 expectedTotalSamples_ = 0;
     juce::int64 samplesWritten_ = 0;
+    juce::int64 fileLength_ = std::numeric_limits<juce::int64>::max(); // known once the range is done
+    juce::int64 samplesRendered_ = 0;                                  // the range and the tail, latency included
+    int skipRemaining_ = 0; // frames still to drop: the delay of the whole mix's latent effects
+    int flushBlocks_ = 0;   // rendered after the tail, so the delayed end of the mix comes out
     int streamDropouts_ = 0;
     bool cancelled_ = false;
     bool writeFailed_ = false;

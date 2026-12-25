@@ -30,9 +30,9 @@ class MixerPanelComponent;
 // juce::SliderParameterAttachment bind to the SAME live juce::AudioParameterFloat, and JUCE
 // notifies every registered listener on a parameter change regardless of which attachment wrote it
 // -- see MixerFader::parameterGestureChanged for why a gesture bracketed from EITHER view still
-// produces exactly one undo step (AppUndoManager::capturedBeforeState is a single shared field,
-// guarded by `isVoid()`, so a second start/end pair from the other view's own listener is a
-// harmless no-op). Mute/Solo/pan-law are NOT a listened parameter -- they are plain module/graph
+// produces exactly one undo step (overlapping AppUndoManager gestures share one capture, which the
+// last to end records, so the other view's own listener adds no step). Mute/Solo/pan-law are NOT a listened
+// parameter -- they are plain module/graph
 // state or engine-owned settings -- so they stay in sync live through a separate, explicit path:
 // MixerPanelComponent::onLiveMixerStateChanged, fired at the end of a real interactive
 // mute/solo/pan-law change, cross-wired here (open(), below) and in BottomDockComponent so each

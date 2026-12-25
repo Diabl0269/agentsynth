@@ -16,14 +16,12 @@ namespace synth {
 // that clocks the graph.
 //
 // PRECONDITION: the engine must not be receiving audio-device callbacks while a driver is alive on
-// it. The driver clocks the graph itself through prepareForHost / processHostBlock (the same path a
-// plugin host uses), so anything else clocking the same graph would tick the transport twice per
-// block and race the device thread. A HostMode::Hosted engine satisfies this by construction — it
-// never opens a device. A HostMode::Standalone engine satisfies it only once its device callback is
-// detached (AudioEngine::suspendDeviceCallback), which is exactly what synth::BounceExporter does
-// around an offline render; the constructor asserts on AudioEngine::isReceivingDeviceCallbacks(),
-// which is the property that actually matters rather than the host mode that used to stand in for
-// it.
+// it. The driver clocks the graph itself through prepareOffline / processOfflineBlock (the same path a
+// plugin host uses, without its gate), so anything else clocking the same graph would tick the transport twice per
+// block and race the device thread. On a live engine AudioEngine::suspendDeviceCallback() satisfies
+// it in both host modes (it detaches the device, or answers the host with silence), which is exactly
+// what synth::BounceExporter does around an offline render; the constructor asserts on
+// AudioEngine::isReceivingDeviceCallbacks(). A Hosted engine no host is driving satisfies it as it is.
 //
 // The one place a block is produced is renderOneBlock(); every public render call is a thin loop
 // around it. The stream* calls are the same loops with nothing accumulated — bounce/export writes
@@ -32,7 +30,7 @@ namespace synth {
 class OfflineTransportDriver {
 public:
     // Borrows `engineToUse` — it must outlive the driver — and puts it on the requested render
-    // format via prepareForHost(sampleRate, blockSize, 0, numChannels). Releasing the engine
+    // format via prepareOffline(sampleRate, blockSize, 0, numChannels). Releasing the engine
     // afterwards (releaseFromHost / shutdown) stays the caller's job; the driver never tears down
     // state it doesn't own.
     explicit OfflineTransportDriver(AudioEngine& engineToUse, double sampleRateToUse = 44100.0,
