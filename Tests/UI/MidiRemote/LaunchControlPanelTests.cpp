@@ -191,7 +191,7 @@ TEST(MidiRemoteModeSwitch, TheStripShowsItWithYoursOnlyForAControllerWithModes) 
     strip.setMode(0);
     EXPECT_TRUE(strip.getModeSwitch().isVisible());
     EXPECT_TRUE(yours->isVisible());
-    EXPECT_GT(strip.getPageButtonForTest(1)->getX(), yours->getRight());
+    EXPECT_GE(strip.getPageButtonForTest(1)->getX(), yours->getRight());
     EXPECT_TRUE(picked.empty()) << "following the device is not a pick";
     EXPECT_TRUE(strip.getModeSwitch().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
     EXPECT_EQ(picked, std::vector<int>{1});

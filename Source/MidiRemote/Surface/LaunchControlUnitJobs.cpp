@@ -215,13 +215,23 @@ void LaunchControlUnit::layOutRows() {
 // The user's own assignments, read from the very table the MIDI thread routes by, so the lights, the panel and the
 // routing cannot disagree about whose control it is. The shipped Play and Record do what the automatic job does, so
 // they read as automatic.
+// Asked the way the MIDI path asks while the port is open. An unplugged controller has no source in the table, but its
+// assignments still stand and the panel still shows them, so then the slots themselves answer.
+int LaunchControlUnit::ownSlotFor(int index, const RemoteMappingSnapshot& snapshot) const {
+    const auto spec = lcxl::specOf(index);
+    if (const int source = snapshot.findSource(sourceKey_); source >= 0)
+        return snapshot.findSlot(source, spec.type, spec.channel, spec.number);
+    const auto slot = std::find_if(snapshot.slots.begin(), snapshot.slots.end(), [&](const auto& s) {
+        return s.onActivePage && s.profileId == profileId_ && s.spec == spec;
+    });
+    return slot != snapshot.slots.end() ? static_cast<int>(slot - snapshot.slots.begin()) : -1;
+}
+
 void LaunchControlUnit::applyOwnAssignments(const RemoteMappingSnapshot* snapshot) {
-    const int source = snapshot != nullptr ? snapshot->findSource(sourceKey_) : -1;
-    if (source < 0)
+    if (snapshot == nullptr)
         return;
     for (int i = 0; i < lcxl::kControlCount; ++i) {
-        const auto spec = lcxl::specOf(i);
-        const int slotIndex = snapshot->findSlot(source, spec.type, spec.channel, spec.number);
+        const int slotIndex = ownSlotFor(i, *snapshot);
         if (slotIndex < 0)
             continue;
         const auto& slot = snapshot->slots[static_cast<std::size_t>(slotIndex)];

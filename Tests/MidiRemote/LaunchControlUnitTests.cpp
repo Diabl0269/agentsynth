@@ -358,6 +358,17 @@ TEST(MidiRemoteLaunchControlUnit, AnOwnAssignmentWinsInBothModesAndClearingItBri
     EXPECT_EQ(rig.sink.lastPosition(29), 64);
 }
 
+TEST(MidiRemoteLaunchControlUnit, AnOwnAssignmentStillReadsAsOwnWhileTheDeviceIsUnplugged) {
+    Rig rig(1);
+    rig.bind();
+    rig.remote.setSources({});
+    rig.assign(lcxl::kFader, "cutoff");
+    EXPECT_TRUE(rig.job(lcxl::kFader).own);
+    EXPECT_FALSE(rig.job(lcxl::kFader + 8).own);
+    rig.assign(lcxl::kFader, "cutoff", 2);
+    EXPECT_FALSE(rig.job(lcxl::kFader).own) << "another page's";
+}
+
 TEST(MidiRemoteLaunchControlUnit, AnAssignmentOnAnotherPageLeavesTheAutomaticJobAlone) {
     Rig rig(1);
     rig.bind();

@@ -93,6 +93,7 @@ private:
     void layOutStrip(int strip);
     void layOutSideButtons();
     void layOutRows();
+    int ownSlotFor(int index, const RemoteMappingSnapshot& snapshot) const;
     void applyOwnAssignments(const RemoteMappingSnapshot* snapshot);
     void refreshLiveState(int index, const RemoteMappingSnapshot* snapshot);
     void refreshOwnState(LaunchControlJob& job, const RemoteMappingSnapshot::Slot& slot);

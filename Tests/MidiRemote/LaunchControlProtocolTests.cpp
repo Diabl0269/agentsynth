@@ -83,6 +83,8 @@ TEST(MidiRemoteLaunchControl, EveryControlOfTheShippedTemplateHasAnIndexAndTheNu
 TEST(MidiRemoteLaunchControl, IsRecognisedByItsHandshakeAndNotByItsName) {
     ControllerProfile profile;
     ASSERT_TRUE(loadControllerTemplate("template-novation-launch-control-xl-3", profile));
+    EXPECT_FALSE(lcxl::isLaunchControl(profile)) << "no input yet: a virtual controller";
+    profile.input.identifier = "lcxl3";
     EXPECT_TRUE(lcxl::isLaunchControl(profile));
     profile.name = "My box";
     EXPECT_TRUE(lcxl::isLaunchControl(profile));
