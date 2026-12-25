@@ -357,7 +357,17 @@ out as its own run, by the same measure-and-apply walk:
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
   fader keeps the feel, a key step stops at the ends of the feel. The picker is its own Tab stop, right after its fader, named after its stage to a screen reader ("Attack feel"). Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
-- **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
+- **The note-division knob and its S | T | D picker.** A large knob on a note-division choice (`NoteLengthKnob`,
+  `CardWidgets/NoteLengthKnob.h`; the synced LFO Rate and Delay Time in the default layouts) has exactly the bounds
+  of the free knob it swaps with, and a three-segment picker under it. The picker is a sibling component placed under
+  the knob, and the cell keeps its room for both members of the swap, so a Sync flip moves nothing and changes no card
+  size. The knob steps the lengths of the current feel, the picker the feel; both write the one choice parameter, so
+  one pick, key or drag is one undo step and nothing new is saved. A length has the same place on the dial in every
+  feel (`NoteLengthSteps`, shared with the fader). The LFO's "2/1", "4/1" and "8/1" exist only straight: there T and D
+  are dimmed with the tooltip "Triplet and dotted stop at 1/1", and while T or D is picked the knob stops at 1/1. On
+  the knob Up/Down (and the wheel) step the length and Left/Right move the feel; the picker is its own Tab stop, after
+  the knob. Synced and free values are separate parameters, so each is remembered.
+- **Segmented switch.** `setSegmentEnabled` dims one segment and keeps clicks and keys off it. (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
   "Sync"); the switch
   is the one Tab stop and the segments take no clicks themselves (the switch hit-tests them), so a
