@@ -1,6 +1,28 @@
-# The timeline UI tests (Tests/UI/Timeline), kept in their own list so Tests/CMakeLists.txt stays
-# under the file-size cap.
+# The timeline tests (the document's clip operations and Tests/UI/Timeline), kept in their own list so
+# Tests/CMakeLists.txt stays under the file-size cap.
 target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocCoreTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTracksTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocClipsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocNotesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocLinkedClipsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocAutomationTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocLaneRetargetTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocLaneOrderTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocSerializationTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocMarkersTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocRangesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocAudioLeftTrimTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/ClipStretchOriginTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/ClipLiveWarpTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingNotesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingQuantiseTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingSplitJoinTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingSerializationTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingToolsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingDragTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingContextTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineClipEditing/TimelineClipEditingGridHierarchyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/AudioClipSampleRateTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/AudioClipWarpTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/AutomationHandWinsTests.cpp
