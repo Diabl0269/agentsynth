@@ -2,6 +2,7 @@
 // the menu live in ModulatorRowEdits.cpp; the band in the lanes region is ModulatorBand.
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 
@@ -25,7 +26,9 @@ constexpr int kPadding = 4;
 constexpr int kGap = 2;
 constexpr int kChipSize = 18;
 constexpr int kAmountTextWidth = 34; // "-100%"
-constexpr int kMarkerGap = 2;        // between the marker and the name button, whose own padding makes the rest
+constexpr int kSelectedWidth = 58;   // "12 points"
+constexpr double kSlotGlideMs = 160.0;
+constexpr int kMarkerGap = 2; // between the marker and the name button, whose own padding makes the rest
 constexpr int kNameButtonHeight = 20;
 constexpr float kAmountFontSize = 9.5f;
 constexpr int kMinNameWidth = 40; // px of the title kept for the name when the chips want more
@@ -77,6 +80,10 @@ ModulatorRow::ModulatorRow(const ModulatorInfo& info, TrackHeaderHost* host, con
     addAndMakeVisible(marker_);
     marker_.addMouseListener(this, false);
     addAndMakeVisible(nameButton_);
+    addChildComponent(selectedReadout_);
+    valueEntry_ = std::make_unique<SelectedValueEntry>(*this, selectedReadout_);
+    selectedReadout_.setParameterName(parameterName + " amount");
+    selectedReadout_.addMouseListener(this, false); // for the row menu on a right-click
     addChildComponent(outsideMark_);
     outsideMark_.addMouseListener(this, false);
     nameButton_.onClick = [this] { openChangeSourcePicker(); };
@@ -87,9 +94,10 @@ ModulatorRow::ModulatorRow(const ModulatorInfo& info, TrackHeaderHost* host, con
     strip_.onContextMenu = [this](juce::Point<int> screen) { showMenuAt(contextMenuOptionsAtPoint(screen)); };
     // Tab goes along the top line, then the line below it.
     nameButton_.setExplicitFocusOrder(1);
-    strip_.setExplicitFocusOrder(2);
-    shape_->setExplicitFocusOrder(3);
-    rateLine_->setExplicitFocusOrder(4);
+    selectedReadout_.setExplicitFocusOrder(2);
+    strip_.setExplicitFocusOrder(3);
+    shape_->setExplicitFocusOrder(4);
+    rateLine_->setExplicitFocusOrder(5);
     if (info_.isLfo)
         initLfoControls();
     stateProbe_ =
@@ -132,6 +140,7 @@ void ModulatorRow::initLfoControls() {
         shape_->showShape(shape_->getSelectedId() - 1);
         edit(info_.sourceUuid, "shape", (float)(shape_->getSelectedId() - 1), ParameterEditPhase::Once);
     };
+    wireSmoothEdits();
     auto& note = getSyncRateCombo();
     note.onChange = [this, &note] {
         edit(info_.sourceUuid, "rateSync", (float)(note.getSelectedId() - 1), ParameterEditPhase::Once);
@@ -318,7 +327,9 @@ void ModulatorRow::resized() {
     if (info_.isLfo)
         shape_->setBounds(wave.withSizeKeepingCentre(ModulatorShapeBox::kWidth, ModulatorShapeBox::kHeight));
     title.removeFromRight(kGap);
-    amountArea_ = amount_.has_value() ? title.removeFromRight(kAmountTextWidth) : juce::Rectangle<int>();
+    const int amountWidth = kAmountTextWidth + juce::roundToInt(slotExtra_);
+    amountArea_ = amount_.has_value() ? title.removeFromRight(amountWidth) : juce::Rectangle<int>();
+    selectedReadout_.setBounds(amountArea_);
     // The chips take the right end of what is left, leaving the name some room.
     strip_.setChipSize(kChipSize);
     const int stripWidth = juce::jmin(strip_.preferredWidth(), juce::jmax(kChipSize, title.getWidth() - kMinNameWidth));
@@ -372,6 +383,39 @@ void ModulatorRow::setAmount(std::optional<double> amount) {
         repaint();
 }
 
+// The slot takes the amount's place only while a point is selected. It is shown before its text is set, so the
+// colour eases in.
+void ModulatorRow::setSelectedAmount(const std::optional<juce::String>& text) {
+    if (text.has_value())
+        selectedReadout_.setVisible(true);
+    selectedReadout_.setSelectedText(text);
+    selectedReadout_.setVisible(text.has_value());
+    const bool several = text.has_value() && text->endsWith("points");
+    glideSlotTo(several ? (float)(kSelectedWidth - kAmountTextWidth) : 0.0f);
+    repaint();
+}
+
+// "3 points" needs more room than a percent: the chips and name ease over to make it.
+void ModulatorRow::glideSlotTo(float extra) {
+    if (juce::approximatelyEqual(extra, slotTarget_))
+        return;
+    slotTarget_ = extra;
+    const auto apply = [this](float value) {
+        slotExtra_ = value;
+        resized();
+        repaint();
+    };
+    if (!isShowing() || prefersReducedMotion()) {
+        slotDriver_.stop(slotUpdater_);
+        apply(extra);
+        return;
+    }
+    const float from = slotExtra_;
+    slotDriver_.start(
+        slotUpdater_, kSlotGlideMs, easeOutCubic, [apply, from, extra](float t) { apply(from + (extra - from) * t); },
+        [apply, extra] { apply(extra); });
+}
+
 juce::String ModulatorRow::getAmountText() const { return amount_.has_value() ? amountText(*amount_) : juce::String(); }
 
 // The track's colour, pushed to a readable contrast on the row's surface; the mod-wire colour until the
@@ -389,7 +433,7 @@ void ModulatorRow::paint(juce::Graphics& g) {
     g.setColour(accent.withAlpha(0.45f));
     g.fillRect(kIndent, 0, kStripeWidth, getHeight());
 
-    if (amount_.has_value()) {
+    if (amount_.has_value() && !selectedReadout_.isVisible()) {
         g.setFont(juce::Font(juce::FontOptions(kAmountFontSize)));
         g.setColour(accent);
         g.drawText(getAmountText(), amountArea_, juce::Justification::centredRight, false);

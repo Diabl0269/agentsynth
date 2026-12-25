@@ -6,8 +6,12 @@
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/SmoothRow.h"
+#include <algorithm>
 
 namespace synth::ui {
+
+static constexpr int kSeparatorHeight = 9; // the rule above the Smooth row
 
 // Concern: the flyout's rows, its keyboard and the pick/close path.
 
@@ -98,23 +102,26 @@ private:
     FadeAmount hover_{*this};
 };
 
-DrawShapeFlyout::DrawShapeFlyout(DrawShape current, HintFn hintFor, std::function<void(DrawShape)> onPick)
+DrawShapeFlyout::DrawShapeFlyout(DrawShape current, HintFn hintFor, std::function<void(DrawShape)> onPick,
+                                 std::vector<DrawShape> shapes)
     : current_(current)
     , focused_(current)
-    , onPick_(std::move(onPick)) {
+    , onPick_(std::move(onPick))
+    , shapes_(std::move(shapes)) {
     setTitle("Draw shapes");
     setComponentID("timelineShapeFlyout");
-    for (auto shape : kAllDrawShapes) {
+    for (auto shape : shapes_) {
         auto row = std::make_unique<Row>(
             shape, shape == current, hintFor ? hintFor(shape) : juce::String(), [this, shape] { pick(shape); },
             [this, shape] {
                 focused_ = shape;
                 selectFocused_ = false;
+                smoothFocused_ = false;
             });
         addAndMakeVisible(*row);
         rows_[(std::size_t)shape] = std::move(row);
     }
-    setSize(kWidth, kRowHeight * (int)kAllDrawShapes.size());
+    setSize(kWidth, kRowHeight * numRows());
 }
 
 DrawShapeFlyout::~DrawShapeFlyout() = default;
@@ -122,7 +129,11 @@ DrawShapeFlyout::~DrawShapeFlyout() = default;
 void DrawShapeFlyout::setSelectRow(SelectRow row) {
     select_ = std::move(row);
     selectRow_ = std::make_unique<Row>(
-        std::nullopt, select_.current, select_.hint, [this] { pickSelect(); }, [this] { selectFocused_ = true; });
+        std::nullopt, select_.current, select_.hint, [this] { pickSelect(); },
+        [this] {
+            selectFocused_ = true;
+            smoothFocused_ = false;
+        });
     addAndMakeVisible(*selectRow_);
     if (select_.current) // only one row is lit, and Select is it
         rows_[(std::size_t)current_]->setCurrent(false);
@@ -131,23 +142,45 @@ void DrawShapeFlyout::setSelectRow(SelectRow row) {
 
 juce::Component* DrawShapeFlyout::getSelectRow() const noexcept { return selectRow_.get(); }
 
-int DrawShapeFlyout::numRows() const noexcept { return (int)kAllDrawShapes.size() + (selectRow_ != nullptr ? 1 : 0); }
+void DrawShapeFlyout::setSmoothControl(double value, std::function<void(double)> onChange) {
+    if (current_ != DrawShape::Noise)
+        return;
+    smooth_ = std::make_unique<SmoothRow>(value);
+    smooth_->onChange = std::move(onChange);
+    smooth_->onFocus = [this] {
+        smoothFocused_ = true;
+        selectFocused_ = false;
+    };
+    addAndMakeVisible(*smooth_);
+    setSize(kWidth, kRowHeight * numRows() + kSeparatorHeight + SmoothRow::kHeight);
+}
+
+int DrawShapeFlyout::numRows() const noexcept { return (int)shapes_.size() + (selectRow_ != nullptr ? 1 : 0); }
+
+int DrawShapeFlyout::numStops() const noexcept { return numRows() + (smooth_ != nullptr ? 1 : 0); }
 
 int DrawShapeFlyout::focusedIndex() const noexcept {
-    if (selectRow_ == nullptr)
-        return (int)focused_;
-    return selectFocused_ ? 0 : (int)focused_ + 1;
+    if (smoothFocused_)
+        return numRows();
+    if (selectFocused_)
+        return 0;
+    const auto found = std::find(shapes_.begin(), shapes_.end(), focused_);
+    const int row = found != shapes_.end() ? (int)(found - shapes_.begin()) : 0;
+    return row + (selectRow_ != nullptr ? 1 : 0);
 }
 
 DrawShapeFlyout::Row* DrawShapeFlyout::rowAt(int index) const noexcept {
     if (selectRow_ != nullptr && index-- == 0)
         return selectRow_.get();
-    return rows_[(std::size_t)index].get();
+    return rows_[(std::size_t)shapes_[(std::size_t)index]].get();
 }
 
 juce::Component* DrawShapeFlyout::getRow(DrawShape shape) const noexcept { return rows_[(std::size_t)shape].get(); }
 
-juce::String DrawShapeFlyout::getRowTooltip(DrawShape shape) const { return rows_[(std::size_t)shape]->getTooltip(); }
+juce::String DrawShapeFlyout::getRowTooltip(DrawShape shape) const {
+    const auto& row = rows_[(std::size_t)shape];
+    return row != nullptr ? row->getTooltip() : juce::String();
+}
 
 // The panel the rows sit on, from theme tokens like the other popovers' panels (KeyPicker, ModMatrixPicker). It is the
 // opaque window colour, not `surface`: Neon's surface is translucent and the call-out's own dark bubble would show
@@ -160,14 +193,21 @@ void DrawShapeFlyout::paint(juce::Graphics& g) {
     g.fillRoundedRectangle(bounds, radius);
     g.setColour(theme.colors.border);
     g.drawRoundedRectangle(bounds.reduced(0.5f), radius, 1.0f);
+    if (smooth_ != nullptr)
+        g.fillRect(juce::Rectangle<float>(10.0f, (float)(smooth_->getY() - kSeparatorHeight / 2),
+                                          bounds.getWidth() - 20.0f, 1.0f));
 }
 
 void DrawShapeFlyout::resized() {
     auto area = getLocalBounds();
     if (selectRow_ != nullptr)
         selectRow_->setBounds(area.removeFromTop(kRowHeight));
-    for (auto shape : kAllDrawShapes)
+    for (auto shape : shapes_)
         rows_[(std::size_t)shape]->setBounds(area.removeFromTop(kRowHeight));
+    if (smooth_ != nullptr) {
+        area.removeFromTop(kSeparatorHeight);
+        smooth_->setBounds(area.removeFromTop(SmoothRow::kHeight));
+    }
 }
 
 // Closes first (the fade, then the real close a turn later; at once headless), then reports the pick, so the pick
@@ -189,7 +229,9 @@ void DrawShapeFlyout::pickSelect() {
 }
 
 void DrawShapeFlyout::pickFocused() {
-    if (selectFocused_)
+    if (smoothFocused_)
+        pick(current_); // Return on the bar keeps what is picked and closes
+    else if (selectFocused_)
         pickSelect();
     else
         pick(focused_);
@@ -200,7 +242,7 @@ bool DrawShapeFlyout::pickAtScreenPoint(juce::Point<int> screenPoint) {
         pickSelect();
         return true;
     }
-    for (auto shape : kAllDrawShapes) {
+    for (auto shape : shapes_) {
         if (rows_[(std::size_t)shape]->getScreenBounds().contains(screenPoint)) {
             pick(shape);
             return true;
@@ -210,13 +252,18 @@ bool DrawShapeFlyout::pickAtScreenPoint(juce::Point<int> screenPoint) {
 }
 
 void DrawShapeFlyout::moveFocus(int index) {
-    const int count = numRows();
+    const int count = numStops();
     index = (index % count + count) % count;
     const int offset = selectRow_ != nullptr ? 1 : 0;
-    selectFocused_ = index < offset;
-    if (!selectFocused_)
-        focused_ = kAllDrawShapes[(std::size_t)(index - offset)];
-    rowAt(index)->grabKeyboardFocus();
+    smoothFocused_ = index >= numRows();
+    selectFocused_ = !smoothFocused_ && index < offset;
+    if (smoothFocused_) {
+        smooth_->getSlider().grabKeyboardFocus();
+    } else {
+        if (!selectFocused_)
+            focused_ = shapes_[(std::size_t)(index - offset)];
+        rowAt(index)->grabKeyboardFocus();
+    }
     repaint();
 }
 
@@ -244,7 +291,7 @@ bool DrawShapeFlyout::keyPressed(const juce::KeyPress& key) {
     else if (key == juce::KeyPress::homeKey)
         moveFocus(0);
     else if (key == juce::KeyPress::endKey)
-        moveFocus(numRows() - 1);
+        moveFocus(numStops() - 1);
     else if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
         pickFocused();
     else if (selectRow_ != nullptr && select_.matches && select_.matches(key))
@@ -265,8 +312,11 @@ void DrawShapeFlyout::parentHierarchyChanged() {
         return;
     juce::Component::SafePointer<DrawShapeFlyout> safe(this);
     juce::MessageManager::callAsync([safe] {
-        if (safe != nullptr)
-            safe->moveFocus((int)safe->current_ + (safe->selectRow_ != nullptr ? 1 : 0));
+        if (safe != nullptr) {
+            safe->smoothFocused_ = safe->selectFocused_ = false;
+            safe->focused_ = safe->current_;
+            safe->moveFocus(safe->focusedIndex());
+        }
     });
 }
 
