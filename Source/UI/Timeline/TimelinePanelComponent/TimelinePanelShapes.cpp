@@ -5,6 +5,7 @@
 // Escape). TimelinePanelComponent is declared in TimelinePanelComponent.h; sibling TimelinePanel*.cpp
 // files in this directory hold the rest of the class.
 
+#include "Modules/Lfo/LfoCustomWave.h"
 #include "TimelinePanelComponent.h"
 #include "TimelineShapePopups.h"
 #include "UI/Timeline/EditToolStrip.h"
@@ -106,7 +107,8 @@ void TimelinePanelComponent::openFormulaBox() {
                                     [safe](const synth::shapes::ShapeFormula& formula) {
                                         if (safe == nullptr)
                                             return;
-                                        safe->automationLanes_.setFormula(synth::shapes::waveFromFormula(formula));
+                                        safe->automationLanes_.setFormula(std::make_shared<const synth::LfoCustomWave>(
+                                            synth::shapes::waveFromFormula(formula)));
                                         safe->pickDrawShape(DrawShape::Formula);
                                     }},
                                toolStrip_->getPen(), &toolStrip_->getPen());

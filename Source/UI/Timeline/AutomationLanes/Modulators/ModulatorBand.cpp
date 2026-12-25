@@ -114,7 +114,7 @@ void ModulatorBand::setNoiseSmooth(double smooth) {
         editor_->setNoiseSmooth(smooth);
 }
 
-void ModulatorBand::setFormulaWave(const synth::LfoCustomWave& wave) {
+void ModulatorBand::setFormulaWave(const FormulaWave& wave) {
     formulaWave_ = wave;
     if (editor_ != nullptr)
         editor_->setFormulaWave(wave);

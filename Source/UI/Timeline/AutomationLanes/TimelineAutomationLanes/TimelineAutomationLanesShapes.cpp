@@ -21,7 +21,7 @@ void TimelineAutomationLanes::setNoiseSmooth(double smooth) {
             band->setNoiseSmooth(noiseSmooth_);
 }
 
-void TimelineAutomationLanes::setFormula(const synth::LfoCustomWave& wave) {
+void TimelineAutomationLanes::setFormula(const FormulaWave& wave) {
     formulaWave_ = wave;
     for (auto& [id, editor] : editors_)
         editor->setFormulaWave(wave);

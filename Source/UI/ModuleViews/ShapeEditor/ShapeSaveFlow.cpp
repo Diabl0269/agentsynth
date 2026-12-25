@@ -1,5 +1,6 @@
 #include "ShapeSaveFlow.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShapeSavePrompts.h"
 
 namespace synth::ui {

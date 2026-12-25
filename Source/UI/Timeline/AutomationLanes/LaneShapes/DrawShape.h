@@ -2,6 +2,11 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
+
+namespace synth {
+struct LfoCustomWave; // Source/Modules/Lfo/LfoCustomWave.h
+}
 
 namespace synth::ui {
 
@@ -67,6 +72,9 @@ constexpr const char* drawShapeName(DrawShape shape) noexcept {
 
 /** The digit of a ready-made shape's default Shift+digit shortcut (1..7). */
 constexpr int drawShapeKeyDigit(DrawShape shape) noexcept { return static_cast<int>(shape) + 1; }
+
+/** One cycle of what the Formula shape stamps; null until a formula was used. */
+using FormulaWave = std::shared_ptr<const synth::LfoCustomWave>;
 
 /** The next ready-made shape in flyout order, wrapping from the last (and from Formula) back to Free. */
 constexpr DrawShape nextDrawShape(DrawShape shape) noexcept {

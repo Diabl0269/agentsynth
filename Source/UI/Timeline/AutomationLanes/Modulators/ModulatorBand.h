@@ -59,7 +59,7 @@ public:
     /** The Draw tool's shape, so a box stamp works on the amount lane like on any lane. */
     void setDrawShape(DrawShape shape);
     void setNoiseSmooth(double smooth);
-    void setFormulaWave(const synth::LfoCustomWave& wave);
+    void setFormulaWave(const FormulaWave& wave);
     /** The timeline's one lane range, so the Range tool selects a stretch of the amount curve; non-owning, may be null.
      */
     void setLaneRange(LaneRangeSelection* range);
@@ -147,7 +147,7 @@ private:
     std::unique_ptr<juce::Component> testModeProbe_; // answers getState: the cursor the band shows
     DrawShape drawShape_ = DrawShape::Free;
     double noiseSmooth_ = 0.0;
-    synth::LfoCustomWave formulaWave_;
+    FormulaWave formulaWave_;
     LaneRangeSelection* laneRange_ = nullptr;
 
     ModulatorInfo info_;

@@ -1,4 +1,5 @@
 #include "AutomationLaneShapeGesture.h"
+#include "Modules/Lfo/LfoCustomWave.h"
 
 #include "AppUndoManager.h"
 #include "LaneShapeGenerator.h"
@@ -88,11 +89,15 @@ long long AutomationLaneShapeGesture::pointsKeptOutside(double startBeat, double
     return kept;
 }
 
+static synth::LfoCustomWave orNoWave(const FormulaWave& wave) {
+    return wave != nullptr ? *wave : synth::LfoCustomWave();
+}
+
 // The two ways into the generator, so a count and the points it counts always read the same Smooth and formula.
 long long AutomationLaneShapeGesture::pointCount(DrawShape shape, double startBeat, double endBeat,
                                                  double cycleBeats) const {
     return estimateShapePointCount(shape, startBeat, endBeat, cycleBeats, kSinePointsPerCycle, noiseSmooth_,
-                                   formulaWave_);
+                                   orNoWave(formulaWave_));
 }
 
 std::vector<synth::AutomationLane::Breakpoint> AutomationLaneShapeGesture::stampPoints(DrawShape shape,
@@ -100,7 +105,7 @@ std::vector<synth::AutomationLane::Breakpoint> AutomationLaneShapeGesture::stamp
                                                                                        double cycleBeats, double lo,
                                                                                        double hi) const {
     return generateShapePoints(shape, startBeat, endBeat, cycleBeats, lo, hi, kSinePointsPerCycle,
-                               {noiseSeed_, noiseSmooth_}, formulaWave_);
+                               {noiseSeed_, noiseSmooth_}, orNoWave(formulaWave_));
 }
 
 // The most whole cycles the shape stamps over the span without passing the lane's point cap (1 when not even one

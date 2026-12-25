@@ -182,7 +182,7 @@ TEST_F(ModuleComponentTest, TheLfoWindowsShapeListOpensTheFormulaBoxAndUseIsOneU
         opened = std::move(c);
         return nullptr;
     };
-    editor.getDrawButton().onOpenMenu();
+    editor.getDrawPenButton().onOpenMenu();
     ASSERT_NE(flyout, nullptr);
     ASSERT_NE(flyout->getRow(DrawShape::Formula), nullptr);
     EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::endKey)));

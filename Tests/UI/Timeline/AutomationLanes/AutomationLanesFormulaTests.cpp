@@ -2,6 +2,7 @@
 // formula box, using it fills a lane range or arms the pen, and a mistake changes nothing.
 
 #include "AutomationLanesTestFixture.h"
+#include "Modules/Lfo/LfoCustomWave.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
@@ -143,5 +144,5 @@ TEST(AutomationLanesFormulaTest, ALaneAddedLaterStampsTheSameFormula) {
     auto* editor = f.panel.laneEditorForTest(lane);
     ASSERT_NE(editor, nullptr);
     EXPECT_EQ(editor->getDrawShape(), DrawShape::Formula);
-    EXPECT_EQ(editor->getShapeGesture().getFormulaWave().points.size(), 2u);
+    EXPECT_EQ(editor->getShapeGesture().getFormulaWave()->points.size(), 2u);
 }
