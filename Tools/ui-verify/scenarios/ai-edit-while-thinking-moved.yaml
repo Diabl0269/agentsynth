@@ -12,13 +12,13 @@ steps:
   - wait: {settleMs: 1500}
   - click: {id: "Show AI"}
   - wait: {settleMs: 600}
-  - aiServer: {delayMs: 20000, text: '{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}'}
+  - aiServer: {delayMs: 20000, text: '{"mode":"merge","nodes":[{"id":19,"type":"ADSR","params":{"release":0.4}}],"connections":[]}'}
   - click: {id: "Message to the AI assistant"}
-  - type: {text: "make the filter darker"}
+  - type: {text: "make the release longer"}
   - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
   - key: {keys: return}
   - wait: {settleMs: 300}
-  - drag: {from: "card:Filter", fromX: 60, fromY: 10, to: "card:Filter", toX: 25, toY: 100}
+  - drag: {from: "card:ADSR", fromX: 60, fromY: 10, to: "card:ADSR", toX: 110, toY: 50}
   - wait: {settleMs: 1300}
   - expect: {id: recalculateNote, exists: false}
   - mark: {check: 3, name: moved-no-note}
