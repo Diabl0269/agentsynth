@@ -2,6 +2,7 @@
 // (toggle a hit, toggle accent, louder, softer, play the clip) are rebindable actions resolved through
 // matchesAction. Delete/Backspace, the arrows, Home/End and Escape are fixed conventions.
 
+#include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
@@ -38,6 +39,25 @@ bool DrumMachineComponent::nudgeFocusedVelocity(int delta) {
     return true;
 }
 
+// From a drum's name, M or S the length keys act on that drum, and Up/Down step to the same control of the next drum.
+// Lanes and chips keep the length keys too (on the grid's focused row).
+bool DrumMachineComponent::handleRowControlKey(const juce::KeyPress& key, juce::Component& stop) {
+    const auto ref = labels_.controlOf(&stop);
+    const bool underGrid = &stop == &chips_ || stop.getParentComponent() == laneScroller_.get();
+    if ((ref.has_value() || underGrid) && handleRowLengthKey(key))
+        return true;
+    const bool up = key == juce::KeyPress::upKey;
+    if (!ref.has_value() || (!up && key != juce::KeyPress::downKey))
+        return false;
+    for (int row = rowOfPitch(ref->pitch) + (up ? -1 : 1); row >= 0 && row < getLaneCount(); row += up ? -1 : 1)
+        if (slots_[(size_t)row].to > 0.0f) {
+            if (auto* next = labels_.getControl(slots_[(size_t)row].lane.pitch, ref->column))
+                tabWalk_->focusStop(*next);
+            break;
+        }
+    return true;
+}
+
 void DrumMachineComponent::announceFocus() {
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
@@ -50,14 +70,14 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
     const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);
     const int pitch = getLanePitch(focus_.row);
 
-    // A key bubbling from a focused header control (one the control did not use) must not edit the grid's focus cell:
-    // only Escape (close) and Play clip work from there.
-    if (tabWalk_->focusedStop() != nullptr) {
+    // A key bubbling from a focused stop (one the control did not use) must not edit the grid's focus cell: only
+    // Escape (close), Play clip and a row control's own keys work from there.
+    if (auto* stop = tabWalk_->focusedStop()) {
         if (key == juce::KeyPress::escapeKey) {
             requestClose();
             return true;
         }
-        return clipLoop_->handleKey(key);
+        return handleRowControlKey(key, *stop) || clipLoop_->handleKey(key);
     }
 
     // The length actions carry Alt, so they go before the "any modifier" bail below.

@@ -599,6 +599,7 @@ add_executable(Tests
     UI/PianoRoll/NoteSelectionModelTests.cpp
     UI/PianoRoll/NoteHitTestMarqueeTests.cpp
     UI/DrumMachine/DrumMachineTests.cpp
+    UI/DrumMachine/DrumMachineTabWalkTests.cpp
     UI/PianoRoll/PianoRollComponentTests.cpp
     UI/PianoRoll/PianoRollEditToolsTests.cpp
     UI/PianoRoll/PianoRollClipboardTests.cpp

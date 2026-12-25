@@ -27,6 +27,13 @@ public:
     /** The user's bindings for the region cycle keys; null (or no manager) means Tab and Shift+Tab. */
     void setShortcuts(std::function<const ShortcutManager*()> shortcuts) { shortcuts_ = std::move(shortcuts); }
 
+    /** A stop may keep a chord the walk would step along with (a drum's name keeps Alt+arrows, its length keys). */
+    void setStopKeepsKey(std::function<bool(const juce::KeyPress&, juce::Component&)> keeps) {
+        keeps_ = std::move(keeps);
+    }
+    /** Told after the walk moves focus to a stop or the grid, for an editor that scrolls the stop into view. */
+    void setOnLanded(std::function<void(juce::Component&)> onLanded) { onLanded_ = std::move(onLanded); }
+
     bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
     /** Also answers Alt+Left/Right from `stop`, a stop that would otherwise swallow them (a text box moves its caret by
      *  word): the walk listens on it too, and claims nothing else there. */
@@ -42,6 +49,8 @@ public:
     void focusStop(juce::Component& stop) { land(stop, true); }
     /** The stop that holds keyboard focus, or null when focus is on the grid or elsewhere. */
     juce::Component* focusedStop() const;
+    /** Whatever holds keyboard focus now, a stop or not (the test hooks' answer when they are set). */
+    juce::Component* currentFocus() const { return focused(); }
 
     /** A headless test has no native window to hold focus, so it supplies where focus is and records each move. */
     struct FocusHooks {
@@ -59,6 +68,8 @@ private:
     juce::Component& home_;
     std::function<std::vector<juce::Component*>()> stops_;
     std::function<const ShortcutManager*()> shortcuts_;
+    std::function<bool(const juce::KeyPress&, juce::Component&)> keeps_;
+    std::function<void(juce::Component&)> onLanded_;
     FocusHooks hooks_;
     std::vector<juce::Component::SafePointer<juce::Component>> watched_;
     std::optional<bool> walkedRound_; // the direction of a full walk that just came back to the grid

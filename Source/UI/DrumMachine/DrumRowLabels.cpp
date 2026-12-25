@@ -217,6 +217,18 @@ juce::Button* DrumRowLabels::getNameButton(int pitch) const {
     return it == controls_.end() ? nullptr : it->second.name.get();
 }
 
+std::optional<DrumRowLabels::ControlRef> DrumRowLabels::controlOf(const juce::Component* component) const {
+    for (const auto& [pitch, controls] : controls_)
+        for (int column = 0; column < 3; ++column)
+            if (component != nullptr && getControl(pitch, column) == component)
+                return ControlRef{pitch, column};
+    return std::nullopt;
+}
+
+juce::Button* DrumRowLabels::getControl(int pitch, int column) const {
+    return column == 0 ? getNameButton(pitch) : column == 1 ? getMuteButton(pitch) : getSoloButton(pitch);
+}
+
 void DrumRowLabels::layoutControls() {
     for (const auto& row : rows_) {
         auto& controls = controls_[row.lane.pitch];

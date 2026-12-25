@@ -440,6 +440,7 @@ void DrumMachineComponent::pushRowsToLabels() {
         }
         rows.push_back(std::move(row));
     }
+    leaveDepartingRow();
     labels_.setRows(std::move(rows));
 }
 

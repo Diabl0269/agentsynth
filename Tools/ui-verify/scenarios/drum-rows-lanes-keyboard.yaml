@@ -1,0 +1,52 @@
+# The drum machine's rows and lanes are reachable from the keyboard alone (FRO3306).
+# Opens the Drum Kit clip, adds a kick hit, shows the Loudness lane from the chips, Tabs through the drums' names, M and
+# S into the lane, and changes the hit's loudness with Down.
+record: true
+save_project: drum-keyboard-lanes
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, hasFocus: true, within_ms: 1500}
+  - getState: {id: drumMachineState}
+  - key: {keys: return}                                           # a hit on the focused cell
+  - wait: {}
+  - key: {keys: shift+tab}                                        # the lane chips, the last stop
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Lanes}
+  - screenshot: {name: 01-chips}
+  - key: {keys: return}                                           # shows the Loudness lane
+  - wait: {}
+  - screenshot: {name: 02-lane-open}
+  - key: {keys: shift+tab}                                        # the open lane, just before the chips
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Loudness lane}
+  - getState: {id: drumMachineState}
+  - screenshot: {name: 03-lane-focused}
+  - key: {keys: down}
+  - wait: {}
+  - getState: {id: drumMachineState}
+  - screenshot: {name: 04-lane-changed}
+  - mark: {check: 1, name: lane-value-down}
+  - key: {keys: shift+tab}                                        # the last drum's Solo
+  - wait: {}
+  - screenshot: {name: 05-row-solo}
+  - key: {keys: up}
+  - wait: {}
+  - screenshot: {name: 06-row-above}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - screenshot: {name: 07-row-mute}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - screenshot: {name: 08-row-name}
+  - mark: {check: 2, name: drum-name-focused}
