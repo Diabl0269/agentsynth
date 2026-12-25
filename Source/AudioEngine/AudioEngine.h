@@ -44,6 +44,7 @@ class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerR
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
 class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
 struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
 
@@ -255,6 +256,8 @@ public:
     float takeOutputMeterPeak(synth::MeterReader reader, int leg) noexcept {
         return outputMeterLatches_[leg == 1 ? 1 : 0].takePeak(reader);
     }
+    // The loudness (LUFS) of that same signal, always from this one place; see docs/mixer/loudness.md.
+    synth::MasterLoudness& getMasterLoudness() const noexcept { return *masterLoudness_; }
 
     // The feedback guard's one-shot report: true if the guard tripped since the last call, false
     // otherwise. See the .cpp definition for the consume-exactly-once contract.
@@ -889,6 +892,8 @@ private:
 
     // Audio thread stores once per graph pass (AudioEngineRenderPass.cpp); see takeOutputMeterPeak().
     std::array<synth::PeakMeterLatch, 2> outputMeterLatches_;
+    const std::unique_ptr<synth::MasterLoudness> masterLoudness_; // fed right beside them; never null
+    void measureMasterLoudness(const juce::AudioBuffer<float>& buffer, bool rolling) noexcept;
 
     // The feedback guard itself. Called from renderPass, post-graph and pre-master-mute
     // (beside the metronome), ungated like the monitoring flag — an input-path safety feature, not a

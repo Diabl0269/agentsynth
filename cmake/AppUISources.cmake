@@ -155,6 +155,8 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerMeter.cpp
     Source/UI/Mixer/MixerMeterReadout.h
     Source/UI/Mixer/MixerMeterReadout.cpp
+    Source/UI/Mixer/MixerLoudnessReadouts.h
+    Source/UI/Mixer/MixerLoudnessReadouts.cpp
     Source/UI/Mixer/MixerValueField.h
     Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h

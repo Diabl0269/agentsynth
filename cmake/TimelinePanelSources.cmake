@@ -66,6 +66,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/SectionLimitHint.h
     Source/UI/Timeline/SectionLimitHint.cpp
     Source/UI/Timeline/TimelineRulerEdgeScroll.cpp
+    Source/UI/Timeline/TimelineRulerPunch.cpp
     Source/UI/Timeline/TimelineRulerTempo.cpp
     Source/UI/Timeline/TimelineViewStateMeter.cpp
     Source/UI/Timeline/TempoChangeEditor.h

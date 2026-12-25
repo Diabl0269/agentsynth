@@ -199,12 +199,12 @@ Up/Down walk the track list as one column: a track's row, then each of its open 
 modulator rows), then the next track's row, and back. Folded lanes are not stops, and the last stop's Down reaches
 "Add Track". Stepping onto a lane or modulator row also makes its track the focused one, so the routing pane follows.
 Where the arrows navigate: only when focus is on the row itself (a lane header or a modulator row). Return on a row opens its menu. Up/Down on a control chip bubble to the row like any other key, and Alt+Up/Down still move the lane; any other modified
-arrow is left alone. On a modulator row Left folds it to its title line and Right opens it (as a tree view does), and
+arrow is left alone. On a modulator row Left takes it to its smallest height and Right back to the height it had, and
 Alt+Up/Down (the same rebindable `timelineMoveLaneUp` / `timelineMoveLaneDown`) move that modulator one slot among its
 lane's modulators, from the row, any of its controls or its band; see [Modulators](#modulators). Each lane header is named "<Parameter> automation lane" for screen readers and shows the accent ring while
 it holds focus (a click on the header takes focus, see [the lane header](#the-lane-header)); a modulator row is named
-"<Source> mod lane on <Parameter>" and shows the same ring. The name on each is a Tab stop of its own (Return or Space opens
-its picker). Tab from the timeline then goes to the routing pane and the scale pane
+"<Source> mod lane on <Parameter>" and shows the same ring. Tab on either walks its controls (a lane header: name, chips, "+";
+`RowTabWalk.h`), skipping hidden and disabled ones, then goes on to the routing pane and the scale pane; Shift+Tab goes back
 ([focus regions](../control/focus-regions.md)). The panel's stop list is `TimelinePanelLaneKeyboard.cpp`.
 
 ## Right-click anywhere on a lane
@@ -303,49 +303,45 @@ reach a screen reader.
 
 Test hook: `synth::ui::test_hooks::addModulatorPickerHookForTest` (receives the picker instead of a call-out).
 
-**The row** (`ModulatorRow`, `Source/UI/Timeline/AutomationLanes/Modulators/`) is 54 px times the row zoom,
-indented 28 px (one step further in than a lane header), three lines in the header column (title; shape and
-rate; sync and amount):
+**The row** (`ModulatorRow`, `Source/UI/Timeline/AutomationLanes/Modulators/`) is 40 px times the row zoom, inset
+like a lane header. An LFO has two lines in the header column, both placed from the row's top edge and never from its
+height; any other source has the first alone.
+
+The **top line** (20 px, `kTopLineHeight`):
 
 - a 4 px left stripe in the owning track's colour at 45% alpha (`laneColourFor`, pushed to a readable contrast on the
   row's surface with `readableOn`), a 14 px **marker icon** (a violet wave, `Glyph::LaneMod`; tooltip "Mod lane: an LFO
   moves this parameter", "...an envelope..." for an envelope source, "...a modulator..." for any other; an info tooltip
-  like the lane header's, display only, hidden from screen readers), the source card's title as a **name button** and,
-  at the right end of that line, a small picture
-  of the LFO's shape (`ModulatorShapeIcon`: sine, triangle, sawtooth, square, a staircase for sample and hold, and a
-  curve with dots for custom; the glyphs are `Glyph::ShapeSine` .. `ShapeCustom`). The picture is display only, named
-  and tooltipped "Sine shape" and so on, and cross-fades over 160 ms when the shape changes (at once while the row
-  is not showing). The row has no "..." button: its menu, **Show on canvas** (select the card and centre the canvas on
-  it), **Change source...** and **Remove modulator**, opens on a right-click anywhere on the row (the picture included), Shift+F10 and
-  Return on the focused row. A **Sync** toggle sits on the third line. The row is inset like a lane header
+  like the lane header's, display only, hidden from screen readers), the source card's title as a
+  **name button**, the [control chips](lane-controls.md) (18 px) with their "+", the amount readout and, for an LFO, the
+  **wave button**. The row has no "..." button: its menu, **Show on canvas** (select the card and centre the canvas on
+  it), **Change source...** and **Remove modulator**, opens on a right-click anywhere on the row (the wave button included), Shift+F10 and
+  Return on the focused row. The row is inset like a lane header
   (`ModulatorRow::kIndent` = 16, the stripe, then the same 4 px padding), so its marker and name line up with the lane's
-  above it, on the normal surface; the fold arrow sits in the gutter left of the stripe. The name button is named
+  above it, on the normal surface. The name button is named
   "Change source of LFO 1 on Cutoff", tooltip "Pick a different source", and a click on it or Return/Space opens the Change
   source picker (below); it is disabled, with the tooltip "This source cannot be swapped here", when the host cannot
   re-point the routing. A click on the row anywhere else that is not a control focuses the row on release (a drag from
   anywhere, the name included, still reorders or moves it and focuses nothing). The row is named "LFO 1 mod lane on Cutoff";
-- the **shape** (Sine/Triangle/Sawtooth/Square/S&H/Custom) and the **rate** (a 1/1..1/32 combo while synced,
-  a Hz bar while free-running);
-- an **Amount** label and a signed readout in the track's colour ("+72%", "-30%" with a real minus sign,
+- the **wave button** (`ModulatorShapeBox`, 32 px, a chip with the side-menu corner notch) shows the shape's picture
+  (`ModulatorShapeIcon`, which cross-fades over 160 ms on a change) and **is** the Shape menu: it opens under the button
+  and names every shape beside its picture (Sine, Triangle, Sawtooth, Square, S&H, Custom). The name shows only there and
+  in the tooltip ("Cutoff LFO shape: Sine"). Other sources leave its place empty, so a lane's amounts line up;
+- the **amount**, a signed readout in the track's colour ("+72%", "-30%" with a real minus sign,
   "0%"): the [amount lane](#amount-lane)'s value at the playhead when the routing has one, else the
   attenuverter's own `amount`. The amount is edited on the band, not in the row.
 
-A **fold arrow** (`TrackFoldArrow`, the track header's arrow) sits at the left of the title line, a Tab stop that
-Return, Space or a click toggles; it is named and tooltipped "Collapse LFO 1 on Cutoff" / "Expand LFO 1 on Cutoff", the
-tooltip adding the key ("Left arrow" / "Right arrow" on the row). A folded row is one title line tall (a third of the row,
-times the row zoom): the title and the amount readout stay (the readout moves up to the right end of the title line),
-the shape picture and the shape, rate and sync controls are hidden, and its band shrinks with it, the rows and lanes
-below closing up. **A short row is one line.** A row whose open height is under 54 px at 100% zoom (a third of it under 18 px, `ModulatorRow::kMinLineHeight`; the
-smallest sizes of the drag and of Option+-, or a zoomed-out timeline) takes the folded look whatever its saved fold: the title and
-the amount readout fill the whole row, the shape picture and the shape, rate and sync controls are hidden
-(`ModulatorRow::isCompactLook`), so nothing overlaps. Dragging it taller brings the controls back. Crossing that size eases, it never pops: the controls fade out while the title line grows to the whole row and the folded amount fades in, and the reverse going back (`ModulatorRow::setCrowdMix`, 0 = three lines, 1 = one line; `TimelineAutomationLanes::easeRowCrowd` tweens it on the same 160 ms block clock as row grow-in and leave, `crowdTweens_`). The look lands at once when the timeline is not showing, under Reduce Motion or Animations Off, and for a row's first layout (a project that opens with a small row); a drag back mid-ease reverses from where the ease stands. The saved fold is untouched. `AutomationLanesHeightTest.ARowDraggedToItsSmallestEasesIntoTheOneLineLookInsteadOfPopping` and `...NeverOverlapsItsParts` step it by hand. A row is never shorter than 22 px
-(`ModulatorRow::kMinHeight`), one readable title line, and folding such a row changes nothing (it is one line already).
-`AutomationLanesHeightTest.NoTwoVisibleChildrenOfALaneRowOverlapAtAnyScaleOrZoom` sweeps every scale and zoom. Left on a focused open row folds it, Right on a folded row opens it. Fold state is runtime-only, never
-saved: `TimelineAutomationLanes` keeps a set of folded routing keys (`ModulatorInfo::key()`); a routing replaced in
-place keeps its fold ([row identity](modulator-row-identity.md)), a gone one's key is dropped. The height change is a 160 ms
-`easeOutCubic` tween driven by `TimelineAutomationLanes` (the row shrinks to, and grows from, its title line; the controls
-leave when it lands and return as it starts); it lands at once when the timeline is not showing, under Reduce Motion or
-with Animations Off ([Motion rules](../layout/animation.md#motion-rules)).
+The **second line** (`ModulatorRateLine`, 19 px): the **Sync** button (`Glyph::Sync`, a note between two beat lines;
+tooltip "Sync: the speed follows the song tempo"), then one 186 px slot holding the note menu (110 px) while synced and
+the Hz bar with its value while not. Flipping Sync cross-fades the two in the slot (160 ms) and moves nothing else.
+
+**The height is all that hides a control.** There is no fold. A shorter row fades its second line and moves nothing
+(`ModulatorRateLine::opacityAt`: 40 px = 1, 33 = 0.55, 27 = 0.15, 22 = 0); under half opacity its controls take no click,
+no Tab and no screen reader, and focus on one goes to the row. Tab walks from the row through its controls and then on
+to the next area, Shift+Tab back (`RowTabWalk.h`, as on a [lane header](#keyboard-order)). The top line stays whole down to 22 px
+(`ModulatorRow::kMinHeight`), the smallest at every zoom. Left on the focused row (never from one of its controls) goes
+there, Right goes back to the last taller height this session has seen, or to the default with none (never under 40 px);
+each is one undo step and eases like [any height change](lane-motion.md). See [resizing](lane-controls.md#resizing-a-lane).
 
 **Order.** A lane's rows are in graph order until moved. Alt+Up / Alt+Down (`timelineMoveLaneUp` /
 `timelineMoveLaneDown`, rebindable) on a focused modulator row, one of its controls (a combo or bar would take the arrow
@@ -364,8 +360,7 @@ move computes the new order from the lane's rows as shown now and writes it thro
 reorder keeps the same row and band objects (they are moved to their new slots, not rebuilt), so keyboard focus stays on
 the moved row. The moved row, the row it swaps with and their bands slide from their old y to the new slot (160 ms `easeOutCubic`,
 `TimelineAutomationLanes::glideModulatorRows(lane, oldYs)`, which a drag of modulator rows can reuse); under Reduce
-Motion, Animations Off or with the timeline not showing they land at once. Left and Right fold the row only when the
-row itself has focus, never from one of its controls.
+Motion, Animations Off or with the timeline not showing they land at once.
 
 **Drag.** Grab a modulator row's title or an empty part of it (a press on a control never starts a drag; a click without
 4 px of movement is a plain click) and drag it. It is the lane reorder's gesture on the shared `ReorderDragSession`
@@ -530,7 +525,7 @@ Only the timeline's **Remove modulator** removes it, in the same step (above).
 **Painting**: the curve and points in the owning track's colour (`setCurveColour`, drawn with `readableOn`
 against the lane background); the bipolar guide (`AutomationLaneBipolarGuide.h`) is drawn by the lane editor
 for every lane whose range straddles 0 -- the dashed centre line always, the percentage labels only for a
--1..1 range.
+-1..1 range, fading out as the lane goes from 40 px to 33 px (`bipolarLabelStrength`).
 
 **Keyboard and screen reader**: the band is the one Tab stop (the editor inside it takes no focus and is not
 in the accessibility tree; its press hands focus to the band), with the focus ring, named "<Parameter>
@@ -923,9 +918,9 @@ collide with the first's own new identity. `swapLaneParams` mutates both sides i
 
 `AutomationLanesReorderTests.cpp` (the header drag, Esc, click versus drag, the track boundary, Alt+Up/Down, Alt+Up on an editor with a point selected, a rebind)
 and `Tests/Timeline/TimelineDoc/TimelineDocLaneOrderTests.cpp` (`moveLane`, save and load; the saved, copied and kept
-`modulatorOrder`) cover the reorder. `AutomationLanesModulatorFoldOrderTests.cpp` covers the modulator rows' fold (a real
-click on the arrow, Return/Space, Left/Right, the one-line height and the band following, the hidden controls, the names,
-the tween and Reduce Motion) and their order (rows sorted by the stored order, Alt+Up/Down from the row, a control and
+`modulatorOrder`) cover the reorder. `AutomationLanesModulatorLinesTests.cpp` covers the two
+lines (the overlap sweep, Sync's cross-fade, the fade by height, hit-testing, Tab, Left/Right, older projects),
+`AutomationLanesModulatorOrderTests.cpp` the order (rows sorted by the stored order, Alt+Up/Down from the row, a control and
 the band, one undo step, the same row kept, the ends, a rebind). `AutomationLanesModulatorDragTests.cpp` covers the row drag
 (a real press and drag on the row: reorder within the lane as one undo step, Esc, a click under 4 px, the drop line, a lane
 that cannot take the row, the host call on a drop onto another lane) and, against a real `MainComponent`, the move

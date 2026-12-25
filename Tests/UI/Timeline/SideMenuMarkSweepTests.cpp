@@ -57,6 +57,8 @@ const std::map<std::string, std::string>& registry() {
          "exempt: a text dropdown (caption and combo chevron), not an icon chip with a side menu"},
         {"Source/UI/PianoRoll/ControllerLane/PianoRollControllerLane.cpp",
          "exempt: the strip's lane selector, a text dropdown (caption and combo chevron) whose whole face opens it"},
+        {"Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.cpp",
+         "exempt: a modulator row's wave, a combo drawn as a picture whose whole face opens the shape menu"},
         {"Source/UI/Theme/AppLookAndFeel/AppLookAndFeel.h", "exempt: declares paintComboChevron for text combos"},
         {"Source/UI/Theme/AppLookAndFeel/AppLookAndFeelComboAndMenus.cpp",
          "exempt: draws every juce::ComboBox, a text dropdown whose whole face opens the menu"},

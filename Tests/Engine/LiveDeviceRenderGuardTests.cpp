@@ -5,20 +5,20 @@
 // Such a file must call setAudioDeviceDisabled(true), use only Hosted engines, or carry the marker
 // `// live-device-render-ok: <reason>`.
 
+#include "../UI/SourceScan.h"
 #include "TestPaths.h"
 #include <gtest/gtest.h>
 #include <juce_core/juce_core.h>
 #include <regex>
 
-namespace {
-
-bool matches(const std::string& text, const char* pattern) { return std::regex_search(text, std::regex(pattern)); }
-
-} // namespace
-
 TEST(TestsHygiene, NoTestRendersTheGraphByHandWhileTheRealDeviceRendersIt) {
     const juce::File root(TESTS_ROOT_DIR);
     ASSERT_TRUE(root.isDirectory());
+
+    const std::regex comment(R"(//[^\n]*)");
+    const std::regex initialise(R"(\.initialise\(\))");
+    const std::regex byHand(R"((getGraph\(\)|\bgraph)\.(processBlock|prepareToPlay)\(|\.renderNextBlock\()");
+    const std::regex standaloneEngine(R"(HostMode::Standalone|\bAudioEngine\s+\w+\s*(;|\{\s*\}|\(\s*\)))");
 
     int scanned = 0;
     std::string offenders;
@@ -26,15 +26,20 @@ TEST(TestsHygiene, NoTestRendersTheGraphByHandWhileTheRealDeviceRendersIt) {
         if (entry.getFileName() == "LiveDeviceRenderGuardTests.cpp")
             continue;
         const std::string raw = entry.loadFileAsString().toStdString();
-        const std::string text = std::regex_replace(raw, std::regex(R"(//[^\n]*)"), ""); // comments never run
         ++scanned;
-        const bool initialises = matches(text, R"(\.initialise\(\))");
-        const bool rendersByHand =
-            matches(text, R"((getGraph\(\)|\bgraph)\.(processBlock|prepareToPlay)\(|\.renderNextBlock\()");
+        // Stripping a line comment keeps its newline, so it cannot create these strings: a file whose raw text lacks
+        // them needs no stripping.
+        using synth::test::source_scan::mentionsAny;
+        if (!mentionsAny(raw, {".initialise()"}) ||
+            !mentionsAny(raw, {".processBlock(", ".prepareToPlay(", ".renderNextBlock("}))
+            continue;
+        const std::string text = std::regex_replace(raw, comment, ""); // comments never run
+        const bool initialises = std::regex_search(text, initialise);
+        const bool rendersByHand = std::regex_search(text, byHand);
         if (!initialises || !rendersByHand)
             continue;
         // A Standalone engine is one built with no mode, or with HostMode::Standalone.
-        const bool standalone = matches(text, R"(HostMode::Standalone|\bAudioEngine\s+\w+\s*(;|\{\s*\}|\(\s*\)))");
+        const bool standalone = std::regex_search(text, standaloneEngine);
         if (!standalone)
             continue;
         if (text.find("setAudioDeviceDisabled(true)") != std::string::npos ||

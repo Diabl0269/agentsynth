@@ -8,8 +8,11 @@
 // docs/ai/gain-staging.md
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Transport/BounceExporter.h"
+#include "Transport/StemExporter.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <map>
 #include <set>
 #include <vector>
 
@@ -62,6 +65,15 @@ struct ChannelPeak {
     double peakDb = 0.0; // -infinity when the channel stayed silent
 };
 
+/** The stem-render settings every measurement uses. */
+synth::BounceOptions measureOptions(const BeatWindow& window);
+
+/** Folds stem `s` of one window into `loudest` (each strip's loudest sample so far, in dBFS). */
+void accumulatePeak(const synth::StemResult& result, int s, std::map<NodeID, double>& loudest);
+
+/** The live fader of the strip `id` in dB; 0 when there is no such strip. */
+double faderDb(const juce::AudioProcessorGraph& graph, NodeID id);
+
 /** Renders `windows` of the live project through StemExporter (message thread, blocking, the Export Stems path: the
  *  device callback is suspended and put back) and returns every channel strip's loudest sample, in strip order. Empty
  *  when there is nothing to render or the render failed. */
@@ -85,8 +97,9 @@ std::vector<Trim> planTrims(const std::vector<ChannelPeak>& peaks, const std::se
 /** Every Channel Strip node of `graph`. */
 std::set<NodeID> channelStripIds(const juce::AudioProcessorGraph& graph);
 
-/** The whole pass, without the write: plans windows from `doc`, renders them, and returns the fader moves for the
- *  channels in `only` (read from the live strips). Empty when nothing needs to move. */
+/** The whole pass on `engine` itself, blocking and without the write (the app runs ChannelStagingRun instead): plans
+ * windows from `doc`, renders them, and returns the fader moves for the channels in `only` (read from the live strips).
+ * Empty when nothing needs to move. */
 std::vector<Trim> planChannelTrims(AudioEngine& engine, const TimelineDoc& doc, const std::set<NodeID>& only,
                                    double targetPeakDb = kTargetPeakDb, const WindowOptions& options = {});
 

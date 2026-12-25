@@ -353,6 +353,10 @@ public:
     // A pill holding both words draws the off one and the on one cross-faded by how lit it is, not its button text.
     static constexpr const char* kPillOffWordProperty = "pillOffWord";
     static constexpr const char* kPillOnWordProperty = "pillOnWord";
+    // A pill holding (int)Glyph draws that glyph where its word would stand; the word stays the button's text.
+    static constexpr const char* kPillGlyphProperty = "pillGlyph";
+    // A pill whose properties hold kPillChipProperty = true is a square chip among a timeline row's chips.
+    static constexpr const char* kPillChipProperty = "pillChip";
     static constexpr const char* kDimmedProperty = "dimmed";
     // role are unchanged. A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of
     // the n px at its right edge (a child icon there); the label is centred and ellipsised in what is left.

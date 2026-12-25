@@ -4,6 +4,7 @@
 // ClipFadeGainHandlesPaint.cpp.
 
 #include "ClipFadeGainHandles.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
@@ -49,6 +50,9 @@ public:
         return lane_.drawnClipRect(id, lane_.getClipRect(id));
     }
     synth::ClipId keyTarget() const override { return lane_.keyboardVerbTarget(); }
+    synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override {
+        return lane_.clipEdgeRamps(track, clip);
+    }
     bool keyMatches(const juce::KeyPress& key, const char* action, const juce::KeyPress& fallback) const override {
         return lane_.matchesClipAction(key, action, fallback);
     }

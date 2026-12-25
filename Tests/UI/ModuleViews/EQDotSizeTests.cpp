@@ -117,7 +117,9 @@ TEST(WindowNotSmallerThanCard, EveryWindowSiteIsCheckedOrNamedAsAGap) {
     using namespace synth::test::source_scan;
     const std::regex opens(R"(launchDialog\s*\(|public\s+juce::(Dialog|Document|Resizable)Window\b)");
     std::set<std::string> found;
-    for (const auto& [file, n] : countCallSites(opens, "Source/UI/Layout/PopupMotion"))
+    for (const auto& [file, n] :
+         countCallSites(opens, "Source/UI/Layout/PopupMotion",
+                        {"launchDialog", "juce::DialogWindow", "juce::DocumentWindow", "juce::ResizableWindow"}))
         found.insert(file);
 
     std::set<std::string> listed;
