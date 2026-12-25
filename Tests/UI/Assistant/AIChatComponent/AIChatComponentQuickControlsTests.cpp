@@ -95,6 +95,10 @@ TEST_F(AIChatComponentTest, ARefusedKnobPlanAppliesNothing) {
     KnobsRig r;
     r.rig.provider->answer = r.plan("Warm Keys", R"({"node": ID, "param": "cutoff"}, {"node": ID, "param": "nope"})");
     r.rig.send("give me 2 macro knobs for Warm Keys");
+    EXPECT_GE(r.rig.provider->capabilityCalls, 1);
+    EXPECT_TRUE(
+        r.rig.chat->getLastPlanPreviewForTesting().contains("the knobs it chose don't fit that sound as it is now"))
+        << r.rig.chat->getLastPlanPreviewForTesting();
     EXPECT_FALSE(r.hasFront());
     if (auto* apply = r.rig.applyButton())
         EXPECT_FALSE(apply->isEnabled());

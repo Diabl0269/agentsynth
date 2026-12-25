@@ -86,6 +86,7 @@ The plugin and a patch-only apply have no macro cards to change (`canBuildCustom
 `Tests/AI/QuickControlsTests.cpp` (every refusal, the fronts, the texts), `Tests/AI/ProjectSoundsTests.cpp` (the list and
 its limits), `Tests/AI/AIIntegrationService/AIIntegrationServiceQuickControlsTests.cpp` (the service, then the real host:
 one undo step, redo, save and reopen, the same audio),
-`Tests/UI/Assistant/AIChatComponent/AIChatComponentQuickControlsTests.cpp` (the card, the chips, the pins) and
+`Tests/UI/Assistant/AIChatComponent/AIChatComponentQuickControlsTests.cpp` (the card, the chips),
+`AIChatComponentPinTests.cpp` beside it (a pin names the sound) and
 `Tests/Macros/MacroCardFaceGrowthTests.cpp` (the row's motion). Proof: `Tools/ui-verify/scenarios/ai-quick-controls.yaml` and
 `ai-quick-controls-existing-front.yaml`.

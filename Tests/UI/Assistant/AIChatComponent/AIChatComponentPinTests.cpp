@@ -431,7 +431,7 @@ TEST_F(PinsInTheApp, ACardTheMessageWasAboutIsShownInFullAfterItIsNoLongerSelect
     EXPECT_NE(std::find(scope.begin(), scope.end(), card->getNodeId()), scope.end());
 }
 
-TEST_F(PinsInTheApp, APinnedTrackOrClipCountsAsNamingTheSoundItPlays) {
+TEST_F(PinsInTheApp, APinnedClipCountsAsNamingTheSoundItPlays) {
     auto& canvas = mc_->getGraphEditor();
     auto& graph = mc_->getAudioEngine().getGraph();
     const auto add = [&graph](const juce::String& type) {
@@ -449,10 +449,34 @@ TEST_F(PinsInTheApp, APinnedTrackOrClipCountsAsNamingTheSoundItPlays) {
         return std::find(scope.begin(), scope.end(), osc->nodeID) != scope.end();
     };
     EXPECT_FALSE(inScope());
+    const auto send = [&] {
+        chips().armChips();
+        chips().beginRequest();
+    };
     askAboutClip(first);
+    send();
+    ASSERT_TRUE(chips().sentIds().contains(sc::clipKey(first.value)));
+    EXPECT_TRUE(inScope()) << "a clip's track";
+}
+
+TEST_F(PinsInTheApp, APinnedTrackCountsAsNamingTheSoundItPlays) {
+    auto& graph = mc_->getAudioEngine().getGraph();
+    auto trackIn = graph.addNode(synth::AIStateMapper::createModule("Track In"));
+    auto osc = graph.addNode(synth::AIStateMapper::createModule("Oscillator"));
+    synth::AIStateMapper::ensureNodeUuid(trackIn.get());
+    synth::AIStateMapper::ensureNodeUuid(osc.get());
+    constexpr int midi = juce::AudioProcessorGraph::midiChannelIndex;
+    ASSERT_TRUE(graph.addConnection({{trackIn->nodeID, midi}, {osc->nodeID, midi}}));
+    ASSERT_TRUE(mc_->getTimelineDoc().setTrackBinding(track, trackIn->properties["uuid"].toString()));
+    mc_->getGraphEditor().clearSelection();
+    timeline().selectTracks({track}, track);
+    synth::ui::asksynthy::ask({sc::Kind::tracks, std::nullopt});
+    synth::test::flushMessageQueue();
     chips().armChips();
     chips().beginRequest();
-    EXPECT_TRUE(inScope());
+    ASSERT_TRUE(chips().sentIds().contains(sc::trackKey(track.value)));
+    const auto scope = aiScopeNodes(mc_->getGraphEditor(), mc_->getAiChatComponent(), mc_->getTimelineDoc());
+    EXPECT_NE(std::find(scope.begin(), scope.end(), osc->nodeID), scope.end());
 }
 
 namespace {

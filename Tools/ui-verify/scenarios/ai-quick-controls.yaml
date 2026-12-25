@@ -35,8 +35,8 @@ steps:
   - glide: {name: answer-arrives, do: {key: {keys: return}}}
   - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
   - expect: {id: planPreviewText, contains: {text: "Puts 4 knobs on the front of Warm Keys. The sound stays the same."}}
-  - expect: {id: "planRow:0", contains: {title: "Cutoff from Filter"}}
-  - expect: {id: "planRow:3", contains: {title: "Reverb from Reverb, its Mix"}}
+  - expect: {id: "planRow:0", contains: {title: "Cutoff, from Filter"}}
+  - expect: {id: "planRow:3", contains: {title: "Reverb, from Reverb, its Mix"}}
   - expect: {id: "macroCard:Warm Keys", exists: false}
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 800}

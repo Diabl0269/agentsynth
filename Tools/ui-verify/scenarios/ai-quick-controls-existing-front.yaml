@@ -4,7 +4,7 @@
 # What a user does:
 #   1. Selects the folded card "Wobble Bass" (Cutoff, Resonance, Waveform and Rate on its front) and asks for 4 more
 #      knobs. One the answer names is on the front already, so the card lists three, with the reason (check 1).
-#   2. Clicks Apply: the card grows a row with Drive, Mix and Level; the first rows have not moved (check 2).
+#   2. Presses Return on Apply: the card grows a row with Drive, Mix and Level; the first rows have not moved (check 2).
 #   3. Presses Cmd+Z once: the row shrinks away and the front is as it was (check 3). Redo brings it back.
 #   4. Asks for the same again: the reply says they are on the front, with nothing to apply (check 4).
 #   5. Asks for a control the sound does not have: the plan is refused in plain words and nothing changes (check 5).
@@ -39,8 +39,9 @@ steps:
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: three-new-knobs, before_s: 3}
-  - glide: {name: row-grows-in, frames: 20, do: {click: {id: "Apply edit plan"}}}
+  - glide: {name: row-grows-in, frames: 20, do: {key: {keys: return, target: "Apply edit plan"}}}
   - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 7, within_ms: 3000}
+  - expect: {id: planUndo, hasFocus: true}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Wobble Bass > Cutoff", bounds: {remembered: cutoffPlace}}
   - expect: {id: "macroCard:Wobble Bass > Rate", bounds: {remembered: ratePlace}}
@@ -59,13 +60,17 @@ steps:
   - click: {id: "Message to the AI assistant"}
   - type: {text: "give me 4 macro knobs for this sound"}
   - glide: {name: nothing-to-add, do: {key: {keys: return}}}
-  - wait: {settleMs: 2500}
+  - expect: {id: "Assistant: These controls are already on the front of Wobble Bass. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
   - expect: {id: "Apply edit plan", exists: false}
   - mark: {check: 4, name: already-on-the-front, before_s: 3}
   - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"quickControls":{"sound":"Wobble Bass","members":[1,2,4],"controls":[{"node":2,"param":"sparkle"}],"count":1}}'}
   - click: {id: "Message to the AI assistant"}
   - type: {text: "one more macro knob for this sound: sparkle"}
   - glide: {name: refused-in-plain-words, do: {key: {keys: return}}}
-  - wait: {settleMs: 2500}
+  - expect: {id: "Assistant: I couldn't make changes that fit this project.", exists: true, within_ms: 8000}
+  - expect: {id: "Apply is off", showing: true, enabled: false}
+  - expect: {id: planPreviewText, contains: {text: "the knobs it chose don't fit that sound as it is now"}}
+  - wait: {settleMs: 800}
   - mark: {check: 5, name: nothing-changed, before_s: 3}
   - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, faceControls: 7}
