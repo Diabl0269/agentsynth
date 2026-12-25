@@ -22,7 +22,6 @@ constexpr float kFarEnough = 0.3f; // the mirrored place of the second dot is us
 constexpr double kFlashMs = 600.0;
 } // namespace
 
-// Here, with the only unit that knows the list and its map controller whole.
 SnapshotsPanel::~SnapshotsPanel() { detach(alive_); }
 
 /** A freed parameter must not be touched, so its attachment is given up instead of detached. */

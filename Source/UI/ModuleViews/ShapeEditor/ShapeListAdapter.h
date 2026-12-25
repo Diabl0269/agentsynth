@@ -6,7 +6,7 @@
 #include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "Music/MusicalScale.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/CurveEditor/CurveGridTypes.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -64,7 +64,7 @@ struct ShapeGridOffer {
     juce::String title;
     juce::String tooltip;
     /** The curve editor's grid for a choice; nullopt means free (no grid, no snapping). */
-    std::function<std::optional<CurveEditorComponent::CurveGrid>(const juce::String& name)> gridFor;
+    std::function<std::optional<CurveGrid>(const juce::String& name)> gridFor;
 };
 
 class ShapeListAdapter {
@@ -109,7 +109,7 @@ public:
     virtual void beginDepthGesture() {}
     virtual void endDepthGesture() {}
 
-    virtual std::optional<CurveEditorComponent::AxisGuides> getAxisGuides() const { return std::nullopt; }
+    virtual std::optional<CurveAxisGuides> getAxisGuides() const { return std::nullopt; }
     /** The grid the curve can snap to; none means the window shows no grid control. */
     virtual std::optional<ShapeGridOffer> getGridOffer() const { return std::nullopt; }
     /** Names the kind of list in the settings the window remembers its choices under ("lfo", "filter"). */

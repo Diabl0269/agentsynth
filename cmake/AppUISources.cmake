@@ -632,6 +632,7 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
     Source/UI/ModuleViews/CurveEditor/CurveEditorGeometry.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorComponent.h
+    Source/UI/ModuleViews/CurveEditor/CurveGridTypes.h
     Source/UI/ModuleViews/CurveEditor/CurveEditorComponent.cpp
     Source/UI/ModuleViews/StepGrid/StepGridModel.h
     Source/UI/ModuleViews/StepGrid/StepGridModel.cpp

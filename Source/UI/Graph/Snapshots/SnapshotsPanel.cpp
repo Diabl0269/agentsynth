@@ -4,6 +4,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "SnapshotListAdapter.h"
 #include "SnapshotsCard.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -13,6 +14,7 @@
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
