@@ -47,6 +47,13 @@ steps:
   - expect: {id: "card:Filter > Show Blend Line", toggleState: true}
   - screenshot: {id: "card:Filter", name: blend-line}
   - mark: {check: 4, name: blend-line}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: blend-line-daylight}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: blend-line-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: blend-line-warm}
+  - look: {theme: obsidian, instant: "back to the default"}
   - glide: {name: to-blend, frames: 14, do: {click: {id: "card:Filter > morphCursor"}}}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:Filter", name: blend}

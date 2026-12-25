@@ -61,7 +61,7 @@ steps:
   - wait: {settleMs: 700}
   - click: {id: "card:LFO 1 > Shown shape, Pulse"}
   - wait: {settleMs: 500}
-  - screenshot: {name: shape-list}
+  - screenshot: {id: menu, name: shape-list}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
@@ -70,8 +70,8 @@ steps:
   - screenshot: {id: "card:LFO 1", name: map-hidden}
   - click: {id: "card:LFO 1 > Show Morph Map"}
   - wait: {settleMs: 700}
-  # Tab from the name line: the curve, Edit shapes, Pick shape, the pills, the map; Down steps into its
-  # dots, then Tab walks the dots, the ring and the sliders, and leaves for the blend line.
+  # Tab from the name line: the curve, Edit shapes, Pick shape, the pills, the map, its dots, the ring, the
+  # sliders, the blend line.
   - click: {id: "card:LFO 1 > Shown shape, Dip"}
   - wait: {settleMs: 400}
   - key: {keys: return}
@@ -97,7 +97,7 @@ steps:
   - key: {keys: tab}
   - wait: {settleMs: 300}
   - screenshot: {id: "card:LFO 1", name: tab-7}
-  - key: {keys: down}
+  - key: {keys: tab}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:LFO 1", name: tab-map-dot-1}
   - key: {keys: tab}

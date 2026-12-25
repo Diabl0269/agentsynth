@@ -51,6 +51,26 @@ TEST(MorphMapTabWalk, TabStepsFromDotToDotThenTheCursorThenTheSlidersAndLeavesPa
     EXPECT_FALSE(stops.back()->keyPressed(kTab)) << "past the last slider Tab leaves through the region cycle";
 }
 
+// Regression test for FRO2700: Tab on a card's map went past its dots, ring and sliders to the next control.
+TEST(MorphMapTabWalk, TabOnTheMapStepsIntoItsDotsAndTheLastSlidersTabIsNotCaughtOnTheWayOut) {
+    WalkRig rig;
+    rig.map.addToDesktop(juce::ComponentPeer::windowHasTitleBar);
+    rig.map.setVisible(true);
+    rig.map.grabKeyboardFocus();
+    if (!rig.map.hasKeyboardFocus(false))
+        GTEST_SKIP() << "no keyboard focus in this environment";
+    EXPECT_FALSE(rig.map.keyPressed(kShiftTab)) << "back is out of the map";
+    EXPECT_TRUE(rig.map.keyPressed(kTab));
+    EXPECT_EQ(rig.map.getLastWalkTargetForTest(), rig.map.getDotStop(0));
+    EXPECT_TRUE(rig.map.getDotStop(0)->hasKeyboardFocus(false));
+
+    auto* last = rig.order().back();
+    last->grabKeyboardFocus();
+    ASSERT_TRUE(last->hasKeyboardFocus(false));
+    EXPECT_FALSE(last->keyPressed(kTab));
+    EXPECT_FALSE(rig.map.keyPressed(kTab)) << "the key bubbles through the map and leaves";
+}
+
 TEST(MorphMapTabWalk, ShiftTabWalksBackAndLeavesBeforeTheFirstDot) {
     WalkRig rig;
     const auto stops = rig.order();
