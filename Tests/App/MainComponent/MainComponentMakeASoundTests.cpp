@@ -18,7 +18,7 @@ using synth::makeasound::Slice;
 #if JUCE_MAC
 constexpr int kMakeSoundKeyCode = 'm';
 #else
-constexpr int kMakeSoundKeyCode = 'u';
+constexpr int kMakeSoundKeyCode = 'o';
 #endif
 const juce::KeyPress kMakeSoundKey{kMakeSoundKeyCode,
                                    juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0};
@@ -476,6 +476,9 @@ TEST_F(MakeASoundTest, ANewAudioClipStartsWhereTheSoundStartedAndComesBackWithTh
     synth::maincomponent::AudioTake file;
     ASSERT_TRUE(flatten(track, span->startBeat, span->endBeat, file));
     const auto flat = readTakeWav(file.wavFile);
+    // Two seconds at 120 bpm and not a sample more: a longer file would fade a second time at the new clip's end.
+    const auto spanSamples = std::llround((span->endBeat - span->startBeat) * 0.5 * flat.sampleRate);
+    EXPECT_EQ(flat.lengthInSamples, (juce::int64)spanSamples);
     const auto before = bounce("source", flat.sampleRate);
     ASSERT_GT(before.audio.getMagnitude(0, 0, (int)before.lengthInSamples), 0.05f);
 

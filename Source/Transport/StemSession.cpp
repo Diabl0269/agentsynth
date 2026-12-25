@@ -264,6 +264,10 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     preRollBlocksRemaining_ = juce::jmax(0, sessionOptions_.preRollBlocks);
     expectedTotalSamples_ =
         (preRollBlocksRemaining_ + expectedRangeBlocks + tailBlocksTotal) * (juce::int64)options_.blockSize;
+    // Whole blocks overshoot the range. A file that becomes a clip the range long must not: the extra samples make the
+    // clip's end a cut edge, which plays with a second fade.
+    if (sessionOptions_.endOnTheRange)
+        fileLength_ = (juce::int64)std::llround(rangeSamples);
 
     rangeBlocksRemaining_ = (int)juce::jlimit<juce::int64>(1, kMaxRangeBlocks, expectedRangeBlocks * 2 + 64);
     tailBlocksRemaining_ = (int)juce::jmin<juce::int64>(tailBlocksTotal, kMaxRangeBlocks);

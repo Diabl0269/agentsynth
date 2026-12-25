@@ -36,6 +36,8 @@ struct StemSessionOptions {
     // Where the pre-roll ends. At the render's start it just plays on; past it (a looped range) the transport's loop
     // [BounceOptions::startBeat, preRollWrapBeat] is on for the pre-roll and wraps into the range as a live loop does.
     double preRollWrapBeat = 0.0;
+    // Each file ends on the range's last sample rather than on a whole block; only for a render without a tail.
+    bool endOnTheRange = false;
 };
 
 // Offline stem export (docs/mixer/stem-export.md): ONE render pass through the exact same offline

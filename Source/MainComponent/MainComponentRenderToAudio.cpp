@@ -405,6 +405,7 @@ bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vecto
     session.tapBeforeSolo = true;
     session.tapStripInput =
         freeze || flattening; // a freeze keeps the fader, pan and sends live, so it renders what reaches them
+    session.endOnTheRange = flattening;
     for (const auto& item : plan->items) {
         (item.channelless ? session.onlySources : session.onlyStrips).push_back(item.strip);
         if (!freeze && !flattening)
