@@ -101,8 +101,10 @@ void TimelinePanelComponent::wireDrumMachine() {
 // Both views of a drum clip show the same switch in the same place. The drum toolbar is the reference, so its rect is
 // handed to the roll rather than worked out twice.
 void TimelinePanelComponent::placeRollViewSwitch() {
-    if (pianoRoll_.isOpen() && isDrumKitClip(pianoRoll_.getClipId()))
-        pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
+    if (!pianoRoll_.isOpen() || !isDrumKitClip(pianoRoll_.getClipId()))
+        return;
+    const auto slot = drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()); // lays the drum toolbar out first
+    pianoRoll_.setViewSwitchSlot(slot, drum_->grid.getBackButtonBounds());
 }
 
 // What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
