@@ -111,6 +111,7 @@ add_executable(Tests
     Timeline/TimelineDoc/TimelineDocSerializationTests.cpp
     Timeline/TimelineDoc/TimelineDocMarkersTests.cpp
     Timeline/TimelineDoc/TimelineDocRangesTests.cpp
+    Timeline/TimelineDoc/TimelineDocAudioLeftTrimTests.cpp
     Timeline/TimelineDoc/ClipStretchOriginTests.cpp
     Timeline/TimelineDoc/ClipLiveWarpTests.cpp
     Timeline/TimelineClipEditing/TimelineClipEditingNotesTests.cpp
