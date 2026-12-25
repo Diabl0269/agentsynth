@@ -17,6 +17,11 @@ constexpr int kRow = synth::ui::cardactions::kButtonHeight;
 constexpr int kDotsGap = 8;
 constexpr int kEditorSlack = 2; // the text editor keeps 2 px free at its right edge
 constexpr float kRadius = 8.0f;
+
+juce::String& lastSaid() {
+    static juce::String words;
+    return words;
+}
 } // namespace
 
 RecalculateNote::RecalculateNote() {
@@ -80,6 +85,13 @@ void RecalculateNote::setColours(const synth::theme::Colors& c) {
     button_.setColour(juce::TextButton::textColourOffId, synth::theme::readableTextOn(c.accent, c.textPrimary));
     repaint();
 }
+
+void RecalculateNote::announce(const juce::String& text) {
+    lastSaid() = text;
+    juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+juce::String RecalculateNote::lastAnnouncementForTest() { return lastSaid(); }
 
 int RecalculateNote::slideFor(float progress) {
     return synth::ui::prefersReducedMotion() ? 0 : juce::roundToInt((1.0f - progress) * (float)kSlide);

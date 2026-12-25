@@ -21,6 +21,10 @@ public:
 
     std::function<void()> onRecalculate;
 
+    /** Says `text` to a screen reader. */
+    static void announce(const juce::String& text);
+    static juce::String lastAnnouncementForTest();
+
     /** `price` empty (a local model) shows none. */
     void setContent(Kind kind, const juce::String& line, const juce::String& price, const juce::String& priceTooltip);
     Kind kind() const { return kind_; }

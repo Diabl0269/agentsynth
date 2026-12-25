@@ -560,9 +560,7 @@ void AIChatComponent::EditWatch::fillNote(RecalculateNote& note, const PlanEdits
                                    : "Recalculating counts as one use");
 }
 
-void AIChatComponent::EditWatch::announce(const juce::String& text) const {
-    juce::AccessibilityHandler::postAnnouncement(text, juce::AccessibilityHandler::AnnouncementPriority::medium);
-}
+void AIChatComponent::EditWatch::announce(const juce::String& text) const { RecalculateNote::announce(text); }
 
 void AIChatComponent::EditWatch::detachNote() {
     if (note_ != nullptr)
