@@ -1,0 +1,56 @@
+# Feature: a typed formula is a shape the Draw tool stamps on an automation lane.
+#
+# What a user does:
+#   1. Opens the lane-rows project, shows the timeline and the Cutoff lane, opens the Draw button's shape list and picks
+#      its last row, Formula...: the box opens with the keys in its field.
+#   2. Types sin(3*pi*x, forgetting the bracket: the line says so, the picture stays, Return changes nothing.
+#   3. Closes the bracket, adds *x (the picture eases to the new curve) and presses Return.
+#   4. Drags a box on the lane: it takes that shape. Cmd+Z takes it away in one step, Cmd+Shift+Z brings it back.
+settings:
+  themeId: obsidian
+record: true
+motion: true
+save_project: formula shape lane
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw, x: 20, y: 24}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineShapeRowFormula, exists: true}
+  - screenshot: {id: screen, name: shape-list}
+  - mark: {check: 1, name: list-ends-in-formula}
+  - click: {id: timelineShapeRowFormula}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, focused: true, within_ms: 3000}
+  - screenshot: {id: screen, name: empty-box}
+  - type: {text: "sin(3*pi*x"}
+  - wait: {settleMs: 400}
+  - expect: {id: formulaHint, text: A bracket is still open}
+  - expect: {id: formulaUse, enabled: false}
+  - mark: {check: 2, name: mistake-says-why}
+  - key: {keys: return}
+  - expect: {id: formulaPanel, exists: true}
+  - type: {text: ")"}
+  - glide: {name: picture-eases, frames: 10, do: {type: {text: "*x"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: formulaUse, enabled: true}
+  - mark: {check: 3, name: formula-reads}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - drag: {from: automationLaneEditor, to: automationLaneEditor, fromX: 120, fromY: 8, toX: 420, toY: 44, steps: 12}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: stamped}
+  - mark: {check: 4, name: lane-takes-the-shape}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: undone}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: redone}

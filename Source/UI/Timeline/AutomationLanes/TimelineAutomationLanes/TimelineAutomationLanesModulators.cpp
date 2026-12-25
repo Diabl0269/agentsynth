@@ -235,6 +235,7 @@ void TimelineAutomationLanes::wireBand(ModulatorBand& band) {
     band.setEditTool(editTool_);
     band.setDrawShape(drawShape_);
     band.setNoiseSmooth(noiseSmooth_);
+    band.setFormulaWave(formulaWave_);
     band.setLaneRange(&laneRange_);
     band.onViewScrolledByDrag = [this] {
         if (onViewScrolledByDrag)

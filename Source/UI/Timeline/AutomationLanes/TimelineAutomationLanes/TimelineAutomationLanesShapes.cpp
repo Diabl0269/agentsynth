@@ -21,6 +21,15 @@ void TimelineAutomationLanes::setNoiseSmooth(double smooth) {
             band->setNoiseSmooth(noiseSmooth_);
 }
 
+void TimelineAutomationLanes::setFormula(const synth::LfoCustomWave& wave) {
+    formulaWave_ = wave;
+    for (auto& [id, editor] : editors_)
+        editor->setFormulaWave(wave);
+    for (auto& [id, entry] : modulators_)
+        for (auto& band : entry.bands)
+            band->setFormulaWave(wave);
+}
+
 // Every editor repaints, not just the range's: the band may have just left another lane.
 void TimelineAutomationLanes::laneRangeChanged() {
     repaintEditors();

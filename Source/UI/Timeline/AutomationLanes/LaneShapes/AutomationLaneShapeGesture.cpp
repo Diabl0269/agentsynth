@@ -88,6 +88,21 @@ long long AutomationLaneShapeGesture::pointsKeptOutside(double startBeat, double
     return kept;
 }
 
+// The two ways into the generator, so a count and the points it counts always read the same Smooth and formula.
+long long AutomationLaneShapeGesture::pointCount(DrawShape shape, double startBeat, double endBeat,
+                                                 double cycleBeats) const {
+    return estimateShapePointCount(shape, startBeat, endBeat, cycleBeats, kSinePointsPerCycle, noiseSmooth_,
+                                   formulaWave_);
+}
+
+std::vector<synth::AutomationLane::Breakpoint> AutomationLaneShapeGesture::stampPoints(DrawShape shape,
+                                                                                       double startBeat, double endBeat,
+                                                                                       double cycleBeats, double lo,
+                                                                                       double hi) const {
+    return generateShapePoints(shape, startBeat, endBeat, cycleBeats, lo, hi, kSinePointsPerCycle,
+                               {noiseSeed_, noiseSmooth_}, formulaWave_);
+}
+
 // The most whole cycles the shape stamps over the span without passing the lane's point cap (1 when not even one
 // fits: the stamp is then refused with its reason).
 int AutomationLaneShapeGesture::maxCycles(double startBeat, double endBeat) const {
@@ -96,8 +111,7 @@ int AutomationLaneShapeGesture::maxCycles(double startBeat, double endBeat) cons
         return 1;
     const long long kept = pointsKeptOutside(startBeat, endBeat);
     const auto fits = [&](int n) {
-        return kept + estimateShapePointCount(shape_, startBeat, endBeat, span / (double)n, kSinePointsPerCycle,
-                                              noiseSmooth_) <=
+        return kept + pointCount(shape_, startBeat, endBeat, span / (double)n) <=
                synth::TimelineDoc::kMaxBreakpointsPerLane;
     };
     int lo = 1, hi = kMaxDrawCycles;
@@ -382,12 +396,9 @@ bool AutomationLaneShapeGesture::commitStamp(DrawShape shape, double startBeat, 
         return false;
     const double cycle = cycleBeatsFor(startBeat, endBeat);
     const long long kept = pointsKeptOutside(startBeat, endBeat);
-    if (kept + estimateShapePointCount(shape, startBeat, endBeat, cycle, kSinePointsPerCycle, noiseSmooth_) >
-        synth::TimelineDoc::kMaxBreakpointsPerLane)
+    if (kept + pointCount(shape, startBeat, endBeat, cycle) > synth::TimelineDoc::kMaxBreakpointsPerLane)
         return refuse("Too many points for this lane: nothing was stamped");
-    return commitReplace(
-        startBeat, endBeat,
-        generateShapePoints(shape, startBeat, endBeat, cycle, lo, hi, kSinePointsPerCycle, {noiseSeed_, noiseSmooth_}));
+    return commitReplace(startBeat, endBeat, stampPoints(shape, startBeat, endBeat, cycle, lo, hi));
 }
 
 bool AutomationLaneShapeGesture::refuse(const juce::String& message) {
@@ -512,12 +523,10 @@ std::vector<juce::Point<float>> AutomationLaneShapeGesture::restingPreviewLine()
     const double end = std::max(boxStartBeat_, boxEndBeat_);
     const double cycle = cycleBeatsFor(start, end);
     if (end - start <= kBeatEpsilon ||
-        estimateShapePointCount(shape_, start, end, cycle, kSinePointsPerCycle, noiseSmooth_) >
-            synth::TimelineDoc::kMaxBreakpointsPerLane)
+        pointCount(shape_, start, end, cycle) > synth::TimelineDoc::kMaxBreakpointsPerLane)
         return line;
-    const auto points =
-        generateShapePoints(shape_, start, end, cycle, std::min(boxStartValue_, boxEndValue_),
-                            std::max(boxStartValue_, boxEndValue_), kSinePointsPerCycle, {noiseSeed_, noiseSmooth_});
+    const auto points = stampPoints(shape_, start, end, cycle, std::min(boxStartValue_, boxEndValue_),
+                                    std::max(boxStartValue_, boxEndValue_));
     std::vector<TimelineSnapshot::Point> pts;
     pts.reserve(points.size());
     for (const auto& bp : points)

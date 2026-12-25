@@ -48,11 +48,10 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // The roll owns its OWN horizontal (beatToX/xToBeat) and vertical (yForPitch/pitchForY) mapping,
 // independent of the panel-wide TimelineViewState (consulted only for the shared snap division) and
 // of the panel-wide TimelinePlayheadOverlay (this class implements
-// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead) — see
-// PianoRollComponent.cpp for the full coordinate-system contract every unit in this directory
-// shares. Notes are clip-relative in the doc (MidiNote::startBeat); every doc read/write here
-// converts to absolute beats via clip->startBeat and back.
-// Gesture table: docs/timeline/piano-roll.md#select-tool-gestures.
+// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead); the full
+// coordinate-system contract is in PianoRollComponent.cpp. Notes are clip-relative in the doc (MidiNote::startBeat);
+// every doc read/write here converts to absolute beats via clip->startBeat and back. Gesture table:
+// docs/timeline/piano-roll.md#select-tool-gestures.
 namespace synth::ui {
 
 class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h

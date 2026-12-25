@@ -16,6 +16,7 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
 #include "UI/ModuleViews/EQKeyList.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -131,6 +132,14 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return panel;
                         },
                         {}});
+        list.push_back(
+            {"FormulaPanel",
+             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x)*x"}); },
+             {}});
+        list.push_back(
+            {"FormulaPanel (mistake)",
+             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x"}); },
+             {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :

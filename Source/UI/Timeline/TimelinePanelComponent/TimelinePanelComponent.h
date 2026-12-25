@@ -18,7 +18,7 @@
 #include "UI/Layout/SidePane/SidePaneToggleButton.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
-#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 #include "UI/Timeline/ClipSelectionModel.h"
 #include "UI/Timeline/CursorGlide/TimelineCursorGlide.h"
@@ -53,9 +53,9 @@ namespace synth {
 class TransportService;
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 namespace ui {
-class EditToolStrip;    // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
-class ClipSizingButton; // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
-class PopoverSlot;      // Forward declaration (Source/UI/Layout/PopupHost.h)
+class EditToolStrip;        // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
+class ClipSizingButton;     // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
+struct TimelineShapePopups; // Forward declaration (TimelineShapePopups.h)
 class DrumMachineComponent;
 class KeyRing; // Forward declaration (Source/UI/Layout/KeyRing.h): kept out of this widely included header
 struct DrumMachineHost;
@@ -616,6 +616,7 @@ private:
 
     // ---- Draw shapes (TimelinePanelShapes.cpp) ----
     void initDrawShapes();
+    void openFormulaBox();
     void refreshShapeTooltips();
     bool handleDrawShapeKey(const juce::KeyPress& key);
     // Lays out the transport row (snap, follow, tool strip, transport bar).
@@ -982,8 +983,7 @@ private:
     synth::LaneId selectedAutomationLane_;
 
     DrawShape drawShape_ = DrawShape::Free;
-    std::unique_ptr<PopoverSlot> shapeFlyoutSlot_;              // made on first use
-    juce::Component::SafePointer<DrawShapeFlyout> shapeFlyout_; // the open flyout (or the test hook's)
+    std::unique_ptr<TimelineShapePopups> shapePopups_; // the pen's shape list and formula box
     juce::Rectangle<int> transportBarBounds_;
     juce::Rectangle<int> trackHeaderBounds_;
     juce::Rectangle<int> lanesBounds_;

@@ -286,6 +286,8 @@ public:
     /** The Noise shape's Smooth (0 to 1), fanned out like the shape. */
     void setNoiseSmooth(double smooth);
     double getNoiseSmooth() const noexcept { return noiseSmooth_; }
+    /** One cycle of what the Formula shape stamps, fanned out like the shape. */
+    void setFormula(const synth::LfoCustomWave& wave);
     /** The one lane range across every lane. */
     LaneRangeSelection& getLaneRange() noexcept { return laneRange_; }
     /** True while a lane range with width sits on a lane or a modulator band that is on screen. */
@@ -614,6 +616,7 @@ private:
     EditTool editTool_ = EditTool::Select;
     DrawShape drawShape_ = DrawShape::Free;
     double noiseSmooth_ = 0.0;
+    synth::LfoCustomWave formulaWave_;
     LaneRangeSelection laneRange_;
     LanePointClipboard pointClipboard_; // Cmd+C/X/V across every lane editor
 

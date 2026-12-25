@@ -162,6 +162,7 @@ public:
     // What the Draw tool puts down (AutomationLaneShapeGesture): the pen, a line, or a stamped shape.
     void setDrawShape(DrawShape shape) noexcept;
     void setNoiseSmooth(double smooth) noexcept { shapeGesture_.setNoiseSmooth(smooth); }
+    void setFormulaWave(const synth::LfoCustomWave& wave) { shapeGesture_.setFormulaWave(wave); }
     DrawShape getDrawShape() const noexcept { return shapeGesture_.getDrawShape(); }
     // The shared lane range (non-owning, may be null) and this lane's shape/range gestures.
     void setLaneRange(LaneRangeSelection* range) noexcept { shapeGesture_.setLaneRange(range); }

@@ -42,6 +42,9 @@ public:
     /** How far a Noise step eases into its value, 0 (hard steps) to 1. */
     void setNoiseSmooth(double smooth) noexcept;
     double getNoiseSmooth() const noexcept { return noiseSmooth_; }
+    /** One cycle of what the Formula shape stamps. */
+    void setFormulaWave(const synth::LfoCustomWave& wave) { formulaWave_ = wave; }
+    const synth::LfoCustomWave& getFormulaWave() const noexcept { return formulaWave_; }
     /** The seed the Noise stroke in hand (or the last one) draws with; a new one for every stroke. */
     std::uint64_t getNoiseSeedForTest() const noexcept { return noiseSeed_; }
     void setNoiseSeedSourceForTest(std::function<std::uint64_t()> source) { noiseSeedSource_ = std::move(source); }
@@ -97,6 +100,9 @@ private:
     bool countApplies() const;
     double cycleBeatsFor(double startBeat, double endBeat) const;
     long long pointsKeptOutside(double startBeat, double endBeat) const;
+    long long pointCount(DrawShape shape, double startBeat, double endBeat, double cycleBeats) const;
+    std::vector<synth::AutomationLane::Breakpoint> stampPoints(DrawShape shape, double startBeat, double endBeat,
+                                                               double cycleBeats, double lo, double hi) const;
     int maxCycles(double startBeat, double endBeat) const;
     bool cycleCountClamped(double startBeat, double endBeat) const;
     void setCycles(double span, int cycles, bool over);
@@ -120,6 +126,7 @@ private:
     LaneRangeSelection* laneRange_ = nullptr;
     DrawShape shape_ = DrawShape::Free;
     double noiseSmooth_ = 0.0;
+    synth::LfoCustomWave formulaWave_;
     std::uint64_t noiseSeed_ = 0;
     std::function<std::uint64_t()> noiseSeedSource_;
     Mode mode_ = Mode::None;
