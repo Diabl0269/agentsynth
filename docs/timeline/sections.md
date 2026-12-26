@@ -28,7 +28,8 @@ open in the piano roll, and by the Settings toggle below.
   from the anchor (the last plain- or Cmd-clicked block) to the clicked one, and a second Shift-click moves the
   run's far end (Finder rules, `ListSelectionModel` in `Source/UI/Timeline/ListSelectionModel.h`, the same model
   the track list uses). Cmd+A with the strip focused selects every block; a click on empty strip clears. Every
-  selected block draws the accent ring; the anchor carries the focus ring and is the block the one-block verbs
+  selected block takes a clip's selected look (a lifted fill and a 2 px rim in its own hue, lighter on a dark theme and darker on a light one, faded in and out),
+  never the accent ring, which means keyboard focus alone; the anchor carries the focus ring and is the block the one-block verbs
   (Rename, V, Make unique, Change colour, Select its clips) act on. A plain press on one of several selected keeps
   the set, so the press can drag it, and narrows to that block on a release that did not drag. A Cmd- or
   Shift-press only changes the selection; a drag after it moves the set when the pressed block is in it. A
@@ -166,7 +167,7 @@ open in the piano roll, and by the Settings toggle below.
   the pill, so it moves and fades with it). Near a strip end the pill stays inside the strip: the corner beside the line
   squares off as far as the notch needs and the notch's base is cut at the pill's side, so the tip stays exact. Hidden when the pointer is above the strip or after Esc. Its opacity follows the lift;
   when Shift flips the mode the old words fade into the new over 120 ms (`SectionStripMotion::startHintSwap`). While a
-  block is carried, the original keeps no selection outline or focus ring (its ghost wears them), so Shift's cover
+  block is carried, the original keeps no selected look or focus ring (its ghost wears them), so Shift's cover
   mode, which leaves the dimmed original in place, shows no stray box there. Test seam `getDropHintTextForTest`;
   guards `TimelineSectionStripDropHintTest.TheWordsNeverIntersectASectionTheGhostOrTheDropLine` and
   `SectionDropHintLook.*` (every line position and window edge; contrast against the strip, the lane and every grey
@@ -343,7 +344,7 @@ A section edit moves the music with the blocks instead of popping it, in the cli
   it covers, and that one's exit starts at the dimmed opacity the drag showed it with (`Ghost::alpha`), never at full.
 - **Settle.** A dropped block is drawn by its ghost until the lift reaches 0, then by the real block. The ghost hands
   over as the same picture: its lifted look (raise, shadow, 1 px outline) goes with the lift, and the at-rest look the
-  real block will have (the 2 px selection outline, the focus ring on the anchor) comes in with `1 - lift`, so no frame
+  real block will have (the selected look, the focus ring on the anchor) comes in with `1 - lift`, so no frame
   of the landing pops.
 
 ## File format

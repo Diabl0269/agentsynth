@@ -30,6 +30,11 @@ constexpr float kBlockFillAlpha = 1.0f;
 constexpr float kEdgeLineAlpha = 0.40f; // the same as the marker stems the panel draws through the lanes
 constexpr float kEdgeLineWidth = 2.0f;
 constexpr float kHintAlpha = 0.85f;
+// The selected look is a clip's (TimelineClipLaneArea): a lifted fill and a 2 px rim in the block's own hue. The accent
+// ring belongs to keyboard focus alone.
+constexpr float kSelectedFillLift = 0.15f;
+constexpr float kSelectedRimLift = 0.6f;
+constexpr float kSelectedRimDrop = 1.6f; // on a light strip a brighter rim would fade into the background
 constexpr double kFallbackBpm = 120.0;
 const char* const kHintText = "Drag across bars to make a section";
 } // namespace
@@ -52,6 +57,8 @@ void TimelineSectionStrip::setTimelineDoc(synth::TimelineDoc* doc) {
     motion_.stopAll();
     motionPrimed_ = false;
     selection_->clear();
+    shownSelected_.clear();
+    selectGlide_->clear();
     extendEnd_ = {};
     hovered_ = {};
     doc_ = doc;
@@ -66,6 +73,7 @@ void TimelineSectionStrip::refresh() {
         selection_->retainOnly(order);
         if (extendEnd_.isValid() && doc_->getPlacement(extendEnd_) == nullptr)
             extendEnd_ = {};
+        syncSelectionFade();
     }
     if (doc_ != nullptr && hovered_.isValid() && doc_->getPlacement(hovered_) == nullptr)
         hovered_ = {};
@@ -168,11 +176,19 @@ void TimelineSectionStrip::resized() {
 // One block: the section's colour, a darker border, its name, and "2/3" when it plays more than once. `alpha` scales
 // all of it (a growing, moved or leaving block).
 void TimelineSectionStrip::paintBlock(juce::Graphics& g, const Block& block, juce::Rectangle<float> rect, float alpha,
-                                      const juce::Font& nameFont, const juce::Font& countFont, bool chipHot) const {
-    g.setColour(block.colour.withAlpha(kBlockFillAlpha * alpha));
+                                      const juce::Font& nameFont, const juce::Font& countFont, bool chipHot,
+                                      float selected) const {
+    const bool lightStrip = synth::theme::themeOf(*this).colors.surface.getPerceivedBrightness() > 0.5f;
+    const auto selectedFill =
+        lightStrip ? block.colour.darker(kSelectedFillLift) : block.colour.brighter(kSelectedFillLift);
+    const auto selectedRim =
+        lightStrip ? block.colour.darker(kSelectedRimDrop) : block.colour.brighter(kSelectedRimLift);
+    const auto fill = block.colour.interpolatedWith(selectedFill, selected);
+    g.setColour(fill.withAlpha(kBlockFillAlpha * alpha));
     g.fillRect(rect);
-    g.setColour(block.colour.darker(0.5f).withAlpha(alpha));
-    g.drawRect(rect, 1.0f);
+    const auto rim = block.colour.darker(0.5f).interpolatedWith(selectedRim, selected);
+    g.setColour(rim.withAlpha(alpha));
+    g.drawRect(rect, 1.0f + selected);
 
     auto text = rect.reduced(sectionstrip::kBlockPadX, 0.0f);
     if (text.getWidth() <= 4.0f)
@@ -255,15 +271,12 @@ void TimelineSectionStrip::paint(juce::Graphics& g) {
         rect = motion_.growRect(block.id, rect, [this](double beat) { return xAtBeat(beat); });
         if (carried || (blockDragging_ && hasDragPlan_ && dragPlan_.isCovered(block.id.value)))
             alpha *= sectionstrip::kMovedOriginalAlpha; // a cover move's original, and what a cover drop would remove
-        paintBlock(g, block, rect, alpha, nameFont, countFont, hoveredChip_ && block.id == hovered_);
-        // A carried original keeps no selection outline or ring: its ghost wears them, and a cover drag (Shift) leaves
+        // A carried original keeps no selected look or ring: its ghost wears them, and a cover drag (Shift) leaves
         // the dimmed original in place, where a ring would sit on the spot the block left.
-        if (isPlacementSelected(block.id) && !carried) {
-            g.setColour(colors.accent);
-            g.drawRect(rect.expanded(1.0f), 2.0f);
-            if (block.id == anchorId)
-                paintFocusRing(g, rect.expanded(3.0f), *this);
-        }
+        paintBlock(g, block, rect, alpha, nameFont, countFont, hoveredChip_ && block.id == hovered_,
+                   carried ? 0.0f : selectionAmount(block.id));
+        if (isPlacementSelected(block.id) && !carried && block.id == anchorId)
+            paintFocusRing(g, rect.expanded(3.0f), *this);
         if (motion_.isOutlined(block.id)) {
             g.setColour(colors.accent.withAlpha(motion_.outlineAlpha()));
             g.drawRect(rect, 1.0f);

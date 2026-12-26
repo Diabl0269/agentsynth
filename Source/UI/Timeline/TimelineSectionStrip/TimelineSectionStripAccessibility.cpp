@@ -83,6 +83,7 @@ std::unique_ptr<juce::AccessibilityHandler> TimelineSectionStrip::createAccessib
 TimelineSectionStrip::TimelineSectionStrip(TimelineViewState& viewState)
     : viewState_(viewState)
     , selection_(std::make_unique<ListSelectionModel<synth::PlacementId>>())
+    , selectGlide_(std::make_unique<KeyedPointTween>(*this))
     , dropGlide_(std::make_unique<KeyedPointTween>(*this))
     , lengthGlide_(std::make_unique<KeyedPointTween>(*this))
     , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
