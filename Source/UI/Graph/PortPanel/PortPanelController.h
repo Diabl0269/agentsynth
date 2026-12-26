@@ -133,6 +133,8 @@ private:
     std::optional<GraphEditor::CableId> highlighted_;
     std::optional<Preview> preview_;
     PendingOpen pending_;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(PortPanelController)
 };
 
 } // namespace synth::ui

@@ -261,6 +261,10 @@ private:
             // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
             juce::Image image, captionImage;
             juce::Rectangle<int> widgetRect, captionRect;
+            // A length knob's cell: its number and picker alone, and where the dial is drawn.
+            juce::Image readoutImage;
+            juce::Rectangle<int> readoutRect;
+            double drawn = 0.0;
         };
         std::vector<Part> shown;
     };
@@ -268,6 +272,9 @@ private:
     void pictureLeavingControls(SwapSnapshot& snapshot) const;
     /** `containerMs` > 0: the card glides with this change for that long, and the controls ride it. */
     void startSwapMotion(SwapSnapshot& snapshot, double containerMs = 0.0);
+    /** The knob taking over `part`'s cell when a flip swaps a knob for the length knob (or back), else -1. */
+    int knobTakingOver(const SwapSnapshot::Part& part) const;
+
     void styleFooterItems();
     void startWatchingConditions();
     void stopWatchingConditions(bool processorAlive);

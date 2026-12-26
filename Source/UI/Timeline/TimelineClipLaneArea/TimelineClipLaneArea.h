@@ -325,8 +325,7 @@ public:
     // author there). Pure: the exact strings paint() draws, so a test pins the text without
     // decoding pixels.
     static juce::String emptyRowHintFor(synth::TrackKind kind);
-    // Same, resolved against the doc: the hint the row at `trackIndex` paints, or an empty String
-    // when that row has clips (or does not exist).
+    // Same, resolved against the doc: the hint row `trackIndex` paints; empty when it has clips or does not exist.
     juce::String getEmptyRowHintForTest(int trackIndex) const;
 
     // A Stretch edge drop on an AUDIO clip, with its new span; the owner records it. Unset: the clip resizes instead.
@@ -341,13 +340,14 @@ public:
     std::function<void(const juce::String&)> onClipCappedBySection; // a clip trimmed or held at its section's edge
     // The panel's frozen-track state: frozen clips paint dimmed and refuse gestures (TimelineClipLaneFrozen.cpp).
     void setFreezeUi(TrackFreezeUi* ui) { freezeUi_ = ui; }
-    // ---- Render to audio track (see TimelineClipLaneRenderToAudio.cpp) ----
-    // Which of these tracks have a mixer channel to render from. Unset means the menu items are never offered.
+    // Render to audio track (TimelineClipLaneRenderToAudio.cpp): tracks with a mixer channel; unset hides the menu.
     std::function<std::vector<synth::TrackId>(const std::vector<synth::TrackId>&)> renderableTracks;
-    // Fired by either menu item and by the shortcut with the spans to render; the host refuses or renders them.
+    // Fired by the menu items and the shortcut with the spans to render; the host refuses or renders them.
     std::function<void(std::vector<RenderSpan>)> onRenderToAudioRequested;
-    // The shortcut's body: the live range, else the selected clips. False when there is neither.
-    bool renderSelectionToAudio();
+    bool renderSelectionToAudio(); // the shortcut: live range, else selected clips; false when neither
+    // "Make a sound" (TimelineClipLaneMakeSound.cpp): menu item and key hand the clip and its screen area up.
+    std::function<void(synth::ClipId, juce::Rectangle<int> screenArea)> onMakeSoundRequested;
+    bool makeSoundForKey(const juce::KeyPress& key);
 
     // Panel-scoped Delete/Escape/P. Grabs focus on mouseDown, so pressing Delete right after a
     // click lands here rather than on whichever panel had focus before. Returns false when there

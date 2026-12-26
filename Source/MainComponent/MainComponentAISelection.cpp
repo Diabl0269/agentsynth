@@ -86,24 +86,24 @@ std::optional<Part> cardsOf(GraphEditor& graph) {
     return withItems(cardsPart(names), std::move(items));
 }
 
-std::optional<Part> clipPartOf(const synth::TimelineDoc& doc, synth::ClipId id, double beatsPerBar) {
+std::optional<Part> clipPartOf(const synth::TimelineDoc& doc, synth::ClipId id, const synth::TempoMapData* meter) {
     const auto* clip = doc.getClip(id);
     if (clip == nullptr)
         return std::nullopt;
     const auto* track = doc.getTrackForClip(id);
     auto part = clipsPart({{clip->name, track != nullptr ? track->name : juce::String(),
-                            barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats, beatsPerBar)}});
+                            barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats, meter)}});
     if (part)
         part->id = clipKey(id.value);
     return part;
 }
 
 std::optional<Part> clipsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
-                            double beatsPerBar) {
+                            const synth::TempoMapData* meter) {
     std::vector<Part> items;
     juce::StringArray each;
     for (const auto id : timeline.getClipSelection().getSelected())
-        if (const auto one = clipPartOf(doc, id, beatsPerBar)) {
+        if (const auto one = clipPartOf(doc, id, meter)) {
             items.push_back(*one);
             each.add(one->full);
         }
@@ -141,14 +141,14 @@ std::optional<Part> barsPartOf(const synth::TimelineDoc& doc, std::pair<int, int
 }
 
 std::optional<Part> barsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
-                           double beatsPerBar) {
+                           const synth::TempoMapData* meter) {
     const auto span = timeline.getClipLaneArea().getRangeSpan();
     if (!span || span->endBeat <= span->startBeat)
         return std::nullopt;
     juce::StringArray ids;
     for (const auto id : span->tracks)
         ids.add(juce::String(id.value));
-    return barsPartOf(doc, barSpan(span->startBeat, span->endBeat, beatsPerBar), ids);
+    return barsPartOf(doc, barSpan(span->startBeat, span->endBeat, meter), ids);
 }
 
 // "notes:<clip>:<note ids>": the notes of the pin that are still in the clip.
@@ -186,7 +186,7 @@ std::optional<Part> notesOf(synth::ui::TimelinePanelComponent& timeline, const s
 
 // The points selected in each automation lane that shows its curve, and where they lie.
 std::optional<Part> pointsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
-                             double beatsPerBar) {
+                             const synth::TempoMapData* meter) {
     juce::StringArray each;
     for (const auto& track : doc.getTracks())
         for (const auto& lane : track.lanes) {
@@ -194,39 +194,38 @@ std::optional<Part> pointsOf(synth::ui::TimelinePanelComponent& timeline, const 
             const auto beats = editor != nullptr ? editor->getPointSelection().getSelected() : std::vector<double>();
             if (!beats.empty())
                 each.add(pointsText((int)beats.size(), timeline.getAutomationLanes().laneName(lane.id),
-                                    {barOf(beats.front(), beatsPerBar), barOf(beats.back(), beatsPerBar)}));
+                                    {barOf(beats.front(), meter), barOf(beats.back(), meter)}));
         }
     return automationPart(each);
 }
 
 std::optional<Part> sectionsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
-                               double beatsPerBar) {
+                               const synth::TempoMapData* meter) {
     std::vector<ClipRef> sections;
     for (const auto id : synth::ui::selectedSections(timeline.getSectionStrip()))
         if (const auto* placement = doc.getPlacement(id))
             if (const auto* section = doc.getSection(placement->section))
-                sections.push_back(
-                    {section->name,
-                     {},
-                     barSpan(placement->startBeat, placement->startBeat + section->lengthBeats, beatsPerBar)});
+                sections.push_back({section->name,
+                                    {},
+                                    barSpan(placement->startBeat, placement->startBeat + section->lengthBeats, meter)});
     return sectionsPart(sections);
 }
 } // namespace
 
 synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::TimelinePanelComponent& timeline,
-                                              const synth::TimelineDoc& doc, double beatsPerBar) {
+                                              const synth::TimelineDoc& doc, const synth::TempoMapData* meter) {
     using namespace synth::selectionctx;
     Snapshot snapshot;
     add(snapshot, cardsOf(graph));
-    const auto clips = clipsOf(timeline, doc, beatsPerBar);
-    const auto bars = barsOf(timeline, doc, beatsPerBar);
+    const auto clips = clipsOf(timeline, doc, meter);
+    const auto bars = barsOf(timeline, doc, meter);
     add(snapshot, clips);
     add(snapshot, bars);
     if (!clips && !bars)
         add(snapshot, tracksOf(timeline, doc));
     add(snapshot, notesOf(timeline, doc));
-    add(snapshot, pointsOf(timeline, doc, beatsPerBar));
-    add(snapshot, sectionsOf(timeline, doc, beatsPerBar));
+    add(snapshot, pointsOf(timeline, doc, meter));
+    add(snapshot, sectionsOf(timeline, doc, meter));
     return snapshot;
 }
 
@@ -237,9 +236,9 @@ using namespace synth::selectionctx;
 // beside the clicked clip is not pinned with it.
 std::vector<Part> selectedOfKind(const AISelectionSources& from, Kind kind) {
     const auto part = kind == Kind::cards    ? cardsOf(from.graph)
-                      : kind == Kind::clips  ? clipsOf(from.timeline, from.doc, from.barLength())
+                      : kind == Kind::clips  ? clipsOf(from.timeline, from.doc, from.meter())
                       : kind == Kind::tracks ? tracksOf(from.timeline, from.doc)
-                      : kind == Kind::bars   ? barsOf(from.timeline, from.doc, from.barLength())
+                      : kind == Kind::bars   ? barsOf(from.timeline, from.doc, from.meter())
                       : kind == Kind::notes  ? notesOf(from.timeline, from.doc)
                                              : std::nullopt;
     if (!part)
@@ -295,8 +294,7 @@ std::optional<Part> controlPinOf(const AISelectionSources& from, const Part& pin
 std::optional<Part> resolvePin(const AISelectionSources& from, const Part& pin) {
     if (pin.kind == Kind::marker) {
         const auto* marker = from.doc.getMarker(synth::MarkerId{pin.id.getLargeIntValue()});
-        return marker != nullptr ? markerPart(marker->text, barOf(marker->beat, from.barLength()), pin.id)
-                                 : std::nullopt;
+        return marker != nullptr ? markerPart(marker->text, barOf(marker->beat, from.meter()), pin.id) : std::nullopt;
     }
     juce::StringArray bits;
     bits.addTokens(pin.id, ":", "");
@@ -306,7 +304,7 @@ std::optional<Part> resolvePin(const AISelectionSources& from, const Part& pin) 
         return node != nullptr ? cardPinOf(from, *node, pin.id) : std::nullopt;
     }
     if (head == "clip")
-        return clipPartOf(from.doc, synth::ClipId{bits[1].getLargeIntValue()}, from.barLength());
+        return clipPartOf(from.doc, synth::ClipId{bits[1].getLargeIntValue()}, from.meter());
     if (head == "track") {
         const auto* track = from.doc.getTrack(synth::TrackId{bits[1].getLargeIntValue()});
         if (track == nullptr)
@@ -331,7 +329,7 @@ std::optional<Part> resolvePin(const AISelectionSources& from, const Part& pin) 
 std::optional<Part> pinForLink(const AISelectionSources& from, synth::namelinks::PartKind kind, std::int64_t id) {
     using synth::namelinks::PartKind;
     if (kind == PartKind::clip)
-        return clipPartOf(from.doc, synth::ClipId{id}, from.barLength());
+        return clipPartOf(from.doc, synth::ClipId{id}, from.meter());
     if (kind == PartKind::track)
         return resolvePin(from, itemOf(Kind::tracks, {}, trackKey(id)));
     const auto* node =

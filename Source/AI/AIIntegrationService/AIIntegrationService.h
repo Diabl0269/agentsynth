@@ -209,6 +209,8 @@ public:
 
     /** The app's graph-side builder for addInstrumentTrack ops; null (the default) rejects them. Not owned. */
     void setTimelineOpsHost(TimelineOpsHost* host) { timelineOpsHost = host; }
+    /** The song's bar lines, for bar numbers shown to the person; null without a host (4/4). */
+    const TempoMapData* tempoMap() const;
 
     /** Applies a previously previewed envelope through the host callback. One undo step. */
     TimelineOpsResult applyTimelineOps(const juce::var& envelope);

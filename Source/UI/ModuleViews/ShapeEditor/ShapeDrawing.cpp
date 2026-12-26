@@ -194,7 +194,8 @@ std::vector<Point> peakedPoints(const ShapeDrawStroke& s, const std::vector<doub
             break;
         case DrawShape::Free:
         case DrawShape::Line:
-        case DrawShape::Noise: // a lane shape only (kWindowDrawShapes)
+        case DrawShape::Noise:   // a lane shape only (kWindowDrawShapes)
+        case DrawShape::Formula: // replaces the whole curve from its box, never a stroke
             break;
         }
     }

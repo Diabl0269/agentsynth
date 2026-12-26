@@ -90,6 +90,7 @@ const std::vector<Row>& rows() {
              "timelineTakeLaneUp",
              "timelineTakeLaneDown",
              "timelineSoloTake",
+             "timelineMakeSound",
              "timelineCompBar",
              "timelineKeepComposite",
              "timelineClipDuplicateLinked",
@@ -127,7 +128,8 @@ const std::vector<Row>& rows() {
             panel("Ctrl+S is also the Mixer's Sends toggle on the Mac and Save Project elsewhere"));
         add({"drumMachineToggleHit", "drumMachineToggleAccent", "drumMachineLouder", "drumMachineSofter",
              "drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar", "drumMachineRowLongerBar",
-             "drumMachineCarryRight", "drumMachineCarryLeft"},
+             "drumMachineCarryRight", "drumMachineCarryLeft", "drumMachineSelectLeft", "drumMachineSelectRight",
+             "drumMachineSelectUp", "drumMachineSelectDown"},
             panel(kFocusedItem));
         add({"drumMachinePlayClip"}, panel("Shift+Space is also the Sounds view's preview key"));
 

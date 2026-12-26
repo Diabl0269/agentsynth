@@ -72,6 +72,7 @@ struct Plan {
     bool buildsInstrumentTracks = false;
     juce::var
         repairedRoot; // the response with the app's repairs (readPlan); the patch phase reads this, not the raw root
+    const TempoMapData* meter = nullptr; // the song's bar lines, for notes that name a bar
     juce::String request;                // the user's words the plan answers (readPlan's `request`)
     std::vector<PlanNote> notes;         // what readPlan dropped or ignored; those ops are already out of otherOps
     std::set<juce::uint32> unusableIds;  // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
@@ -147,9 +148,11 @@ std::vector<PlanChangeRow> buildChangeRows(const RunResult& run, const juce::Aud
 /** A TimelineOpsHost that builds stand-ins on a scratch doc and graph, for previewing a plan. */
 class StandInHost final : public TimelineOpsHost {
 public:
-    StandInHost(TimelineDoc& doc, juce::AudioProcessorGraph& graph)
+    StandInHost(TimelineDoc& doc, juce::AudioProcessorGraph& graph, const TempoMapData* meter = nullptr)
         : doc_(doc)
-        , graph_(graph) {}
+        , graph_(graph)
+        , meter_(meter) {}
+    const TempoMapData* tempoMap() const override { return meter_; }
     std::optional<InstrumentTrackBuildResult> addInstrumentTrack(const juce::String& name,
                                                                  const juce::String& instrumentType, bool poly,
                                                                  const std::vector<InstrumentTrackInsert>& inserts,
@@ -175,6 +178,7 @@ private:
                   const juce::var& instrumentParams);
     TimelineDoc& doc_;
     juce::AudioProcessorGraph& graph_;
+    const TempoMapData* meter_ = nullptr;
 };
 
 } // namespace synth::projectedit

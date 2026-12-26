@@ -21,12 +21,20 @@ target_sources(AppUI PRIVATE
     Source/MainComponent/MainComponentAudioTakes.cpp
     Source/MainComponent/MainComponentRenderToAudio.cpp
     Source/MainComponent/MainComponentRenderToAudio.h
+    Source/MainComponent/MainComponentMakeASound.h
+    Source/MainComponent/MakeASoundSlices.cpp
+    Source/MainComponent/MakeASoundSlices.h
+    Source/MainComponent/MakeASoundSampler.cpp
+    Source/MainComponent/MakeASoundSampler.h
+    Source/UI/Timeline/MakeASoundPanel.cpp
+    Source/UI/Timeline/MakeASoundPanel.h
     Source/MainComponent/MainComponentRenderToAudioFreeze.cpp
     Source/MainComponent/MainComponentRenderToAudioPlan.h
     Source/UI/Chrome/RenderProgressDialog.cpp
     Source/UI/Chrome/RenderProgressDialog.h
     Source/UI/Timeline/RenderSpan.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRenderToAudio.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneMakeSound.cpp
     Source/UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.cpp
     Source/MainComponent/MainComponentAudioInputSurface.cpp
     Source/MainComponent/MainComponentAudioInputSurface.h

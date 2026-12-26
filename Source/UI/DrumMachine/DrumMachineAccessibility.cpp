@@ -30,7 +30,17 @@ juce::String DrumMachineComponent::describeHitSettings(int pitch, int step) cons
     return text;
 }
 
+// The focused cell, then what is selected.
 juce::String DrumMachineComponent::getAccessibilityValueText() const {
+    const auto text = describeFocusCell();
+    const int selected = getSelectedCellCount();
+    if (selected == 0)
+        return text;
+    return text + (isCellSelected(focus_.row, focus_.step) ? ", selected" : "") + ", " + juce::String(selected) +
+           (selected == 1 ? " step" : " steps") + " in the selection";
+}
+
+juce::String DrumMachineComponent::describeFocusCell() const {
     const int pitch = getLanePitch(focus_.row);
     if (!clipId_.isValid() || pitch < 0)
         return "No drum rows";
@@ -100,9 +110,9 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 // runs), `stackedLoudness` (each hit of a cell that holds several, `pitch:step=velocity+velocity,...`), `blocksGliding`
 // (the blocks slide to their places on another grid), `playsAt` (the beat in the clip each swung or nudged hit plays
 // at, `pitch@beat,...`), `repeatsAt` (the beat of every strike of each repeated hit, `pitch@beat+beat,...`), `rowEnds`
-// (each drum's own end in beats, `pitch@beat,...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the
-// name of the focused control inside the editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn)
-// shows each row's pad colour.
+// (each drum's own end in beats, `pitch@beat,...`), `stroke` (a paint or erase stroke is in flight), `selection` and
+// `selectedCount`, `copyDragging` and `focused` (the name of the focused control inside the editor, empty when focus is
+// elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -183,6 +193,14 @@ public:
         into.setProperty("repeatsAt", repeatsAt.joinIntoString(","));
         into.setProperty("rowEnds", rowEnds.joinIntoString(","));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
+        juce::StringArray selected; // `pitch:step` of every selected cell
+        for (int row = 0; row < owner_.getLaneCount(); ++row)
+            for (int step = 0; step < owner_.getStepCount(); ++step)
+                if (owner_.isCellSelected(row, step))
+                    selected.add(juce::String(owner_.getLanePitch(row)) + ":" + juce::String(step));
+        into.setProperty("selection", selected.joinIntoString(","));
+        into.setProperty("selectedCount", owner_.getSelectedCellCount());
+        into.setProperty("copyDragging", owner_.isCopyDragging());
         into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
         into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());
         into.setProperty("focusRow", owner_.focus_.row);

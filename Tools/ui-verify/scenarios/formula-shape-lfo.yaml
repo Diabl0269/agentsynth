@@ -1,0 +1,46 @@
+# Feature: a formula from the Examples menu replaces the curve of an LFO's Custom shape, in one undo step.
+#
+# What a user does: opens the Custom LFO's Edit shapes window, clicks Draw, picks the last row, Formula..., opens
+# Examples with the keyboard, takes the second one and presses Use in the LFO; then undoes and redoes it.
+settings:
+  themeId: neon
+record: true
+motion: true
+save_project: formula shape lfo
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: return, target: "card:LFO 1 > Edit shapes"}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: Draw}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineShapeRowFormula, exists: true}
+  - mark: {check: 1, name: list-ends-in-formula}
+  - click: {id: timelineShapeRowFormula}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - hover: {id: Shape curve}                     # off the menu, so the arrow keys start at its top
+  - key: {keys: tab}
+  - expect: {id: formulaExamples, hasFocus: true}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: examples}
+  - mark: {check: 2, name: examples-menu}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, text: "sin(3*pi*x)*x"}
+  - mark: {check: 3, name: example-taken}
+  - click: {id: formulaUse}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - screenshot: {id: screen, name: used}
+  - mark: {check: 4, name: lfo-takes-the-shape}
+  - key: {keys: cmd+z, target: Shape curve}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: undone}
+  - key: {keys: cmd+shift+z, target: Shape curve}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: redone}

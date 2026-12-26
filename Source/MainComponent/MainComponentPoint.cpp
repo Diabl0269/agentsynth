@@ -9,7 +9,6 @@
 #include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Assistant/PartLitWash.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <set>
 
 // Concern: what a box over the project points at (cards, tracks, clips, the cables between cards, or one control), the
@@ -186,9 +185,8 @@ juce::String MainComponentPoint::textOf(const std::vector<PartRef>& parts, int c
         auto name = synth::selectionctx::oneLine(clip->name);
         if (name.isEmpty() && track != nullptr)
             name = synth::selectionctx::oneLine(track->name);
-        const auto bars =
-            synth::selectionctx::barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats,
-                                         synth::ui::beatsPerBarFor(&links_.graph.getAudioEngine().getTransport()));
+        const auto bars = synth::selectionctx::barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats,
+                                                       &links_.graph.getAudioEngine().getTransport().getTempoMap());
         words.add((name.isEmpty() ? juce::String("Clip") : name) + ", bars " + synth::selectionctx::barsText(bars));
     }
     if (cables > 0)

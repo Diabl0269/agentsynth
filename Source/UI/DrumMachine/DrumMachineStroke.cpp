@@ -1,7 +1,7 @@
 // DrumMachineComponent: the paint stroke. Pressing an empty cell and dragging adds a hit to every cell the pointer
 // passes; the same stroke started on a hit removes the hits it passes. The first cell decides add or remove, and the
 // stroke follows the pointer to any row. Hits are previewed (they grow in with a faint outline) and written on release
-// as ONE undo step. Shift+Right/Left is the keyboard form: it carries the focused cell's hit (or its emptiness) along.
+// as ONE undo step. Cmd+Right/Left is the keyboard form: it carries the focused cell's hit (or its emptiness) along.
 
 #include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
@@ -125,7 +125,7 @@ void DrumMachineComponent::cancelStroke(const Gesture& stroke) {
     }
 }
 
-// Shift+Right/Left: the focus moves a step and carries the cell's state onto the cell it lands on. From a hit that
+// Cmd+Right/Left: the focus moves a step and carries the cell's state onto the cell it lands on. From a hit that
 // paints a hit (with its loudness) there; from an empty cell it erases the hit there. Each press is one undo step.
 bool DrumMachineComponent::carryFocus(int dStep) {
     if (slots_.empty() || !clipId_.isValid())

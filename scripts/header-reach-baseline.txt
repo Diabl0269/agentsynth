@@ -250,7 +250,6 @@
 552 Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h
 552 Source/UI/Timeline/TimelineRoutingPane/AudioInputMenu.h
 550 Source/UI/Timeline/TimelineRulerComponent.h
-548 Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h
 547 Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.h
 546 Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPane.h
 544 Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h

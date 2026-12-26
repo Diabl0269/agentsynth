@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Transport/TempoMap.h"
 #include <array>
+
 #include <juce_core/juce_core.h>
 #include <optional>
 #include <set>
@@ -39,6 +41,7 @@ struct Project {
     std::vector<TrackInfo> tracks;
     std::set<juce::uint32> liveModules; // every node uid in the patch
     int maxTracks = 256;
+    TempoMapData meter; // the song's bar lines; 4/4 until set
 };
 
 struct Request {
@@ -91,13 +94,13 @@ std::optional<Choice> choiceForKey(const juce::String& key);
 
 // -- shared by the PlanPlacement units ---------------------------------------------------------------------------
 
-/** Whole 4/4 bars covering `spans`, sorted, touching runs joined; bars nothing covers stay out. */
-std::vector<Span> wholeBars(std::vector<Span> spans);
+/** Whole bars of `meter` (null = 4/4) covering `spans`, sorted, touching runs joined; bars nothing covers stay out. */
+std::vector<Span> wholeBars(std::vector<Span> spans, const TempoMapData* meter = nullptr);
 bool overlaps(const std::vector<Span>& a, const std::vector<Span>& b);
 /** "bars 1-4 and 9-12", "bar 3". */
-juce::String barsText(const std::vector<Span>& bars);
+juce::String barsText(const std::vector<Span>& bars, const TempoMapData* meter = nullptr);
 /** A preview line for a person: "at 16-32" reads "in bars 5-8". What the model is sent stays in beats. */
-juce::String beatsAsBars(const juce::String& previewLine);
+juce::String beatsAsBars(const juce::String& previewLine, const TempoMapData* meter = nullptr);
 /** "Drums, Bass and Lead"; past three names "Drums, Bass and 2 more". */
 juce::String nameList(const std::vector<juce::String>& names);
 

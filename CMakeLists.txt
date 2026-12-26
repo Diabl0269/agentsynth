@@ -326,6 +326,7 @@ add_library(Core STATIC
     Source/Transport/PathLatency.h
     Source/Transport/StemSession.cpp
     Source/Transport/StemSession.h
+    Source/Transport/BarSpan.h
     Source/Transport/TempoMap.h
     Source/Transport/TransportDoc.cpp
     Source/Transport/TransportService.cpp
@@ -386,6 +387,7 @@ add_library(Core STATIC
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModule.h
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModule.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleRender.cpp
+    Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleState.cpp
     Source/Modules/WavetableOscillatorModule/WavetableTableBuilder.h
     Source/Modules/WavetableOscillatorModule/WavetableTableBuilder.cpp
     Source/Modules/SequencerModule.h
@@ -455,8 +457,6 @@ add_library(Core STATIC
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditRun.cpp
     Source/AI/OllamaProvider.cpp
     Source/AI/RemoteProvider.cpp
-    Source/AI/RemoteProviderRoutes.cpp
-    Source/AI/RemoteProviderSideLanes.h
     Source/AI/RemoteProviderAuth.cpp
     Source/AI/ServerUrlPolicy.h Source/AI/ServerUrlPolicy.cpp
     Source/AI/AIIntegrationService/AIIntegrationService.h

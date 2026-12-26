@@ -20,7 +20,6 @@ namespace synth::ui {
 namespace {
 // Adaptive density thresholds (paint()). Deterministic and cheap — no font-width measurement —
 // so behaviour is identical across platforms/fonts, which is what the guard tests below rely on.
-constexpr double kMinLabelSpacingPx = 40.0; // never draw two bar labels closer than this
 // The beat-tick / beat-label band edges live in the header next to rulerTickPlanFor(), so the tests
 // assert against the same constants paint() reads.
 constexpr float kBarLabelFontHeight = 11.0f;
@@ -30,7 +29,6 @@ constexpr float kBeatLabelFontHeight = 9.0f;
 constexpr float kBeatLabelAlpha = 0.65f;
 constexpr int kBarLabelWidth = 40;
 constexpr int kBeatLabelWidth = 34;
-constexpr int kFineLabelWidth = 76; // "12.4 +250 ms"
 constexpr float kLoopBraceHeight = 4.0f;
 constexpr float kLoopBraceTickHeight = 8.0f;
 // Hover affordance: just enough tint to read which half is armed, not enough to fight the ticks.
@@ -710,29 +708,31 @@ void TimelineRulerComponent::reArmLoopIfClickOnInactiveBrace(const juce::MouseEv
 }
 
 // Past the default zoom ceiling no beat line may be on screen at all: ticks every few milliseconds or samples, each
-// labelled with the bar.beat it counts from, keep the strip readable. A label that would run into the next beat's own
-// is left out.
+// labelled with its offset, and the bar.beat they count from pinned at the left edge (layoutFineRulerLabels).
 void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight,
                                             const juce::Font& font, juce::Colour labelColour) const {
     if (transport_ == nullptr)
         return;
     const auto snap = transport_->getPositionSnapshot();
     const auto& meter = transport_->getTempoMap();
-    const auto border = synth::theme::themeOf(*this).colors.border;
-    g.setFont(font);
-    const auto paintTick = [&](const FineTick& tick, const FineTickPlan& plan) {
-        const int x = (int)std::llround(mapBeatToX(tick.beat));
-        g.setColour(border.withAlpha(0.4f));
-        g.drawVerticalLine(x, (float)getHeight() * 0.5f, (float)getHeight());
-        const double roomPx = ((double)tick.wholeBeat + 1.0 - tick.beat) * mapPixelsPerBeat();
-        if (roomPx < (double)kFineLabelWidth)
-            return;
-        g.setColour(labelColour);
-        g.drawText(fineTickLabel(tick, plan, beatsPerBar, &meter), x + 3, 0, kFineLabelWidth, labelRowHeight,
-                   juce::Justification::centredLeft, false);
-    };
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    g.setColour(colors.border.withAlpha(0.4f));
     forEachFineTick(meter, mapPixelsPerBeat(), snap.sampleRate, mapFirstVisibleBeat(), mapXToBeat((double)getWidth()),
-                    paintTick);
+                    [&](const FineTick& tick, const FineTickPlan&) {
+                        g.drawVerticalLine((int)std::llround(mapBeatToX(tick.beat)), (float)getHeight() * 0.5f,
+                                           (float)getHeight());
+                    });
+    std::vector<juce::Range<float>> flags;
+    for (const auto& chip : buildTempoChips())
+        flags.push_back(chip.bounds.getHorizontalRange());
+    g.setFont(font);
+    for (const auto& label : layoutFineRulerLabels(meter, mapPixelsPerBeat(), snap.sampleRate, beatsPerBar,
+                                                   mapXToBeat(0.0), (double)getWidth(), flags)) {
+        const juce::Rectangle<float> row(label.x, 0.0f, label.width, (float)labelRowHeight);
+        g.setColour(label.header ? colors.textMuted.withMultipliedAlpha(label.alpha)
+                                 : labelColour.withMultipliedAlpha(label.alpha));
+        g.drawText(label.text, row, juce::Justification::centredLeft, false);
+    }
 }
 
 //==============================================================================
@@ -770,12 +770,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     const double startBeat = mapFirstVisibleBeat();
     const double endBeat = mapXToBeat(widthPx);
 
-    // Adaptive bar-label density: widen the stride by powers of two until labelled bars are at
-    // least kMinLabelSpacingPx apart, so labels never overlap regardless of zoom.
-    const double barWidthPx = beatsPerBar * mapPixelsPerBeat();
-    juce::int64 labelEveryNBars = 1;
-    while (barWidthPx * (double)labelEveryNBars < kMinLabelSpacingPx)
-        labelEveryNBars *= 2;
+    const auto labelStride = labelStrideFor(beatsPerBar * mapPixelsPerBeat());
 
     // Both fonts built once per paint, outside the bar sweep — the loop itself allocates nothing.
     const juce::Font barFont{juce::FontOptions(kBarLabelFontHeight)};
@@ -788,9 +783,24 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     const int labelRowHeight = (int)std::llround(rulerLabelRowHeight(getHeight()));
 
     const auto chips = buildTempoChips();
-    const auto underChip = [&chips](int x, int width, int height) {
-        return std::any_of(chips.begin(), chips.end(), [&](const TempoChip& chip) {
-            return chip.bounds.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat());
+    // What a bar or beat number would be drawn under: the tempo flags, and past the default ceiling the position
+    // pinned at the left edge (translucent themes rule out painting over the number).
+    std::vector<juce::Rectangle<float>> covers;
+    for (const auto& chip : chips)
+        covers.push_back(chip.bounds);
+    if (transport_ != nullptr) {
+        std::vector<juce::Range<float>> flags;
+        for (const auto& chip : chips)
+            flags.push_back(chip.bounds.getHorizontalRange());
+        for (const auto& label : layoutFineRulerLabels(transport_->getTempoMap(), mapPixelsPerBeat(),
+                                                       transport_->getPositionSnapshot().sampleRate, beatsPerBar,
+                                                       mapXToBeat(0.0), widthPx, flags))
+            if (label.header)
+                covers.push_back({label.x, 0.0f, label.width, (float)labelRowHeight});
+    }
+    const auto underChip = [&covers](int x, int width, int height) {
+        return std::any_of(covers.begin(), covers.end(), [&](const auto& cover) {
+            return cover.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat());
         });
     };
 
@@ -811,12 +821,12 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             g.drawVerticalLine((int)std::llround(x), 0.0f, (float)bounds.getHeight());
 
             const int numberWidth = (int)std::llround((double)juce::String(bar + 1).length() * 6.5);
-            if (bar >= 0 && (bar % labelEveryNBars) == 0 &&
-                !underChip((int)std::llround(x) + 3, numberWidth, labelRowHeight)) {
-                g.setColour(textMuted);
-                g.drawText(juce::String(bar + 1), (int)std::llround(x) + 3, 0, kBarLabelWidth, labelRowHeight,
-                           juce::Justification::centredLeft, false);
-            }
+            if (bar >= 0 && !underChip((int)std::llround(x) + 3, numberWidth, labelRowHeight))
+                paintBarLabel(g, bar, barBeat, (int)std::llround(x) + 3, labelRowHeight, labelStride, textMuted,
+                              [&](int clockX, int width) {
+                                  return underChip(clockX, width, labelRowHeight) ||
+                                         (tickPlan.drawBeatLabels && clockX + width > x + 3 + mapPixelsPerBeat());
+                              });
         }
 
         if (tickPlan.drawBeatTicks) {

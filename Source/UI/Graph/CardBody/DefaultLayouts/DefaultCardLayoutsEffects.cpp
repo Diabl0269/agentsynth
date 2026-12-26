@@ -16,7 +16,7 @@ using namespace cardlayout;
 constexpr int kRevision = 4;           // 4: the first lane is titled by its control (Rate, Drive, Pitch), not "Hero"
 constexpr int kBitcrusherRevision = 3; // no lane titled by role, so it stays at the lane grid
 constexpr int kReverbRevision = 5;     // 5: the first lane is titled Size
-constexpr int kDelayRevision = 5;      // the Sync button at the end of Time's caption; 5: the first lane is titled Time
+constexpr int kDelayRevision = 6;      // 6: the synced Time is a knob; 5: the first lane is titled Time
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
     CardLayout layout;
@@ -33,7 +33,7 @@ CardLayout delayLayout() {
     return layoutOf({lane("hero", "Time",
                           {param("tempoSync", CardWidget::Sync),
                            showWhen(param("time", CardWidget::KnobLarge), "tempoSync", {"false"}),
-                           showWhen(labelled(param("timeDiv"), "Time"), "tempoSync", {"true"})}),
+                           showWhen(labelled(param("timeDiv", CardWidget::KnobLarge), "Time"), "tempoSync", {"true"})}),
                      lane("motion", "Motion", {param("feedback"), param("pingPong")}), effectOutLane()});
 }
 

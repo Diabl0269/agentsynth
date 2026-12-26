@@ -215,7 +215,7 @@ public:
 
     /** One undo step for a tempo / time signature / loop edit the caller already applied; a no-op when equal. */
     void recordTransportChange(std::function<void(const synth::TransportDoc&)> apply, const synth::TransportDoc& before,
-                               const synth::TransportDoc& after);
+                               const synth::TransportDoc& after, bool joinPreviousStep = false);
 
     /**
      * @brief Records a mutation that may touch BOTH the graph and the timeline in a single gesture

@@ -87,6 +87,8 @@ planplace::Project describeProject(const TimelineDoc& doc, const juce::AudioProc
                                    const TimelineOpsHost* host) {
     planplace::Project project;
     project.maxTracks = TimelineDoc::kMaxTracks;
+    if (host != nullptr && host->tempoMap() != nullptr)
+        project.meter = *host->tempoMap();
     for (auto* node : graph.getNodes())
         project.liveModules.insert(node->nodeID.uid);
     const auto cables = cablesOf(graph);
@@ -152,6 +154,10 @@ bool StandInHost::duplicateTrackSound(TrackId source, const juce::String& name) 
 } // namespace synth::projectedit
 
 namespace synth {
+
+const TempoMapData* AIIntegrationService::tempoMap() const {
+    return timelineOpsHost != nullptr ? timelineOpsHost->tempoMap() : nullptr;
+}
 
 planplace::Project AIIntegrationService::describeProjectForPlacement() const {
     return timelineDoc != nullptr ? projectedit::describeProject(*timelineDoc, audioGraph, timelineOpsHost)

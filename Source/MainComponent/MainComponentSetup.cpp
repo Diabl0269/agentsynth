@@ -28,7 +28,6 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
-#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/ToolHintDuration.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
@@ -279,11 +278,11 @@ void MainComponent::wireAiChatAndAccount() {
     aiChatComponent.setAccountService(&accountService);
     aiChatComponent.setShortcutManager(&shortcutManager);
     // The AI panel shows what is selected as chips above its field, and sends it with the next message.
-    const auto barLength = [this] { return synth::ui::beatsPerBarFor(&audioEngine.getTransport()); };
+    const auto meter = [this] { return &audioEngine.getTransport().getTempoMap(); };
     touchedControl_ = std::make_unique<MainComponentTouchedControl>(MainComponentTouchedControl::Sources{
-        graphEditor, timelinePanel.getRuler(), timelineDoc, [this] { return &bottomDock.getMixerPanel(); }, barLength});
-    aiChatComponent.setSelectionProvider([this, barLength] {
-        auto now = readAISelection(graphEditor, timelinePanel, timelineDoc, barLength());
+        graphEditor, timelinePanel.getRuler(), timelineDoc, [this] { return &bottomDock.getMixerPanel(); }, meter});
+    aiChatComponent.setSelectionProvider([this, meter] {
+        auto now = readAISelection(graphEditor, timelinePanel, timelineDoc, meter());
         synth::selectionctx::add(now, touchedControl_ != nullptr ? touchedControl_->part() : std::nullopt);
         return now;
     });
@@ -291,7 +290,7 @@ void MainComponent::wireAiChatAndAccount() {
         aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });
     // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
     const auto notify = [this](const juce::String& message) { toast_->show(synth::ToastSurface::canvas, message); };
-    wireAskSynthyMenu(aiChatComponent, shortcutManager, {graphEditor, timelinePanel, timelineDoc, barLength, notify},
+    wireAskSynthyMenu(aiChatComponent, shortcutManager, {graphEditor, timelinePanel, timelineDoc, meter, notify},
                       [this] {
                           if (!isAiPanelVisible && toggleAiPanelButton.onClick)
                               toggleAiPanelButton.onClick();

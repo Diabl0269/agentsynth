@@ -13,6 +13,8 @@ class AppUndoManager; // Source/AppUndoManager.h — global namespace, like ever
 
 namespace synth {
 
+class TempoMapData; // Transport/TempoMap.h
+
 struct MacroFace;
 
 /** @brief Outcome of validating or applying a timeline-ops envelope. */
@@ -120,6 +122,8 @@ struct TimelineOpsHost {
         juce::ignoreUnused(snapshot);
         return false;
     }
+    /** The song's bar lines, for the bar numbers a preview names. Null = 4/4. */
+    virtual const TempoMapData* tempoMap() const { return nullptr; }
     /** Sets or clears the song key inside recordBatch (a card's Undo puts back "no key" too). False = unchanged. */
     virtual bool restoreSongKey(const std::optional<MusicalScale>& key) { return key.has_value() && setSongKey(*key); }
     /** True if this host can change the song key; a `setSongKey` op is rejected without one. */

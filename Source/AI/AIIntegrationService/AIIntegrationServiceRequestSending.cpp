@@ -148,8 +148,8 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
     // security model (read-path only; name-only file references; no plugin identifiers).
     juce::String arrangementSection;
     if (timelineDoc != nullptr && transportService != nullptr && !timelineDoc->isEmpty()) {
-        const juce::String summary =
-            ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot());
+        const juce::String summary = ArrangementContext::summarize(
+            *timelineDoc, audioGraph, transportService->getPositionSnapshot(), 2000, &transportService->getTempoMap());
         if (summary.isNotEmpty())
             arrangementSection = "## Arrangement\n" + summary;
     }
@@ -292,7 +292,8 @@ juce::var AIIntegrationService::buildArrangeRequestBody(const juce::String& text
     // say so explicitly rather than have the field quietly go missing").
     juce::String arrangement;
     if (timelineDoc != nullptr && transportService != nullptr && !timelineDoc->isEmpty())
-        arrangement = ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot());
+        arrangement = ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot(),
+                                                    2000, &transportService->getTempoMap());
     body->setProperty("arrangementContext", arrangement);
 
     juce::Array<juce::var> paramTargets;

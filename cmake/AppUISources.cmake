@@ -108,6 +108,9 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TrackChannelLinkController.cpp
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineRulerClock.cpp
+    Source/UI/Timeline/TransportReadout.h
+    Source/UI/Timeline/TransportReadout.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp
@@ -489,6 +492,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentAudioDrop.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentWavetable.cpp
+    Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h
+    Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentLayout.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentPaint.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp

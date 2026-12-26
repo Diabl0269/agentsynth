@@ -1,0 +1,62 @@
+# Drum machine selection and copying: Cmd-drag draws a box over steps, Option-drag copies it to the next beat,
+# Cmd+D repeats the copy straight after itself, and two Cmd+Z take both copies back.
+#
+# What a user does:
+#   1. Opens the project with a Drum Kit track and its "Beat 1" clip, opens the drum machine and puts three hits in
+#      beat 1 (two on the bottom drum, one on the drum above it).
+#   2. Cmd-drags a box over those two rows and the four steps of beat 1: eight cells selected, the empty ones too.
+#   3. Holds Option and drags the box to beat 2: a preview follows the pointer and lands as the copy.
+#   4. Presses Cmd+D: beat 3 gets the same. Presses Cmd+Z twice: beats 3 and 2 are empty again.
+# Cell centres (local to the grid, 1400 px wide with a 132 px label column, 16 steps of 79.25 px): step n is at
+# x = 132 + 79.25 * (n + 0.5); the first two rows are at y = 62 and y = 86.
+motion: true
+pop_check: {undo: false}   # the scenario tests undo itself and needs the undo history untouched
+record: true
+save_project: "fro3196 drum copy"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 1500}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - click: {id: timelineDrumMachine, x: 330, y: 62}
+  - click: {id: timelineDrumMachine, x: 251, y: 86}
+  - wait: {}
+  - expect: {id: drumMachineState, hitCount: 3}
+  - glide:
+      name: box-frames
+      frames: 12
+      do: {drag: {from: timelineDrumMachine, fromX: 172, fromY: 62, to: timelineDrumMachine, toX: 409, toY: 86, mods: cmd, steps: 12}}
+  - expect: {id: drumMachineState, selectedCount: 8, within_ms: 1500}
+  - mark: {check: 1, name: box-selected}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: box-selected-clear}
+  - mouseDown: {id: timelineDrumMachine, x: 172, y: 62, mods: alt}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 251, y: 62, mods: alt}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 330, y: 62, mods: alt}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 409, y: 62, mods: alt}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 488, y: 62, mods: alt}
+  - wait: {}
+  - expect: {id: drumMachineState, copyDragging: true}
+  - mark: {check: 1, name: option-drag-preview}
+  - glide: {name: drop-frames, frames: 12, do: {mouseUp: {id: timelineDrumMachine, x: 488, y: 62, mods: alt}}}
+  - expect: {id: drumMachineState, copyDragging: false, hitCount: 6, selectedCount: 8, within_ms: 1500}
+  - mark: {check: 1, name: copy-dropped}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: copy-dropped-clear}
+  - glide: {name: duplicate-frames, frames: 12, do: {key: {keys: cmd+d}}}
+  - expect: {id: drumMachineState, hitCount: 9, within_ms: 1500}
+  - mark: {check: 2, name: duplicated}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: drumMachineState, hitCount: 6, selectedCount: 0, within_ms: 1500}
+  - glide: {name: undo-frames, frames: 12, do: {key: {keys: cmd+z}}}
+  - expect: {id: drumMachineState, hitCount: 3, within_ms: 1500}
+  - mark: {check: 3, name: both-copies-undone}

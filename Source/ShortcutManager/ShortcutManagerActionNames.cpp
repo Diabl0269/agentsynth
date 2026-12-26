@@ -40,6 +40,10 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Set Punch Range to Selection";
     if (actionId == "transportClearPunch")
         return "Clear Punch Range";
+    if (actionId == "transportTapTempo")
+        return "Tap Tempo";
+    if (actionId == "transportCycleTimeDisplay")
+        return "Cycle Time Display";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";
@@ -94,6 +98,14 @@ juce::String drumMachineActionName(const juce::String& actionId) {
         return "Carry the Focused Cell's Hit Right";
     if (actionId == "drumMachineCarryLeft")
         return "Carry the Focused Cell's Hit Left";
+    if (actionId == "drumMachineSelectLeft")
+        return "Extend Step Selection Left";
+    if (actionId == "drumMachineSelectRight")
+        return "Extend Step Selection Right";
+    if (actionId == "drumMachineSelectUp")
+        return "Extend Step Selection Up";
+    if (actionId == "drumMachineSelectDown")
+        return "Extend Step Selection Down";
     if (actionId == "drumMachinePlayClip")
         return "Play or Stop the Clip";
     if (actionId == "drumMachineRowShorter")
@@ -312,6 +324,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select Take Lane Below";
     if (actionId == "timelineSoloTake")
         return "Solo Focused Take";
+    if (actionId == "timelineMakeSound")
+        return "Make a Sound";
     if (actionId == "timelineCompBar")
         return "Swipe Bar into Composite";
     if (actionId == "timelineKeepComposite")

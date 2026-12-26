@@ -261,6 +261,7 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, bool asSmall = f
     out.fullInk = !out.small && !out.pill &&
                   (cell.runKind == Kind::Choice || cell.runKind == Kind::Stepper || cell.runKind == Kind::Segmented ||
                    cell.runKind == Kind::FaderH);
+    out.height += cardBodyFeelRoom(plan, cell.group, cell.item); // the S | T | D picker under a length knob
     out.height += kLaneCellGap; // a cell's slot in its column includes the gap to the next one
     return out;
 }
@@ -428,7 +429,8 @@ void placeLaneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const
 }
 
 void recordSpot(const CardBodyPlan& plan, const LaneCell& cell, int lane, int column, int row, int gridX, int gridY) {
-    const auto spot = CardBodyItem::LaneSpot{lane, column, row, gridY, gridX};
+    const auto spot = CardBodyItem::LaneSpot{
+        lane, column, row, gridY, gridX, cardBodyFeelRoom(plan, cell.cell.group, cell.cell.item) > 0};
     if (cell.sync >= 0) // the Sync button is a stop of its host's cell
         plan.items[(size_t)cell.sync].laneSpot = spot;
     if (cell.cell.group < 0) {

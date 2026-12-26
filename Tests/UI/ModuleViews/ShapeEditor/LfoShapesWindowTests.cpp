@@ -7,6 +7,8 @@
 #include "Modules/LFOModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/PopupHost.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
@@ -165,4 +167,44 @@ TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidCursorDragLeavesTheNextUndo
     ASSERT_TRUE(rig.undo.undo());
     EXPECT_NEAR(rig.lfo->getCurrentMorphX(), 0.9f, 0.01f);
     EXPECT_NEAR(rig.lfo->getCurrentMorphY(), 0.8f, 0.01f);
+}
+
+TEST_F(ModuleComponentTest, TheLfoWindowsShapeListOpensTheFormulaBoxAndUseIsOneUndoStep) {
+    LfoWindowRig rig;
+    auto& editor = rig.open(0);
+    const auto before = rig.lfo->getCustomWave();
+    const int serial = rig.undo.getEditSerial();
+
+    std::unique_ptr<DrawShapeFlyout> flyout;
+    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+    std::unique_ptr<juce::Component> opened;
+    test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> c, juce::Rectangle<int>) {
+        opened = std::move(c);
+        return nullptr;
+    };
+    editor.getDrawPenButton().onOpenMenu();
+    ASSERT_NE(flyout, nullptr);
+    ASSERT_NE(flyout->getRow(DrawShape::Formula), nullptr);
+    EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
+    EXPECT_EQ(flyout->getFocusedShape(), DrawShape::Formula) << "the last row";
+    EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    test_hooks::popoverLauncherForTest() = nullptr;
+
+    auto* box = dynamic_cast<FormulaPanel*>(opened.get());
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(rig.undo.getEditSerial(), serial) << "opening changes nothing";
+    box->setText("sin(3*pi*x");
+    box->use();
+    EXPECT_TRUE(rig.lfo->getCustomWave() == before) << "nor does a mistake";
+
+    box->setText("sin(3*pi*x)*x");
+    box->use();
+    const auto wave = rig.lfo->getCustomWave();
+    EXPECT_FALSE(wave == before);
+    EXPECT_NEAR(wave.evaluate(0.5f), 0.5f, 0.01f);
+    EXPECT_NEAR(wave.evaluate(0.75f), 0.25f, 0.01f) << "sin(1.5 pi) * 0.5";
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
+    rig.undo.undo();
+    EXPECT_TRUE(rig.lfo->getCustomWave() == before);
 }

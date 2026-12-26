@@ -12,6 +12,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <set>
@@ -46,8 +47,10 @@ struct TopBarFixture {
                                           &bar.getLoopButton(),
                                           &bar.getMetronomeButton(),
                                           &bar.getBpmLabel(),
+                                          &bar.getTapButton(),
                                           &bar.getTimeSigLabel(),
-                                          &bar.getSongKeyField()};
+                                          &bar.getSongKeyField(),
+                                          &bar.getReadout()};
         for (auto tool : synth::ui::kAllEditTools)
             all.push_back(panel.getToolButton(tool));
         return all;
@@ -156,9 +159,13 @@ TEST(TimelineTopBarRingTest, ReturnAndSpacePressTheRingedControl) {
     synth::test::waitUntil([&] { return (f.panel.getActiveTool()) == (EditTool::Split); });
     EXPECT_EQ(f.panel.getActiveTool(), EditTool::Split);
 
-    ringTo(&f.panel.getTransportBar().getBpmLabel());
+    auto& bar = f.panel.getTransportBar();
+    ringTo(&bar.getBpmLabel());
     EXPECT_TRUE(f.panel.keyPressed(key(juce::KeyPress::returnKey)));
-    EXPECT_TRUE(f.panel.getTransportBar().getBpmLabel().isBeingEdited()) << "Return starts typing the tempo";
+    EXPECT_TRUE(bar.isTapSeriesActive()) << "Return taps the tempo";
+    EXPECT_FALSE(bar.getBpmLabel().isBeingEdited());
+    EXPECT_TRUE(f.panel.keyPressed(key(juce::KeyPress::spaceKey)));
+    EXPECT_TRUE(bar.getBpmLabel().isBeingEdited()) << "Space starts typing the tempo";
 }
 
 // A menu on the ring opens with Return only; Space is left to the app's play/stop.
