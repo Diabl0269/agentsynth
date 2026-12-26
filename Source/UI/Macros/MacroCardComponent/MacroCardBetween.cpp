@@ -1,24 +1,16 @@
-// MacroCardBetween.cpp -- what a folded module's face shows between its port names: the live wave of its first audio
-// output, or the knobs its body gives up for the band (CardBodyBand.cpp). MacroCardComponent is declared in
-// MacroCardComponent.h. docs/layout/macro-cards.md#the-header.
+// MacroCardBetween.cpp -- the live wave of its first audio output that a folded module's face can show between its port
+// names. The band's height and place, and the knobs that can stand there instead, are in MacroCardFace.cpp.
+// MacroCardComponent is declared in MacroCardComponent.h. docs/layout/macro-cards.md#the-header.
 
 #include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
 #include "MacroFaceGeometry.h"
 #include "Modules/ModuleBase.h"
-#include "UI/Graph/CardBody/CardBody.h"
-#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/ModuleViews/ScopeComponent.h"
 
 using Between = synth::MacroFaceHeader::Between;
-
-int MacroCardComponent::betweenHeight() const {
-    if (faceHeader().between == Between::Wave)
-        return waveFade_ != nullptr && waveFade_->isShown() ? macro_face::kWaveHeight : 0;
-    return faceBody_ != nullptr ? faceBody_->bandHeight() : 0;
-}
 
 // The wave is there while the face asks for it and the macro has an audio output. It listens to that output's own node,
 // so a port that went or was swapped for another gets a new one.
@@ -56,15 +48,4 @@ void MacroCardComponent::dropWave() {
     wave_.reset();
     waveNode_ = {};
     waveProcessor_ = nullptr;
-}
-
-void MacroCardComponent::placeBetween() {
-    int rows = 0;
-    for (const auto& port : owner.getMacroController().macroCardPortLayout(macroId))
-        rows = std::max(rows, port.row + 1);
-    if (wave_ != nullptr)
-        wave_->setBounds(macro_face::betweenArea(getWidth(), titleStrip(), rows, macro_face::kWaveHeight));
-    if (faceBody_ != nullptr && !faceHeld_)
-        faceBody_->layoutBand(macro_face::betweenArea(getWidth(), titleStrip(), rows, faceBody_->bandHeight()),
-                              bodyGeometry());
 }

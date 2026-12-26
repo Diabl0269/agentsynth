@@ -23,6 +23,7 @@
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -136,6 +137,24 @@ juce::String MacroCardComponent::captionsOfFace() const {
 void MacroCardComponent::faceRebuilt() {
     if (onFaceRebuilt_)
         onFaceRebuilt_();
+}
+
+// What stands between the port names: the wave (MacroCardBetween.cpp) or the knobs the body gives up for the band.
+int MacroCardComponent::betweenHeight() const {
+    if (faceHeader().between == synth::MacroFaceHeader::Between::Wave)
+        return waveFade_ != nullptr && waveFade_->isShown() ? macro_face::kWaveHeight : 0;
+    return faceBody_ != nullptr ? faceBody_->bandHeight() : 0;
+}
+
+void MacroCardComponent::placeBetween() {
+    int rows = 0;
+    for (const auto& port : owner.getMacroController().macroCardPortLayout(macroId))
+        rows = std::max(rows, port.row + 1);
+    if (wave_ != nullptr)
+        wave_->setBounds(macro_face::betweenArea(getWidth(), titleStrip(), rows, macro_face::kWaveHeight));
+    if (faceBody_ != nullptr && !faceHeld_)
+        faceBody_->layoutBand(macro_face::betweenArea(getWidth(), titleStrip(), rows, faceBody_->bandHeight()),
+                              bodyGeometry());
 }
 
 synth::CardBody* MacroCardComponent::getCardBody() const { return faceBody_.get(); }
