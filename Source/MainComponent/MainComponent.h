@@ -547,7 +547,7 @@ private:
     void duplicateTrack(synth::TrackId track) override;
     // One track, never the timeline's selection; `focusCopyRow` false leaves the keyboard where it is (the mixer).
     void duplicateOneTrack(synth::TrackId track, bool focusCopyRow);
-    // Bulk track-row commands (MainComponentTrackSelectionActions.cpp, docs/timeline/tracks.md "Selecting several").
+    bool trackButtonsActOnClickedOnly() const override; // docs/timeline/tracks.md "Selecting several"
     std::vector<synth::TrackId> tracksActedOnBy(synth::TrackId clicked) const override;
     void performTrackGroupEdit(const std::function<void()>& edits) override;
     void copyTracks(const std::vector<synth::TrackId>& tracks) override;

@@ -399,7 +399,7 @@ void MixerPanelComponent::switchOnSelection(const juce::Component* column, Track
         const auto track = singleTrackOf(entry.feedingTracks, entry.kind == ColumnEntry::Kind::Strip);
         if (track.isValid() && host.switchSelected && host.isSelected && host.isSelected(track) && host.selected &&
             host.selected().size() > 1) {
-            host.switchSelected(track, which, actHere);
+            host.switchSelected(track, which, actHere, switchFromKey_);
             return;
         }
     }

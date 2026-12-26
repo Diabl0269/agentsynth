@@ -24,7 +24,7 @@ void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
     }
     if (host_ == nullptr)
         return;
-    if (menuId == kDeleteTrackMenuId && bulkTargets().size() > 1)
+    if (menuId == kDeleteTrackMenuId && bulkTargets(true).size() > 1)
         host_->deleteTrackAfterConfirm(trackId_); // every selected track, after one question
     else if (menuId == kDeleteTrackMenuId)
         host_->deleteTrackFromMenu(trackId_);

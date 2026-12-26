@@ -10,10 +10,16 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TrackButtonsWords.h"
 #include <algorithm>
 
 // The whole selection (timeline order, tracks only) when `clicked` is one of two or more selected tracks, else just
 // `clicked`: a track outside the selection is acted on alone, like Finder and Logic.
+bool MainComponent::trackButtonsActOnClickedOnly() const {
+    return synth::ui::trackButtonsChangeClickedOnly(
+        const_cast<juce::ApplicationProperties&>(appProperties).getUserSettings());
+}
+
 std::vector<synth::TrackId> MainComponent::tracksActedOnBy(synth::TrackId clicked) const {
     if (!timelinePanel.isTrackSelected(clicked))
         return {clicked};

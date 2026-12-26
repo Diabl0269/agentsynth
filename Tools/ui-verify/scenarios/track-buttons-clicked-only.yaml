@@ -1,0 +1,73 @@
+# Settings > Preferences, "Track buttons with several tracks selected": the default changes all selected tracks, "Change
+# only the clicked track" makes a click act on that track alone while R flips each selected track's own state.
+#
+# What a user does: opens a project with three audio tracks, arms the second, selects all three.
+#   1. Clicks the first track's R: all three arm (the default).
+#   2. Undoes, picks "Change only the clicked track" (Cmd+K), clicks the first track's R: only it arms.
+#   3. Presses R: each of the three flips.
+#   4. Opens Settings, Preferences: the row is there with its help line.
+record: true
+motion: true
+pop_check: {off: "the lit buttons use the button's own light; the glides film them"}
+save_project: track buttons clicked only
+settings:
+  preferencesCategory: Timeline
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 800}
+  - click: {id: "Audio 2 > trackArmButton"}
+  - wait: {settleMs: 300}
+  - click: {id: "Audio 1", x: 8, y: 30}
+  - click: {id: "Audio 2", x: 8, y: 30, mods: cmd}
+  - click: {id: "Audio 3", x: 8, y: 30, mods: cmd}
+  - holdModifiers: {mods: []}
+  - wait: {settleMs: 600}
+  - glide: {name: default-click, frames: 12, do: {click: {id: "Audio 1 > trackArmButton"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: true}
+  - mark: {check: 1, name: default-arms-all-three}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: track buttons}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: only the clicked}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - glide: {name: clicked-only-click, frames: 12, do: {click: {id: "Audio 1 > trackArmButton"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: false}
+  - mark: {check: 2, name: click-arms-only-the-first}
+  - glide: {name: key-flips-each, frames: 12, do: {key: {keys: r}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: true}
+  - mark: {check: 3, name: r-flips-each-track}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - click: {id: "No thanks", instant: "the usage-stats card closes"}
+  - wait: {settleMs: 600}
+  - click: {id: "Filter preferences"}
+  - type: {text: track buttons}
+  - wait: {settleMs: 600}
+  - expect: {id: "Track buttons with several tracks selected", showing: true, within_ms: 3000}
+  - screenshot: {id: window, name: preferences-row}
+  - mark: {check: 4, name: preferences-row}

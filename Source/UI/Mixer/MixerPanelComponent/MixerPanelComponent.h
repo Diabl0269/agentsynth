@@ -593,6 +593,7 @@ private:
     /** M, S or Arm on the strip `column`: to every selected track when its track is one of them, else `actHere` only.
      */
     void switchOnSelection(const juce::Component* column, TrackSwitch which, const std::function<void()>& actHere);
+    bool switchFromKey_ = false;       // set around M, S and R on the focused strip, unlike a press on its button
     bool modifiedHeaderPress_ = false; // a Cmd/Ctrl/Shift press on a strip edits the selection, never selects the macro
     void noteKeyboardMoved();          // shows or hides the focused column's ring as the keyboard leaves or returns
     bool handlePanelKey(const juce::KeyPress& key); // keyPressed's body, before the keys come back from a control
