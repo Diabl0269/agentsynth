@@ -384,6 +384,9 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     body.getDynamicObject()->setProperty("promptVersion", projectPromptVersionOverride > 0
                                                               ? projectPromptVersionOverride
                                                               : kProjectGeneratePromptVersion);
+    // This build has the MIDI CC module and the 3D morph map (morph3d, morphZ on Filter and LFO): the server
+    // offers them only to a request that says so, because an older app would reject a plan naming them.
+    body.getDynamicObject()->setProperty("midiCcMorph3d", true);
     return body;
 }
 

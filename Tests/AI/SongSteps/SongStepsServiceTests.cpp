@@ -133,6 +133,7 @@ TEST_F(SongStepsServiceTest, PlanThenBuildHappyPathAppliesTheEnvelopeAndKeepsThe
     ASSERT_TRUE(provider->lastPlanBody["instruments"].isArray());
     EXPECT_TRUE(provider->lastPlanBody["instruments"].getArray()->contains(juce::var("Noise")));
     EXPECT_TRUE((bool)provider->lastPlanBody["sounds"]) << "the plan may name core pack instruments";
+    EXPECT_FALSE(provider->lastPlanBody.hasProperty("midiCcMorph3d")) << "a project.generate field only";
     EXPECT_TRUE((bool)provider->lastPlanBody["sections"]) << "the song may arrive as real sections";
 
     provider->lines = {R"({"type":"steps","steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}]})",
