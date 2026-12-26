@@ -8,7 +8,6 @@
 
 #include "AppUndoManager.h"
 #include "Modules/FilterModule.h"
-#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <gtest/gtest.h>
 
 namespace {

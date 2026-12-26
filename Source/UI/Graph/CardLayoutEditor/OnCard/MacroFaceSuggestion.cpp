@@ -2,6 +2,7 @@
 
 #include "MacroFaceSuggestion.h"
 #include "AudioEngine/AudioEngine.h"
+#include "MacroFaceArrangement.h"
 #include "MacroPortRepair.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
@@ -17,37 +18,136 @@ namespace synth::ui {
 
 namespace {
 
+// Whether the member's card shows this control now, or would in its place show the one it trades with. Read from the
+// parameters: a folded macro's cards are hidden and their widgets keep whatever visibility they last had.
+bool holdsNow(const CardBodyPlan& plan, const CardBodyItem& item, ModuleBase& module) {
+    if (item.section < 0)
+        return false;
+    const auto& section = plan.sections[(size_t)item.section];
+    if (section.visibleWhen.has_value() && !cardConditionHolds(*section.visibleWhen, module))
+        return false;
+    if (item.when.has_value() && item.when->effect == CardConditionEffect::Show)
+        return cardConditionHolds(*item.when, module);
+    return item.shown;
+}
+
+struct Listed {
+    int section = 0;
+    bool toggle = false;
+    std::vector<FaceControl> unit;
+};
+
+// A module's main control comes before its switches, though its card draws the switches in a row above it: the first
+// switches wait until a section has given a control of another kind.
+std::vector<Listed> switchesAfterMain(std::vector<Listed> units) {
+    std::vector<Listed> out, waiting;
+    for (size_t i = 0; i < units.size();) {
+        const int section = units[i].section;
+        bool gave = false;
+        std::vector<Listed> switches;
+        for (; i < units.size() && units[i].section == section; ++i) {
+            auto& target = units[i].toggle ? switches : out;
+            gave = gave || (!units[i].toggle && !waiting.empty());
+            target.push_back(std::move(units[i]));
+        }
+        if (gave)
+            out.insert(out.end(), std::make_move_iterator(waiting.begin()), std::make_move_iterator(waiting.end()));
+        if (gave)
+            waiting.clear();
+        waiting.insert(waiting.end(), std::make_move_iterator(switches.begin()),
+                       std::make_move_iterator(switches.end()));
+    }
+    out.insert(out.end(), std::make_move_iterator(waiting.begin()), std::make_move_iterator(waiting.end()));
+    return out;
+}
+
+FaceControl faceControlOf(const CardBodyPlan& plan, const CardBodyItem& item, ModuleBase& module) {
+    FaceControl control;
+    control.param = item.param;
+    control.name = item.captionText();
+    if (item.widgetAsked != CardWidget::XYPad)
+        control.widget = item.widgetAsked;
+    // Side by side with other modules' controls a choice is a dropdown: a row of its values fills a whole column.
+    if (control.widget == CardWidget::Segmented)
+        control.widget = CardWidget::Choice;
+    if (!dynamic_cast<const MacroControlModule*>(&module))
+        control.label = item.caption;
+    control.when = item.when;
+    control.main = holdsNow(plan, item, module);
+    return control;
+}
+
 std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& module) {
     std::vector<FaceControl> controls;
     const auto* body = card != nullptr ? card->getCardBody() : nullptr;
-    if (body != nullptr && !body->getPlan().items.empty()) {
-        std::vector<std::pair<int, FaceControl>> bySection;
-        for (const auto& item : body->getPlan().items) {
-            if (item.param == nullptr || item.consumed || item.widgetAsked == CardWidget::Sync ||
-                !macroFaceDraws(module, *item.param))
-                continue;
-            FaceControl control;
-            control.param = item.param;
-            control.name = item.captionText();
-            if (item.widgetAsked != CardWidget::XYPad)
-                control.widget = item.widgetAsked;
-            if (!dynamic_cast<const MacroControlModule*>(&module))
-                control.label = item.caption;
-            // A control the card hides right now (an inactive mode's) is not one of its main ones.
-            control.main = item.section >= 0 && (item.widget == nullptr || item.widget->isVisible());
-            bySection.emplace_back(item.section < 0 ? 1000 : item.section, std::move(control));
-        }
-        std::stable_sort(bySection.begin(), bySection.end(),
-                         [](const auto& a, const auto& b) { return a.first < b.first; });
-        for (auto& entry : bySection)
-            controls.push_back(std::move(entry.second));
-    } else {
+    if (body == nullptr || body->getPlan().items.empty()) {
         for (auto* parameter : module.getParameters())
             if (auto* param = dynamic_cast<juce::RangedAudioParameter*>(parameter);
                 param != nullptr && macroFaceDraws(module, *param))
-                controls.push_back({param, param->getName(100), CardWidget::Auto, std::nullopt, true});
+                controls.push_back({param, param->getName(100), CardWidget::Auto, std::nullopt, true, std::nullopt,
+                                    (int)controls.size()});
+        return controls;
+    }
+    const auto& plan = body->getPlan();
+    std::vector<Listed> units;
+    std::map<int, size_t> unitOfSwap;
+    for (const auto& item : plan.items) {
+        if (item.param == nullptr || item.consumed || item.isLaneSync(plan) || !macroFaceDraws(module, *item.param))
+            continue;
+        const auto swap = item.swapGroup >= 0 ? unitOfSwap.find(item.swapGroup) : unitOfSwap.end();
+        if (swap != unitOfSwap.end()) {
+            units[swap->second].unit.push_back(faceControlOf(plan, item, module));
+            continue;
+        }
+        if (item.swapGroup >= 0)
+            unitOfSwap[item.swapGroup] = units.size();
+        Listed listed{item.section < 0 ? 1000 : item.section, item.kind == CardBodyItem::Kind::Toggle, {}};
+        listed.unit.push_back(faceControlOf(plan, item, module));
+        units.push_back(std::move(listed));
+    }
+    // The Sync button at the end of a caption goes where its control goes, ahead of it as in the card's layout.
+    for (const auto& item : plan.items) {
+        if (item.param == nullptr || item.consumed || !item.isLaneSync(plan))
+            continue;
+        const auto* host = plan.items[(size_t)item.syncHosts.front()].param;
+        for (auto& listed : units)
+            if (std::any_of(listed.unit.begin(), listed.unit.end(), [host](const auto& c) { return c.param == host; }))
+                listed.unit.insert(listed.unit.begin(), faceControlOf(plan, item, module));
+    }
+    std::stable_sort(units.begin(), units.end(),
+                     [](const Listed& a, const Listed& b) { return a.section < b.section; });
+    int unit = 0;
+    for (auto& listed : switchesAfterMain(std::move(units))) {
+        for (auto& control : listed.unit) {
+            control.unit = unit;
+            controls.push_back(std::move(control));
+        }
+        ++unit;
     }
     return controls;
+}
+
+// Two modules of one kind: the second is "Oscillator 2".
+void numberTwins(std::vector<FaceMember>& members) {
+    std::map<juce::String, int> seen;
+    for (auto& member : members)
+        if (const int count = ++seen[member.title]; count > 1)
+            member.title << " " << count;
+}
+
+// The places a member's main controls take, as the index of each one's first control.
+std::vector<size_t> mainUnits(const FaceMember& member) {
+    std::vector<size_t> units;
+    for (size_t i = 0; i < member.controls.size();) {
+        const int unit = member.controls[i].unit;
+        const size_t first = i;
+        bool main = false;
+        for (; i < member.controls.size() && member.controls[i].unit == unit; ++i)
+            main = main || (member.controls[i].main && member.controls[i].widget != CardWidget::Sync);
+        if (main)
+            units.push_back(first);
+    }
+    return units;
 }
 
 // How far down the signal each member sits: one more than the furthest member feeding it, wires through ports and
@@ -86,6 +186,12 @@ std::map<juce::uint32, int> signalDepths(juce::AudioProcessorGraph& graph, const
     return depth;
 }
 
+// A module that shapes the others rather than carrying the sound: it comes after them, however early its cable enters.
+bool isModulator(const ModuleBase& module) {
+    const auto type = module.getModuleType();
+    return type == ModuleType::LFO || type == ModuleType::ADSR || type == ModuleType::EnvelopeFollower;
+}
+
 } // namespace
 
 std::vector<FaceMember> faceMembers(GraphEditor& editor, const juce::String& macroId) {
@@ -116,11 +222,15 @@ std::vector<FaceMember> faceMembers(GraphEditor& editor, const juce::String& mac
     const auto order = [&](const FaceMember& m) {
         const auto found = depth.find(m.node.uid);
         const bool bank = m.module->getModuleType() == ModuleType::MacroControl;
-        return std::make_tuple(bank ? 0 : 1, found != depth.end() ? found->second : 0, places[m.node.uid].x,
-                               places[m.node.uid].y, (int)m.node.uid);
+        return std::make_tuple(bank                     ? 0
+                               : isModulator(*m.module) ? 2
+                                                        : 1,
+                               found != depth.end() ? found->second : 0, places[m.node.uid].x, places[m.node.uid].y,
+                               (int)m.node.uid);
     };
     std::sort(members.begin(), members.end(),
               [&order](const FaceMember& a, const FaceMember& b) { return order(a) < order(b); });
+    numberTwins(members);
     return members;
 }
 
@@ -130,43 +240,36 @@ MacroFace suggestedFace(const std::vector<FaceMember>& members) {
     std::vector<size_t> take(members.size(), 0);
     int left = kSuggestedControls;
     const auto isBank = [](const FaceMember& m) { return m.module->getModuleType() == ModuleType::MacroControl; };
-    const auto mainCount = [](const FaceMember& m) {
-        return (size_t)std::count_if(m.controls.begin(), m.controls.end(), [](const auto& c) { return c.main; });
-    };
+    std::vector<std::vector<size_t>> mains;
+    for (const auto& member : members)
+        mains.push_back(mainUnits(member));
     for (size_t i = 0; i < members.size(); ++i)
         if (isBank(members[i])) {
-            take[i] = std::min(mainCount(members[i]), (size_t)left);
+            take[i] = std::min(mains[i].size(), (size_t)left);
             left -= (int)take[i];
         }
     for (bool took = true; took && left > 0;) {
         took = false;
         for (size_t i = 0; i < members.size() && left > 0; ++i)
-            if (!isBank(members[i]) && take[i] < mainCount(members[i])) {
+            if (!isBank(members[i]) && take[i] < mains[i].size()) {
                 ++take[i];
                 --left;
                 took = true;
             }
     }
 
-    CardSection section;
-    section.id = kFaceSectionId;
-    for (size_t i = 0; i < members.size(); ++i) {
-        size_t used = 0;
-        for (const auto& control : members[i].controls) {
-            if (!control.main || used == take[i])
-                continue;
-            ++used;
-            CardParamItem item;
-            item.paramId = control.param->paramID;
-            item.node = members[i].uuid;
-            item.widget = control.widget;
-            if (control.label.has_value())
-                item.label = control.label->substring(0, MacroFace::kMaxTextLength);
-            section.items.emplace_back(std::move(item));
-        }
-    }
+    CardSection taken;
+    for (size_t i = 0; i < members.size(); ++i)
+        for (size_t t = 0; t < take[i]; ++t)
+            for (auto& item : faceItemsFor(members[i], mains[i][t]))
+                taken.items.push_back(std::move(item));
+    CardLayout layout;
+    layout.sections.push_back(std::move(taken));
     MacroFace face;
-    face.layout.sections.push_back(std::move(section));
+    face.layout = arrangedFaceLayout(layout, members, FaceArrangement::Columns);
+    for (auto& section : face.layout.sections)
+        dropTitleFromCaptions(section, members);
+    face.widthStep = openingWidthStep(face.layout);
     return face;
 }
 

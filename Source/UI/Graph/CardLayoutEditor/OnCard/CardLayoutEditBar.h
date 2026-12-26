@@ -1,10 +1,13 @@
 #pragma once
 
-// The on-card layout editor's bar: Preset and Apply to (each opens a menu the editor builds), then Cancel and Done,
+// The on-card layout editor's bar: Preset and Apply to (each opens a menu the editor builds) or a macro face's
+// Rows / Columns switch, then Cancel and Done,
 // drawn as a chip floating above the card's top edge (CardLayoutEditTab), which grows out of that edge and shrinks back
 // into it (the shared grow of PopupMotion).
 // docs/layout/module-card-layout.md#editing-a-layout.
 
+#include "OnCardLayoutSource.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -19,6 +22,7 @@ public:
     static constexpr int kButtonWidth = 56;
     static constexpr int kPresetWidth = 52;
     static constexpr int kApplyToWidth = 60;
+    static constexpr int kArrangeWidth = 124;
     static constexpr int kGap = 6;
     /** The bar's width with all four buttons in it: it fits the narrowest card with the editor's margins. */
     static constexpr int kMinWidth = kPresetWidth + kApplyToWidth + kButtonWidth * 2 + kGap * 3 + 16;
@@ -29,10 +33,15 @@ public:
     std::function<void()> onApplyTo;
     std::function<void()> onCancel;
     std::function<void()> onDone;
+    std::function<void(FaceArrangement)> onArrange;
 
     /** Hides Preset and Apply to, leaving Cancel and Done (a folded macro's face). */
     void setScopeButtonsShown(bool shown);
-    /** kMinWidth, or just Cancel and Done's. */
+    /** The Rows / Columns switch left of Cancel (a face of several modules). */
+    void setArrangeShown(bool shown);
+    /** Lights the side the face stands in; none lights neither. */
+    void setArrangement(std::optional<FaceArrangement> arrangement);
+    /** Every button now shown, with its gaps: wider than the narrowest card's margins once the switch is there. */
     int preferredWidth() const;
 
     void paint(juce::Graphics&) override;
@@ -44,10 +53,12 @@ public:
     juce::TextButton& getApplyToButton() noexcept { return applyTo_; }
     juce::TextButton& getCancelButton() noexcept { return cancel_; }
     juce::TextButton& getDoneButton() noexcept { return done_; }
+    CardSegmentedSwitch& getArrangeSwitch() noexcept { return arrange_; }
 
 private:
     juce::TextButton preset_{"Preset"};
     juce::TextButton applyTo_{"Apply to"};
+    CardSegmentedSwitch arrange_{"Arrange", {"Rows", "Columns"}};
     juce::TextButton cancel_{"Cancel"};
     juce::TextButton done_{"Done"};
 };

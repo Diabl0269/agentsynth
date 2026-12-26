@@ -1,0 +1,78 @@
+# The suggested face in the four themes, at the narrowest width, with the switch and the card's edge focused, and under
+# Reduce Motion, where each width of a held edge shows at once.
+record: false
+motion: true
+pop_check: {off: "stills of settled states, and the last part runs under reduced motion"}
+save_project: "FRO2841 themes"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: wobble-bass-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - look: {theme: neon}
+  - wait: {settleMs: 900}
+  - screenshot: {name: neon-columns}
+  - mark: {check: 1, name: neon-columns}
+  - click: {id: Arrange, x: 24, y: 10}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: neon-rows}
+  - key: {keys: right}
+  - wait: {settleMs: 700}
+  - look: {theme: warm}
+  - wait: {settleMs: 900}
+  - screenshot: {name: warm-columns}
+  - mark: {check: 1, name: warm-columns}
+  - click: {id: Arrange, x: 24, y: 10}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: warm-rows}
+  - key: {keys: right}
+  - wait: {settleMs: 700}
+  - look: {theme: daylight}
+  - wait: {settleMs: 900}
+  - screenshot: {name: daylight-columns}
+  - mark: {check: 1, name: daylight-columns}
+  - click: {id: Arrange, x: 24, y: 10}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: daylight-rows}
+  - key: {keys: right}
+  - wait: {settleMs: 700}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 900}
+  - screenshot: {name: obsidian-columns}
+  - mark: {check: 1, name: obsidian-columns}
+  - click: {id: Arrange, x: 24, y: 10}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: obsidian-rows}
+  - key: {keys: right}
+  - wait: {settleMs: 700}
+  - screenshot: {name: switch-focused}
+  - look: {motion: reduced}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: left}
+  - wait: {settleMs: 400}
+  - key: {keys: left}
+  - wait: {settleMs: 400}
+  - expect: {id: "macroCard:Wobble Bass", faceWidthStep: 1}
+  - screenshot: {name: narrowest-edge-focused}
+  - mouseDown: {id: "Card width"}
+  - mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 560, y: 120}
+  - wait: {settleMs: 200}
+  - screenshot: {name: reduced-motion-held}
+  - mark: {check: 2, name: reduced-motion-held}
+  - mouseUp: {id: "macroCard:Wobble Bass", x: 560, y: 120}

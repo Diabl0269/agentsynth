@@ -3,6 +3,8 @@
 list(APPEND APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/MacroBankSnapshot.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/MacroBankSnapshot.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/MacroFaceArrangement.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/MacroFaceArrangement.h
     Source/UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h
     Source/UI/Graph/CardLayoutEditor/OnCard/MacroFaceLayoutSource.cpp

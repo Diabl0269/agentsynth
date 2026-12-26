@@ -32,6 +32,13 @@ inline int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor
 int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                         const cardbody::BodyGeometry& g, bool apply);
 
+/** The run of row sections that arranges itself by the card's width, whose first section is `first`
+ *  (CardBodyFlow.cpp); returns the y below it. */
+int layoutCardBodyFlow(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
+                       const cardbody::BodyGeometry& g, bool apply);
+/** How many columns such a run stands in on a card with this much content width: 1 to 3. */
+int cardBodyFlowColumns(int contentWidth);
+
 /** The mode row, section `section` (CardBodyLanes.cpp): its first control on the left, the others at the right end;
  *  returns the y below it. */
 int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor* module, int section, int y,

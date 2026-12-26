@@ -20,6 +20,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorFollowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorNeighbourTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardWidthStepTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardLayoutEditor/OnCard/OnCardLiveWidthTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/CardWidthStepsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardBody/MacroCountKnobsRideTheGlideTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CardBody/MacroCountHeldArrowTests.cpp
