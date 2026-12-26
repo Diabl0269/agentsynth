@@ -106,6 +106,37 @@ TEST(FormulaField, AFullFieldScrolledToItsEndKeepsRoomBelowTheText) {
     EXPECT_GE(field.getCaretRectangle().getY(), 4);
 }
 
+// A new theme's look and feel has the new colour before the text does.
+TEST(FormulaField, AThemeChangeRecoloursTheTextThatIsThere) {
+    juce::LookAndFeel_V4 theme;
+    theme.setColour(juce::TextEditor::textColourId, juce::Colours::red);
+    synth::ui::FormulaField field;
+    field.setLookAndFeel(&theme);
+    field.setBounds(0, 0, 200, FormulaField::kOneLineHeight);
+    field.setColour(juce::TextEditor::backgroundColourId, juce::Colours::black);
+    field.setTextColour(juce::Colours::red);
+    field.setFormula("sin(8*x)");
+
+    const auto countOf = [&](bool red) {
+        juce::Image image(juce::Image::ARGB, 200, FormulaField::kOneLineHeight, true, juce::SoftwareImageType());
+        juce::Graphics g(image);
+        field.paintEntireComponent(g, true);
+        int count = 0;
+        for (int y = 3; y < image.getHeight() - 3; ++y)
+            for (int x = 3; x < image.getWidth() - 3; ++x) {
+                const auto p = image.getPixelAt(x, y);
+                count += (red ? p.getRed() > p.getGreen() + 40 : p.getGreen() > p.getRed() + 40) ? 1 : 0;
+            }
+        return count;
+    };
+    EXPECT_GT(countOf(true), 0);
+    theme.setColour(juce::TextEditor::textColourId, juce::Colours::lime);
+    field.setTextColour(juce::Colours::lime);
+    EXPECT_EQ(countOf(true), 0);
+    EXPECT_GT(countOf(false), 0);
+    field.setLookAndFeel(nullptr);
+}
+
 TEST(FormulaField, OnScreenTheBoxGlidesToItsHeight) {
     setReducedMotionForTest(false);
     Box box(FormulaTarget::Wavetable, "x");

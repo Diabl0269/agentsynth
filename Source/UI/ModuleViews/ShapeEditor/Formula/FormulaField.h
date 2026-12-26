@@ -19,11 +19,14 @@ public:
     juce::String getFormula() const;
 
     void setTextFont(const juce::Font& font);
+    void setTextColour(juce::Colour colour);
     /** The height the text needs at the field's width: a whole number of lines, one to kMaxLines. */
     int idealHeight();
 
 private:
     int textLines() const;
+
+    juce::Colour textColour_; // of the text in the field; transparent until the first setTextColour()
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FormulaField)
 };

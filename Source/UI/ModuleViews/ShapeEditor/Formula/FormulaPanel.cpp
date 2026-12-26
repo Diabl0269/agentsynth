@@ -257,8 +257,7 @@ void FormulaPanel::applyColours() {
     hint_.setColour(juce::Label::textColourId, mistake_ ? c.error : c.textMuted);
     field_.setColour(juce::TextEditor::backgroundColourId, c.bg0);
     field_.setColour(juce::TextEditor::outlineColourId, c.border);
-    if (field_.findColour(juce::TextEditor::textColourId) != c.textPrimary)
-        field_.applyColourToAllText(c.textPrimary); // it lays the whole text out again
+    field_.setTextColour(c.textPrimary);
     for (const auto id : {juce::TextButton::buttonColourId, juce::TextButton::buttonOnColourId})
         use_.setColour(id, c.accent);
     for (const auto id : {juce::TextButton::textColourOffId, juce::TextButton::textColourOnId})

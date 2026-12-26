@@ -26,7 +26,7 @@ public:
 
     /** Drops what was pending and starts on `formula`. A table that is quick to make, or was made lately, is returned
      *  at once and nothing is called; otherwise null: `meanwhile` is called before the work starts, and `install` gets
-     * the table later on the message thread, or in finish() on its thread, and then on the message thread again.
+     *  the table later on the message thread, or in finish() on its thread, and then on the message thread again.
      *  `owner` is the oscillator, as the key of a project's load. */
     TablePtr start(const synth::shapes::ShapeFormula& formula, const void* owner,
                    const std::function<void()>& meanwhile, Install install);
