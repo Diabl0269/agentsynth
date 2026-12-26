@@ -663,7 +663,8 @@ TEST_F(StripPressReach, APressMovesTheKeysWithoutARingAndTheNextKeyRingsTheStrip
     ASSERT_TRUE(click(fader, fader.getLocalBounds().getCentre()));
     pressShowsNoRing("the fader");
     EXPECT_TRUE(panel.hasKeyboardFocus(false));
-    EXPECT_TRUE(first.isTrackSelectedForTest() && second.isTrackSelectedForTest()) << "a fader press keeps the set";
+    EXPECT_TRUE(first.isTrackSelectedForTest() && second.isTrackSelectedForTest())
+        << "a press on a control of a selected strip keeps the set";
     const bool firstMuted = first.getMuteButtonForTest().getToggleState();
     ASSERT_TRUE(deliver(panel, juce::KeyPress('m', juce::ModifierKeys(), 'm')).handled);
     EXPECT_NE(first.getMuteButtonForTest().getToggleState(), firstMuted) << "M acts on the fader's strip";
@@ -702,6 +703,52 @@ TEST_F(StripPressReach, APressMovesTheKeysWithoutARingAndTheNextKeyRingsTheStrip
         anyKey();
         EXPECT_TRUE(direct->isKeyboardFocusRingShown());
     }
+}
+
+// Real presses on the M buttons: the strip's place in the selection is read on mouse-down, before the button acts. M on
+// a selected strip mutes every selected strip; M on any other selects it first and mutes it alone.
+TEST_F(StripPressReach, APressOnMuteActsOnTheSelectionItLandsIn) {
+    struct IgnoreWindowOrder { // the suite's windows are hidden behind the developer's own
+        const bool previous = juce::ComponentPeer::ignoreWindowOrderForHitTests;
+        IgnoreWindowOrder() { juce::ComponentPeer::ignoreWindowOrderForHitTests = true; }
+        ~IgnoreWindowOrder() { juce::ComponentPeer::ignoreWindowOrderForHitTests = previous; }
+    } ignoreWindowOrder;
+    const auto click = [](juce::Component& target, juce::ModifierKeys mods = {}) {
+        juce::String error;
+        const bool sent = synth::testmode::click(target, target.getLocalBounds().getCentre(),
+                                                 synth::testmode::Button::left, 1, mods, error);
+        synth::test::flushMessageQueue();
+        return sent;
+    };
+    mc_->newPatchForTest();
+    for (int i = 0; i < 3; ++i)
+        mc_->simulateAddAudioTrackClick();
+    mc_->setMainViewForTest(Tab::Canvas);
+    mc_->ensureBottomDockOpen();
+    mc_->getBottomDock().setActiveTab(Tab::Mixer);
+    mc_->resized();
+    auto& panel = mc_->getBottomDock().getMixerPanel();
+    ASSERT_TRUE(synth::test::waitUntil(
+        [&] {
+            auto* column = panel.getStripColumnForTest(2);
+            return panel.isShowing() && column != nullptr && column->getHeight() > 200;
+        },
+        3000));
+    const auto strip = [&](int i) -> synth::ui::MixerColumnComponent& { return *panel.getStripColumnForTest(i); };
+    const auto muted = [&](int i) { return strip(i).getMuteButtonForTest().getToggleState(); };
+
+    ASSERT_TRUE(click(strip(0).getHeaderForTest()));
+    ASSERT_TRUE(click(strip(1).getHeaderForTest(), juce::ModifierKeys(juce::ModifierKeys::commandModifier)));
+    ASSERT_TRUE(click(strip(1).getMuteButtonForTest()));
+    EXPECT_TRUE(muted(0) && muted(1));
+    EXPECT_FALSE(muted(2));
+    EXPECT_TRUE(strip(0).isTrackSelectedForTest() && strip(1).isTrackSelectedForTest()) << "the set is kept";
+
+    ASSERT_TRUE(click(strip(2).getMuteButtonForTest()));
+    EXPECT_TRUE(muted(2));
+    EXPECT_TRUE(muted(0) && muted(1)) << "the old set is left as it was";
+    EXPECT_TRUE(strip(2).isTrackSelectedForTest());
+    EXPECT_FALSE(strip(0).isTrackSelectedForTest() || strip(1).isTrackSelectedForTest());
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

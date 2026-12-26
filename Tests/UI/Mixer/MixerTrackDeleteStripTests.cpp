@@ -698,7 +698,9 @@ bool landsOnAControl(const synth::ui::MixerColumnComponent& column, const juce::
 
 // Regression test for FRO1970: only the header, name and meter selected a strip; a press on the space between its
 // sections (a section's frame, the fader's body, a list's empty area) did nothing.
-TEST(MixerTrackSelection, EveryPointOfAStripEitherSelectsItOrBelongsToAControl) {
+// A control's press selects its strip too when the strip is outside the selection, and keeps the selection when the
+// strip is in it, so the control then acts on what the strips show.
+TEST(MixerTrackSelection, EveryPointOfAStripSelectsItAndAControlKeepsASelectionItLandsIn) {
     SelRig rig;
     const auto t = rig.ids();
     auto* strip = rig.mixer().getStripColumnForTest(1);
@@ -706,21 +708,25 @@ TEST(MixerTrackSelection, EveryPointOfAStripEitherSelectsItOrBelongsToAControl) 
     std::set<juce::String> selectingParts;
     for (int y = 1; y < strip->getHeight() - 1; y += 7)
         for (int x = 1; x < strip->getWidth() - 1; x += 7) {
-            rig.press(0);
-            ASSERT_EQ(rig.selected(), Tracks({t[0]}));
             const juce::Point<int> at{x, y};
             const auto* hit = strip->getComponentAt(at);
             const bool control = landsOnAControl(*strip, hit, hit->getLocalPoint(strip, at));
+            const auto where = juce::String(x) + "," + juce::String(y) + " on a " + typeid(*hit).name();
+
+            rig.press(0); // outside the selection
+            ASSERT_EQ(rig.selected(), Tracks({t[0]}));
             rig.mixer().pressStripAtForTest(1, at, juce::ModifierKeys());
-            if (control) {
-                ++controls;
-                EXPECT_EQ(rig.selected(), Tracks({t[0]})) << "a control's own press at " << x << "," << y;
-            } else {
+            EXPECT_EQ(rig.selected(), Tracks({t[1]})) << "a press at " << where << " selects the strip";
+            if (!control) {
                 ++selecting;
                 selectingParts.insert(typeid(*hit).name());
-                EXPECT_EQ(rig.selected(), Tracks({t[1]}))
-                    << "a press at " << x << "," << y << " on a " << typeid(*hit).name() << " selects the strip";
+                continue;
             }
+            ++controls;
+            rig.press(0);
+            rig.press(1, kCmd); // in the selection
+            rig.mixer().pressStripAtForTest(1, at, juce::ModifierKeys());
+            EXPECT_EQ(rig.selected(), Tracks({t[0], t[1]})) << "a control's press at " << where << " keeps the set";
         }
     EXPECT_GT(controls, 0);
     EXPECT_GT(selecting, controls / 4) << "most of a strip outside its controls selects it";
@@ -728,7 +734,7 @@ TEST(MixerTrackSelection, EveryPointOfAStripEitherSelectsItOrBelongsToAControl) 
 }
 
 // Regression test for FRO1970: after a press on another strip's fader the first strip kept its ring.
-TEST(MixerTrackSelection, APressOnAnotherStripsFaderMovesTheRingThereAndKeepsTheSelection) {
+TEST(MixerTrackSelection, APressOnAnotherStripsFaderMovesTheRingAndTheSelectionThere) {
     SelRig rig;
     const auto t = rig.ids();
     rig.press(0);
@@ -740,7 +746,7 @@ TEST(MixerTrackSelection, APressOnAnotherStripsFaderMovesTheRingThereAndKeepsThe
                                     juce::ModifierKeys());
     EXPECT_FALSE(first->isKeyboardFocusRingShown()) << "the old strip's ring goes";
     EXPECT_TRUE(second->isKeyboardFocusRingShown()) << "the keys act on the fader's strip, and it rings";
-    EXPECT_EQ(rig.selected(), Tracks({t[0]})) << "a fader press is the fader's: the selection stays";
+    EXPECT_EQ(rig.selected(), Tracks({t[1]})) << "and the fader's strip is the selected one";
     ASSERT_TRUE(rig.key('m', 0));
     EXPECT_TRUE(second->getMuteButtonForTest().getToggleState()) << "M acts on the ringed strip";
     EXPECT_FALSE(first->getMuteButtonForTest().getToggleState());
@@ -918,4 +924,30 @@ TEST(MixerStripGroupSwitch, TheArmKeyArmsEverySelectedStripsTrackInOneUndo) {
     EXPECT_EQ(armedTracks(rig), std::vector<bool>({true, true, false, false}));
     ASSERT_TRUE(rig.undo().undo());
     EXPECT_EQ(armedTracks(rig), std::vector<bool>({false, false, false, false}));
+}
+
+// Strips 1 and 2 are selected: M on strip 2 mutes both and keeps them selected; M on strip 3 selects it first, so it
+// mutes strip 3 only.
+TEST(MixerStripGroupSwitch, APressOnMuteTestsTheSelectionBeforeTheButtonActs) {
+    SelRig rig;
+    const auto t = rig.ids();
+    rig.press(0);
+    rig.press(1, kCmd);
+    const auto pressMute = [&](int index) {
+        auto& column = *rig.mixer().getStripColumnForTest(index);
+        auto& button = column.getMuteButtonForTest();
+        rig.mixer().pressStripAtForTest(index, column.getLocalArea(&button, button.getLocalBounds()).getCentre(),
+                                        juce::ModifierKeys());
+        button.onClick();
+    };
+
+    pressMute(1);
+    EXPECT_EQ(rig.selected(), Tracks({t[0], t[1]}));
+    EXPECT_TRUE(muted(rig, 0) && muted(rig, 1));
+    EXPECT_FALSE(muted(rig, 2));
+
+    pressMute(2);
+    EXPECT_EQ(rig.selected(), Tracks({t[2]}));
+    EXPECT_TRUE(muted(rig, 2));
+    EXPECT_TRUE(muted(rig, 0) && muted(rig, 1)) << "the old selection is left as it was";
 }

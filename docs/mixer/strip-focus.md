@@ -61,10 +61,13 @@ meter, the space between sections and a list's empty area alike. Nothing lists t
 from the pressed part up to the strip (`pressSelectsSurface`, `UI/Layout/SurfacePress.h`) and the press is a control's
 when a part on the way is a button, slider, text field or combo box, or one of the strip's parts that act on a press
 only in places and say so in `MixerColumnComponent::partHandlesPress` (a list row or its add space, a divider, a hidden
-section's strip, the EQ curve). `MixerTrackSelection.EveryPointOfAStripEitherSelectsItOrBelongsToAControl` presses a
+section's strip, the EQ curve). `MixerTrackSelection.EveryPointOfAStripSelectsItAndAControlKeepsASelectionItLandsIn` presses a
 grid over a strip, so a new part that acts on a press but is missing there fails it. Plain selects, **Cmd** toggles,
 **Shift** extends from the anchor; a Cmd or Shift press only edits the selection and does not also pick the macro on
-the canvas. The same press works in the detached mixer window, which shows the same selection. The arrow keys carry
+the canvas. A plain press on a control (a button, knob, fader, list row) of a strip outside the selection selects that
+strip too, before the control acts; inside the selection it keeps the set, so the control acts on what the strips show.
+A Cmd or Shift press on a control leaves the selection alone, and Master and Direct select nothing. The same press works
+in the detached mixer window, which shows the same selection. The arrow keys carry
 the selection with the focus, **Shift+Left / Shift+Right** extend it one strip at a time from the anchor (the strip the
 key started on) and the other way shrinks it back, as Shift+Up / Shift+Down do on the timeline's rows (a fixed chord;
 the pan keys took Option+Shift+arrows for it), and **Cmd+Space** toggles the focused strip's track. A selected strip is

@@ -430,7 +430,7 @@ bool MixerPanelComponent::toggleFocusedTrackSelection() {
 // A strip's track becomes the mixer's own selection when it is not part of one yet (a row picked on the timeline is no
 // selection of the strips), so a delete or move from the strip acts on what the strips show.
 void MixerPanelComponent::claimTrackSelection(synth::TrackId track) {
-    if (selectionHost().select && !(selectionHost().isSelected && selectionHost().isSelected(track)))
+    if (track.isValid() && selectionHost().select && !(selectionHost().isSelected && selectionHost().isSelected(track)))
         selectionHost().select(track, juce::ModifierKeys());
 }
 
