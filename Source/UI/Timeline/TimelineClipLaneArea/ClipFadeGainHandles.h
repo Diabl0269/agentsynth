@@ -87,6 +87,9 @@ public:
     // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
     static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
                           int handleSize = kHandleSize);
+    // Where a clip's pitch tag is drawn: its bottom right, under both rows the handles can take, so nothing covers it
+    // and it does not move on selection. Empty when the clip is too small to hold it there.
+    static juce::Rectangle<int> pitchTagBounds(juce::Rectangle<int> clipRect, int tagWidth);
     static Handle handleAt(const Rects& rects, juce::Point<int> pos);
     // The values a drag of `handle` reaches: `snappedBeat` is the pointer's beat (already snapped), `dy` the pointer's
     // pixels moved down since the press. Fades are clamped to the clip and cannot cross each other.
@@ -123,8 +126,6 @@ public:
     void applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
     // How far in from its left edge the clip's name starts so the fade-in handle does not cover it.
     int nameInset(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const;
-    // Where the label must end so the fade-out handle at the right edge does not cover it.
-    int labelRight(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const;
 
     // Three invisible children of the lane, ids clipHandleFadeIn / clipHandleFadeOut / clipHandleGain, laid over the
     // handles of the first selected audio clip so a test-mode scenario can press them by id. They take no clicks.

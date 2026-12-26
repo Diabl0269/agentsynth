@@ -1,6 +1,6 @@
 # The audio clip editor's Pitch box: a typed value, the arrow keys in the field and the way back to 0.
 #
-# What a user does: opens a project with one audio clip ("Tone"), double-clicks it, types 3 in the Pitch box and presses
+# What a user does: opens a project with audio clips on one track (the first is "Tone"), double-clicks it, types 3 in the Pitch box and presses
 # Return (the box and the editor read "+3 st"), presses Up (+4), Down (+3) and Shift+Up (+3.1), then types 0 and Return.
 # The probe `audioClipEditorState` reads `pitch` and `pitchBox`.
 record: true
@@ -9,14 +9,14 @@ save_project: fro2760 pitch field
 # undo: false: the watch's own Undo and Redo clicks take the keys and leave their tooltip over the stills.
 pop_check: {undo: false, ignore: [statusBarStrip]}
 steps:
-  - copyFixture: {name: stretch-from-original.agsproj}
-  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - copyFixture: {name: clip-pitch-two.agsproj}
+  - openProject: {path: "${SCRATCH}/clip-pitch-two.agsproj"}
   - wait: {}
   - key: {keys: cmd+j, instant: "set-up: opening the panel"}
   - wait: {}
   - click: {id: Show Timeline in the main area, instant: "set-up: showing the panel"}
   - wait: {}
-  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns;Tone B:columns", within_ms: 10000}
   - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2, instant: "opening the editor is set-up; its fade has its own scenario"}
   - expect: {id: audioClipEditorState, open: true, clip: Tone, within_ms: 2000}
   - wait: {settleMs: 500}
@@ -25,6 +25,8 @@ steps:
   - type: {text: "3"}
   - key: {keys: return, instant: "a typed value applies at once"}
   - expect: {id: audioClipEditorState, pitchBox: "+3 st", within_ms: 2000}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 120}
+  - wait: {settleMs: 600}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: typed-plus-3}
   - click: {id: audioEditorPitchBox, instant: "putting the keys in the box"}
@@ -34,6 +36,8 @@ steps:
   - expect: {id: audioClipEditorState, pitchBox: "+3 st", within_ms: 2000}
   - key: {keys: "shift+up", target: audioEditorPitchBox, instant: "a value change in a text box"}
   - expect: {id: audioClipEditorState, pitchBox: "+3.1 st", within_ms: 2000}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 120}
+  - wait: {settleMs: 600}
   - wait: {settleMs: 400}
   - mark: {check: 2, name: arrows-in-field}
   - click: {id: audioEditorPitchBox, instant: "putting the keys in the box"}
@@ -47,5 +51,18 @@ steps:
   - type: {text: "0"}
   - key: {keys: return, instant: "a typed value applies at once"}
   - expect: {id: audioClipEditorState, pitchBox: "0 st", within_ms: 2000}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 120}
+  - wait: {settleMs: 600}
   - wait: {settleMs: 400}
   - mark: {check: 4, name: back-to-zero}
+  - click: {id: audioEditorPitchBox, instant: "putting the keys in the box"}
+  - key: {keys: "cmd+a", target: audioEditorPitchBox, instant: "selecting the old text"}
+  - type: {text: "-12.25"}
+  - key: {keys: return, instant: "a typed value applies at once"}
+  - expect: {id: audioClipEditorState, pitchBox: "-12.25 st", within_ms: 2000}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 120}
+  - wait: {settleMs: 600}
+  - click: {id: audioEditorBackChip, instant: "leaving the editor is set-up; its fade has its own scenario"}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: cents-on-the-clip}

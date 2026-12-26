@@ -263,6 +263,11 @@ public:
     int readWarpedFrames(const StreamHandle* handle, double sourcePosition, double ratio, float* left, float* right,
                          int numFrames, double pitchSemitones = 0.0) const noexcept;
 
+    /** Audio thread. Call after readFrames for a clip that may have been stretched until this block (its pitch or
+     *  tempo just went back to the file's): cross-fades the stretch out so the change never steps. */
+    void fadeOutOfWarp(const StreamHandle* handle, std::int64_t sourceFrame, float* left, float* right,
+                       int numFrames) const noexcept;
+
     // ---- Introspection / tests ----
 
     /** Pool slots currently assigned to a clip (whether or not their reader opened). */

@@ -33,6 +33,21 @@ struct AudioClipStreamer::RingWarpSource final : ClipWarpSource {
     const StreamHandle& handle;
 };
 
+void AudioClipStreamer::fadeOutOfWarp(const StreamHandle* handle, std::int64_t sourceFrame, float* left, float* right,
+                                      int numFrames) const noexcept {
+    if (handle == nullptr || left == nullptr || right == nullptr || numFrames <= 0)
+        return;
+    for (const auto& stream : streams_)
+        if (&stream.handle == handle) {
+            if (auto* warp = stream.warpPtr.load(std::memory_order_acquire)) {
+                const RingWarpSource source(*this, *handle);
+                warp->fadeInto(source, handle->clipId.load(std::memory_order_acquire), (double)sourceFrame, left, right,
+                               numFrames);
+            }
+            return;
+        }
+}
+
 // The slot's warp is found by a 32-entry pointer scan, like acquire(); a slot with none yet plays silence.
 int AudioClipStreamer::readWarpedFrames(const StreamHandle* handle, double sourcePosition, double ratio, float* left,
                                         float* right, int numFrames, double pitchSemitones) const noexcept {
@@ -51,6 +66,11 @@ int AudioClipStreamer::readWarpedFrames(const StreamHandle* handle, double sourc
             break;
         }
     if (warp == nullptr) {
+        // A clip just pitched while playing: until the prefetch thread has made its warp, it plays as recorded.
+        if (ratio == 1.0) {
+            readFrames(handle, (std::int64_t)std::llround(sourcePosition), left, right, numFrames);
+            return numFrames;
+        }
         zeroFrames(left, right, numFrames);
         return 0;
     }

@@ -355,3 +355,59 @@ TEST(ClipPitchAudioTest, ShiftingAPlayingClipSoundsAgainAfterOnePrefetchPassAndS
     play();
     play(); // the second pass starts back at 0: the jump a loop wrap makes
 }
+
+// Pitch changed while the song plays (0 -> +3 -> +4 -> 0), read block by block as the track's module does, against the
+// same plain/stretched switch a tempo change through the clip's own tempo already makes.
+TEST(ClipPitchAudioTest, ChangingThePitchWhilePlayingLeavesNoGap) {
+    synth::AudioClipStreamer streamer;
+    ScopedTempDir root{"agentsynth_clip_pitch_live"};
+    ASSERT_TRUE(writeTwoToneWav(root.dir.getChildFile(kClipAssetRef)));
+    TimelineDoc doc;
+    const auto track = doc.addTrack(TrackKind::Audio, "A");
+    const auto clip = doc.addClip(track, 0.0, 4.0, "c");
+    ASSERT_TRUE(doc.setClipAsset(clip, kClipAssetRef, 0.0));
+    streamer.setPrefetchPausedForTest(true);
+    streamer.setAssetRoots(root.dir, juce::File());
+    streamer.setEngineSampleRate(kSampleRate);
+    streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+    streamer.pumpForTest();
+    const auto* handle = streamer.acquire(clip.value);
+    ASSERT_NE(handle, nullptr);
+
+    constexpr int kBlock = 512;
+    constexpr int kPerStep = 20;
+    std::vector<float> left(kBlock * kPerStep * 4), right(left.size());
+    const double steps[] = {0.0, 3.0, 4.0, 0.0};
+    for (int b = 0; b < kPerStep * 4; ++b) {
+        const double pitch = steps[b / kPerStep];
+        const bool changed = b > 0 && b % kPerStep == 0;
+        if (changed) {
+            ASSERT_TRUE(doc.setClipPitchSemitones(clip, pitch));
+            streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+        }
+        float* l = left.data() + b * kBlock;
+        float* r = right.data() + b * kBlock;
+        if (pitch != 0.0) {
+            streamer.readWarpedFrames(handle, (double)b * kBlock, 1.0, l, r, kBlock, pitch);
+        } else {
+            streamer.readFrames(handle, b * kBlock, l, r, kBlock);
+            streamer.fadeOutOfWarp(handle, b * kBlock, l, r, kBlock);
+        }
+        streamer.pumpForTest(); // after the block: the prefetch thread is one block behind the change
+    }
+    for (int b = 0; b < kPerStep * 4; ++b)
+        // A stretched tone's level dips for a moment after its shift changes (0.18 against 0.35 RMS); never silence.
+        EXPECT_GT(rms(left.data(), b * kBlock, (b + 1) * kBlock), 0.1) << "silent block " << b;
+    const auto stepAt = [&](const std::vector<float>& data, int step) {
+        const int at = step * kPerStep * kBlock;
+        return largestStep(data.data(), at - kBlock, at + 2 * kBlock);
+    };
+    const double toneStep = 2.0 * juce::MathConstants<double>::pi * kLowHz * 1.3 * kAmplitude / kSampleRate;
+    for (int step = 1; step < 4; ++step) {
+        const int at = step * kPerStep * kBlock;
+        const double largest = largestStep(left.data(), at - kBlock, at + 2 * kBlock);
+        std::cout << "[switch] " << steps[step - 1] << " -> " << steps[step] << " st, largest step " << largest
+                  << std::endl;
+        EXPECT_LT(largest, 2.0 * toneStep) << "switch " << step;
+    }
+}

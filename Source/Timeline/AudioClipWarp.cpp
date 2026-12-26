@@ -124,4 +124,26 @@ int ClipWarp::render(const ClipWarpSource& source, std::int64_t clipId, double p
     return numFrames;
 }
 
+void ClipWarp::fadeInto(const ClipWarpSource& source, std::int64_t clipId, double position, float* left, float* right,
+                        int numFrames) noexcept {
+    {
+        const juce::SpinLock::ScopedTryLockType tryLock(lock_);
+        if (!tryLock.isLocked() || !running_ || clipId_ != clipId ||
+            std::abs(position - expectedPosition_) > kContinueToleranceFrames)
+            return;
+    }
+    float tailLeft[kFadeFrames];
+    float tailRight[kFadeFrames];
+    const int n = std::min(numFrames, kFadeFrames);
+    if (render(source, clipId, position, 1.0, appliedPitch_, tailLeft, tailRight, n) == n)
+        for (int i = 0; i < n; ++i) {
+            const float in = (float)(i + 1) / (float)(n + 1);
+            left[i] = tailLeft[i] + in * (left[i] - tailLeft[i]);
+            right[i] = tailRight[i] + in * (right[i] - tailRight[i]);
+        }
+    const juce::SpinLock::ScopedTryLockType tryLock(lock_);
+    if (tryLock.isLocked())
+        running_ = false;
+}
+
 } // namespace synth

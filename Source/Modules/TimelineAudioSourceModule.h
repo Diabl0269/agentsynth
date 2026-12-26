@@ -297,6 +297,7 @@ private:
                                           chunk, pitch);
             } else if (handle != nullptr) {
                 streamer.readFrames(handle, sourceFrame + done, left, right, chunk);
+                streamer.fadeOutOfWarp(handle, sourceFrame + done, left, right, chunk);
             } else {
                 // No stream: the clip is beyond the pool cap, unresolvable, or not open yet.
                 std::memset(left, 0, sizeof(float) * (std::size_t)chunk);

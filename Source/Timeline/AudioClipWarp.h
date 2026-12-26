@@ -31,6 +31,8 @@ public:
     static constexpr int kChunkFrames = 512;
     /** How far (in playback frames) a block may start from where the last one ended and still continue it. */
     static constexpr double kContinueToleranceFrames = 16.0;
+    /** Frames over which a stretch that is no longer needed gives way to the plain file (about 5 ms). */
+    static constexpr int kFadeFrames = 256;
 
     ClipWarp();
     ~ClipWarp();
@@ -47,6 +49,12 @@ public:
      * silence (not prepared, busy, or the ring cannot serve the start yet). */
     int render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio, double pitchSemitones,
                float* left, float* right, int numFrames) noexcept;
+
+    /** Audio thread. For the first plain block after stretched ones: `left` / `right` hold the plain file from
+     *  `position`, and the stretch's own continuation is cross-faded into them, so going back to the file never steps.
+     *  Does nothing unless this clip was being stretched up to `position`. */
+    void fadeInto(const ClipWarpSource& source, std::int64_t clipId, double position, float* left, float* right,
+                  int numFrames) noexcept;
 
 private:
     bool seekTo(const ClipWarpSource& source, double position, double ratio) noexcept;

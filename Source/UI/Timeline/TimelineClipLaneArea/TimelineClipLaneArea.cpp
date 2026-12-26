@@ -632,14 +632,13 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
         if (!clip.assetRef.isEmpty() && clip.pitchSemitones != 0.0) {
-            // A shifted clip says so at its top right, so a pitch key or field never changes the sound unseen.
+            // A shifted clip says so at its bottom right, clear of the handles along the top, so a pitch key or field
+            // never changes the sound unseen.
             const auto tag = synth::clipPitchText(clip.pitchSemitones);
             const int tagWidth = (int)std::ceil(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), tag)) + 2;
-            nameArea.setRight(std::min(nameArea.getRight(), handles_->labelRight(rect, selected, clip) - 2));
-            if (nameArea.getWidth() > tagWidth + kMinWidthForName / 2) {
-                g.drawText(tag, nameArea.removeFromRight(tagWidth), juce::Justification::topRight, false);
-                nameArea.removeFromRight(4);
-            }
+            const auto bounds = ClipFadeGainHandles::pitchTagBounds(rect, tagWidth);
+            if (!bounds.isEmpty())
+                g.drawText(tag, bounds, juce::Justification::bottomRight, false);
         }
         g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
     }

@@ -348,28 +348,23 @@ selected; with a part selected in the open audio clip editor the palette rows ac
 
 ## Pitch
 
-An audio clip can be shifted up or down in semitones and cents **without changing its speed or length** (Cubase's
-Transpose on the Info line, Logic's region Transpose). `Clip::pitchSemitones` is kept to the cent within two octaves each
-way (`Timeline/ClipPitch.h`); 0 is the clip as it is.
+An audio clip can be shifted in semitones and cents **without changing its speed or length** (Cubase's Transpose on the
+Info line). `Clip::pitchSemitones` is kept to the cent within two octaves each way (`Timeline/ClipPitch.h`).
 
-- **Setting it.** The audio editor's **Pitch** box (type `+3` or `-1.5` and press Return; Up / Down step a semitone,
-  Shift+Up / Down ten cents; Escape or clicking away drops an unapplied edit); `timelineClipPitchUp` /
-  `timelineClipPitchDown` (Shift+Alt+Up / Down, rebindable) on the selected audio clips or the open editor's clip, each
-  clip keeping its own offset from the others; the clip menu's **Pitch up a semitone**, **Pitch down a semitone** and
-  **Reset pitch**; the command palette. Each is one undo step. MIDI clips are skipped, and a frozen track's clips too.
-- **Showing it.** A shifted clip draws `+3 st` at its top right, and its screen-reader text and the editor's value say
-  "pitch plus 3 semitones". The waveform is unchanged.
-- **Playback.** A shifted clip plays through the same live stretch as a loop that follows the tempo
-  ([below](#loops-follow-the-tempo)), at a ratio of 1 when it keeps its own speed, so it needs no render and nothing on
-  disk changes. At 0 st a clip that needs no stretch takes the plain copy path, bit for bit. Offline export uses the
-  same path. A clip shifted while the song plays is silent until the prefetch thread has made its stretch (one pass).
-- **Carried by** split, duplicate, copy/paste, range copies, linked sections and Glue (which keeps the first clip's, as
-  it does its gain). Relink, Reverse and Normalize keep it.
-- **Saved** as an optional `"pitchSemitones"` on the clip, written only when set; a value outside -24 to 24, or on a clip
-  with no audio, makes the project malformed.
-- **Tests**: `Tests/Timeline/TimelineDoc/ClipPitchTests.cpp`, `Tests/Timeline/AudioClipWarpTests.cpp`
-  (`ClipPitchAudioTest`), `Tests/UI/Timeline/TimelinePanel/TimelinePanelAudioClipEditorTests.cpp`
-  (`TimelinePanelClipPitch`).
+- **Setting it.** The audio editor's **Pitch** box (type and Return; Up / Down a semitone, Shift ten cents; Escape or
+  clicking away drops an unapplied edit); `timelineClipPitchUp` / `timelineClipPitchDown` (Shift+Alt+Up / Down,
+  rebindable) on the selected audio clips or the open one, each keeping its own offset; the clip menu's **Pitch up**,
+  **Pitch down** and **Reset pitch**; the command palette. One undo step each. MIDI and frozen clips are skipped.
+- **Showing it.** A shifted clip draws `+3 st` at its bottom right, under the handles; screen readers hear "pitch plus 3
+  semitones". The waveform is unchanged.
+- **Playback.** The same live stretch as a loop that follows the tempo ([below](#loops-follow-the-tempo)), at ratio 1 when
+  it keeps its own speed, offline export included. At 0 st a clip needing no stretch is the plain copy, bit for bit.
+  A clip first shifted while the song plays sounds unshifted until the prefetch thread has made its stretch.
+- **Carried by** split, duplicate, copy/paste, range copies, linked sections and Glue (the first clip's, as for gain).
+  Relink, Reverse and Normalize keep it.
+- **Saved** as an optional `"pitchSemitones"`, written only when set; a value outside -24 to 24, or on a clip with no
+  audio, makes the project malformed.
+- **Tests**: `ClipPitchTests.cpp`, `ClipPitchAudioTest`, `TimelinePanelClipPitch`.
 
 ## Loops follow the tempo
 
