@@ -35,6 +35,7 @@
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include "UI/Timeline/TrackSwitches.h"
 #include <algorithm>
 #include <limits>
 
@@ -106,6 +107,17 @@ void MainComponent::wireTimelinePanel() {
         performTrackEdit([this, tracks, direction] { timelineDoc.stepTracks(tracks, direction, /*pastTracks=*/true); });
         bottomDock.rebuildMixer();
     };
+    selectionHost.switchSelected = [this](synth::TrackId acted, synth::ui::TrackSwitch which,
+                                          const std::function<void()>& actOnStrip) {
+        performTrackGroupEdit([&] {
+            actOnStrip();
+            const bool on = synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, acted, which);
+            for (const auto id : tracksActedOnBy(acted))
+                if (id != acted)
+                    synth::ui::setTrackSwitch(timelineDoc, &trackChannelLink_, id, which, on,
+                                              [this](const std::function<void()>& edit) { performTrackEdit(edit); });
+        });
+    };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
     synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
@@ -130,7 +142,10 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
 
     // Wire the panel to the real transport + persisted settings.
     timelinePanel.setTransport(&audioEngine.getTransport());
-    audioEngine.getTransport().onTimeSignatureChanged = [this] { publishTimelineAndRebindRecorder(); }; // swing steps
+    audioEngine.getTransport().onTimeSignatureChanged = [this] {
+        publishTimelineAndRebindRecorder(); // swing steps
+        timelinePanel.timeSignatureChanged();
+    };
     timelinePanel.getTransportBar().onPlayStarted = [this] {
         countUsage(synth::telemetry::Feature::TimelineUsed); // Play / Stop button or Space started the timeline
     };
@@ -249,12 +264,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // write (that would skip the undo bracket every other track edit goes through). Routed through
     // setOnArmTrack, the sibling forwarder to setOnGraphTopologyChanged/setOnMakeChannelForNode
     // above, rather than reaching through getMixerPanel() to set the panel's callback directly.
-    bottomDock.setOnArmTrack([this](synth::TrackId id) {
-        performTrackEdit([this, id] {
-            if (auto* track = timelineDoc.getTrack(id))
-                timelineDoc.setTrackArmed(id, !track->armed);
-        });
-    });
+    bottomDock.setOnArmTrack([this](synth::TrackId id) { toggleTrackArm(id); });
 
     // A mixer track column dropped in a new place reorders the timeline's tracks too (the mixer lists
     // track strips in timeline order): the same one-undo-step path the track list's own drag uses.

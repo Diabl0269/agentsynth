@@ -818,8 +818,9 @@ see [Threading](#threading-the-mapping-table-crosses-threads)).
 In the app the sink `AudioEngine` holds is not `RemoteEngine` itself but a **`RemoteSinkRouter`**
 (`Source/MidiRemote/Surface/RemoteSinkRouter.h`, installed by `MainComponent::wireControlSurfaces()`): a port bound
 to a protocol surface (a [Mackie Control](midi-remote-mcu-hui.md)) is consumed whole by that surface, every message
-from it, so it never reaches the collector, `ExternalMidiModule`, a take or a learn; every other port goes to
-`RemoteEngine` unchanged. The owned-port table is published with the same `SnapshotPublisherOf` discipline as the
+from it, so it never reaches the collector, `ExternalMidiModule`, a take or a learn; a
+[Launch Control XL 3](midi-remote-launch-control-xl3.md#one-port-shared-with-the-users-assignments) shares its port, so
+`RemoteEngine` is asked first and the user's own assignments win; every other port goes to `RemoteEngine` unchanged. The owned-port table is published with the same `SnapshotPublisherOf` discipline as the
 mapping table (`RemoteEngine/RemoteMappingSnapshot.h`), and the surfaces drain from `RemoteEngine`'s own 60 Hz tick
 (`RemoteEngine::setSurfaceDrain`), never a second timer. Teardown: clear the sink, end gestures, detach the
 surfaces, then destroy the router.

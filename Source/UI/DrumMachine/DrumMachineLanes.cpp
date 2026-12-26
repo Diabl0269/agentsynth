@@ -46,6 +46,7 @@ void DrumMachineComponent::setupLanes() {
         mapping.onDragEnd = [this] { stopEdgeScroll(); };
         band.lane->setMapping(std::move(mapping));
         band.lane->onPreviewChanged = [this] { showLanePreview(); };
+        band.lane->onHitFocused = [this](int step) { ensureCellVisible({focus_.row, step}, true, false); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };
@@ -108,9 +109,9 @@ juce::Range<int> DrumMachineComponent::stepXRange(int step) const {
     const auto* c = clip();
     if (c == nullptr || step < 0)
         return {};
-    const double stepLen = getStepBeats();
-    const int x0 = static_cast<int>(std::lround(beatToX(c->startBeat + step * stepLen)));
-    const int x1 = static_cast<int>(std::lround(beatToX(c->startBeat + (step + 1) * stepLen)));
+    const auto& cells = cellGrid();
+    const int x0 = static_cast<int>(std::lround(beatToX(c->startBeat + cells.start(step))));
+    const int x1 = static_cast<int>(std::lround(beatToX(c->startBeat + cells.end(step))));
     return {x0, std::max(x0 + 1, x1)};
 }
 

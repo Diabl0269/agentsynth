@@ -175,8 +175,9 @@ Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp`.
 A whole-song request on a hosted provider shows a plan card and then a live build card instead of one edit-plan card;
 the flow, the routing rule (`shouldPlanSong`) and the 404 fallback are in [song steps](song-steps.md). The state of both
 cards is `MessageData::song` (a `SongSession`), because the bubbles are rebuilt on every redraw. While a build runs the
-chat is waiting (Cancel, Escape, read-only input) but shows the build card instead of the thinking line and the one-answer
-timeout does not apply; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
+chat is waiting (Cancel, Escape) but shows the build card instead of the thinking line and the one-answer
+timeout does not apply; the message field stays open when the build can be [changed](song-change.md) and is
+read-only when it cannot; `songBuildIndex` names the message. Both cards are laid out by `SongCardBase::layoutFor`, the one
 geometry the bubble measures and places from.
 
 ## The song card
@@ -268,6 +269,10 @@ card (`FollowUpRow.h/.cpp`; when it shows and what a press does is `AIChatCompon
   keeps at most three, drops empty, repeated and over-40-character ones and any `shouldPlanSong` would read as a new
   song, and removes the key before the plan is previewed or saved), and a built song, which falls back to
   `SongFollowUps.h`. Any other reply has no row: none is made up. Session-only, never saved or replayed.
+- **A sound's name is not a song word.** `AIChatComponent::wantsNewSong` is the one test for a typed message, a pressed
+  chip and a suggestion. A question is never a new song; in "4 knobs for Bass song" only the words before "knobs for" are
+  read; and the project's sound names are taken out first (a one-word name only on a chip, which the app knows is about a
+  sound). So the chips of a "Which sound?" answer ([quick controls](quick-controls.md)) reach the edit path.
 - **A press** sends the chip's text as the user's message and costs what any message costs. The chip stays lit while
   the row fades out (120 ms); the new reply brings its own.
 - **Hiding.** The x (or Escape with the keyboard on the row) swaps the chips for "Suggestions hidden for this chat."
@@ -692,7 +697,7 @@ left.
   applied with `applyEditPlan(index)`, exactly the card's Apply (one undo step; the redrawn card reads Applied with
   Undo); a refused plan that `PlanRetry` asks for again keeps the job working; anything else ends it. A song plan
   (`handleSongPlan`) is built with `buildSongAt(index)` when the known uses left cover its price; the build's ending
-  (`handleSongFinished`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
+  (`AIChatComponent::Steer::settle`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
 - **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
   a new chat, a restored chat, a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`) or the document replaced at once by New or a preset (`documentReplacing`, from `MainComponent::guardUnsavedChanges`). After
   those, a late answer is shown as before but never applied for the agent.
@@ -881,6 +886,9 @@ focus ring, named "Apply edit plan" with the tooltip "Apply this answer to your 
 takes it back."; Save as preset is named "Save patch as preset" ("Preset saved" once
 saved) with the tooltip "Save this plan's patch as a preset without applying it to the project"; Show details, the
 thumbs and the comment field are named and tipped too.
+
+The offer to change a song is a **group** titled "Change to this song" whose description is everything it says; it is
+announced once, when it lands.
 
 Tab order is the input, Send (or Cancel, in the same slot), the message list, then the cards inside
 it in message order (`setExplicitFocusOrder` 1 to 4 on the input row and the list; the rest of the

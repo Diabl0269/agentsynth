@@ -200,6 +200,9 @@ std::vector<juce::Rectangle<float>> EQCompareLayer::obstacles() const {
             boxes.push_back(
                 juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(curve_.getDrawnBandPosition(band)));
         }
+    if (moreDots)
+        for (const auto centre : moreDots())
+            boxes.push_back(juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(centre));
     for (const int band : curve_.getReadoutBands()) {
         // The readout stands above its dot, or below it near the top: both are kept clear.
         const auto dot = curve_.getDrawnBandPosition(band);

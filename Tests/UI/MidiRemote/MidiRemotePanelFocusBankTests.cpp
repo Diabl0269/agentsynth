@@ -35,7 +35,22 @@ protected:
         profile.input.identifier = synth::midi::hostSourceKey();
         profile.controls = {bank};
         ASSERT_TRUE(controller_->addProfile(profile));
+        waitForTheBankToBind();
         panel_.selectForTest("p1", "bank-1");
+    }
+
+    // The controller's 200 ms watcher rebinds the bank once for a new profile, replacing every transient assignment.
+    // Let that happen before a test sets one by hand: on a slow machine it otherwise lands in the middle of the test
+    // and clears it. With the selection and the bank unchanged the watcher then leaves the assignments alone.
+    void waitForTheBankToBind() {
+        bool bound = false;
+        const auto refreshPanel = controller_->onChanged;
+        controller_->onChanged = [&bound, refreshPanel] {
+            bound = true;
+            refreshPanel();
+        };
+        EXPECT_TRUE(synth::test::waitUntil([&bound] { return bound; })) << "the focus bank never bound";
+        controller_->onChanged = refreshPanel;
     }
 };
 

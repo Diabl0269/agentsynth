@@ -27,6 +27,29 @@ height.
 `Tests/UI/Timeline/TimelineTransportBarTests.cpp::GlyphButtonsShareOneSizeAndGap` pins the size
 and the gaps at both the full strip height and a shorter one.
 
+## A narrow bar folds
+
+When the bar cannot hold every control, the ones that do not fit shrink and fade out and a **More** button (three dots,
+at the right end, before Dock back) grows in. They give way in this order: the position readout, Tap, the song key field,
+Return to Start, clip sizing, Follow, the metronome, Snap, the snap value, the edit tools, Loop, Record. Play/Stop, the tempo, the
+time signature, the side pane button and Dock back never fold.
+
+More opens a menu of exactly what is folded, in bar order: on/off controls (Record, Loop, Metronome, Follow, Snap) are
+switch rows, the readout row cycles its display, Tap taps, values and modes (tools, snap value, clip sizing, follow mode) are submenus, and the song key picker and
+the metronome options grow from More. Shortcuts keep working, the key ring stops on More (and moves there if its control
+folds), and MIDI Learn outlines are drawn only on controls on show.
+
+Nothing is ever drawn over anything else while this happens. Each control takes only its present part of its width
+and gap: a leaving one gives its room up as it shrinks, so the ones that stay glide over with no jump, and one coming back
+grows into room that opens as it goes. Leaving controls get only the room the staying ones leave, which keeps them apart
+while the bar is still narrowing (a side panel sliding in). Under Reduce Motion nothing shrinks: what leaves goes at once
+and what arrives fades in; with Animations Off both land at once.
+
+The list and its order are the `add()` calls of `TimelinePanelComponent::initTransportFold`
+(`TimelinePanelTopBar.cpp`): a new control on the bar is one row there, with its width and its menu entry.
+`planTransportFold` (`Source/UI/Timeline/TransportRowFold.h`) is the pure rule. Widths are the resting ones, so a caption
+sliding never folds or unfolds anything. Tests: `TransportRowFoldTest` in `Tests/UI/Timeline/TimelineBarLayoutTests.cpp`.
+
 ## Record red
 
 An engaged record button is a chip filled with `TimelineTransportBar::kRecordRedArgb` (`0xFFE53935`), its dot in the ink
@@ -116,6 +139,8 @@ it, and a switch cross-fades the old lines into the new.
 
 **Time comes from the tempo map** (`TransportService::getTempoMap().secondsFromBeat`), so tempo changes and ramps count.
 The song length is the end of the last clip. `formatClock` rounds once and then splits, so no part reads `60`.
+The text is drawn in the theme's monospaced family (`juce::Font::getDefaultMonospacedFontName()`, which
+`AppLookAndFeel::getTypefaceForFont` resolves to `theme.type.monoFamily`).
 
 **The ruler follows the same mode:** in Time and Both each labelled bar shows its clock time beside its number.
 
@@ -135,7 +160,7 @@ rounded to a tenth and clamped to the transport's range, through `setBpmAt`, the
 tempo lane behaves the same. A pause of two seconds ends the series, and a held key taps once. The button, pressed on
 mouse-down, flashes once per counted tap and the BPM digits ease to the new value. A whole series is **one undo step**:
 `MainComponent::recordTransportStep` folds a tempo-only step into the latest one while both came from the same series.
-A bar too narrow for both drops the Tap button before the time signature.
+A narrow bar folds the Tap button into More (see "A narrow bar folds") before the tempo or time signature.
 Both actions ship without a key.
 
 ## Recording

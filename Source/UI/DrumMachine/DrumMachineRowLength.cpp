@@ -4,6 +4,7 @@
 // DrumMachineRowMenu.cpp. docs/timeline/drum-machine.md#per-drum-length-and-swing.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/EditorTabWalk.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include <algorithm>
@@ -34,28 +35,41 @@ const LengthAction kLengthActions[] = {
 } // namespace
 
 //==============================================================================
+// The cells a drum's length counts: those of the grid it was set on, or of the grid on screen while a drag shows a new
+// one.
+const synth::DrumCellGrid& DrumMachineComponent::rowLengthCells(int pitch) const {
+    const auto* c = clip();
+    if (c != nullptr && rowPreview_.count(pitch) == 0)
+        for (const auto& row : c->drumRows)
+            if (row.pitch == pitch)
+                return cellsOf(ownStepBeats(row.lengthStep));
+    return cellGrid();
+}
+
+double DrumMachineComponent::rawRowEndBeats(int pitch) const {
+    if (const auto* c = clip())
+        for (const auto& row : c->drumRows)
+            if (row.pitch == pitch)
+                return cellsOf(ownStepBeats(row.lengthStep)).start(row.lengthSteps);
+    return 0.0;
+}
+
 // What the clip stores for a drum, and what is in effect, in steps of the grid on screen: a length set on another grid
 // keeps its time, so it can end between two steps. One at or past the clip's end changes nothing (the snapshot repeats
 // only a pattern shorter than the clip), so it reads as "follows the clip".
-double DrumMachineComponent::rawRowLength(int pitch) const {
-    const auto* c = clip();
-    if (c == nullptr)
-        return 0.0;
-    const auto it = std::find_if(c->drumRows.begin(), c->drumRows.end(),
-                                 [pitch](const synth::Clip::DrumRow& row) { return row.pitch == pitch; });
-    return it == c->drumRows.end() ? 0.0 : it->lengthSteps * ownStepBeats(it->lengthStep) / getStepBeats();
-}
+double DrumMachineComponent::rawRowLength(int pitch) const { return cellGrid().positionOf(rawRowEndBeats(pitch)); }
 
 double DrumMachineComponent::storedRowLength(int pitch) const {
     const auto* c = clip();
-    const double raw = rawRowLength(pitch);
-    return c != nullptr && raw * getStepBeats() < c->lengthBeats - drumgrid::kBeatEpsilon ? raw : 0.0;
+    return c != nullptr && rawRowEndBeats(pitch) < c->lengthBeats - drumgrid::kBeatEpsilon ? rawRowLength(pitch) : 0.0;
 }
 
 double DrumMachineComponent::shownRowLength(int pitch) const {
     const auto preview = rowPreview_.find(pitch);
     return preview != rowPreview_.end() ? static_cast<double>(preview->second) : storedRowLength(pitch);
 }
+
+double DrumMachineComponent::shownRowLengthBeats(int pitch) const { return cellGrid().beatAt(shownRowLength(pitch)); }
 
 int DrumMachineComponent::getRowLength(int pitch) const {
     return static_cast<int>(std::ceil(shownRowLength(pitch) - drumgrid::kBeatEpsilon));
@@ -85,13 +99,14 @@ int DrumMachineComponent::ghostSourceStep(int row, int step) const {
 }
 
 // The step a cell past the drum's end repeats, else -1. With an end between two steps the repeats sit off the cells, so
-// it is the one playing when the cell starts.
+// it is the one playing when the cell starts. The repeats count the cells of the length's own grid, as playback does.
 int DrumMachineComponent::repeatedStep(int pitch, int step) const {
-    const double length = shownRowLength(pitch);
-    if (length <= 0.0 || step < getRowLength(pitch))
+    if (shownRowLength(pitch) <= 0.0 || step < getRowLength(pitch))
         return -1;
-    const double pass = std::floor(step / length + drumgrid::kBeatEpsilon);
-    return static_cast<int>(std::floor(std::max(0.0, step - pass * length) + drumgrid::kBeatEpsilon));
+    const auto& counted = rowLengthCells(pitch);
+    const auto& cells = cellGrid();
+    const int pattern = static_cast<int>(std::lround(counted.positionOf(shownRowLengthBeats(pitch))));
+    return cells.cellOf(counted.repeatSource(cells.start(step), pattern));
 }
 
 //==============================================================================
@@ -132,15 +147,20 @@ void DrumMachineComponent::resetRow(int pitch) {
 // The Alt+arrow actions. The drum's end moves by `deltaSteps` inside 1 to the clip's step count; reaching the clip's
 // end clears the length, since a drum as long as the clip has no length of its own. An end between two steps moves to
 // the next step that way first.
+int DrumMachineComponent::wholeRowEdge(int pitch, int direction) const {
+    const double stored = storedRowLength(pitch);
+    const double edge = stored > 0.0 ? stored : getStepCount();
+    return static_cast<int>(direction > 0 ? std::floor(edge + drumgrid::kBeatEpsilon)
+                                          : std::ceil(edge - drumgrid::kBeatEpsilon));
+}
+
 bool DrumMachineComponent::changeRowLength(int pitch, int deltaSteps) {
     const int steps = getStepCount();
     if (clip() == nullptr || pitch < 0 || steps < 2)
         return false;
     const double stored = storedRowLength(pitch);
     const double edge = stored > 0.0 ? stored : steps;
-    const int from = static_cast<int>(deltaSteps > 0 ? std::floor(edge + drumgrid::kBeatEpsilon)
-                                                     : std::ceil(edge - drumgrid::kBeatEpsilon));
-    const int target = juce::jlimit(1, steps, from + deltaSteps);
+    const int target = juce::jlimit(1, steps, wholeRowEdge(pitch, deltaSteps) + deltaSteps);
     const int next = target >= steps ? 0 : std::min(target, synth::Clip::kMaxRowLengthSteps);
     if (std::abs(target - edge) < drumgrid::kBeatEpsilon ||
         std::abs(next - rawRowLength(pitch)) < drumgrid::kBeatEpsilon)
@@ -154,10 +174,14 @@ bool DrumMachineComponent::changeRowLength(int pitch, int deltaSteps) {
 
 // The row the keyboard means: the one whose name button has focus, else the grid's focused row.
 int DrumMachineComponent::keyboardRowPitch() const {
-    for (const auto& slot : slots_)
-        if (const auto* name = labels_.getNameButton(slot.lane.pitch); name != nullptr && name->hasKeyboardFocus(false))
-            return slot.lane.pitch;
-    return getLanePitch(focus_.row);
+    const auto ref = labels_.controlOf(tabWalk_->currentFocus());
+    return ref.has_value() ? ref->pitch : getLanePitch(focus_.row);
+}
+
+bool DrumMachineComponent::isRowLengthKey(const juce::KeyPress& key) const {
+    return std::any_of(std::begin(kLengthActions), std::end(kLengthActions), [&](const auto& action) {
+        return matchesAction(key, action.id, juce::KeyPress(action.key, juce::ModifierKeys(action.modifiers), 0));
+    });
 }
 
 bool DrumMachineComponent::handleRowLengthKey(const juce::KeyPress& key) {
@@ -165,8 +189,14 @@ bool DrumMachineComponent::handleRowLengthKey(const juce::KeyPress& key) {
         if (!matchesAction(key, action.id, juce::KeyPress(action.key, juce::ModifierKeys(action.modifiers), 0)))
             continue;
         const int pitch = keyboardRowPitch();
+        int delta = action.direction;
+        if (action.byBar && cellGrid().restartsAtBars()) { // the bars differ in length, so the end goes to a bar line
+            const int from = wholeRowEdge(pitch, action.direction);
+            delta = cellGrid().barLineCell(from, action.direction) - from;
+        } else if (action.byBar)
+            delta *= wholeStepsPerBar();
         if (pitch >= 0)
-            changeRowLength(pitch, action.direction * (action.byBar ? wholeStepsPerBar() : 1));
+            changeRowLength(pitch, delta);
         return true;
     }
     return false;
@@ -179,12 +209,12 @@ bool DrumMachineComponent::handleRowLengthKey(const juce::KeyPress& key) {
 // screen: both land at once). A drag's own preview moves the edge by hand, so it never slides.
 void DrumMachineComponent::syncRowLengths(bool animate) {
     const bool moving = animate && motionAllowed();
-    const double stepLen = getStepBeats();
-    const double clipEnd = getStepCount() * stepLen;
+    const auto& cells = cellGrid();
+    const double clipEnd = cells.start(getStepCount());
     bool rebased = false, slid = false;
     for (const auto& slot : slots_) {
         const int pitch = slot.lane.pitch;
-        const double now = shownRowLength(pitch) * stepLen;
+        const double now = shownRowLengthBeats(pitch);
         const auto found = shownEnds_.find(pitch);
         if (found == shownEnds_.end()) {
             shownEnds_[pitch] = now;
@@ -201,7 +231,7 @@ void DrumMachineComponent::syncRowLengths(bool animate) {
             continue;
         }
         if (now > 0.0 && now < oldEdge) {
-            for (int s = getRowLength(pitch); s * stepLen < oldEdge - drumgrid::kBeatEpsilon; ++s)
+            for (int s = getRowLength(pitch); cells.start(s) < oldEdge - drumgrid::kBeatEpsilon; ++s)
                 ghostFades_[drumgrid::cellKey(pitch, s)] = nowMs();
             startMotionClock();
         }
@@ -255,11 +285,11 @@ double DrumMachineComponent::shownRowEndBeats(int pitch) const {
     if (slide != slides_.end())
         return slide->second.from + (slide->second.to - slide->second.from) * static_cast<double>(slideT_);
     const auto shown = shownEnds_.find(pitch);
-    const double end = shown != shownEnds_.end() ? shown->second : shownRowLength(pitch) * getStepBeats();
-    return end > 0.0 ? end : getStepCount() * getStepBeats();
+    const double end = shown != shownEnds_.end() ? shown->second : shownRowLengthBeats(pitch);
+    return end > 0.0 ? end : cellGrid().start(getStepCount());
 }
 
-double DrumMachineComponent::displayedEdge(int pitch) const { return shownRowEndBeats(pitch) / getStepBeats(); }
+double DrumMachineComponent::displayedEdge(int pitch) const { return cellGrid().positionOf(shownRowEndBeats(pitch)); }
 
 double DrumMachineComponent::getEdgePosition(int pitch) const { return displayedEdge(pitch); }
 

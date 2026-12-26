@@ -33,6 +33,7 @@
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include "UI/Timeline/TransportReadout.h"
+#include "UI/Timeline/TransportRowFold.h"
 #include <algorithm>
 #include <cmath>
 
@@ -308,6 +309,8 @@ TimelinePanelComponent::TimelinePanelComponent()
     // The automation lane editors, over the clip lanes and under the playhead.
     initAutomationLanes();
 
+    initTransportFold(); // after every control it folds exists
+
     // No transport-bar chrome may steal keyboard focus on click:
     // MainComponent::resolveEditSurface() reads REAL focus, so clicking the snap toggle (or any
     // other chrome control) would otherwise silently reroute the very next Cmd+X/C/V/D from the
@@ -343,10 +346,11 @@ TimelinePanelComponent::TimelinePanelComponent()
     // Tab reads the panel top to bottom, left to right. JUCE sorts siblings by top edge, and the Add Track button is
     // inset from its strip, so with an editor open it would be visited after the editor beside it; every focusable
     // sibling is named here (one that is missing sorts after all of these).
-    synth::ui::setReadingFocusOrder(
-        {&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_, &snapCombo_, &sidePane_,
-         sectionStrip_.get(), &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(), &trackHeaderWidthHandle_,
-         &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_, &drum_->grid, &audioEditor_->editor});
+    synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_,
+                                     &snapCombo_, &fold_->getMoreButton(), &sidePane_, sectionStrip_.get(),
+                                     &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(),
+                                     &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
+                                     &drum_->grid, &audioEditor_->editor});
 }
 
 // LIFETIME CONTRACT: the installed ShortcutManager is expected to outlive this component --
@@ -507,10 +511,10 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
                                       appProperties_->getUserSettings()->getBoolValue(kRecordStartsPlaybackKey, true);
     transportBar_.setGlyphTooltip(
         transportBar_.getRecordButton(),
-        synth::ui::formatShortcutHint(recordRollsTransport
-                                          ? "Record (arms the first armed track; implies Play)"
-                                          : "Record (arms the first armed track; the take starts when you press Play)",
-                                      shortcutHintFor(shortcuts_, "transportRecord", {})));
+        synth::ui::formatShortcutHint(
+            recordRollsTransport ? "Record (records onto the armed tracks; implies Play)"
+                                 : "Record (records onto the armed tracks; the take starts when you press Play)",
+            shortcutHintFor(shortcuts_, "transportRecord", {})));
     // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
     transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
                                         shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
@@ -589,6 +593,11 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     if (!hasRulerState_) {
         hasRulerState_ = true;
         rulerState_ = state;
+        // The panel polls only while the timeline shows, so this can be the first look after a load: draw what the
+        // song holds, at once.
+        ruler_.adoptTempoChips();
+        tempoLane_->sync();
+        repaint();
         return;
     }
     if (state == rulerState_)
@@ -604,8 +613,7 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     // loop change costs the ruler strip alone.
     if (timeSigChanged) {
         repaint();
-        if (drum_ != nullptr && drum_->grid.isOpen())
-            drum_->grid.refreshFromDoc(); // a bar-divided drum grid changes its cells with the bar
+        timeSignatureChanged();
     }
 }
 

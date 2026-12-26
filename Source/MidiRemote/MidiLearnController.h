@@ -162,6 +162,8 @@ public:
     std::function<void()> onChanged;
     /** Fires with every profile list the engine is given (the protocol surfaces bind from it). May be null. */
     std::function<void(const std::vector<ControllerProfile>&)> onProfilesPublished;
+    /** Fires with where every open handshake went; empty just before the closing bytes go out. May be null. */
+    std::function<void(const std::map<juce::String, ControllerProfile::Input>&)> onHandshakeOutputsChanged;
 
     /** Non-owning, may be null (tests, or before MainComponent finishes wiring -- same
      *  null contract as TimelineTransportBar::setTransport). Set once so a mixer-fader/pan/mute

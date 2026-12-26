@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Timeline/DrumCellGrid.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -8,8 +9,8 @@
 #include <unordered_set>
 #include <vector>
 
-// The drum machine's cell arithmetic, free of any component: a cell is one step of one row, and a note belongs to the
-// cell containing its start beat. docs/timeline/drum-machine.md.
+// The hits of a drum clip by cell, free of any component: a cell is one step of one row (synth::DrumCellGrid says where
+// each starts), and a note belongs to the cell containing its start beat. docs/timeline/drum-machine.md.
 namespace synth::ui::drumgrid {
 
 constexpr int kNewHitVelocity = 100;
@@ -25,11 +26,6 @@ inline bool gridHolds(double stepLengthBeats, double neededBeats) noexcept {
     return cells > 0.5 && std::abs(cells - std::round(cells)) < kBeatEpsilon;
 }
 
-/** How many cells a clip of `clipLengthBeats` spans (a partial last step counts); at least one. */
-inline int stepCount(double clipLengthBeats, double stepLengthBeats) noexcept {
-    return std::max(1, static_cast<int>(std::ceil(clipLengthBeats / stepLengthBeats - kBeatEpsilon)));
-}
-
 /** A length in steps as text: "12", or "6.5" for one that ends between two steps of the grid on screen. */
 inline juce::String stepCountText(double steps) {
     const double whole = std::round(steps);
@@ -38,12 +34,7 @@ inline juce::String stepCountText(double steps) {
     return juce::String(steps, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
 }
 
-/** The cell holding a note that starts at the clip-relative `startBeat` (floor). */
-inline int cellOf(double startBeat, double stepLengthBeats) noexcept {
-    return static_cast<int>(std::floor(startBeat / stepLengthBeats + kBeatEpsilon));
-}
-
-/** One note of a cell, in cells of the grid on screen. */
+/** One note of a cell, in whole steps of the grid on screen (a cell its bar cuts short is less than one). */
 struct HitBlock {
     synth::NoteId id;
     double start = 0.0; ///< where the note starts inside its cell, 0..1
@@ -102,11 +93,13 @@ inline void shiftLoudness(CellHits& hits, int loudest) {
         block.velocity += delta;
 }
 
-inline void addNoteToHits(CellHits& hits, const synth::MidiNote& note, double stepLengthBeats, double beatsPerBar) {
+/** `cellStartBeat` is where the cell starts, from the clip's start. */
+inline void addNoteToHits(CellHits& hits, const synth::MidiNote& note, double cellStartBeat, double stepLengthBeats,
+                          double beatsPerBar) {
     const auto cells = [&](const synth::OwnStep& own) {
         return own.isSet() ? own.beats(beatsPerBar) / stepLengthBeats : 1.0;
     };
-    const double start = note.startBeat / stepLengthBeats - cellOf(note.startBeat, stepLengthBeats);
+    const double start = (note.startBeat - cellStartBeat) / stepLengthBeats;
     hits.blocks.push_back({note.id, std::clamp(start, 0.0, 1.0), note.velocity, note.repeat, cells(note.repeatStep),
                            note.nudge * cells(note.nudgeStep)});
     if (hits.ids.empty()) {
@@ -129,13 +122,32 @@ using CellKey = long long;
 inline CellKey cellKey(int pitch, int step) noexcept { return static_cast<CellKey>(pitch) * 1000000 + step; }
 
 /** Every occupied cell of the clip at once, so a paint never rescans the notes per cell. */
-inline std::unordered_map<CellKey, CellHits> buildCellIndex(const synth::Clip& clip, double stepLengthBeats,
+inline std::unordered_map<CellKey, CellHits> buildCellIndex(const synth::Clip& clip, const synth::DrumCellGrid& cells,
                                                             double beatsPerBar) {
     std::unordered_map<CellKey, CellHits> index;
-    for (const auto& note : clip.notes)
-        addNoteToHits(index[cellKey(note.pitch, cellOf(note.startBeat, stepLengthBeats))], note, stepLengthBeats,
-                      beatsPerBar);
+    for (const auto& note : clip.notes) {
+        const int cell = cells.cellOf(note.startBeat);
+        addNoteToHits(index[cellKey(note.pitch, cell)], note, cells.start(cell), cells.step(), beatsPerBar);
+    }
     return index;
+}
+
+/** Drops the hits that start at or past `room` steps into the cell: a repeat in a shorter cell does not play them. */
+inline void dropHitsPast(CellHits& hits, double room) {
+    if (std::none_of(hits.blocks.begin(), hits.blocks.end(),
+                     [room](const HitBlock& block) { return block.start >= room - kBeatEpsilon; }))
+        return;
+    CellHits left = hits;
+    left.blocks.clear();
+    left.ids.clear();
+    left.velocity = 0;
+    for (const auto& block : hits.blocks)
+        if (block.start < room - kBeatEpsilon) {
+            left.blocks.push_back(block);
+            left.ids.push_back(block.id);
+            left.velocity = std::max(left.velocity, block.velocity);
+        }
+    hits = std::move(left);
 }
 
 /** The ids of every note in `index`. */

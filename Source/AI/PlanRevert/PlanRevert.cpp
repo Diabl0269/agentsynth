@@ -161,7 +161,7 @@ juce::var revertKeyedArray(const juce::Array<juce::var>& before, const juce::Arr
             if (sameVar(element, after.getReference(inAfter.at(key))))
                 continue;
             if (walk.conflicts != nullptr)
-                walk.conflicts->push_back({labelOf(element, part), "the part itself"});
+                walk.conflicts->push_back({labelOf(element, part), kWholePart});
             if (walk.keepMine)
                 result.add(element);
         } else {

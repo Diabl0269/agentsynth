@@ -606,7 +606,6 @@ public:
         module is still rendering, one transition behind. */
     bool isBypassed() const { return outputStage_.bypassedForRender(bypassedParam->get()); }
     void setBypassed(bool b) { bypassedParam->setValueNotifyingHost(b ? 1.0f : 0.0f); }
-
     /** Whether this module opted into `addMuteParameter()` (internal-only nodes such as Track In and Track Audio do
      *  not). A caller fanning `setMuted` out over arbitrary modules MUST check this first: `isMuted()` assumes it. */
     bool hasMuteParameter() const { return mutedParam != nullptr; }
@@ -616,6 +615,7 @@ public:
     void setAuditionAudible(bool on) noexcept { outputStage_.setAuditionAudible(on); }
     bool isAuditionAudible() const noexcept { return outputStage_.auditionAudible(); }
     void setChainFrozen(bool on) noexcept { outputStage_.setFrozen(on); }
+    bool isChainFrozen() const noexcept { return outputStage_.frozen(); }
     void setCableProbe(synth::CableProbe* probe) noexcept { outputStage_.setCableProbe(probe); }
     synth::ListenPoint& listenPoint() noexcept { return outputStage_.listenPoint(); }
 

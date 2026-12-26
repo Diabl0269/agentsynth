@@ -160,6 +160,11 @@ public:
      *  spliced through ports; no undo record of its own. Empty when the members cannot be grouped. */
     juce::String addCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
                                  const synth::MacroFace& face);
+    /** Quick controls: shows `face` on macro `macroId`'s folded card, folding it when open; with an empty id first
+     * groups `memberUuids` (one is enough) into a macro `name`. No undo record and no fold motion of its own: run it
+     * inside AppUndoManager::runAsRestore. False when nothing was changed. */
+    bool applyQuickControls(const juce::String& macroId, const juce::String& name,
+                            const std::vector<juce::String>& memberUuids, const synth::MacroFace& face);
     bool selectionHasCrossingMacroCable() const;
     void ungroupSelection();
     /** `recordUndo=false`: runs the `doAdd` mutation directly, with no
@@ -737,6 +742,8 @@ private:
     // ---- Internal-only helpers (no cross-file caller outside this class; original visibility
     // on GraphEditor was private and stays private here) ----
     void applyMacroCollapsed(const juce::String& macroId, bool collapsed);
+    juce::String groupNodes(const std::vector<juce::AudioProcessorGraph::NodeID>& ids, const juce::String& name,
+                            synth::MacroFaceRef face, bool autoCreatePorts);
     // True while a multi-macro toggle runs: its folds start together, after the last macro has changed.
     bool batchingFolds_ = false;
     // What the macros of a multi-macro fold pushed aside, held until the last of them has folded.

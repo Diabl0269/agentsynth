@@ -91,11 +91,10 @@ int DrumMachineComponent::stepAtX(double x) const noexcept {
     const auto* c = clip();
     if (c == nullptr)
         return -1;
-    const double stepLen = getStepBeats();
     const double rel = xToBeat(x) - c->startBeat;
     if (rel < 0.0)
         return -1;
-    const int step = drumgrid::cellOf(rel, stepLen);
+    const int step = cellGrid().cellOf(rel);
     return step < getStepCount() ? step : -1;
 }
 
@@ -103,9 +102,10 @@ juce::Rectangle<int> DrumMachineComponent::cellBounds(int row, int step) const {
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(row) < 0 || step < 0 || step >= getStepCount())
         return {};
-    const double stepLen = getStepBeats();
-    const double start = step * stepLen;
-    return cellRectForSpan(row, start, std::min(stepLen, c->lengthBeats - start)); // the last cell stops with the clip
+    const auto& cells = cellGrid();
+    const double start = cells.start(step);
+    return cellRectForSpan(row, start,
+                           std::min(cells.length(step), c->lengthBeats - start)); // the last cell stops with the clip
 }
 
 juce::Rectangle<int> DrumMachineComponent::cellRectForSpan(int row, double startBeatInClip, double lengthBeats) const {
@@ -138,9 +138,9 @@ juce::Rectangle<int> DrumMachineComponent::columnStrip(int step) const {
     const auto* c = clip();
     if (c == nullptr || step < 0)
         return {};
-    const double stepLen = getStepBeats();
-    const int x0 = static_cast<int>(std::floor(beatToX(c->startBeat + step * stepLen)));
-    const int x1 = static_cast<int>(std::ceil(beatToX(c->startBeat + (step + 1) * stepLen)));
+    const auto& cells = cellGrid();
+    const int x0 = static_cast<int>(std::floor(beatToX(c->startBeat + cells.start(step))));
+    const int x1 = static_cast<int>(std::ceil(beatToX(c->startBeat + cells.end(step))));
     return juce::Rectangle<int>(x0, canvasTop(), std::max(1, x1 - x0), gridRegion().getHeight())
         .getIntersection(gridRegion());
 }
@@ -174,7 +174,7 @@ void DrumMachineComponent::scrollAxisBy(int axis, double deltaPx) {
 // Scrolls just far enough that the cell is whole inside the grid, on both axes. The view flies there, as every view
 // jump does (docs/layout/animation.md#motion-rules); a key pressed mid-flight measures from where the view will rest,
 // so a held arrow scrolls as far as separate presses.
-void DrumMachineComponent::ensureCellVisible(Cell cell) {
+void DrumMachineComponent::ensureCellVisible(Cell cell, bool horizontal, bool vertical) {
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(cell.row) < 0)
         return;
@@ -182,19 +182,19 @@ void DrumMachineComponent::ensureCellVisible(Cell cell) {
     const bool flying = flyGoal_.has_value() && wheel_.isActive();
     const juce::Point<double> from = flying ? *flyGoal_ : juce::Point<double>(scrollPosition(0), scrollPosition(1));
     auto goal = from;
-    const double stepLen = getStepBeats();
-    const double left = (c->startBeat + cell.step * stepLen) * view_.pixelsPerBeat;
-    const double right = left + stepLen * view_.pixelsPerBeat;
-    if (left < from.x - kInViewSlackPx)
+    const auto& cells = cellGrid();
+    const double left = (c->startBeat + cells.start(cell.step)) * view_.pixelsPerBeat;
+    const double right = left + cells.length(cell.step) * view_.pixelsPerBeat;
+    if (horizontal && left < from.x - kInViewSlackPx)
         goal.x = left;
-    else if (right > from.x + grid.getWidth() + kInViewSlackPx)
+    else if (horizontal && right > from.x + grid.getWidth() + kInViewSlackPx)
         goal.x = std::max(0.0, right - grid.getWidth());
 
     const int top = rowTop(cell.row) + static_cast<int>(std::lround(scrollY_) - std::lround(from.y));
     const int height = rowHeightOf(slots_[(size_t)cell.row]);
-    if (top < grid.getY())
+    if (vertical && top < grid.getY())
         goal.y = from.y - (grid.getY() - top);
-    else if (top + height > grid.getBottom())
+    else if (vertical && top + height > grid.getBottom())
         goal.y = from.y + (top + height - grid.getBottom());
     goal.y = juce::jlimit(0.0, maxScrollY(), goal.y);
     if (goal == from)

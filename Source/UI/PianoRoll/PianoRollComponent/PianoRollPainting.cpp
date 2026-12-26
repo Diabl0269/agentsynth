@@ -189,6 +189,7 @@ void PianoRollComponent::paintGrid(juce::Graphics& g) {
 
     for (const auto& note : clip->notes)
         paintNote(g, note);
+    noteGlide_->presence().forEachLeaving([this, &g](const synth::MidiNote& note, bool) { paintNote(g, note); });
 }
 
 void PianoRollComponent::paintNote(juce::Graphics& g, const synth::MidiNote& note) {
@@ -202,19 +203,24 @@ void PianoRollComponent::paintNote(juce::Graphics& g, const synth::MidiNote& not
     if (rect.getRight() < 0 || rect.getX() > getWidth())
         return; // cheap offscreen cull, same reasoning as TimelineClipLaneArea::paintClip
 
-    const bool selected = selection_.contains(note.id);
+    const bool selected = selection_.contains(note.id) || noteGlide_->presence().wasSelected(note.id);
     // geom.pitch/geom.velocity (not note.pitch/note.velocity) so a mid-drag move or velocity scrub
     // is coloured by what is actually being previewed — including the out-of-scale colour, if the
     // drag has carried the note out of the active scale.
     const auto paint = resolveNoteColourFor(geom.pitch, geom.velocity, selected, note.muted);
-    const auto bodyBounds = rect.toFloat().reduced(0.5f, 1.0f);
+    const auto look = noteGlide_->presence().lookFor(note.id);
+    if (look.scale <= 0.0f || look.alpha <= 0.0f)
+        return;
+    auto bodyBounds = rect.toFloat().reduced(0.5f, 1.0f);
+    bodyBounds =
+        bodyBounds.withSizeKeepingCentre(bodyBounds.getWidth() * look.scale, bodyBounds.getHeight() * look.scale);
 
     // The muted dimming (desaturate + lower alpha, see NoteColour.h's kMutedNote* constants) is
     // baked into `paint` already — a muted note still gets exactly this same fill+outline paint,
     // just dimmed, so its selection halo survives the dimming the same way it always has.
-    g.setColour(paint.fill);
+    g.setColour(paint.fill.withMultipliedAlpha(look.alpha));
     g.fillRoundedRectangle(bodyBounds, 2.0f);
-    g.setColour(paint.border);
+    g.setColour(paint.border.withMultipliedAlpha(look.alpha));
     g.drawRoundedRectangle(bodyBounds, 2.0f, selected ? 2.0f : 1.0f);
 }
 

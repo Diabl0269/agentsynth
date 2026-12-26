@@ -180,6 +180,25 @@ double DrumMachineComponent::getStepBeats() const {
     return c != nullptr ? c->stepBeats(beatsPerBar()) : synth::Clip{}.stepBeats(beatsPerBar());
 }
 
+const synth::DrumCellGrid& DrumMachineComponent::cellGrid() const { return cellsOf(getStepBeats()); }
+
+// Asked for every cell of a paint, so each grid is built once for as long as what it is made of stays the same.
+const synth::DrumCellGrid& DrumMachineComponent::cellsOf(double stepBeats) const {
+    const auto* c = clip();
+    const double start = c != nullptr ? c->startBeat : 0.0;
+    const double length = c != nullptr ? c->lengthBeats : 0.0;
+    const auto revision = transport_ != nullptr ? transport_->getTempoMapRevision() : 0;
+    auto& cache = gridCache_;
+    if (cache.clipStart != start || cache.clipLength != length || cache.transport != transport_ ||
+        cache.tempoMapRevision != revision)
+        cache = {start, length, transport_, revision, {}};
+    const auto found = cache.byStep.find(stepBeats);
+    if (found != cache.byStep.end())
+        return found->second;
+    const auto* meter = transport_ != nullptr ? &transport_->getTempoMap() : nullptr;
+    return cache.byStep.emplace(stepBeats, synth::DrumCellGrid(start, length, stepBeats, meter)).first->second;
+}
+
 // One step of the grid a setting was written on (Clip::swingStep and the like), else of the grid on screen.
 double DrumMachineComponent::ownStepBeats(const synth::OwnStep& own) const {
     return own.isSet() ? own.beats(beatsPerBar()) : getStepBeats();
@@ -206,10 +225,7 @@ void DrumMachineComponent::showGridChoice() {
     stepsCombo_.setSelectedId(0, juce::dontSendNotification);
 }
 
-int DrumMachineComponent::getStepCount() const {
-    const auto* c = clip();
-    return c != nullptr ? drumgrid::stepCount(c->lengthBeats, getStepBeats()) : 0;
-}
+int DrumMachineComponent::getStepCount() const { return clip() != nullptr ? cellGrid().count() : 0; }
 
 //==============================================================================
 void DrumMachineComponent::openClip(synth::ClipId id) {
@@ -301,6 +317,13 @@ void DrumMachineComponent::fitViewToClip() {
     setHorizontalView(fitted, c->startBeat);
 }
 
+// The cells come from the live tempo map but the hits from the last refresh, so a change of signature must refresh
+// before the next paint: one frame of old hits on new cells shows as a jump before the glide.
+void DrumMachineComponent::followTimeSignature() {
+    if (isOpen() && transport_ != nullptr && transport_->getTempoMapRevision() != shownTempoMapRevision_)
+        refreshFromDoc();
+}
+
 void DrumMachineComponent::refreshFromDoc() {
     if (!clipId_.isValid())
         return;
@@ -315,7 +338,7 @@ void DrumMachineComponent::refreshFromDoc() {
         undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     const auto returned =
         restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
-    const bool sameGrid = std::abs(cellsStepBeats_ - getStepBeats()) < 1.0e-12;
+    const bool sameGrid = shownCells_.sameCells(cellGrid());
     glideRestore_ = restored; // a velocity an undo or redo changed glides (cells and lanes), a live edit does not
     if (!sameGrid)
         resetSelection(); // its steps were cells of the old grid
@@ -345,7 +368,7 @@ std::optional<DrumMachineComponent::Cell> DrumMachineComponent::firstReturnedHit
     before.reserve(seenNotes_.size());
     for (const auto& note : seenNotes_)
         before.push_back(note.id);
-    const double stepBeats = getStepBeats();
+    const auto& cells = cellGrid();
     std::optional<Cell> first;
     for (const auto& note : clip.notes) {
         if (std::find(before.begin(), before.end(), note.id) != before.end())
@@ -353,7 +376,7 @@ std::optional<DrumMachineComponent::Cell> DrumMachineComponent::firstReturnedHit
         const int row = rowOfPitch(note.pitch);
         if (row < 0)
             continue;
-        const Cell cell{row, drumgrid::cellOf(note.startBeat, stepBeats)};
+        const Cell cell{row, cells.cellOf(note.startBeat)};
         if (!first || cell.row < first->row || (cell.row == first->row && cell.step < first->step))
             first = cell;
     }
@@ -450,6 +473,7 @@ void DrumMachineComponent::pushRowsToLabels() {
         }
         rows.push_back(std::move(row));
     }
+    leaveDepartingRow();
     labels_.setRows(std::move(rows));
 }
 

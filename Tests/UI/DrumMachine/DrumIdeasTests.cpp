@@ -7,6 +7,8 @@
 
 namespace {
 
+const synth::DrumCellGrid kSixteenthCells(4.0, 0.25);
+
 using namespace synth::ui::drumideas;
 
 Grid fourBars() { return {16.0, 4.0, 0.25}; }
@@ -113,11 +115,11 @@ TEST(DrumIdeasVaryTest, TheSameSeedGivesTheSameTakeAndAnotherSeedAnotherOne) {
 TEST(DrumIdeasVaryTest, TheChangedCellsAreExactlyTheCellsThatDiffer) {
     const auto base = starter(Style::House, fourBars());
     const auto result = vary(base, fourBars(), 0.4, 3);
-    EXPECT_EQ(result.changed, changedCells(base, result.notes, 0.25));
-    EXPECT_TRUE(changedCells(base, base, 0.25).empty());
+    EXPECT_EQ(result.changed, changedCells(base, result.notes, kSixteenthCells));
+    EXPECT_TRUE(changedCells(base, base, kSixteenthCells).empty());
     auto moved = base;
     moved[0].startBeat += 0.25;
-    EXPECT_EQ(changedCells(base, moved, 0.25).size(), 2u) << "the cell it left and the cell it entered";
+    EXPECT_EQ(changedCells(base, moved, kSixteenthCells).size(), 2u) << "the cell it left and the cell it entered";
 }
 
 TEST(DrumIdeasRandomizeTest, KeepKickAndSnareKeepsThemExactlyAndRandomizesTheRest) {
@@ -355,7 +357,7 @@ TEST(DrumIdeasVaryTest, LeaningKeepsProtectedHitsAndChangedCellsStayCorrect) {
             EXPECT_TRUE(hasNote(result.notes, bar * 4.0 + 1.0, 38)) << "the backbeat stays";
             EXPECT_TRUE(hasNote(result.notes, bar * 4.0 + 3.0, 38)) << "the backbeat stays";
         }
-        EXPECT_EQ(result.changed, changedCells(base, result.notes, 0.25));
+        EXPECT_EQ(result.changed, changedCells(base, result.notes, kSixteenthCells));
     }
 }
 

@@ -45,6 +45,8 @@ void MainComponent::timelineChanged(const synth::TimelineDoc&) {
     // a track colour edit (including the picker's live preview, which never reaches a rebuild) re-tints the
     // mixer columns in place; a no-op for every other doc change.
     bottomDock.refreshMixerTrackColours();
+    if (controlSurfaces_)
+        controlSurfaces_->controller.stripsMayHaveChanged();
 }
 
 // Publishes the doc to the engine and re-resolves the recorder's per-lane parameter bindings

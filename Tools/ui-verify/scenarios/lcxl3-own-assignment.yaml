@@ -1,0 +1,44 @@
+# A control assigned by hand keeps that job over the automatic one, and clearing it brings the automatic job back.
+#
+# What a user does: has a Launch Control XL 3 whose first fader is assigned to the master volume (fixture
+# MidiRemoteLcxl3Own) and two Oscillator tracks. In the Controllers tab Fader 1 is violet and names the master volume
+# while the other faders name channels. Removing the assignment in the inspector gives Fader 1 back to Oscillator 1.
+record: true
+motion: true
+save_project: lcxl3-own-assignment
+skip_reopen_check: "the assignment lives with the controller, and which control is picked is not saved"
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteLcxl3Own"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: window, x: 1308, y: 671}
+  - wait: {settleMs: 600}
+  - drag: {from: window, fromX: 800, fromY: 657, to: window, toX: 800, toY: 300}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 64, y: 345}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 234, y: 588}
+  - wait: {settleMs: 600}
+  - expect: {id: controlJobNote, contains: {text: "Used in Mixer and Control"}}
+  - hover: {id: statusBarStrip}                                 # no tooltip over the faders
+  - wait: {settleMs: 600}
+  - screenshot: {name: own-fader}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 100]}       # Fader 1 moves the master volume, not channel 1
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 40]}
+  - wait: {settleMs: 600}
+  - screenshot: {name: own-fader-moved}
+  - glide: {name: clear-gives-the-job-back, frames: 12, crop: {x: 200, y: 560, w: 700, h: 100}, do: {click: {id: assignmentForgetButton0}}}
+  - wait: {settleMs: 600}
+  - expect: {id: controlJobNote, contains: {text: "Automatic: Oscillator 1, Volume"}, within_ms: 3000}
+  - screenshot: {name: automatic-again}
+  - mark: {check: 2, name: clear-gives-the-job-back}

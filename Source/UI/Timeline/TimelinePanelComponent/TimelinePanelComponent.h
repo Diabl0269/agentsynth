@@ -190,9 +190,8 @@ public:
     // See TimelinePanelClipClipboard.cpp for why this panel owns the clipboard.
 
     // Copies the CURRENTLY SELECTED clips (notes, name, length, muted flag, audio fields), with
-    // starts RELATIVE to the earliest selected clip's start, into an internal clipboard, replacing
-    // whatever was there. Returns false (clipboard untouched) when nothing is selected or there's
-    // no doc.
+    // starts RELATIVE to the earliest selected clip's start, into an internal clipboard, replacing whatever was
+    // there. Returns false (clipboard untouched) when nothing is selected or there's no doc.
     bool copySelectedClips();
     // True once copySelectedClips() has captured at least one clip and nothing has cleared it
     // since — getCommandInfo's Paste-active gate for the TimelineClips surface.
@@ -203,9 +202,8 @@ public:
     // the whole paste; the pasted clips end up selected. Returns false (no-op) when the clipboard is
     // empty, there's no doc, or every clip was skipped. `growSection` (Option) grows a section instead of trimming.
     bool pasteClipsAtPlayhead(bool growSection = false);
-    // repeatSelectedClips(1): one copy of the whole selection, starting where the selection ends, in
-    // one recordTimelineChange; the new clips end up selected. Returns false when nothing is
-    // selected or there's no doc.
+    // repeatSelectedClips(1): one copy of the whole selection, starting where the selection ends, in one
+    // recordTimelineChange; the new clips end up selected. Returns false when nothing is selected or there's no doc.
     bool duplicateSelectedClips();
 
     // copySelectedClips() followed by deleting the selection, as ONE recordTimelineChange — so
@@ -240,6 +238,7 @@ public:
     void openDrumMachine(synth::ClipId id);
     bool openDrumMachineOnTrack(synth::TrackId trackId);
     void closeDrumMachine();
+    void timeSignatureChanged(); // call at once, not on the next poll: an open drum grid moves its cells
     void openAudioClipEditor(synth::ClipId id);
     void closeAudioClipEditor();
     synth::ui::AudioClipEditorComponent& getAudioClipEditor() const noexcept;
@@ -256,8 +255,7 @@ public:
     // Right-click-any-knob (ModuleComponent -> GraphEditor::onAutomateParameterRequested ->
     // MainComponent::automateParameter) lands in showAutomationLane().
 
-    /** Expands the lane's track, scrolls its row into view and focuses its editor. No-op for a lane
-     *  that doesn't resolve. */
+    /** Expands the lane's track, scrolls its row into view and focuses its editor. No-op if it doesn't resolve. */
     void showAutomationLane(synth::LaneId id);
     /** The lane last shown or focused; invalid when none. */
     synth::LaneId getSelectedAutomationLane() const noexcept { return selectedAutomationLane_; }
@@ -877,7 +875,7 @@ private:
 
     // ---- Cursor glide (TimelinePanelCursorGlide.cpp) ----
     bool handleCursorGlideKey(const juce::KeyPress& key);
-    bool handleTempoTapKey(const juce::KeyPress& key); // Return on the ringed tempo field (TopBarKeys.cpp)
+    bool handleTempoTapKey(const juce::KeyPress& key); // Return on the ringed tempo field (TopBar.cpp)
     /** Pages the view to show `beat` when it is off screen: the follow-playhead behaviour. */
     void pageViewToShowBeat(double beat);
     synth::ui::TimelineCursorGlide::Host makeCursorGlideHost();
@@ -940,9 +938,8 @@ private:
 
     // Non-owning, may stay null (see setShortcutManager); the destructor's definition has the lifetime contract.
     ShortcutManager* shortcuts_ = nullptr;
-    // Mirrors `shortcuts_` (set together in setShortcutManager), used ONLY by the destructor.
-    // Automatically null once the referenced ShortcutManager is destroyed, unlike `shortcuts_`
-    // itself, which cannot know.
+    // Mirrors `shortcuts_` (set together in setShortcutManager), used ONLY by the destructor: unlike `shortcuts_`,
+    // it turns null on its own once the referenced ShortcutManager is destroyed.
     juce::WeakReference<ShortcutManager> shortcutsWeak_;
     // juce::ChangeListener — rebuilds the tool-strip/snap/follow tooltips on every bindings change.
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -989,8 +986,9 @@ private:
     juce::Rectangle<int> trackHeaderBounds_;
     juce::Rectangle<int> lanesBounds_;
     juce::Rectangle<int> gridLanesBounds_; // lanesBounds_ minus the ruler strip at its top
-
     std::vector<juce::Component*> topBarStops();
+    void initTransportFold();
+    std::unique_ptr<class TransportRowFold> fold_;     // TimelinePanelTopBar.cpp
     std::unique_ptr<KeyRing> topBarKeys_;              // the top bar's key ring, built in the constructor
     std::unique_ptr<juce::Component> topBarRingProbe_; // hidden; reports the ring to test mode
 

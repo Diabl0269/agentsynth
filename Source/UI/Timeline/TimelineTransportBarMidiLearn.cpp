@@ -158,8 +158,9 @@ void TimelineTransportBar::setMidiLearnArmedAction(const juce::String& actionId)
 void TimelineTransportBar::collectPickCandidates(std::vector<PickCandidate>& out) const {
     for (const GlyphButton* button : std::initializer_list<const GlyphButton*>{
              &playStopButton_, &recordButton_, &loopButton_, &metronomeButton_, &tapButton_})
-        out.push_back(
-            {const_cast<GlyphButton*>(button), synth::midi::PickTarget::action(actionIdForGlyph(button->getGlyph()))});
+        if (button->isVisible()) // a folded button is not on screen to be picked
+            out.push_back({const_cast<GlyphButton*>(button),
+                           synth::midi::PickTarget::action(actionIdForGlyph(button->getGlyph()))});
 }
 
 juce::String TimelineTransportBar::findMidiLearnableActionForTest(const juce::Component* component) const {
@@ -237,13 +238,13 @@ void TimelineTransportBar::paintMidiLearnOverlays(juce::Graphics& g) {
     for (const auto& [glyph, state] : midiLearnMappedBadges_) {
         if (!state.mapped)
             continue;
-        if (auto* button = glyphButtonForAction(actionIdForGlyph(glyph)))
+        if (auto* button = glyphButtonForAction(actionIdForGlyph(glyph)); button != nullptr && button->isVisible())
             synth::ui::midilearn::paintMidiMappedBadge(g, button->getBounds(), badgeColour);
     }
 
     if (midiLearnArmedActionId_.isEmpty())
         return;
-    if (auto* button = glyphButtonForAction(midiLearnArmedActionId_))
+    if (auto* button = glyphButtonForAction(midiLearnArmedActionId_); button != nullptr && button->isVisible())
         synth::ui::midilearn::paintMidiLearnArmedOutline(g, button->getBounds(), armedColour, midiLearnArmedSinceMs_);
 }
 

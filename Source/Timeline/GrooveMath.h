@@ -4,6 +4,7 @@
 // Swing and Humanise fields, applied at playback and never written into notes) and what the piano roll's Groove menu
 // writes into the notes on purpose. One definition of "60% swing" or "100% humanise", so the two never disagree.
 
+#include "Timeline/DrumCellGrid.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,17 @@ inline double swingDelayBeats(double swing, double startBeat, double step, doubl
     if (std::abs(index - nearest) > 1.0e-6 || (static_cast<long long>(nearest) & 1LL) == 0)
         return 0.0;
     const double delay = (swing - Clip::kStraightSwing) * 2.0 * step;
+    return startBeat + delay < clipLength ? delay : 0.0;
+}
+
+// The same on a drum clip's cells. Where they start again at bar lines so does the count of steps, and a cell its bar
+// cuts short is delayed by that much less, so its hit stays inside it.
+inline double swingDelayBeats(double swing, double startBeat, const DrumCellGrid& cells, double clipLength) noexcept {
+    if (!cells.restartsAtBars())
+        return swingDelayBeats(swing, startBeat, cells.step(), clipLength);
+    if (swing <= Clip::kStraightSwing || !cells.isOffBeat(startBeat))
+        return 0.0;
+    const double delay = (swing - Clip::kStraightSwing) * 2.0 * cells.length(cells.cellOf(startBeat));
     return startBeat + delay < clipLength ? delay : 0.0;
 }
 

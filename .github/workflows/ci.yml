@@ -610,7 +610,7 @@ jobs:
           done
 
     - name: Run Tests
-      run: bash scripts/ci-asan-run-tests.sh # sequential shards, no xvfb (bare Xvfb: JUCE peers die on BadAtom)
+      run: ASAN_TEST_SHARDS=16 bash scripts/ci-asan-run-tests.sh # sequential shards (8 filled the 16 GB), no xvfb (bare Xvfb: JUCE peers die on BadAtom)
 
   build-and-test-macos:
     name: Build and Test (macOS)

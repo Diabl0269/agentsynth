@@ -243,7 +243,7 @@ the math (`Layout/PointEditing/LineMorph.h`) is shared with the lanes ([automati
 Deleting a canvas card shrinks it away and Cmd+Z grows it back. The model change (delete, undo, redo) is still
 instant and one undo step; the animation is a paint-only layer in `CardGlideAnimator` (`CardGlideAnimatorGhosts.cpp`),
 drawn by the same overlay as the glide. `Source/UI/Layout/ExitEnterTimeline.h` is the shared, pure phase timeline for
-every surface that animates a delete:
+every surface that animates a delete: Piano-roll notes grow and shrink on undo and redo only ([piano roll](../timeline/piano-roll.md)).
 
 - **Delete:** exit (the item shrinks toward its centre, 180 ms) THEN gap (the cards that moved close up, 200 ms).
 - **Cmd+Z / redo:** gap (neighbours make room, 200 ms) THEN grow (the item grows back from its centre, 180 ms) THEN a
@@ -283,7 +283,7 @@ every surface that animates a delete:
   change (`TimelinePanelComponent::noteTracksLeaving`, `MixerPanelComponent::noteColumnsLeaving`, called by
   `MainComponent::deleteTrack`, by `AppUndoManager::setTrackListHooks` and, for the mixer, at the top of its rebuild); a
   list that regains a row is pictured after the change. `finishTrackListChange` / `finishColumnChange` start the motion once
-  the change and its rebuilds have landed. A change with the piano roll open lands at once. Deleting a track also takes its
+  the change and its rebuilds have landed. A change with the piano roll open lands at once. An undo that returns a track wholly out of view glides the list to it instead of growing the row (at once under Reduce Motion): a picture of the list would hold it still while it scrolled. Deleting a track also takes its
   macro and the modules only it used off the canvas (`MainComponent::deleteTrack` opens a `CardGlideAnimator::Scope` around
   the one undo step), so the row, the mixer column, the macro card and the cards leave together by the same exit and gap
   phases, and Cmd+Z grows them all back together. Reduce Motion is the plain fade; Animations Off and an off-screen panel
@@ -309,7 +309,6 @@ every surface that animates a delete:
   cards. A macro that only folds or unfolds is no delete: its card is hidden, not removed, so it never ghosts (the
   [fold](#macro-fold) animates it). A macro that merely loses its border (ungrouped) keeps its modules and does not
   ghost either.
-
 ### Adding a module between others
 
 The gap a drag opens between two cards ([layout rule](layout.md#making-room-for-a-module-dropped-between-others)) moves
@@ -914,8 +913,8 @@ Reduce Motion the icons sit still in their kind colour and the Steps fold opens 
 | Step icon, while its step runs | one 1.6 s linear cycle on a driver that restarts itself, in its own way per kind (a line draws, a row slides in, notes drift and fade, blocks slide, a curve draws, a knob pulses, a cable draws, sliders glide, a wave scrolls, a warning blinks, meter bars rise); finished, it is a still check | `StepIconView`, `paintStepIcon` |
 | Edit-plan row icons | still before Apply; on Apply each plays one cycle in order (180 ms apart) and settles into a check | `EditPlanCard` |
 | Progress bar | tweens to the new fraction over 200 ms (`easeOutCubic`) | `BuildStepsCard` |
-| Steps fold | one timeline `openMs`, played forwards to open and backwards to close, retargeting from where it is: the sunken box grows and fades in over 300 ms (`easeOutCubic`); Reduce Motion plays it as 80 ms; the running-step ring glides block to block over 180 ms (`easeOutCubic`), fades in and out; the Details fold, thumbs and comment row use `FadeVisibility` with the height following | `BuildStepsCard`, `StepBlockBox` |
-| Fold chevron | `ChevronTurn`, 160 ms | `BuildStepsCard` |
+| Steps fold (its chevron: `ChevronTurn`, 160 ms) | one timeline `openMs`, played forwards to open and backwards to close, retargeting from where it is: the sunken box grows and fades in over 300 ms (`easeOutCubic`); Reduce Motion plays it as 80 ms; the running-step ring glides block to block over 180 ms (`easeOutCubic`), fades in and out; the Details fold, thumbs and comment row use `FadeVisibility` with the height following | `BuildStepsCard`, `StepBlockBox` |
+| The offer to change the song | `FadeVisibility` (160 ms in and out), the card's height following so the rows below glide; new words cross-fade from a picture of the old ones while the height glides; under Reduce Motion it only fades | `SongChangeOffer`, `BuildStepsCard` |
 
 ## The time-bounded animation rule
 

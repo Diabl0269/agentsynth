@@ -285,3 +285,41 @@ TEST(TimelineTrackDeleteMotion, ANewDeleteLandsTheOneStillPlaying) {
     EXPECT_EQ(f.motion().exitGhostCount(), 1);
     EXPECT_FALSE(f.motion().drawnRectFor(keyOf(f.a)).has_value()) << "the first one is not in the second's picture";
 }
+
+// Regression test for FRO3249: an undo that brought a row back below a short panel jumped the list to it at once
+TEST(TimelineTrackDeleteMotion, AReturnedRowBelowTheViewIsGlidedToNotJumpedTo) {
+    for (const bool reduced : {false, true}) {
+        ReducedMotionGuard guard(reduced);
+        Fixture f;
+        f.panel.setSize(1200, 220);
+        TrackId last;
+        for (int i = 0; i < 8; ++i)
+            last = f.doc.addTrack(TrackKind::Midi, "T");
+        f.undo.beginNewTransaction();
+        f.panel.forceTrackGlideForTest(true);
+        auto& tween = f.panel.getWheelForTest().tween();
+        tween.setAnimateOffScreenForTest(true);
+        f.deleteTrackLikeTheApp(last);
+        f.motion().finishNow();
+        f.panel.getViewState().trackScrollY = 0;
+        f.panel.resized();
+        const int top = f.headerY(0);
+
+        ASSERT_TRUE(f.undo.undo());
+
+        const double atOnce = f.panel.getViewState().trackScrollY;
+        if (reduced) {
+            EXPECT_GT(atOnce, 0.0) << "no glide under Reduce Motion: the row is shown at once";
+            continue;
+        }
+        EXPECT_EQ(atOnce, 0.0);
+        EXPECT_EQ(f.headerY(0), top) << "the rows on screen have not moved yet";
+        EXPECT_FALSE(f.motion().isRunning()) << "no still picture over a moving list";
+        tween.stepForTest(0.0);
+        tween.stepForTest(synth::ui::ScrollTweenRunner::kDurationMs * 0.25);
+        const double part = f.panel.getViewState().trackScrollY;
+        EXPECT_GT(part, 0.0);
+        tween.stepForTest(synth::ui::ScrollTweenRunner::kDurationMs);
+        EXPECT_GT(f.panel.getViewState().trackScrollY, part);
+    }
+}

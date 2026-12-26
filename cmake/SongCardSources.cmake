@@ -38,4 +38,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ChatEmptyState.cpp
     Source/UI/Assistant/AIChatComponent/SongPlayButton.h
     Source/UI/Assistant/AIChatComponent/SongPlayButton.cpp
+    Source/UI/Assistant/AIChatComponent/SongChangeOffer.h
+    Source/UI/Assistant/AIChatComponent/SongChangeOffer.cpp
+    Source/UI/Assistant/AIChatComponent/SongSteering.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSteer.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSteer.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSteerOffer.cpp
 )

@@ -55,12 +55,14 @@ public:
                 taps.compared.push_back({strip, at->second.tap});
         return taps;
     }
+    std::shared_ptr<synth::ListenTap> outputTapFor(const juce::String&) override { return output.tap; }
     bool isPlugin() const override { return plugin; }
     std::shared_ptr<synth::ListenHub> hub() const override { return manualHub; }
 
     std::shared_ptr<synth::ListenHub> manualHub = std::make_shared<synth::ListenHub>(synth::ListenHub::Drive::Manual);
     synth::CompareChannels shown;
     TapFeed edited;
+    TapFeed output; // the EQ's own, before the fader
     std::map<juce::String, TapFeed> feeds;
     bool plugin = false;
     int asked = 0;

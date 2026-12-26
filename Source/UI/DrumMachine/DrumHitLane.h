@@ -98,6 +98,8 @@ public:
     /** The columns moved `movedPx` under the still `pointer`: the hits that passed under it take its height. */
     void followScroll(int movedPx, juce::Point<int> pointer);
 
+    /** Left/Right moved the keyboard to the hit on `step`: the owner scrolls it into view. */
+    std::function<void(int step)> onHitFocused;
     /** Fired once per gesture (a whole drag, or one key press) with the hits whose value changed. */
     std::function<void(const std::vector<Hit>& changed)> onCommit;
 

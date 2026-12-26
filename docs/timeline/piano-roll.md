@@ -292,9 +292,14 @@ Everything below is `EditTool::Select`'s table; the other five tools replace it 
 **Edit tools**). Each previews locally — a member delta, length or velocity read back by `paint()`
 through `effectiveGeometryFor()` — and commits ONCE via `AppUndoManager::recordTimelineChange` on
 mouse-up, so a multi-note move, scrub or delete is one undo step. **Undo of a delete selects the notes it returns** (the
-roll sees an undo or redo through `RestoreWatch`, diffs its note ids and scrolls the first returned note into view; one
+roll sees an undo or redo through `RestoreWatch`, diffs its note ids and glides the first returned note into view (at once under Reduce Motion); one
 returned note is the focused note, so Alt+Left/Right and Delete act on it); a redo that deletes them again leaves nothing
 selected, as Delete does. A paste, duplicate or edit from another view never takes the selection.
+
+**An undo or redo that adds or removes notes moves them** (`NotePresence`): a returned note grows from its own middle
+(110 ms, `easeOutBackGrow`) and a removed one shrinks into it (`easeInCubic`), with its velocity stick rising or
+sinking alongside; reversing mid-way continues from the size drawn. A leaving note is drawn only, never hit. Reduce
+Motion fades instead; Animations Off and a hidden roll land at once. Notes added or deleted directly land at once.
 
 | Gesture | Effect |
 |---|---|
@@ -371,8 +376,8 @@ transposing by one row keeps the arrow keys.
 
 Motion: the notes' geometry is final at once and the drawn start, length and pitch trail it, easing over 160 ms
 (`NoteGlide`, a `KeyedTween` pair, the same glide an undo or redo of any of these takes). A drag commit, a nudge and
-every other live edit land plain, and Reduce Motion or Animations Off land every glide plain. A deleted note is gone at
-once, as with the Delete key; a velocity change repaints at once (the velocity strip's own glide runs on undo only).
+every other live edit land plain, and Reduce Motion or Animations Off land every glide plain. A note the pick deletes is gone
+at once, as with the Delete key (an undo or redo of it grows or shrinks it, below); a velocity change repaints at once (the velocity strip's own glide runs on undo only).
 
 ## Groove: swing, timing drift and another clip's feel
 

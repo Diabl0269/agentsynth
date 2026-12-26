@@ -105,10 +105,23 @@ comes from. The grid and the ideas read it; playback does not (see [the grid is 
   box shows the note it equals (16 in 4/4 is 1/16); one that equals none (16 cells in a 7/8 bar) reads "16/bar" and
   selects nothing.
 
-The two replace each other. Cells are counted from the clip's start and run on over bar lines, so dotted cells do not
-restart at a bar, as on the timeline's own dotted grid; the last cell is cut where the clip ends. The grid is one
-size for the whole clip: a time-signature change along the song does not restart it at bar lines, which the timeline's
-grid does.
+The two replace each other. Where the cells start is one list, `synth::DrumCellGrid`
+(`Source/Timeline/DrumCellGrid.h`), built from the clip's place, a step and the song's meter map. The grid on screen
+(`DrumMachineComponent::cellGrid`), the ideas and playback (`TimelineSnapshot::buildFrom`) all ask it; nothing else
+multiplies a step number by a step length.
+
+- **One bar length in the clip**: cells are counted from the clip's start and run on over bar lines, so dotted cells do
+  not restart at a bar, as on the timeline's own dotted grid.
+- **The bar length changes inside the clip**: cells start again at every bar line of the clip, on the lines the
+  timeline's grid draws there (`TimelineViewState::onBarGrid`). The last cell of a bar is cut at the bar line (1/8D in
+  4/4 ends on a cell of 1/16), and a hit placed in it is as long as the cell. A clip that starts inside a bar can begin
+  with a short cell. A change on the clip's first or last beat, or a tempo change, does not count.
+
+The last cell is cut where the clip ends. A signature edit moves the cells of an open clip the way a grid change does
+([motion](#motion)); the hits keep their beats. The change refreshes the grid at once
+(`TimelinePanelComponent::timeSignatureChanged`), not on the next poll: the cells come from the live tempo map, so a
+paint in between would draw the old hits on the new cells. Guard: `DrumCellGridTests` compares the cells with the
+timeline's lines.
 
 ### The grid is a view
 
@@ -218,9 +231,11 @@ set on are counted from 0; a note whose clip-relative start is on an ODD step (w
 `(swing - 0.5) * 2 * step`, so at 0.75 the off-beat of a pair sits at 75% of the pair (a triplet feel). Notes off the
 grid are untouched, the note keeps its length (its end follows, clamped to the clip end as before), and a shift that
 would push the start past the clip end is dropped. The clip's run is always stable-sorted again, since a swung or nudged
-note can pass an off-grid one. A step is `Clip::swingStep` ([the grid is a view](#the-grid-is-a-view)) with the bar length of the transport's requested time signature (a change republishes through `TransportService::onTimeSignatureChanged`),
-which the engine passes to `buildFrom` on every publish (a time-signature change reaches playback at the next
-publish, not at once).
+note can pass an off-grid one. A step is `Clip::swingStep` ([the grid is a view](#the-grid-is-a-view)) with the bar length of the
+transport's requested time signature, which the engine passes to `buildFrom` with the meter map on every publish. A
+time-signature change, the song's first or one along it, republishes through
+`TransportService::onTimeSignatureChanged`. Where [cells start again at bar lines](#cell-mapping) the count of steps
+does too, and a cell its bar cuts short is swung by its own length, so its hit stays inside it.
 
 The grid keeps its cells on the grid. A hit that plays off its cell start shows a small tick inside its cell, at how far
 into the step it plays ([marks](#grid-marks)). The playhead column is real time, and a swung hit flashes when it plays,
@@ -250,6 +265,8 @@ For every note that survives mute and solo, with `step` the own step of the sett
   stays in the clip but does not play. A length of 0, or one at least as long as the clip, changes nothing. Example:
   Closed hat (42) at length 12 in a one-bar 16-step clip plays steps 1..4 again at 13..16, and a note stored at step 14
   stays silent (step 14 plays the copy of step 2).
+  Where [cells start again at bar lines](#cell-mapping) the length still counts cells: a repeat is L cells on, and a hit
+  whose place in its cell a shorter cell does not have is left out of that repeat.
 - **Swing**: the drum's own swing when set, else the clip's, by the usual odd-step rule on the occurrence's start.
 - **Start** (clip-relative) = occurrence start + swing delay + `nudge * step` + humanise timing. A start below 0 plays
   at 0; a start at or past the clip end is dropped.
@@ -378,8 +395,8 @@ then 0% to 100% in tens, the same mapping as the Swing field) and Reset (clears 
 clip, Change colour..., Use the default colour, Hide pad and Show pad follow after a line (see [A Drum Kit's pads as rows](#a-drum-kits-pads-as-rows)). Each
 choice is one undo step and is announced. A right-click on a name opens the menu without selecting the row.
 
-**Keys.** Four rebindable actions in the Drum Machine category act on the row of the focused name button, else the
-grid's focused row: `drumMachineRowShorter` (Alt+Left) and `drumMachineRowLonger` (Alt+Right) move the end by a step,
+**Keys.** Four rebindable actions in the Drum Machine category act on the row of the focused name, M or S button, else
+the grid's focused row (on M and S only the Alt+Shift pair: plain Alt+Left/Right there step along the Tab walk): `drumMachineRowShorter` (Alt+Left) and `drumMachineRowLonger` (Alt+Right) move the end by a step,
 `drumMachineRowShorterBar` (Alt+Shift+Left) and `drumMachineRowLongerBar` (Alt+Shift+Right) by a bar of the clip's
 grid. Each press is one undo step and is announced; shortening stops at 1 step, lengthening to the clip's end clears the
 length, and a press that changes nothing makes no undo step. The grid claims these chords before the timeline's clip-move
@@ -416,7 +433,8 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   `AppUndoAware`) and leans the takes. It is written inside the starter's own undo step, so one undo brings back the
   notes and the genre together. Fills and takes leave it alone. House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
   Afrobeat, Lo-fi. A style's one-bar pattern (16 sixteenths on the default rows, Trap with hat rolls on 32nds) is
-  repeated across the clip and replaces its notes. A grid that cannot hold a sixteenth (Trap: a 32nd) of the bar on its
+  repeated across the clip and replaces its notes (from each bar line, when the bar length changes inside the clip: a
+  shorter bar drops the end of the pattern). A grid that cannot hold a sixteenth (Trap: a 32nd) of the bar on its
   cells, so also a triplet or dotted one, becomes 16 (32) steps per bar in the same undo step. The tempo is not changed.
 - **Fills**: "Snare roll" and "Tom fill" buttons and an "Every 4th bar" toggle (`drumideas::addFill`). A fill replaces
   every note except kicks (35, 36) in the last beat (snare roll: four rising sixteenths on the snare, loudness 60 to 120,
@@ -482,6 +500,8 @@ Option-drag, paste and Cmd+D place copies the same way (`DrumMachineClipboard.cp
 - Nothing is written past a drum's end or the clip's end.
 - Every setting of every hit travels (loudness, chance, repeat, flam, nudge, mute, condition, and the step each was set
   on), even when the Grid was changed between copy and paste.
+- In a clip whose [cells start again at a bar line](#cell-mapping), the block's left edge lands on a cell's start and its
+  hits keep their distance in beats, so a copied bar lands on the same beats of another bar.
 - One undo step. A drag that ends where it began writes none.
 
 Whether a drag copies is decided by Option at the press. A preview of the hits follows the pointer with an
@@ -501,15 +521,18 @@ by 10, Cmd+Left and Cmd+Right carry the hit, Shift+arrows extend the [selection]
 [length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent",
 "Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise and Ideas, each with a name and a
-tooltip, then back to the grid; the next Tab leaves for the next region, and Shift+Tab walks backwards
-([Clip editor Tab walk](focus.md#clip-editor-tab-walk)). Each row's name, M and S and the lanes are not on the walk:
-they are reached with the pointer.
+tooltip; then each drum's name, M and S, top to bottom; then the open lanes; then the lane chips (Left/Right pick a
+chip, Return shows or hides its lane), then back to the grid. The next Tab leaves for the next region, and Shift+Tab
+walks backwards ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)), so Shift+Tab from the grid lands on the chips.
+On a name, M or S, Up and Down go to the same control of the drum above or below, and a row out of view scrolls in.
+On a lane, Left/Right move between hits (the grid scrolls to the hit) and Up/Down change the value; Alt+Left/Right
+leave it for the neighbouring stop. A lane with no hits wears the focus ring round its bars.
 
 ## Motion
 
 Hits grow in over 110 ms and shrink out when removed; rows arriving or leaving animate too. Undo and redo take the
 same path, because the grid follows every document change: the hits an idea added shrink out and the ones it
-replaced grow back. When the step changes, every note keeps its block: it slides from its old place to its
+replaced grow back. When the step changes, or a time signature moves the cells, every note keeps its block: it slides from its old place to its
 new one in 160 ms with its bar in the lanes, so only the gaps close and open, while the new empty cells fade in over the
 old ones; undo plays it back, and Reduce Motion fades the blocks in at their new places. Only cells whose notes are all
 new grow in, and only cells whose notes are all gone shrink out at their old places (`leavingHits_`), as when an idea

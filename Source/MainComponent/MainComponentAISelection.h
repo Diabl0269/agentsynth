@@ -33,8 +33,10 @@ synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::Tim
 std::vector<std::pair<juce::uint32, juce::String>> cardNamesOf(GraphEditor& graph);
 
 /** The cards a request shows the model in full: the canvas selection, and every card the message was sent about, so
- *  a pinned card that is no longer selected is not left in a track's one-line summary. */
-std::vector<juce::AudioProcessorGraph::NodeID> aiScopeNodes(GraphEditor& graph, synth::AIChatComponent& chat);
+ *  a pinned card that is no longer selected is not left in a track's one-line summary. A pinned track or clip stands
+ *  for the modules it plays. */
+std::vector<juce::AudioProcessorGraph::NodeID> aiScopeNodes(GraphEditor& graph, synth::AIChatComponent& chat,
+                                                            const synth::TimelineDoc& doc);
 
 /** The parts of the app the chat's pins are read from. */
 struct AISelectionSources {

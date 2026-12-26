@@ -12,6 +12,7 @@
 #include "UI/Theme/IconGlyphs.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/TransportReadout.h"
+#include "UI/Timeline/TransportRowFold.h"
 #include <algorithm>
 #include <cmath>
 
@@ -30,7 +31,6 @@ constexpr int kTimeSigLabelWidth = 40;
 constexpr int kSongKeyFieldWidth = 132;
 // Wide enough for the clock line ("00:10.3 / 03:25") in every mode, so switching the display moves nothing beside it.
 constexpr int kReadoutWidth = 124;
-constexpr int kReadoutMinWidth = 56;
 // How long the Tap button stays lit after a tap: one short flash, however fast the taps come.
 constexpr int kTapFlashMs = 160;
 // How often a tap key that is still down is checked for its release.
@@ -160,7 +160,7 @@ TimelineTransportBar::TimelineTransportBar()
     recordButton_.setTitle("Record");
     recordButton_.setComponentID("timelineTransportRecord");
     recordButton_.setClickingTogglesState(false); // the owner is authoritative — see setRecordingState
-    recordButton_.setTooltip("Record (arms the first armed track; implies Play)");
+    recordButton_.setTooltip("Record (records onto the armed tracks; implies Play)");
     recordButton_.onClick = [this] {
         if (onRecordToggled)
             onRecordToggled(!recordButton_.getToggleState());
@@ -255,6 +255,7 @@ TimelineTransportBar::TimelineTransportBar()
     refreshTapTooltip();
 
     addAndMakeVisible(songKeyField_);
+    songKeyField_.popupAnchor = [this] { return foldedAnchor ? foldedAnchor() : nullptr; };
 
     addAndMakeVisible(*readout_);
     readout_->onClick = [this] { cycleTimeDisplayMode(); };
@@ -458,6 +459,8 @@ void TimelineTransportBar::refreshReadoutTooltip() {
                            readoutKey_));
 }
 
+//=======================================================================}
+
 //==============================================================================
 std::optional<double> TimelineTransportBar::tapTempo() {
     const double nowMs = tapClock_ ? tapClock_() : juce::Time::getMillisecondCounterHiRes();
@@ -585,20 +588,36 @@ juce::String TimelineTransportBar::formatBarBeat(double ppq, int tsNumerator, in
 }
 
 //==============================================================================
-// What the playback buttons, the tempo and the time signature need; the key field and the readout take what is left.
-int TimelineTransportBar::getWidthToTimeSignature() const {
-    return kEdgePaddingX + getButtonsWidth() + kGroupGap + kBpmLabelWidth + kCaptionGap +
-           (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell + kGap + kTimeSigLabelWidth;
+int TimelineTransportBar::getFixedWidth() const {
+    const int cell = (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell;
+    return 2 * kEdgePaddingX + cell + kGroupGap + kBpmLabelWidth + kCaptionGap + kGap + kTimeSigLabelWidth;
 }
 
-int TimelineTransportBar::getButtonsWidth() const {
-    const int buttons = followButton_ != nullptr ? 6 : 5;
-    return buttons * ((int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell + kButtonGap) - kButtonGap;
+int TimelineTransportBar::getFoldWidth(const juce::Component& control) const {
+    if (&control == &songKeyField_)
+        return kCaptionGap + kSongKeyFieldWidth;
+    if (&control == readout_.get())
+        return 2 * kGap + kReadoutWidth;
+    if (&control == &tapButton_)
+        return (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell;
+    return (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell + kButtonGap;
+}
+
+std::vector<juce::Component*> TimelineTransportBar::getFoldableControls() const {
+    auto* self = const_cast<TimelineTransportBar*>(this);
+    std::vector<juce::Component*> controls{&self->returnToStartButton_, &self->recordButton_, &self->loopButton_,
+                                           &self->metronomeButton_,     &self->tapButton_,    &self->songKeyField_,
+                                           self->readout_.get()};
+    if (followButton_ != nullptr)
+        controls.push_back(followButton_.getComponent());
+    return controls;
 }
 
 void TimelineTransportBar::resized() {
     auto bounds = getLocalBounds().reduced(kEdgePaddingX, kEdgePaddingY);
 
+    // A control arriving or leaving takes only its present part of the room, gap included, and the others follow.
+    const auto presence = [this](const juce::Component& c) { return foldPresence ? foldPresence(c) : 1.0f; };
     // Whole or not at all: a very narrow bar drops what no longer fits, last first, rather than cutting it.
     const auto take = [&bounds](int width) {
         if (bounds.getWidth() >= width)
@@ -620,31 +639,33 @@ void TimelineTransportBar::resized() {
                                                  &metronomeButton_, followButton_.getComponent()}) {
         if (button == nullptr)
             continue;
-        button->setBounds(take((int)spec.iconCell).withY(buttonY).withHeight(buttonHeight));
-        bounds.removeFromLeft(kButtonGap);
+        const float p = presence(*button);
+        const auto slot = take(foldPart((int)spec.iconCell, p)).withY(buttonY).withHeight(buttonHeight);
+        placeInFoldSlot(*button, slot, (int)spec.iconCell, p);
+        bounds.removeFromLeft(foldPart(kButtonGap, p));
     }
     bounds.removeFromLeft(kGroupGap - kButtonGap);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
     bpmLabel_.setBounds(centred(take(kBpmLabelWidth), labelHeight));
     bounds.removeFromLeft(kCaptionGap);
-    // Tap goes first when room runs out: its key and MIDI paths stay, and the time signature has no other.
-    const int tapWidth = bounds.getWidth() >= (int)spec.iconCell + kGap + kTimeSigLabelWidth ? (int)spec.iconCell : 0;
-    tapButton_.setBounds(bounds.removeFromLeft(tapWidth).withY(buttonY).withHeight(buttonHeight));
+    const float tap = presence(tapButton_);
+    placeInFoldSlot(tapButton_, take(foldPart((int)spec.iconCell, tap)).withY(buttonY).withHeight(buttonHeight),
+                    (int)spec.iconCell, tap);
     bounds.removeFromLeft(kGap);
     timeSigLabel_.setBounds(centred(take(kTimeSigLabelWidth), labelHeight));
-    bounds.removeFromLeft(kCaptionGap);
-    // The field takes what a short bar has left rather than overlapping the time signature.
-    songKeyField_.setBounds(centred(bounds.removeFromLeft(kSongKeyFieldWidth), std::min(24, bounds.getHeight())));
-    bounds.removeFromLeft(kGap * 2);
-
-    // The readout, last of all, takes what is left while that still holds a bar number.
-    readout_->setBounds(bounds.removeFromLeft(bounds.getWidth() >= kReadoutMinWidth ? kReadoutWidth : 0));
+    const float key = presence(songKeyField_);
+    bounds.removeFromLeft(foldPart(kCaptionGap, key));
+    placeInFoldSlot(songKeyField_, centred(take(foldPart(kSongKeyFieldWidth, key)), std::min(24, bounds.getHeight())),
+                    kSongKeyFieldWidth, key);
+    const float position = presence(*readout_);
+    bounds.removeFromLeft(foldPart(kGap * 2, position));
+    placeInFoldSlot(*readout_, take(foldPart(kReadoutWidth, position)), kReadoutWidth, position);
 }
 
 //==============================================================================
 // The glyph buttons are children, so the badge/armed-outline overlay must paint OVER
-// them -- paint() above runs BEFORE children paint (ModuleComponent/MixerColumnComponent's own
+// them -- paint() runs BEFORE children paint (ModuleComponent/MixerColumnComponent's own
 // overlay is the same paintOverChildren() split, for the same reason).
 void TimelineTransportBar::paintOverChildren(juce::Graphics& g) { paintMidiLearnOverlays(g); }
 

@@ -6,11 +6,18 @@
 // flags only change WHEN the click fires, never which button triggered it.
 
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfacePageStrip.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/FadeVisibility.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+
+namespace {
+constexpr int kModeGap = 14; // between the switch and "Yours"
+constexpr int kYoursWidth = 34;
+} // namespace
 
 namespace test_hooks {
 // Mirrors ControllersListComponent.cpp's own hook (same reason: a real
@@ -63,7 +70,8 @@ private:
     int page_ = 1;
 };
 
-ControllerSurfacePageStrip::ControllerSurfacePageStrip() {
+ControllerSurfacePageStrip::ControllerSurfacePageStrip()
+    : modeSwitch_(std::make_unique<CardSegmentedSwitch>("Mode", juce::StringArray{"Mixer", "Control"})) {
     addButton_.setButtonText("+");
     addButton_.setComponentID("addPageButton");
     addButton_.setTitle("Add page");
@@ -72,6 +80,21 @@ ControllerSurfacePageStrip::ControllerSurfacePageStrip() {
         if (onAddPageRequested)
             onAddPageRequested();
     };
+    modeSwitch_->setComponentID("controllerModeSwitch");
+    modeSwitch_->setTooltip("What the controls do by themselves. It follows the mode chosen on the device.");
+    modeSwitch_->setUpDownSelects(false);
+    modeSwitch_->setGlidesSelection(true);
+    modeSwitch_->onChange = [this](int index) {
+        if (onModeSelected)
+            onModeSelected(index);
+    };
+    yoursLabel_.setComponentID("yourPagesLabel");
+    yoursLabel_.setText("Yours", juce::dontSendNotification);
+    yoursLabel_.setFont(juce::Font(juce::FontOptions(11.0f)));
+    yoursLabel_.setBorderSize({});
+    yoursLabel_.setTooltip("Your own mapping pages");
+    addChildComponent(*modeSwitch_);
+    addChildComponent(yoursLabel_);
     addAndMakeVisible(addButton_);
     rebuildButtons();
 }
@@ -95,6 +118,50 @@ void ControllerSurfacePageStrip::setPages(int effectivePageCount, int activePage
             button->setActive(button->getPage() == activePage_);
     }
     resized();
+}
+
+void ControllerSurfacePageStrip::setMode(int index) {
+    if (index < 0)
+        modeSwitch_->clearSelection();
+    else
+        modeSwitch_->setSelectedIndex(index, juce::dontSendNotification);
+}
+
+// The switch fades in while the pages slide right to make its room, and back; under Reduce Motion the pages are
+// already in place and only the fade runs.
+void ControllerSurfacePageStrip::setModesShown(bool shown, bool animate) {
+    if (shown == modesShown_ && (animate || !modesFade_.isRunning()))
+        return;
+    modesShown_ = shown;
+    const float to = shown ? 1.0f : 0.0f;
+    const double ms = motionMs(FadeVisibility::kFadeInMs, FadeVisibility::kReducedMs);
+    if (!animate || !isShowing() || ms <= 0.0) {
+        modesFade_.stop();
+        revealModes(to);
+        return;
+    }
+    const float from = modesReveal_;
+    modesFade_.start(
+        vblank_, ms, easeOutCubic, [this, from, to](float t) { revealModes(from + t * (to - from)); },
+        [this, to] { revealModes(to); });
+}
+
+void ControllerSurfacePageStrip::revealModes(float amount) {
+    modesReveal_ = amount;
+    for (juce::Component* part :
+         {static_cast<juce::Component*>(modeSwitch_.get()), static_cast<juce::Component*>(&yoursLabel_)}) {
+        part->setVisible(amount > 0.0f);
+        part->setAlpha(amount);
+    }
+    resized();
+}
+
+// The switch leaves Up and Down to its parents; Down means "to the controls this mode runs", not the next button.
+bool ControllerSurfacePageStrip::keyPressed(const juce::KeyPress& key) {
+    if (key != juce::KeyPress(juce::KeyPress::downKey) || !modeSwitch_->hasKeyboardFocus(true) || !onStepToControls)
+        return false;
+    onStepToControls();
+    return true;
 }
 
 void ControllerSurfacePageStrip::rebuildButtons() {
@@ -135,6 +202,13 @@ juce::Button* ControllerSurfacePageStrip::getPageButtonForTest(int page) const {
 
 void ControllerSurfacePageStrip::resized() {
     auto bounds = getLocalBounds().reduced(0, (getHeight() - kButtonSize) / 2);
+    const int modesWidth = kModeSwitchWidth + kModeGap + kYoursWidth;
+    auto modes = bounds.withWidth(modesWidth);
+    modeSwitch_->setBounds(
+        modes.removeFromLeft(kModeSwitchWidth).withSizeKeepingCentre(kModeSwitchWidth, kModeSwitchHeight));
+    yoursLabel_.setBounds(modes.withTrimmedLeft(kModeGap));
+    const float aside = prefersReducedMotion() ? (modesShown_ ? 1.0f : 0.0f) : modesReveal_;
+    bounds.removeFromLeft(juce::roundToInt((float)modesWidth * aside));
     for (auto* button : pageButtons_) {
         button->setBounds(bounds.removeFromLeft(kButtonSize));
         bounds.removeFromLeft(kGap);
@@ -143,6 +217,7 @@ void ControllerSurfacePageStrip::resized() {
 }
 
 void ControllerSurfacePageStrip::paint(juce::Graphics& g) {
+    yoursLabel_.setColour(juce::Label::textColourId, synth::theme::themeOf(*this).colors.textMuted);
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     g.fillAll(lf != nullptr ? lf->getTheme().colors.surface : juce::Colours::black);
 }
