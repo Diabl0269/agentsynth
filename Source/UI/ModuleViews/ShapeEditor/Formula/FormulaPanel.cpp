@@ -1,5 +1,6 @@
 #include "FormulaPanel.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Shapes/ShapeFormulaGrid.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/DialogKeyboard.h"
@@ -16,7 +17,6 @@ constexpr int kPad = 10;
 constexpr int kGap = 7;
 constexpr int kTitleHeight = 16;
 constexpr int kPictureHeight = 80;
-constexpr int kFieldHeight = 24;
 constexpr int kHintHeight = 13;
 constexpr int kButtonHeight = 22;
 
@@ -89,8 +89,6 @@ FormulaPanel::FormulaPanel(FormulaSetup setup)
     field_.setTitle("Formula");
     field_.setTooltip("Maths with x: + - * / ^, brackets, sin cos tan abs sqrt exp log min max floor sign, and pi");
     field_.setSelectAllWhenFocused(false);
-    field_.setIndents(7, 0);
-    field_.setJustification(juce::Justification::centredLeft);
     field_.onTextChange = [this] { read(); };
     field_.onReturnKey = [this] { use(); };
     bubbleEscapeToParents(field_);
@@ -123,8 +121,9 @@ FormulaPanel::FormulaPanel(FormulaSetup setup)
     removeHiddenTabStops(field_);
     setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
     setSize(kWidth, kHeight);
+    applyFonts();
     applyColours();
-    field_.setText(setup_.text, false);
+    field_.setFormula(setup_.text);
     field_.moveCaretToEnd();
     read();
 }
@@ -132,7 +131,7 @@ FormulaPanel::FormulaPanel(FormulaSetup setup)
 FormulaPanel::~FormulaPanel() = default;
 
 juce::String FormulaPanel::restingHint() const {
-    if (field_.getText().trim().isEmpty())
+    if (!field_.getText().containsNonWhitespaceChars())
         return "Type a formula, or start from an example";
     return setup_.target == FormulaTarget::Wavetable ? "x is the wave, w is the position in the table (0 to 1)"
                                                      : "x runs from -1 to 1 across the shape";
@@ -142,15 +141,17 @@ juce::String FormulaPanel::restingHint() const {
 void FormulaPanel::read() {
     const auto variables =
         setup_.target == FormulaTarget::Wavetable ? ShapeFormula::Variables::xAndW : ShapeFormula::Variables::x;
-    auto parsed = ShapeFormula::parse(field_.getText(), variables);
+    auto parsed = ShapeFormula::parse(field_.getFormula(), variables);
     formula_ = std::move(parsed.formula);
     mistake_ = parsed.problem.isNotEmpty();
     if (!mistake_) {
         std::vector<float> values((size_t)FormulaPicture::kSamples, 0.0f);
-        if (formula_.has_value())
+        if (formula_.has_value()) {
+            std::vector<double> xs((size_t)FormulaPicture::kSamples);
             for (int i = 0; i < FormulaPicture::kSamples; ++i)
-                values[(size_t)i] =
-                    formula_->evaluate(-1.0 + 2.0 * i / (FormulaPicture::kSamples - 1), setup_.pictureW);
+                xs[(size_t)i] = -1.0 + 2.0 * i / (FormulaPicture::kSamples - 1);
+            values = synth::shapes::ShapeFormulaGrid(*formula_).evaluate(xs, {setup_.pictureW});
+        }
         picture_.setCurve(std::move(values));
     }
     hint_.setText(mistake_ ? parsed.problem : restingHint(), juce::dontSendNotification);
@@ -158,11 +159,40 @@ void FormulaPanel::read() {
     save_.setEnabled(formula_.has_value());
     use_.setEnabled(formula_.has_value());
     applyColours();
+    fitField();
     repaint();
 }
 
+// The box follows the text's lines from where it is now, so typing on never jumps; at once when motion is off or it is
+// not on screen yet.
+void FormulaPanel::fitField() {
+    const int wanted = field_.idealHeight();
+    if (wanted == fieldHeightWanted_)
+        return;
+    fieldHeightWanted_ = wanted;
+    const double ms = motionMs(kGrowMs, 0.0);
+    if (ms <= 0.0 || !isShowing()) {
+        growth_.stop();
+        setFieldHeight(wanted);
+        return;
+    }
+    if (!vblank_.has_value())
+        vblank_.emplace(this);
+    growth_.start(
+        *vblank_, ms, easeOutCubic,
+        [this, from = (float)fieldHeight_, to = (float)wanted](float t) {
+            setFieldHeight(juce::roundToInt(lerp(from, to, t)));
+        },
+        [this, wanted] { setFieldHeight(wanted); });
+}
+
+void FormulaPanel::setFieldHeight(int height) {
+    fieldHeight_ = height;
+    setSize(kWidth, kHeight + height - FormulaField::kOneLineHeight);
+}
+
 void FormulaPanel::setText(const juce::String& text) {
-    field_.setText(text, false);
+    field_.setFormula(text);
     field_.moveCaretToEnd();
     read();
 }
@@ -227,15 +257,22 @@ void FormulaPanel::applyColours() {
     hint_.setColour(juce::Label::textColourId, mistake_ ? c.error : c.textMuted);
     field_.setColour(juce::TextEditor::backgroundColourId, c.bg0);
     field_.setColour(juce::TextEditor::outlineColourId, c.border);
-    field_.applyColourToAllText(c.textPrimary);
-    field_.applyFontToAllText(juce::Font(juce::FontOptions(theme.type.monoFamily, 11.0f, juce::Font::plain)));
+    field_.setTextColour(c.textPrimary);
     for (const auto id : {juce::TextButton::buttonColourId, juce::TextButton::buttonOnColourId})
         use_.setColour(id, c.accent);
     for (const auto id : {juce::TextButton::textColourOffId, juce::TextButton::textColourOnId})
         use_.setColour(id, c.bg0);
 }
 
-void FormulaPanel::lookAndFeelChanged() { applyColours(); }
+void FormulaPanel::applyFonts() {
+    field_.setTextFont(juce::FontOptions(theme::themeOf(*this).type.monoFamily, 11.0f, juce::Font::plain));
+}
+
+void FormulaPanel::lookAndFeelChanged() {
+    applyFonts();
+    applyColours();
+    fitField();
+}
 
 void FormulaPanel::paint(juce::Graphics& g) { g.fillAll(theme::themeOf(*this).colors.surface); }
 
@@ -254,7 +291,7 @@ void FormulaPanel::resized() {
     area.removeFromTop(kGap);
     picture_.setBounds(area.removeFromTop(kPictureHeight));
     area.removeFromTop(kGap);
-    field_.setBounds(area.removeFromTop(kFieldHeight));
+    field_.setBounds(area.removeFromTop(fieldHeight_));
     area.removeFromTop(kGap);
     hint_.setBounds(area.removeFromTop(kHintHeight));
     area.removeFromTop(kGap);

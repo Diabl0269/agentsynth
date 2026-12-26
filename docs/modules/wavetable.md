@@ -16,6 +16,7 @@ The module outgrew one file and is split by concern:
 - `WavetableOscillatorModuleLiveDisplay.cpp` — the Position and Warp the display draws ([The display](#the-display)).
 - `WavetableOscillatorModuleVoicing.cpp` — the per-block unison ratios and gain mix.
 - `WavetableOscillatorModuleFm.cpp` — the FM knob's curve, its anti-alias bounds and its cable ([FM](#fm)).
+- `WavetableFormulaTable.h`/`.cpp` — builds a formula's table, a long one on a worker.
 - `WavetableTableBuilder.h`/`.cpp` — table geometry (mip constants, `Wavetable`) and `TableBuilder`,
   the FFT-based mip-pyramid synthesiser (see [Table synthesis](#table-synthesis)), in a `wavetable`
   namespace. `WavetableOscillatorModule` aliases these names back onto itself
@@ -329,6 +330,18 @@ built-ins, and goes through the same mip pyramid and hand-over as a file.
   it, like every node state. A state without a formula takes the formula away, which is how undo returns to a built-in.
 - **Card**: the Table menu's last row, **Formula...**, is not a choice of the parameter (`WavetableTableBox`), so the
   parameter's choices and saved indices are unchanged. Use is one undo step: the formula and the Table choice together.
+- **A long formula is made on a worker** (`WavetableFormulaTable.h`). Its text is set at once, so a save or an undo made
+  meanwhile has it; the sound stays what it was until the table is ready: the formula or file before it, or the built-in
+  table picked in the menu. An oscillator with nothing to keep, as in a project just opened, is silent until then. A newer
+  formula, a file that loads or an undo cancels the one being made. While a project opens on screen the table is one of
+  its [deferred loads](../architecture/project-bundle.md), and the last eight tables are kept, so undo and paste have
+  theirs at once.
+- **A render that is not live waits**: `synth::finishBackgroundWork(graph)` runs before an offline render's first block
+  (`OfflineTransportDriver`) and before a plugin host's bounce, so a project always renders the same.
+- **Threads**: a plugin host may restore a session, or start its bounce, on a thread of its own, so `PendingFormulaTable`
+  takes any thread but the audio thread's. A table finished off the message thread reaches the sound at once and the
+  card's display with the next message.
+- The card and its tooltip show how a long formula starts; the box shows all of it.
 - A constant formula is silent, since a table has no DC.
 
 ## Wavetable folder browser

@@ -34,6 +34,7 @@ public:
     ~AgentSynthAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void setNonRealtime(bool isNonRealtime) noexcept override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -72,6 +73,7 @@ public:
     void setSavedEditorSize(juce::Point<int> size) noexcept { savedEditorSize = size; }
 
 private:
+    void finishBackgroundWorkForOfflineRender();
     /** Installs our scan service on the process-wide backend if that slot is currently empty.
      *  Covers the one case the constructor cannot: a sibling plugin instance in the same host
      *  installed its service over ours and has since been deleted, which vacates the slot. A

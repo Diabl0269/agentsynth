@@ -5,6 +5,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/LoopStretchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/LoopStretchFileTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapeFormulaTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapeFormulaGridTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleLongFormulaTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/Formula/FormulaFieldTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapeLibraryTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/Formula/FormulaPanelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleFormulaTests.cpp

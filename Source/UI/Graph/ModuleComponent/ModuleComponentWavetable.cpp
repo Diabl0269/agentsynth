@@ -156,7 +156,7 @@ void ModuleComponent::refreshWavetableLabel(const juce::String& fallbackMessage)
     if (wtMod == nullptr)
         return;
 
-    const auto formula = wtMod->getFormulaText();
+    const auto formula = synth::ui::shortFormula(wtMod->getFormulaText(), 60);
     for (auto* combo : comboBoxes)
         if (auto* table = dynamic_cast<synth::ui::WavetableTableBox*>(combo))
             table->showLoadedAsFormula(formula.isNotEmpty());

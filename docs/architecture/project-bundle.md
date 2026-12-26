@@ -67,6 +67,8 @@ exactly as synchronous as it always was: nothing is deferred, hidden, blocked or
    (`SamplerModule::installSample`, the wavetable's `publishLoadedTable`), unless the module is gone (a weak reference)
    or something loaded or cleared it since (a per-module request serial). A newer open drops results still in flight.
    Paste, undo, snippets, the AI and every test decode synchronously, as before.
+   A Wavetable's long formula queues the building of its table here in the same way
+   ([wavetable](../modules/wavetable.md#a-formula-as-the-table)).
 3. **`graphBuilt(true)`**, last thing (canvas built, view restored): the pending items are the decodes still in flight
    and every hosted plugin still instantiating (`HostedPluginModule::isLoading`, polled; its own async load is
    unchanged). The canvas reveal starts ([animation.md](../layout/animation.md#project-load-reveal)). With nothing
