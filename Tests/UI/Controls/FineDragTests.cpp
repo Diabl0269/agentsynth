@@ -18,6 +18,7 @@
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
+#include <iterator>
 #include <map>
 #include <regex>
 #include <set>
@@ -230,7 +231,7 @@ struct ValueDrag {
 const char* const kTable = "FineDragEveryControl.ShiftDragMovesAboutATenthAsFarAsAPlainDragOnEveryValueControl";
 
 const std::vector<ValueDrag> kValueDrags = {
-    {"FineDragSlider", "Source/UI/Controls/FineDrag/FineDragSlider.h", kTable},
+    {"FineDragSlider", "Source/UI/Controls/FineDrag/FineDragSlider.cpp", kTable},
     {"CardKnobSlider", "Source/UI/Graph/ModuleComponent/CardKnobSlider.h", kTable},
     {"CardFader", "Source/UI/Graph/CardWidgets/CardFader.cpp", kTable},
     {"CardXYPad", "Source/UI/Graph/CardWidgets/CardXYPad.cpp", kTable},
@@ -426,13 +427,16 @@ TEST(FineDragEveryControl, EveryJuceSliderIsAFineDragSlider) {
 TEST(FineDragEveryControl, NoSliderSwapsToJucesVelocityDragOnACommandControlOrAltKey) {
     // FineDragSlider switches juce::Slider's default key swap off in its constructors; nothing may switch it back on.
     const auto texts = synth::test::source_scan::sourceTexts();
-    const auto it = texts.find("Source/UI/Controls/FineDrag/FineDragSlider.h");
+    const auto it = texts.find("Source/UI/Controls/FineDrag/FineDragSlider.cpp");
     ASSERT_NE(it, texts.end());
     EXPECT_NE(it->second.find("setVelocityModeParameters(1.0, 1, 0.0, false)"), std::string::npos)
         << "FineDragSlider must turn off juce::Slider's Cmd/Ctrl/Alt velocity-mode swap";
-    EXPECT_NE(it->second.find("noModifierSwapsDragMode(); }"), std::string::npos) << "the default constructor";
+    static const std::regex call(R"(\bnoModifierSwapsDragMode\(\);)");
+    EXPECT_EQ(std::distance(std::sregex_iterator(it->second.begin(), it->second.end(), call), std::sregex_iterator()),
+              2)
+        << "both constructors must call it";
     for (const auto& [file, text] : texts)
-        if (file != "Source/UI/Controls/FineDrag/FineDragSlider.h" &&
+        if (file != "Source/UI/Controls/FineDrag/FineDragSlider.cpp" &&
             (text.find("setVelocityBasedMode(true)") != std::string::npos ||
              text.find("setModifierKeys") != std::string::npos))
             ADD_FAILURE() << file << ": turns on a velocity or modifier-key drag mode, Shift is the only fine-drag key";
