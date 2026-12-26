@@ -875,7 +875,7 @@ private:
 
     // ---- Cursor glide (TimelinePanelCursorGlide.cpp) ----
     bool handleCursorGlideKey(const juce::KeyPress& key);
-    bool handleTempoTapKey(const juce::KeyPress& key); // Return on the ringed tempo field (TopBarKeys.cpp)
+    bool handleTempoTapKey(const juce::KeyPress& key); // Return on the ringed tempo field (TopBar.cpp)
     /** Pages the view to show `beat` when it is off screen: the follow-playhead behaviour. */
     void pageViewToShowBeat(double beat);
     synth::ui::TimelineCursorGlide::Host makeCursorGlideHost();
@@ -938,8 +938,8 @@ private:
 
     // Non-owning, may stay null (see setShortcutManager); the destructor's definition has the lifetime contract.
     ShortcutManager* shortcuts_ = nullptr;
-    // Mirrors `shortcuts_` (set together in setShortcutManager), used ONLY by the destructor. Automatically null
-    // once the referenced ShortcutManager is destroyed, unlike `shortcuts_` itself, which cannot know.
+    // Mirrors `shortcuts_` (set together in setShortcutManager), used ONLY by the destructor: unlike `shortcuts_`,
+    // it turns null on its own once the referenced ShortcutManager is destroyed.
     juce::WeakReference<ShortcutManager> shortcutsWeak_;
     // juce::ChangeListener — rebuilds the tool-strip/snap/follow tooltips on every bindings change.
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
@@ -986,8 +986,9 @@ private:
     juce::Rectangle<int> trackHeaderBounds_;
     juce::Rectangle<int> lanesBounds_;
     juce::Rectangle<int> gridLanesBounds_; // lanesBounds_ minus the ruler strip at its top
-
     std::vector<juce::Component*> topBarStops();
+    void initTransportFold();
+    std::unique_ptr<class TransportRowFold> fold_;     // TimelinePanelTopBar.cpp
     std::unique_ptr<KeyRing> topBarKeys_;              // the top bar's key ring, built in the constructor
     std::unique_ptr<juce::Component> topBarRingProbe_; // hidden; reports the ring to test mode
 

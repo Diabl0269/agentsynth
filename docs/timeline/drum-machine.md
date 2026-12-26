@@ -395,8 +395,8 @@ then 0% to 100% in tens, the same mapping as the Swing field) and Reset (clears 
 clip, Change colour..., Use the default colour, Hide pad and Show pad follow after a line (see [A Drum Kit's pads as rows](#a-drum-kits-pads-as-rows)). Each
 choice is one undo step and is announced. A right-click on a name opens the menu without selecting the row.
 
-**Keys.** Four rebindable actions in the Drum Machine category act on the row of the focused name button, else the
-grid's focused row: `drumMachineRowShorter` (Alt+Left) and `drumMachineRowLonger` (Alt+Right) move the end by a step,
+**Keys.** Four rebindable actions in the Drum Machine category act on the row of the focused name, M or S button, else
+the grid's focused row (on M and S only the Alt+Shift pair: plain Alt+Left/Right there step along the Tab walk): `drumMachineRowShorter` (Alt+Left) and `drumMachineRowLonger` (Alt+Right) move the end by a step,
 `drumMachineRowShorterBar` (Alt+Shift+Left) and `drumMachineRowLongerBar` (Alt+Shift+Right) by a bar of the clip's
 grid. Each press is one undo step and is announced; shortening stops at 1 step, lengthening to the clip's end clears the
 length, and a press that changes nothing makes no undo step. The grid claims these chords before the timeline's clip-move
@@ -521,9 +521,12 @@ by 10, Cmd+Left and Cmd+Right carry the hit, Shift+arrows extend the [selection]
 [length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent",
 "Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise and Ideas, each with a name and a
-tooltip, then back to the grid; the next Tab leaves for the next region, and Shift+Tab walks backwards
-([Clip editor Tab walk](focus.md#clip-editor-tab-walk)). Each row's name, M and S and the lanes are not on the walk:
-they are reached with the pointer.
+tooltip; then each drum's name, M and S, top to bottom; then the open lanes; then the lane chips (Left/Right pick a
+chip, Return shows or hides its lane), then back to the grid. The next Tab leaves for the next region, and Shift+Tab
+walks backwards ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)), so Shift+Tab from the grid lands on the chips.
+On a name, M or S, Up and Down go to the same control of the drum above or below, and a row out of view scrolls in.
+On a lane, Left/Right move between hits (the grid scrolls to the hit) and Up/Down change the value; Alt+Left/Right
+leave it for the neighbouring stop. A lane with no hits wears the focus ring round its bars.
 
 ## Motion
 

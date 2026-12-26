@@ -53,7 +53,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelViewFit.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelSidePane.cpp
-    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTopBarKeys.cpp
+    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTopBar.cpp
+    Source/UI/Timeline/TransportRowFold.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAutomation.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAddAutomation.cpp
     Source/UI/Timeline/TimelinePanelComponent/AddTrackPicker.cpp

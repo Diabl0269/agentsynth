@@ -296,7 +296,8 @@ the playhead's local client all include it, and opening any editor closes the ot
   on them, the clip still selected. The editor closes itself when no piece is left in its span (an undo of the import, the last piece deleted) and when
   the project is replaced.
 - **Keyboard and screen reader.** The editor is one Tab stop (Tab from a track row reaches it while it is open); Tab walks to
-  the strip's buttons while it shows, then the back chip, and back; Left / Right step between them and Return presses. The
+  the strip's buttons while it shows, then the back chip, and back; on the strip Left / Right step between its buttons,
+  going round at the ends, Home / End jump to the ends, Down goes back to the waveform and Return presses. The
   selection's keys work from the strip too, and Space still plays. It is titled "Audio clip editor", its value is the clip's
   name with the readout and the selected beats, and the handles'
   tooltips name their keys.

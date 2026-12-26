@@ -134,6 +134,7 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     deviceWasAttached_ = engine_.suspendDeviceCallback();
     externalMidiGuard_ = std::make_unique<ExternalMidiSuspendGuard>(engine_);
     liveLoudnessGuard_ = std::make_unique<MasterLoudnessSuspendGuard>(engine_.getMasterLoudness());
+    auditionGuard_ = std::make_unique<AuditionSuspendGuard>(transport);
     // Before the driver re-prepares the graph: a freshly prepared strip adopts its parameters without a fade, so an
     // un-muted source sounds from the first sample instead of fading in.
     unmuteRequestedStrips(graph);
@@ -343,6 +344,7 @@ void StemSession::restoreTransportAndEngine() {
 
     externalMidiGuard_.reset();
     liveLoudnessGuard_.reset();
+    auditionGuard_.reset();
 
     for (auto& [strip, wasMuted] : unmuted_)
         strip->setMuted(wasMuted);

@@ -66,8 +66,9 @@ void EQCurveComponent::paint(juce::Graphics& g) {
             paintBehindCurve(g, w, h);
         paintGrid(g, w, h);
         paintCurve(g, w, h);
-        if (eqModule.getEnabledBandCount() == 0 && w >= 150.0f) {
-            g.setColour(colors.textMuted.withAlpha(0.75f));
+        const float covered = paintOverCurve ? paintOverCurve(g, w, h) : 0.0f;
+        if (eqModule.getEnabledBandCount() == 0 && w >= 150.0f && covered < 1.0f) {
+            g.setColour(colors.textMuted.withAlpha(0.75f * (1.0f - covered)));
             const float s = dotScale();
             g.setFont(juce::Font(11.0f * s));
             g.drawText("Double-click to add an EQ point", 0, (int)(h * 0.5f + 8.0f * s), (int)w, (int)(16.0f * s),

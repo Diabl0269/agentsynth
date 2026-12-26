@@ -4,6 +4,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -125,7 +126,7 @@ void ShapeStackPanel::applyColours() {
 
 void ShapeStackPanel::lookAndFeelChanged() { applyColours(); }
 
-void ShapeStackPanel::paint(juce::Graphics& g) { g.fillAll(theme::themeOf(*this).colors.surfaceHi); }
+void ShapeStackPanel::paint(juce::Graphics& g) { theme::fillPopoverContent(g, *this); }
 
 void ShapeStackPanel::resized() {
     auto area = getLocalBounds().reduced(kStackPad);

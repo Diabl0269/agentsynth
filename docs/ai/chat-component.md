@@ -894,7 +894,7 @@ coverage test ([`docs/development/accessibility.md`](../development/accessibilit
 (a layout test keeps the list's top at least that far below the bar). Left: the Synthy mark (32 px, the transparent logo
 copies in `assets/brand/`, picked by pixel scale) and the name in semibold 13.5 px. Right: four icon-only `IconButton`s
 (28 px, 14 px glyphs: Plus, Clock, Pin, Export): New chat, History, Knowledge and Export chat, each named, Tab-reachable (Left and Right
-step between them; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is the usage slot (`usageSlotBounds()`) holding the usage widget, right-aligned next to New chat; Tab
+step between them, going round at the ends; History takes Return but not Space, which stays play/stop), with the accent focus ring and a tooltip of its name and key. Between the name and the icons is the usage slot (`usageSlotBounds()`) holding the usage widget, right-aligned next to New chat; Tab
 runs widget, New chat, History, Knowledge, Export chat (explicit focus order, since the traverser sorts by top edge).
 
 **The usage widget** is the one place the pane shows how many uses are left (bug kind same-number-two-sources: the plan card, the

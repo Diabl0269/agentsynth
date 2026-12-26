@@ -80,9 +80,6 @@ void ModuleComponent::updateLayout() {
     // (doubled knob columns, paired combos). At single width the same content would run past 1150px.
     const auto type = getType(module);
     // A lane grid that needs more than the single width widens its card (CardBodyMeasure asks the same function).
-    // The mode row's pills are the chrome toggles showing now (the morph pills have their own row, MorphShapesCard).
-    if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
-        cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
     const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
     // The layout's own width step (docs/layout/card-width-steps.md) widens the card past what its content needs, never
     // narrows it below that.
@@ -276,6 +273,8 @@ int ModuleComponent::layoutBlocksAboveBody(int y, int contentX, int contentW, in
     // master Level) stays the last thing, bottom right, as on every other card ---
     if (instrumentChrome_ != nullptr)
         y = instrumentChrome_->layoutAfterChrome(y, contentX, contentW, apply);
+    if (apply)
+        placeEnvelopeGraphToggle(y, contentX, contentW);
     return y;
 }
 
@@ -305,52 +304,32 @@ void ModuleComponent::layoutHeldBlocks() {
 }
 
 // The panel Show Scope opens (the toggle is a chip in the card header; the Filter's Show Response / Spectrum are icons
-// on its picture). On a card whose layout has a footer row, the toggles are pills in that row, under the open panels.
+// on its picture, the ADSR's Show Envelope Graph one above its graph).
 int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply, bool applyFooter) {
-    // The toggles are pills in the footer row, or (a lane card) at the right end of the mode row.
-    const bool inModeRow = cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow();
-    const bool footer = (cardBody_ != nullptr && cardBody_->hasFooter()) || inModeRow;
-    if (envelopeGraphToggle && !footer) {
-        if (apply)
-            envelopeGraphToggle->setBounds(contentX, y, contentW, kRowHeight);
-        y += kRowHeight + 2;
-    }
+    const bool footer = cardBody_ != nullptr && cardBody_->hasFooter();
+    const bool footerOrModeRow = footer || (cardBody_ != nullptr && cardBody_->hasModeRow());
 
     // The panels below fade in and out and take their height in step (blockHeight), so what is under them slides.
     // With a footer there is no toggle row above a block, so a gap keeps it off the knob value labels above; a block
     // under another block already has the gap that block leaves.
     bool blockAbove = lfoCurveEditor != nullptr && lfoCurveEditor->isVisible();
-    const auto gapAfterControls = [&] { return synth::cardbody::gapUnderBodyControls(!footer || blockAbove); };
+    const auto gapAfterControls = [&] { return synth::cardbody::gapUnderBodyControls(!footerOrModeRow || blockAbove); };
     if (morphCard_ != nullptr)
         y = morphCard_->layout(y, contentX, contentW, apply, gapAfterControls());
 
     if (scopeComponent && scopeComponent->isVisible()) {
-        // The panel is the first thing under the controls unless a toggle row (the ADSR's graph row, the morph card's
-        // edit row) or another block already sits above it.
-        const bool rowAbove = blockAbove || (envelopeGraphToggle && !footer) ||
-                              (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
+        // The panel is the first thing under the controls unless a toggle row (the morph card's edit row) or another
+        // block already sits above it.
+        const bool rowAbove = blockAbove || (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
         y += blockHeight(scopeFade_, synth::cardbody::gapUnderBodyControls(rowAbove));
         if (apply)
             scopeComponent->setBounds(contentX, y, contentW, blockHeight(scopeFade_, 100));
         y += blockHeight(scopeFade_, 100);
     }
 
-    if (footer && !inModeRow)
-        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), applyFooter,
-                                    footerChromeToggles(/*visibleOnly*/ true));
+    if (footer)
+        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), applyFooter, {});
     return y;
-}
-
-// The Show Morph Map and Show Curve pills are not here: they sit in their own row under Edit shapes (MorphShapesCard).
-std::vector<juce::ToggleButton*> ModuleComponent::footerChromeToggles(bool visibleOnly) const {
-    std::vector<juce::ToggleButton*> toggles;
-    // The Filter's Show Response and Show Spectrum are icons on its picture, not pills.
-    const bool pictureIcons = freqResponseComponent != nullptr;
-    for (auto* toggle : {envelopeGraphToggle.get(), pictureIcons ? nullptr : freqResponseToggle.get(),
-                         pictureIcons ? nullptr : spectrumToggle.get()})
-        if (toggle != nullptr && (!visibleOnly || toggle->isVisible()))
-            toggles.push_back(toggle);
-    return toggles;
 }
 
 // The folded More row opens under a modulation cable, so a hidden parameter's knob can still take it.

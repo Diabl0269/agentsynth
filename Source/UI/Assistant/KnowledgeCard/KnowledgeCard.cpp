@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -196,18 +197,7 @@ void KnowledgeCard::applyTheme() {
 void KnowledgeCard::lookAndFeelChanged() { applyTheme(); }
 void KnowledgeCard::parentHierarchyChanged() { applyTheme(); }
 
-void KnowledgeCard::paint(juce::Graphics& g) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    // A theme's surface can be translucent; the card sits over the panel, so it first covers it with the opaque window
-    // colour.
-    g.setColour(synth::theme::windowBackgroundFor(theme));
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.surface);
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.border);
-    g.drawRoundedRectangle(bounds, theme.metrics.cornerRadius, 1.0f);
-}
+void KnowledgeCard::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void KnowledgeCard::resized() {
     auto area = getLocalBounds().reduced(kPad);

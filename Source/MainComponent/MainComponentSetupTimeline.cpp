@@ -35,6 +35,7 @@
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include "UI/Timeline/TrackSwitches.h"
 #include <algorithm>
 #include <limits>
 
@@ -105,6 +106,17 @@ void MainComponent::wireTimelinePanel() {
     selectionHost.moveTracks = [this](const std::vector<synth::TrackId>& tracks, int direction) {
         performTrackEdit([this, tracks, direction] { timelineDoc.stepTracks(tracks, direction, /*pastTracks=*/true); });
         bottomDock.rebuildMixer();
+    };
+    selectionHost.switchSelected = [this](synth::TrackId acted, synth::ui::TrackSwitch which,
+                                          const std::function<void()>& actOnStrip) {
+        performTrackGroupEdit([&] {
+            actOnStrip();
+            const bool on = synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, acted, which);
+            for (const auto id : tracksActedOnBy(acted))
+                if (id != acted)
+                    synth::ui::setTrackSwitch(timelineDoc, &trackChannelLink_, id, which, on,
+                                              [this](const std::function<void()>& edit) { performTrackEdit(edit); });
+        });
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.

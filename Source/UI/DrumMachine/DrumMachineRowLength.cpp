@@ -4,6 +4,7 @@
 // DrumMachineRowMenu.cpp. docs/timeline/drum-machine.md#per-drum-length-and-swing.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/EditorTabWalk.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include <algorithm>
@@ -173,10 +174,14 @@ bool DrumMachineComponent::changeRowLength(int pitch, int deltaSteps) {
 
 // The row the keyboard means: the one whose name button has focus, else the grid's focused row.
 int DrumMachineComponent::keyboardRowPitch() const {
-    for (const auto& slot : slots_)
-        if (const auto* name = labels_.getNameButton(slot.lane.pitch); name != nullptr && name->hasKeyboardFocus(false))
-            return slot.lane.pitch;
-    return getLanePitch(focus_.row);
+    const auto ref = labels_.controlOf(tabWalk_->currentFocus());
+    return ref.has_value() ? ref->pitch : getLanePitch(focus_.row);
+}
+
+bool DrumMachineComponent::isRowLengthKey(const juce::KeyPress& key) const {
+    return std::any_of(std::begin(kLengthActions), std::end(kLengthActions), [&](const auto& action) {
+        return matchesAction(key, action.id, juce::KeyPress(action.key, juce::ModifierKeys(action.modifiers), 0));
+    });
 }
 
 bool DrumMachineComponent::handleRowLengthKey(const juce::KeyPress& key) {

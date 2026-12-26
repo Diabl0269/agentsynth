@@ -10,6 +10,9 @@
 
 namespace synth::ui {
 
+/** A track switch that a press on one selected strip or row sets on all of them. */
+enum class TrackSwitch { Mute, Solo, Arm };
+
 struct MixerTrackSelectionHost {
     std::function<bool(synth::TrackId)> isSelected;
     /** A click or key on a strip's track: plain resets the selection to it, Cmd/Ctrl toggles, Shift extends. */
@@ -21,6 +24,9 @@ struct MixerTrackSelectionHost {
     std::function<void(const std::vector<synth::TrackId>& tracks, int direction)> moveTracks;
     /** Every selected track, in timeline order. */
     std::function<std::vector<synth::TrackId>()> selected;
+    /** M, S or Arm on a selected strip: runs `actOnStrip` (the pressed strip's own toggle), then gives every other
+     *  selected track the state that one ended in, all as one undo step. */
+    std::function<void(synth::TrackId, TrackSwitch, const std::function<void()>& actOnStrip)> switchSelected;
     /** A short sentence for a key that had nothing to act on (the link key with fewer than two strips selected),
      *  shown on the surface the mixer sits with. */
     std::function<void(const juce::String&)> hint;

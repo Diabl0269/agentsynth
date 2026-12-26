@@ -7,6 +7,7 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PressBeneath.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 #include <optional>
 #include <set>
@@ -18,9 +19,9 @@ namespace synth::ui {
 
 namespace {
 
-constexpr int kShadow = 10; // transparent margin around the panel, for its shadow
-constexpr int kPad = 8;     // panel edge to the first control
-constexpr int kGap = 2;     // between controls in a row
+constexpr int kShadow = synth::theme::kPopoverShadowReach; // transparent margin around the panel, for its shadow
+constexpr int kPad = 8;                                    // panel edge to the first control
+constexpr int kGap = 2;                                    // between controls in a row
 constexpr int kKeyWidth = 28;
 constexpr int kRowHeight = 24;
 constexpr int kRowGap = 6;
@@ -139,11 +140,13 @@ public:
         const auto panel = getLocalBounds().reduced(kShadow).toFloat();
         juce::Path path;
         path.addRoundedRectangle(panel, theme.metrics.cornerRadius * 0.6f);
-        juce::DropShadow(juce::Colours::black.withAlpha(0.35f), 8, {0, 2}).drawForPath(g, path);
-        g.setColour(c.surface);
-        g.fillPath(path);
-        g.setColour(c.border);
-        g.strokePath(path, juce::PathStrokeType(theme.metrics.borderWidth));
+        if (shadow_.getBounds() != getLocalBounds()) { // kept: the grow repaints every frame
+            shadow_ = juce::Image(juce::Image::ARGB, getWidth(), getHeight(), true);
+            juce::Graphics shadow(shadow_);
+            synth::theme::drawPopoverShadow(shadow, path);
+        }
+        g.drawImageAt(shadow_, 0, 0);
+        synth::theme::paintPopoverPanel(g, path, theme);
         g.setColour(c.border);
         for (const int x : dividers)
             g.fillRect((float)x, (float)prefix.getY() + 4.0f, 1.0f, (float)prefix.getHeight() - 8.0f);
@@ -156,6 +159,9 @@ public:
 
     std::vector<int> dividers; ///< x of each 1 px divider line
     juce::Rectangle<int> prefix;
+
+private:
+    juce::Image shadow_;
 };
 
 // ----------------------------------------------------------------------------------------------------------------
@@ -169,6 +175,7 @@ NoteLengthPopup::NoteLengthPopup(juce::Component& anchor, Options options)
     setWantsKeyboardFocus(true);
     setTitle(options_.title.isNotEmpty() ? options_.title : juce::String("Note length"));
     setLookAndFeel(&anchor.getLookAndFeel());
+    synth::theme::markPopoverSurface(*this);
 
     body_ = std::make_unique<Body>();
     addAndMakeVisible(*body_);
