@@ -223,7 +223,7 @@ TEST_F(FrameRelay, APressOnTheCanvasPickLayerNeverClosesThePanel) {
     const auto press = makeModuleClickWithMods(*picker, {4, 4}, plainLeftClick());
     panel->stopPick(); // what a pick does before the global listener hears the same press
     EXPECT_FALSE(frame->isPickingThrough());
-    frame->mouseDown(press);
+    static_cast<juce::Component*>(frame)->mouseDown(press);
     EXPECT_FALSE(frame->isClosing());
 }
 

@@ -4,6 +4,7 @@
 
 #include "ModDotPopover.h"
 
+#include "AudioEngine/AudioEngine.h"
 #include "ModDotController.h"
 #include "ModDotPanelFrame.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

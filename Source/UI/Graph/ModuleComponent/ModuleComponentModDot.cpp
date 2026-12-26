@@ -219,7 +219,7 @@ std::vector<ModuleComponent::Port> ModuleComponent::modTargetPorts() const {
     for (auto* slider : sliders)
         probe(slider);
     if (thresholdControl != nullptr)
-        probe(thresholdControl.get());
+        probe(thresholdControl);
     for (const auto& entry : midiLearnableRegistry_->entries())
         probe(entry.component);
     return ports;
