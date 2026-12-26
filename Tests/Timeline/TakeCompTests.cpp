@@ -95,8 +95,12 @@ protected:
     const Track& vox() const { return *doc.getTrack(track); }
     TakeLaneId lane(size_t index) const { return vox().takeLanes.at(index).id; }
     const Clip& laneClip(size_t index) const { return vox().takeLanes.at(index).clips.at(0); }
-    std::vector<BeatSpan> lit(size_t index) const {
-        return litSpansOf(vox(), vox().takeLanes.at(index), laneClip(index), {kSpb});
+    // To the nearest 1/32 beat, so a seam's crossfade reads as the bar line it sits on.
+    std::vector<BeatSpan> lit(size_t index, double secondsPerBeat = kSpb) const {
+        auto spans = litSpansOf(vox(), vox().takeLanes.at(index), laneClip(index), {secondsPerBeat});
+        for (auto& span : spans)
+            span = {std::round(span.startBeat * 32.0) / 32.0, std::round(span.endBeat * 32.0) / 32.0};
+        return spans;
     }
     bool swipe(size_t index, double from, double to) { return doc.compTakeLane(lane(index), from, to, kSpb); }
     void record() { ASSERT_TRUE(addTakes(doc, track, fourPasses(), {kSpb})); }
@@ -417,9 +421,14 @@ TEST_F(TakeCompDocTest, ADuplicatedTrackHasItsOwnCopyOfEveryLane) {
     EXPECT_EQ(doc.getTracks().size(), 1u);
 }
 
-TEST_F(TakeCompDocTest, ALaneOfATempoChangedSongStaysLitWhereItPlays) {
+// The song now runs at twice the tempo the takes were cut at. A take played from its start still plays the same moment;
+// a stretch picked from inside a take starts at a fixed place in the file, so the lane really does sound different
+// there.
+TEST_F(TakeCompDocTest, AfterATempoChangeOnlyWhatStillPlaysTheSameMomentIsLit) {
     record();
-    const TakeTime time{0.25, nullptr}; // the song now runs at twice the tempo the takes were cut at
-    EXPECT_TRUE(comesFromTakeLane(vox(), vox().clips[0]));
-    EXPECT_EQ(litSpansOf(vox(), vox().takeLanes[3], laneClip(3), time), (std::vector<BeatSpan>{{0.0, 8.0}}));
+    EXPECT_EQ(lit(3, 0.25), (std::vector<BeatSpan>{{0.0, 8.0}}));
+    ASSERT_TRUE(swipe(0, 4.0, 8.0));
+    EXPECT_EQ(lit(3, 0.25), (std::vector<BeatSpan>{{0.0, 4.0}}));
+    EXPECT_TRUE(lit(0, 0.25).empty());
+    EXPECT_EQ(lit(0), (std::vector<BeatSpan>{{4.0, 8.0}})) << "and back at the old tempo it is lit again";
 }

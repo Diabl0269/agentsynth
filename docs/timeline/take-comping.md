@@ -8,7 +8,7 @@ An audio track can hold **take lanes**: rows of audio clips under the track that
 
 **The comp is the track's own clips.** There is no list of segments: picking a take over a stretch (`compTakeLane`) cuts what the track plays there and puts in a copy of the lane's sound, and neighbours overlap by `kCompCrossfadeBeats` (1/64 beat) so the clip crossfade (`synth::crossfadedFades`, see [clips](clips.md)) joins them without a click. Playback and the engine know nothing about takes.
 
-**Lit is read back, never stored.** `litSpansOf` asks which stretches of a lane clip the track plays now: same file, same place in the file, same place in the song. So a comp clip that is moved, trimmed or deleted takes its lit stretch with it, and a soloed lane is the only lit one. Two lanes holding the same audio at the same place both light.
+**Lit is read back, never stored.** `litSpansOf` asks which stretches of a lane clip the track plays now: same file, same place in the file, same place in the song. So a comp clip that is moved, trimmed or deleted takes its lit stretch with it, and a soloed lane is the only lit one. Two lanes holding the same audio at the same place both light. A tempo change moves the sound under a stretch that was picked from inside a take (audio that does not follow the tempo), so that stretch is no longer lit: the lane really would play something else there.
 
 Takes that do not play still count as assets: `forEachStoredVariationClip` and `remapStoredAssetRefs` visit them, so unused-asset cleanup, adopting recordings and bundling keep them.
 
