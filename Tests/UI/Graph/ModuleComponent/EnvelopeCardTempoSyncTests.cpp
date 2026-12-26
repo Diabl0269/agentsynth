@@ -28,7 +28,7 @@ namespace {
 juce::ToggleButton* findToggleByText(ModuleComponent& comp, const juce::String& text) {
     for (auto* child : comp.getChildren())
         if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child))
-            if (toggle->getButtonText() == text)
+            if (toggle->getButtonText() == text || toggle->getTitle() == text)
                 return toggle;
     return nullptr;
 }
@@ -348,7 +348,7 @@ void renderWithCv(ADSRModule& adsr, std::initializer_list<std::pair<int, float>>
 CurveEditorComponent* openGraph(ModuleComponent& comp) {
     for (auto* child : comp.getChildren())
         if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child))
-            if (toggle->getButtonText() == "Show Envelope Graph")
+            if (toggle->getTitle() == "Show Envelope Graph")
                 toggle->setToggleState(true, juce::sendNotificationSync);
     for (auto* child : comp.getChildren())
         if (auto* curve = dynamic_cast<CurveEditorComponent*>(child))

@@ -3,6 +3,7 @@
 #include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -135,7 +136,7 @@ void MetronomeOptionsPanel::applyColours() {
 
 void MetronomeOptionsPanel::lookAndFeelChanged() { applyColours(); }
 
-void MetronomeOptionsPanel::paint(juce::Graphics& g) { g.fillAll(theme::themeOf(*this).colors.surfaceHi); }
+void MetronomeOptionsPanel::paint(juce::Graphics& g) { theme::fillPopoverContent(g, *this); }
 
 void MetronomeOptionsPanel::resized() {
     auto area = getLocalBounds().reduced(kOptPad);

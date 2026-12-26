@@ -29,7 +29,6 @@
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
-#include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -271,13 +270,6 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         spectrumToggle->toFront(false);
         eqPopOutButton->toFront(false);
     }
-
-    // On a card whose layout has a footer row (or a lane card's mode row), the chrome toggles are pills in it.
-    if (cardBody_ != nullptr && cardBody_->hasFooter())
-        for (auto* toggle : footerChromeToggles())
-            synth::ui::setTogglePillStyle(*toggle, true);
-    else if (cardBody_ != nullptr && cardBody_->hasModeRow())
-        cardBody_->setModeRowChromeToggles(footerChromeToggles());
 
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
     // "no module header chrome and no body" — so neither gets bypass/mute/delete/Dual I/O buttons.

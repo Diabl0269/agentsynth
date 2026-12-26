@@ -491,7 +491,7 @@ Two more MIDI instruments with eight voices of their own, built like the Drum Ki
     while a graph gesture is itself in flight (the graph is its own source of truth for that
     span) — it snaps once more at the gesture's end to settle on the quantised/clamped values.
   - **Graph section**: open by default (the layout's `open`), with a Show Envelope Graph toggle that
-    closes and reopens it (a pill in the footer row), sizing the card via the same
+    closes and reopens it (an icon over the graph's top right corner), sizing the card via the same
     `CardBody::setViewOpen` -> `updateLayout()` idiom the scope/frequency-response toggles use. The
     open/closed state is **not persisted** — it resets to the layout's `open` on every construction,
     matching the scope and frequency-response toggles rather than Macro Group's persisted

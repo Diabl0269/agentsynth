@@ -3,6 +3,7 @@
 #include "OnCardCells.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyLaneTitle.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include <algorithm>
@@ -65,9 +66,11 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     cell.widgetRel = shown->widget->getBounds().translated(-rect.getX(), -rect.getY());
     cell.widgetInk = widgetInkRect(*shown->widget).translated((float)-rect.getX(), (float)-rect.getY());
     // A lane's Sync button sits at the end of its host's caption and takes no cell of its own: its pill belongs in the
-    // host's outline, so the outline holds it with the same gap as the rest.
-    for (const auto& item : plan.items) {
-        if (!item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
+    // host's outline, so the outline holds it with the same gap as the rest. One on the lane's title is no cell's.
+    const int onTitle = cardbody::laneTitleSyncOf(plan, sectionIndex);
+    for (int index = 0; index < (int)plan.items.size(); ++index) {
+        const auto& item = plan.items[(size_t)index];
+        if (index == onTitle || !item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
             continue;
         const bool hosted = std::any_of(item.syncHosts.begin(), item.syncHosts.end(), [&](int host) {
             return std::find(members.begin(), members.end(), host) != members.end();

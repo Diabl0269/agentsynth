@@ -65,9 +65,7 @@ inline constexpr int kFooterGap = 15;        // between footer items and a mode 
 inline constexpr int kFooterRowGap = 13;     // between wrapped footer rows, and the body and the first row
 inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or combo gets
 
-// The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's
-// words are synth::ui::actiontext::kShowSpectrum (UI/Layout/ActionTexts.h), shared with the windows.
-inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
+// Show Response's words; Show Spectrum's and Show Envelope Graph's are in UI/Layout/ActionTexts.h.
 inline constexpr const char* kShowResponseText = "Show Response";
 
 // The tooltip every Out lane output control carries (Level, Output, Makeup, Gain, Ceiling): one sentence, so the four

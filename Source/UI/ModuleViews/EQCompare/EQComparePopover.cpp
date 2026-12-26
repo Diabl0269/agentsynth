@@ -9,6 +9,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/Theme.h"
 #include <algorithm>
 #include <map>
@@ -284,10 +285,7 @@ void EQComparePopover::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto& colors = theme.colors;
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour(synth::theme::windowBackgroundFor(theme));
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(colors.border);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), theme.metrics.cornerRadius, 1.0f);
+    synth::theme::fillPopoverContent(g, *this);
 
     auto area = getLocalBounds().reduced(kListPad);
     auto title = area.removeFromTop(kTitleRow).reduced(kListPad, 0);
