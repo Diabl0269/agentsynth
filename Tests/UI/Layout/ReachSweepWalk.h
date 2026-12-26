@@ -453,7 +453,8 @@ private:
             w.queue.emplace_back(f);
     }
 
-    // Walks a ring that shows: Right until the ringed stop repeats, then Down, and queues where focus lands.
+    // Walks a ring that shows: Right until it comes to a stop it has already ringed (the arrows go round), then Down,
+    // and queues where focus lands.
     void walkRing(Walk& w, const std::string& sourceName) {
         const auto* region = registry().findById(w.id);
         if (region == nullptr)
@@ -461,6 +462,7 @@ private:
         // The ring sits where it was last left: Home first, so the walk covers every stop.
         if (auto* f = juce::Component::getCurrentlyFocusedComponent())
             press(w, *f, kHome);
+        std::set<juce::Component*> walked;
         for (int step = 0; step < kRingCap && w.keys < kKeyCap; ++step) {
             const auto* r = registry().findById(w.id);
             RingSource* source = nullptr;
@@ -483,7 +485,7 @@ private:
                           << (after ? describe(*after) : "none") << "\n";
             if (after != nullptr)
                 w.reached.insert(after);
-            if (!source->active() || after == before)
+            if (!source->active() || after == before || !walked.insert(after).second)
                 break;
         }
         if (auto* f = juce::Component::getCurrentlyFocusedComponent(); f != nullptr && w.keys < kKeyCap)

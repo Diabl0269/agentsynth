@@ -98,6 +98,7 @@ AudioClipEditorComponent::AudioClipEditorComponent(TimelineClipLaneArea& lane, c
         stops.push_back(&backButton_);
         return stops;
     });
+    tabWalk_->setArrowRing([this] { return selection_->strip().stops(); });
     cutFade_ = std::make_unique<AudioClipEditorCutFade>(*this);
     wireViewport();
     attachStateProbe();

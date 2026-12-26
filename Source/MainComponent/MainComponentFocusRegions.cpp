@@ -85,6 +85,28 @@ void MainComponent::rebuildFocusRegions() {
 
     const Tab mainView = bottomDock.getMainView();
     addView(mainView);
+
+    // Down and Escape leave the two toolbars for what lies under them, as they leave the panels' top bars. A MIDI
+    // Learn waiting for Escape keeps it: false lets the key bubble on to keyPressed.
+    const auto leaveTo = [this](const juce::String& regionId) {
+        if (midiLearnController_.isArmed() || midiLearnController_.isPickingTarget())
+            return false;
+        return focusRegions_.focusRegionById(regionId) || focusRegions_.focusRegionById("canvas");
+    };
+    toolbar.onLeave = [leaveTo, mainView] {
+        return leaveTo(mainView == Tab::Timeline     ? "timeline"
+                       : mainView == Tab::Mixer      ? "mixer"
+                       : mainView == Tab::MidiRemote ? "midiRemote"
+                                                     : "canvas");
+    };
+    canvasToolbar_.onLeave = [this, leaveTo] {
+        if (leaveTo("canvas"))
+            return true;
+        if (canvasWindow_ == nullptr || !canvasWindow_->isDetached())
+            return false;
+        graphEditor.grabKeyboardFocus(); // the canvas window holds its own regions
+        return true;
+    };
     // The tab strip is one stop of its own, ahead of the views it selects. Open whenever the dock is showing with at
     // least one docked tab, and the dock component is really shown (a hidden dock has no strip to draw a ring on); no
     // direct-focus shortcut targets it.

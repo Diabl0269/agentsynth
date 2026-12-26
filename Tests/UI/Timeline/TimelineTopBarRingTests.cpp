@@ -77,8 +77,10 @@ TEST(TimelineTopBarRingTest, UpFromTheRootThenRightReachesEveryControlLeftToRigh
         ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::rightKey)));
         EXPECT_EQ(f.keys().getRingedStop(), stops[i]) << "stop " << i;
     }
-    EXPECT_TRUE(f.panel.keyPressed(key(juce::KeyPress::rightKey))) << "no wrap: the last stop keeps the key";
-    EXPECT_EQ(f.keys().getRingedStop(), stops.back());
+    ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.keys().getRingedStop(), stops.front()) << "Right on the last goes to the first";
+    ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::leftKey)));
+    EXPECT_EQ(f.keys().getRingedStop(), stops.back()) << "Left on the first goes to the last";
     for (size_t i = stops.size() - 1; i-- > 0;) {
         ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::leftKey)));
         EXPECT_EQ(f.keys().getRingedStop(), stops[i]);
@@ -87,6 +89,31 @@ TEST(TimelineTopBarRingTest, UpFromTheRootThenRightReachesEveryControlLeftToRigh
     EXPECT_EQ(f.keys().getRingedStop(), stops.back());
     ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::homeKey)));
     EXPECT_EQ(f.keys().getRingedStop(), stops.front());
+}
+
+TEST(TimelineTopBarRingTest, GoingRoundSkipsAGreyedStopAtEachEndAndAnOnlyStopKeepsTheRing) {
+    TopBarFixture f;
+    ASSERT_TRUE(f.panel.handleRootFocusKey(key(juce::KeyPress::upKey)));
+    const auto all = f.keys().getStops();
+    all.front()->setEnabled(false);
+    all.back()->setEnabled(false);
+    f.keys().handleKey(key(juce::KeyPress::homeKey));
+    ASSERT_EQ(f.keys().getRingedStop(), all[1]);
+    f.keys().handleKey(key(juce::KeyPress::leftKey));
+    EXPECT_EQ(f.keys().getRingedStop(), all[all.size() - 2]);
+    f.keys().handleKey(key(juce::KeyPress::rightKey));
+    EXPECT_EQ(f.keys().getRingedStop(), all[1]);
+
+    for (auto* stop : all)
+        stop->setEnabled(stop == all[1]);
+    for (const int code :
+         {juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::homeKey, juce::KeyPress::endKey}) {
+        EXPECT_TRUE(f.keys().handleKey(key(code)));
+        EXPECT_EQ(f.keys().getRingedStop(), all[1]);
+    }
+    all[1]->setEnabled(false);
+    EXPECT_FALSE(f.keys().handleKey(key(juce::KeyPress::rightKey))) << "nothing left to ring";
+    EXPECT_FALSE(f.keys().isActive());
 }
 
 TEST(TimelineTopBarRingTest, TheStopsAreInOnScreenOrder) {
