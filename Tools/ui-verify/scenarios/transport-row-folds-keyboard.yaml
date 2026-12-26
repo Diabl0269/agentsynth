@@ -4,7 +4,9 @@
 # Cmd+Shift+Up, sends the ring to the end of the row, onto More, and presses Return: the menu lists what is folded. Esc closes it. Opens it
 # with the mouse and clicks away; opens it again and presses More a second time: each closes it. Then looks at the button
 # and the menu in Daylight, Neon and Warm.
+record: true
 motion: true
+pop_check: {ignore: [statusBarStrip]}   # the status bar's CPU readout ticks on its own
 steps:
   - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
   - wait: {}
@@ -52,19 +54,23 @@ steps:
   - wait: {settleMs: 600}
   - click: {id: timelineTransportMore}
   - wait: {settleMs: 600}
-  - screenshot: {name: more-daylight}
+  - mark: {check: 2, name: more-daylight}   # a mark's still holds the popup; `screenshot` does not
+  # Move the pointer off More first: the hover wash coming back under a resting pointer is too faint a fade for the watch.
+  - hover: {id: timelineClipLaneArea}
   - key: {keys: escape}
   - wait: {settleMs: 600}
   - look: {theme: neon}
   - wait: {settleMs: 600}
   - click: {id: timelineTransportMore}
   - wait: {settleMs: 600}
-  - screenshot: {name: more-neon}
+  - mark: {check: 2, name: more-neon}   # a mark's still holds the popup; `screenshot` does not
+  - hover: {id: timelineClipLaneArea}
   - key: {keys: escape}
   - wait: {settleMs: 600}
   - look: {theme: warm}
   - wait: {settleMs: 600}
   - click: {id: timelineTransportMore}
   - wait: {settleMs: 600}
-  - screenshot: {name: more-warm}
+  - mark: {check: 2, name: more-warm}   # a mark's still holds the popup; `screenshot` does not
+  - hover: {id: timelineClipLaneArea}
   - key: {keys: escape}

@@ -8,6 +8,7 @@
 #   4. Closes the Undo History, then the AI panel: the controls fade back and More leaves.
 record: true
 motion: true
+pop_check: {ignore: [statusBarStrip]}   # the status bar's CPU readout ticks on its own
 save_project: transport-row-folds
 steps:
   - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
@@ -25,6 +26,9 @@ steps:
   - slow_motion: {factor: 3}
   - glide: {name: controls-fold, frames: 80, crop: {x: 200, y: 42, w: 900, h: 40}, do: {key: {keys: "alt+cmd+z"}}}
   - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  # The Undo History opens with its search field focused: its blinking caret is not what this checks.
+  - click: {id: timelineClipLaneArea, x: 200, y: 300}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: row-folded}
   - screenshot: {name: 2-narrow}
