@@ -22,8 +22,22 @@ struct CyclePoint {
     double beatsBeforeEnd = 0.0; // > 0: placed this far before the cycle's end instead of at `fraction`
 };
 
-std::vector<CyclePoint> cyclePointsFor(DrawShape shape, double cycleBeats, double lo, double hi,
-                                       int sinePointsPerCycle) {
+// A formula's cycle. Where its end differs from its start, the end is the saw's: a held point just before the next
+// cycle.
+std::vector<CyclePoint> formulaCyclePoints(const synth::LfoCustomWave& wave, double cycleBeats, double lo, double hi) {
+    std::vector<CyclePoint> points;
+    const bool jumps = std::abs(wave.points.back().y - wave.points.front().y) > 1e-4f;
+    const double drop = jumps ? sawDropBeats(cycleBeats) : 0.0;
+    for (const auto& p : wave.points)
+        if ((double)p.x * cycleBeats < cycleBeats - drop)
+            points.push_back({(double)p.x, lo + (hi - lo) * (double)p.y, kLinear, 0.0});
+    if (jumps)
+        points.push_back({1.0, lo + (hi - lo) * (double)wave.points.back().y, kHold, drop});
+    return points;
+}
+
+std::vector<CyclePoint> cyclePointsFor(DrawShape shape, double cycleBeats, double lo, double hi, int sinePointsPerCycle,
+                                       const synth::LfoCustomWave& formula) {
     std::vector<CyclePoint> points;
     switch (shape) {
     case DrawShape::Sine: {
@@ -50,6 +64,8 @@ std::vector<CyclePoint> cyclePointsFor(DrawShape shape, double cycleBeats, doubl
         points.push_back({0.0, hi, kHold, 0.0});
         points.push_back({0.5, lo, kHold, 0.0});
         break;
+    case DrawShape::Formula:
+        return formulaCyclePoints(formula, cycleBeats, lo, hi);
     case DrawShape::Free:
     case DrawShape::Line:
     case DrawShape::Noise: // not one cycle repeated: generateNoisePoints()
@@ -60,7 +76,7 @@ std::vector<CyclePoint> cyclePointsFor(DrawShape shape, double cycleBeats, doubl
 
 // The shape's value approaching `phase` from the left (phase 1 = the end of a whole cycle), which is
 // what the closing point at the span's end must hold so the last stretch reads as the shape.
-double valueBefore(DrawShape shape, double phase, double lo, double hi) {
+double valueBefore(DrawShape shape, double phase, double lo, double hi, const synth::LfoCustomWave& formula) {
     switch (shape) {
     case DrawShape::Sine:
         return (lo + hi) * 0.5 + (hi - lo) * 0.5 * std::sin(kTwoPi * phase);
@@ -70,6 +86,8 @@ double valueBefore(DrawShape shape, double phase, double lo, double hi) {
         return lo + (hi - lo) * phase;
     case DrawShape::Square:
         return phase <= 0.5 ? hi : lo;
+    case DrawShape::Formula:
+        return lo + (hi - lo) * (double)(phase >= 1.0 ? formula.points.back().y : formula.evaluate((float)phase));
     case DrawShape::Free:
     case DrawShape::Line:
     case DrawShape::Noise:
@@ -78,9 +96,11 @@ double valueBefore(DrawShape shape, double phase, double lo, double hi) {
     return lo;
 }
 
-bool validSpan(DrawShape shape, double startBeat, double endBeat, double cycleBeats) {
-    return isPeriodicShape(shape) && std::isfinite(startBeat) && std::isfinite(endBeat) && std::isfinite(cycleBeats) &&
-           cycleBeats > 0.0 && endBeat - startBeat > kBeatEpsilon;
+bool validSpan(DrawShape shape, double startBeat, double endBeat, double cycleBeats,
+               const synth::LfoCustomWave& formula) {
+    return isPeriodicShape(shape) && (shape != DrawShape::Formula || formula.points.size() >= 2) &&
+           std::isfinite(startBeat) && std::isfinite(endBeat) && std::isfinite(cycleBeats) && cycleBeats > 0.0 &&
+           endBeat - startBeat > kBeatEpsilon;
 }
 
 // Where step `step` of a smoothed Noise stroke is `fraction` of the way through itself: it eases (smoothstep, so no
@@ -137,8 +157,8 @@ double noiseStepValue(std::uint64_t seed, long long step) noexcept {
 double sawDropBeats(double cycleBeats) noexcept { return std::min(cycleBeats * 0.01, 1.0 / 960.0); }
 
 long long estimateShapePointCount(DrawShape shape, double startBeat, double endBeat, double cycleBeats,
-                                  int sinePointsPerCycle, double noiseSmooth) {
-    if (!validSpan(shape, startBeat, endBeat, cycleBeats))
+                                  int sinePointsPerCycle, double noiseSmooth, const synth::LfoCustomWave& formula) {
+    if (!validSpan(shape, startBeat, endBeat, cycleBeats, formula))
         return 0;
     const double cycles = std::ceil((endBeat - startBeat) / cycleBeats - kBeatEpsilon);
     if (!std::isfinite(cycles) || cycles > 1e12)
@@ -146,19 +166,22 @@ long long estimateShapePointCount(DrawShape shape, double startBeat, double endB
     long long perCycle = shape == DrawShape::Sine ? std::max(1, sinePointsPerCycle) : 2;
     if (shape == DrawShape::Noise)
         perCycle = noiseSmooth > 0.0 ? kNoiseRampPoints + 1 : 1;
+    if (shape == DrawShape::Formula)
+        perCycle = (long long)formula.points.size();
     return (long long)cycles * perCycle + 1;
 }
 
 std::vector<synth::AutomationLane::Breakpoint> generateShapePoints(DrawShape shape, double startBeat, double endBeat,
                                                                    double cycleBeats, double lo, double hi,
-                                                                   int sinePointsPerCycle, NoiseStroke noise) {
+                                                                   int sinePointsPerCycle, NoiseStroke noise,
+                                                                   const synth::LfoCustomWave& formula) {
     std::vector<synth::AutomationLane::Breakpoint> out;
-    if (!validSpan(shape, startBeat, endBeat, cycleBeats))
+    if (!validSpan(shape, startBeat, endBeat, cycleBeats, formula))
         return out;
     if (shape == DrawShape::Noise)
         return generateNoisePoints(startBeat, endBeat, cycleBeats, lo, hi, noise);
 
-    const auto cycle = cyclePointsFor(shape, cycleBeats, lo, hi, std::max(1, sinePointsPerCycle));
+    const auto cycle = cyclePointsFor(shape, cycleBeats, lo, hi, std::max(1, sinePointsPerCycle), formula);
     for (long long k = 0;; ++k) {
         const double cycleStart = startBeat + (double)k * cycleBeats;
         if (cycleStart >= endBeat - kBeatEpsilon)
@@ -175,7 +198,7 @@ std::vector<synth::AutomationLane::Breakpoint> generateShapePoints(DrawShape sha
     double phase = std::fmod((endBeat - startBeat) / cycleBeats, 1.0);
     if (phase < kBeatEpsilon)
         phase = 1.0; // a whole number of cycles: the end is the close of the last one
-    out.push_back({endBeat, valueBefore(shape, phase, lo, hi), 0.0f, kLinear});
+    out.push_back({endBeat, valueBefore(shape, phase, lo, hi, formula), 0.0f, kLinear});
     return out;
 }
 

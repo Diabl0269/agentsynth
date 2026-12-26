@@ -2,6 +2,7 @@
 // window.
 #include "MorphShapesCard.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"

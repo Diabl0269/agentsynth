@@ -78,6 +78,16 @@ class EdgeScrollTimer; // Source/UI/Timeline/EdgeScrollTimer.h
 
 class RestoredColourGlide;
 
+// The breakpoints' beats, the keys a point selection holds. Defined once: a copy per source file clashes when the
+// Windows unity build merges two of them.
+inline std::vector<double> beatsOf(const std::vector<LaneBreakpoint>& points) {
+    std::vector<double> beats;
+    beats.reserve(points.size());
+    for (const auto& p : points)
+        beats.push_back(p.beat);
+    return beats;
+}
+
 class AutomationLaneEditor
     : public juce::Component
     , public juce::SettableTooltipClient
@@ -162,6 +172,7 @@ public:
     // What the Draw tool puts down (AutomationLaneShapeGesture): the pen, a line, or a stamped shape.
     void setDrawShape(DrawShape shape) noexcept;
     void setNoiseSmooth(double smooth) noexcept { shapeGesture_.setNoiseSmooth(smooth); }
+    void setFormulaWave(const FormulaWave& wave) { shapeGesture_.setFormulaWave(wave); }
     DrawShape getDrawShape() const noexcept { return shapeGesture_.getDrawShape(); }
     // The shared lane range (non-owning, may be null) and this lane's shape/range gestures.
     void setLaneRange(LaneRangeSelection* range) noexcept { shapeGesture_.setLaneRange(range); }

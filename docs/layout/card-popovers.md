@@ -103,7 +103,9 @@ Escape closes the popover through the live fade and then gives keyboard focus ba
 it takes focus, else to `PopoverOptions::escapeFocus` (a panel that keeps the keys but is no opening button: the
 mixer's "+ Insert" picker). `PopoverOptions::findEscapeFocus` is asked for that control once the box has gone, for a
 panel whose edits can rebuild it (the Macros controller's settings, whose look change replaces the control). A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
-wins. `ColourPickerEscapeTests` sends Escape from every control of the colour picker and records the alpha frames: one
+wins. A panel that closes itself after doing its job calls `PopoverSlot::closeReturningFocus`
+for the same hand-back (Make a sound, after Create): a focus grab made while the leaving box still holds the keys is
+lost with its window. `ColourPickerEscapeTests` sends Escape from every control of the colour picker and records the alpha frames: one
 fall, no leaving picture on top of the live fade, the colour put back, focus on the opener.
 
 ## Randomize panel

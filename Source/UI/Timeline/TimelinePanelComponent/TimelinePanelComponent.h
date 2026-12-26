@@ -18,7 +18,7 @@
 #include "UI/Layout/SidePane/SidePaneToggleButton.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
-#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 #include "UI/Timeline/ClipSelectionModel.h"
 #include "UI/Timeline/CursorGlide/TimelineCursorGlide.h"
@@ -53,9 +53,9 @@ namespace synth {
 class TransportService;
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 namespace ui {
-class EditToolStrip;    // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
-class ClipSizingButton; // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
-class PopoverSlot;      // Forward declaration (Source/UI/Layout/PopupHost.h)
+class EditToolStrip;        // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
+class ClipSizingButton;     // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
+struct TimelineShapePopups; // Forward declaration (TimelineShapePopups.h)
 class DrumMachineComponent;
 class KeyRing; // Forward declaration (Source/UI/Layout/KeyRing.h): kept out of this widely included header
 struct DrumMachineHost;
@@ -395,7 +395,6 @@ public:
     TimelinePlayheadOverlay& getPlayhead() noexcept { return playhead_; }
     NoteLengthBox& getSnapCombo() noexcept { return snapCombo_; }
     SnapToggleButton& getSnapToggleButton() noexcept { return snapToggleButton_; }
-    // play/stop/record/loop + BPM/time-sig editors + the bar:beat readout.
     TimelineTransportBar& getTransportBar() noexcept { return transportBar_; }
     bool stopClipLoopIfRunning(); // Play / Stop ends a clip editor's loop first; true when that was the whole job
 
@@ -410,7 +409,6 @@ public:
     void refreshTransportTooltips() { refreshShortcutTooltips(); } // after a preference the tooltips quote changes
     /** A short message when a KEY changes a timeline setting (follow, follow mode, snap); a click says nothing. */
     std::function<void(const juce::String&)> onShowMessage;
-    /** Test seam: a test drives the click via `getFollowPlayheadButtonForTest().onClick()`. */
     FollowPlayheadButton& getFollowPlayheadButtonForTest() noexcept { return followPlayheadButton_; }
     ClipSizingButton& getClipSizingButton() noexcept { return *clipSizingButton_; } // the tool strip's Sizing field
 
@@ -557,6 +555,8 @@ public:
     /** The frozen tracks' shared look, toggle and edit lock; the host sets its callbacks (TimelinePanelFreeze.cpp). */
     TrackFreezeUi& freezeUi();
     TimelineTakeLanes& takeLanes(); // the take lanes under audio tracks with takes; made on first use
+    /** "Make a sound" from a track header's menu or its key; `header` is what the panel grows out of. */
+    std::function<void(synth::TrackId, juce::Component& header)> onMakeSoundRequested;
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
@@ -616,6 +616,7 @@ private:
 
     // ---- Draw shapes (TimelinePanelShapes.cpp) ----
     void initDrawShapes();
+    void openFormulaBox();
     void refreshShapeTooltips();
     bool handleDrawShapeKey(const juce::KeyPress& key);
     // Lays out the transport row (snap, follow, tool strip, transport bar).
@@ -982,8 +983,7 @@ private:
     synth::LaneId selectedAutomationLane_;
 
     DrawShape drawShape_ = DrawShape::Free;
-    std::unique_ptr<PopoverSlot> shapeFlyoutSlot_;              // made on first use
-    juce::Component::SafePointer<DrawShapeFlyout> shapeFlyout_; // the open flyout (or the test hook's)
+    std::unique_ptr<TimelineShapePopups> shapePopups_; // the pen's shape list and formula box
     juce::Rectangle<int> transportBarBounds_;
     juce::Rectangle<int> trackHeaderBounds_;
     juce::Rectangle<int> lanesBounds_;

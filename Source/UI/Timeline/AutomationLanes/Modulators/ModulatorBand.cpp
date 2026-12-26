@@ -114,6 +114,12 @@ void ModulatorBand::setNoiseSmooth(double smooth) {
         editor_->setNoiseSmooth(smooth);
 }
 
+void ModulatorBand::setFormulaWave(const FormulaWave& wave) {
+    formulaWave_ = wave;
+    if (editor_ != nullptr)
+        editor_->setFormulaWave(wave);
+}
+
 void ModulatorBand::setLaneRange(LaneRangeSelection* range) {
     laneRange_ = range;
     if (editor_ != nullptr)
@@ -135,6 +141,7 @@ void ModulatorBand::setModulator(const ModulatorInfo& info, synth::LaneId ownerL
         editor_->setEditTool(tool_);
         editor_->setDrawShape(drawShape_);
         editor_->setNoiseSmooth(noiseSmooth_);
+        editor_->setFormulaWave(formulaWave_);
         editor_->setLaneRange(laneRange_);
         // The band is the one Tab stop and the one accessible node: the editor's press hands focus up to it.
         editor_->setWantsKeyboardFocus(false);

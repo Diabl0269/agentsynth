@@ -85,6 +85,9 @@ public:
             startFrames();
     }
 
+    /** Another table plays: a file, a formula or a Table pick, whoever made it (an undo included). */
+    std::function<void()> onTableChanged;
+
     /** Moves the drawn position toward the live one for the time since the last tick, then repaints
         only if what is drawn changed. True while the picture is moving (it changed, or still trails the live value). */
     bool tick(double nowMs) {
@@ -111,11 +114,14 @@ public:
             return moving;
 
         lastPosition = tablePos;
+        const bool newTable = name != lastName;
         lastName = name;
         lastFrames = frames;
         lastWarp = warp;
         refreshWaveform();
         repaint();
+        if (newTable && onTableChanged)
+            onTableChanged();
         return true;
     }
 

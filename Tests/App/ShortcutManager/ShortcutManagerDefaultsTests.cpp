@@ -196,6 +196,7 @@ juce::StringArray panelActionIds() {
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
         "timelineSoloTake",
+        "timelineMakeSound",
         "timelineCompBar",
         "timelineKeepComposite",
     };

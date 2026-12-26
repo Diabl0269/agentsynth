@@ -104,12 +104,18 @@ public:
         for (auto& editor : labelEditors_)
             if (editor != nullptr)
                 editor->removeKeyListener(&labelEscape_);
-        // Escape puts the keyboard back where the user was: on the button that opened the popover.
-        if (!closedByEscape_)
+        // Escape puts the keyboard back where the user was: on the button that opened the popover. A grab made while
+        // this window still holds the keys is lost with it, so it happens here.
+        if (!returnFocusOnClose_)
             return;
         auto* target = options_.findEscapeFocus ? options_.findEscapeFocus() : triggerToFocus_.getComponent();
         if (target != nullptr && target->getWantsKeyboardFocus() && target->isShowing())
             target->grabKeyboardFocus();
+    }
+
+    void closeReturningFocus() {
+        returnFocusOnClose_ = true;
+        PopupMotion::dismissCallOut(*this);
     }
 
     bool keyPressed(const juce::KeyPress& key) override {
@@ -209,7 +215,7 @@ private:
             return;
         if (auto* cancellable = dynamic_cast<PopoverContent*>(&content_))
             cancellable->onPopoverCancel();
-        closedByEscape_ = true;
+        returnFocusOnClose_ = true;
         PopupMotion::dismissCallOut(*this);
     }
 
@@ -260,7 +266,7 @@ private:
     LabelEscape labelEscape_{*this};
     juce::Array<juce::Component::SafePointer<juce::TextEditor>> labelEditors_;
     juce::Component::SafePointer<juce::Component> triggerToFocus_;
-    bool closedByEscape_ = false;
+    bool returnFocusOnClose_ = false;
     PressOutsideShape pressOutsideShape_;
 };
 
@@ -365,6 +371,13 @@ void PopoverSlot::close() {
         PopupMotion::dismissCallOut(*box_);
     else if (content_ != nullptr)
         closeHostingWindow(*content_);
+}
+
+void PopoverSlot::closeReturningFocus() {
+    if (auto* box = dynamic_cast<PopoverBox*>(box_.getComponent()))
+        box->closeReturningFocus();
+    else
+        close();
 }
 
 } // namespace synth::ui

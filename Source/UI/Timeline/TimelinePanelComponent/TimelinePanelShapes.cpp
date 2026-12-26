@@ -5,8 +5,9 @@
 // Escape). TimelinePanelComponent is declared in TimelinePanelComponent.h; sibling TimelinePanel*.cpp
 // files in this directory hold the rest of the class.
 
+#include "Modules/Lfo/LfoCustomWave.h"
 #include "TimelinePanelComponent.h"
-#include "UI/Layout/PopupHost.h"
+#include "TimelineShapePopups.h"
 #include "UI/Timeline/EditToolStrip.h"
 
 #include "ShortcutManager/ShortcutManager.h"
@@ -30,12 +31,13 @@ juce::KeyPress shapeMenuFallbackKey() {
 } // namespace
 
 void TimelinePanelComponent::initDrawShapes() {
+    shapePopups_ = std::make_unique<TimelineShapePopups>();
     toolStrip_->getPen().onOpenFlyout = [this] { openShapeFlyout(); };
     toolStrip_->getPen().setShape(drawShape_);
     // A hold that opened the flyout and ends over one of its rows picks that row, like a long-press menu.
     toolStrip_->getPen().onHoldReleased = [this](juce::Point<int> screenPoint) {
-        if (shapeFlyout_ != nullptr)
-            shapeFlyout_->pickAtScreenPoint(screenPoint);
+        if (shapePopups_->flyout != nullptr)
+            shapePopups_->flyout->pickAtScreenPoint(screenPoint);
     };
     // One range at a time across the whole timeline: a lane range starting drops the clip range.
     automationLanes_.onLaneRangeChanged = [this] {
@@ -53,16 +55,25 @@ DrawPenButton& TimelinePanelComponent::getDrawPenButton() noexcept { return tool
 // safe pointer. Headless tests take the content through the hook instead of a CallOutBox.
 void TimelinePanelComponent::openShapeFlyout() {
     juce::Component::SafePointer<TimelinePanelComponent> safe(this);
-    const auto makeFlyout = [this, safe] {
+    std::vector<DrawShape> shapes{kAllDrawShapes.begin(), kAllDrawShapes.end()};
+    shapes.push_back(DrawShape::Formula);
+    const auto makeFlyout = [this, safe, shapes] {
         auto flyout = std::make_unique<DrawShapeFlyout>(
             drawShape_,
             [this](DrawShape shape) {
-                return shortcutHintFor(shortcuts_, shapeActionIdFor(shape), shapeFallbackKey(shape));
+                return shape == DrawShape::Formula
+                           ? juce::String()
+                           : shortcutHintFor(shortcuts_, shapeActionIdFor(shape), shapeFallbackKey(shape));
             },
             [safe](DrawShape shape) {
-                if (safe != nullptr)
+                if (safe == nullptr)
+                    return;
+                if (shape == DrawShape::Formula)
+                    safe->openFormulaBox();
+                else
                     safe->pickDrawShape(shape);
-            });
+            },
+            shapes);
         flyout->setSmoothControl(automationLanes_.getNoiseSmooth(), [safe](double smooth) {
             if (safe != nullptr)
                 safe->automationLanes_.setNoiseSmooth(smooth);
@@ -74,7 +85,7 @@ void TimelinePanelComponent::openShapeFlyout() {
                     return shape;
             return std::nullopt;
         });
-        shapeFlyout_ = flyout.get();
+        shapePopups_->flyout = flyout.get();
         return flyout;
     };
     if (auto& hook = test_hooks::drawShapeFlyoutHookForTest()) {
@@ -83,11 +94,24 @@ void TimelinePanelComponent::openShapeFlyout() {
     }
     // The press that opened a hold is still down until its release; that release must not dismiss the flyout.
     juce::Component::SafePointer<DrawPenButton> pen(&toolStrip_->getPen());
-    if (shapeFlyoutSlot_ == nullptr)
-        shapeFlyoutSlot_ = std::make_unique<PopoverSlot>();
-    shapeFlyoutSlot_->open(makeFlyout, toolStrip_->getPen().getScreenBounds(), &toolStrip_->getPen(),
-                           {.trigger = &toolStrip_->getPen(),
-                            .holdGestureDown = [pen] { return pen != nullptr && pen->isHoldGestureDown(); }});
+    shapePopups_->flyoutSlot.open(makeFlyout, toolStrip_->getPen().getScreenBounds(), &toolStrip_->getPen(),
+                                  {.trigger = &toolStrip_->getPen(),
+                                   .holdGestureDown = [pen] { return pen != nullptr && pen->isHoldGestureDown(); }});
+}
+
+// Use makes the formula the pen's shape and, like picking any other shape, fills a lane range that is there at once.
+void TimelinePanelComponent::openFormulaBox() {
+    juce::Component::SafePointer<TimelinePanelComponent> safe(this);
+    shapePopups_->formula.open({.target = FormulaTarget::Lane,
+                                .onUse =
+                                    [safe](const synth::shapes::ShapeFormula& formula) {
+                                        if (safe == nullptr)
+                                            return;
+                                        safe->automationLanes_.setFormula(std::make_shared<const synth::LfoCustomWave>(
+                                            synth::shapes::waveFromFormula(formula)));
+                                        safe->pickDrawShape(DrawShape::Formula);
+                                    }},
+                               toolStrip_->getPen(), &toolStrip_->getPen());
 }
 
 void TimelinePanelComponent::setDrawShape(DrawShape shape) {

@@ -53,6 +53,7 @@ class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
+class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
 
@@ -891,6 +892,7 @@ private:
     // Builds the Wavetable module's frame display, Table selector and load row. No-op for other modules.
     void createWavetableControls();
     void createWavetableTableSelector(juce::AudioParameterChoice& table);
+    void wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table);
 
     // Opens an async file chooser and, on success, loads the chosen file into the
     // Wavetable module and switches its Table parameter to "Loaded File".
