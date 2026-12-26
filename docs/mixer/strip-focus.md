@@ -76,6 +76,10 @@ still the one shared set; the timeline's pick just is not "selected in the mixer
 acts on that strip's track alone (`claimTrackSelection`). Buses, Direct, Master and a strip several tracks feed are not
 selectable.
 
+**M**, **S** and arm (**R**) on a selected strip act on every selected strip: each takes the pressed strip's new state,
+as one undo step (the timeline rows' [rule](../timeline/tracks.md#selecting-several-tracks)); on a strip outside the
+selection they act on it alone. Faders and knobs stay single-strip (a [link](channel-link.md) moves them together).
+
 **Backspace** or **Delete** (`timelineDeleteFocusedTrack`) and the header menu's **Delete Track** / **Delete N Tracks** delete the
 selected set, or just the focused strip's track when it is not in the set. They go through `deleteTrackAfterConfirm`:
 the same question (Remove or Keep macro when one would go) and the same "ask before deleting" preference, one undo step.

@@ -282,22 +282,6 @@ void TimelineTrackHeaderComponent::performEdit(const std::function<void()>& muta
         mutation();
 }
 
-void TimelineTrackHeaderComponent::toggleArmed() {
-    const auto* t = track();
-    if (t == nullptr || t->kind == synth::TrackKind::Folder)
-        return; // a folder plays nothing, so there is nothing to arm
-    const bool next = !t->armed;
-    performEdit([this, next] { doc_.setTrackArmed(trackId_, next); });
-}
-
-void TimelineTrackHeaderComponent::toggleMonitor() {
-    const auto* t = track();
-    if (t == nullptr || t->kind != synth::TrackKind::Audio)
-        return;
-    const auto next = nextMonitorMode(t->monitorMode);
-    performEdit([this, next] { doc_.setTrackMonitorMode(trackId_, next); });
-}
-
 std::unique_ptr<synth::ui::ColourPickerPopup> TimelineTrackHeaderComponent::buildColourPicker() {
     juce::ApplicationProperties* props = host_ != nullptr ? host_->getAppProperties() : nullptr;
     juce::Component::SafePointer<TimelineTrackHeaderComponent> safeThis(this);

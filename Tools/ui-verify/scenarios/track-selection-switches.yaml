@@ -1,0 +1,97 @@
+# M, S, R and I with several tracks selected: every selected track takes the clicked track's new state, one undo step.
+#
+# What a user does: opens a project with three audio tracks, shows the timeline, clicks Audio 1's row and Cmd-clicks
+# Audio 2 and Audio 3.
+#   1. Presses M, then S: all three mute, then all three solo.
+#   2. Presses R: all three arm.
+#   3. Presses R again: all three disarm.
+#   4. Presses Cmd+Z once: all three arm again.
+#   5. Clicks Audio 2's R button: all three disarm.
+#   6. Presses I: all three monitors turn on.
+# It then undoes each step, so the saved project is back in the state the checks start from.
+record: true
+save_project: track group switches
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 800}
+  - click: {id: "Audio 1", x: 8, y: 30}
+  - click: {id: "Audio 2", x: 8, y: 30, mods: cmd}
+  - click: {id: "Audio 3", x: 8, y: 30, mods: cmd}
+  - holdModifiers: {mods: []}   # let go of Cmd, so no shortcut hints show in the stills
+  - wait: {settleMs: 600}
+  - key: {keys: m}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackMuteButton", toggleState: true}
+  - expect: {id: "Audio 2 > trackMuteButton", toggleState: true}
+  - expect: {id: "Audio 3 > trackMuteButton", toggleState: true}
+  - key: {keys: s}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackSoloButton", toggleState: true}
+  - expect: {id: "Audio 2 > trackSoloButton", toggleState: true}
+  - expect: {id: "Audio 3 > trackSoloButton", toggleState: true}
+  - screenshot: {id: window, name: 1-m-and-s}
+  - mark: {check: 1, name: m-and-s-on-all-three}
+  - key: {keys: r}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: true}
+  - screenshot: {id: window, name: 2-r-arms}
+  - mark: {check: 2, name: r-arms-all-three}
+  - key: {keys: r}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: false}
+  - screenshot: {id: window, name: 3-r-disarms}
+  - mark: {check: 3, name: r-disarms-all-three}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - holdModifiers: {mods: []}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: true}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: true}
+  - screenshot: {id: window, name: 4-one-undo}
+  - mark: {check: 4, name: one-undo-rearms-all-three}
+  - click: {id: "Audio 2 > trackArmButton"}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: false}
+  - screenshot: {id: window, name: 5-r-button}
+  - mark: {check: 5, name: r-button-disarms-all-three}
+  - key: {keys: i}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > trackMonitorButton", contains: {tooltip: "Monitor: On"}}
+  - expect: {id: "Audio 2 > trackMonitorButton", contains: {tooltip: "Monitor: On"}}
+  - expect: {id: "Audio 3 > trackMonitorButton", contains: {tooltip: "Monitor: On"}}
+  - screenshot: {id: window, name: 6-i-monitors}
+  - mark: {check: 6, name: i-monitors-all-three}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - expect: {id: "Audio 1 > trackMuteButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackMuteButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackMuteButton", toggleState: false}
+  - expect: {id: "Audio 1 > trackSoloButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackSoloButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackSoloButton", toggleState: false}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 1 > trackMonitorButton", contains: {tooltip: "Monitor: Auto"}}
+  - expect: {id: "Audio 2 > trackMonitorButton", contains: {tooltip: "Monitor: Auto"}}
+  - expect: {id: "Audio 3 > trackMonitorButton", contains: {tooltip: "Monitor: Auto"}}
+  - click: {id: Show Canvas in the main area}
+  - wait: {settleMs: 800}

@@ -507,10 +507,10 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
                                       appProperties_->getUserSettings()->getBoolValue(kRecordStartsPlaybackKey, true);
     transportBar_.setGlyphTooltip(
         transportBar_.getRecordButton(),
-        synth::ui::formatShortcutHint(recordRollsTransport
-                                          ? "Record (arms the first armed track; implies Play)"
-                                          : "Record (arms the first armed track; the take starts when you press Play)",
-                                      shortcutHintFor(shortcuts_, "transportRecord", {})));
+        synth::ui::formatShortcutHint(
+            recordRollsTransport ? "Record (records onto the armed tracks; implies Play)"
+                                 : "Record (records onto the armed tracks; the take starts when you press Play)",
+            shortcutHintFor(shortcuts_, "transportRecord", {})));
     // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
     transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
                                         shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));

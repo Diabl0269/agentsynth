@@ -851,3 +851,71 @@ TEST(MixerTrackSelection, MasterHasNoTrackSoItsAskSynthyItemPinsTheStripByName) 
     item->action();
     EXPECT_EQ(rig.mc.getAiChatComponent().selectionForTesting().chipTexts(), "About: Master strip");
 }
+
+// ---- M, S and Arm on a selected strip act on every selected strip. ----
+
+namespace {
+bool muted(SelRig& rig, int i) { return rig.mixer().getStripColumnForTest(i)->getMuteButtonForTest().getToggleState(); }
+bool soloed(SelRig& rig, int i) {
+    return rig.mixer().getStripColumnForTest(i)->getSoloButtonForTest().getToggleState();
+}
+void clickMute(SelRig& rig, int i) { rig.mixer().getStripColumnForTest(i)->getMuteButtonForTest().onClick(); }
+std::vector<bool> armedTracks(SelRig& rig) {
+    std::vector<bool> out;
+    for (const auto& t : rig.doc().getTracks())
+        out.push_back(t.armed);
+    return out;
+}
+} // namespace
+
+TEST(MixerStripGroupSwitch, MuteAndSoloActOnEverySelectedStripInOneUndo) {
+    SelRig rig;
+    rig.press(0);
+    clickMute(rig, 0); // one strip muted first: a toggle of each would unmute it
+    rig.press(1, kCmd);
+    rig.press(2, kCmd);
+
+    clickMute(rig, 1);
+    EXPECT_TRUE(muted(rig, 0) && muted(rig, 1) && muted(rig, 2));
+    EXPECT_FALSE(muted(rig, 3));
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_TRUE(muted(rig, 0)) << "one Cmd+Z puts back what each strip had";
+    EXPECT_FALSE(muted(rig, 1) || muted(rig, 2));
+
+    ASSERT_TRUE(rig.key('s', 0));
+    EXPECT_TRUE(soloed(rig, 0) && soloed(rig, 1) && soloed(rig, 2));
+    EXPECT_FALSE(soloed(rig, 3));
+    for (int i = 0; i < 3; ++i)
+        EXPECT_TRUE(rig.mc.getTimelinePanel().getTrackHeaderAt(i)->getSoloButton().getToggleState())
+            << "the linked track rows agree";
+}
+
+TEST(MixerStripGroupSwitch, AStripOutsideTheSelectionMutesAlone) {
+    SelRig rig;
+    rig.press(0);
+    rig.press(1, kCmd);
+    clickMute(rig, 2);
+    EXPECT_TRUE(muted(rig, 2));
+    EXPECT_FALSE(muted(rig, 0) || muted(rig, 1));
+}
+
+TEST(MixerStripGroupSwitch, LinkedSelectedStripsAreNotFlippedBack) {
+    SelRig rig;
+    rig.press(0);
+    rig.press(1, kCmd);
+    ASSERT_TRUE(rig.mixer().linkSelectedChannels(rig.mixer().selectedStripIds().front()));
+    clickMute(rig, 0);
+    EXPECT_TRUE(muted(rig, 0) && muted(rig, 1));
+    rig.mixer().getStripColumnForTest(1)->getSoloButtonForTest().onClick();
+    EXPECT_TRUE(soloed(rig, 0) && soloed(rig, 1));
+}
+
+TEST(MixerStripGroupSwitch, TheArmKeyArmsEverySelectedStripsTrackInOneUndo) {
+    SelRig rig;
+    rig.press(0);
+    rig.press(1, kCmd);
+    ASSERT_TRUE(rig.key('r', 0));
+    EXPECT_EQ(armedTracks(rig), std::vector<bool>({true, true, false, false}));
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_EQ(armedTracks(rig), std::vector<bool>({false, false, false, false}));
+}

@@ -390,6 +390,22 @@ void MixerPanelComponent::selectFromStripPress(const juce::MouseEvent& e, int in
     selectionHost().select(track, e.mods);
 }
 
+void MixerPanelComponent::switchOnSelection(const juce::Component* column, TrackSwitch which,
+                                            const std::function<void()>& actHere) {
+    const auto& host = selectionHost();
+    for (const auto& entry : columnEntries_) {
+        if (entry.component != column)
+            continue;
+        const auto track = singleTrackOf(entry.feedingTracks, entry.kind == ColumnEntry::Kind::Strip);
+        if (track.isValid() && host.switchSelected && host.isSelected && host.isSelected(track) && host.selected &&
+            host.selected().size() > 1) {
+            host.switchSelected(track, which, actHere);
+            return;
+        }
+    }
+    actHere();
+}
+
 // The arrow keys walk the strips and the selection follows the focused one, as the timeline's rows do.
 void MixerPanelComponent::selectFocusedStripTrack() {
     if (!selectionHost().select || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))

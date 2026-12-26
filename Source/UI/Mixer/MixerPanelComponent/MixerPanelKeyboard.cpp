@@ -13,6 +13,7 @@
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/Timeline/DeleteTrackKey.h"
 
 namespace synth::ui {
@@ -452,7 +453,8 @@ bool MixerPanelComponent::armFocusedTrack() {
         return false;
     if (!onArmTrack)
         return false;
-    onArmTrack(entry.feedingTracks.front());
+    switchOnSelection(entry.component, TrackSwitch::Arm,
+                      [this, track = entry.feedingTracks.front()] { onArmTrack(track); });
     return true;
 }
 

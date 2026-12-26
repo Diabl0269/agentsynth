@@ -106,6 +106,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/CursorGlide/PhysicalKeyState.cpp
     Source/UI/Timeline/TrackChannelLinkController.h
     Source/UI/Timeline/TrackChannelLinkController.cpp
+    Source/UI/Timeline/TrackSwitches.cpp
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineRulerClock.cpp
