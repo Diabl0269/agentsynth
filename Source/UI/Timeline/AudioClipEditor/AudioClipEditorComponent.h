@@ -29,6 +29,7 @@ class AudioClipEditorViewport;
 class AudioClipEditorCutFade;
 class AudioClipEditorSelection;
 class EdgeScrollTimer;
+class ClipPitchField;
 
 class AudioClipEditorComponent
     : public juce::Component
@@ -42,6 +43,8 @@ public:
     static constexpr int kRightPad = 16;
     static constexpr int kBodyPad = 8; // above and below the waveform
     static constexpr int kHandleSize = 14;
+    static constexpr int kPitchLabelWidth = 34; // "Pitch", then the box, at the right end of the header
+    static constexpr int kPitchBoxWidth = 64;
 
     // `lane` supplies the document, undo, keys and waveform painter; `timelineView` the snap setting. Both outlive
     // this.
@@ -106,6 +109,8 @@ public:
     // ---- Parts ----
     ClipFadeGainHandles& getHandles() noexcept { return *handles_; }
     juce::Button& getBackButton() noexcept { return backButton_; }
+    ClipPitchField& getPitchBox() noexcept { return *pitchBox_; }
+    juce::Rectangle<int> pitchSlot() const; // the label and the box
     EditorTabWalk& getTabWalk() noexcept { return *tabWalk_; }
     juce::String headerReadout() const; // "Gain -3.0 dB, fade in 2 beats, fade out 0 beats"
     juce::String getAccessibilityValueText() const;
@@ -149,6 +154,7 @@ private:
     bool handleSelectionKey(const juce::KeyPress& key);
     void edgeScrollTick();
     void stopEdgeScroll();
+    void syncPitchBox();
     juce::Rectangle<int> playheadStrip() const;
     void paintHeader(juce::Graphics& g, const synth::Clip* c);
     void paintPiece(juce::Graphics& g, const synth::Clip& c, const synth::Track& track, bool current);
@@ -199,6 +205,7 @@ private:
     ClipsBackButton backButton_{"Close the audio editor and go back to the clips (Esc)"};
     std::unique_ptr<ClipFadeGainHandles> handles_;
     std::unique_ptr<EditorTabWalk> tabWalk_;
+    std::unique_ptr<ClipPitchField> pitchBox_;
     std::unique_ptr<StateProbe> stateProbe_;
     std::unique_ptr<AudioClipEditorViewport> viewport_;
     // Shared so only the unit that makes it needs its full type.

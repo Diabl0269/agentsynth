@@ -151,8 +151,7 @@ juce::StringArray panelActionIds() {
         "timelineZoomToSong",
         "timelineZoomToLoop",
         "timelineZoomPrevious",
-        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
-        "timelineClipPrevious",
+        "timelineClipPrevious", // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
         "timelineClipNext",
         "timelineClipAbove",
         "timelineClipBelow",
@@ -165,6 +164,8 @@ juce::StringArray panelActionIds() {
         "timelineClipFadeOutShorter",
         "timelineClipGainUp",
         "timelineClipGainDown",
+        "timelineClipPitchUp",
+        "timelineClipPitchDown",
         "timelineClipDuplicateLinked",
         "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",

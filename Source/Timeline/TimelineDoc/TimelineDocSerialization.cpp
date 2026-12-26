@@ -1,5 +1,6 @@
 // Concern: serialisation (toVar/fromVar JSON dialect).
 #include "Modules/LegacyParamIds.h"
+#include "Timeline/ClipPitch.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -232,7 +233,8 @@ bool clipAudioFieldsValid(const Clip& clip) {
     return isValidAssetRefString(clip.assetRef) && std::isfinite(clip.gainDb) &&
            isFiniteAtOrAfterZero(clip.fadeInBeats) && isFiniteAtOrAfterZero(clip.fadeOutBeats) &&
            isFiniteAtOrAfterZero(clip.sourceStartSeconds) && std::isfinite(clip.sourceBpm) &&
-           Clip::isValidSourceBpm(clip.sourceBpm);
+           Clip::isValidSourceBpm(clip.sourceBpm) && isValidClipPitch(clip.pitchSemitones) &&
+           (clip.pitchSemitones == 0.0 || !clip.assetRef.isEmpty());
 }
 
 // Absent = unset; present, the name of a step the drum grid offers ("1/16T").
@@ -540,12 +542,10 @@ juce::var writeClipVar(const Clip& clip) {
         c->setProperty("linkGroup", static_cast<juce::int64>(clip.linkGroup));
     c->setProperty("startBeat", clip.startBeat);
     c->setProperty("lengthBeats", clip.lengthBeats);
-    // Additive, same "written ALWAYS" rule as the audio fields below: a reader that
-    // predates it ignores the key, and one that has it gets a single shape to parse.
+    // Additive, same "written ALWAYS" rule as the audio fields below: an older reader ignores the key.
     c->setProperty("muted", clip.muted);
-    // Audio fields, written ALWAYS (not only when non-default): a reader that
-    // predates them ignores unknown keys, and a reader that has them gets one shape to
-    // parse rather than two. Additive - kFormatVersion stays 1.
+    // Audio fields, written ALWAYS: an older reader ignores unknown keys, a newer one gets one shape to parse.
+    // Additive - kFormatVersion stays 1.
     c->setProperty("assetRef", clip.assetRef);
     c->setProperty("gainDb", clip.gainDb);
     c->setProperty("fadeInBeats", clip.fadeInBeats);
@@ -553,6 +553,8 @@ juce::var writeClipVar(const Clip& clip) {
     c->setProperty("sourceStartSeconds", clip.sourceStartSeconds);
     if (clip.sourceBpm > 0.0)
         c->setProperty("sourceBpm", clip.sourceBpm); // only a warped clip carries it
+    if (clip.pitchSemitones != 0.0)
+        c->setProperty("pitchSemitones", clip.pitchSemitones); // only a shifted clip carries it
     writeClipDrumFields(*c, clip);
     writeClipScaleFields(*c, clip);
     writeClipStretchOrigin(*c, clip);
@@ -587,8 +589,7 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         return false;
     clip.id = ClipId{clipIdValue};
 
-    // `muted` is optional like the rest: a file written before per-clip mute existed
-    // simply has no key, and the struct default (false - audible) is what it meant.
+    // `muted` is optional like the rest: absent (an older file) is the struct default, audible.
     if (!readOptionalString(cObj->getProperty("name"), clip.name) ||
         !readOptionalLinkGroup(cObj->getProperty("linkGroup"), clip.linkGroup) ||
         !readOptionalDouble(cObj->getProperty("startBeat"), clip.startBeat) ||
@@ -608,7 +609,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("fadeInBeats"), clip.fadeInBeats) ||
         !readOptionalDouble(cObj->getProperty("fadeOutBeats"), clip.fadeOutBeats) ||
         !readOptionalDouble(cObj->getProperty("sourceStartSeconds"), clip.sourceStartSeconds) ||
-        !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm))
+        !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm) ||
+        !readOptionalDouble(cObj->getProperty("pitchSemitones"), clip.pitchSemitones))
         return false;
     if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip) ||
         !readClipControllerFields(*cObj, clip))

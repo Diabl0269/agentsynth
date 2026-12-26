@@ -217,6 +217,7 @@ synth::ClipEdgeRamps TimelineClipLaneArea::clipEdgeRamps(const synth::Track& tra
         info.fadeOutBeats = fades[i].fadeOutBeats;
         info.sourceStartSeconds = other.sourceStartSeconds;
         info.sourceBpm = other.sourceBpm;
+        info.pitchSemitones = other.pitchSemitones;
         if (other.id == clip.id)
             mine = infos.size();
         infos.push_back(info);

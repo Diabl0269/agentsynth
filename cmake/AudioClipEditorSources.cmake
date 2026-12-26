@@ -22,5 +22,7 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/SplitPreviewLine.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorViewport.cpp
+    Source/UI/Timeline/AudioClipEditor/ClipPitchField.h
+    Source/UI/Timeline/AudioClipEditor/ClipPitchField.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAudioClipEditor.cpp
 )

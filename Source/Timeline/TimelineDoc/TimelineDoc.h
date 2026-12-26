@@ -46,17 +46,17 @@ struct Clip {
     // because it indexes a recorded file, whose samples do not move when the tempo map does.
     double sourceStartSeconds = 0.0;
 
-    // The tempo the asset was made at, for an audio clip that follows the song's tempo (a loop): playback stretches
-    // it live so each of its beats lands on a song beat, whatever the tempo is now. 0 = it plays at its own speed (a
-    // recording). Read through clipSecondsPerBeat. Saved only when set.
+    // The tempo the asset was made at, for a clip that follows the song's tempo (a loop): playback stretches it live
+    // so each beat lands on a song beat. 0 = plays at its own speed. Read through clipSecondsPerBeat. Saved only when
+    // set.
     static constexpr double kMinSourceBpm = 10.0;
     static constexpr double kMaxSourceBpm = 1000.0;
     static constexpr bool isValidSourceBpm(double bpm) noexcept {
         return bpm == 0.0 || (bpm >= kMinSourceBpm && bpm <= kMaxSourceBpm);
     }
     double sourceBpm = 0.0;
-
-    // A muted clip contributes nothing to TimelineSnapshot. Independent of Track::muted. Additive.
+    double pitchSemitones = 0.0; // audio only: shifted this far at the same speed
+    // A muted clip contributes nothing to TimelineSnapshot, whatever Track::muted says. Additive.
     bool muted = false;
 
     // Drum-machine view of the clip: grid and per-pitch mute/solo (applied when the snapshot is built, never written to
@@ -549,6 +549,7 @@ public:
     bool setClipStretchOrigin(ClipId id, const std::optional<Clip::StretchOrigin>& origin);
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
+    bool setClipPitchSemitones(ClipId id, double semitones); // audio only, kept to the cent (ClipPitch.h)
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are

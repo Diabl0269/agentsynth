@@ -8,8 +8,9 @@
 //   - only where the clip has no fade of its own there (stored or crossfade);
 //   - the start: only when the clip starts inside its file (sourceStartSeconds > 0);
 //   - the end: only when the file goes on past the clip's end;
-//   - never at a seam where the neighbouring clip carries on the same file at the same gain and sourceBpm, so an
-//     untouched split plays exactly as the unsplit clip did.
+//   - never at a seam where the neighbouring clip carries on the same file at the same gain and sourceBpm,
+//     so an untouched split plays exactly as the unsplit clip did;
+//   - except between pitch-shifted clips: each runs its own stretcher, whose phases do not meet, so both edges ramp.
 //
 // buildFrom can see only the document, so it records who is eligible and who the neighbours are (planClipEdges). Tempo,
 // sample rate and the file's length are read where they are current: audio thread and paint (clipEdgeRamps).
@@ -52,7 +53,8 @@ inline void planClipEdges(TimelineSnapshot::AudioClipInfo* clips, int count) noe
             auto& earlier = clips[j];
             if (std::abs(earlier.startBeat + earlier.lengthBeats - later.startBeat) > kAdjacentBeats ||
                 earlier.fadeOutBeats > 0.0 || earlier.gainLinear != later.gainLinear ||
-                earlier.sourceBpm != later.sourceBpm || std::strcmp(earlier.assetRef, later.assetRef) != 0)
+                earlier.sourceBpm != later.sourceBpm || earlier.pitchSemitones != 0.0 || later.pitchSemitones != 0.0 ||
+                std::strcmp(earlier.assetRef, later.assetRef) != 0)
                 continue;
             later.hasPrevious = true;
             later.previousStartBeat = earlier.startBeat;

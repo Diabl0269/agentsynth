@@ -168,6 +168,7 @@ struct TimelineSnapshot {
         double previousStartBeat = 0.0;
         double previousSourceStartSeconds = 0.0;
         double nextSourceStartSeconds = 0.0;
+        double pitchSemitones = 0.0; // != 0: played through the stretch this far up or down (Clip::pitchSemitones)
     };
 
     static_assert(std::is_trivially_copyable_v<TrackInfo>, "audio-thread PODs only - no juce::String, no vectors");

@@ -1,0 +1,35 @@
+# Cmd+Up / Down shift the selected audio clips a semitone, each clip shows its shift, and Undo takes a step back.
+#
+# What a user does: opens a project with two audio clips on one track, selects both, presses Cmd+Up three times
+# (both read "+3 st" at their bottom right), Cmd+Down once (+2), then Cmd+Z (+3 again). The probe
+# `timelineClipPitches` reads `clipPitch` as `name:shift`.
+record: true
+motion: true
+save_project: fro2760 pitch keys
+# undo: false: the watch's own Undo and Redo clicks take the keys from the lane, and the next key press is the proof.
+pop_check: {undo: false, ignore: [statusBarStrip]}
+steps:
+  - copyFixture: {name: clip-pitch-two.agsproj}
+  - openProject: {path: "${SCRATCH}/clip-pitch-two.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j, instant: "set-up: opening the panel"}
+  - wait: {}
+  - click: {id: Show Timeline in the main area, instant: "set-up: showing the panel"}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns;Tone B:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 40, y: 40, instant: "selecting a clip is set-up"}
+  - click: {id: timelineClipLaneArea, x: 140, y: 40, mods: [shift], instant: "selecting a clip is set-up"}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: both-selected-unshifted}
+  - key: {keys: "cmd+up", instant: "a value tag changes in place"}
+  - key: {keys: "cmd+up", instant: "a value tag changes in place"}
+  - key: {keys: "cmd+up", instant: "a value tag changes in place"}
+  - expect: {id: timelineClipPitches, clipPitch: "Tone:+3 st;Tone B:+3 st", within_ms: 2000}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: both-plus-3}
+  - key: {keys: "cmd+down", instant: "a value tag changes in place"}
+  - expect: {id: timelineClipPitches, clipPitch: "Tone:+2 st;Tone B:+2 st", within_ms: 2000}
+  - key: {keys: "cmd+z", instant: "a value tag changes in place"}
+  - expect: {id: timelineClipPitches, clipPitch: "Tone:+3 st;Tone B:+3 st", within_ms: 2000}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: undone-to-plus-3}
