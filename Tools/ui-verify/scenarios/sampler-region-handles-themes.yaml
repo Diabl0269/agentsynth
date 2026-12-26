@@ -6,8 +6,8 @@ steps:
   - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
   - wait: {settleMs: 900}
   - screenshot: {name: empty-card-no-handles}
-  - slow_motion: {factor: 8}
-  - glide: {name: fade-on-load, frames: 48, do: {dropFiles: {id: "card:Sampler 2", x: 200, y: 120, files: ["${FIXTURES}/sampler-region-handles.agsproj/Samples/keys loop.wav"]}}}
+  - slow_motion: {factor: 3}
+  - glide: {name: fade-on-load, frames: 40, do: {dropFiles: {id: "card:Sampler 2", x: 200, y: 120, files: ["${FIXTURES}/sampler-region-handles.agsproj/Samples/keys loop.wav"]}}}
   - wait: {}
   - slow_motion: {factor: 1}
   - mark: {check: 4, name: handles-fade-in-on-load}

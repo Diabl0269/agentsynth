@@ -1,0 +1,33 @@
+# The ticket's own walk with the french horn: load it on the empty Sampler, drag Start and End on the wave, press Esc during
+# a drag, undo a finished drag.
+record: true
+motion: true
+save_project: region handles french horn
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler 2", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: horn-loaded}
+  - drag: {from: "card:Sampler 2 > Start", to: "card:Sampler 2", fromX: 9, fromY: 4, toX: 100, toY: 75}
+  - drag: {from: "card:Sampler 2 > End", to: "card:Sampler 2", fromX: 9, fromY: 40, toX: 280, toY: 75}
+  - wait: {}
+  - mark: {check: 1, name: horn-flag-and-line}
+  - remember: {id: "card:Sampler 2 > Start", as: before}
+  - mouseDown: {id: "card:Sampler 2 > Start", x: 5, y: 40}
+  - mouseMoveHeld: {id: "card:Sampler 2", x: 220, y: 75}
+  - screenshot: {name: held-before-escape}
+  - key: {keys: escape, instant: "Esc puts the value back at once"}
+  - mouseUp: {id: "card:Sampler 2", x: 220, y: 75}
+  - wait: {}
+  - expect: {id: "card:Sampler 2 > Start", value: {remembered: before}}
+  - mark: {check: 2, name: horn-escape}
+  - drag: {from: "card:Sampler 2 > Start", to: "card:Sampler 2", fromX: 5, fromY: 40, toX: 180, toY: 75}
+  - wait: {}
+  - expect: {id: "card:Sampler 2 > Start", value: {differsFrom: before}}
+  - slow_motion: {factor: 3}
+  - glide: {name: horn-undo, frames: 40, do: {key: {keys: "cmd+z"}}}
+  - wait: {}
+  - slow_motion: {factor: 1}
+  - expect: {id: "card:Sampler 2 > Start", value: {remembered: before}}
+  - mark: {check: 3, name: horn-undo-glides-back}

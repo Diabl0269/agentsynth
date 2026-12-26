@@ -1,0 +1,13 @@
+# A cable into Start pushes it past End: the handle stays, the line goes dashed and the card says why there is no sound.
+record: true
+motion: true
+save_project: region handles past end
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
+  - wait: {settleMs: 900}
+  - drag: {from: "card:Sampler 1 > End", to: "card:Sampler 1", fromX: 9, fromY: 60, toX: 210, toY: 75}
+  - drag: {from: "card:Sampler 1 > Start", to: "card:Sampler 1", fromX: 9, fromY: 4, toX: 190, toY: 75}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Sampler 1 > Start"}
+  - expect: {id: "No sound: Start is past End", showing: true, within_ms: 8000}
+  - mark: {check: 1, name: past-end-warning}
+  - list: {root: "card:Sampler 1", depth: 2}

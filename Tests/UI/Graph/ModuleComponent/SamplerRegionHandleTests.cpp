@@ -403,7 +403,7 @@ TEST(SamplerRegionHandle, ACableOnStartParksOnTheSampleSegmentInInstrumentMode) 
     EXPECT_EQ(scene.card().getParkedDotButton(scene.card().parkedCableSlot(SamplerModule::kPositionCVCh))->getTitle(),
               "Sample, 1 modulation");
     EXPECT_EQ(scene.card().revealParkedKnob(SamplerModule::kPositionCVCh), &sampleSegment(scene));
-    EXPECT_TRUE(scene.sampler().isInstrumentMode()) << "a heading never switches Mode";
+    EXPECT_EQ(findParameterByID(&scene.sampler(), "playMode")->getValue(), 1.0f) << "a heading never switches Mode";
 
     setMode(scene, false);
     EXPECT_FALSE(start.cable().parkedEnd);

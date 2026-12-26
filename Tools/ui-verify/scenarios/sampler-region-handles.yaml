@@ -5,7 +5,8 @@
 #   2. Starts a drag and presses Esc: the handle goes back.
 #   3. Drags End and undoes it: the handle glides back.
 #   4. Pushes Start onto End (they never cross), then cables the LFO onto the Start handle.
-#   5. Switches Mode to Instrument, where there is no wave and no handles.
+#   5. Switches Mode to Instrument, where there is no wave and no handles (the cables wait on the Sample segment, whose
+#      dot lists them), then back to Sample, where they return to the handles.
 record: true
 motion: true
 save_project: region handles test
@@ -31,8 +32,8 @@ steps:
   - mark: {check: 2, name: escape-restores}
   - drag: {from: "card:Sampler 1 > End", to: "card:Sampler 1", fromX: 9, fromY: 40, toX: 370, toY: 75}
   - wait: {}
-  - slow_motion: {factor: 8}
-  - glide: {name: undo-end, frames: 48, do: {key: {keys: "cmd+z"}}}
+  - slow_motion: {factor: 3}
+  - glide: {name: undo-end, frames: 40, do: {key: {keys: "cmd+z"}}}
   - wait: {}
   - slow_motion: {factor: 1}
   - mark: {check: 3, name: undo-glides-back}
@@ -44,7 +45,24 @@ steps:
   - drag: {from: "card:LFO > jack:out:CV", to: "card:Sampler 1 > Start"}
   - wait: {settleMs: 700}
   - mark: {check: 5, name: modulated-start}
-  - list: {root: "card:Sampler 1", depth: 2}
-  - click: {id: "card:Sampler 1 > Mode", x: 164, y: 12}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Sampler 1 > End"}
+  - wait: {settleMs: 700}
+  - mark: {check: 5, name: modulated-start-and-end}
+  - slow_motion: {factor: 3}
+  - glide: {name: cables-to-sample-segment, frames: 40, do: {click: {id: "card:Sampler 1 > Mode", x: 164, y: 12}}}
   - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  - list: {root: "card:Sampler 1", depth: 2}
   - mark: {check: 6, name: instrument-mode-no-handles}
+  - click: {id: "Sample, 2 modulations"}
+  - expect: {id: modDotTabPanel, exists: true, within_ms: 2000}
+  - mark: {check: 6, name: parked-dot-lists-both}
+  - key: {keys: escape}
+  - wait: {}
+  - expect: {id: modDotTabPanel, exists: false, within_ms: 2000}
+  - slow_motion: {factor: 3}
+  - glide: {name: cables-back-to-handles, frames: 40, do: {click: {id: "card:Sampler 1 > Mode", x: 30, y: 12}}}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  - expect: {id: "card:Sampler 1 > Start", showing: true}
+  - mark: {check: 6, name: back-to-sample-mode}

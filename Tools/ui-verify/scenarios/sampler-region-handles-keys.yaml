@@ -1,0 +1,79 @@
+# The Sampler's Start and End handles from the keyboard, and a project whose card was saved at the old width.
+#
+# What a user does (a project whose Sampler card layout was saved with Start and End as knobs, two columns wide):
+#   1. Opens it: the card shows the handles on the wave.
+#   2. Enters the card and tabs Load Sample, Start, End, Mode.
+#   3. On Start: arrows, Shift+arrow, Page, Home, End, Delete, then Return and types a value.
+record: true
+motion: true
+save_project: region handles keys
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-old-width.agsproj"}
+  - wait: {settleMs: 900}
+  - list: {root: "card:Sampler 1", depth: 2}
+  - getState: {id: "card:Sampler 1"}
+  - mark: {check: 1, name: old-width-project-loads}
+  - click: {id: "card:Sampler 1", x: 20, y: 10}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Load Sample...", hasFocus: true}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", hasFocus: true}
+  - mark: {check: 2, name: tab-to-start}
+  - remember: {id: "card:Sampler 1 > Start", as: default}
+  - key: {keys: "right"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: default}}
+  - remember: {id: "card:Sampler 1 > Start", as: one}
+  - key: {keys: "shift+right"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: one}}
+  - remember: {id: "card:Sampler 1 > Start", as: two}
+  - key: {keys: "left"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: two}}
+  - remember: {id: "card:Sampler 1 > Start", as: three}
+  - key: {keys: "pageup"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: three}}
+  - mark: {check: 3, name: arrows-and-page-step}
+  - key: {keys: "end"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: three}}
+  - remember: {id: "card:Sampler 1 > Start", as: atEnd}
+  - mark: {check: 3, name: end-key}
+  - key: {keys: "home"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: atEnd}}
+  - remember: {id: "card:Sampler 1 > Start", as: atHome}
+  - key: {keys: "pageup"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: atHome}}
+  - key: {keys: "delete"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {remembered: default}}
+  - mark: {check: 3, name: delete-resets}
+  - key: {keys: "return"}
+  - wait: {}
+  - mark: {check: 3, name: return-to-type}
+  - type: {text: "25"}
+  - key: {keys: "escape"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {remembered: default}}
+  - mark: {check: 3, name: escape-cancels-typing}
+  - key: {keys: "return"}
+  - wait: {}
+  - type: {text: "25"}
+  - key: {keys: "return"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: default}}
+  - getState: {id: "card:Sampler 1 > Start"}
+  - mark: {check: 3, name: typed-value}
+  - key: {keys: "tab"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > End", hasFocus: true}
+  - key: {keys: "tab"}
+  - wait: {}
+  - expect: {id: "card:Sampler 1 > Mode", hasFocus: true}
+  - mark: {check: 2, name: tab-to-mode}
