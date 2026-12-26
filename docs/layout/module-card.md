@@ -43,7 +43,7 @@ A control the layout renames shows the new name as its caption (a toggle's text)
 parameter name as the caption's tooltip; its component ID stays the parameter's own name.
 
 Around the body, `layoutDefaultContent(bool apply)` adds the card's chrome (Sampler and Wavetable
-rows above it; the LFO wave editor, Show Envelope Graph / Response / Spectrum / Scope rows below it;
+rows above it; the LFO wave editor and the open scope and response panels below it;
 the More row last). It runs twice per size change: once with `apply = false` to measure the
 height, once with `apply = true` from `resized()` to position the children, and the card body's
 own `layout(apply)` follows the same rule. A long card function such as `layoutDefaultContent` gets a new step by extracting a named sibling function first, never by growing the function itself.
@@ -228,11 +228,8 @@ layout adds it.
   widget. A fader, combo, switch or stepper carries its caption inline on its left, in the pill's
   12 px text; the pills keep their width and the rest share what is left. Items that do not fit wrap
   onto another row, 28 px tall each.
-- **Chrome toggles join it.** On a lane card with a mode row they are pills at that row's right end instead
-  ([lane presentation](module-card-layout.md#lane-presentation)). On a card whose layout has a footer, Show Envelope Graph (the ADSR)
-  and the Filter's morph pills are pills at the end
-  of the row instead of full-width
-  rows; the panels they open sit above the row. **Poly** is card chrome too: a footer card puts the
+- **Picture toggles never join it**: they are icons over their picture
+  ([lane presentation](module-card-layout.md#lane-presentation)). **Poly** is card chrome too: a footer card puts the
   `poly` toggle in the footer unless the layout places it elsewhere or hides it, so a default layout
   never lists it. The Poly pill is the one pill that does not toggle itself: a click switches the module's whole
   voice graph as one undo step ([`modulation.md`](../modules/modulation.md#the-poly-toggle)), and the pill then

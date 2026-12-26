@@ -10,6 +10,7 @@
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/PressBeneath.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <map>
 
 namespace synth::ui {
@@ -322,6 +323,9 @@ juce::CallOutBox* launchPopover(std::unique_ptr<juce::Component> content, juce::
                                 juce::Component* anchor, PopoverOptions options) {
     jassert(content != nullptr);
     setOpenedFrom(*content, anchor);
+    // Its colours were read in its constructor, before it was in a popover: it reads them again.
+    synth::theme::markPopoverSurface(*content);
+    content->sendLookAndFeelChange();
     juce::CallOutBox* box = nullptr;
     const bool closeOnUndo = options.closeOnUndo;
     if (auto& launcher = test_hooks::popoverLauncherForTest())

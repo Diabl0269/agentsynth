@@ -106,6 +106,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/CursorGlide/PhysicalKeyState.cpp
     Source/UI/Timeline/TrackChannelLinkController.h
     Source/UI/Timeline/TrackChannelLinkController.cpp
+    Source/UI/Timeline/TrackSwitches.cpp
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineRulerClock.cpp
@@ -815,6 +816,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyGeometry.h
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.h
     Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp

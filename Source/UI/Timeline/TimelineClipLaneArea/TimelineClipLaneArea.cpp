@@ -156,6 +156,7 @@ void TimelineClipLaneArea::refreshFromDoc() {
     assetExistsCache_.clear();
     assetSecondsCache_.clear();
     sampleCache_->clear();
+    process_->forgetSampleRate();
     glideRestoredClips();
     if (doc_ != nullptr)
         process_->sync();
@@ -186,6 +187,7 @@ void TimelineClipLaneArea::setAssetSamplesResolver(
 void TimelineClipLaneArea::invalidatePeaksCache() {
     peaksCache_.clear();
     sampleCache_->clear();
+    process_->forgetSampleRate();
     // Cleared alongside — see setAssetExistsResolver's comment for why the two caches share
     // every clear point.
     assetExistsCache_.clear();

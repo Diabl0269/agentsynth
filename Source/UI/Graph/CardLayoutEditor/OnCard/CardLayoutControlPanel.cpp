@@ -6,6 +6,7 @@
 #include "UI/ModuleViews/ModCurve/ModCurveBox.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -485,14 +486,7 @@ void CardLayoutControlPanel::applyColours() {
 }
 
 // An opaque panel of its own: the call-out's bubble behind it is a translucent dark one in every theme.
-void CardLayoutControlPanel::paint(juce::Graphics& g) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto bounds = getLocalBounds().toFloat();
-    g.setColour(synth::theme::windowBackgroundFor(theme));
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.border);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), theme.metrics.cornerRadius, 1.0f);
-}
+void CardLayoutControlPanel::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void CardLayoutControlPanel::lookAndFeelChanged() { applyColours(); }
 

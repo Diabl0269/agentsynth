@@ -118,6 +118,34 @@ TEST(MixerTopBarRingTest, CmdUpEntersAndTheStopsRunInReadingOrder) {
     EXPECT_EQ(f.ring().getRingedStop(), expected.back());
 }
 
+TEST(MixerTopBarRingTest, ArrowsGoRoundAtBothEndsPastGreyedStops) {
+    RingFixture f;
+    ASSERT_TRUE(f.panel->keyPressed(cmdUp()));
+    const auto all = f.ring().getStops();
+    ASSERT_GT(all.size(), 3u);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::leftKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.back());
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.front());
+
+    all.front()->setEnabled(false);
+    all.back()->setEnabled(false);
+    f.panel->keyPressed(plain(juce::KeyPress::homeKey));
+    f.panel->keyPressed(plain(juce::KeyPress::leftKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[all.size() - 2]);
+    f.panel->keyPressed(plain(juce::KeyPress::rightKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+
+    for (auto* stop : all)
+        stop->setEnabled(stop == all[1]);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+    all[1]->setEnabled(false);
+    EXPECT_TRUE(f.ring().getStops().empty());
+    f.ring().handleKey(plain(juce::KeyPress::rightKey));
+    EXPECT_FALSE(f.ring().isActive()) << "nothing left to ring";
+}
+
 TEST(MixerTopBarRingTest, ClosingTheSidePaneDropsTheZonesStops) {
     RingFixture f;
     f.panel->toggleSidePane();

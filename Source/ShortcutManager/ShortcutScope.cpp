@@ -71,8 +71,8 @@ const std::vector<Row>& rows() {
         // ---- Panel: the timeline's focused rows, clips and lanes.
         add({"timelineShapeMenu"}, panel(kKeyboardMenu));
         add({"timelineZoomToSelection", "timelineZoomToSong", "timelineZoomToLoop", "timelineZoomPrevious"},
-            panel("zooms the timeline's own view to what it shows (its clips, range or loop), like the clip keys "
-                  "beside it; the timeline zoom of the other editors stays with Zoom In and Zoom Out"));
+            panel("zooms the timeline's own view, or the open audio editor's, to what it shows (its clips, range or "
+                  "loop), like the clip keys beside it; the other editors stay with Zoom In and Zoom Out"));
         add({"timelineMuteFocusedTrack", "timelineSoloFocusedTrack", "timelineArmFocusedTrack",
              "timelineMonitorFocusedTrack", "timelineToggleTrackAutomation", "timelineIncreaseTrackHeight",
              "timelineDecreaseTrackHeight", "timelineResetTrackHeight", "timelineShowFocusedTrackModule",
@@ -98,6 +98,7 @@ const std::vector<Row>& rows() {
              "timelineRenderToAudioTrack",
              "timelineClipReverse",
              "timelineClipNormalize",
+             "timelineClipKeepSelection",
              "timelineClipMoveEarlier",
              "timelineClipMoveLater",
              "timelineClipFadeInShorter",

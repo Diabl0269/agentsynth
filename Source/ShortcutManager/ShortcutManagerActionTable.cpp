@@ -18,6 +18,7 @@ void spliceRenderRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
                          Entry{"timelineClipReverse", ShortcutCategory::Timeline},
                          Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
+                         Entry{"timelineClipKeepSelection", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 

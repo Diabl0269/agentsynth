@@ -1,6 +1,7 @@
 #include "ClipSplitAtPlayhead.h"
 
 #include "AppUndoManager.h"
+#include "Timeline/ClipSourceTime.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 
@@ -25,8 +26,8 @@ std::vector<synth::ClipId> targetsAt(const synth::TimelineDoc& doc, const std::v
     return targets;
 }
 
-Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected, double beat, double secondsPerBeat,
-               AppUndoManager* undo, TrackFreezeUi* freeze) {
+Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected, double beat,
+               const synth::SongTempo& song, AppUndoManager* undo, TrackFreezeUi* freeze) {
     const auto targets = targetsAt(doc, selected, beat);
     if (targets.empty())
         return {};
@@ -35,10 +36,9 @@ Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& select
             return {Outcome::FrozenTrack, 0};
 
     int cut = 0;
-    auto mutate = [&doc, &targets, beat, secondsPerBeat, &cut] {
+    auto mutate = [&doc, &targets, beat, &song, &cut] {
         for (auto id : targets) {
-            const auto* clip = doc.getClip(id);
-            if (clip != nullptr && doc.splitClipAtTempo(id, beat - clip->startBeat, secondsPerBeat).second.isValid())
+            if (synth::splitClipAtSongBeat(doc, id, beat, song).isValid())
                 ++cut;
         }
     };

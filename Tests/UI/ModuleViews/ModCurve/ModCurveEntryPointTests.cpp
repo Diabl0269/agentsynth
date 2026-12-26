@@ -383,7 +383,7 @@ TEST_F(ModuleComponentTest, LfoAndEnvelopeCardsDrawBothEndDotsWhole) {
         juce::ToggleButton* toggle = nullptr;
         for (auto* child : card.getChildren())
             if (auto* t = dynamic_cast<juce::ToggleButton*>(child))
-                if (t->getButtonText() == "Show Envelope Graph")
+                if (t->getTitle() == "Show Envelope Graph")
                     toggle = t;
         ASSERT_NE(toggle, nullptr);
         toggle->setToggleState(true, juce::sendNotificationSync);

@@ -306,6 +306,8 @@ public:
     int tempoChipBarAt(juce::Point<float> pos) const;
     /** Re-reads the song's changes after an edit, fading flags in and out. */
     void syncTempoChips();
+    /** Takes the song's flags and ramp slopes as they are, with no fade (the first look at a loaded song). */
+    void adoptTempoChips();
     void stepTempoChipFadesForTest(double ms);
     /** Opens the editor for bar `bar` (from 0); nothing without a transport. */
     void openTempoEditor(int bar);
@@ -435,6 +437,8 @@ private:
                        LabelStride stride, juce::Colour numberColour,
                        const std::function<bool(int x, int width)>& covered) const;
     void syncRampGlyphs();
+    std::map<int, juce::String> currentChipTexts() const;
+    std::map<int, int> currentRampSlopes() const;
     void setHoveredTempoBar(int bar);
     bool handleTempoMouseDown(const juce::MouseEvent& e);
     void openTempoMenu(int bar);

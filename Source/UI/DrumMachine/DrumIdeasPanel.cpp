@@ -5,6 +5,7 @@
 
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -250,7 +251,7 @@ void DrumIdeasPanel::lookAndFeelChanged() { applyColours(); }
 
 void DrumIdeasPanel::paint(juce::Graphics& g) {
     const auto& c = theme::themeOf(*this).colors;
-    g.fillAll(c.surfaceHi);
+    theme::fillPopoverContent(g, *this);
     g.setColour(c.border);
     for (const int y : dividerY_)
         if (y > 0)

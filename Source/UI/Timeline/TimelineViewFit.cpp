@@ -105,11 +105,11 @@ bool TimelineViewFit::run(ViewFitKind kind) {
             return true;
         }
         host_.refreshCeiling(0.5 * (span->first + span->second));
-        target = state.viewFitting(span->first, span->second, host_.widthPx());
+        const auto own = host_.target ? host_.target(*span) : std::nullopt;
+        target = own ? *own : state.viewFitting(span->first, span->second, host_.widthPx());
     }
     // A fit begun mid-glide goes from where the view is drawn now, and "previous" keeps that drawn view.
-    gliding_ = false;
-    pump_.stop();
+    stop();
     const auto now = state.view();
     const auto close = [](double a, double b) { return std::abs(a - b) <= 1.0e-6 * std::max(1.0, std::abs(a)); };
     if (close(now.pixelsPerBeat, target.pixelsPerBeat) && close(now.firstVisibleBeat, target.firstVisibleBeat))
@@ -117,6 +117,19 @@ bool TimelineViewFit::run(ViewFitKind kind) {
     previous_ = now;
     goTo(target);
     return true;
+}
+
+void TimelineViewFit::glideTo(const TimelineViewState::View& target) {
+    stop();
+    if (!(host_.viewState().view() == target))
+        goTo(target);
+}
+
+TimelineViewState::View TimelineViewFit::targetView() { return gliding_ ? to_ : host_.viewState().view(); }
+
+void TimelineViewFit::stop() {
+    gliding_ = false;
+    pump_.stop();
 }
 
 void TimelineViewFit::goTo(const TimelineViewState::View& target) {

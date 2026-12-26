@@ -5,6 +5,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/SmoothRow.h"
 #include <algorithm>
@@ -193,17 +194,13 @@ juce::String DrawShapeFlyout::getRowTooltip(DrawShape shape) const {
     return row != nullptr ? row->getTooltip() : juce::String();
 }
 
-// The panel the rows sit on, from theme tokens like the other popovers' panels (KeyPicker, ModMatrixPicker). It is the
-// opaque window colour, not `surface`: Neon's surface is translucent and the call-out's own dark bubble would show
-// through it,, which made the rows unreadable in the light theme.
+// The popover ground the rows sit on, like the other popovers' panels (KeyPicker, ModMatrixPicker).
 void DrawShapeFlyout::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto bounds = getLocalBounds().toFloat();
     const float radius = theme.metrics.cornerRadius;
-    g.setColour(synth::theme::windowBackgroundFor(theme));
-    g.fillRoundedRectangle(bounds, radius);
+    synth::theme::fillPopoverContent(g, *this);
     g.setColour(theme.colors.border);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), radius, 1.0f);
     const juce::Component* const underRules[] = {rows_[(std::size_t)DrawShape::Formula].get(), smooth_.get()};
     for (const auto* below : underRules)
         if (below != nullptr)

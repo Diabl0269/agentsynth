@@ -3,11 +3,15 @@
 
 #include "AudioClipEditorComponent.h"
 
+#include "AudioClipEditorCutFade.h"
+#include "AudioClipEditorSelection.h"
+
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
 #include <cmath>
@@ -18,11 +22,6 @@ namespace {
 constexpr float kPlayheadLineWidth = 1.5f;
 constexpr int kReadoutWidth = 320;
 
-// The clip as its track holds it: the handles find the clip's crossfade by its place in `track.clips`.
-const synth::Clip* clipInTrack(const synth::Track& track, synth::ClipId id) {
-    const auto it = std::find_if(track.clips.begin(), track.clips.end(), [id](const auto& c) { return c.id == id; });
-    return it != track.clips.end() ? &*it : nullptr;
-}
 } // namespace
 
 juce::String AudioClipEditorComponent::headerReadout() const {
@@ -37,7 +36,13 @@ juce::String AudioClipEditorComponent::headerReadout() const {
 
 juce::String AudioClipEditorComponent::getAccessibilityValueText() const {
     const auto* c = clip();
-    return c != nullptr ? c->name + ", " + headerReadout() : juce::String();
+    if (c == nullptr)
+        return {};
+    const auto part = selectedPart();
+    return c->name + ", " + headerReadout() +
+           (part.has_value()
+                ? ", selected beat " + juce::String(part->start + 1.0, 2) + " to " + juce::String(part->end + 1.0, 2)
+                : juce::String());
 }
 
 void AudioClipEditorComponent::paint(juce::Graphics& g) {
@@ -47,9 +52,21 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
     paintHeader(g, c);
     auto* d = doc();
     const auto* track = c != nullptr && d != nullptr ? d->getTrackForClip(clipId_) : nullptr;
-    const auto* stored = track != nullptr ? clipInTrack(*track, clipId_) : nullptr;
-    if (stored != nullptr)
-        paintBody(g, *stored, *track);
+    if (track != nullptr) {
+        for (const auto id : pieces())
+            if (const auto* stored = audiospan::clipIn(*track, id)) {
+                paintPiece(g, *stored, *track, id == clipId_);
+                cutFade_->notePaintedGain(id, handles_->valuesFor(*stored).gainDb);
+            }
+        cutFade_->notePaintedCurrent(clipId_);
+        cutFade_->paint(g);
+        paintSplitPreview(g);
+        selection_->paint(g);
+        // Round what is on screen of the current piece, so the ring shows however far it is zoomed.
+        const auto shown = clipBodyBounds().expanded(1).getIntersection(getLocalBounds().reduced(1));
+        if (!shown.isEmpty())
+            paintFocusRing(g, shown.toFloat(), *this, 5.0f);
+    }
     if (hasPlayhead_ && isOpen()) {
         const auto strip = playheadStrip();
         g.setColour(theme.colors.accent);
@@ -77,22 +94,27 @@ void AudioClipEditorComponent::paintHeader(juce::Graphics& g, const synth::Clip*
     g.drawText(headerReadout(), readout, juce::Justification::centredRight, true);
 }
 
-// The clip body as the lane draws a selected clip, at the editor's size: its track colour, the waveform as tall as the
-// gain makes it, then the fades and handles over it from the same code as the lane.
-void AudioClipEditorComponent::paintBody(juce::Graphics& g, const synth::Clip& c, const synth::Track& track) {
+// One piece as the lane draws a clip (the current one as a selected clip), at the editor's size: its track colour, the
+// waveform as tall as the gain makes it, then the fades and handles over it from the same code as the lane. Shapes are
+// cut to what is painted: zoomed in, a piece can be millions of pixels wide.
+void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& c, const synth::Track& track,
+                                          bool current) {
     const auto& theme = synth::theme::themeOf(*this);
-    const auto rect = clipBodyBounds();
-    if (rect.isEmpty())
+    const auto rect = boundsFor(c); // `c` may be how the piece was before a cut (the cross-fade's picture)
+    if (rect.isEmpty() || !rect.intersects(g.getClipBounds()))
         return;
+    const auto shownRect = paintableRect(rect, g.getClipBounds());
     const auto& tracks = doc()->getTracks();
-    const int index = (int)(&track - tracks.data());
+    int index = 0;
+    while (index < (int)tracks.size() && tracks[(std::size_t)index].id.value != track.id.value)
+        ++index;
     const auto base = lane_.drawnClipColour(track, index, c); // the lane's colour and mute fade
-    const auto body = rect.toFloat().reduced(1.0f);
-    const auto fill = base.brighter(0.15f).withAlpha(0.85f);
+    const auto body = shownRect.toFloat().reduced(1.0f);
+    const auto fill = base.brighter(current ? 0.15f : 0.0f).withAlpha(current ? 0.85f : 0.65f);
     g.setColour(fill);
     g.fillRoundedRectangle(body, 4.0f);
-    g.setColour(base.brighter(0.6f));
-    g.drawRoundedRectangle(body, 4.0f, 1.5f);
+    g.setColour(current ? base.brighter(0.6f) : base.darker(0.3f));
+    g.drawRoundedRectangle(body, 4.0f, current ? 1.5f : 1.0f);
 
     bool drawn = false;
     {
@@ -103,10 +125,10 @@ void AudioClipEditorComponent::paintBody(juce::Graphics& g, const synth::Clip& c
     if (!drawn) {
         g.setColour(theme.colors.textPrimary.withAlpha(0.8f));
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
-        g.drawText("No waveform: the audio file is missing or still loading", rect, juce::Justification::centred, true);
+        g.drawText("No waveform: the audio file is missing or still loading", rect.getIntersection(getLocalBounds()),
+                   juce::Justification::centred, true);
     }
-    handles_->paintOver(g, c, track, rect, true);
-    paintFocusRing(g, body.expanded(2.0f), *this, 5.0f);
+    handles_->paintOver(g, c, track, rect, current);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> AudioClipEditorComponent::createAccessibilityHandler() {

@@ -74,6 +74,7 @@ BounceSession::BounceSession(AudioEngine& engine, const juce::File& outFile, con
     liveLoudnessGuard_ = std::make_unique<MasterLoudnessSuspendGuard>(engine_.getMasterLoudness());
     fileLoudness_ = std::make_unique<LoudnessMeter>();
     fileLoudness_->prepare(options_.sampleRate);
+    auditionGuard_ = std::make_unique<AuditionSuspendGuard>(transport);
 
     // Constructing the driver re-prepares the whole graph at the render format.
     driver_ = std::make_unique<OfflineTransportDriver>(engine_, options_.sampleRate, options_.blockSize,
@@ -147,6 +148,7 @@ void BounceSession::restoreTransportAndEngine() {
     // finish()).
     externalMidiGuard_.reset();
     liveLoudnessGuard_.reset();
+    auditionGuard_.reset();
 
     if (deviceWasAttached_)
         engine_.resumeDeviceCallback(); // re-prepares at the DEVICE's rate; see AudioEngine.h

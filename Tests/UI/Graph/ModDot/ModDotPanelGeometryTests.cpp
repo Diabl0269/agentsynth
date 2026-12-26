@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <functional>
 #include <gtest/gtest.h>
+#include <set>
 #include <vector>
 
 namespace {
@@ -113,6 +114,25 @@ TEST(ModDotPanelFrameTest, FollowsThePanelsGrowthKeepingTheArrowLevelWithTheDotA
         EXPECT_EQ(contentPtr->getHeight(), height);
         EXPECT_EQ(frame.getY() + contentPtr->getY(), frame.getY() + ModDotPanelFrame::kShadow);
     }
+}
+
+// The window swallows presses in its margin, so it must end short of the dot on whichever side the panel opens, or a
+// second press on the dot would close the panel and open it again.
+TEST(ModDotPanelFrameTest, TheShadowMarginNeverCoversTheDotOnEitherSide) {
+    juce::Component screen;
+    screen.setBounds(kScreen);
+    juce::Component anchor;
+    std::set<bool> sides;
+    for (const int x : {100, kScreen.getRight() - 60}) {
+        const juce::Rectangle<int> dot(x, 200, 12, 12);
+        auto content = std::make_unique<juce::Component>();
+        content->setSize(280, 200);
+        ModDotPanelFrame frame(std::move(content), anchor, dot, kScreen);
+        screen.addAndMakeVisible(frame);
+        EXPECT_FALSE(frame.getBounds().intersects(dot)) << "dot at " << x;
+        sides.insert(frame.placement().arrowOnLeft);
+    }
+    EXPECT_EQ(sides.size(), 2u) << "both sides were tried";
 }
 
 // The window takes every press (a native window swallows a press its components decline); the panel and its arrow are

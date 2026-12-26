@@ -126,7 +126,7 @@ open in the piano roll, and by the Settings toggle below.
   and the placement plays it; one undo step, an outline on the placement and a toast such as "Verse B: Lead has
   its own part now. Switch with the B chip." (`TimelineClipLaneArea::onVariationAdded`).
 - **Strip menu** (right-click empty strip): Make sections from markers.
-- **From a range:** with the Range tool, the range menu's **Make section** (after "Delete range and close
+- **From a range:** with the Range tool, the range menu's **Make section** (after "Delete and close
   gap") or Shift+Cmd+J (`timelineMakeSection`, rebindable) turns the range into a section.
 - **The key from anywhere on the timeline:** Shift+Cmd+J works with focus on the strip, a lane or the panel
   (the panel handles it; MainComponent forwards it while the timeline is shown): it makes a section from the Range

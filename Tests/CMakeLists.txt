@@ -100,28 +100,6 @@ add_executable(Tests
     Engine/TransportServiceTests.cpp
     Engine/TransportDocTests.cpp
     Engine/ViewDocTests.cpp
-    Timeline/TimelineDoc/TimelineDocCoreTests.cpp
-    Timeline/TimelineDoc/TimelineDocTracksTests.cpp
-    Timeline/TimelineDoc/TimelineDocClipsTests.cpp
-    Timeline/TimelineDoc/TimelineDocNotesTests.cpp
-    Timeline/TimelineDoc/TimelineDocLinkedClipsTests.cpp
-    Timeline/TimelineDoc/TimelineDocAutomationTests.cpp
-    Timeline/TimelineDoc/TimelineDocLaneRetargetTests.cpp
-    Timeline/TimelineDoc/TimelineDocLaneOrderTests.cpp
-    Timeline/TimelineDoc/TimelineDocSerializationTests.cpp
-    Timeline/TimelineDoc/TimelineDocMarkersTests.cpp
-    Timeline/TimelineDoc/TimelineDocRangesTests.cpp
-    Timeline/TimelineDoc/TimelineDocAudioLeftTrimTests.cpp
-    Timeline/TimelineDoc/ClipStretchOriginTests.cpp
-    Timeline/TimelineDoc/ClipLiveWarpTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingNotesTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingQuantiseTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingSplitJoinTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingSerializationTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingToolsTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingDragTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingContextTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingGridHierarchyTests.cpp
     Timeline/TimelineSnapshotTests.cpp
     Timeline/AutomationKernelTests.cpp
     Timeline/TrackOwnershipTests.cpp

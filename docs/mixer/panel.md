@@ -796,7 +796,8 @@ bypass button and delete cross on every insert and send row, hidden at rest ([ic
   binds — **deliberately, because a new id would not inherit an existing rebind** — through
   `MixerColumnComponent::toggleMuted()`/`toggleSoloed()`/`MixerMasterColumn::toggleMuted()`,
   extracted from the M and S buttons' own `onClick` so a keypress and a real click can never diverge,
-  plus an `onArmTrack` callback routed through `MainComponent::performTrackEdit`.
+  plus an `onArmTrack` callback routed through `MainComponent::performTrackEdit`. On a selected strip all three act on
+  [every selected strip](strip-focus.md#select-delete-and-move-strips).
 - **Shift+B** (`mixerToggleEqBypass`, rebindable) [bypasses the focused strip's EQ](eq-thumbnail.md#bypassing-the-eq-from-the-strip).
 - **C**, **Option+Shift+Left/Right** and **H** (rebindable) open the colour picker, pan and hide: [strip focus](strip-focus.md#colour).
 - **Down** (`mixerEnterRows`, rebindable, Mixer category) moves into the focused column's rows --

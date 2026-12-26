@@ -1,8 +1,9 @@
-// Concern: M and S on a track row when several tracks are selected -- the single-track toggle for the clicked row,
-// then every other selected track made to take the state it ended in, as ONE undo step.
+// Concern: M, S, Arm and Monitor on a track row when several tracks are selected -- the clicked row's new state for
+// every selected track (never a toggle of each), as ONE undo step.
 #include "TimelineTrackHeaderComponent.h"
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Assistant/AskSynthyMenu.h"
+#include "UI/Timeline/TrackSwitches.h"
 
 namespace synth::ui {
 
@@ -10,6 +11,20 @@ namespace {
 const juce::KeyPress kCopyTracksKey('c', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kPasteTracksKey('v', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kSelectAllTracksKey('a', juce::ModifierKeys::commandModifier, 0);
+
+// `apply` on every target, as one undo step when there is more than one.
+template <typename Apply>
+void onEachTarget(TrackHeaderHost* host, const std::vector<synth::TrackId>& targets, const Apply& apply) {
+    if (targets.size() < 2) {
+        for (const auto id : targets)
+            apply(id);
+        return;
+    }
+    host->performTrackGroupEdit([&] {
+        for (const auto id : targets)
+            apply(id);
+    });
+}
 } // namespace
 
 // Cmd+A, Cmd+C / Cmd+V on a row whose track is one of several selected / with tracks copied: the track clipboard
@@ -43,43 +58,6 @@ std::vector<synth::TrackId> TimelineTrackHeaderComponent::bulkTargets() const {
     return host_ != nullptr ? host_->tracksActedOnBy(trackId_) : std::vector<synth::TrackId>{trackId_};
 }
 
-bool TimelineTrackHeaderComponent::isMutedNow(synth::TrackId id) const {
-    if (auto* link = linkSurface())
-        if (const auto linked = link->linkedChannelMuted(id))
-            return *linked;
-    const auto* t = doc_.getTrack(id);
-    return t != nullptr && t->muted;
-}
-
-bool TimelineTrackHeaderComponent::isSoloedNow(synth::TrackId id) const {
-    if (auto* link = linkSurface())
-        if (const auto linked = link->linkedChannelSoloed(id))
-            return *linked;
-    const auto* t = doc_.getTrack(id);
-    return t != nullptr && t->soloed;
-}
-
-// A linked track's M is its channel strip's mute (one stored mute, docs/mixer/mixer.md), anything else is the doc's.
-void TimelineTrackHeaderComponent::setOtherTrackMuted(synth::TrackId id, bool muted) {
-    if (isMutedNow(id) == muted)
-        return;
-    if (auto* link = linkSurface(); link != nullptr && link->linkedChannelMuted(id).has_value()) {
-        link->toggleLinkedChannelMuted(id);
-        return;
-    }
-    performEdit([this, id, muted] { doc_.setTrackMuted(id, muted); });
-}
-
-void TimelineTrackHeaderComponent::setOtherTrackSoloed(synth::TrackId id, bool soloed) {
-    if (isSoloedNow(id) == soloed)
-        return;
-    if (auto* link = linkSurface(); link != nullptr && link->linkedChannelSoloed(id).has_value()) {
-        link->toggleLinkedChannelSoloed(id);
-        return;
-    }
-    performEdit([this, id, soloed] { doc_.setTrackSoloed(id, soloed); });
-}
-
 void TimelineTrackHeaderComponent::toggleMuted() {
     const auto targets = bulkTargets();
     if (targets.size() < 2) {
@@ -88,10 +66,11 @@ void TimelineTrackHeaderComponent::toggleMuted() {
     }
     host_->performTrackGroupEdit([this, &targets] {
         toggleMutedOne();
-        const bool muted = isMutedNow(trackId_);
+        const bool muted = trackSwitchState(doc_, linkSurface(), trackId_, TrackSwitch::Mute);
         for (const auto id : targets)
             if (id != trackId_)
-                setOtherTrackMuted(id, muted);
+                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Mute, muted,
+                               [this](const std::function<void()>& edit) { performEdit(edit); });
     });
     refreshFromDoc(); // a linked strip's state is not a doc change: nothing else tells the rows
 }
@@ -104,10 +83,11 @@ void TimelineTrackHeaderComponent::toggleSoloed() {
     }
     host_->performTrackGroupEdit([this, &targets] {
         toggleSoloedOne();
-        const bool soloed = isSoloedNow(trackId_);
+        const bool soloed = trackSwitchState(doc_, linkSurface(), trackId_, TrackSwitch::Solo);
         for (const auto id : targets)
             if (id != trackId_)
-                setOtherTrackSoloed(id, soloed);
+                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Solo, soloed,
+                               [this](const std::function<void()>& edit) { performEdit(edit); });
     });
     refreshFromDoc();
 }
@@ -138,6 +118,30 @@ void TimelineTrackHeaderComponent::toggleSoloedOne() {
     }
     const bool next = !t->soloed;
     performEdit([this, next] { doc_.setTrackSoloed(trackId_, next); });
+}
+
+void TimelineTrackHeaderComponent::toggleArmed() {
+    const auto* t = track();
+    if (t == nullptr || t->kind == synth::TrackKind::Folder)
+        return;
+    const bool next = !t->armed;
+    onEachTarget(host_, bulkTargets(), [this, next](synth::TrackId id) {
+        setTrackSwitch(doc_, nullptr, id, TrackSwitch::Arm, next,
+                       [this](const std::function<void()>& edit) { performEdit(edit); });
+    });
+}
+
+// Monitor is an audio track's own: other selected kinds are left alone.
+void TimelineTrackHeaderComponent::toggleMonitor() {
+    const auto* t = track();
+    if (t == nullptr || t->kind != synth::TrackKind::Audio)
+        return;
+    const auto next = nextMonitorMode(t->monitorMode);
+    onEachTarget(host_, bulkTargets(), [this, next](synth::TrackId id) {
+        const auto* other = doc_.getTrack(id);
+        if (other != nullptr && other->kind == synth::TrackKind::Audio && other->monitorMode != next)
+            performEdit([this, id, next] { doc_.setTrackMonitorMode(id, next); });
+    });
 }
 
 juce::PopupMenu detail::withAskSynthyItem(TimelineTrackHeaderComponent& header, juce::PopupMenu menu) {

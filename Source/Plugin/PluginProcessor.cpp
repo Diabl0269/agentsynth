@@ -112,6 +112,7 @@ void AgentSynthAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
         buffer.clear(i, 0, buffer.getNumSamples());
 
+    engine.getTransport().setHostOffline(isNonRealtime());
     engine.processHostBlock(buffer, midiMessages);
 
     // producesMidi() is false, so anything the graph left in the buffer (e.g. a Sequencer's note

@@ -4,7 +4,6 @@
 #include "UI/Layout/FadeOutPicture.h"
 #include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Timeline/EditTool.h"
-#include "UI/Timeline/TimelineViewState.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -26,6 +25,7 @@ namespace synth::ui {
 class AutomationLaneEditor;
 class IconButton;
 struct LanePointClipboard;
+struct TimelineViewState;
 
 class PianoRollControllerLane
     : public juce::Component

@@ -887,10 +887,6 @@ private:
     // every other selected track take the state it ended in (TimelineTrackHeaderBulk.cpp).
     void toggleMutedOne();
     void toggleSoloedOne();
-    void setOtherTrackMuted(synth::TrackId id, bool muted);
-    void setOtherTrackSoloed(synth::TrackId id, bool soloed);
-    bool isMutedNow(synth::TrackId id) const;
-    bool isSoloedNow(synth::TrackId id) const;
     std::vector<synth::TrackId> bulkTargets() const;
     bool handleTrackClipboardKey(const juce::KeyPress& key);
     void toggleArmed();

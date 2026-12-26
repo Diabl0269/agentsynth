@@ -14,6 +14,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/RenameKey.h"
 #include "UI/Library/LibrarySidebarSwitch.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/TimelineSnapNames.h"
 #include <algorithm>
 #include <iterator>
@@ -84,6 +85,9 @@ bool MainComponent::performSelectAllModules() {
             statusBar.showMessage("Nothing to select - the lane has no points");
         return true;
     }
+    case EditSurface::AudioEditor:
+        statusBar.showMessage("Nothing to select - the audio editor shows one clip's audio");
+        return true;
     case EditSurface::Mixer:
         // No "select all" meaning on the mixer -- no-op, rather than falling through to Graph below.
         statusBar.showMessage("Nothing to select - Select All has no effect on the mixer");
@@ -135,6 +139,7 @@ bool MainComponent::performCopySelection() {
             statusBar.showMessage("Nothing to copy - select one or more points first");
         return true;
     }
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // isEditSurfaceCommandActive() reports Mixer inactive -- belt-and-suspenders
     case EditSurface::Graph:
@@ -183,6 +188,7 @@ bool MainComponent::performPasteSelection(bool growSection) {
             statusBar.showMessage("Nothing to paste - copy some points first");
         return true;
     }
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // see performCopySelection's Mixer case
     case EditSurface::Graph:
@@ -225,6 +231,7 @@ bool MainComponent::performDuplicateSelection() {
         if (!timelinePanel.getAutomationLanes().requestDuplicateLane(activeLane()))
             statusBar.showMessage("Nothing to duplicate - focus an automation lane first");
         return true;
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // see performCopySelection's Mixer case
     case EditSurface::Graph:
@@ -269,6 +276,7 @@ bool MainComponent::performCutSelection() {
             statusBar.showMessage("Nothing to cut - select one or more points first");
         return true;
     }
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // see performCopySelection's Mixer case
     case EditSurface::Graph:
@@ -341,6 +349,12 @@ bool MainComponent::applyZoomCommand(juce::CommandID commandID) {
     const double factor = zoomIn ? kZoomInFactor : kZoomOutFactor;
 
     switch (resolveEditSurface()) {
+    case EditSurface::AudioEditor:
+        if (!vertical) {
+            timelinePanel.getAudioClipEditor().zoomHorizontal(factor);
+            statusBar.showMessage("Audio editor: zoom");
+        }
+        return true;
     case EditSurface::PianoRoll:
         if (timelinePanel.getDrumMachine().isOpen()) {
             timelinePanel.getDrumMachine().zoomHorizontal(vertical ? 1.0 : factor);

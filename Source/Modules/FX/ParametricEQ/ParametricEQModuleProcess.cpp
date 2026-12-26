@@ -1,7 +1,9 @@
 // ParametricEQModule rendering: preparing the stages, reading the knobs and CV, rewriting coefficients once a block,
 // running each enabled band's stages, and the solo audition. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/FX/ParametricEQModule.h"
+#include "Transport/TransportService.h"
 
 // Everything the audio thread touches is allocated here: every band's stages for both channels (24 x 8 x 2 filters,
 // 24 x 8 coefficient sets), the solo filter and the solo's dry-copy buffer. processModuleBlock only rewrites the
@@ -43,6 +45,8 @@ void ParametricEQModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     soloBlend.setCurrentAndTargetValue(0.0f);
     soloMix.reset(lastSampleRate, kSoloFadeSeconds);
     soloMix.setCurrentAndTargetValue(0.0f);
+    auditionsOff = false;
+    preview->prepare(lastSampleRate);
 
     // Every band's Freq / Gain / Q is smoothed: swapping a stage's coefficients wholesale puts a step in the output.
     // Snapped to the knobs here so a static render is bit-identical.
@@ -91,11 +95,12 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
 
     // Coefficients update once per block from the smoothed values: with 20 ms smoothing the per-block step is small
     // enough that swapping coefficients wholesale is inaudible, and the inner loops stay plain biquads.
-    for (int b = 0; b < kMaxBands; ++b) {
-        smoothedFreq[(size_t)b].skip(numSamples);
-        smoothedGain[(size_t)b].skip(numSamples);
-        smoothedQ[(size_t)b].skip(numSamples);
-    }
+    moveSmoothers(numSamples);
+    auditionsOff = areAuditionsSuspended();
+    if (auditionsOff)
+        dropAuditions();
+    else
+        preview->advance(numSamples);
     updateCoefficients();
 
     if (appliedSolo >= 0)
@@ -115,6 +120,44 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
                      numSamples);
 
     clearCvOutputs(buffer);
+}
+
+// A band that is off is silent, so it may jump: its frequency and Q are where they should be the moment it comes on,
+// and its gain then rises from 0 dB. A slot used before would otherwise slide in from its old place.
+void ParametricEQModule::moveSmoothers(int numSamples) noexcept {
+    for (int band = 0; band < kMaxBands; ++band) {
+        const auto b = (size_t)band;
+        const bool on = bands[b].on->get();
+        if (!on || activeStages[b] == 0) {
+            smoothedFreq[b].setCurrentAndTargetValue(smoothedFreq[b].getTargetValue());
+            smoothedQ[b].setCurrentAndTargetValue(smoothedQ[b].getTargetValue());
+            const float gain = smoothedGain[b].getTargetValue();
+            smoothedGain[b].setCurrentAndTargetValue(on ? 0.0f : gain);
+            smoothedGain[b].setTargetValue(gain);
+        }
+        smoothedFreq[b].skip(numSamples);
+        smoothedGain[b].skip(numSamples);
+        smoothedQ[b].skip(numSamples);
+    }
+}
+
+// The transport says so, not this module's own non-realtime flag: the graph hands that flag only to the modules it
+// already holds, so one added or loaded after the host went offline would miss it. Asked only while something is
+// being auditioned.
+bool ParametricEQModule::areAuditionsSuspended() const noexcept {
+    if (soloBand.load(std::memory_order_relaxed) < 0 && appliedSolo < 0 && !preview->isActive())
+        return false;
+    const auto* transport = dynamic_cast<const synth::TransportService*>(getPlayHead());
+    return transport != nullptr && transport->areAuditionsSuspended();
+}
+
+// At once, not faded: a fade would be printed into the first milliseconds of the file.
+void ParametricEQModule::dropAuditions() noexcept {
+    preview->silence();
+    appliedSolo = -1;
+    soloFading = false;
+    fadeToBand = -1;
+    soloMix.setCurrentAndTargetValue(0.0f);
 }
 
 // Only channels below the output count can reach a cable. The 75 CV channels above it are input-only: JUCE hands an
@@ -183,9 +226,9 @@ float ParametricEQModule::readCV(const juce::AudioBuffer<float>& buffer, int cha
     return cv[numSamples / 2];
 }
 
-// Only enabled bands are designed; a disabled band is skipped by filterRange. A stage past the first that becomes
-// active (a steeper slope, a cut chosen, the band switched back on) starts from silence rather than from stale state;
-// the first stage keeps its state, as the four-band module's single biquad always did.
+// Only enabled bands are designed; a disabled band is skipped by filterRange. A stage that becomes active (a steeper
+// slope, a cut chosen, the band switched back on) starts from silence: what it held when it went off is another moment
+// of the song, or another filter, and would click.
 void ParametricEQModule::updateCoefficients() {
     float bandFreq[kMaxBands];
     float bandGain[kMaxBands];
@@ -210,7 +253,7 @@ void ParametricEQModule::updateCoefficients() {
             synth::eq::designStages(typeOf(b), slopeOf(b), bandFreq[b], bandGain[b], bandQ[b], lastSampleRate, stages);
         for (int s = 0; s < count; ++s)
             std::copy(stages[(size_t)s].begin(), stages[(size_t)s].end(), coefs[(size_t)s]->getRawCoefficients());
-        for (int s = std::max(1, activeStages[(size_t)b]); s < count; ++s)
+        for (int s = activeStages[(size_t)b]; s < count; ++s)
             for (auto& channel : filters)
                 channel[(size_t)b][(size_t)s].reset();
         activeStages[(size_t)b] = count;
@@ -237,7 +280,8 @@ void ParametricEQModule::updateCoefficients() {
 // so each is live when it becomes the heard one.
 void ParametricEQModule::updateSoloCoefficients(const float* freq, const float* q) {
     const int solo = soloBand.load(std::memory_order_relaxed);
-    const bool audible = isValidBand(solo) && bands[(size_t)solo].on->get() && soloCoefficients[0] != nullptr;
+    const bool audible =
+        !auditionsOff && isValidBand(solo) && bands[(size_t)solo].on->get() && soloCoefficients[0] != nullptr;
     const int requested = audible ? solo : -1;
     const bool atZero = !soloMix.isSmoothing() && soloMix.getCurrentValue() == 0.0f;
 
@@ -291,7 +335,8 @@ void ParametricEQModule::updateSoloCoefficients(const float* freq, const float* 
         design((size_t)(1 - soloSet), fadeToBand);
 }
 
-// Channel-outer, band-inner, stage-innermost: with one stage per band this is the four-band module's loop exactly.
+// Channel-outer, band-inner, stage-innermost: with one stage per band this is the four-band module's loop exactly. A
+// suggestion being tried out comes last, where the bands it would add sit.
 void ParametricEQModule::filterRange(juce::AudioBuffer<float>& buffer, int numAudioCh, int start, int numSamples) {
     for (int ch = 0; ch < numAudioCh; ++ch) {
         auto* data = buffer.getWritePointer(ch, start);
@@ -305,6 +350,7 @@ void ParametricEQModule::filterRange(juce::AudioBuffer<float>& buffer, int numAu
                 filter.snapToZero();
             }
         }
+        preview->process(data, ch, numSamples);
     }
 }
 

@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
+#include "UI/Layout/RingStep.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -141,11 +142,13 @@ bool KeyRing::handleKey(const juce::KeyPress& key) {
         leave();
         return false;
     }
-    const auto at = std::find(stops.begin(), stops.end(), current) - stops.begin();
+    const auto at = (int)(std::find(stops.begin(), stops.end(), current) - stops.begin());
+    // Every stop here is reachable (getStops() filtered them), so the walk only has to go round.
+    const auto neighbour = [&](int step) { return ringStep((int)stops.size(), at, step, [](int) { return true; }); };
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
-        moveRingTo(stops[(size_t)std::max<long>(0, at - 1)]);
+        moveRingTo(stops[(size_t)neighbour(-1)]);
     } else if (key.isKeyCode(juce::KeyPress::rightKey)) {
-        moveRingTo(stops[(size_t)std::min<long>((long)stops.size() - 1, at + 1)]);
+        moveRingTo(stops[(size_t)neighbour(1)]);
     } else if (key.isKeyCode(juce::KeyPress::homeKey)) {
         moveRingTo(stops.front());
     } else if (key.isKeyCode(juce::KeyPress::endKey)) {

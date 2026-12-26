@@ -35,6 +35,7 @@
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include "UI/Timeline/TrackSwitches.h"
 #include <algorithm>
 #include <limits>
 
@@ -105,6 +106,17 @@ void MainComponent::wireTimelinePanel() {
     selectionHost.moveTracks = [this](const std::vector<synth::TrackId>& tracks, int direction) {
         performTrackEdit([this, tracks, direction] { timelineDoc.stepTracks(tracks, direction, /*pastTracks=*/true); });
         bottomDock.rebuildMixer();
+    };
+    selectionHost.switchSelected = [this](synth::TrackId acted, synth::ui::TrackSwitch which,
+                                          const std::function<void()>& actOnStrip) {
+        performTrackGroupEdit([&] {
+            actOnStrip();
+            const bool on = synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, acted, which);
+            for (const auto id : tracksActedOnBy(acted))
+                if (id != acted)
+                    synth::ui::setTrackSwitch(timelineDoc, &trackChannelLink_, id, which, on,
+                                              [this](const std::function<void()>& edit) { performTrackEdit(edit); });
+        });
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
@@ -426,6 +438,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     };
     timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
         MainComponentAudioImport::normalizeAudioClips(*this, ids);
+    };
+    // The same two on a part selected in the audio clip editor, which cuts the clip as part of the same step.
+    timelinePanel.getClipLaneArea().clipProcess().onReversePart = [this](const auto& parts, const auto& cut) {
+        MainComponentAudioImport::reverseClipParts(*this, parts, cut);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalizePart = [this](const auto& parts, const auto& cut) {
+        MainComponentAudioImport::normalizeClipParts(*this, parts, cut);
     };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.
