@@ -402,8 +402,8 @@ TEST(AgentSynthAudioProcessorTest, BusesLayoutAcceptsMonoOrStereoOutputOnly) {
 
 namespace {
 
-// A session whose only sound is a Wavetable with a formula long enough to be made on a worker; `seed` makes it one no
-// test has used, so its table is not there already.
+// A session whose only sound is a Wavetable with a formula long enough to be made on a worker. The text is put into the
+// saved state and `seed` makes it one no test has used, so nothing has made its table before the session is restored.
 juce::MemoryBlock sessionWithLongFormula(int seed) {
     synth::AgentSynthAudioProcessor source;
     auto& graph = source.getAudioEngine().getGraph();
@@ -416,17 +416,18 @@ juce::MemoryBlock sessionWithLongFormula(int seed) {
         if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(p);
             choice != nullptr && choice->paramID == "table")
             *choice = WavetableOscillatorModule::kLoadedTableChoice;
-    const auto parsed = synth::shapes::ShapeFormula::parse(synth::test::longFormula(6000, true, seed),
-                                                           synth::shapes::ShapeFormula::Variables::xAndW);
-    EXPECT_TRUE(parsed.formula.has_value()) << parsed.problem;
-    wavetable.setFormula(*parsed.formula);
+    const juce::String shortText = "sin(3*pi*x)*0.75";
+    wavetable.setFormula(
+        *synth::shapes::ShapeFormula::parse(shortText, synth::shapes::ShapeFormula::Variables::xAndW).formula);
     EXPECT_TRUE(graph.addConnection({{node->nodeID, 0}, {out, 0}}));
     juce::MemoryBlock state;
     source.getStateInformation(state);
-    return state;
+    const auto json = state.toString();
+    EXPECT_TRUE(json.contains(shortText));
+    const auto changed = json.replace(shortText, synth::test::longFormula(6000, true, seed));
+    return {changed.toRawUTF8(), changed.getNumBytesAsUTF8()};
 }
 
-// Copying the text only: the source above never finished its table, so the bounce has to make it.
 float peakOfFirstBlock(synth::AgentSynthAudioProcessor& processor) {
     juce::AudioBuffer<float> buffer(processor.getTotalNumOutputChannels(), 512);
     juce::MidiBuffer midi;
