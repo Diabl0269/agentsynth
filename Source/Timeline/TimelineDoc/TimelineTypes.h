@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <juce_core/juce_core.h>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -11,6 +12,10 @@
 // The timeline's ids, enums and value types, the clip and the take lane included, for code that names them without
 // needing the document model. TimelineDoc.h includes this.
 namespace synth {
+
+namespace melody {
+struct HumTake; // Timeline/Melody/HumTake.h
+}
 
 enum class NoteKind; // Modules/Envelope/NoteLength.h
 
@@ -353,6 +358,7 @@ struct Clip {
         bool operator==(const StretchOrigin&) const = default;
     };
     std::optional<StretchOrigin> stretchOrigin;
+    std::shared_ptr<const melody::HumTake> humTake; // a converted clip's hum; cuts, glues, stretches drop it
 };
 
 // Seconds of a clip's asset that one timeline beat covers: the asset's own beat for a clip that follows the song's

@@ -643,27 +643,49 @@ Two items follow "Relink audio..." on an audio clip's menu: **Convert to melody 
 track, the clip and its notes are one undo step, and the new clip is selected. They are a callback
 (`onConvertToMelodyRequested(id, snapToKey)`), like relinking, and are hidden when the host does not set it.
 
-- **As sung**: each note's pitch is the nearest semitone of its median pitch; starts and ends stay where the singer put
-  them (no grid).
-- **Snap to key and grid**: pitch is snapped into the song key; with no song key the key is detected from the notes
+- **As sung**: each note's pitch is the nearest semitone of its median pitch, each note on its own;
+  starts and ends stay where the singer put them (no grid).
+- **Snap to key and grid**: pitch goes to the key note nearest the sung pitch (tuning taken out, never rounded to a
+  semitone first) in the song key; with no song key the key is detected from the notes
   (pitch classes weighted by length) and set on the new clip, so it carries the key it was snapped to. Starts and ends
   snap to the timeline's current snap division, never coarser than a 1/16 note (a quarter of a beat; the timeline's
   default quarter-note snap is for placing clips, and would merge quick notes), a note is at least one step, and the
   line is one voice: a note running into the next one's start is trimmed to it, and two notes that snap onto the same
   step are spread to consecutive steps so none is lost.
 
+**The take's tuning.** When snapping to a key, a hum that is flat or sharp all the way through is corrected with one
+offset for the whole take (as sung is not corrected): the duration-weighted circular mean of the notes' fractions of a
+semitone (`synth::melody::tuningOffset`), subtracted before snapping and in key detection. It is 0 with fewer than
+`kMinTuningNotes` notes, or when the fractions agree less than `kMinTuningAgreement` or less than a take of that length
+could by chance (`sqrt(kTuningChanceBound / notes)`). Drift inside a take is not corrected.
+
+**The clip keeps the take.** `Clip::humTake` holds the cut notes (seconds, fractional pitch as sung, level), the tempo,
+the take length and the fix settings. It is saved as an optional `"humTake": {"secondsPerBeat", "lengthBeats",
+"settings": {"tuning", "cleanUp", "octaves", "gridBeats", "gridAmount", "key"?}, "notes": [[startSec, endSec, midi,
+rmsDb]]}` on a MIDI clip. A project without it loads as before; a block with any missing or out-of-range value loads as
+none. Untrusted timeline input may not carry it. Duplicate, linked copies, copy/paste, track duplicate and undo carry
+it; splitting, joining, trimming the clip or giving it audio drops it.
+
+**Fixes.** Every fix is recomputed from the take, so no setting degrades another. The order is clean up (join fragments
+under 60 ms apart and under a semitone, then drop notes under 120 ms), octave (a note over 9 semitones from the median
+moves by whole octaves), key, grid (an amount from 0, as sung, to 1, on the grid). Key and grid are separate settings.
+`refixTake` changes the settings of a clip that was edited by hand: edited, deleted and added notes are left as they are
+and counted. `rankTakeKeys` lists the keys a take could be in with how many of its notes each holds. No menu or panel
+calls the fixes yet; Convert uses the take's settings for its two modes.
+
 The new melody clip can then be selected and a song asked for in the AI chat: the plan is built around that melody
 ([song steps](../ai/song-steps.md#a-given-melody)).
 
 The analysis runs on a background thread (`MainComponentConvertToMelody::request`): it reads the clip's range with its
-own reader, mixes it to mono and runs `synth::melody::humToMelody`, while the status bar says "Finding the melody in
+own reader, mixes it to mono, pitch-tracks and cuts it, and places the notes with `takeMelody`, while the status bar says "Finding the melody in
 ...". The result is applied on the message thread only if the clip still exists; with no notes the status bar says
 "No melody found in this clip" and nothing changes. Limits: one voice (a chord or a full mix gives noise), a
 60-1000 Hz range, at most the first 10 minutes of the clip, and at most `TimelineDoc::kMaxNotesPerClip` notes.
 
 The DSP is in `Source/Timeline/Melody/`: `PitchTracker` (YIN, streaming-capable), `NoteCutter` (vibrato and scoop do not
-split a note), `MelodyQuantize` and the `humToMelody` entry. Tests: `Tests/Timeline/HumToMelodyTests.cpp` (synthetic
-hums), `Tests/UI/Timeline/TimelineClipLane/ConvertToMelodyMenuTests.cpp` (the menu) and
+split a note), `TakeTuning`, `TakeFixes` (the one quantiser), `TakeRefix`, `TakeKeys`, `MelodyQuantize` and the
+`humToMelody` entry. Tests: `Tests/Timeline/HumToMelodyTests.cpp` (synthetic hums), `TakeFixesTests.cpp` (tuning and
+fixes, with a real singer's cut notes), `TimelineDoc/ClipHumTakeTests.cpp` (the saved take), `Tests/UI/Timeline/TimelineClipLane/ConvertToMelodyMenuTests.cpp` (the menu) and
 `Tests/App/MainComponent/MainComponentConvertToMelodyTests.cpp` (the track, clip, notes and one undo step).
 
 ## Adding content

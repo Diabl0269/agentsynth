@@ -142,7 +142,10 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
 
     // Wire the panel to the real transport + persisted settings.
     timelinePanel.setTransport(&audioEngine.getTransport());
-    audioEngine.getTransport().onTimeSignatureChanged = [this] { publishTimelineAndRebindRecorder(); }; // swing steps
+    audioEngine.getTransport().onTimeSignatureChanged = [this] {
+        publishTimelineAndRebindRecorder(); // swing steps
+        timelinePanel.timeSignatureChanged();
+    };
     timelinePanel.getTransportBar().onPlayStarted = [this] {
         countUsage(synth::telemetry::Feature::TimelineUsed); // Play / Stop button or Space started the timeline
     };

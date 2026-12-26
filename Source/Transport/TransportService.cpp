@@ -6,6 +6,27 @@
 
 namespace synth {
 
+namespace {
+
+// Whether both lists set the same time signatures on the same bars; tempo-only changes and ramps are ignored.
+bool sameSignatures(const TempoChangeList& a, const TempoChangeList& b) noexcept {
+    const auto next = [](const TempoChangeList& list, int from) {
+        while (from < list.count && list.items[(std::size_t)from].numerator == 0)
+            ++from;
+        return from;
+    };
+    int i = next(a, 0), j = next(b, 0);
+    for (; i < a.count && j < b.count; i = next(a, i + 1), j = next(b, j + 1)) {
+        const auto& x = a.items[(std::size_t)i];
+        const auto& y = b.items[(std::size_t)j];
+        if (x.bar != y.bar || x.numerator != y.numerator || x.denominator != y.denominator)
+            return false;
+    }
+    return i >= a.count && j >= b.count;
+}
+
+} // namespace
+
 TransportService::TransportService()
     : commandRing(std::make_unique<SpscRing<Command>>(kFifoCapacity))
     , changeRing(std::make_unique<SpscRing<TempoChangeList>>(kChangeFifoCapacity)) {
@@ -108,8 +129,11 @@ bool TransportService::setTempoChanges(const TempoChangeList& changes) {
         return true;
     if (!changeRing->push(changes))
         return false;
+    const bool signatureChanged = !sameSignatures(changes, documentState_.changes);
     documentState_.changes = changes;
     rebuildDocumentMap();
+    if (signatureChanged && onTimeSignatureChanged)
+        onTimeSignatureChanged();
     return true;
 }
 

@@ -31,6 +31,7 @@ struct RowRig : ClipLaneFixture {
         track = doc.addTrack(TrackKind::Audio, "Vox");
         below = doc.addTrack(TrackKind::Audio, "Gtr");
         takeLane = doc.addTakeLane(track);
+        lane.setTrackExtraHeights({2 * lane.getRowHeight(), 0});
         lane.setTakeLaneHeights({{LaneSlot(lane.getRowHeight()), LaneSlot(lane.getRowHeight())}, {}});
         a = add(0.0, "Audio/a.wav");
         b = add(8.0, "Audio/b.wav");
@@ -132,10 +133,8 @@ std::vector<Gesture> gestures() {
          }},
         {"Glue tool",
          [](RowRig& r) {
-             r.lane.setActiveTool(EditTool::Split);
-             r.click(r.at(2));
              r.lane.setActiveTool(EditTool::Glue);
-             r.click(r.at(1));
+             r.click(r.at(2));
          }},
         {"Erase tool",
          [](RowRig& r) {

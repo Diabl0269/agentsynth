@@ -109,6 +109,7 @@ accepts, smuggles it into a patch, and asserts `validatePatch` still refuses it.
      startBeat lengthBeats pitch velocity channel muted chance repeat flam nudge condition repeatStep nudgeStep`),
      so a document the app produced always passes. A key is added to a set only together with the writer that emits it.
      Lanes and breakpoints stay open. The reasoning is check 1's, one level down.
+     The exceptions are the app-only keys refused below: `assetRef`, `stretchOrigin` and `humTake` (a hummed clip's kept take, in the set only to be refused with its own message).
 
 ## Trusted-only forever
 
