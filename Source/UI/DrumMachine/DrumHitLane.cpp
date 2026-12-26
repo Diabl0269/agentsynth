@@ -310,6 +310,9 @@ void DrumHitLane::paint(juce::Graphics& g) {
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
     }
+    // A lane with no hit to ring is still a Tab stop: its bar area takes the ring.
+    if (showsFocusRing(*this) && focusedHit_ < 0)
+        drumcell::strokeFocusRing(g, theme, barsArea().reduced(3, 0).toFloat(), theme.metrics.cornerRadiusSmall);
     if (showsFocusRing(*this) && focusedHit_ >= 0) {
         const auto bar = drawnBarBounds(focusedHit_);
         if (!bar.isEmpty())
@@ -416,6 +419,8 @@ bool DrumHitLane::keyPressed(const juce::KeyPress& key) {
     const int code = key.getKeyCode();
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {
         setFocusedHit(focusedHit_ + (code == juce::KeyPress::rightKey ? 1 : -1));
+        if (onHitFocused && focusedHit_ >= 0)
+            onHitFocused(hits_[(size_t)focusedHit_].step);
         return true;
     }
     if (code != juce::KeyPress::upKey && code != juce::KeyPress::downKey)

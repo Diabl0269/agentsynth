@@ -82,15 +82,48 @@ void DrumMachineComponent::focusLost(FocusChangeType) {
     repaint();
 }
 
-// The header row in screen order. Rows, lane chips and lanes are not on the walk: the grid's own keys reach a row
-// (Alt+Left/Right, the context-menu key), and a Tab after Ideas comes back to the grid.
+// Screen order: the header, each drum's name, Mute and Solo, the open lanes, then the lane chips (they open a lane).
+std::vector<juce::Component*> DrumMachineComponent::tabStops() {
+    std::vector<juce::Component*> stops{&backButton_,          &viewSwitch_,    &clipLoop_->button(),
+                                        &hearNotes_->button(), &showAllButton_, &stepsCombo_,
+                                        &swingField_,          &humaniseField_, &ideasButton_};
+    for (const auto& slot : slots_)
+        for (int column = 0; slot.to > 0.0f && column < 3; ++column)
+            stops.push_back(labels_.getControl(slot.lane.pitch, column));
+    for (int i = 0; i < kDrumLaneKindCount; ++i)
+        if (isLaneShown(static_cast<DrumLaneKind>(i)))
+            stops.push_back(bands_[(size_t)i].lane.get());
+    stops.push_back(&chips_);
+    return stops;
+}
+
 void DrumMachineComponent::setupTabWalk() {
     tabWalk_->setShortcuts([this] { return shortcuts_; });
-    tabWalk_->setStops([this] {
-        return std::vector<juce::Component*>{&backButton_,          &viewSwitch_,    &clipLoop_->button(),
-                                             &hearNotes_->button(), &showAllButton_, &stepsCombo_,
-                                             &swingField_,          &humaniseField_, &ideasButton_};
+    tabWalk_->setStops([this] { return tabStops(); });
+    tabWalk_->setStopKeepsKey([this](const juce::KeyPress& key, juce::Component& stop) {
+        const auto ref = labels_.controlOf(&stop);
+        return ref.has_value() && ref->column == 0 && isRowLengthKey(key);
     });
+    tabWalk_->setOnLanded([this](juce::Component& stop) { showLandedStop(stop); });
+}
+
+// A drum's row scrolled out of view comes into it when its name, M or S takes the keyboard. The grid stays put
+// sideways.
+void DrumMachineComponent::showLandedStop(juce::Component& stop) {
+    if (const auto ref = labels_.controlOf(&stop))
+        if (const int row = rowOfPitch(ref->pitch); row >= 0)
+            ensureCellVisible({row, focus_.step}, false, true);
+}
+
+// A row that is going (hidden pad, Show all off) takes its buttons with it: the grid takes the keyboard back first.
+void DrumMachineComponent::leaveDepartingRow() {
+    if (tabWalk_ == nullptr)
+        return;
+    const auto ref = labels_.controlOf(tabWalk_->currentFocus());
+    if (ref.has_value() && rowOfPitch(ref->pitch) < 0) {
+        tabWalk_->focusStop(*this);
+        tabWalk_->reset();
+    }
 }
 
 // The accessible name of the control that holds focus inside the drum machine: its title, else a button's text.

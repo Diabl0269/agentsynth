@@ -481,7 +481,7 @@ private:
     bool setScrollY(double y);
     int stepAtX(double x) const noexcept;
     juce::Rectangle<int> columnStrip(int step) const;
-    void ensureCellVisible(Cell cell);
+    void ensureCellVisible(Cell cell, bool horizontal = true, bool vertical = true);
     double scrollPosition(int axis) const noexcept;
     void scrollAxisBy(int axis, double deltaPx);
     void notifyViewChanged();
@@ -625,6 +625,7 @@ private:
     void beginEdgeDrag(int row);
     void dragEdgeTo(double x);
     bool handleRowLengthKey(const juce::KeyPress& key);
+    bool isRowLengthKey(const juce::KeyPress& key) const;
     int keyboardRowPitch() const;
     float ghostFadeAt(drumgrid::CellKey key) const;
     void paintRowEdges(juce::Graphics& g);
@@ -654,6 +655,10 @@ private:
     // DrumMachineAccessibility.cpp
     void attachStateProbe();
     void setupTabWalk();
+    std::vector<juce::Component*> tabStops();
+    void showLandedStop(juce::Component& stop);
+    void leaveDepartingRow();
+    bool handleRowControlKey(const juce::KeyPress& key, juce::Component& stop);
 
     // DrumMachineSelection.cpp
     std::set<drumgrid::CellKey> actionCells() const;

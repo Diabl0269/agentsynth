@@ -65,6 +65,8 @@ void EditorTabWalk::land(juce::Component& target, bool forward) {
         walkedRound_ = forward;
     else
         walkedRound_.reset();
+    if (onLanded_)
+        onLanded_(target);
 }
 
 // A stop of the arrow ring: the same keys as stepAlongStops below (plain from a stop that did not use them, Alt from
@@ -121,7 +123,7 @@ bool EditorTabWalk::stepAlongStops(const juce::KeyPress& key, juce::Component* o
         return false;
     const auto stops = getStops();
     const auto at = std::find(stops.begin(), stops.end(), focused());
-    if (at == stops.end())
+    if (at == stops.end() || (keeps_ && keeps_(key, **at)))
         return false;
     const int next = (int)(at - stops.begin()) + (left ? -1 : 1);
     if (next < 0 || next >= (int)stops.size()) {
@@ -134,7 +136,7 @@ bool EditorTabWalk::stepAlongStops(const juce::KeyPress& key, juce::Component* o
 }
 
 // The listener sits on the grid, so a key reaches it from the grid and from every child the key bubbles through; the
-// focused component says which one sent it. A child that is not a stop (a row name, a lane) keeps the region cycle.
+// focused component says which one sent it. A child that is not a stop keeps the region cycle.
 bool EditorTabWalk::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) {
     if (stepRoundRing(key, originatingComponent) || stepAlongStops(key, originatingComponent))
         return true;

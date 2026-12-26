@@ -46,6 +46,7 @@ void DrumMachineComponent::setupLanes() {
         mapping.onDragEnd = [this] { stopEdgeScroll(); };
         band.lane->setMapping(std::move(mapping));
         band.lane->onPreviewChanged = [this] { showLanePreview(); };
+        band.lane->onHitFocused = [this](int step) { ensureCellVisible({focus_.row, step}, true, false); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };

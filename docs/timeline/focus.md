@@ -234,8 +234,10 @@ wants keyboard focus is never reached by Tab. Each clip editor's grid owns a `sy
 - A hidden, disabled or empty stop is skipped (the drum machine's Show all with a kit and nothing hidden).
 - The walk starts again when the editor opens a clip and when the grid loses focus to anything else.
 - **Drum machine** stops, in screen order: Clips (back), View switch, Play clip, Show all drums, Grid, Swing, Humanise,
-  Ideas. Opening the editor focuses the grid. A key bubbling up from a focused stop never edits the grid's focus cell:
-  only Escape (close) and Play clip (Space) still work from there.
+  Ideas, each drum's name, M and S, the open lanes, the lane chips. Opening the editor focuses the grid. A key bubbling
+  up from a focused stop never edits the grid's focus cell: only Escape (close), Play clip (Space), the drum length keys
+  (rows, lanes, chips) and Up/Down between drums still work from there. A drum's name keeps Alt+Left/Right for its
+  length (`EditorTabWalk::setStopKeepsKey`). A row that goes while focused hands the keyboard back to the grid.
 - **Piano roll** stops: Play clip (Shift+Space works from the grid and every stop), then the header chips left to right (on a Drum Kit clip the View switch comes right after Clips; Return on it opens the drum machine and focus stays on that view's switch, as it does the other way round; plain Left/Right walk the header), the velocity Set box, the velocity strip.
 
 Each stop has the accent focus ring, a `setTitle` name and a tooltip naming its shortcut, if any.
