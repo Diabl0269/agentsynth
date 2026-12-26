@@ -10,7 +10,7 @@
 #include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Layout/KeyGlide/SliderValueGlide.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>
 #include <cmath>
