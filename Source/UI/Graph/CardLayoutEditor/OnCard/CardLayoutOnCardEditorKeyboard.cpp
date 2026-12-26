@@ -115,6 +115,8 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
         return false;
     if (panel_ != nullptr || addPanel_ != nullptr)
         dismissPanel();
+    else if (widthDrag_.active) // with the keys in the session, the press reaches it before the window's listener
+        cancelWidthDrag();
     else if (drag_.pressed)
         cancelDrag();
     else

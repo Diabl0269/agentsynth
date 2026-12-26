@@ -281,6 +281,42 @@ TEST(OnCardLiveWidth, EscapeWhileTheEdgeIsHeldPutsEverythingBackAndEditLayoutGoe
         }
 }
 
+// A key goes to the focused control and up through its parents before any listener on the window hears it, so with the
+// keys anywhere in the session Esc has to end the drag there, not the session.
+TEST(OnCardLiveWidth, EscapeFromAnyFocusedStopOfTheSessionEndsOnlyTheHeldEdge) {
+    LiveRig w("Filter");
+    ASSERT_NE(w.editor, nullptr);
+    const auto cardBefore = w.card().getBounds();
+    const int stops = [&] {
+        int count = 0;
+        for (auto* stop : w.editor->createKeyboardFocusTraverser()->getAllComponents(w.editor))
+            count += stop->getWantsKeyboardFocus() ? 1 : 0;
+        return count;
+    }();
+    ASSERT_GT(stops, 3);
+    for (int index = 0; index < stops; ++index) {
+        juce::Component* focused = nullptr;
+        int at = 0;
+        for (auto* stop : w.editor->createKeyboardFocusTraverser()->getAllComponents(w.editor))
+            if (stop->getWantsKeyboardFocus() && at++ == index)
+                focused = stop;
+        ASSERT_NE(focused, nullptr);
+        SCOPED_TRACE(focused->getTitle() + " / " + focused->getName());
+        w.press();
+        w.pullTo(700 - cardBefore.getWidth());
+        w.land();
+        ASSERT_GT(w.card().getWidth(), cardBefore.getWidth());
+        bool handled = false;
+        for (auto* c = focused; c != nullptr && !handled; c = c->getParentComponent())
+            handled = c->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        EXPECT_TRUE(handled);
+        ASSERT_FALSE(w.editor->isClosed()) << "Esc closed Edit Layout";
+        w.release(700 - cardBefore.getWidth());
+        w.land();
+        EXPECT_EQ(w.card().getBounds(), cardBefore);
+    }
+}
+
 // The tag naming the width and the lit edge went away in the frame of the release.
 TEST(OnCardLiveWidth, TheWidthTagAndTheLitEdgeFadeInAndOut) {
     enum class End { Release, Escape, StrayClick, Cancel };
