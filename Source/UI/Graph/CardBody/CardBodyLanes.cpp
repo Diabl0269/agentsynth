@@ -223,8 +223,8 @@ bool cellIsUnder(const CardBodyPlan& plan, const Cell& cell) {
                                            [&plan](int member) { return plan.items[(size_t)member].underColumns; });
 }
 
-// `section`: the lane whose cell it is. `asSmall`: the cell is to stand in a lane whose knobs are drawn small (the Out
-// lane, a small-knob lane).
+// `section`: the lane whose cell it is, -1 for none. `asSmall`: the cell is to stand in a lane whose knobs are drawn
+// small (the Out lane, a small-knob lane).
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, int section, bool asSmall = false,
                     bool notSmall = false) {
     LaneCell out;
@@ -798,14 +798,18 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
 
 namespace cardcells {
 
+namespace {
+constexpr int kNoLane = -1; // a cell standing outside any lane
+} // namespace
+
 juce::Point<int> standaloneCellSize(const CardBodyPlan& plan, const Cell& cell) {
-    const auto lane = laneCellOf(plan, cell);
+    const auto lane = laneCellOf(plan, cell, kNoLane);
     return {lane.width, lane.height};
 }
 
 void placeStandaloneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell,
                          juce::Rectangle<int> box, const cardbody::BodyGeometry& g) {
-    auto lane = laneCellOf(plan, cell);
+    auto lane = laneCellOf(plan, cell, kNoLane);
     lane.width = box.getWidth();
     placeLaneCell(plan, module, lane, box.getX(), box.getY(), g);
 }
