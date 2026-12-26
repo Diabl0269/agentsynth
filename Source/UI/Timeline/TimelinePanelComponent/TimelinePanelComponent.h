@@ -940,9 +940,8 @@ private:
 
     // Non-owning, may stay null (see setShortcutManager); the destructor's definition has the lifetime contract.
     ShortcutManager* shortcuts_ = nullptr;
-    // Mirrors `shortcuts_` (set together in setShortcutManager), used ONLY by the destructor.
-    // Automatically null once the referenced ShortcutManager is destroyed, unlike `shortcuts_`
-    // itself, which cannot know.
+    // Mirrors `shortcuts_` (set together in setShortcutManager), used ONLY by the destructor: unlike `shortcuts_`,
+    // it turns null on its own once the referenced ShortcutManager is destroyed.
     juce::WeakReference<ShortcutManager> shortcutsWeak_;
     // juce::ChangeListener — rebuilds the tool-strip/snap/follow tooltips on every bindings change.
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
