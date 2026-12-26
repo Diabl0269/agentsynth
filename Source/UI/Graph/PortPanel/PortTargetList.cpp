@@ -19,19 +19,6 @@ namespace synth::ui {
 
 namespace {
 
-// A modulation output: its jack carries a parameter-CV signal (the test that offers the first-use "drop it on a knob"
-// hint), so its knobs are offered besides the jacks.
-bool isModulationOutput(GraphEditor& editor, const PortRef& port) {
-    if (port.isInput || port.isMidi)
-        return false;
-    auto* node = editor.getAudioEngine().getGraph().getNodeForId(port.node);
-    auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
-    if (module == nullptr)
-        return false;
-    const auto targets = module->getJackTargets(port.jack, /*isInput=*/false);
-    return std::any_of(targets.begin(), targets.end(), [](const auto& t) { return t.role == PortRole::ModCV; });
-}
-
 // Whether a cable already runs from the panel's jack to `target`.
 bool isWired(const std::vector<PortConnection>& wired, const PortTarget& target) {
     return std::any_of(wired.begin(), wired.end(), [&target](const PortConnection& c) {
@@ -67,7 +54,7 @@ std::vector<PortTargetModule> listPortTargets(GraphEditor& editor, const PortRef
     }();
     const auto ownCentre = ownCard != nullptr ? ownCard->getBounds().getCentre() : juce::Point<int>();
     const auto wired = listPortConnections(editor, port);
-    const bool knobs = isModulationOutput(editor, port);
+    const bool knobs = !port.isInput && !port.isMidi; // any signal may modulate, as a cable dropped on a knob does
 
     struct Ranked {
         PortTargetModule module;

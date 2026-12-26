@@ -2,12 +2,18 @@
 
 #include "ModDotPanelFrame.h"
 
+#include "ModDotCanvasPicker.h"
 #include "TestMode/AutomationHiding.h"
+#include "UI/Graph/CanvasPick/PickThroughVeil.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/PressBeneath.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+
+namespace {
+constexpr float kPickingAlpha = 0.4f; // the panel while a canvas pick runs: what it covers shows through
+} // namespace
 
 // Everything the window draws: the shadow, the fill and outline, and the panel on top. It fills the frame and takes
 // the same clicks (the panel and its arrow only), so scaling it scales the whole picture.
@@ -71,12 +77,15 @@ ModDotPanelFrame::ModDotPanelFrame(std::unique_ptr<juce::Component> content, juc
     body_ = std::make_unique<Body>(outline_);
     addAndMakeVisible(*body_);
     body_->addAndMakeVisible(*content_);
+    fadedBack_.onFrame = [this] { body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value()); };
     content_->sendLookAndFeelChange(); // its colours were read before it was in a popover
     content_->addComponentListener(this);
     reposition();
 }
 
 ModDotPanelFrame::~ModDotPanelFrame() {
+    veil_.reset();
+    retiredVeil_.reset();
     tooltipWindow_.reset();
     content_->removeComponentListener(this);
     if (listening_)
@@ -111,6 +120,8 @@ juce::Component& ModDotPanelFrame::body() noexcept { return *body_; }
 void ModDotPanelFrame::resized() {
     if (body_ != nullptr)
         body_->setBounds(getLocalBounds());
+    if (veil_ != nullptr)
+        veil_->setBounds(getLocalBounds());
 }
 
 void ModDotPanelFrame::componentMovedOrResized(juce::Component& component, bool, bool wasResized) {
@@ -181,6 +192,9 @@ void ModDotPanelFrame::mouseDown(const juce::MouseEvent& e) {
     }
     if (e.eventComponent->getTopLevelComponent() == getTopLevelComponent())
         return;
+    // The press that ends a canvas pick reaches this after the pick is over: it is the pick, not a click away.
+    if (dynamic_cast<ModDotCanvasPicker*>(e.eventComponent) != nullptr)
+        return;
     // A question a row raised ("Remove LFO 2?") is answered without losing the list it came from.
     if (auto* modal = juce::Component::getCurrentlyModalComponent();
         modal != nullptr && (e.eventComponent == modal || modal->isParentOf(e.eventComponent)))
@@ -203,6 +217,23 @@ PressOutsideShape& ModDotPanelFrame::pressOutside() {
     if (pressOutsideShape_ == nullptr)
         pressOutsideShape_ = std::make_unique<PressOutsideShape>();
     return *pressOutsideShape_;
+}
+
+void ModDotPanelFrame::beginPickThrough(ModDotCanvasPicker& picker, juce::Component& button) {
+    veil_ = std::make_unique<PickThroughVeil>(picker, button);
+    addAndMakeVisible(*veil_);
+    veil_->setBounds(getLocalBounds());
+    fadedBack_.setShown(true);
+    body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value());
+}
+
+void ModDotPanelFrame::endPickThrough() {
+    if (veil_ == nullptr)
+        return;
+    removeChildComponent(veil_.get());
+    retiredVeil_ = std::move(veil_);
+    fadedBack_.setShown(false);
+    body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value());
 }
 
 void ModDotPanelFrame::mouseUp(const juce::MouseEvent& e) {
