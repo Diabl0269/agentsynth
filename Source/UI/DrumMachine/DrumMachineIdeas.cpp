@@ -37,7 +37,7 @@ void DrumMachineComponent::setupIdeas() {
 
 drumideas::Grid DrumMachineComponent::ideaGrid() const {
     const auto* c = clip();
-    return {c != nullptr ? c->lengthBeats : 0.0, beatsPerBar(), getStepBeats()};
+    return {c != nullptr ? c->lengthBeats : 0.0, beatsPerBar(), getStepBeats(), cellGrid()};
 }
 
 DrumIdeasContext DrumMachineComponent::ideasContext() const {
@@ -206,7 +206,7 @@ void DrumMachineComponent::outlinePatternChange(const std::vector<synth::MidiNot
     const bool own = ownEditPending_;
     ownEditPending_ = false;
     if (!own)
-        markChanged(drumideas::changedCells(seenNotes_, now, getStepBeats()));
+        markChanged(drumideas::changedCells(seenNotes_, now, cellGrid()));
     seenNotes_ = now;
 }
 

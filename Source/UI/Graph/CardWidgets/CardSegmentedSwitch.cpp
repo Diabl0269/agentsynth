@@ -3,6 +3,7 @@
 // draw exactly like the ADSR MS|BPM switch; they take no clicks or focus themselves, the switch does.
 #include "CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ReadableText.h"
@@ -20,6 +21,8 @@ constexpr float kLabelFontHeight = 13.0f;
 constexpr int kLabelPadding = 12;     // between a segment's edge and its label, left and right
 constexpr double kDotGlideMs = 140.0; // a word glides aside for (or back from) a parked dot
 constexpr double kDotGlideReducedMs = 80.0;
+constexpr double kFillGlideMs = 160.0; // the chosen segment's fill slides to the new choice
+constexpr double kFillFadeReducedMs = 80.0;
 constexpr float kChosenAccentMix = 0.16f;  // how much accent the chosen segment's fill takes from the surface
 constexpr int kLabelTextInset = 4;         // the look-and-feel's own inset on each side of a button's label
 constexpr int kRingClear = 4;              // from a tight strip's end to its outer words, clear of its ring
@@ -180,7 +183,7 @@ void CardSegmentedSwitch::paint(juce::Graphics& g) {
         segment->setColour(juce::TextButton::textColourOffId, unchosenTitleColour);
         segment->setColour(juce::TextButton::textColourOnId, theme.colors.textPrimary);
     }
-    if (selected_ < 0 || selected_ >= segments_.size())
+    if (segments_.isEmpty() || fillNow_.alpha <= 0.0f)
         return;
     const float border = stripBorder(*this);
     const auto inner = getLocalBounds().toFloat().reduced(border);
@@ -189,8 +192,13 @@ void CardSegmentedSwitch::paint(juce::Graphics& g) {
     g.saveState();
     g.reduceClipRegion(outline);
     g.setColour(theme.colors.surface.interpolatedWith(theme.colors.accent, kChosenAccentMix)
-                    .withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
-    g.fillRect(segments_[selected_]->getBounds().toFloat().getIntersection(inner));
+                    .withMultipliedAlpha((isEnabled() ? 1.0f : 0.5f) * fillNow_.alpha));
+    // Between two segments while it slides, exactly one segment's bounds at rest.
+    const int left = juce::jlimit(0, segments_.size() - 1, (int)fillNow_.position);
+    const int right = juce::jmin(left + 1, segments_.size() - 1);
+    const auto area = AnimationDriver::lerpBounds(segments_[left]->getBounds(), segments_[right]->getBounds(),
+                                                  fillNow_.position - (float)left);
+    g.fillRect(area.toFloat().getIntersection(inner));
     g.restoreState();
 }
 
@@ -198,17 +206,47 @@ void CardSegmentedSwitch::setSelectedIndex(int index, juce::NotificationType not
     if (index < 0 || index >= segments_.size())
         return;
     const bool changed = index != selected_;
-    selected_ = index;
-    for (int i = 0; i < segments_.size(); ++i)
-        segments_[i]->setToggleState(i == index, juce::dontSendNotification);
+    choose(index);
     if (changed && notification != juce::dontSendNotification && onChange)
         onChange(index);
 }
 
-void CardSegmentedSwitch::clearSelection() {
-    selected_ = -1;
-    for (auto* segment : segments_)
-        segment->setToggleState(false, juce::dontSendNotification);
+void CardSegmentedSwitch::clearSelection() { choose(-1); }
+
+void CardSegmentedSwitch::choose(int index) {
+    const bool changed = index != selected_;
+    selected_ = index;
+    for (int i = 0; i < segments_.size(); ++i)
+        segments_[i]->setToggleState(i == index, juce::dontSendNotification);
+    if (changed)
+        moveFill();
+}
+
+// A fill already on a segment slides to the next; one that comes from no choice, or any under Reduce Motion, fades in
+// where it lands. A change mid-way goes on from where the fill is drawn.
+void CardSegmentedSwitch::moveFill() {
+    const auto land = [this, to = selected_] {
+        fillNow_ = {to < 0 ? fillNow_.position : (float)to, to < 0 ? 0.0f : 1.0f};
+        repaint();
+    };
+    if (!glidesSelection_ || (!isShowing() && !fillGlideOffScreen_) || animationsOff()) {
+        fillGlide_.stop();
+        land();
+        return;
+    }
+    auto from = fillNow_;
+    const bool slides = selected_ >= 0 && from.alpha > 0.0f && !prefersReducedMotion();
+    if (selected_ >= 0 && !slides)
+        from = {(float)selected_, 0.0f};
+    fillNow_ = from;
+    const Fill to{selected_ < 0 ? from.position : (float)selected_, selected_ < 0 ? 0.0f : 1.0f};
+    fillGlide_.start(
+        vblank_, motionMs(kFillGlideMs, kFillFadeReducedMs), easeOutCubic,
+        [this, from, to](float t) {
+            fillNow_ = {from.position + t * (to.position - from.position), from.alpha + t * (to.alpha - from.alpha)};
+            repaint();
+        },
+        land);
 }
 
 bool CardSegmentedSwitch::hitTest(int x, int y) {
@@ -260,7 +298,7 @@ bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
     if (!upDownSelects_ && (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey))
         return false;
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::upKey)
-        next = liveSegment(selected_ - 1, -1);
+        next = liveSegment(juce::jmax(0, selected_ - 1), -1); // with nothing chosen, Left picks the first
     else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::downKey)
         next = liveSegment(selected_ + 1, 1);
     else if (code == juce::KeyPress::homeKey)

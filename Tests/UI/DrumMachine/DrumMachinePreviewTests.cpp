@@ -401,6 +401,43 @@ TEST(DrumMachineOpenTest, OnAnEmptyTrackItAddsAOneBarBeatClipAtThePlayheadsBarAs
     EXPECT_FALSE(f.undo.canUndo());
 }
 
+TEST(DrumMachineOpenTest, TheNewClipIsTheRealBarAfterATimeSignatureChange) {
+    LoopPanel f;
+    synth::TempoChangeList changes;
+    changes.put({1, 0.0, 7, 8});
+    ASSERT_TRUE(f.transport.setTempoChanges(changes));
+    f.locate(8.0); // bars start at 0, 4 and 7.5
+    ASSERT_TRUE(f.panel.openDrumMachineOnTrack(f.drums));
+    ASSERT_EQ(f.clipCount(), 1);
+    const auto& clip = f.doc.getTrack(f.drums)->clips[0];
+    EXPECT_DOUBLE_EQ(clip.startBeat, 7.5);
+    EXPECT_DOUBLE_EQ(clip.lengthBeats, 3.5);
+}
+
+// The audio thread's signature arrives a tick after the document's: the grid must be right at once and stay right.
+TEST(DrumMachineOpenTest, TheSongsFirstTimeSignatureMovesTheOpenGridAtOnceAndThePollKeepsIt) {
+    LoopPanel f;
+    const auto clip = f.doc.addClip(f.drums, 0.0, 12.0, "Beat 1");
+    f.panel.openDrumMachine(clip);
+    f.panel.updateFromTransport(f.transport.getPositionSnapshot(), 0.0);
+    f.doc.addNote(clip, makeNote(3.0, 36, 0.25));
+    auto& grid = f.panel.getDrumMachine();
+    f.transport.onTimeSignatureChanged = [&f] { f.panel.timeSignatureChanged(); };
+
+    ASSERT_TRUE(f.transport.setTimeSignature(3, 4));
+    const double step = f.doc.getClip(clip)->stepBeats(3.0);
+    const auto expectCellsOfTheNewBar = [&](const char* when) {
+        EXPECT_NEAR(grid.getStepBeats(), step, 1.0e-9) << when;
+        EXPECT_EQ(grid.getStepCount(), (int)std::lround(12.0 / step)) << when;
+        EXPECT_GT(grid.getCellVelocity(grid.rowOfPitch(36), (int)std::lround(3.0 / step)), 0) << when;
+    };
+    expectCellsOfTheNewBar("before the audio thread has it");
+    f.panel.updateFromTransport(f.transport.getPositionSnapshot(), 0.0);
+    f.transport.tick(512);
+    f.panel.updateFromTransport(f.transport.getPositionSnapshot(), 0.0);
+    expectCellsOfTheNewBar("after the poll");
+}
+
 TEST(DrumMachineOpenTest, TheNewClipTakesTheNextFreeBeatName) {
     LoopPanel f;
     f.doc.addClip(f.drums, 64.0, 4.0, "Beat 1");

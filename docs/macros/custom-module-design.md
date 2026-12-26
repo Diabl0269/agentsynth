@@ -154,7 +154,7 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   2 card widths for one, two, or three and more modules). A macro of one module has no title. The **Rows | Columns**
   switch in the edit bar arranges the controls already on the face the other way, one module to a line, as one undo
   step; it never changes the width or brings a removed control back, is not there with one module, and lights neither
-  side once a control was moved by hand. Which side is lit is read from the layout (`arrangementOf`), not stored. A
+  side once a control was moved by hand; the lit side slides over as the controls glide. Which side is lit is read from the layout (`arrangementOf`), not stored. A
   saved face is never rearranged until the switch is pressed. In the saved layout each group is a `row` section with
   `"flow": "columns"` or `"lines"` (`CardRowFlow`; written only when set, ignored by older builds, which draw the
   groups packed in rows). `CardBodyFlow.cpp` lays them out: how many columns stand side by side follows the card's

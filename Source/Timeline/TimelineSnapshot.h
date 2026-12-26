@@ -227,10 +227,12 @@ struct TimelineSnapshot {
     // signature, 4 when unknown) sizes a drum clip's steps for its swing; a time-signature change reaches the audio
     // thread with the next publish. `inputStatus` answers what the open interface offers, asked only when an audio
     // track's input is picked by name (so a doc without one never probes the driver): that track monitors the jacks
-    // its name resolves to, or nothing when the interface has no such input.
+    // its name resolves to, or nothing when the interface has no such input. `meter` (null: one time signature) starts
+    // a drum clip's steps again at each bar when the bar length changes inside the clip; it is read here, never kept.
     using InputStatusProvider = std::function<AudioInputStatus()>;
     static std::unique_ptr<TimelineSnapshot> buildFrom(const TimelineDoc& doc, double beatsPerBar = 4.0,
-                                                       const InputStatusProvider& inputStatus = {});
+                                                       const InputStatusProvider& inputStatus = {},
+                                                       const TempoMapData* meter = nullptr);
 
     // Every index range in bounds and every run correctly sorted. Cheap enough for tests and the
     // stress harness to call per block; not called on the real audio path.

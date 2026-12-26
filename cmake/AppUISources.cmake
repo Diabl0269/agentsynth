@@ -582,6 +582,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelComponent.cpp
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelDetect.cpp
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelHosted.cpp
+    Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelModes.cpp
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp
     Source/UI/MidiRemote/Detect/DetectModeController.h
     Source/UI/MidiRemote/Detect/DetectModeController.cpp
@@ -602,8 +603,10 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceMotion.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceView.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceFollow.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceJobs.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCellJob.cpp
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.h
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.cpp
     Source/UI/MidiRemote/ActionPicker/ActionPickerComponent.cpp
