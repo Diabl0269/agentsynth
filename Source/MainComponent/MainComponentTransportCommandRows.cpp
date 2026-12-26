@@ -180,7 +180,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          {},
          [](MainComponent& m) {
              auto& transport = m.audioEngine.getTransport();
-             if (!transport.getPositionSnapshot().playing) {
+             if (!transport.isDisplayHeld() && !transport.getPositionSnapshot().playing) {
                  transport.play();
                  m.countUsage(synth::telemetry::Feature::TimelineUsed); // the user started the timeline transport
              }
@@ -196,7 +196,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
              if (m.timelinePanel.stopClipLoopIfRunning())
                  return true;
              auto& transport = m.audioEngine.getTransport();
-             if (transport.getPositionSnapshot().playing)
+             if (!transport.isDisplayHeld() && transport.getPositionSnapshot().playing)
                  transport.stop();
              return true;
          }},

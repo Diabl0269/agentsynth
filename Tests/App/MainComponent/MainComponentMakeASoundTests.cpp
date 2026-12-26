@@ -3,9 +3,11 @@
 // saved project that comes back with the file and the Sampler's mode, the shortcut and the clip menu's entry. Then New
 // audio clip and Cut into slices: the new track sounds like what it was made from, is one undo step and comes back with
 // the project.
+#include "../../TestWait.h"
 #include "../../UI/Layout/RealKeyDelivery.h"
 #include "MainComponent/MakeASoundSlices.h"
 #include "MakeASoundTestFixture.h"
+#include "ShortcutManager/AppCommands.h"
 
 using namespace make_a_sound_test;
 using synth::makeasound::kBlendFrames;
@@ -820,4 +822,73 @@ TEST_F(MakeASoundKeysTest, AfterCreateFromAClipTheKeyOpensThePanelAgain) {
     ASSERT_TRUE(synth::test::waitUntil([&lanes] { return lanes.hasKeyboardFocus(false); }, 2000, 20))
         << "the keys did not come back to the clip lanes";
     EXPECT_TRUE(pressOpensPanel());
+}
+
+// The flatten behind the panel drives the real transport; nothing the user sees may move with it.
+TEST_F(MakeASoundTest, PreparingTheSoundLeavesThePlayButtonAndPlayheadStill) {
+    const auto track = addTrackWithTakes();
+    auto& transport = mc->getAudioEngine().getTransport();
+    auto& panel = mc->getTimelinePanel();
+    auto& play = panel.getTransportBar().getPlayStopButton();
+    ASSERT_TRUE(mc->getCommandManager().invokeDirectly(AppCommands::focusTimeline, false));
+    ASSERT_TRUE(mc->getBottomDock().isTimelineShowing()) << "the playhead poll runs";
+    mc->timerCallback();
+    const bool loopBefore = transport.getDisplaySnapshot().looping;
+    const double drawnBefore = panel.getPlayhead().getDrawnBeat();
+
+    bool done = false, ok = false;
+    ASSERT_TRUE(MainComponentRenderToAudio::flatten(*mc, track, 0.0, 800.0,
+                                                    [&](bool success, const synth::maincomponent::AudioTake&) {
+                                                        done = true;
+                                                        ok = success;
+                                                    }));
+    int samplesWhileRendering = 0;
+    const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+    while (!done && juce::Time::getMillisecondCounter() < deadline) {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+        if (done)
+            break;
+        mc->timerCallback();
+        if (transport.getPositionSnapshot().playing)
+            ++samplesWhileRendering; // positive control: the live transport is rolling
+        EXPECT_FALSE(play.getToggleState());
+        EXPECT_DOUBLE_EQ(panel.getPlayhead().getDrawnBeat(), drawnBefore);
+        EXPECT_EQ(transport.getDisplaySnapshot().looping, loopBefore);
+        play.onClick(); // Play while it prepares must not stop the render
+    }
+    EXPECT_GT(samplesWhileRendering, 0);
+    ASSERT_TRUE(done);
+    EXPECT_TRUE(ok);
+    EXPECT_FALSE(transport.isDisplayHeld()) << "released once the sound is ready";
+}
+
+// Preparing stops playback: the button shows stopped once and stays there, and a cancel hands the readouts back.
+TEST_F(MakeASoundTest, PreparingWhilePlayingStopsOnceAndCancelReleasesTheReadouts) {
+    const auto track = addTrackWithTakes();
+    auto& transport = mc->getAudioEngine().getTransport();
+    auto& panel = mc->getTimelinePanel();
+    auto& play = panel.getTransportBar().getPlayStopButton();
+    ASSERT_TRUE(mc->getCommandManager().invokeDirectly(AppCommands::focusTimeline, false));
+    ASSERT_TRUE(mc->getBottomDock().isTimelineShowing()) << "the playhead poll runs";
+    transport.play();
+
+    bool done = false;
+    ASSERT_TRUE(MainComponentRenderToAudio::flatten(
+        *mc, track, 0.0, 800.0, [&](bool, const synth::maincomponent::AudioTake&) { done = true; }));
+    EXPECT_TRUE(transport.isDisplayHeld());
+    mc->timerCallback();
+    EXPECT_FALSE(play.getToggleState());
+    const double drawn = panel.getPlayhead().getDrawnBeat();
+    const double liveAt = transport.getPositionSnapshot().ppq;
+    ASSERT_TRUE(synth::test::waitUntil([&] { return done || transport.getPositionSnapshot().ppq != liveAt; }));
+    mc->timerCallback();
+    EXPECT_DOUBLE_EQ(panel.getPlayhead().getDrawnBeat(), drawn);
+
+    MainComponentRenderToAudio::cancelForTest(*mc);
+    const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+    while (transport.isDisplayHeld() && juce::Time::getMillisecondCounter() < deadline)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+    EXPECT_FALSE(transport.isDisplayHeld());
+    mc->timerCallback();
+    EXPECT_FALSE(play.getToggleState()) << "what the button showed while preparing is what it shows after";
 }

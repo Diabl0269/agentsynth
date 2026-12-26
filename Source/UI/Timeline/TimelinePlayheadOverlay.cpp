@@ -227,7 +227,7 @@ void TimelinePlayheadOverlay::onFrame() {
     // lifecycle, and a frame after the transport stopped simply finds an unchanged x and requests nothing. The one
     // exception is its own glide: frames that ran for nothing else end when it has landed.
     if (transport_ != nullptr)
-        adoptSnapshot(transport_->getPositionSnapshot());
+        adoptSnapshot(transport_->getDisplaySnapshot());
     else
         evaluatedAtMs_ = nowMs();
 
