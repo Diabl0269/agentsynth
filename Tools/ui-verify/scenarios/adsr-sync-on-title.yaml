@@ -34,3 +34,38 @@ steps:
   - mark: {check: 1, name: graph-folded}
   - click: {id: "card:ADSR > Show Envelope Graph"}
   - wait: {settleMs: 800}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: sync-on-neon}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: sync-off-warm}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: sync-on-daylight}

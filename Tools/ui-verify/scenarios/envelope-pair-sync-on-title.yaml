@@ -1,0 +1,22 @@
+# Amp Env and Filter Env carry Sync on the Time lane's title, like the ADSR: off, on and off again on each card.
+record: true
+save_project: envelope pair sync on title
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {settleMs: 700}
+  - expect: {id: "card:Amp Env", exists: true, within_ms: 3000}
+  - mark: {check: 1, name: amp-sync-off}
+  - click: {id: "card:Amp Env > Sync"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: amp-sync-on}
+  - click: {id: "card:Amp Env > Sync"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: filter-sync-off}
+  - click: {id: "card:Filter Env > Sync"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: filter-sync-on}
+  - click: {id: "card:Filter Env > Sync"}
+  - wait: {settleMs: 1200}
