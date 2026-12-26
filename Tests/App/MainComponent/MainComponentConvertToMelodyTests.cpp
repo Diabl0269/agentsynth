@@ -5,6 +5,8 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponentConvertToMelody.h"
 #include "MainComponentTestFixture.h"
+#include "Timeline/Melody/HumTake.h"
+#include "Timeline/Melody/TakeFixes.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace {
@@ -67,11 +69,26 @@ TEST_F(MainComponentTest, ConvertToMelodyAddsOneInstrumentTrackWithTheNotesInOne
     EXPECT_EQ(pitches, (std::vector<int>{60, 62, 64, 65, 67, 65, 64, 62}));
     EXPECT_TRUE(melody.scale.has_value()) << "no song key, so the clip carries the key found in the hum";
     EXPECT_TRUE(mc.getTimelinePanel().getClipSelection().contains(melody.id));
+    ASSERT_TRUE(melody.humTake != nullptr) << "the clip keeps the take for later fixes";
+    EXPECT_EQ(synth::melody::takeMelody(*melody.humTake).size(), melody.notes.size());
+
+    const auto take = *melody.humTake;
+    ASSERT_TRUE(mc.getTimelinePanel().copySelectedClips());
+    ASSERT_TRUE(mc.getTimelinePanel().pasteClipsAtPlayhead());
+    for (const auto& clip : doc.getTracks().back().clips) {
+        ASSERT_TRUE(clip.humTake != nullptr) << "a pasted copy keeps the take";
+        EXPECT_TRUE(*clip.humTake == take);
+    }
+    mc.getUndoManager().undo();
 
     ASSERT_TRUE(mc.getUndoManager().canUndo());
     mc.getUndoManager().undo();
     EXPECT_EQ(doc.getTracks().size(), 1u) << "one undo removes the track and its clip";
     EXPECT_FALSE(mc.getUndoManager().canUndo()) << "the conversion was a single undo step";
+    mc.getUndoManager().redo();
+    ASSERT_EQ(doc.getTracks().size(), 2u);
+    ASSERT_TRUE(doc.getTracks().back().clips.at(0).humTake != nullptr) << "redo brings the take back";
+    EXPECT_TRUE(*doc.getTracks().back().clips[0].humTake == take);
 }
 
 TEST_F(MainComponentTest, ConvertToMelodyWithNoNotesChangesNothing) {

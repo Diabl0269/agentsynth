@@ -209,6 +209,13 @@ bool isValidStretchOrigin(const Clip::StretchOrigin& origin);
 void writeClipStretchOrigin(juce::DynamicObject& obj, const Clip& clip);
 void readClipStretchOrigin(const juce::DynamicObject& obj, Clip& clip);
 
+// -- clip hummed take (TimelineDocHumTakeSerialization.cpp) ----------------------
+// A take the format accepts: bounded note count, finite in-range numbers, a positive tempo, length and grid.
+bool isValidHumTake(const melody::HumTake& take);
+// Writes "humTake" only when set. The reader is tolerant like the scale's: a malformed block loads as none.
+void writeClipHumTake(juce::DynamicObject& obj, const Clip& clip);
+void readClipHumTake(const juce::DynamicObject& obj, Clip& clip);
+
 // -- clip scale fields (TimelineDocScaleSerialization.cpp) ----------------------
 // Writes "scale"/"scaleVisible" only when set. The reader is tolerant: a missing or malformed scale
 // loads as none and never fails the load, so it always returns true (a bool only so it chains into the

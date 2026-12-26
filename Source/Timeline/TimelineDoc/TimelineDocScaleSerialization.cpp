@@ -48,6 +48,7 @@ void writeClipScaleFields(juce::DynamicObject& obj, const Clip& clip) {
         r->setProperty("high", range->second);
         obj.setProperty("noteRange", juce::var(r.get()));
     }
+    writeClipHumTake(obj, clip);
 }
 
 // A scale is a convenience, never a reason to refuse a project: anything unreadable loads as none. The stretch
@@ -78,6 +79,7 @@ bool readClipScaleFields(const juce::DynamicObject& obj, Clip& clip) {
             clip.noteRange = normaliseNoteRange(std::make_pair(low, high));
     }
     readClipStretchOrigin(obj, clip);
+    readClipHumTake(obj, clip);
     return true;
 }
 

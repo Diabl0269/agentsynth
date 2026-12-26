@@ -96,6 +96,7 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.scaleVisible = clip->scaleVisible;
         entry.noteRange = clip->noteRange;
         entry.stretchOrigin = clip->stretchOrigin;
+        entry.humTake = clip->humTake;
         captured.push_back(std::move(entry));
     }
     if (captured.empty())
@@ -202,6 +203,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipNoteRange(newId, entry.noteRange);
             if (entry.stretchOrigin.has_value())
                 doc_->setClipStretchOrigin(newId, entry.stretchOrigin);
+            if (entry.humTake != nullptr)
+                doc_->setClipHumTake(newId, entry.humTake);
             if (entry.sourceBpm > 0.0)
                 doc_->setClipSourceBpm(newId, entry.sourceBpm);
             if (entry.pitchSemitones != 0.0)
@@ -408,6 +411,7 @@ bool TimelinePanelComponent::copyRange() {
             entry.scaleVisible = fragment->scaleVisible;
             entry.noteRange = fragment->noteRange;
             entry.stretchOrigin = fragment->stretchOrigin;
+            entry.humTake = fragment->humTake;
             captured.push_back(std::move(entry));
         }
     }

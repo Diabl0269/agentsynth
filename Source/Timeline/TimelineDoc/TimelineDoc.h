@@ -31,7 +31,6 @@ struct Clip {
     std::vector<MidiNote> notes;
 
     std::vector<CcLane> ccLanes; // drawn controller curves, sorted by controller
-
     // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected (security).
     juce::String assetRef;
 
@@ -46,9 +45,8 @@ struct Clip {
     // because it indexes a recorded file, whose samples do not move when the tempo map does.
     double sourceStartSeconds = 0.0;
 
-    // The tempo the asset was made at, for a clip that follows the song's tempo (a loop): playback stretches it live
-    // so each beat lands on a song beat. 0 = plays at its own speed. Read through clipSecondsPerBeat. Saved only when
-    // set.
+    // The tempo the asset was made at, for a loop that follows the song's: playback stretches it live so each beat
+    // lands on a song beat. 0 = plays at its own speed. Read through clipSecondsPerBeat. Saved only when set.
     static constexpr double kMinSourceBpm = 10.0;
     static constexpr double kMaxSourceBpm = 1000.0;
     static constexpr bool isValidSourceBpm(double bpm) noexcept {
@@ -121,6 +119,7 @@ struct Clip {
         bool operator==(const StretchOrigin&) const = default;
     };
     std::optional<StretchOrigin> stretchOrigin;
+    std::shared_ptr<const melody::HumTake> humTake; // a converted clip's hum; cuts, glues, stretches drop it
 };
 
 // Seconds of a clip's asset that one timeline beat covers: the asset's own beat for a clip that follows the song's
@@ -550,6 +549,7 @@ public:
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
     bool setClipPitchSemitones(ClipId id, double semitones); // audio only, kept to the cent (ClipPitch.h)
+    bool setClipHumTake(ClipId id, std::shared_ptr<const melody::HumTake> take); // nullptr forgets; checks it
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are
