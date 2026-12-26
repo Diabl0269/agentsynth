@@ -13,6 +13,13 @@ steps:
   - wait: {}
   - click: {id: "settingsTab:Audio"}
   - wait: {}
+  # Fold the sections above, so the MIDI rows fit the window.
+  - click: {id: "audioSection:device"}
+  - wait: {}
+  - click: {id: "audioSection:inputs"}
+  - wait: {}
+  - click: {id: "audioSection:interfaces"}
+  - wait: {}
   - glide: {name: midi-open, frames: 12, do: {click: {id: "audioSection:midi"}}}
   - wait: {}
   - expect: {id: "Clock offset for Test synth", enabled: false}

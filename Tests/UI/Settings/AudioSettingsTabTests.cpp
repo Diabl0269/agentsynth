@@ -6,6 +6,7 @@
 #include "../Accessibility/AccessibilitySettingsFixture.h"
 #include "../Accessibility/TabOrderHelpers.h"
 #include "AudioEngine/SilentAudioDevice.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Settings/AudioSettingsTab/AudioSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
