@@ -17,6 +17,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/DragCursor.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Layout/UIAnimation.h"

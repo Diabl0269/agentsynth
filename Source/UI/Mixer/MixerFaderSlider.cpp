@@ -53,6 +53,7 @@ void MixerFaderSlider::mouseDown(const juce::MouseEvent& e) {
     // bug (Source/UI/MidiRemote/MidiLearnMenu.h) but for a Slider instead of a Button.
     if (e.mods.isPopupMenu())
         return;
+    landGlide();
 
     // A double-click's second press: mouseDoubleClick resets, and a drag must not open a second
     // change gesture nested inside it.

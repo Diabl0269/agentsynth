@@ -1,0 +1,104 @@
+# Undo and Redo glide every value control to the restored value: the value is back at once, the drawn position travels.
+#
+# What a user does:
+#   1. Turns the Filter card's Cutoff knob, presses Cmd+Z and Cmd+Shift+Z: the knob turns back and forth.
+#   2. Moves a card fader, the mixer fader and the pan and undoes each: each travels back.
+#   3. Grabs the knob while it still glides: it is at its value at once and follows the drag.
+#   4. Undoes a mod matrix amount: the slider and its number travel.
+#   5. Switches animations off and undoes: the knob is there at once.
+record: true
+motion: true
+pop_check: {off: "the proofs are the glides, filmed frame by frame"}
+save_project: undo-value-glide
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 1200}
+  - hover: {id: window, x: 600, y: 100}
+  - remember: {id: "card:Filter > Cutoff", as: cutoffBefore}
+  - drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", fromX: 36, fromY: 40, toX: 36, toY: 4, steps: 8}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: cutoffBefore}}
+  - remember: {id: "card:Filter > Cutoff", as: cutoffTurned}
+  - hover: {id: window, x: 600, y: 100}
+  - wait: {settleMs: 1000}
+  - glide: {name: knob-undo, crop: {x: 780, y: 670, w: 140, h: 110}, frames: 14, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: cutoffBefore}}
+  - glide: {name: knob-redo, crop: {x: 780, y: 670, w: 140, h: 110}, frames: 14, do: {key: {keys: cmd+shift+z}}}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: cutoffTurned}}
+  - mark: {check: 1, name: knob-undo-redo}
+
+  # 3. A press while the knob still glides (slowed, so the press lands well inside the motion).
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 20}
+  - key: {keys: cmd+z}                                       # the knob sets off back
+  - mouseDown: {id: "card:Filter > Cutoff", x: 36, y: 40}    # pressed while it travels
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: cutoffBefore}}
+  - mark: {check: 3, name: pressed-lands-at-value}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", x: 36, y: 22}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", x: 36, y: 6}
+  - mouseUp: {id: "card:Filter > Cutoff", x: 36, y: 6}
+  - mark: {check: 3, name: grab-mid-glide}
+  - slow_motion: {factor: 1}
+
+  # 4. The mod matrix amount.
+  - click: {id: toggleModMatrix}
+  - wait: {settleMs: 1500}
+  - remember: {id: modAmount, as: amountBefore}
+  - drag: {from: modAmount, to: modAmount, fromX: 40, fromY: 16, toX: 6, toY: 16, steps: 8}
+  - expect: {id: "modAmount", value: {differsFrom: amountBefore}}
+  - hover: {id: window, x: 600, y: 100}
+  - wait: {settleMs: 1000}
+  - glide: {name: matrix-undo, crop: {x: 1395, y: 160, w: 120, h: 45}, frames: 14, do: {key: {keys: cmd+z}}}
+  - expect: {id: modAmount, value: {remembered: amountBefore}}
+  - mark: {check: 4, name: matrix-amount-undo}
+
+  # 5. Animations off.
+  - click: {id: toggleModMatrix}
+  - wait: {settleMs: 1500}
+  - look: {motion: "off"}
+  - remember: {id: "card:Filter > Cutoff", as: cutoffOff}
+  - drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", fromX: 36, fromY: 40, toX: 36, toY: 4, steps: 8}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: cutoffOff}}
+  - hover: {id: window, x: 600, y: 100}
+  - wait: {settleMs: 1000}
+  - glide: {name: off-undo, crop: {x: 780, y: 670, w: 140, h: 110}, frames: 6, instant: "animations are off", do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: cutoffOff}}
+  - mark: {check: 5, name: animations-off-instant}
+  - look: {motion: full}
+
+  # 2. A card fader, then the mixer fader and pan.
+  - saveProject: {path: "${SCRATCH}/first-part.agsproj"}      # or opening the next project would ask
+  - openProject: {path: "${FIXTURES}/adsr-lane-card.agsproj"}
+  - wait: {settleMs: 1500}
+  - remember: {id: "card:ADSR > Decay", as: decayBefore}
+  - drag: {from: "card:ADSR > Decay", to: "card:ADSR > Decay", fromX: 20, fromY: 31, toX: 20, toY: 75, steps: 8}
+  - expect: {id: "card:ADSR > Decay", value: {differsFrom: decayBefore}}
+  - hover: {id: window, x: 600, y: 100}
+  - wait: {settleMs: 1000}
+  - glide: {name: card-fader-undo, crop: {x: 1215, y: 690, w: 80, h: 125}, frames: 14, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:ADSR > Decay", value: {remembered: decayBefore}}
+  - mark: {check: 2, name: card-fader-undo}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 1200}
+  - remember: {id: "Oscillator 1 fader", as: faderBefore}
+  - remember: {id: "Oscillator 1 pan", as: panBefore}
+  - drag: {from: "Oscillator 1 fader", to: "Oscillator 1 fader", fromX: 12, fromY: 37, toX: 12, toY: 70, steps: 8}
+  - expect: {id: "Oscillator 1 fader", value: {differsFrom: faderBefore}}
+  - drag: {from: "Oscillator 1 pan", to: "Oscillator 1 pan", fromX: 14, fromY: 22, toX: 14, toY: 2, steps: 8}
+  - expect: {id: "Oscillator 1 pan", value: {differsFrom: panBefore}}
+  - hover: {id: window, x: 600, y: 100}
+  - wait: {settleMs: 1200}
+  - glide: {name: pan-undo, crop: {x: 200, y: 745, w: 140, h: 120}, frames: 14, do: {key: {keys: cmd+z}}}
+  - expect: {id: "Oscillator 1 pan", value: {remembered: panBefore}}
+  - glide: {name: mixer-fader-undo, crop: {x: 200, y: 745, w: 140, h: 120}, frames: 14, do: {key: {keys: cmd+z}}}
+  - expect: {id: "Oscillator 1 fader", value: {remembered: faderBefore}}
+  - mark: {check: 2, name: mixer-fader-pan-undo}
+  - expect: {id: "Oscillator 1 fader", value: {remembered: faderBefore}}

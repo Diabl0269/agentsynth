@@ -5,7 +5,6 @@
 // docs/modules/modulation.md#the-mod-dot-menu.
 
 #include "KnobModSources.h"
-#include "ModDotAmountBar.h"
 #include "ModDotGlyphButton.h"
 #include "ModDotMotion.h"
 #include "UI/Layout/NavigationSearchField.h"
@@ -15,6 +14,7 @@
 namespace synth::ui {
 
 class ModCurveChip;
+class ModDotAmountBar;
 
 class ModDotSourceRow final : public juce::Component {
 public:
@@ -40,6 +40,9 @@ public:
     const KnobModSource& source() const noexcept { return source_; }
     /** Re-reads name and amount from the graph; a bar mid-drag is left alone. */
     void update(const KnobModSource& source);
+    /** The bar and the percent glide on an undo or redo; `key` as restoreGlideKey(), `readAmount` as the graph holds
+     *  it, asked inside the restore since the row is otherwise only polled. */
+    void glideOnRestore(const juce::String& key, std::function<float(float current)> readAmount);
 
     /** The remove button in the negative colour with a pulse: the user double-clicked the dot and must pick one. */
     void setRemoveHighlighted(bool on) { removeButton_.setDanger(on); }
@@ -57,7 +60,9 @@ public:
     /** Up/Down on any control of the row: the page moves focus to the neighbouring row. */
     std::function<void(ModDotSourceRow&, int step)> onNavigate;
 
-    ModDotAmountBar& bar() noexcept { return bar_; }
+    ModDotAmountBar& bar() noexcept { return *bar_; }
+    /** The amount bar, for a caller that only places the keys. */
+    juce::Component& barComponent() noexcept;
     juce::Button& amountButton() noexcept;
     juce::Button& timelineButton() noexcept { return timelineButton_; }
     /** Shows the connection's response curve and opens its editor (wired by the page). */
@@ -96,7 +101,7 @@ private:
     Look look_;
     bool selected_ = false;
     ModDotHoverFade hover_;
-    ModDotAmountBar bar_;
+    std::unique_ptr<ModDotAmountBar> bar_; // held by pointer to keep its header out of this one
     std::unique_ptr<AmountButton> amountButton_;
     std::unique_ptr<ModCurveChip> curveChip_;
     std::unique_ptr<NameTip> nameTip_;

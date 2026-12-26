@@ -1,7 +1,9 @@
 #include "ModDotSourceRow.h"
+#include "ModDotAmountBar.h"
 
 #include "ModDotPalette.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 
 namespace synth::ui {
@@ -64,13 +66,14 @@ ModDotSourceRow::ModDotSourceRow(const KnobModSource& source, const juce::String
     : source_(source)
     , paramName_(paramName)
     , hover_(*this)
+    , bar_(std::make_unique<ModDotAmountBar>())
     , amountButton_(std::make_unique<AmountButton>())
     , timelineButton_(ModDotGlyph::Timeline, {}, {})
     , removeButton_(ModDotGlyph::Trash, {}, {}) {
     nameTip_ = std::make_unique<NameTip>(*this);
     nameTip_->setTitle("Name");
     addAndMakeVisible(*nameTip_);
-    addAndMakeVisible(bar_);
+    addAndMakeVisible(*bar_);
     addAndMakeVisible(*amountButton_);
     curveChip_ = std::make_unique<ModCurveChip>();
     addAndMakeVisible(*curveChip_);
@@ -78,20 +81,20 @@ ModDotSourceRow::ModDotSourceRow(const KnobModSource& source, const juce::String
     addAndMakeVisible(removeButton_);
     addMouseListener(this, true); // hover over any child lights the row
 
-    bar_.onFocused = [this] {
+    bar_->onFocused = [this] {
         if (onSelect)
             onSelect(*this);
     };
-    bar_.onGestureBegin = [this] {
+    bar_->onGestureBegin = [this] {
         if (onGestureBegin)
             onGestureBegin(*this);
     };
-    bar_.onValueChanged = [this](float v) {
+    bar_->onValueChanged = [this](float v) {
         amountButton_->setButtonText(ModDotAmountBar::percentText(v));
         if (onAmountDragged)
             onAmountDragged(*this, v);
     };
-    bar_.onGestureEnd = [this] {
+    bar_->onGestureEnd = [this] {
         if (onGestureEnd)
             onGestureEnd(*this);
     };
@@ -104,7 +107,7 @@ ModDotSourceRow::ModDotSourceRow(const KnobModSource& source, const juce::String
         if (onRemove)
             onRemove(*this);
     };
-    bar_.setAmount(source.amount);
+    bar_->setAmount(source.amount);
     amountButton_->setButtonText(ModDotAmountBar::percentText(source.amount));
     applyNames();
 }
@@ -124,11 +127,11 @@ void ModDotSourceRow::applyNames() {
     nameTip_->setTooltip(name);
     nameTip_->setTitle(name);
     setTitle(name + ", " + ModDotAmountBar::percentText(source_.amount));
-    bar_.setTitle(name + " amount");
-    bar_.setTooltip("Drag to change " + name + " amount");
+    bar_->setTitle(name + " amount");
+    bar_->setTooltip("Drag to change " + name + " amount");
     // The long form is for a screen reader: a tooltip has to fit inside the panel's window.
-    bar_.setDescription("How strongly " + name +
-                        (paramName_.isEmpty() ? juce::String(" modulates this connection") : " moves " + paramName_));
+    bar_->setDescription("How strongly " + name +
+                         (paramName_.isEmpty() ? juce::String(" modulates this connection") : " moves " + paramName_));
     amountButton_->setTitle(name + " amount value");
     amountButton_->setTooltip("Click to type " + name + " amount");
     timelineButton_.setTitle("Show " + name + " in timeline");
@@ -141,9 +144,9 @@ void ModDotSourceRow::update(const KnobModSource& source) {
     const bool renamed = source.sourceName != source_.sourceName || source.fullName != source_.fullName;
     const bool amountChanged = source.amount != source_.amount;
     source_ = source;
-    if (!bar_.isMouseButtonDown()) {
-        bar_.setAmount(source.amount);
-        amountButton_->setButtonText(ModDotAmountBar::percentText(source.amount));
+    if (!bar_->isMouseButtonDown()) {
+        bar_->setAmount(source.amount);
+        amountButton_->setButtonText(ModDotAmountBar::percentText((float)drawnValueOf(*bar_)));
     }
     if (renamed || amountChanged)
         applyNames();
@@ -153,7 +156,15 @@ void ModDotSourceRow::update(const KnobModSource& source) {
     repaint();
 }
 
-juce::Colour ModDotSourceRow::swatchColour() const { return modDotPaletteFor(*this).swatchFor(bar_.amount()); }
+void ModDotSourceRow::glideOnRestore(const juce::String& key, std::function<float(float)> readAmount) {
+    synth::ui::glideOnRestore(*bar_, key, [this](double amount) {
+        amountButton_->setButtonText(ModDotAmountBar::percentText((float)amount));
+        repaint(swatchArea_);
+    });
+    refreshBeforeGlide(*bar_, [this, read = std::move(readAmount)] { bar_->setAmount(read(bar_->amount())); });
+}
+
+juce::Colour ModDotSourceRow::swatchColour() const { return modDotPaletteFor(*this).swatchFor(bar_->amount()); }
 
 void ModDotSourceRow::setSelected(bool selected) {
     if (selected_ == selected)
@@ -228,7 +239,7 @@ void ModDotSourceRow::paint(juce::Graphics& g) {
         g.setColour(p.accent.withAlpha(0.10f));
         g.fillRoundedRectangle(area, 6.0f);
     }
-    g.setColour(p.swatchFor(bar_.amount()));
+    g.setColour(p.swatchFor(bar_->amount()));
     g.fillEllipse(swatchArea_.toFloat());
     g.setColour(p.text);
     g.setFont(juce::Font(juce::FontOptions(kFont)));
@@ -256,7 +267,7 @@ void ModDotSourceRow::resized() {
     nameArea_ = r.removeFromLeft(nameWidth);
     nameTip_->setBounds(nameArea_);
     r.removeFromLeft(gap);
-    bar_.setBounds(r.withSizeKeepingCentre(r.getWidth(), kBarHeight));
+    bar_->setBounds(r.withSizeKeepingCentre(r.getWidth(), kBarHeight));
     if (editor_ != nullptr)
         editor_->setBounds(amountButton_->getBounds());
     setReadingFocusOrder();
@@ -268,7 +279,7 @@ void ModDotSourceRow::resized() {
 void ModDotSourceRow::setReadingFocusOrder() {
     int order = 1;
     for (juce::Component* c :
-         {static_cast<juce::Component*>(&bar_), static_cast<juce::Component*>(amountButton_.get()),
+         {static_cast<juce::Component*>(bar_.get()), static_cast<juce::Component*>(amountButton_.get()),
           static_cast<juce::Component*>(curveChip_.get()), static_cast<juce::Component*>(&timelineButton_),
           static_cast<juce::Component*>(&removeButton_)})
         c->setExplicitFocusOrder(order++);
@@ -328,7 +339,7 @@ void ModDotSourceRow::beginAmountEdit() {
     editor_->setColour(juce::TextEditor::outlineColourId, p.border);
     editor_->setColour(juce::TextEditor::focusedOutlineColourId, p.accent);
     editor_->setInputRestrictions(5, "0123456789.-+%");
-    editor_->setText(juce::String(juce::roundToInt(bar_.amount() * 100.0f)), false);
+    editor_->setText(juce::String(juce::roundToInt(bar_->amount() * 100.0f)), false);
     editor_->onNavigationKey = [this](const juce::KeyPress& key) {
         if (key == juce::KeyPress::returnKey) {
             endAmountEdit(true);
@@ -366,5 +377,7 @@ void ModDotSourceRow::endAmountEdit(bool apply) {
     if (apply && text.containsAnyOf("0123456789") && onAmountTyped)
         onAmountTyped(*this, juce::jlimit(-1.0f, 1.0f, text.getFloatValue() / 100.0f));
 }
+
+juce::Component& ModDotSourceRow::barComponent() noexcept { return *bar_; }
 
 } // namespace synth::ui

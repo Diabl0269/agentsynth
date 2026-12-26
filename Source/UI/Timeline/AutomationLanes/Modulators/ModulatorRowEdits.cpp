@@ -9,6 +9,7 @@
 
 #include "UI/Layout/DragCursor.h"
 
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
@@ -77,6 +78,9 @@ void ModulatorRow::refreshValues() {
     };
     if (info_.isLfo) {
         const auto& lfo = info_.sourceUuid;
+        ui::glideOnRestore(getRateSlider(), lfo + "/rateHz", [this](double) { rateLine_->repaint(); });
+        // The row is only polled, so a restore asks for the rate before it looks at where the bar ends up.
+        ui::refreshBeforeGlide(getRateSlider(), [this] { refreshValues(); });
         shape_->showShape(juce::roundToInt(host_->getNodeParameter(lfo, "shape")));
         getSyncRateCombo().setSelectedId(juce::roundToInt(host_->getNodeParameter(lfo, "rateSync")) + 1,
                                          juce::dontSendNotification);
