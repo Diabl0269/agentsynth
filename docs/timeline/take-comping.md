@@ -55,7 +55,7 @@ What a lane does differently:
 - Render to audio, Make a sound and Zoom to song leave lanes out, because lanes are not heard.
 - MIDI clips and automation lanes refuse a take, and a take lane refuses MIDI.
 
-Colours: filled is playing, pale is unused, an outline is the selection, the tinted box is the range, the ring is the keyboard focus.
+Colours: filled is playing, pale is unused, an outline is the selection, the tinted box is the range, the ring is the keyboard focus. A stretch that starts or stops playing fades over 160 ms (`LitSpanGlide`), as do the lane's name and colour bar; Reduce Motion lands at once.
 
 ## Make a sound
 
