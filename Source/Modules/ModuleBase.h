@@ -872,6 +872,8 @@ public:
     // remote model pick that filename would turn a patch suggestion into an arbitrary file read.
     // Return a void var when there is nothing to persist, so untouched modules add no JSON noise.
     virtual juce::var getExtraState() const { return {}; }
+    /** Waits for sound still being made on another thread and puts it in place: synth::finishBackgroundWork(). */
+    virtual void finishBackgroundWork() {}
     virtual void setExtraState(const juce::var& state) { juce::ignoreUnused(state); }
     // The one exception, opt-in per module: a "state" from untrusted model output reaches this
     // instead of setExtraState. Override it only when the state is pure data (no file, path or

@@ -338,6 +338,9 @@ built-ins, and goes through the same mip pyramid and hand-over as a file.
   theirs at once.
 - **A render that is not live waits**: `synth::finishBackgroundWork(graph)` runs before an offline render's first block
   (`OfflineTransportDriver`) and before a plugin host's bounce, so a project always renders the same.
+- **Threads**: a plugin host may restore a session, or start its bounce, on a thread of its own, so `PendingFormulaTable`
+  takes any thread but the audio thread's. A table finished off the message thread reaches the sound at once and the
+  card's display with the next message.
 - The card and its tooltip show how a long formula starts; the box shows all of it.
 - A constant formula is silent, since a table has no DC.
 

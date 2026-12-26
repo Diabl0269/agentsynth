@@ -3,6 +3,7 @@
 #include "Modules/ModuleFileStateKeys.h"
 #include "Modules/Shapes/ShapeFormula.h"
 #include "Project/DeferredAssetLoads.h"
+#include "WavetableFormulaTable.h"
 #include "WavetableOscillatorModule.h"
 
 void WavetableOscillatorModule::getStateInformation(juce::MemoryBlock& destData) {
@@ -111,7 +112,7 @@ bool WavetableOscillatorModule::loadWavetableFile(const juce::File& file) {
     if (table == nullptr)
         return false;
     missingFile = juce::File();
-    pendingFormula.cancel();
+    pendingFormula->cancel();
     formulaText_.clear();
     messageLoadedTable = table;
     publishLoadedTable(std::move(table));
@@ -139,7 +140,7 @@ bool WavetableOscillatorModule::deferWavetableLoad(const juce::File& file) {
             module->missingFile = table == nullptr ? file : juce::File();
             if (table == nullptr)
                 return;
-            module->pendingFormula.cancel();
+            module->pendingFormula->cancel();
             module->formulaText_.clear();
             module->messageLoadedTable = table;
             module->publishLoadedTable(table);
@@ -156,16 +157,25 @@ void WavetableOscillatorModule::setFormula(const synth::shapes::ShapeFormula& fo
     pendingFile = missingFile = juce::File();
     folderIndex = -1;
     formulaText_ = formula.getText();
-    if (auto table = pendingFormula.start(formula, this,
-                                          [this](TablePtr finished) { installFormulaTable(std::move(finished)); })) {
+    // A bounce that a host starts on its own thread needs the sound now; the display's copy waits for the message
+    // thread.
+    const auto arrived = [this](TablePtr finished) {
+        if (juce::MessageManager::existsAndIsCurrentThread())
+            installFormulaTable(std::move(finished));
+        else
+            publishLoadedTable(std::move(finished));
+    };
+    const auto playUntilThen = [this] {
+        if (const int choice = tableParam->getIndex(); choice != kLoadedTableChoice)
+            installFormulaTable(builtInTables()[(size_t)juce::jlimit(0, kNumBuiltIns - 1, choice)]);
+        else if (messageLoadedTable == nullptr)
+            installFormulaTable(TableBuilder::allocate(1, {}, {}));
+    };
+    if (auto table = pendingFormula->start(formula, this, playUntilThen, arrived))
         installFormulaTable(std::move(table));
-        return;
-    }
-    if (const int choice = tableParam->getIndex(); choice != kLoadedTableChoice)
-        installFormulaTable(builtInTables()[(size_t)juce::jlimit(0, kNumBuiltIns - 1, choice)]);
-    else if (messageLoadedTable == nullptr)
-        installFormulaTable(TableBuilder::allocate(1, {}, {}));
 }
+
+void WavetableOscillatorModule::finishBackgroundWork() { pendingFormula->finish(); }
 
 void WavetableOscillatorModule::installFormulaTable(TablePtr table) {
     messageLoadedTable = table;
@@ -184,7 +194,7 @@ void WavetableOscillatorModule::restoreFormula(const juce::String& text) {
     }
     if (formulaText_.isEmpty())
         return;
-    pendingFormula.cancel();
+    pendingFormula->cancel();
     formulaText_.clear();
     messageLoadedTable.reset();
     publishLoadedTable(builtInTables()[0]);

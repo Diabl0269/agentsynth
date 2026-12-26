@@ -95,6 +95,17 @@ TEST(FormulaField, TheBoxGrowsWithTheTextAndThenTheFieldScrolls) {
     }
 }
 
+// The last line keeps the room it has when it is the only one.
+TEST(FormulaField, AFullFieldScrolledToItsEndKeepsRoomBelowTheText) {
+    Box box(FormulaTarget::Wavetable, longFormula(5000));
+    auto& field = box.panel.getField();
+    field.moveCaretToEnd();
+    const auto last = field.getCaretRectangle();
+    EXPECT_GE(field.getHeight() - last.getBottom(), 4);
+    field.setCaretPosition(0);
+    EXPECT_GE(field.getCaretRectangle().getY(), 4);
+}
+
 TEST(FormulaField, OnScreenTheBoxGlidesToItsHeight) {
     setReducedMotionForTest(false);
     Box box(FormulaTarget::Wavetable, "x");

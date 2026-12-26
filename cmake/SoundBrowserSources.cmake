@@ -5,8 +5,8 @@ target_sources(Core PRIVATE
     Source/Modules/Shapes/FactoryShapes.cpp
     Source/Modules/Shapes/ShapeFormula.cpp
     Source/Modules/Shapes/ShapeFormula.h
-    Source/Modules/FinishesInBackground.cpp
-    Source/Modules/FinishesInBackground.h
+    Source/Modules/FinishBackgroundWork.cpp
+    Source/Modules/FinishBackgroundWork.h
     Source/Modules/Shapes/ShapeFormulaGrid.cpp
     Source/Modules/Shapes/ShapeFormulaGrid.h
     Source/Modules/WavetableOscillatorModule/WavetableFormulaTable.cpp

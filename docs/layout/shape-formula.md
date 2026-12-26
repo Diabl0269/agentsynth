@@ -14,7 +14,7 @@ for a formula a program wrote, and 24 levels deep (`kMaxDepth`). A flat sum is o
 - `parse()` returns the formula or a `problem` in plain words ("A bracket is still open"), never both.
 - Line breaks and tabs count as spaces. A message about a long word quotes only its start.
 - `evaluate()` gives 0 where the maths has no finite answer and clamps the rest to -1..1.
-- It runs on the message thread only: a formula is drawn into points or a table before the audio thread sees it.
+- It never runs on the audio thread: a formula is drawn into points or a table before the audio thread sees it.
 
 `waveFromFormula()` turns a formula into an `LfoCustomWave` of straight segments, with as few points as keep to the curve.
 
