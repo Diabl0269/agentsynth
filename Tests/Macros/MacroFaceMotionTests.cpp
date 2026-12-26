@@ -278,6 +278,49 @@ TEST(MacroFaceMotion, EscapeWhileTheEdgeIsHeldPutsTheFaceAndItsNeighboursBack) {
     }
 }
 
+// Cancel put the plain card back at once while the dashed outlines of the suggested controls faded out round nothing,
+// with the frame and "+ Add control" already at the plain card's size over a card still shrinking to it.
+TEST(MacroFaceMotion, CancelLeavesNoOutlineWithoutItsControlInAnyFrame) {
+    enum class Case { Suggestion, MovedControl, Untouched };
+    for (const auto which : {Case::Suggestion, Case::MovedControl, Case::Untouched}) {
+        SCOPED_TRACE((int)which);
+        MotionRig w(which != Case::Suggestion);
+        ASSERT_NE(w.editor, nullptr);
+        if (which == Case::MovedControl) {
+            ASSERT_TRUE(w.rig.press(kResonance, juce::KeyPress::leftKey));
+            w.land();
+        }
+        const auto keys = w.rig.drawn();
+        ASSERT_GE(keys.size(), 3);
+        const auto opened = w.rig.card()->getBounds();
+        juce::Component::SafePointer<CardLayoutOnCardEditor> closing(w.editor);
+        w.editor->cancel();
+        for (float ms = 0.0f; ms < 170.0f; ms += 10.0f) {
+            SCOPED_TRACE(ms);
+            ASSERT_NE(closing.getComponent(), nullptr);
+            if (w.glide().isLive())
+                w.glide().applyTweenAt(std::min(1.0f, ms / 160.0f));
+            closing->stepFadeForTest(ms);
+            int shown = 0;
+            for (const auto& key : keys)
+                if (const auto* outline = closing->getOutlineForTest(key); outline != nullptr && outline->isVisible())
+                    ++shown;
+            if (which == Case::Untouched)
+                EXPECT_GT(shown, 0) << "a card that is as it was fades out with its outlines on their controls";
+            else
+                EXPECT_EQ(shown, 0) << "an outline with no control under it";
+            const auto moving = w.glide().currentRectFor(w.rig.card());
+            const auto card = moving.isEmpty() ? w.rig.card()->getBounds() : moving;
+            if (which == Case::Suggestion && ms == 0.0f)
+                EXPECT_EQ(card, opened) << "the card starts to shrink from its suggested size";
+            const auto frame = closing->getBounds()
+                                   .withTrimmedTop(CardLayoutOnCardEditor::kTabRoom)
+                                   .withTrimmedBottom(CardLayoutOnCardEditor::kAddStripHeight);
+            EXPECT_EQ(frame, card) << "the frame is on the card as drawn";
+        }
+    }
+}
+
 // The suggested face opens wider than the plain card, over its neighbour; the neighbour makes room and Cancel gives
 // the room back with nothing to undo.
 TEST(MacroFaceMotion, CancelOnASuggestionPutsTheNeighboursBack) {

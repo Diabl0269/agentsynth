@@ -316,6 +316,8 @@ private:
     void watchTabs(juce::Component& card);
     void wireOutline(CardLayoutOutline& outline);
     void close(bool keep);
+    void hideLeftOutlines(juce::Rectangle<int> cardBefore);
+    void followClosingCard();
     void finishClose();
     void fadeTo(float alpha, std::function<void()> done = {});
     void walkFocus(bool forward);
