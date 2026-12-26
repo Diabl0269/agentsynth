@@ -9,6 +9,8 @@
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Layout/EdgeResizeHandle.h"
 #include <algorithm>
+#include <functional>
+#include <map>
 #include <tuple>
 
 using namespace macro_face_test;
@@ -92,6 +94,24 @@ struct MotionRig {
     }
     void pullTo(int delta) { handle().mouseDrag(mouse(delta, juce::ModifierKeys::leftButtonModifier)); }
     void release(int delta) { handle().mouseUp(mouse(delta, 0)); }
+
+    /** Each control's drawn outline, on the canvas. */
+    std::map<juce::String, juce::Rectangle<float>> outlines() {
+        std::map<juce::String, juce::Rectangle<float>> out;
+        for (const auto& key : rig.drawn())
+            if (auto* outline = editor->getOutlineForTest(key))
+                out[key] = outline->getOutlineArea() + (outline->getPosition() + editor->getPosition()).toFloat();
+        return out;
+    }
+    /** Each outlined control's own bounds, on the canvas. */
+    std::map<juce::String, juce::Rectangle<int>> widgets() {
+        std::map<juce::String, juce::Rectangle<int>> out;
+        for (const auto& item : rig.card()->getCardBody()->getPlan().items)
+            if (item.shown && item.param != nullptr && item.widget != nullptr && item.widget->isVisible() &&
+                editor->getOutlineForTest(item.key()) != nullptr)
+                out[item.key()] = item.widget->getBounds() + rig.card()->getPosition();
+        return out;
+    }
 
     /** The face's controls in order, group by group: "|" ends a group. The Rate counts once. */
     juce::String order() {
@@ -217,6 +237,11 @@ TEST(MacroFaceMotion, TheOutputJackAndItsCableStayOnTheEdgeInEveryFrameOfADrag) 
             w.land();
             EXPECT_EQ(fromEdge(), atRest);
             EXPECT_EQ(cableFromEdge(), cableAtRest);
+            auto* tag = w.editor->findChildWithID("cardWidthTag");
+            ASSERT_NE(tag, nullptr);
+            const int tagBottom = w.rig.card()->getLocalArea(tag, tag->getLocalBounds()).getBottom();
+            for (const auto& port : controller.macroCardPortLayout(w.rig.macroId))
+                EXPECT_LE(tagBottom, port.jackPos.y - 7) << "the width tag clears the jack's dot";
         }
         w.release(0);
     }
@@ -284,6 +309,69 @@ TEST(MacroFaceMotion, TheSwitchGlidesEveryControlFromColumnsToRows) {
     ASSERT_NE(cardTo.getHeight(), cardFrom.getHeight());
     EXPECT_TRUE(strictlyBetween(cardMid.getHeight(), cardFrom.getHeight(), cardTo.getHeight()));
     EXPECT_FALSE(cardTo.intersects(w.drawn(kDelayNode)));
+}
+
+// A control alone on its line has a wider cell than one with neighbours, and the glide began from the cell: a dropdown
+// jumped half the difference to the side, past the card's edge, and was drawn that much wider.
+TEST(MacroFaceMotion, TheSwitchStartsEveryControlWhereItIsDrawn) {
+    MotionRig w(true);
+    ASSERT_NE(w.editor, nullptr);
+    const auto startsWhereDrawn = [&w](const char* what, const std::function<bool()>& change) {
+        SCOPED_TRACE(what);
+        const auto widgets = w.widgets();
+        const auto outlines = w.outlines();
+        ASSERT_GT(widgets.size(), 6u);
+        ASSERT_TRUE(change());
+        ASSERT_TRUE(w.editor->isGlidingForTest());
+        w.frame(0.0f);
+        EXPECT_EQ(w.widgets(), widgets);
+        EXPECT_EQ(w.outlines(), outlines);
+        for (const float ms : {10.0f, 60.0f, 120.0f}) {
+            w.frame(ms);
+            for (const auto& [key, bounds] : w.widgets()) {
+                EXPECT_TRUE(w.rig.card()->getBounds().contains(bounds)) << key << " at " << ms << " ms";
+                EXPECT_EQ(bounds.getWidth(), widgets.at(key).getWidth()) << key << " at " << ms << " ms";
+            }
+        }
+        w.land();
+    };
+    const auto press = [&w](int key) {
+        return w.editor->getEditBarForTest().getArrangeSwitch().keyPressed(juce::KeyPress(key));
+    };
+    startsWhereDrawn("to rows", [&] { return press(juce::KeyPress::leftKey); });
+    startsWhereDrawn("to columns", [&] { return press(juce::KeyPress::rightKey); });
+    startsWhereDrawn("undo", [&] {
+        const bool undone = w.rig.undoOnce();
+        w.editor->runQueuedSyncForTest();
+        return undone;
+    });
+}
+
+TEST(MacroFaceMotion, EveryOutlineStaysOnItsControlInEveryFrameOfADrag) {
+    MotionRig w(true);
+    ASSERT_NE(w.editor, nullptr);
+    const auto offsets = [&w] {
+        std::map<juce::String, juce::Point<int>> out;
+        const auto outlines = w.outlines();
+        for (const auto& [key, bounds] : w.widgets())
+            out[key] = outlines.at(key).getCentre().roundToInt() - bounds.getCentre();
+        return out;
+    };
+    const auto atRest = offsets();
+    w.press();
+    for (const int width : {420, 280, 700, 560}) {
+        w.pullTo(width - 560);
+        for (const float ms : {0.0f, 40.0f, 110.0f, 159.0f}) {
+            SCOPED_TRACE(juce::String(width) + " at " + juce::String(ms));
+            w.frame(ms);
+            for (const auto& [key, offset] : offsets()) {
+                EXPECT_NEAR(offset.x, atRest.at(key).x, 2) << key;
+                EXPECT_NEAR(offset.y, atRest.at(key).y, 2) << key;
+            }
+        }
+        w.land();
+    }
+    w.release(0);
 }
 
 TEST(MacroFaceMotion, ADraggedControlTakesAPlaceInAnotherGroupWithTheOthersMakingRoomFirst) {

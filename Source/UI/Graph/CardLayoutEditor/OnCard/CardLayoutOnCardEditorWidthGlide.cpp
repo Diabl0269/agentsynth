@@ -105,7 +105,7 @@ void CardLayoutOnCardEditor::placeShape(const CardShape& from, const CardShape& 
                 if (target.key == cell.key) {
                     for (const auto& was : from.cells)
                         if (was.key == cell.key)
-                            cell.rect = AnimationDriver::lerpBounds(was.rect, target.rect, t);
+                            cell.rect = AnimationDriver::lerpBounds(was.rect, rectDrawnAs(was, target), t);
                     if (auto* outline = getOutlineForTest(cell.key))
                         outline->setCell(toOverlay(cell.rect));
                 }

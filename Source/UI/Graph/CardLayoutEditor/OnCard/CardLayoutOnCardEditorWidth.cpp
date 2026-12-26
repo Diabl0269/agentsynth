@@ -18,6 +18,7 @@ constexpr int kHandleWidth = 8;
 constexpr int kHandleTopRoom = 28;   // below the card's header corner
 constexpr int kHandleBottomRoom = 8; // above its bottom corner
 constexpr int kChipGap = 6;
+constexpr int kChipTopGap = 2;     // between the header's buttons and the first jack, touching neither
 constexpr int kHeaderButtons = 16; // a button that starts above this is one of the card's header
 
 juce::String columnsText(double step) {
@@ -161,7 +162,7 @@ void CardLayoutOnCardEditor::showWidthGuide() {
             top = std::max(top, child->getBottom());
     const int width = widthTag_.preferredWidth();
     widthTag_.setBounds(toOverlay({std::max(2, cardArea().getRight() - width - kChipGap),
-                                   cardArea().getY() + top + kChipGap, width, CardLayoutDropChip::kHeight}));
+                                   cardArea().getY() + top + kChipTopGap, width, CardLayoutDropChip::kHeight}));
     widthTag_.toFront(false);
 }
 

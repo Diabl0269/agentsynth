@@ -191,6 +191,14 @@ oncard::Limits limitsFor(const synth::CardBody& body, int section, const cardbod
     return {g.contentX, g.contentX + g.contentW, body.getPlan().sections[(size_t)section].cellTop};
 }
 
+juce::Rectangle<int> rectDrawnAs(const OnCardCell& cell, const OnCardCell& drawn) {
+    if (cell.rect.getWidth() == drawn.rect.getWidth() && cell.rect.getHeight() == drawn.rect.getHeight())
+        return drawn.rect;
+    return juce::Rectangle<int>(cell.rect.getWidth() + drawn.widgetRel.getWidth() - cell.widgetRel.getWidth(),
+                                cell.rect.getHeight() + drawn.widgetRel.getHeight() - cell.widgetRel.getHeight())
+        .withPosition(drawn.rect.getPosition() + drawn.widgetRel.getPosition() - cell.widgetRel.getPosition());
+}
+
 void placeCell(const OnCardCell& cell, juce::Point<int> topLeft) {
     if (cell.widget != nullptr)
         cell.widget->setBounds(cell.widgetRel.translated(topLeft.x, topLeft.y));

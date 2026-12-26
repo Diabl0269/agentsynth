@@ -331,8 +331,8 @@ void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& befor
         const auto* was = rectBefore(cell.key);
         if (was == nullptr)
             arrived.push_back(cell.key);
-        else if (was->rect != cell.rect)
-            moves.push_back({cell.key, was->rect, cell.rect, 160.0, false});
+        else
+            moves.push_back({cell.key, rectDrawnAs(cell, *was), cell.rect, 160.0, false}); // startGlide drops the still
     }
     // A group's title (with its outline) and views glide with the group's controls.
     addShapeMoves(moves, shapesBefore, 160.0);

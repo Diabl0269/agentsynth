@@ -280,6 +280,7 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
         return;
 
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> before; // move key, rect now
+    const auto cellsBefore = cells_;
     for (const auto& c : cells_)
         before.emplace_back(c.key, c.rect);
     for (const auto& g : run) {
@@ -306,6 +307,7 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
     const auto* after = card_ != nullptr ? surface()->getCardBody() : nullptr;
     std::vector<Move> moves;
     for (const auto& [key, rect] : before) {
+        auto from = rect;
         juce::Rectangle<int> to;
         if (key.startsWith(kGroupKey)) {
             const int section = planSectionOfGroup(key.substring(kGroupKey.length()));
@@ -317,11 +319,15 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
                                             : nullptr)
                 to = component->getBounds();
         } else if (const int cell = indexOfCell(key); cell >= 0) {
-            to = cells_[(size_t)cell].rect;
+            const auto& now = cells_[(size_t)cell];
+            to = now.rect;
+            for (const auto& was : cellsBefore)
+                if (was.key == key)
+                    from = rectDrawnAs(now, was);
         }
         const bool isMoved =
             key == kGroupKey + movedId || std::find(movedKeys.begin(), movedKeys.end(), key) != movedKeys.end();
-        moves.push_back({key, rect, to, isMoved ? kSettleMs : kPushMs, false});
+        moves.push_back({key, from, to, isMoved ? kSettleMs : kPushMs, false});
     }
     startGlide(std::move(moves));
 }

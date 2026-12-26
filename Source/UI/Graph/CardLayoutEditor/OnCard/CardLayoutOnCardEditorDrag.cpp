@@ -742,7 +742,8 @@ void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
         std::vector<Move> rest;
         for (const auto& was : from.cells)
             if (const int cell = indexOfCell(was.key); cell >= 0)
-                rest.push_back({was.key, was.rect, cells_[(size_t)cell].rect, kPushMs, false});
+                rest.push_back(
+                    {was.key, rectDrawnAs(cells_[(size_t)cell], was), cells_[(size_t)cell].rect, kPushMs, false});
         addShapeMoves(rest, from.shapes, kPushMs);
         std::erase_if(rest, [&moving](const Move& m) { return moving(m.key); });
         moves.insert(moves.end(), rest.begin(), rest.end());

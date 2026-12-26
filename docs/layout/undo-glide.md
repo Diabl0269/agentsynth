@@ -317,8 +317,9 @@ pushes slide and its jack rows fade. The editor's own card is exempt from that s
 glide through the editor instead: `writeLayout` keeps the cells, group titles, views and the card's edge (on a lane card also every lane title, divider and rule, on a face its columns' titles and lines) as they were drawn and, once the
 card has rebuilt, `animateRestore` glides each from there to its new rect (160 ms, `easeOutCubic`). That covers a size
 change (Show as Fader, Size, Direction: the control grows or shrinks in place and the row it repacks follows, one glide
-for the one undo step), a Preset, the Shared | Separate switch, a control added from the strip and every write that
-moves a neighbour. A write whose caller glides itself (a drop's settle and push, a group move, Hide's close-the-gap, a
+for the one undo step), a Preset, a face's Rows / Columns switch, the Shared | Separate switch, a control added from the strip and every write that
+moves a neighbour. A cell is wider than its control only where nothing stands beside it, so the start is where the
+control was drawn (`rectDrawnAs`), never the old cell. A write whose caller glides itself (a drop's settle and push, a group move, Hide's close-the-gap, a
 drop from the Add panel) holds `GlideHold` so the glide is not started twice. Under Reduce Motion, Animations Off or a
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
