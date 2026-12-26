@@ -24,6 +24,14 @@ public:
     /** MIDI THREAD, one producer per instance. Lock-, allocation- and log-free. */
     virtual void decode(const juce::MidiMessage& message) noexcept = 0;
 
+    /** MIDI THREAD. True when the user's own assignments on the port come first and this surface only takes
+     *  what they leave. False: the surface owns the port whole. */
+    virtual bool sharesPort() const noexcept { return false; }
+    /** MIDI THREAD, shared ports. True for a message about the device itself, which no learn may capture. */
+    virtual bool isDeviceMessage(const juce::MidiMessage&) const noexcept { return false; }
+    /** MIDI THREAD, shared ports. False while the surface's own jobs are paused. */
+    virtual bool jobsActive() const noexcept { return true; }
+
     /** MESSAGE THREAD. Calls `fn(const SurfaceEvent&)` per queued event, oldest first. */
     template <typename Fn>
     void drain(Fn&& fn) {

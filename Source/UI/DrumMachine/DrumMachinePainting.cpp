@@ -241,10 +241,9 @@ void DrumMachineComponent::paintCells(juce::Graphics& g) {
     if (c == nullptr)
         return;
     const auto clipBounds = g.getClipBounds();
-    const double stepLen = getStepBeats();
-    const int first = std::max(0, static_cast<int>(std::floor((xToBeat(clipBounds.getX()) - c->startBeat) / stepLen)));
-    const int last = std::min(getStepCount() - 1,
-                              static_cast<int>(std::floor((xToBeat(clipBounds.getRight()) - c->startBeat) / stepLen)));
+    const auto& grid = cellGrid();
+    const int first = std::max(0, grid.cellOf(xToBeat(clipBounds.getX()) - c->startBeat));
+    const int last = std::min(grid.count() - 1, grid.cellOf(xToBeat(clipBounds.getRight()) - c->startBeat));
     for (int row = 0; row < static_cast<int>(slots_.size()); ++row) {
         const auto& slot = slots_[(size_t)row];
         const int top = rowTop(row);
@@ -265,7 +264,7 @@ void DrumMachineComponent::paintCells(juce::Graphics& g) {
 DrumMachineComponent::CellPaint DrumMachineComponent::cellToPaint(const LaneSlot& slot, int row, int step) const {
     CellPaint cell;
     const int pitch = slot.lane.pitch;
-    const double stepLen = getStepBeats();
+    const auto& cells = cellGrid();
     const int source = ghostSourceStep(row, step);
     cell.key = drumgrid::cellKey(pitch, step);
     cell.ghost = source >= 0;
@@ -274,8 +273,8 @@ DrumMachineComponent::CellPaint DrumMachineComponent::cellToPaint(const LaneSlot
     cell.pitch = pitch;
     cell.area = cellBounds(row, step).toFloat();
     if (const auto* c = clip())
-        cell.shownShare = std::min(1.0, (c->lengthBeats - step * stepLen) / stepLen);
-    cell.radius = cellRadius(stepLen);
+        cell.shownShare = std::min(cells.length(step), c->lengthBeats - cells.start(step)) / cells.step();
+    cell.radius = cellRadius(cells.step());
     cell.rowAlpha = slot.reveal * (rowSilenced(pitch) ? kSilencedAlpha : 1.0f);
     cell.dense = cell.radius <= 0.0f;
     cell.hits = hitsToPaint(cell, row);
@@ -284,8 +283,11 @@ DrumMachineComponent::CellPaint DrumMachineComponent::cellToPaint(const LaneSlot
 
 // A leaving hit is drawn from what its motion remembers, since the cell no longer holds it.
 drumgrid::CellHits DrumMachineComponent::hitsToPaint(const CellPaint& cell, int row) const {
-    if (cell.ghost)
-        return shownHits(cell.hitKey);
+    if (cell.ghost) {
+        auto hits = shownHits(cell.hitKey);
+        drumgrid::dropHitsPast(hits, cellGrid().length(cell.step) / cellGrid().step());
+        return hits;
+    }
     const int velocity = getCellVelocity(row, cell.step);
     if (velocity > 0)
         return gesture_.kind == Gesture::Kind::Stroke && gesture_.strokeKeys.count(cell.key) > 0
@@ -300,29 +302,29 @@ void DrumMachineComponent::paintRowBases(juce::Graphics& g, const LaneSlot& slot
                                          const std::vector<CellPaint>& cells) {
     const float fade = gridFade();
     const auto* c = clip();
-    if (fade < 1.0f && c != nullptr && fadingStepBeats_ > 0.0) {
+    if (fade < 1.0f && c != nullptr && fadingCells_.step() > 0.0) {
         const auto visible = g.getClipBounds();
         const double from = std::max(0.0, xToBeat(visible.getX()) - c->startBeat);
         const double to = std::min(c->lengthBeats, xToBeat(visible.getRight()) - c->startBeat);
         CellPaint old;
         old.pitch = slot.lane.pitch;
-        old.radius = cellRadius(fadingStepBeats_);
+        old.radius = cellRadius(fadingCells_.step());
         old.dense = old.radius <= 0.0f;
         old.rowAlpha = slot.reveal * (rowSilenced(old.pitch) ? kSilencedAlpha : 1.0f);
-        for (old.step = static_cast<int>(std::floor(from / fadingStepBeats_)); old.step * fadingStepBeats_ < to;
-             ++old.step) {
-            const double start = old.step * fadingStepBeats_;
+        for (old.step = fadingCells_.cellOf(from); fadingCells_.start(old.step) < to; ++old.step) {
+            const double start = fadingCells_.start(old.step);
             old.key = drumgrid::cellKey(old.pitch, old.step);
-            old.area = cellRectForSpan(row, start, std::min(fadingStepBeats_, c->lengthBeats - start)).toFloat();
-            paintCellBase(g, old, fadingStepBeats_, fadingHits_.count(old.key) == 0);
+            old.area =
+                cellRectForSpan(row, start, std::min(fadingCells_.length(old.step), c->lengthBeats - start)).toFloat();
+            paintCellBase(g, old, fadingCells_, fadingHits_.count(old.key) == 0);
         }
         g.beginTransparencyLayer(fade);
         g.setColour(synth::theme::themeOf(*this).colors.bg1);
         g.fillRect(visible.withY(rowTop(row)).withHeight(rowHeightOf(slot)));
     }
     for (const auto& cell : cells)
-        paintCellBase(g, cell, getStepBeats(), cell.hits.velocity <= 0);
-    if (fade < 1.0f && c != nullptr && fadingStepBeats_ > 0.0)
+        paintCellBase(g, cell, cellGrid(), cell.hits.velocity <= 0);
+    if (fade < 1.0f && c != nullptr && fadingCells_.step() > 0.0)
         g.endTransparencyLayer();
 }
 
@@ -359,7 +361,8 @@ void DrumMachineComponent::paintLeavingHits(juce::Graphics& g, const LaneSlot& s
         cell.key = cell.hitKey = -1; // no cell of the current grid: no motion, mark or flash is looked up for it
         cell.pitch = hit.pitch;
         cell.area = cellRectForSpan(row, hit.startBeat, hit.lengthBeats).toFloat();
-        cell.radius = cellRadius(hit.lengthBeats);
+        cell.shownShare = hit.shownShare;
+        cell.radius = cellRadius(hit.lengthBeats / hit.shownShare);
         cell.rowAlpha = slot.reveal * (rowSilenced(hit.pitch) ? kSilencedAlpha : 1.0f);
         cell.dense = cell.radius <= 0.0f;
         cell.leaving = leavingProgress(hit);
@@ -370,18 +373,22 @@ void DrumMachineComponent::paintLeavingHits(juce::Graphics& g, const LaneSlot& s
 }
 
 // The cell without its hit: its surface, the shaded beat group, the playing column's tint, and an `empty` one's border.
-void DrumMachineComponent::paintCellBase(juce::Graphics& g, const CellPaint& cell, double stepBeats, bool empty) {
+void DrumMachineComponent::paintCellBase(juce::Graphics& g, const CellPaint& cell, const synth::DrumCellGrid& cells,
+                                         bool empty) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     // Every other beat group is shaded like the step sequencer's every other group of four, so the pulse stays
     // readable. A cell belongs to the beat it starts in, so a dotted grid's groups differ in size.
-    const int group = static_cast<int>(std::floor(cell.step * stepBeats + drumgrid::kBeatEpsilon));
+    // Where the cells start again at bar lines so do the groups.
+    const double start = cells.start(cell.step);
+    const double from = cells.restartsAtBars() ? cells.bars()[(size_t)cells.barOf(start)].start : 0.0;
+    const int group = static_cast<int>(std::floor(start - from + drumgrid::kBeatEpsilon));
     g.setColour(colors.surface.withMultipliedAlpha(cell.rowAlpha));
     g.fillRoundedRectangle(cell.area, cell.radius);
     if (group % 2 == 1) {
         g.setColour(colors.textPrimary.withAlpha(kBeatGroupShadeAlpha * cell.rowAlpha));
         g.fillRoundedRectangle(cell.area, cell.radius);
     }
-    if (showsPlayhead() && cell.step == playStep_ && stepBeats == getStepBeats()) {
+    if (showsPlayhead() && cell.step == playStep_ && &cells != &fadingCells_) {
         g.setColour(colors.accent.withAlpha(kPlayColumnAlpha * cell.rowAlpha));
         g.fillRoundedRectangle(cell.area, cell.radius);
     }
@@ -419,7 +426,7 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const CellPaint& cell
         // The marks move with the hit and may sit just outside its body (an early tick), so they are not clipped to it.
         juce::Graphics::ScopedSaveState state(g);
         g.addTransform(scaled);
-        paintCellMarks(g, cell.area, marks, alpha, cell.dense,
+        paintCellMarks(g, cell.area, marks, alpha, cell,
                        drumcell::focusInset(cell.area, focusStepIn_.amount(cell.key)));
     }
     const float flash = flashAmount(cell.key);
@@ -477,7 +484,7 @@ void DrumMachineComponent::setPlayheadBeat(double absoluteBeat) {
     int step = -1;
     if (c != nullptr) {
         const double rel = absoluteBeat - c->startBeat;
-        const int candidate = rel < 0.0 ? -1 : drumgrid::cellOf(rel, getStepBeats());
+        const int candidate = rel < 0.0 ? -1 : cellGrid().cellOf(rel);
         step = candidate >= 0 && candidate < getStepCount() ? candidate : -1;
     }
     if (step != playStep_) {

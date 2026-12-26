@@ -1,0 +1,51 @@
+# The top row of a Launch Control XL 3 sets the first send of each channel, and undoing a fader move glides back.
+#
+# What a user does: has the controller added (fixture MidiRemoteLcxl3) and two Oscillator tracks, picks + Send, New Bus
+# on the first strip of the Mixer, then turns the first knob of the top row: the send's level follows, and in the
+# Controllers tab the row is named after the bus. Then fader 1 goes down on the device and the toolbar's Undo glides it back
+# (Cmd+Z inside the Controllers tab undoes edits to the controller itself).
+record: true
+motion: true
+save_project: lcxl3-sends-and-undo
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteLcxl3"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - click: {id: "Add send"}
+  - wait: {settleMs: 800}
+  - screenshot: {name: send-menu}
+  - key: {keys: down}                                              # New Bus
+  - key: {keys: return, instant: "only the dots travelling along the cables"}
+  - wait: {settleMs: 800}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 13, 100]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xB0, 102, 0]}
+  - wait: {settleMs: 800}
+  - screenshot: {name: send-follows}
+  - click: {id: window, x: 1308, y: 484}
+  - wait: {settleMs: 600}
+  - drag: {from: window, fromX: 800, fromY: 468, to: window, toX: 800, toY: 300}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 64, y: 345}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - screenshot: {name: send-row}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 127]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 20]}
+  - wait: {settleMs: 1200}
+  - screenshot: {name: fader-down}
+  - glide: {name: undo-glides-back, frames: 12, crop: {x: 200, y: 330, w: 760, h: 500}, do: {click: {id: window, x: 703, y: 17}}}
+  - wait: {settleMs: 600}
+  - screenshot: {name: undone}
+  - mark: {check: 4, name: undo-glides-back}

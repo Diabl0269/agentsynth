@@ -75,4 +75,47 @@ void ControllerSurfaceComponent::handleCellSelected(const juce::String& controlI
     grabKeyboardFocus();
 }
 
+// An arrow goes to the nearest control that way, the straightest one first; the first press goes to the first control.
+// With nothing further that way Up and Down are left to the panel, which steps on to its next control.
+bool ControllerSurfaceComponent::stepSelection(const juce::KeyPress& key) {
+    const int code = key.getKeyCode();
+    const juce::Point<int> step(code == juce::KeyPress::rightKey  ? 1
+                                : code == juce::KeyPress::leftKey ? -1
+                                                                  : 0,
+                                code == juce::KeyPress::downKey ? 1
+                                : code == juce::KeyPress::upKey ? -1
+                                                                : 0);
+    if (step.isOrigin() || key.getModifiers().isAnyModifierKeyDown() || cells_.isEmpty())
+        return false;
+    const ControllerSurfaceCell* from = selectedIds_.empty() ? nullptr : findCellForTest(selectedIds_.back());
+    if (from == nullptr && step.y < 0)
+        return false; // Up from the untouched surface leaves it
+    const ControllerSurfaceCell* best = nullptr;
+    int bestCost = 0;
+    for (const auto* cell : cells_) {
+        const auto at = cell->getBounds().getCentre();
+        int cost = at.y * kContentExtent + at.x;
+        if (from != nullptr) {
+            const auto way = at - from->getBounds().getCentre();
+            const int along = way.x * step.x + way.y * step.y;
+            const int across = std::abs(way.x * step.y) + std::abs(way.y * step.x);
+            if (along <= 0 || (step.x != 0 && across >= kCellSize))
+                continue; // Left and Right stay in their row
+            cost = along + across * 3;
+        }
+        if (best == nullptr || cost < bestCost) {
+            best = cell;
+            bestCost = cost;
+        }
+    }
+    if (best == nullptr)
+        return from != nullptr && step.x != 0; // the end of a row: nothing to do, and no beep
+    const auto id = best->getControlId();
+    juce::AccessibilityHandler::postAnnouncement(best->describeForScreenReader(),
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+    setSelectionInternal({id}); // may rebuild the cells
+    bringIntoView(id);
+    return true;
+}
+
 } // namespace synth::ui

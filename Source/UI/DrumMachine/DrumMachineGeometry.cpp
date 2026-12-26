@@ -91,11 +91,10 @@ int DrumMachineComponent::stepAtX(double x) const noexcept {
     const auto* c = clip();
     if (c == nullptr)
         return -1;
-    const double stepLen = getStepBeats();
     const double rel = xToBeat(x) - c->startBeat;
     if (rel < 0.0)
         return -1;
-    const int step = drumgrid::cellOf(rel, stepLen);
+    const int step = cellGrid().cellOf(rel);
     return step < getStepCount() ? step : -1;
 }
 
@@ -103,9 +102,10 @@ juce::Rectangle<int> DrumMachineComponent::cellBounds(int row, int step) const {
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(row) < 0 || step < 0 || step >= getStepCount())
         return {};
-    const double stepLen = getStepBeats();
-    const double start = step * stepLen;
-    return cellRectForSpan(row, start, std::min(stepLen, c->lengthBeats - start)); // the last cell stops with the clip
+    const auto& cells = cellGrid();
+    const double start = cells.start(step);
+    return cellRectForSpan(row, start,
+                           std::min(cells.length(step), c->lengthBeats - start)); // the last cell stops with the clip
 }
 
 juce::Rectangle<int> DrumMachineComponent::cellRectForSpan(int row, double startBeatInClip, double lengthBeats) const {
@@ -138,9 +138,9 @@ juce::Rectangle<int> DrumMachineComponent::columnStrip(int step) const {
     const auto* c = clip();
     if (c == nullptr || step < 0)
         return {};
-    const double stepLen = getStepBeats();
-    const int x0 = static_cast<int>(std::floor(beatToX(c->startBeat + step * stepLen)));
-    const int x1 = static_cast<int>(std::ceil(beatToX(c->startBeat + (step + 1) * stepLen)));
+    const auto& cells = cellGrid();
+    const int x0 = static_cast<int>(std::floor(beatToX(c->startBeat + cells.start(step))));
+    const int x1 = static_cast<int>(std::ceil(beatToX(c->startBeat + cells.end(step))));
     return juce::Rectangle<int>(x0, canvasTop(), std::max(1, x1 - x0), gridRegion().getHeight())
         .getIntersection(gridRegion());
 }
@@ -182,9 +182,9 @@ void DrumMachineComponent::ensureCellVisible(Cell cell, bool horizontal, bool ve
     const bool flying = flyGoal_.has_value() && wheel_.isActive();
     const juce::Point<double> from = flying ? *flyGoal_ : juce::Point<double>(scrollPosition(0), scrollPosition(1));
     auto goal = from;
-    const double stepLen = getStepBeats();
-    const double left = (c->startBeat + cell.step * stepLen) * view_.pixelsPerBeat;
-    const double right = left + stepLen * view_.pixelsPerBeat;
+    const auto& cells = cellGrid();
+    const double left = (c->startBeat + cells.start(cell.step)) * view_.pixelsPerBeat;
+    const double right = left + cells.length(cell.step) * view_.pixelsPerBeat;
     if (horizontal && left < from.x - kInViewSlackPx)
         goal.x = left;
     else if (horizontal && right > from.x + grid.getWidth() + kInViewSlackPx)

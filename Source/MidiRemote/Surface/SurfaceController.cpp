@@ -3,6 +3,7 @@
 #include "SurfaceController.h"
 
 #include "AudioEngine/AudioEngine.h"
+#include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ChannelStripModule.h"
 #include "UI/Mixer/MixerFaderTaper.h"
 
@@ -30,7 +31,7 @@ ControlSurfaces::ControlSurfaces(RemoteEngine& engine, AudioEngine& audio, Remot
 // same port) keeps its surface, so events already queued on its ring are not lost; its renderer is
 // rebuilt only when the output changed. A newly bound unit starts dirty: a full resync on bind.
 // The plugin build never binds (it opens no hardware port, Source/CLAUDE.md), so its profile is inert.
-void SurfaceController::setProfiles(const std::vector<ControllerProfile>& profiles) {
+bool SurfaceController::bindMackieUnits(const std::vector<ControllerProfile>& profiles) {
     std::vector<std::unique_ptr<Unit>> next;
     bool tableChanged = false;
     for (const auto& profile : profiles) {
@@ -68,15 +69,23 @@ void SurfaceController::setProfiles(const std::vector<ControllerProfile>& profil
                 endGesture(gesture);
         }
     units_ = std::move(next);
-    if (tableChanged)
+    return tableChanged;
+}
+
+void SurfaceController::setProfiles(const std::vector<ControllerProfile>& profiles) {
+    const bool mackieChanged = bindMackieUnits(profiles);
+    const bool launchControlChanged = bindLaunchControls(profiles);
+    if (mackieChanged || launchControlChanged)
         publishOwnedSources();
-    engine_.setSurfaceDrain(units_.empty() ? std::function<void()>{} : [this] { drain(); });
+    engine_.setSurfaceDrain(boundUnitCount() == 0 ? std::function<void()>{} : [this] { drain(); });
 }
 
 void SurfaceController::publishOwnedSources() {
     std::vector<OwnedSourceTable::Entry> entries;
     for (const auto& unit : units_)
         entries.push_back({unit->sourceKey, unit->surface});
+    for (const auto& unit : launchControls_)
+        entries.push_back({unit->sourceKey(), unit->surface()});
     router_.setOwnedSources(std::move(entries));
 }
 
@@ -84,24 +93,31 @@ void SurfaceController::publishOwnedSources() {
 // not on a strip. A gesture whose node is gone is dropped without endChangeGesture -- its parameter no
 // longer exists (the same rule RemoteEngine::reconcile follows).
 void SurfaceController::refreshLayout() {
-    slots_.clear();
+    stripsStale_ = false;
+    stripsReadMs_ = now();
+    strips_.clear();
     if (columnsProvider_)
-        for (const auto& column : columnsProvider_())
+        for (auto& column : columnsProvider_())
             if (column.kind == MixerColumn::Kind::Strip || column.kind == MixerColumn::Kind::Bus)
-                slots_.push_back(column.nodeId);
+                strips_.push_back(std::move(column));
     for (auto& unit : units_)
         for (auto& gesture : unit->gestures)
             if (gesture.active && graph_.getNodeForId(gesture.node) == nullptr)
                 gesture = Gesture{};
     moveBank(0);
+    for (auto& unit : launchControls_)
+        unit->stripsChanged();
 }
 
 void SurfaceController::detachAll() {
     for (auto& unit : units_)
         for (auto& gesture : unit->gestures)
             endGesture(gesture);
-    const bool hadUnits = !units_.empty();
+    for (auto& unit : launchControls_)
+        unit->endGestures();
+    const bool hadUnits = boundUnitCount() != 0;
     units_.clear();
+    launchControls_.clear();
     if (hadUnits) {
         router_.setOwnedSources({});
         engine_.setSurfaceDrain({});
@@ -122,14 +138,20 @@ void SurfaceController::drain() {
             if (unit->renderer != nullptr)
                 unit->renderer->render(frame);
     }
+    if (!launchControls_.empty()) {
+        refreshStaleStrips(t);
+        for (auto& unit : launchControls_)
+            unit->drain(t);
+        refreshEchoes();
+    }
     router_.collectRetired();
 }
 
 SurfaceController::NodeID SurfaceController::nodeForStrip(int strip) const noexcept {
     const int slot = bankOffset_ + strip;
-    if (strip < 0 || strip >= mcu::kStripsPerUnit || slot >= static_cast<int>(slots_.size()))
+    if (strip < 0 || strip >= mcu::kStripsPerUnit || slot >= static_cast<int>(strips_.size()))
         return {};
-    return slots_[static_cast<std::size_t>(slot)];
+    return strips_[static_cast<std::size_t>(slot)].nodeId;
 }
 
 int SurfaceController::activeGestureCount() const noexcept {
@@ -138,13 +160,6 @@ int SurfaceController::activeGestureCount() const noexcept {
         for (const auto& gesture : unit->gestures)
             count += gesture.active ? 1 : 0;
     return count;
-}
-
-juce::RangedAudioParameter* SurfaceController::stripParameter(NodeID node, const char* paramId) const {
-    auto* graphNode = node == NodeID{} ? nullptr : graph_.getNodeForId(node);
-    if (graphNode == nullptr || dynamic_cast<ChannelStripModule*>(graphNode->getProcessor()) == nullptr)
-        return nullptr;
-    return findParameterByID(graphNode->getProcessor(), paramId);
 }
 
 // The surface's picture of the current bank: each strip's gain through the mixer fader's own taper (so

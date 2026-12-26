@@ -99,21 +99,23 @@ void DrumMiniGrid::paintButton(juce::Graphics& g, bool over, bool) {
     g.setColour(theme.colors.surface);
     g.fillRoundedRectangle(area, theme.metrics.cornerRadiusSmall);
     const auto& lanes = defaultDrumLanes();
-    const int allSteps = std::max(1, static_cast<int>(std::ceil(grid_.lengthBeats / grid_.stepBeats)));
-    const int steps = std::min(kMaxMiniSteps, allSteps);
+    const auto cells = grid_.cellGrid();
+    const int steps = std::min(kMaxMiniSteps, cells.count());
+    const double shownBeats = cells.start(steps);
     const auto inner = area.reduced(3.0f);
-    const float cellW = inner.getWidth() / static_cast<float>(steps);
+    const auto widthOf = [&](double beats) { return static_cast<float>(beats / shownBeats) * inner.getWidth(); };
     const float cellH = inner.getHeight() / static_cast<float>(lanes.size());
     for (const auto& note : notes_) {
         const auto it =
             std::find_if(lanes.begin(), lanes.end(), [&note](const auto& l) { return l.pitch == note.pitch; });
-        const int step = static_cast<int>(std::floor(note.startBeat / grid_.stepBeats + 1.0e-6));
+        const int step = cells.cellOf(note.startBeat);
         if (it == lanes.end() || step < 0 || step >= steps)
             continue;
         const int row = static_cast<int>(it - lanes.begin());
         g.setColour(it->colour.withAlpha(0.35f + 0.65f * static_cast<float>(note.velocity) / 127.0f));
-        g.fillRect(juce::Rectangle<float>(inner.getX() + step * cellW, inner.getY() + row * cellH,
-                                          std::max(1.0f, cellW - 0.5f), std::max(1.0f, cellH - 0.5f)));
+        g.fillRect(juce::Rectangle<float>(inner.getX() + widthOf(cells.start(step)), inner.getY() + row * cellH,
+                                          std::max(1.0f, widthOf(cells.length(step)) - 0.5f),
+                                          std::max(1.0f, cellH - 0.5f)));
     }
     if (notes_.empty()) {
         g.setColour(theme.colors.textMuted);
@@ -122,7 +124,7 @@ void DrumMiniGrid::paintButton(juce::Graphics& g, bool over, bool) {
     }
     if (playing_) {
         // The line runs over the steps the picture shows, so it stays on the hit that is sounding.
-        const float at = playhead_ * static_cast<float>(allSteps) / static_cast<float>(steps);
+        const float at = playhead_ * static_cast<float>(grid_.lengthBeats / shownBeats);
         if (at <= 1.0f) {
             g.setColour(theme.colors.textPrimary);
             g.fillRect(inner.getX() + at * (inner.getWidth() - 1.0f), inner.getY(), 1.0f, inner.getHeight());

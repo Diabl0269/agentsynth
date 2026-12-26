@@ -1,5 +1,6 @@
 // Turns cut notes into melody notes in clip-relative beats: pitch to the nearest semitone as sung, or snapped to a key
-// with starts and ends snapped to a grid. Pure; no document types.
+// with starts and ends snapped to a grid; the take's own tuning is taken out first (TakeTuning.h). Pure; no document
+// types.
 #pragma once
 
 #include "Music/MusicalScale.h"

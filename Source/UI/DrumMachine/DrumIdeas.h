@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Timeline/DrumCellGrid.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <juce_core/juce_core.h>
 #include <optional>
@@ -17,17 +18,24 @@ constexpr int kStyleCount = 12;
 juce::String styleName(Style style);
 Style styleAt(int index);
 
-/** The clip being worked on: its length, the bar length and the grid's step, all in beats. */
+/** The clip being worked on: its length, the bar length and the grid's step, all in beats, and its cells when the time
+ *  signature changes inside it. */
 struct Grid {
     double lengthBeats = 4.0;
     double beatsPerBar = 4.0;
     double stepBeats = 0.25;
+    synth::DrumCellGrid cells; ///< the default means cells of one length from the clip's start
+
+    synth::DrumCellGrid cellGrid() const;
+    /** Every bar the clip touches; the first starts before 0 when the clip starts inside it. */
+    std::vector<synth::DrumCellGrid::Bar> bars() const;
 };
 
 /** The cells a style cuts a bar into: 16, or 32 for Trap's hat rolls. */
 int requiredStepsPerBar(Style style) noexcept;
 
-/** The style's one-bar pattern repeated across the clip (a partial last bar is cut). Sorted by start. */
+/** The style's one-bar pattern repeated across the clip (a bar shorter than the song's first, or cut by
+ *  the clip's end, loses the end of the pattern). Sorted by start. */
 std::vector<synth::MidiNote> starter(Style style, const Grid& grid);
 
 /** A fill: a snare roll over the last beat of a bar, or a tom fill over its last two beats. */
@@ -77,9 +85,9 @@ Variation vary(const std::vector<synth::MidiNote>& notes, const Grid& grid, doub
 Variation randomize(const std::vector<synth::MidiNote>& notes, const Grid& grid, double density, bool keepKickAndSnare,
                     int seed);
 
-/** The cells whose hits differ between two note lists (a pitch and a step of `grid`), for the changed-cell outline. */
+/** The cells whose hits differ between two note lists (a pitch and a cell of `cells`), for the changed-cell outline. */
 std::vector<ChangedCell> changedCells(const std::vector<synth::MidiNote>& before,
-                                      const std::vector<synth::MidiNote>& after, double stepBeats);
+                                      const std::vector<synth::MidiNote>& after, const synth::DrumCellGrid& cells);
 
 bool isKick(int pitch) noexcept;
 bool isSnare(int pitch) noexcept;
