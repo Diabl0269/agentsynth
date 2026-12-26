@@ -176,8 +176,10 @@ bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
             target = clip.id;
 
     if (!target.isValid()) {
-        const double bar = beatsPerBarFor(transport_);
-        const double start = std::floor(std::max(0.0, playhead) / bar) * bar;
+        const auto meter = transport_ != nullptr ? transport_->getTempoMap() : synth::TempoMapData();
+        const auto barIndex = meter.barAtBeat(std::max(0.0, playhead));
+        const double start = meter.beatOfBar(barIndex);
+        const double bar = meter.segmentAtBar(barIndex).beatsPerBar();
         const auto nameTaken = [track](const juce::String& name) {
             return std::any_of(track->clips.begin(), track->clips.end(),
                                [&name](const synth::Clip& clip) { return clip.name == name; });
@@ -237,6 +239,11 @@ void TimelinePanelComponent::openDrumMachine(synth::ClipId id) {
     resized(); // the toolbar row above the ruler appears, exactly as for the piano roll
     ruler_.setMappingOverride(&grid.getViewState(), grid.leftGutterWidth());
     playhead_.repaint();
+}
+
+void TimelinePanelComponent::timeSignatureChanged() {
+    if (drum_ != nullptr)
+        drum_->grid.followTimeSignature();
 }
 
 // Leaving cross-fades a picture of the grid as it was over the lanes, as closePianoRoll does for the roll.

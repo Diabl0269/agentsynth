@@ -42,6 +42,8 @@ public:
     bool duplicateTrackSound(synth::TrackId source, const juce::String& name) override;
     bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
                            const synth::MacroFace& face) override;
+    bool applyQuickControls(const juce::String& macroId, const juce::String& name,
+                            const std::vector<juce::String>& memberUuids, const synth::MacroFace& face) override;
     const synth::TempoMapData* tempoMap() const override;
     bool canSetTempo() const override { return true; }
     bool setTempo(double bpm) override;

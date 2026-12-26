@@ -1,6 +1,7 @@
 // Request building & sending: sendMessage/sendProjectMessage and the content/body builders they share (including
 // the per-request collapsing of tracks, docs/ai/request-context.md), plus chat-history bookkeeping (trim/clear) that
 // every send path feeds into.
+#include "AI/ProjectSounds.h"
 #include "AI/RequestTracks.h"
 #include "AIIntegrationService.h"
 #include "MacroSet.h"
@@ -450,8 +451,9 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
         byUuid[node->properties["uuid"].toString()] = node;
 
     std::set<juce::String> expanded;
+    const auto soundNames = soundNamesOfMacros(macros); // a chip names a sound as the request listed it
     for (const auto& macro : macros.getAll())
-        if (requesttracks::namesTrack(request, macro.name))
+        if (requestNamesSound(request, macro.name) || requestNamesSound(request, soundNames.at(macro.id)))
             addWithRelatives(macros, macro.id, expanded);
     std::vector<requesttracks::Track> tracks;
     for (const auto& macro : macros.getAll())

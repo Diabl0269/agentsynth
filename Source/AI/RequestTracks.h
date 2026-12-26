@@ -4,8 +4,8 @@
 #include <set>
 #include <vector>
 
-// Concern: which tracks a request means, by name ("the Reese Bass") or by the kind of part they play ("the bass").
-// Pure functions over text; what a request then shows the model is docs/ai/request-context.md.
+// Concern: which tracks a request means by the kind of part they play ("the bass"). A track's exact name is
+// requestNamesSound's (ProjectSounds.h). What a request then shows the model is docs/ai/request-context.md.
 namespace synth::requesttracks {
 
 struct Track {
@@ -13,9 +13,6 @@ struct Track {
     juce::String name;
     std::vector<juce::String> ancestors; // ids of the groups it sits in
 };
-
-/** True when `name` appears in `request` as its own word(s), ignoring case: "bass" is not in "bassoon". */
-bool namesTrack(const juce::String& request, const juce::String& name);
 
 /** What the user typed, without the context blocks and the retry note the chat adds around it. */
 juce::String typedWords(const juce::String& request);

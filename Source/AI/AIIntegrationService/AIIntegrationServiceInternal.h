@@ -4,7 +4,6 @@
 // AIIntegrationServiceProjectEdit.cpp drives for both preview and apply. Never included outside
 // this directory. The mechanism is documented in docs/ai/timeline-ops.md#one-edit-plan.
 
-#include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/ModuleRequest.h"
 #include "AI/PlanRevert/PlanPlacement.h"
@@ -16,6 +15,11 @@
 #include <optional>
 #include <set>
 #include <vector>
+
+namespace synth {
+struct PlanChangeRow; // AIIntegrationService.h, like ConnectionRouter
+using ConnectionRouter = std::function<bool(const std::function<bool()>& mutation)>;
+} // namespace synth
 
 namespace synth::projectedit {
 

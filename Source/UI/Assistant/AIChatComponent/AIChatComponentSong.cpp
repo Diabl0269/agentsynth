@@ -4,13 +4,15 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentPlacement.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "ChatQuestion.h"
 #include "SongFollowUps.h"
-#include "SpinnerDot.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/ChatPalette.h"
+#include "UI/Timeline/DrawnMuted.h"
+#include "UI/Timeline/TrackColour.h"
 
 namespace synth {
 
@@ -135,6 +137,8 @@ bool AIChatComponent::isSongShapedPlan(const juce::var& plan) {
 }
 
 juce::String AIChatComponent::inputHint() const {
+    if (steer_ != nullptr && steer_->takesMessage())
+        return "Change something while it builds";
     if (!messages.empty() && messages.back().song && messages.back().song->phase == SongSession::Phase::built)
         return "Ask for a change to this song, or ask why";
     return "Ask for a sound, modules, tracks or automation...";
@@ -295,61 +299,10 @@ void AIChatComponent::buildSongAt(size_t index) {
     removeNotices([&session](const ChatNotice& n) { return n.song == session; });
     for (index = 0; index < messages.size() && messages[index].song != session;)
         ++index;
-    session->phase = SongSession::Phase::building;
-    session->openSection = {}; // the finished card starts closed
-    session->model = songsteps::BuildModel();
-    session->cancelled = false;
-    session->failureText = {};
-    session->notice = {};
-    session->noticeIsError = false;
-    session->buildStartMs = juce::Time::getMillisecondCounter();
-    session->buildEndMs = 0;
     session->fadeInPending = true;
-    messages[index].text = "Building your song.";
-
     if (onMessageSent)
         onMessageSent();
-    setWaiting(true);
-    songBuildIndex = (int)index;
-    requestStartMs = session->buildStartMs;
-    sendButton.setEnabled(false);
-    inputField.setReadOnly(true);
-    sendButton.setVisible(false);
-    cancelFade_.setShown(true);
-    spinnerFade_->setShown(true);
-    spinnerDot->startPulse(vblankUpdater);
-    startTimer(kWaitingStatusIntervalMs);
-    updateChatDisplay();
-
-    juce::Component::SafePointer<AIChatComponent> safeThis(this);
-    AIIntegrationService::SongBuildCallbacks callbacks;
-    callbacks.onEvent = [safeThis, session](const songsteps::StreamEvent& event) {
-        if (auto* self = safeThis.getComponent())
-            self->handleSongEvent(session, event);
-    };
-    callbacks.onFinished = [safeThis, session, index](const AIIntegrationService::SongBuildOutcome& outcome) {
-        if (auto* self = safeThis.getComponent())
-            self->handleSongFinished(index, session, outcome);
-    };
-    callbacks.placement = Placing::songRequest(*session);
-    const auto id = aiService.buildSong(session->requestText, session->reply, callbacks);
-    if (isWaitingForResponse && songBuildIndex == (int)index)
-        activeRequestId = id;
-}
-
-void AIChatComponent::handleSongEvent(const std::shared_ptr<SongSession>& session,
-                                      const songsteps::StreamEvent& event) {
-    if (session->phase != SongSession::Phase::building)
-        return;
-    recordSongEvent(*session, event);
-    // The done and error events end the build in handleSongFinished; the model of the steps only follows the others.
-    if (event.type == songsteps::EventType::done || event.type == songsteps::EventType::error)
-        return;
-    if (!session->model.apply(event))
-        return;
-    for (size_t i = 0; i < messages.size(); ++i)
-        if (messages[i].song == session)
-            refreshSongBubble(i);
+    steer_->build(index, session);
 }
 
 // A saved chat can come back in another project, where the id names some other clip, so a restored session also needs
@@ -368,111 +321,141 @@ synth::ClipId AIChatComponent::songMelodyClip(const SongSession& session) const 
     return id;
 }
 
-void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<SongSession>& session,
-                                         const AIIntegrationService::SongBuildOutcome& outcome) {
-    using Kind = AIIntegrationService::SongBuildOutcome::Kind;
-    if (session->phase != SongSession::Phase::building || index >= messages.size() || messages[index].song != session)
-        return;
-    session->buildEndMs = juce::Time::getMillisecondCounter();
-    const int elapsed = (int)(session->buildEndMs - session->buildStartMs);
-    recordSongOutcome(*session, outcome);
-    activeRequestId = {};
-    cancelRequest();
-    agentAsks_->songFinished(*session, outcome);
-    if (accountServicePtr != nullptr)
-        accountServicePtr->refreshEntitlement();
-
-    switch (outcome.kind) {
-    case Kind::applied: {
-        session->model.markDone(outcome.done);
-        session->phase = SongSession::Phase::built;
-        auto& data = messages[index];
-        data.text = "Built \"" + session->reply.plan.title + "\".";
-        data.responseMs = elapsed;
-        juce::var envelope = outcome.done.envelope;
-        data.followUps = takeFollowUps(envelope);
-        if (data.followUps.empty())
-            data.followUps = songsteps::songFollowUps(session->reply.plan);
-        data.planJson = juce::JSON::toString(envelope);
-        session->canApplyAgain = true;
-        const auto details =
-            songsteps::buildSongDetails(session->requestText, session->sentMelodyName, session->reply.plan.melodyTrack,
-                                        outcome.done.envelope, session->reply.plan.sections);
-        session->details = details.toVar();
-        session->detailsText = details.plainText(true);
-        data.planOk = true;
-        data.planApplied = true;
-        data.planPreviewLines = outcome.edit.previewLines;
-        rememberApplied(data, outcome.edit);
-        session->undoable = data.cardUndo != nullptr && data.cardUndo->usable();
-        data.planNotes = outcome.edit.notes;
-        data.planSkippedCount = outcome.edit.skippedCount;
-        for (const auto& note : outcome.done.notes)
-            data.planNotes.add(note);
-        // The host names an unnamed project from the title first, so the project recorded below is the one it now has.
-        if (onSongBuilt)
-            onSongBuilt(session->reply.plan.title);
-        noteSongBuilt(session->reply.plan.title);
-        saveCurrentConversationLocally();
-        break;
+// No stream brought a song: the card says why, or the plan waits for Build again when nothing was spent.
+void AIChatComponent::Steer::endWithoutSong(size_t index, const Session& session, const Outcome& last) {
+    using Kind = Outcome::Kind;
+    const auto& steering = *session->steering;
+    auto outcome = last;
+    // Only the first build can fall back to its plan; a change that was refused after the first song failed cannot.
+    if (steering.builds.size() > 1 &&
+        (last.kind == Kind::expired || last.kind == Kind::quotaExceeded || last.kind == Kind::superseded)) {
+        outcome.kind = Kind::failed;
+        outcome.message = last.kind == Kind::superseded ? "The changed song did not arrive." : last.message;
     }
+    chat.recordSongOutcome(*session, outcome);
+    chat.cancelRequest();
+    chat.agentAsks_->songFinished(*session, outcome);
+    if (chat.accountServicePtr != nullptr)
+        chat.accountServicePtr->refreshEntitlement();
+    if (session->steering->offer != Offer::none)
+        setOffer(session, Offer::none);
+
+    auto& text = chat.messages[index].text;
+    text = kSongNotBuiltLine;
+    session->phase = SongSession::Phase::failed;
+    session->usesToSay = outcome.kind == Kind::cancelled ? steering.usesSpent() : steering.usesReturned();
+    switch (outcome.kind) {
     case Kind::quotaExceeded: {
-        messages[index].text = kSongPlanLine;
+        text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
-        auto notice = makeLimitNotice();
+        auto notice = chat.makeLimitNotice();
         notice->song = session;
-        pushNotice(std::move(notice));
+        chat.pushNotice(std::move(notice));
         break;
     }
     case Kind::expired:
-        messages[index].text = kSongPlanLine;
+        text = kSongPlanLine;
         session->phase = SongSession::Phase::ready;
-        updateChatDisplay();
-        replanSong(index, session->lengthIndex, session->detailIndex, {},
-                   "That plan had timed out, so it was planned again. Nothing was spent. Press Build to go on.");
-        inputField.grabKeyboardFocus();
+        chat.updateChatDisplay();
+        chat.replanSong(index, session->lengthIndex, session->detailIndex, {},
+                        "That plan had timed out, so it was planned again. Nothing was spent. Press Build to go on.");
+        chat.inputField.grabKeyboardFocus();
         return;
     case Kind::cancelled:
-        messages[index].text = kSongNotBuiltLine;
-        session->phase = SongSession::Phase::failed;
         session->cancelled = true;
         session->model.markFailed("Cancelled", false);
         break;
     case Kind::rejected:
-        messages[index].text = kSongNotBuiltLine;
-        session->phase = SongSession::Phase::failed;
         session->failureText =
             planrejection::couldNot("The song was built but could not be applied to the project", outcome.message);
         session->model.markFailed(session->failureText, false);
         break;
-    case Kind::failed:
-        messages[index].text = kSongNotBuiltLine;
-        session->phase = SongSession::Phase::failed;
+    default:
         session->failureText =
             outcome.message.isNotEmpty() ? outcome.message : juce::String("The build could not finish.");
-        session->model.markFailed(session->failureText, outcome.refunded);
+        session->model.markFailed(session->failureText, steering.usesReturned() > 0);
         break;
     }
-    updateChatDisplay();
-    inputField.grabKeyboardFocus();
+    chat.updateChatDisplay();
+    chat.inputField.grabKeyboardFocus();
 }
 
-// The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, the stream is
+AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
+    SongHooks hooks;
+    juce::Component::SafePointer<AIChatComponent> safeThis(this);
+    // The card is deleted by the redraw these trigger, so each runs on the next message-loop turn.
+    auto later = [safeThis](std::function<void(AIChatComponent&)> action) {
+        juce::MessageManager::callAsync([safeThis, action] {
+            if (auto* self = safeThis.getComponent())
+                action(*self);
+        });
+    };
+    hooks.onBuild = [later, i] { later([i](AIChatComponent& c) { c.buildSongAt(i); }); };
+    hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
+    hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
+    hooks.onApplyAgain = [later, i] { later([i](AIChatComponent& c) { c.applySongAgain(i); }); };
+    hooks.probeUndo = cardUndoHooks(i).probe;
+    hooks.onUndo = [later, i](bool keepMine) { later([i, keepMine](AIChatComponent& c) { c.undoSong(i, keepMine); }); };
+    hooks.onPlay = [safeThis] {
+        if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
+            self->onPlaySong();
+    };
+    // Track names are unique in a song (the engine refuses a second track of one name), so the name finds the track.
+    hooks.trackColour = [safeThis](const juce::String& name) -> std::optional<juce::Colour> {
+        const auto* doc = safeThis != nullptr ? safeThis->aiService.getTimelineDoc() : nullptr;
+        if (doc == nullptr)
+            return std::nullopt;
+        const auto& tracks = doc->getTracks();
+        for (int row = 0; row < (int)tracks.size(); ++row)
+            if (const auto& track = tracks[(size_t)row]; track.name == name)
+                return synth::ui::drawnTrackColour(
+                    track, row, synth::ui::DrawnMuteStates::read(*doc, nullptr).trackMuted(track.id));
+        return std::nullopt;
+    };
+    // The session is held by the message, not the card, so the closures hold it too and read the open project each
+    // time.
+    const auto session = i < messages.size() ? messages[i].song : nullptr;
+    hooks.onOffer = [later, session](int serial, SongOfferAction action) {
+        later([session, serial, action](AIChatComponent& c) { c.steer_->pressed(session, serial, action); });
+    };
+    hooks.melodyClipPresent = [safeThis, session] {
+        return session != nullptr && safeThis != nullptr && safeThis->songMelodyClip(*session).isValid();
+    };
+    hooks.onShowMelodyClip = [safeThis, session] {
+        if (session == nullptr || safeThis == nullptr)
+            return false;
+        const auto clip = safeThis->songMelodyClip(*session);
+        if (!clip.isValid() || !safeThis->onShowMelodyClip)
+            return false;
+        safeThis->onShowMelodyClip(clip);
+        return true;
+    };
+    hooks.onReplan = [later, i](int length, int detail) {
+        later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });
+    };
+    // At once, unlike the rest: the card stays, and a second arrow press has to start from the first one's choice.
+    hooks.onPlace = [safeThis, i](planplace::Choice choice) {
+        if (auto* self = safeThis.getComponent())
+            self->placing_->pickSong(i, choice);
+    };
+    return hooks;
+}
+
+// The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, every stream is
 // closed (the server aborts the remaining calls and keeps the uses charged), and the provider's own Cancelled
-// answer is then ignored.
+// answers are then ignored.
 void AIChatComponent::cancelSongBuild() {
     if (songBuildIndex < 0 || (size_t)songBuildIndex >= messages.size() || !messages[(size_t)songBuildIndex].song)
         return;
     const size_t index = (size_t)songBuildIndex;
     auto session = messages[index].song;
     agentAsks_->cancelled();
-    session->phase = SongSession::Phase::failed;
-    session->cancelled = true;
-    transcript.updateTurn(session->turnIndex < 0 ? kNoTurn : (size_t)session->turnIndex,
-                          [](ChatTurn& turn) { turn.error = "Cancelled."; });
-    messages[index].text = kSongNotBuiltLine;
-    session->buildEndMs = juce::Time::getMillisecondCounter();
-    session->model.markFailed("Cancelled", false);
+    steer_->stop(session);
+    if (session->phase == SongSession::Phase::failed) {
+        transcript.updateTurn(session->turnIndex < 0 ? kNoTurn : (size_t)session->turnIndex,
+                              [](ChatTurn& turn) { turn.error = "Cancelled."; });
+        messages[index].text = kSongNotBuiltLine;
+    }
     cancelRequest();
     // The use was spent when the build started and stays spent: re-read the count so the usage widget shows it.
     if (accountServicePtr != nullptr)
@@ -503,7 +486,7 @@ std::vector<songsteps::StepInfo> generatedSteps(int count) {
 
 } // namespace
 
-// Mirrors what handleSongPlan and handleSongFinished leave in the chat, with the build's events fed straight into the
+// Mirrors what handleSongPlan and Steer::settle leave in the chat, with the build's events fed straight into the
 // model: no provider, no network, no graph change.
 bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, const juce::String& phase, int stepCount,
                                              int stepsDone, const juce::String& sentMelodyName,

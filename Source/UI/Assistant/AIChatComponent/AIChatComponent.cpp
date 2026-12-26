@@ -8,6 +8,7 @@
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
@@ -58,6 +59,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     editWatch_ = std::make_unique<EditWatch>(*this);
     placing_ = std::make_unique<Placing>(*this);
     agentAsks_ = std::make_unique<AgentAsks>(*this);
+    steer_ = std::make_unique<Steer>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -101,11 +103,10 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     inputField.onReturnKey = [this]() { sendButtonClicked(); };
     // Belt and braces for Escape: keyPressed() catches the bubbled press, but a TextEditor with an
     // onEscapeKey handler consumes it before it can bubble, so the two must agree.
-    // Escape cancels a request in flight, otherwise it is how focus leaves the box.
+    // With nothing open and nothing running, Escape is how focus leaves the box.
     inputField.onEscapeKey = [this]() {
-        if (wordReplies_->closeBox() || cardReply_->drop()) // the box or a quote showing: this Escape is theirs
-            return;
-        isWaitingForResponse ? handleUserCancel() : grabKeyboardFocus();
+        if (!handleEscape())
+            grabKeyboardFocus();
     };
     inputField.addListener(this);
     inputField.setTitle("Message to the AI assistant");
@@ -244,6 +245,7 @@ AIChatComponent::~AIChatComponent() {
         aiService.setAuthRefresher({}); // the refresher holds the raw AccountService pointer
     }
 
+    steer_->quit();
     stopTimer();
     // Stop any running pulse animation before members are destroyed.
     spinnerDot->stopPulse(vblankUpdater);
@@ -440,18 +442,8 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
 bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTitleBarShortcut(key))
         return true;
-    if (key == juce::KeyPress::escapeKey && editVersions_->cancel()) // an open editor or question closes first
+    if (key == juce::KeyPress::escapeKey && handleEscape())
         return true;
-    // With a reply quote showing, Escape drops it first: it neither cancels the request nor leaves the panel.
-    if (key == juce::KeyPress::escapeKey && (wordReplies_->closeBox() || cardReply_->drop()))
-        return true;
-
-    // Escape only means "cancel" while something is actually in flight; otherwise let it through
-    // so it keeps whatever meaning the enclosing window gives it (closing a panel).
-    if (key == juce::KeyPress::escapeKey && isWaitingForResponse) {
-        handleUserCancel();
-        return true;
-    }
 
     if (synth::ui::optionStepPane(*this, key))
         return true;
@@ -471,6 +463,22 @@ bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     }
 
     return juce::Component::keyPressed(key);
+}
+
+// One press closes one thing, the nearest first: an open editor or question, the reply box or quote, a song's offer.
+// A field with words in it is only left, so a draft written during a song build never costs the build. Only then does
+// Escape cancel what is running; with nothing running the enclosing window keeps its own meaning for the key.
+bool AIChatComponent::handleEscape() {
+    if (editVersions_->cancel() || wordReplies_->closeBox() || cardReply_->drop() || steer_->closeOffer())
+        return true;
+    if (songBuildIndex >= 0 && inputField.hasKeyboardFocus(true) && inputField.getText().trim().isNotEmpty()) {
+        grabKeyboardFocus();
+        return true;
+    }
+    if (!isWaitingForResponse)
+        return false;
+    handleUserCancel();
+    return true;
 }
 
 void AIChatComponent::handleUserCancel() {
@@ -534,6 +542,7 @@ void AIChatComponent::setWaiting(bool waiting) {
 // What a request in flight shows: the busy state, Cancel in Send's place, a read-only field and the status timer (which
 // also enforces the request timeout).
 void AIChatComponent::beginWaiting() {
+    steer_->closeOffer(); // an ordinary message moves on from a change nobody pressed
     setWaiting(true);
     requestStartMs = juce::Time::getMillisecondCounter();
     updateChatDisplay();

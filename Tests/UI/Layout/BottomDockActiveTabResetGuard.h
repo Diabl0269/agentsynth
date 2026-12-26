@@ -50,7 +50,7 @@
 //    before/after their own MainComponent-constructing tests, so a fixed reset here matches the
 //    established convention rather than inventing a new one.
 #include "../../TestSettingsHelpers.h"
-#include "MainComponent/MainComponent.h"
+#include <juce_data_structures/juce_data_structures.h>
 
 struct BottomDockActiveTabResetGuardMDT {
     BottomDockActiveTabResetGuardMDT() { resetKey(); }

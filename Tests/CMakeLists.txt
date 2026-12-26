@@ -229,10 +229,6 @@ add_executable(Tests
     AI/RemoteProvider/RemoteProviderCapabilityTests.cpp
     AI/RemoteProvider/RemoteProviderSongRouteTests.cpp
     AI/ChatTranscriptTests.cpp
-    AI/SongSteps/SongStepsProtocolTests.cpp
-    AI/SongSteps/SongDetailsTextTests.cpp
-    AI/SongSteps/SongStepsServiceTests.cpp
-    AI/SongSteps/SongStepsLiveTests.cpp
     Account/AuthClient/AuthClientDeviceAuthTests.cpp
     Account/AuthClient/AuthClientAccountTests.cpp
     Account/AuthClient/AuthClientConversationsTests.cpp
@@ -933,6 +929,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/TestModeTests.cmake) # the in-app test mode
 include(${CMAKE_CURRENT_SOURCE_DIR}/ProjectLoadTests.cmake) # the project-load reveal tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/ClickAuditTests.cmake) # the headless click audit of module edges
 include(${CMAKE_CURRENT_SOURCE_DIR}/TimelineTests.cmake) # the timeline UI tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/SongStepsTests.cmake) # hosted whole songs: plan, build, changes while it builds
 include(${CMAKE_CURRENT_SOURCE_DIR}/SongLayoutTests.cmake) # the song-layout expansion and sequencer repair tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/RecordingTests.cmake) # MIDI and audio recording, each track's input
 include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge notes: store, request, project file, card

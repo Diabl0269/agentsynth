@@ -1,5 +1,6 @@
 #include "RequestTracks.h"
 #include "PlanRevert/PlanPlacement.h"
+#include "ProjectSounds.h"
 
 #include <algorithm>
 #include <optional>
@@ -11,19 +12,6 @@ namespace {
 enum class Part { bass, drums, pad, lead, stab };
 
 bool isWordChar(juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit(c); }
-
-// Where `name` starts in `text` as its own word(s) at or after `from`; -1 when it does not.
-int findName(const juce::String& text, const juce::String& name, int from) {
-    for (;;) {
-        const int at = text.indexOfIgnoreCase(from, name);
-        if (at < 0)
-            return -1;
-        const int end = at + name.length();
-        if ((at == 0 || !isWordChar(text[at - 1])) && (end >= text.length() || !isWordChar(text[end])))
-            return at;
-        from = at + 1;
-    }
-}
 
 juce::StringArray wordsOf(const juce::String& text) {
     juce::String clean;
@@ -100,8 +88,7 @@ juce::String withoutNames(juce::String text, const std::vector<Track>& tracks) {
     std::sort(names.begin(), names.end(),
               [](const juce::String& a, const juce::String& b) { return a.length() > b.length(); });
     for (const auto& name : names)
-        for (int at = findName(text, name, 0); at >= 0; at = findName(text, name, at + 1))
-            text = text.replaceSection(at, name.length(), " ");
+        text = withoutSoundName(text, name);
     return text;
 }
 
@@ -118,11 +105,6 @@ juce::String takeBlock(juce::String& text, const juce::String& header, const juc
 }
 
 } // namespace
-
-bool namesTrack(const juce::String& request, const juce::String& name) {
-    const auto trimmed = name.trim();
-    return trimmed.isNotEmpty() && findName(request, trimmed, 0) >= 0;
-}
 
 // The blocks nest in this order: the card replied to, the quoted words, the selection. A quote is the assistant's text;
 // the reply under it is the user's.

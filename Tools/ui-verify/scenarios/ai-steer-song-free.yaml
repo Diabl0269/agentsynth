@@ -1,0 +1,47 @@
+# A change that only takes something out is free, and one that changes nothing says so. Check 3.
+#
+# What a user does: while the song builds, asks for something it already has: the card says so, and OK closes it. Then
+# asks to take the keys out: the button says Free. Pressed, the song lands with three tracks.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat draws its cards again when a build starts and ends; the proof is the offer and the song"}
+save_project: ai steer song free
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, songStepMs: 2500, songChange: nothing}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make me a dark techno song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: planBuildButton, showing: true, within_ms: 8000}
+  - click: {id: planBuildButton}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 5000}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make it 132 bpm"}
+  - key: {keys: return}
+  - expect: {id: songChangeMessage, contains: {text: "already at 132 BPM"}, within_ms: 6000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: changes-nothing}
+  - click: {id: songChangeConfirm}
+  - expect: {id: songChangeConfirm, showing: false, within_ms: 3000}
+  - aiServer: {mode: ok, songStepMs: 2500, songChange: free}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "remove the keys"}
+  - key: {keys: return}
+  - expect: {id: songChangeConfirm, contains: {text: "Free"}, within_ms: 6000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: free-offer}
+  - click: {id: songChangeConfirm}
+  - expect: {id: songPlay, showing: true, within_ms: 40000}
+  - expect: {id: songSummaryDot2, exists: true, within_ms: 3000}
+  - expect: {id: songSummaryDot3, exists: false, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: free-change-is-in}

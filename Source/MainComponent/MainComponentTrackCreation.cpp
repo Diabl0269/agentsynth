@@ -76,6 +76,13 @@ void MainComponent::performTrackEdit(const std::function<void()>& mutation) {
     undoManager.recordTimelineChange(timelineDoc, mutation);
 }
 
+void MainComponent::toggleTrackArm(synth::TrackId id) {
+    performTrackEdit([this, id] {
+        if (auto* track = timelineDoc.getTrack(id))
+            timelineDoc.setTrackArmed(id, !track->armed);
+    });
+}
+
 void MainComponent::addMidiTrack() {
     const TrackGrowInScope growIn(*this);
     const int index = (int)timelineDoc.getTracks().size();
