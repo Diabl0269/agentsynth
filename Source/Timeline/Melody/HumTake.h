@@ -14,7 +14,7 @@ namespace synth::melody {
 
 /** The fixes applied to a take, in this order: clean up, octave, key, grid. */
 struct TakeFixSettings {
-    bool correctTuning = true;       // take out the take's own tuning offset before rounding
+    bool correctTuning = true;       // with a key: take out the take's own tuning offset before snapping
     bool cleanUp = false;            // join fragments, then drop strays
     bool fixOctaves = false;         // bring far-off notes back by whole octaves
     std::optional<MusicalScale> key; // snap pitches to this key; empty = the nearest semitone

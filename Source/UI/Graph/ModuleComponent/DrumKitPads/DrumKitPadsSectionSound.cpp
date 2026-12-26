@@ -88,6 +88,9 @@ void DrumKitPadsSection::applyChoice(int index, const DrumPadSoundMenu::Choice& 
     case Kind::ToggleShown:
         setPadShown(index, !kit_.padKept(index));
         return;
+    case Kind::ToggleFollow:
+        setPadFollowsKeyUndoably(index, !kit_.pad(index).followsKey);
+        return;
     case Kind::ShowAll:
         toggleShowAll();
         return;
@@ -136,12 +139,8 @@ bool DrumKitPadsSection::editPadUndoably(const std::function<bool()>& change) {
     if (record)
         host_.undo->captureBeforeState(*host_.graph);
     const bool changed = change();
-    if (record) {
-        if (changed)
-            host_.undo->pushSnapshotFromCapture(*host_.graph);
-        else
-            host_.undo->takeCapturedGraphBeforeState();
-    }
+    if (record)
+        host_.undo->pushSnapshotFromCapture(*host_.graph); // records nothing when nothing changed
     if (changed)
         refreshFromKit();
     return changed;

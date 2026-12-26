@@ -43,11 +43,36 @@ struct TakePosition {
     int pass = 0;
 };
 
+/** A punch range a take records inside, in beats: the clip a take makes is exactly [startBeat, endBeat), and what the
+ *  clips there held is replaced. `secondsPerBeat` is only the tempo `TimelineDoc::deleteRange` asks every caller for.
+ */
+struct PunchWindow {
+    double startBeat = 0.0;
+    double endBeat = 0.0;
+    double secondsPerBeat = 0.5;
+    /** False: the take is not punched. True with an empty range (a take that began after the range's end): it records
+     *  nothing at all. */
+    bool on = false;
+
+    bool active() const noexcept { return on; }
+};
+
+/** Keeps only what the punch range holds, in place: a note struck at or after the end is dropped, one that runs past it
+ *  ends there, and one left shorter than `minLength` by the cut is dropped too (a sliver struck in the range's last
+ *  instant, not a played note). Notes before the start never arrive (the recorder filters them), but are dropped. */
+void clipNotesToPunch(std::vector<RecordedNote>& notes, const PunchWindow& window, double minLength);
+
 // Pairs a take's events, oldest first, into notes; a still-open note ends at `now`. See the unit for the rules.
 std::vector<RecordedNote> pairNotes(const std::vector<MidiTakeEvent>& events, TakePosition now, double minLength);
 
 // The clip a target's notes make (`notes` must not be empty): floor of the first start to ceil of the last end.
 TakeClip takeClip(TrackId track, std::vector<RecordedNote> notes, double minLength);
+
+// The clip a punched take makes: the punch range itself, from where the take began to where it ended (`takeEnd` is the
+// beat it stopped at, or the range's end when it ran on or looped), however few notes it holds. `notes` must not be
+// empty and are already clipped to the range.
+TakeClip punchTakeClip(TrackId track, std::vector<RecordedNote> notes, const PunchWindow& window, double takeEnd,
+                       double minLength);
 
 /**
  * @brief A MIDI take's events so far, on the message thread: what the live preview draws and the commit pairs.

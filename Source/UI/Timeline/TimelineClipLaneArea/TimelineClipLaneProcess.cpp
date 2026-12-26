@@ -4,17 +4,24 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/ZeroCrossing.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include "WaveformSampleCache.h"
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
 namespace {
-constexpr const char* kReverseActionId = "timelineClipReverse";
-constexpr const char* kNormalizeActionId = "timelineClipNormalize";
-const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+using clipprocess::kNormalizeActionId;
+using clipprocess::kNormalizeFallback;
+using clipprocess::kReverseActionId;
+using clipprocess::kReverseFallback;
+
+constexpr double kZeroWindowSeconds = 0.01;
+// Read in whole chunks, so one block serves a long drag instead of a read per mouse move.
+constexpr std::int64_t kZeroReadChunk = 1 << 16;
 } // namespace
 
 ClipProcess::ClipProcess(TimelineClipLaneArea& lane)
@@ -80,6 +87,33 @@ bool ClipProcess::handleKey(const juce::KeyPress& key) {
     return false;
 }
 
+std::optional<double> ClipProcess::zeroCrossingNear(const juce::String& assetRef, double seconds, double fromSeconds,
+                                                    double toSeconds) {
+    if (assetRef != rateRef_ || rate_ <= 0.0) {
+        rateRef_ = assetRef;
+        rate_ = lane_.assetSampleRateResolver_ ? lane_.assetSampleRateResolver_(assetRef) : 0.0;
+    }
+    if (rate_ <= 0.0 || !lane_.sampleCache_->canRead(assetRef))
+        return std::nullopt;
+    const auto target = (std::int64_t)std::llround(seconds * rate_);
+    const int radius = (int)std::llround(kZeroWindowSeconds * rate_);
+    // One sample before the window too: a crossing is told from the sample before it.
+    const std::int64_t first = std::max<std::int64_t>(0, target - radius - 1);
+    const std::int64_t start = first / kZeroReadChunk * kZeroReadChunk;
+    const std::int64_t end = ((target + radius + 1) / kZeroReadChunk + 1) * kZeroReadChunk;
+    std::int64_t blockStart = 0;
+    const auto* block = lane_.sampleCache_->find(assetRef, start, (int)(end - start), blockStart);
+    if (block == nullptr)
+        return std::nullopt;
+    const auto local = [blockStart](double sample) { return (int)((std::int64_t)sample - blockStart); };
+    const auto found = synth::nearestZeroCrossing(*block, (int)(target - blockStart), radius,
+                                                  local(std::ceil(fromSeconds * rate_ - 1.0e-6)),
+                                                  local(std::floor(toSeconds * rate_ + 1.0e-6)));
+    if (!found)
+        return std::nullopt;
+    return (double)(blockStart + *found) / rate_;
+}
+
 void ClipProcess::sync() {
     if (lane_.doc_ != nullptr)
         morph_.sync(*lane_.doc_);
@@ -87,26 +121,49 @@ void ClipProcess::sync() {
 
 // While a Reverse, Normalize or relink (or its undo) fades, the old shape is drawn over the new one at the fade's
 // strength, each in its own layer so the two never add up.
+// The part of the asset an audio clip shows as drawn: the live edge drag's preview, and, while a trimmed left edge
+// glides to it (a snapped drag step, an undo or redo), the window that keeps the waveform still under the edge.
+synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect,
+                                     juce::Rectangle<int> restingRect) const {
+    synth::Clip look = clip;
+    if (const auto preview = lane_.resizePreviewFor(clip)) {
+        look.startBeat = preview->startBeat;
+        look.lengthBeats = preview->lengthBeats;
+        look.sourceStartSeconds = preview->sourceStartSeconds;
+    }
+    const bool trimDrag = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft &&
+                          lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Trim;
+    const double ppb = lane_.viewState_.pixelsPerBeat;
+    if (rect == restingRect || !(ppb > 0.0) || !(trimDrag || morph_.isTrimmed(clip.id)))
+        return look;
+    const double beats = (double)(rect.getX() - restingRect.getX()) / ppb;
+    look.sourceStartSeconds += beats * synth::clipSecondsPerBeat(look, lane_.secondsPerBeat());
+    look.startBeat += beats;
+    look.lengthBeats = (double)rect.getWidth() / ppb;
+    return look;
+}
+
 void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                juce::Colour onLane) {
+                                juce::Rectangle<int> restingRect, juce::Colour onLane) {
+    const auto drawn = drawnWindow(clip, rect, restingRect);
     const auto paintLook = [&](const synth::Clip& look) {
         juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
         lane_.handles_->applyWaveformGain(g, look, rect);
         lane_.paintWaveform(g, look, rect, onLane);
     };
-    morph_.notePainted(clip, lane_.handles_->valuesFor(clip).gainDb);
+    morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
     const auto* from = morph_.from(clip.id);
     if (from == nullptr) {
-        paintLook(clip);
+        paintLook(drawn);
         return;
     }
     const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
-    synth::Clip before = clip;
+    synth::Clip before = drawn;
     before.assetRef = from->assetRef;
     before.sourceStartSeconds = from->sourceStartSeconds;
     before.gainDb = from->gainDb;
     g.beginTransparencyLayer(1.0f - old);
-    paintLook(clip);
+    paintLook(drawn);
     g.endTransparencyLayer();
     g.beginTransparencyLayer(old);
     paintLook(before);

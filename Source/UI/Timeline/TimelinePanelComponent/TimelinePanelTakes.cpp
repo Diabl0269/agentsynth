@@ -11,6 +11,7 @@ namespace synth::ui {
 
 namespace {
 const juce::KeyPress kSoloKey('t', juce::ModifierKeys(), 0); // Solo Focused Take: plain T
+const juce::KeyPress kMakeSoundKey('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0);
 
 // Show or hide the take lanes with no manager installed: the same per-platform chord resetToDefaults() gives it. A real
 // Ctrl+L on the Mac; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord adds Alt.
@@ -68,6 +69,7 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
         const double bpm = transport_ != nullptr ? transport_->getPositionSnapshot().bpm : 120.0;
         return 60.0 / (bpm > 0.0 ? bpm : 120.0);
     };
+    lanes.tempoMap = [this] { return transport_ != nullptr ? &transport_->getTempoMap() : nullptr; };
     lanes.beatsPerBar = [this] { return beatsPerBarFor(transport_); };
     lanes.playheadBeat = [this] { return transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0; };
     automationLanes_.takeBlockHeight = [this](synth::TrackId id) { return takeLanes().blockHeight(id); };
@@ -109,13 +111,26 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
     const bool comp = matchesAction(key, "timelineCompBar", kCompKey);
     const bool keep = matchesAction(key, "timelineKeepComposite", kKeepKey);
     const bool solo = matchesAction(key, "timelineSoloTake", kSoloKey);
-    if (!toggle && !up && !down && !comp && !keep && !solo)
+    const bool make = matchesAction(key, "timelineMakeSound", kMakeSoundKey);
+    if (!toggle && !up && !down && !comp && !keep && !solo && !make)
         return false;
     auto track = trackHoldingTakeKeys(*doc_, lanes, trackHeaderList_.headers);
     // Off screen nothing holds real focus, so the stored cursor row stands in (handleFolderKey does the same).
     if (!track.isValid() && !isShowing() &&
         juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
         track = trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId();
+    // "Make a sound" needs audio, not takes: it goes to the host with the track's header to grow out of.
+    if (make) {
+        for (auto* header : trackHeaderList_.headers) {
+            const auto* t = doc_->getTrack(header->getTrackId());
+            if (header->getTrackId() != track || t == nullptr || t->kind != synth::TrackKind::Audio)
+                continue;
+            if (onMakeSoundRequested)
+                onMakeSoundRequested(track, *header);
+            return true;
+        }
+        return false;
+    }
     if (!track.isValid() || !lanes.hasTakes(track))
         return false;
     if (toggle)

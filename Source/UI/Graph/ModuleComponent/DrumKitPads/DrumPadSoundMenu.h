@@ -24,6 +24,7 @@ public:
             Instrument,
             Reset,
             ToggleShown,
+            ToggleFollow,
             ShowAll,
             ChangeColour,
             DefaultColour
@@ -53,8 +54,8 @@ public:
 
     /** The Sound menu for pad `index` of `kit`. */
     juce::PopupMenu buildSoundMenu(const DrumKitModule& kit, int index, const std::vector<Instrument>& instruments);
-    /** Play, Replace from file..., Reset to kit sound, the colour items, Hide pad (Show pad when hidden), Show all pads
-     * (enabled while a pad is hidden), then the Sound groups. */
+    /** Play, Replace from file..., Reset to kit sound, the colour items, Hide pad (Show pad when hidden), Follow song
+     * key (while the kit follows), Show all pads (enabled while a pad is hidden), then the Sound groups. */
     juce::PopupMenu buildPadMenu(const DrumKitModule& kit, int index, const std::vector<Instrument>& instruments);
     /** What item `result` of the last built menu means (Kind::None for 0 or an unknown id). */
     Choice choiceFor(int result) const;

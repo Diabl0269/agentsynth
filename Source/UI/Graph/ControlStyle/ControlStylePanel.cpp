@@ -6,6 +6,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -108,16 +109,8 @@ void ControlStylePanel::write(std::optional<synth::theme::KnobStyle> knob,
         apply();
 }
 
-// The panel paints its own surface and hairline border (the shared Popover look), so it reads the same in every
-// theme whichever window hosts it.
-void ControlStylePanel::paint(juce::Graphics& g) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(theme.colors.surface);
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.border);
-    g.drawRoundedRectangle(bounds, theme.metrics.cornerRadius, 1.0f);
-}
+// The popover ground every call-out content stands on.
+void ControlStylePanel::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void ControlStylePanel::resized() {
     auto area = getLocalBounds().reduced(kPad);

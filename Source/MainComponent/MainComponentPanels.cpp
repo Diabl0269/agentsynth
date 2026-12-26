@@ -17,6 +17,8 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "WhatsNewData.h"
 #include <algorithm>
 
@@ -180,6 +182,7 @@ bool MainComponent::performRepeatSelection(int count) {
         return timelinePanel.repeatSelectedClips(repeats);
     case EditSurface::PianoRoll:
         return timelinePanel.getPianoRoll().repeatSelectedNotes(repeats);
+    case EditSurface::AudioEditor:
     case EditSurface::Mixer:
     case EditSurface::AutomationLane:
     case EditSurface::Graph:
@@ -207,6 +210,7 @@ void MainComponent::promptRepeatSelection() {
         if (timelinePanel.getPianoRoll().hasNoteSelection())
             subject = "selected notes";
         break;
+    case EditSurface::AudioEditor:
     case EditSurface::Mixer:
     case EditSurface::AutomationLane:
     case EditSurface::Graph:
@@ -291,6 +295,8 @@ MainComponent::EditSurface MainComponent::resolveEditSurface() const {
             if (isOrIsChildOf(focused, timelinePanel.getPianoRoll()) ||
                 isOrIsChildOf(focused, timelinePanel.getDrumMachine()))
                 return EditSurface::PianoRoll; // the drum machine shares the roll's verbs and zoom
+            if (isOrIsChildOf(focused, timelinePanel.getAudioClipEditor()))
+                return EditSurface::AudioEditor;
             if (isOrIsChildOf(focused, timelinePanel.getClipLaneArea()))
                 return EditSurface::TimelineClips;
             if (timelinePanel.getAutomationLanes().laneOwning(focused).isValid() ||
@@ -869,6 +875,7 @@ void MainComponent::applyTimelineTransportPreferences() {
         // Where Cmd+D puts copies of points (Preferences > Timeline), applied at launch and on every change.
         synth::ui::setDuplicatePlacement(synth::ui::duplicatePlacementFromString(
             settings->getValue(synth::ui::kDuplicatePlacementKey, "afterLast")));
+        automationRecorder.setHandLingerMs(synth::ui::handWaitSeconds(settings) * 1000.0);
     }
 }
 
@@ -892,8 +899,10 @@ void MainComponent::applyMidiRemotePreferences() {
 namespace synth::ui {
 juce::Component& asComponent(MixerPanelComponent& mixer) { return mixer; } // for MainComponentCommands.cpp
 
-// What a section toggle key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
+// What a mixer key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
 juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId) {
+    if (actionId == "mixerResetLoudness")
+        return "Whole-song loudness reset";
     const bool inserts = actionId == "mixerToggleInserts";
     const bool sends = actionId == "mixerToggleSends";
     if (!inserts && !sends && actionId != "mixerToggleEq")

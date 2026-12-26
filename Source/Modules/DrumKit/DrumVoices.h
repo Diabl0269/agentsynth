@@ -18,6 +18,11 @@ inline constexpr double kDecayLn = 6.90775527898;
 /** An envelope below this is treated as finished (-80 dB), which is 1.33 x the decay time. */
 inline constexpr float kSilence = 1.0e-4f;
 
+/** The pitches the tonal drums are tuned to: what following the song key snaps. */
+inline constexpr float kKickStartHz = 160.0f;
+inline constexpr float kKickEndHz = 50.0f;
+inline constexpr float kSnareBodyHz = 185.0f;
+
 /** Semitones to frequency ratio. */
 inline float semitoneRatio(float semitones) noexcept { return std::exp2(semitones * (1.0f / 12.0f)); }
 
@@ -98,8 +103,8 @@ struct KickVoice {
     Svf clickFilter;
 
     void trigger(const Hit& h, double sr) noexcept {
-        startHz = 160.0f * h.tune;
-        endHz = 50.0f * h.tune;
+        startHz = kKickStartHz * h.tune;
+        endHz = kKickEndHz * h.tune;
         pitchEnv = 1.0f;
         pitchCoef = static_cast<float>(std::exp(-1.0 / (0.012 * sr))); // about 40 ms to settle
         phase = 0.25f;                                                 // starts at the sine peak: a punch, not a ramp
@@ -145,7 +150,7 @@ struct SnareVoice {
             lpf.set(9000.0f, 0.707f, sr);
             return;
         }
-        baseHz = 185.0f * h.tune;
+        baseHz = kSnareBodyHz * h.tune;
         pitchCoef = static_cast<float>(std::exp(-1.0 / (0.010 * sr)));
         body.trigger(h.decay * 0.55f, sr);
         noiseEnv.trigger(h.decay, sr);

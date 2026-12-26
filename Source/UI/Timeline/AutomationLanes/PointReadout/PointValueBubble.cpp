@@ -18,6 +18,7 @@ struct Palette {
     juce::Colour fill{juce::Colours::black};
     juce::Colour text{juce::Colours::lightgrey};
     juce::Colour border{juce::Colours::grey};
+    juce::Colour accent{juce::Colours::orange};
     float fontPx = kFontPx;
 };
 
@@ -28,6 +29,7 @@ Palette paletteFor(const juce::Component& c) {
         p.fill = theme.colors.surfaceHi;
         p.text = theme.colors.textPrimary;
         p.border = theme.colors.border;
+        p.accent = theme.colors.accent;
         p.fontPx = theme.type.value + 1.0f;
     }
     return p;
@@ -79,6 +81,13 @@ void PointValueBubble::show(juce::Point<float> anchor, const juce::String& text)
         owner_.repaint(before.getUnion(getBounds()).expanded(2));
 }
 
+void PointValueBubble::setHovered(bool hovered) {
+    if (hovered_ == hovered)
+        return;
+    hovered_ = hovered;
+    owner_.repaint(getBounds().expanded(2));
+}
+
 void PointValueBubble::hide() {
     if (!wanted_)
         return;
@@ -121,7 +130,7 @@ void PointValueBubble::paint(juce::Graphics& g) {
     const auto box = getBounds().toFloat();
     g.setColour(palette.fill.withMultipliedAlpha(0.95f * opacity_));
     g.fillRoundedRectangle(box, 3.0f);
-    g.setColour(palette.border.withMultipliedAlpha(opacity_));
+    g.setColour((hovered_ ? palette.accent : palette.border).withMultipliedAlpha(opacity_));
     g.drawRoundedRectangle(box.reduced(0.5f), 3.0f, 1.0f);
     g.setColour(palette.text.withMultipliedAlpha(opacity_));
     g.setFont(monoFont(palette.fontPx));

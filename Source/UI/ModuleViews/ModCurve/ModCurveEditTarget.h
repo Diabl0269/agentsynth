@@ -59,7 +59,8 @@ public:
 private:
     juce::Component::SafePointer<GraphEditor> editor_;
     juce::AudioProcessorGraph::NodeID atten_;
-    int knob_ = -1; ///< >= 0: `atten_` is a Macros bank and this is the knob.
+    int knob_ = -1;                     ///< >= 0: `atten_` is a Macros bank and this is the knob.
+    std::shared_ptr<void> undoGesture_; ///< AppUndoManager::Gesture, between beginGesture and commitGesture.
 };
 
 } // namespace synth::ui

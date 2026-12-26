@@ -5,6 +5,7 @@
 #include "Music/MusicalScale.h"
 #include "StepGridComponent.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PianoKeyShape.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 #include <vector>
@@ -18,10 +19,7 @@ namespace {
 constexpr float kLabelFont = 9.5f;
 constexpr float kWrittenOutlineWidth = 1.5f; ///< The solid outline of a written note a scale moved.
 
-bool isBlackKey(int pitch) {
-    const int pc = pitch % 12;
-    return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-}
+bool isBlackKey(int pitch) { return pianokeys::isBlackPitchClass(pitch % 12); }
 
 const synth::theme::Colors& colorsOf(const juce::Component& comp) { return theme::themeOf(comp).colors; }
 

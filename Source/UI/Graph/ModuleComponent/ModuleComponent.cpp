@@ -29,7 +29,6 @@
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
-#include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -47,6 +46,7 @@
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -271,13 +271,6 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         eqPopOutButton->toFront(false);
     }
 
-    // On a card whose layout has a footer row (or a lane card's mode row), the chrome toggles are pills in it.
-    if (cardBody_ != nullptr && cardBody_->hasFooter())
-        for (auto* toggle : footerChromeToggles())
-            synth::ui::setTogglePillStyle(*toggle, true);
-    else if (cardBody_ != nullptr && cardBody_->hasModeRow())
-        cardBody_->setModeRowChromeToggles(footerChromeToggles());
-
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
     // "no module header chrome and no body" — so neither gets bypass/mute/delete/Dual I/O buttons.
     if (getType(module) != ModuleType::Attenuverter && !isMacroPortType(getType(module))) {
@@ -394,7 +387,7 @@ void ModuleComponent::detachFromProcessor() {
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
-        morphCard_->detach();
+        morphCard_->detach(processorAlive);
     morphCard_.reset();
     responseFade_.reset();
     lfoFade_.reset();
@@ -852,7 +845,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
     if (phase == 0) {
         modAmountGestureAttenuverterId_ = firstAttenuverterForChannel(destChannelForKnob(param, knob));
         modAmountGestureLastPos_ = e.getPosition();
-        owner.beginModAmountGesture();
+        if (undoManager != nullptr && modAmountGestureAttenuverterId_.uid != 0)
+            modAmountUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
         return;
     }
     if (modAmountGestureAttenuverterId_.uid == 0)
@@ -864,7 +858,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         owner.adjustModAmount(modAmountGestureAttenuverterId_, delta);
         return;
     }
-    owner.commitModAmountGesture(); // phase 2
+    if (undoManager != nullptr) // phase 2
+        undoManager->endGesture(owner.getAudioEngine().getGraph(), modAmountUndo_);
     modAmountGestureAttenuverterId_ = {};
 }
 

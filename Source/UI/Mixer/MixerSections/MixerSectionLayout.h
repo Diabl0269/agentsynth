@@ -46,6 +46,11 @@ public:
     static constexpr int kPanGroupGap = 6;
     static constexpr int kPanRowGap = 2;
     static constexpr int kPanGroupMinHeight = 12;
+    // Master's loudness readouts, in the row a strip shows its pan in: two fields of kReadoutFieldHeight side by side,
+    // a label above each. A row too short for both drops the labels, then (under kPanGroupMinHeight of room, as the
+    // pan group does) the readouts.
+    static constexpr int kLoudnessLabelHeight = 12;
+    static constexpr int kLoudnessGap = 4;
     static constexpr int kMsRowHeight = 20;
     static constexpr int kMinFaderHeight = 56;
     // The space kept between neighbouring parts of a column (pixels): the least that is not touching, and the inset

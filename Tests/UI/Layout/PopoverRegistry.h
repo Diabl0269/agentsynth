@@ -15,6 +15,7 @@ struct PopoverUser {
 
 inline const std::vector<PopoverUser>& popoverUsers() {
     static const std::vector<PopoverUser> users = {
+        {"Source/MainComponent/MainComponentAudioTakes.cpp", {"MakeASoundPanel"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponent.h", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp", {"UsageCard"}},
@@ -41,10 +42,13 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp", {"AddControllerPopover"}},
         {"Source/UI/Mixer/MixerInsertList/MixerInsertListEdits.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelColour.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompare.cpp", {"EQComparePopover"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompare.h", {"EQComparePopover"}},
         {"Source/UI/ModuleViews/EQCurveTypeMenu.cpp", {"EQBandTypeMenu"}},
         {"Source/UI/ModuleViews/EQHintLine.cpp", {"EQKeyList"}},
         {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h", {"FormulaPanel"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditor.h", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorRing.cpp", {"ShapeStackPanel"}},
@@ -65,8 +69,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Timeline/SongKeyField.cpp", {"KeyPicker"}},
         {"Source/UI/Timeline/TimelinePanelComponent/AddTrackPicker.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAddAutomation.cpp", {"ModMatrixPicker"}},
-        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h", {"DrawShapeFlyout"}},
-        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelShapes.cpp", {"DrawShapeFlyout"}},
+        {"Source/UI/Timeline/TimelinePanelComponent/TimelineShapePopups.h", {"DrawShapeFlyout"}},
         {"Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneActions.cpp", {"MidiDestinationPicker"}},
         {"Source/UI/Timeline/TimelineRulerComponent.cpp", {"ColourPickerPopup"}},
         {"Source/UI/Timeline/TimelineRulerTempo.cpp", {"TempoChangeEditor"}},
@@ -95,6 +98,8 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
         {"Source/UI/Layout/PointerChip/DragReadout.cpp", "ShownFade"},
         // The live scope beside a cable: a child of the canvas, faded by its FadeVisibility.
         {"Source/UI/Graph/CableScope/CableScopePopup.cpp", "fade_.setShown"},
+        // What a clash on the EQ window's plot is: a child of the plot, faded by its FadeVisibility.
+        {"Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp", "tipFade_.setShown"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };

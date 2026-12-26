@@ -8,6 +8,7 @@
 #include "PatchDocument.h"
 #include "ProjectBundle.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Transport/TransportService.h"
 #include <gtest/gtest.h>
 
 namespace {
@@ -103,7 +104,7 @@ float valueOf(DrumKitModule& kit, const juce::String& id) {
 }
 
 // Saves a project holding one Drum Kit at savedValues(), then rewrites project.json the way a save from before pads
-// looked: no pad parameters and no pad state.
+// looked: no pad parameters, no "Follow song key" value and no pad state.
 juce::File saveProjectFromBeforePads(const juce::File& root) {
     juce::AudioProcessorGraph graph;
     auto kit = std::make_unique<DrumKitModule>();
@@ -128,6 +129,7 @@ juce::File saveProjectFromBeforePads(const juce::File& root) {
         for (int i = params->getProperties().size(); --i >= 0;)
             if (DrumKitModule::isPadParamId(params->getProperties().getName(i).toString()))
                 params->removeProperty(params->getProperties().getName(i));
+        params->removeProperty(DrumKitModule::kFollowSongKeyId);
         node.getDynamicObject()->removeProperty("state");
     }
     EXPECT_TRUE(file.replaceWithText(juce::JSON::toString(json)));
@@ -205,6 +207,24 @@ TEST_F(DrumKitMigration, AProjectFromBeforePadsRendersTheSameSamplesAsTheOldKit)
         // The only allowed difference is each value's round trip through a parameter's normalised range.
         EXPECT_LT(maxDifference(expected, actual), 1.0e-4f) << firstDifference(expected, actual);
     }
+}
+
+// A project from before "Follow song key" loads with the switch off, so a song key never retunes it.
+TEST_F(DrumKitMigration, AnOldProjectRendersTheSameUnderASongKey) {
+    const auto dir = saveProjectFromBeforePads(root);
+    Loaded loaded;
+    ASSERT_TRUE(
+        synth::ProjectBundle::load(dir, loaded.graph, loaded.timeline, loaded.patch, loaded.macros, loaded.remote).ok);
+    auto* kit = findKit(loaded.graph);
+    ASSERT_NE(kit, nullptr);
+    EXPECT_FALSE(kit->followsSongKey());
+
+    synth::TransportService transport;
+    transport.setSongKey(synth::makeScale(6, 0)); // F# major holds neither the kick's G nor the high floor tom's G
+    kit->setPlayHead(&transport);
+    legacy_drums::Kit oldKit(savedValues(), kRate);
+    EXPECT_LT(maxDifference(oldKit.render(beat(), kLength), renderModule(*kit, beat())), 1.0e-4f);
+    kit->setPlayHead(nullptr);
 }
 
 TEST_F(DrumKitMigration, TheEqualityCheckCatchesAKitThatIgnoresTheSavedValues) {

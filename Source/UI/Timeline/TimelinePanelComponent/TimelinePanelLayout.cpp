@@ -10,6 +10,8 @@
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
+#include "UI/Timeline/EditToolStrip.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 
@@ -41,10 +43,6 @@ constexpr const char* kPianoRollKeyLabelsPropertyKey = "pianoRollKeyLabels";
 // below it scroll, the button never does.
 constexpr int kAddTrackButtonHeight = 22;
 
-// 28 (was 24): timeline-panel button-size sweep — .reduced(2) at the setBounds() call site takes
-// the effective width from 20 to 24 px.
-constexpr int kEditToolButtonWidth = 28;
-
 // Same adaptive-density beat-tick threshold TimelineRulerComponent uses for its own beat ticks —
 // duplicated (not shared) because it's a one-line, purely-cosmetic constant and the grid lives on
 // the panel while the ticks live on the ruler.
@@ -58,14 +56,9 @@ constexpr double kZoomWheelSensitivity = 2.0;
 constexpr float kFineGridLineAlpha = 0.7f; // fainter than the snap grid it sits among
 constexpr double kScrollPixelsPerWheelUnit = 200.0;
 
-constexpr int kSnapComboWidth = 90;
-
 // A marker's stem where it crosses the CLIPS, well under the ruler flag's own alpha: it has to
 // locate the marker against the arrangement without competing with the clips for attention.
 constexpr float kMarkerLaneStemAlpha = 0.40f;
-// The Follow button is the Snap chip's size: the 30 px chip plus its ring room, and the 4 px the bar leaves between
-// chips (reduced(2, 0) each side), so its rows and gap to the panel's top edge are Snap's.
-constexpr int kFollowPlayheadButtonWidth = 30 + synth::ui::kChipRingPad + 4;
 } // namespace
 
 // Restores/persists the snap-selector choice under the "timelineSnap" key, same pattern as
@@ -124,6 +117,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     followPlayheadButton_.mode = follow_.mode;
     pianoRoll_.setFollowPlayhead(follow_.enabled);
     pianoRoll_.setFollowStyle(follow_.mode, follow_.pointPercent);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     refreshShortcutTooltips();
 
     // A pure forward -- the transport bar restores/persists ITS OWN two keys
@@ -232,6 +227,8 @@ void TimelinePanelComponent::setFollowPlayheadEnabled(bool enabled) {
     follow_.enabled = enabled;
     followPlayheadButton_.setToggleState(enabled, juce::dontSendNotification);
     pianoRoll_.setFollowPlayhead(enabled);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     persistFollowPlayheadChoice();
 }
 
@@ -255,6 +252,8 @@ void TimelinePanelComponent::setScrollInverted(bool inverted) noexcept {
     // through anything shared like TimelineViewState.
     pianoRoll_.setScrollInverted(inverted);
     drum_->grid.setScrollInverted(inverted);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setScrollInverted(inverted);
 }
 
 // mouseWheelMove derives the physical gesture direction via synth::ui::wheelGestureIsUpward
@@ -265,7 +264,18 @@ void TimelinePanelComponent::setZoomScrollInverted(bool inverted) noexcept {
     zoomScrollInverted_ = inverted;
     pianoRoll_.setZoomScrollInverted(inverted); // same forwarding reason as setScrollInverted above
     drum_->grid.setZoomScrollInverted(inverted);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setZoomScrollInverted(inverted);
 }
+
+namespace {
+// Over the ruler while the audio editor is open: the gesture is the editor's.
+bool isOverAudioEditorRuler(const AudioClipEditorHost* host, juce::Component& panel, const juce::Component& ruler,
+                            const juce::MouseEvent& e) {
+    return host != nullptr && host->editor.isOpen() &&
+           ruler.getBounds().contains(e.getEventRelativeTo(&panel).getPosition());
+}
+} // namespace
 
 //==============================================================================
 // Implemented once here (rather than separately on the ruler) so the ruler and the lanes grid
@@ -273,6 +283,11 @@ void TimelinePanelComponent::setZoomScrollInverted(bool inverted) noexcept {
 // this override. No platform branch is needed for the zoom modifier: mods.isCommandDown() already
 // resolves to Cmd on macOS and Ctrl everywhere else, so never add an #ifdef here.
 void TimelinePanelComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    // Over the audio editor's ruler the gesture belongs to the editor, not to the lanes it hides.
+    if (isOverAudioEditorRuler(audioEditor_.get(), *this, ruler_, e)) {
+        audioEditor_->editor.mouseWheelMove(e.getEventRelativeTo(&audioEditor_->editor), wheel);
+        return;
+    }
     // Reproject into the ruler's coordinate space regardless of whether the event originated on
     // this component or bubbled up from the ruler child — both share the same x == 0 origin as
     // TimelineViewState (the lanes/ruler content start), so this is exactly the anchor
@@ -336,6 +351,10 @@ void TimelinePanelComponent::mouseWheelMove(const juce::MouseEvent& e, const juc
 }
 
 void TimelinePanelComponent::mouseMagnify(const juce::MouseEvent& e, float scaleFactor) {
+    if (isOverAudioEditorRuler(audioEditor_.get(), *this, ruler_, e)) {
+        audioEditor_->editor.mouseMagnify(e.getEventRelativeTo(&audioEditor_->editor), scaleFactor);
+        return;
+    }
     // Trackpad pinch, mapped like the patch canvas: a pinch grows everything around the fingers, so
     // a plain pinch zooms time (around the pinch x) AND the track rows (around the pinch y) by the
     // same factor, and sizes grow and shrink together. A pinch reports one scale factor and no
@@ -557,43 +576,6 @@ void TimelinePanelComponent::resized() {
     placeLaneBodies();
 
     layoutTransportRow();
-}
-
-// The Add Track, Snap and clip sizing buttons share the "Show button labels" preference with the top bar. The names
-// stay their screen-reader titles either way; icon-only, the tooltips carry them.
-void TimelinePanelComponent::setToolbarLabelsShown(bool shown) {
-    for (ToolbarButton* button : std::initializer_list<ToolbarButton*>{&addTrackButton_, &snapToggleButton_}) {
-        button->setLayout(ToolbarButtonLayout::Inline);
-        button->setContentCentred(button == &addTrackButton_);
-        button->setLabel(button->getName(), shown);
-    }
-    tempoLane_->toggleButton().setLabel("Tempo", shown);
-    clipSizingButton_->setCaptionShown(shown);
-    layoutTransportRow();
-}
-
-// Its own step so the transport row can be re-laid out without laying out the whole panel.
-void TimelinePanelComponent::layoutTransportRow() {
-    // Snap selector: right-hand side of the transport bar. The transport controls (play/stop/
-    // record/loop + BPM/time-sig + readout) fill the rest, left-aligned.
-    auto transportBar = transportBarBounds_;
-    transportBar.removeFromLeft(SidePaneToggleButton::kWidth); // the side-pane button, laid out by layoutSidePane()
-    if (dockBack_ != nullptr)
-        dockBack_->setBounds(transportBar.removeFromRight(DockBackSlot::kButtonWidth).reduced(2));
-    snapCombo_.setBounds(transportBar.removeFromRight(kSnapComboWidth).reduced(2));
-    // The chips (Snap, Sizing) fill the bar's height: their 24 px chip plus the ring room is the bar.
-    snapToggleButton_.setBounds(transportBar.removeFromRight(snapToggleButton_.getPreferredWidth() + 4).reduced(2, 0));
-    // Follow-playhead sits immediately left of the snap toggle — see its member comment.
-    followPlayheadButton_.setBounds(transportBar.removeFromRight(kFollowPlayheadButtonWidth).reduced(2, 0));
-    // The Sizing field, then the tool strip, sit immediately left of the snap controls: all are "how the next edit
-    // behaves" chrome, so they read as one group, and none pushes the transport controls off their left-aligned
-    // home. The tools are laid out left-to-right in EditTool order (1, 2, 3, 4, 5, 7, 8).
-    clipSizingButton_->setBounds(transportBar.removeFromRight(clipSizingButton_->getFixedWidth() + 4).reduced(2, 0));
-    auto toolStrip = transportBar.removeFromRight(kEditToolButtonWidth * (int)kAllEditTools.size());
-    for (auto tool : kAllEditTools)
-        if (auto* button = getToolButton(tool))
-            button->setBounds(toolStrip.removeFromLeft(kEditToolButtonWidth).reduced(2));
-    transportBar_.setBounds(transportBar);
 }
 
 //==============================================================================

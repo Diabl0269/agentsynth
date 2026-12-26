@@ -28,6 +28,14 @@ std::set<juce::uint32> liveNodeUids(const juce::AudioProcessorGraph& graph) {
     return uids;
 }
 
+std::set<juce::uint32> savedNodeUids(const juce::var& graph) {
+    std::set<juce::uint32> uids;
+    if (const auto* nodes = graph.getProperty("nodes", {}).getArray())
+        for (const auto& node : *nodes)
+            uids.insert((juce::uint32)(juce::int64)node.getProperty("id", 0));
+    return uids;
+}
+
 // The newest user turn: the words the plan answers.
 juce::String lastUserRequest(const std::vector<AIProvider::Message>& history) {
     for (auto it = history.rbegin(); it != history.rend(); ++it)
@@ -84,6 +92,14 @@ juce::String describePatchPhase(const projectedit::RunResult& run) {
     return "Merges a patch that " + parts.joinIntoString(", ");
 }
 
+// Judged on the whole patch as saved, not on the sentence: that one leaves out a sequencer's pattern and where a module
+// sits, which are edits too.
+bool leavesEverythingAsItIs(const projectedit::RunResult& run) {
+    return run.opsPreview.isEmpty() && !run.module &&
+           (run.patchBefore.isVoid() ||
+            juce::JSON::toString(run.patchBefore, true) == juce::JSON::toString(run.patchAfter, true));
+}
+
 ProjectEditResult toResult(const projectedit::RunResult& run) {
     ProjectEditResult result;
     result.ok = run.ok;
@@ -97,6 +113,7 @@ ProjectEditResult toResult(const projectedit::RunResult& run) {
         result.notes.add(note.text);
         (note.kind == projectedit::PlanNote::Kind::Skipped ? result.skippedCount : result.adjustedCount)++;
     }
+    result.changesNothing = leavesEverythingAsItIs(run);
     juce::StringArray sentences;
     sentences.add(describePatchPhase(run));
     if (run.module)
@@ -131,11 +148,23 @@ int nonAutomationTrackCount(const TimelineDoc& doc) {
 // computePatchPreview does), the doc is copied through its own toVar/fromVar, and the SAME
 // runPlan the apply uses runs all three phases against the copies. Track builds go to a stand-in
 // host (StandInHost: the doc track plus unwired nodes of the right types), because the graph side
-// of an instrument track cannot be dry-run; every other check is the real one.
-ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root) const {
+// of an instrument track cannot be dry-run; every other check is the real one. `asOf` swaps the live project for an
+// earlier snapshot of it and changes nothing else, so "fitted then, refused now" means an edit in between is the cause.
+ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root, const planplace::Request* placement,
+                                                           const planrevert::PlanSnapshot* asOf) const {
+    TimelineDoc scratchDoc;
+    const bool docCopied =
+        timelineDoc == nullptr || scratchDoc.fromVar(asOf != nullptr ? asOf->timeline : timelineDoc->toVar());
+    juce::AudioProcessorGraph scratchGraph;
+    prepareGraphForPatchEval(scratchGraph);
+    if (asOf != nullptr) // before the plan is read: where its parts go depends on the project it is read against
+        AIStateMapper::applyJSONToGraph(asOf->graph, scratchGraph, /*clearExisting=*/true, /*trusted=*/true);
     projectedit::Plan plan;
-    if (const auto error = projectedit::readPlan(root, liveNodeUids(audioGraph), plan, lastUserRequest(chatHistory),
-                                                 timelineDoc != nullptr ? nonAutomationTrackCount(*timelineDoc) : 0);
+    plan.meter = tempoMap();
+    const auto placed = placeWith(plan, placement, scratchDoc, asOf != nullptr ? scratchGraph : audioGraph);
+    if (const auto error =
+            projectedit::readPlan(root, asOf != nullptr ? savedNodeUids(asOf->graph) : liveNodeUids(audioGraph), plan,
+                                  lastUserRequest(chatHistory), nonAutomationTrackCount(scratchDoc));
         error.isNotEmpty())
         return rejected(error);
     // The model saw a patch with tracks left out, so a replace would delete them: run it as a merge. So does a local
@@ -150,16 +179,20 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
     if (plan.module && (timelineOpsHost == nullptr || !timelineOpsHost->canBuildCustomModules()))
         return rejected("This build cannot build a custom module from here.");
 
-    TimelineDoc scratchDoc;
-    if (timelineDoc != nullptr && !scratchDoc.fromVar(timelineDoc->toVar()))
+    if (!docCopied)
         return rejected("The timeline could not be copied for validation, so nothing was checked or applied.");
-    juce::AudioProcessorGraph scratchGraph;
-    prepareGraphForPatchEval(scratchGraph);
-    replayLiveGraphTrusted(scratchGraph);
+    if (asOf == nullptr)
+        replayLiveGraphTrusted(scratchGraph);
 
-    projectedit::StandInHost standIn(scratchDoc, scratchGraph);
-    const auto run = projectedit::runPlan(plan, root, scratchDoc, scratchGraph, standIn, /*checkStructure=*/true);
+    projectedit::StandInHost standIn(scratchDoc, scratchGraph, tempoMap());
+    const auto copied = projectedit::describeCopies(plan.copies, scratchDoc);
+    if (const auto error = projectedit::makeCopies(plan.copies, scratchDoc, standIn); error.isNotEmpty())
+        return rejected(error);
+    auto run = projectedit::runPlan(plan, root, scratchDoc, scratchGraph, standIn, /*checkStructure=*/true);
+    if (copied.isNotEmpty())
+        run.opsPreview = copied + (run.opsPreview.isNotEmpty() ? "; " + run.opsPreview : juce::String());
     auto result = toResult(run);
+    result.placement = placed;
     if (run.ok) {
         result.playedPlan = plan.repairedRoot;
         result.changeRows = projectedit::buildChangeRows(run, scratchGraph);
@@ -188,17 +221,19 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
 // removes what a failed build made; an EARLIER successful build in the same plan keeps its macro),
 // except for a plan with a custom module: its grouping runs last (after placeNewModules, so the members
 // have spots), and a host that cannot group them puts the macros back too, so nothing half-built stays.
-ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) {
+ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root, const planplace::Request* placement) {
     if (editsRefused())
         return rejected("Still loading");
     TimelineDoc* doc = timelineOpsHost != nullptr ? timelineOpsHost->editableTimelineDoc() : nullptr;
     if (doc == nullptr)
         return applyPatchOnlyPlan(root);
 
-    const auto preview = previewProjectEdit(root);
+    const auto preview = previewProjectEdit(root, placement);
     if (!preview.ok)
         return preview;
     projectedit::Plan plan;
+    plan.meter = tempoMap();
+    placeWith(plan, placement, *doc, audioGraph);
     const auto uidsBefore = liveNodeUids(audioGraph);
     if (const auto error =
             projectedit::readPlan(root, uidsBefore, plan, lastUserRequest(chatHistory), nonAutomationTrackCount(*doc));
@@ -218,8 +253,10 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
     auto result = preview;
     if (pushed && liveBefore.has_value()) {
         result.liveBefore = std::make_shared<const planrevert::PlanSnapshot>(*liveBefore);
-        if (const auto liveAfter = capturePlanSnapshot(); liveAfter.has_value())
+        if (const auto liveAfter = capturePlanSnapshot(); liveAfter.has_value()) {
             result.liveAfter = std::make_shared<const planrevert::PlanSnapshot>(*liveAfter);
+            timelineOpsHost->noteAppliedGraph(result.liveAfter->graph);
+        }
     }
     result.message = pushed ? "Applied the edit plan as one undo step."
                             : "The project already matched this edit plan, so nothing changed.";
@@ -234,12 +271,16 @@ bool AIIntegrationService::runPlanLive(const juce::var& root, projectedit::Plan&
 
     const juce::var docBefore = doc.toVar();
     const juce::var graphBefore = AIStateMapper::graphToJSON(audioGraph);
-    const juce::var macrosBefore = plan.module.has_value() ? timelineOpsHost->macroSnapshot() : juce::var();
+    const bool addsMacros = plan.module.has_value() || !plan.copies.empty(); // a copied track brings its macro
+    const juce::var macrosBefore = addsMacros ? timelineOpsHost->macroSnapshot() : juce::var();
     if (const auto* ops = root.getProperty("timelineOps", {}).getArray(); ops != nullptr && !ops->isEmpty())
         noteTracksLeaving();
     const bool pushed = timelineOpsHost->recordBatch([&] {
-        run = projectedit::runPlan(plan, root, doc, audioGraph, *timelineOpsHost, /*checkStructure=*/false,
-                                   &connectionRouter);
+        run.message = projectedit::makeCopies(plan.copies, doc, *timelineOpsHost);
+        run.ok = run.message.isEmpty();
+        if (run.ok)
+            run = projectedit::runPlan(plan, root, doc, audioGraph, *timelineOpsHost, /*checkStructure=*/false,
+                                       &connectionRouter);
         if (run.ok) {
             timelineOpsHost->placeNewModules(nodesCreatedSince(audioGraph, uidsBefore));
             if (!run.module ||
@@ -290,8 +331,8 @@ ProjectEditResult AIIntegrationService::applyPatchOnlyPlan(const juce::var& root
 // by clip notes OR a sequencer wired to the track's instrument, never both, and accents get a real velocity spread, 11
 // the same with the sequencer cable on the MIDI sentinel and Run on, 12 an Oscillator or Wavetable track already
 // carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions, 14 the plan
-// may carry a "module" request.
-static constexpr int kProjectGeneratePromptVersion = 14;
+// may carry a "module" request, 15 a question gets a root "answer" in words and changes nothing.
+static constexpr int kProjectGeneratePromptVersion = 15;
 // The vendored header carries the pinned version (and the song schema the local grammar uses); it can never lag it.
 static_assert(generated::kProjectGeneratePromptVersion == kProjectGeneratePromptVersion,
               "re-vendor Source/AI/generated/ProjectGenerate.g.h from synth-platform (codegen:project-prompt) when the "

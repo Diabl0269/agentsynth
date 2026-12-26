@@ -6,9 +6,9 @@
 #include <vector>
 
 // KeyRing.h: keyboard reach for a panel's top bar (docs/development/accessibility.md#key-rings). The panel root keeps
-// real focus; a key on it puts a painted ring on the first control and Left/Right/Home/End move the ring across the
-// visible, enabled controls, the way the main toolbar's ring does. A screen reader hears the ringed control's name as
-// the panel's value. Message thread only.
+// real focus; a key on it puts a painted ring on the first control and Left/Right (going round at the ends) and
+// Home/End move the ring across the visible, enabled controls, the way the main toolbar's ring does. A screen reader
+// hears the ringed control's name as the panel's value. Message thread only.
 namespace synth::ui {
 
 class KeyRing {
@@ -46,6 +46,7 @@ public:
 
 private:
     void moveRingTo(juce::Component* stop);
+    void markStop(juce::Component* stop) const;
     void activate(juce::Component& stop);
     void announce() const;
 
@@ -54,6 +55,7 @@ private:
     Order order_;
     bool active_ = false;
     juce::Component::SafePointer<juce::Component> ringed_;
+    mutable juce::Component::SafePointer<juce::Component> marked_; // the KeyRingStop that was told it is ringed
 };
 
 /** A hidden child for the owner to add: test mode reads it by `componentId` as {"topBarRing": the ringed control's

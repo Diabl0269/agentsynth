@@ -149,7 +149,9 @@ std::vector<PlacedNote> placeTake(const HumTake& take) {
     if (take.settings.fixOctaves)
         foldOctaves(notes);
     // From the kept notes, not the cleaned ones, so switching a fix never moves the take's tuning.
-    const float offset = take.settings.correctTuning ? tuningOffset(take.notes) : 0.0f;
+    // Only with a key: as sung, each note is rounded on its own.
+    const bool correct = take.settings.correctTuning && take.settings.key.has_value();
+    const float offset = correct ? tuningOffset(take.notes) : 0.0f;
     const double amount = std::clamp(take.settings.gridAmount, 0.0, 1.0);
     if (amount <= 0.0)
         return asSung(notes, take, offset);

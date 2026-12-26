@@ -118,7 +118,7 @@ TEST(ModCurveGlyphMorph, AnUnknownKeyLandsAndTheSameCurveChangesNothing) {
 // it, so each one morphs. A new place that shows a curve's glyph registers here and reads glyph_morph::drawn.
 TEST(ModCurveGlyphMorph, EveryModCurveGlyphIsPaintedThroughTheMorphStore) {
     using namespace synth::test::source_scan;
-    EXPECT_TRUE(countCallSites(std::regex(R"(\bpaintModCurveGlyph\b)"), "").empty())
+    EXPECT_TRUE(countCallSites(std::regex(R"(\bpaintModCurveGlyph\b)"), "", {"paintModCurveGlyph"}).empty())
         << "the old instant glyph painter is gone";
     const std::map<std::string, int> owners{
         {"Source/UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h", 1},
@@ -126,10 +126,11 @@ TEST(ModCurveGlyphMorph, EveryModCurveGlyphIsPaintedThroughTheMorphStore) {
         {"Source/UI/ModuleViews/ModCurve/ModCurveChip.cpp", 1},
         {"Source/UI/Graph/GraphEditor/GraphEditorCableCurveChips.cpp", 1},
     };
-    expectCountsMatch("paintGlyphLevels", countCallSites(std::regex(R"(\bpaintGlyphLevels\s*\()"), ""), owners,
+    expectCountsMatch("paintGlyphLevels",
+                      countCallSites(std::regex(R"(\bpaintGlyphLevels\s*\()"), "", {"paintGlyphLevels"}), owners,
                       "EveryModCurveGlyphIsPaintedThroughTheMorphStore");
     std::map<std::string, int> uiTables;
-    for (const auto& [file, n] : countCallSites(std::regex(R"(\brenderTable\s*\()"), ""))
+    for (const auto& [file, n] : countCallSites(std::regex(R"(\brenderTable\s*\()"), "", {"renderTable"}))
         if (file.rfind("Source/UI/", 0) == 0)
             uiTables[file] = n;
     expectCountsMatch("renderTable", uiTables, {{"Source/UI/ModuleViews/ModCurve/ModCurveGlyphMorph.cpp", 1}},

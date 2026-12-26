@@ -59,6 +59,31 @@ juce::Path drawShapeIconPath(DrawShape shape) {
             p,
             {{3.0f, 17.0f}, {3.0f, 7.0f}, {9.0f, 7.0f}, {9.0f, 17.0f}, {15.0f, 17.0f}, {15.0f, 7.0f}, {21.0f, 7.0f}});
         break;
+    case DrawShape::Noise:
+        polyline(p, {{3.0f, 13.0f},
+                     {5.25f, 6.5f},
+                     {7.5f, 16.0f},
+                     {9.75f, 9.5f},
+                     {12.0f, 18.5f},
+                     {14.25f, 5.0f},
+                     {16.5f, 14.5f},
+                     {18.75f, 8.5f},
+                     {21.0f, 12.0f}});
+        break;
+    case DrawShape::Formula:
+        // f(x), slanted like a printed formula.
+        p.startNewSubPath(9.5f, 5.5f);
+        p.cubicTo(8.0f, 4.0f, 6.6f, 5.0f, 6.2f, 7.5f);
+        p.lineTo(4.6f, 16.5f);
+        p.cubicTo(4.2f, 19.0f, 3.0f, 20.0f, 1.5f, 18.8f);
+        polyline(p, {{3.6f, 10.5f}, {8.2f, 10.5f}});
+        p.startNewSubPath(12.6f, 6.0f);
+        p.quadraticTo(9.0f, 12.0f, 10.8f, 19.0f);
+        polyline(p, {{13.6f, 10.5f}, {17.6f, 16.0f}});
+        polyline(p, {{18.0f, 10.5f}, {13.2f, 16.0f}});
+        p.startNewSubPath(20.6f, 6.0f);
+        p.quadraticTo(23.2f, 12.5f, 18.8f, 19.0f);
+        break;
     }
     return p;
 }

@@ -44,7 +44,7 @@ struct AppUndoManager::RestoreMotion {
 // Undo and redo bump the edit serial for the same reason a fresh edit does: after a save, an undo moves the
 // document AWAY from what is on disk, so it has to read as modified.
 int AppUndoManager::applyHistorySteps(int count) {
-    if (count == 0)
+    if (count == 0 || (undoBlocker_ && undoBlocker_()))
         return 0;
     const RestoreMotion motion(graphEditor.getComponent());
     beginRestore();

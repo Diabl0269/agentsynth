@@ -178,9 +178,9 @@ TEST(TimelineTransportBarTest, EveryInteractiveChildHasATooltip) {
             ++tooltipClientsChecked;
         }
     }
-    // The 5 glyph buttons (the metronome's options and count-in are in its corner menu), the BPM/time-sig labels and
-    // the song key field.
-    EXPECT_EQ(tooltipClientsChecked, 8);
+    // The 5 glyph buttons (the metronome's options and count-in are in its corner menu), the BPM/time-sig labels, the
+    // Tap button, the song key field and the position readout.
+    EXPECT_EQ(tooltipClientsChecked, 10);
 }
 
 // ---- 7. RecordReadsRedWhenEngaged ----
@@ -190,46 +190,44 @@ TEST(TimelineTransportBarTest, EveryInteractiveChildHasATooltip) {
 TEST(TimelineTransportBarTest, RecordReadsRedWhenEngaged) {
     synth::theme::AppLookAndFeel lf;
     synth::ui::TimelineTransportBar bar;
-    bar.setSize(500, 28);
-
-    const juce::Colour recordRed(synth::ui::TimelineTransportBar::kRecordRedArgb);
-
-    EXPECT_NE(bar.getRecordGlyphColourForTest(), recordRed) << "idle record is a neutral outline";
-
-    bar.setRecordingState(true);
-    EXPECT_EQ(bar.getRecordGlyphColourForTest(), recordRed);
-
-    // With a real theme installed — whose accent every OTHER lit glyph uses — record stays red.
     bar.setLookAndFeel(&lf);
-    EXPECT_EQ(bar.getRecordGlyphColourForTest(), recordRed);
-    EXPECT_NE(lf.getTheme().colors.accent, recordRed) << "the test is only meaningful if they differ";
+    bar.setSize(500, 35);
+    const auto chipColour = [&] {
+        auto& record = bar.getRecordButton();
+        return record.createComponentSnapshot(record.getLocalBounds(), false).getPixelAt(3, record.getHeight() / 2);
+    };
+    const auto recordRed = juce::Colour(synth::ui::TimelineTransportBar::kRecordRedArgb);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        lf.applyTheme(theme);
+        bar.sendLookAndFeelChange();
+        ASSERT_NE(theme.colors.accent, recordRed) << "the test is only meaningful if they differ";
+        EXPECT_NE(chipColour(), recordRed) << theme.name << ": idle record is a neutral chip";
+        bar.setRecordingState(true);
+        EXPECT_EQ(chipColour().toDisplayString(false), recordRed.toDisplayString(false)) << theme.name;
+        bar.setRecordingState(false);
+        EXPECT_NE(chipColour(), recordRed) << theme.name;
+    }
     bar.setLookAndFeel(nullptr);
-
-    bar.setRecordingState(false);
-    EXPECT_NE(bar.getRecordGlyphColourForTest(), recordRed);
 }
 
-// ---- 8. GlyphButtonsAreSquareAndSpaced ----
+// ---- 8. GlyphButtonsShareOneSizeAndGap ----
 
-// The founder read the button row as "really dense": the glyphs are drawn inside a square, so a
-// squat slot flattened every one of them, and 4 px gaps ran them together. Pinned at both the full
-// strip height and a shorter one (the bar must never depend on getting the full 34 px).
-TEST(TimelineTransportBarTest, GlyphButtonsAreSquareAndSpaced) {
+// Every playback button is the same 28 x 24 chip, 4 px from the next, whole in a bar shorter than the full strip too.
+TEST(TimelineTransportBarTest, GlyphButtonsShareOneSizeAndGap) {
     synth::ui::TimelineTransportBar bar;
-
-    for (const int height : {34, 29}) {
+    for (const int height : {35, 34, 29}) {
         bar.setSize(500, height);
-
-        for (auto* button :
-             {&bar.getPlayStopButton(), &bar.getRecordButton(), &bar.getLoopButton(), &bar.getMetronomeButton()}) {
-            const auto bounds = button->getBounds();
-            EXPECT_EQ(bounds.getWidth(), bounds.getHeight()) << "height " << height << ": a squat slot squashes it";
-            EXPECT_GE(bounds.getWidth(), 12) << "height " << height;
+        const std::vector<juce::Button*> buttons = {&bar.getReturnToStartButton(), &bar.getPlayStopButton(),
+                                                    &bar.getRecordButton(), &bar.getLoopButton(),
+                                                    &bar.getMetronomeButton()};
+        for (size_t i = 0; i < buttons.size(); ++i) {
+            const auto bounds = buttons[i]->getBounds();
+            EXPECT_EQ(bounds.getWidth(), 28) << "height " << height;
+            EXPECT_EQ(bounds.getHeight(), 24) << "height " << height;
             EXPECT_TRUE(bar.getLocalBounds().contains(bounds)) << "height " << height;
+            if (i > 0)
+                EXPECT_EQ(bounds.getX() - buttons[i - 1]->getRight(), 4) << "height " << height;
         }
-
-        EXPECT_GE(bar.getRecordButton().getX() - bar.getPlayStopButton().getRight(), 6) << "height " << height;
-        EXPECT_GE(bar.getLoopButton().getX() - bar.getRecordButton().getRight(), 6) << "height " << height;
     }
 }
 

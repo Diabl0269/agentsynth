@@ -13,6 +13,7 @@
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/Timeline/DeleteTrackKey.h"
 
 namespace synth::ui {
@@ -183,6 +184,9 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     if (matchesAction(key, "mixerOpenColour", juce::KeyPress('c', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedColour();
 
+    if (matchesAction(key, "mixerResetLoudness", juce::KeyPress('u', juce::ModifierKeys::ctrlModifier, 0)))
+        return resetWholeSongLoudness();
+
     // Rebindable, Mixer category: the toolbar's Inserts / Sends / EQ toggles, through the same
     // MixerSectionLayout::toggleHidden a click calls, so a key and a click can never diverge.
     for (const auto section : {MixerSection::Inserts, MixerSection::Sends, MixerSection::Eq})
@@ -341,9 +345,13 @@ void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
     keyboardAway_ = isKeyboardAwayNow();
     syncFocusVisuals();
     repaint();
-    // On a strip such a press is a press on its track: the timeline row's selection rules.
+    // On a strip such a press is a press on its track: the timeline row's selection rules. A plain press on a control
+    // selects a strip outside the selection too, before the control acts; inside it, or with Cmd or Shift, the
+    // selection stays as it is.
     if (strip != nullptr && onSurface)
         selectFromStripPress(e, index);
+    else if (strip != nullptr && !e.mods.isCommandDown() && !e.mods.isShiftDown())
+        claimTrackSelection(pressed.feedingTracks.size() == 1 ? pressed.feedingTracks.front() : synth::TrackId{});
 }
 
 // The copy's column arrives through the rebuild; focus stays on this strip (resolveFocusAfterRebuild matches it by
@@ -449,7 +457,8 @@ bool MixerPanelComponent::armFocusedTrack() {
         return false;
     if (!onArmTrack)
         return false;
-    onArmTrack(entry.feedingTracks.front());
+    switchOnSelection(entry.component, TrackSwitch::Arm,
+                      [this, track = entry.feedingTracks.front()] { onArmTrack(track); });
     return true;
 }
 

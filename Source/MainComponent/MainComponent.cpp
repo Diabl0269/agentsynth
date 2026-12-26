@@ -4,8 +4,9 @@
 #include "Branding.h"
 #include "LaneHomeModel.h"
 #include "MainComponent/MainComponentUndoHistory.h"
-#include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
-#include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here
+#include "MainComponentCommandPalette.h" // commandPalette_ is destroyed here
+#include "MainComponentNameLinks.h"      // nameLinks_ is destroyed here
+#include "MainComponentTouchedControl.h"
 #include "MidiRemote/Surface/SurfaceController.h" // controlSurfaces_ is destroyed here
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -65,6 +66,11 @@
 //    cursor-move request so nudges fired faster than the audio thread applies them accumulate.
 //  - audioTakes_ are the in-flight takes; currentBundleDir_ is the bundle last saved to/opened from and
 //    decides where a take is written (chooseTakeFiles).
+//  - assetSourceDir_ is the bundle that was open when a factory preset or plain patch replaced the canvas: the
+//    timeline stays, so its "Audio/" refs still resolve there and the next save copies them from there. It is never a
+//    save target, and an open bundle wins over it (assetBundleDir).
+//  - discardedAutosaveDir_ is the bundle whose unsaved work the user answered Discard for. Its autosave is deleted
+//    only when that work is really replaced (or the app quits): the chooser that follows may still be cancelled.
 //  - programmaticApplyScopes is a stack because an undo of a COMBINED (graph + timeline) change
 //    performs two restores, each bracketed by AppUndoManager hooks. aiApplyScope has its own slot
 //    because its open/close pair is NOT guaranteed balanced (a failed applyJSONToGraph never fires
@@ -91,8 +97,8 @@
 //    timerCallback(); it is a SafePointer because the modal window can go away independently.
 //  - pluginScanService is settings-backed and UI-driven, installed into the process-wide
 //    DefaultHostedPluginBackend by the ctor and uninstalled by the dtor so a HostedPluginModule
-//    restoring a patch can resolve its identity. activeScanService is the one in use: ours, or the
-//    one already installed when this editor was built on an external engine (the plugin path).
+//    restoring a patch can resolve its identity. activeScanService is the one in use: ours, or, on
+//    an external engine (the plugin path), the engine's own, else whichever is already installed.
 //  - recentProjects is settings-backed with a single owner, restored on startup and rewritten after
 //    every successful bundle save/open.
 //  - remoteFeedbackOutputs_ is declared BEFORE remoteEngine, which holds a raw RemoteFeedbackSink*
@@ -292,7 +298,9 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 
 MainComponent::~MainComponent() {
     synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
+    touchedControl_.reset();                     // it listens to the whole desktop and reads the canvas
     nameLinks_.reset();                          // its hooks hold the canvas and the timeline
+    timelineOpsHost_.stopGainStaging();          // a timer that writes the status bar and the graph
     aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
     canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away
@@ -327,7 +335,7 @@ MainComponent::~MainComponent() {
     // safeguards; declaration order is the other).
     pluginWindowManager.closeAll();
 
-    // Uninstall what installHostedPluginObservers() installed. Both callbacks capture
+    // Uninstall what installHostedPluginObservers() installed. The callbacks capture
     // `this`, and on the plugin path the engine — and every hosted module in its graph — OUTLIVES
     // this editor-owned component (hosts close and reopen editors freely), so a latency change or
     // publish after this destructor would otherwise call through freed memory inside the host.
@@ -337,6 +345,7 @@ MainComponent::~MainComponent() {
         if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(node->getProcessor())) {
             hosted->onLatencyChanged = nullptr;
             hosted->onInstancePublished = nullptr;
+            hosted->onInstanceGoing = nullptr;
             hosted->onModSlotsUnresolved = nullptr;
         }
     }
@@ -425,6 +434,7 @@ MainComponent::~MainComponent() {
     audioEngine.setMidiCaptureSink(nullptr);
     automationRecorder.detach();
     undoManager.setRestoreHooks({}, {});
+    undoManager.setUndoBlocker({});
     // Also unbinds bottomDock's own fader/pan bindings via
     // GraphEditor::onBeforeDetachAllModuleComponents (wired in
     // wireTimelinePanelServicesAndShortcuts) -- bottomDock is declared AFTER graphEditor in

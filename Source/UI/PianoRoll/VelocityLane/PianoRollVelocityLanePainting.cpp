@@ -99,7 +99,11 @@ void PianoRollVelocityLane::paintScale(juce::Graphics& g, int gutter) {
 void PianoRollVelocityLane::paintSticks(juce::Graphics& g, int gutter) {
     const auto palette = paletteFor(*this);
     const float bottom = plotRect().getBottom();
-    const auto sticks = currentSticks();
+    auto sticks = currentSticks();
+    if (host_.leaving && !showsController()) {
+        const auto gone = host_.leaving();
+        sticks.insert(sticks.end(), gone.begin(), gone.end());
+    }
     if (readout_.isValid())
         shown_.reset(); // re-found below; a readout whose stick is off-screen must not linger
     for (const auto& s : sticks) {
@@ -107,8 +111,8 @@ void PianoRollVelocityLane::paintSticks(juce::Graphics& g, int gutter) {
             continue;
         const auto it = preview_.find(s.id);
         const int velocity = it != preview_.end() ? it->second : s.velocity;
-        const float headY = yForVelocity(velocity);
-        g.setColour((s.selected ? palette.selected : s.colour).withMultipliedAlpha(velocityAlpha(s.id)));
+        const float headY = bottom - (bottom - yForVelocity(velocity)) * s.grow;
+        g.setColour((s.selected ? palette.selected : s.colour).withMultipliedAlpha(velocityAlpha(s.id) * s.alpha));
         g.fillRect((float)s.x - 1.0f, headY, 2.0f, bottom - headY);
         g.fillEllipse((float)s.x - 3.0f, headY - 3.0f, 6.0f, 6.0f);
         if (s.id == readout_)

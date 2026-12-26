@@ -26,6 +26,7 @@
 #include <array>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -43,6 +44,12 @@ struct OutputPair;        // Mixer/OutputPair.h
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
 // the tracks-feeding row. A background click (not on a control) selects the strip's macro on the
 // canvas (docs/mixer/panel.md#what-the-mixer-shows's "clicking a column selects its macro").
+namespace synth::ui {
+enum class TrackSwitch; // MixerTrackSelectionHost.h
+}
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::ui {
 
 class MixerColumnComponent
@@ -120,9 +127,13 @@ public:
     bool beginHeaderRename() { return header_.beginNameEdit(); }
     /** The name the strip's header shows. */
     juce::String stripName() const { return header_.getDisplayName(); }
-    /** "<control> on <strip>" for the learnable control that is or holds `control`; empty when it is none. */
-    juce::String askLabelFor(const juce::Component* control) const;
+    /** This strip, and the learnable control on it that is or holds a component, for the AI panel. */
+    synth::ui::asksynthy::ControlRef controlOwner() const;
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
     void toggleSoloed();
+    /** Set by the panel: M and S run through it, so a press on a selected strip reaches every selected strip. Unset,
+     *  they act on this strip. */
+    std::function<void(synth::ui::TrackSwitch, const std::function<void()>& actHere)> aroundSwitch;
 
     /** The fader nudged one undo step, or false when nothing is bound (Direct-column-style
      *  no-op) or the fader has no live param (post-unbind). */
@@ -388,6 +399,8 @@ public:
     void setLift(float lift);
 
 private:
+    void toggleOwnMuted();
+    void toggleOwnSoloed();
     /** The strips linked with this one (not itself), found in the graph by uuid, so a hidden strip follows too. */
     std::vector<juce::AudioProcessorGraph::Node*> linkedPeerNodes();
     std::vector<juce::AudioParameterFloat*> linkedPeerGains();

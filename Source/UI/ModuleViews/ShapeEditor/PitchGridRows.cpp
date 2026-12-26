@@ -331,23 +331,21 @@ void PitchGridRows::resized() {
     auto row2 = getLocalBounds().withTrimmedTop(kSecondRowTop).withHeight(kRowHeight);
     // The caption "Snap" shows only while the button with it fits the row; otherwise it is icon only (its tooltip
     // starts with the name).
-    snap_.setLabel("Snap", false);
-    const int pickerWidth = kPillGap / 2 + snapMode_.getFixedWidth();
-    if (kRow1WithoutSnap + snap_.getPreferredWidthFor("Snap") + pickerWidth <= getWidth())
-        snap_.setButtonText("Snap");
+    const int pickerWidth = kPillGap + snapMode_.getFixedWidth();
+    snap_.setLabel("Snap", kRow1WithoutSnap + snap_.getPreferredWidthFor("Snap") + pickerWidth <= getWidth());
     gridLabel_.setBounds(row1.removeFromLeft(kRowsGridLabelWidth).withTrimmedRight(kCaptionGap));
     kind_.setBounds(row1.removeFromLeft(kKindWidth));
     row1.removeFromLeft(kGroupGap);
     levelLabel_.setBounds(row1.removeFromLeft(kLevelLabelWidth).withTrimmedRight(kCaptionGap));
     level_.setBounds(row1.removeFromLeft(kLevelWidth));
     row1.removeFromLeft(kPillGap);
-    // The two chips are as tall as the whole first row, for their ring room.
+    // The two chips paint their 24 px in the middle of the whole first row.
     const auto chipRow = [&](juce::Rectangle<int>& from, int width) {
         auto cell = from.removeFromLeft(width);
         return cell.withY(firstRow.getY()).withHeight(firstRow.getHeight());
     };
     snap_.setBounds(chipRow(row1, snap_.getPreferredWidth()));
-    row1.removeFromLeft(kPillGap / 2);
+    row1.removeFromLeft(kPillGap);
     snapMode_.setBounds(chipRow(row1, snapMode_.getFixedWidth()));
 
     auto steps = row2;

@@ -61,8 +61,13 @@ TEST(TakeTuning, TheSameMelodyShiftedGivesTheSameNotes) {
     const std::vector<int> tune{60, 62, 64, 65, 67, 65, 64, 62};
     const auto clean = sung({60.0f, 62.05f, 63.95f, 65.0f, 67.1f, 64.9f, 64.0f, 62.0f});
     for (int cents = -40; cents <= 40; ++cents)
-        for (auto mode : {MelodyMode::AsSung, MelodyMode::SnapToKey})
-            EXPECT_EQ(pitchesOf(notesToMelody(shifted(clean, (float)cents), options(mode))), tune) << cents;
+        EXPECT_EQ(pitchesOf(notesToMelody(shifted(clean, (float)cents), options(MelodyMode::SnapToKey))), tune)
+            << cents;
+}
+
+TEST(TakeTuning, AsSungRoundsEachNoteOnItsOwn) {
+    const auto notes = sung({59.7f, 61.7f, 63.7f, 64.4f});
+    EXPECT_EQ(pitchesOf(notesToMelody(notes, options())), (std::vector<int>{60, 62, 64, 64}));
 }
 
 // Regression test for FRO3230: the guard above on real singing, centred first so the shift stays inside a half step.
@@ -71,11 +76,10 @@ TEST(TakeTuning, ARealSingersTakeShiftedGivesTheSameNotes) {
     const float own = tuningOffset(notes);
     EXPECT_NEAR(own, -0.29f, 0.03f);
     notes = shifted(notes, -100.0f * own);
-    for (auto mode : {MelodyMode::AsSung, MelodyMode::SnapToKey}) {
-        const auto expected = pitchesOf(notesToMelody(notes, options(mode)));
-        for (int cents = -40; cents <= 40; cents += 5)
-            EXPECT_EQ(pitchesOf(notesToMelody(shifted(notes, (float)cents), options(mode))), expected) << cents;
-    }
+    const auto snap = options(MelodyMode::SnapToKey);
+    const auto expected = pitchesOf(notesToMelody(notes, snap));
+    for (int cents = -40; cents <= 40; cents += 5)
+        EXPECT_EQ(pitchesOf(notesToMelody(shifted(notes, (float)cents), snap)), expected) << cents;
 }
 
 TEST(TakeTuning, AnInTuneTakeIsUnchanged) {

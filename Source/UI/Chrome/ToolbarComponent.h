@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 // ToolbarComponent  (docs/layout/chrome.md#toolbar)
@@ -61,9 +62,12 @@ public:
     void paintOverChildren(juce::Graphics& g) override;
 
     // Roving keyboard focus (docs/layout/chrome.md#toolbar): the toolbar is one Tab stop; while it holds
-    // focus, Left/Right/Home/End move a ring across the visible, enabled buttons (no wrap) and
-    // Space/Return press the ringed one. Plain keys only; modified chords bubble up unhandled.
+    // focus, Left/Right move a ring across the visible, enabled buttons, going round at the ends, Home/End jump
+    // to the ends and Space/Return press the ringed one. Down and Escape leave through onLeave. Plain keys only;
+    // modified chords bubble up unhandled.
     bool keyPressed(const juce::KeyPress& key) override;
+    // Moves the keyboard off the bar; false when it could not, so the key bubbles on. Set by the owner.
+    std::function<bool()> onLeave;
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
 

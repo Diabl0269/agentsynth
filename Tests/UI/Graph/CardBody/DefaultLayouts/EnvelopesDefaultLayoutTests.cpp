@@ -17,6 +17,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
@@ -56,7 +57,7 @@ bool isPill(const juce::Component& component) {
 juce::ToggleButton* chromeToggle(ModuleComponent& card, const juce::String& text) {
     for (auto* child : card.getChildren())
         if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child);
-            toggle != nullptr && toggle->getButtonText() == text)
+            toggle != nullptr && (toggle->getButtonText() == text || toggle->getTitle() == text))
             return toggle;
     return nullptr;
 }
@@ -243,7 +244,7 @@ TEST(EnvelopesDefaultLayout, AStageSwapKeepsItsBoundsAndTheCardsHeight) {
     EXPECT_TRUE(body->findWidget("sustain")->isVisible()) << "Sustain has no division";
 }
 
-TEST(EnvelopesDefaultLayout, TheEnvelopeToggleClosesAndReopensTheViewAndTheFooterHoldsTheTogglePills) {
+TEST(EnvelopesDefaultLayout, TheEnvelopeToggleClosesAndReopensTheViewFromTheSamePlace) {
     CardCanvas canvas;
     const auto id = canvas.add(std::make_unique<ADSRModule>(), 0, 0);
     canvas.editor.updateComponents();
@@ -252,16 +253,19 @@ TEST(EnvelopesDefaultLayout, TheEnvelopeToggleClosesAndReopensTheViewAndTheFoote
     auto* scope = dynamic_cast<juce::ToggleButton*>(card->findChildWithID("scopeToggle"));
     ASSERT_NE(toggle, nullptr);
     ASSERT_NE(scope, nullptr);
-    EXPECT_TRUE(isPill(*toggle));
+    EXPECT_FALSE(isPill(*toggle)) << "an icon, as on the Filter card";
     EXPECT_FALSE(isPill(*scope)) << "Show Scope is the header chip";
     EXPECT_TRUE(isPill(*card->getCardBody()->findWidget("poly")));
-    EXPECT_LE(toggle->getBottom(), card->getCardBody()->findWidget("attack")->getY())
-        << "the pills are in the mode row";
+    const auto* graph = card->getCardBody()->findView(synth::CardView::Envelope);
+    EXPECT_LE(toggle->getBottom() - synth::ui::kCardChipRoom, graph->getY()) << "above the graph";
+    EXPECT_EQ(toggle->getRight() - synth::ui::kCardChipRoom, graph->getRight()) << "over its right corner";
+    const auto place = toggle->getBounds();
 
     const int height = card->getHeight();
     toggle->setToggleState(false, juce::sendNotificationSync);
     EXPECT_FALSE(card->getCardBody()->findView(synth::CardView::Envelope)->isVisible());
     EXPECT_LT(card->getHeight(), height);
+    EXPECT_EQ(toggle->getBounds(), place) << "it stays under the pointer";
     toggle->setToggleState(true, juce::sendNotificationSync);
     EXPECT_EQ(card->getHeight(), height);
 }

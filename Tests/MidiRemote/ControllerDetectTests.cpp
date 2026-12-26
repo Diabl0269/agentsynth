@@ -15,6 +15,7 @@ RemoteEvent event(MessageType type, int channel, int number, RemoteEventKind kin
     e.specChannel = static_cast<std::uint8_t>(channel);
     e.specNumber = static_cast<std::uint16_t>(number); // 16 bits: an nrpn address is 14-bit
     e.kind = kind;
+    e.rawValue = 64; // a middle value: a CC that only says 0 or 127 is a button
     return e;
 }
 
@@ -81,13 +82,13 @@ TEST(ControllerDetectTests, NewControlsTakeTheNextFreeGridCellInTouchOrder) {
     EXPECT_EQ(controls[9].layout.col, 1);
 }
 
-TEST(ControllerDetectTests, FreedCellIsReusedBeforeTheGridGrows) {
+TEST(ControllerDetectTests, AKindsRowContinuesAfterItsLastCell) {
     std::vector<Control> controls;
     for (int i = 0; i < 3; ++i)
         controls.push_back(makeDetectedControl(event(MessageType::cc, 1, 21 + i), controls));
     controls.erase(controls.begin() + 1); // the user deleted the middle one
     const auto next = makeDetectedControl(event(MessageType::cc, 1, 30), controls);
-    EXPECT_EQ(next.layout.col, 1);
+    EXPECT_EQ(next.layout.col, 3) << "a kind's row continues at its end, in touch order";
     EXPECT_EQ(next.layout.row, 0);
 }
 
@@ -279,4 +280,63 @@ TEST(ControllerDetectTests, FoldRefusesWhenThePreviousControlIsNotAnAbs7Cc) {
 
     controls.clear(); // the control the previous event created was deleted meanwhile
     EXPECT_FALSE(foldIntoPairedControl(controls, lastDetected(alreadyPaired, first), ccAt(1, 53, 101)));
+}
+
+// -- Types and rows ----------------------------------------------------------------------------------
+
+TEST(ControllerDetectTests, ACcThatOnlySays0Or127IsAButton) {
+    for (const int value : {0, 127}) {
+        auto e = event(MessageType::cc, 1, 21);
+        e.rawValue = static_cast<std::uint8_t>(value);
+        const auto control = makeDetectedControl(e, {});
+        EXPECT_EQ(control.kind, ControlKind::button) << value;
+        EXPECT_EQ(control.name, "CC 21") << "Auto names by the message";
+    }
+}
+
+TEST(ControllerDetectTests, AChosenTypeSetsKindAndCountsNamesUpPerType) {
+    std::vector<Control> controls;
+    for (int i = 0; i < 3; ++i)
+        controls.push_back(makeDetectedControl(event(MessageType::cc, 1, 21 + i), controls, ControlKind::fader));
+    controls.push_back(makeDetectedControl(event(MessageType::note, 1, 60), controls, ControlKind::button));
+    EXPECT_EQ(controls[0].name, "Fader 1");
+    EXPECT_EQ(controls[2].name, "Fader 3");
+    EXPECT_EQ(controls[2].kind, ControlKind::fader);
+    EXPECT_EQ(controls[3].name, "Button 1");
+    EXPECT_EQ(controls[3].kind, ControlKind::button);
+    EXPECT_EQ(makeDetectedControl(event(MessageType::pitchBend, 1, 0), controls, ControlKind::fader).name, "Fader 4");
+}
+
+TEST(ControllerDetectTests, EachKindContinuesItsOwnRowElseTakesTheFirstEmptyOne) {
+    std::vector<Control> controls;
+    const auto add = [&](int cc, ControlKind kind) {
+        controls.push_back(makeDetectedControl(event(MessageType::cc, 1, cc), controls, kind));
+        return controls.back().layout;
+    };
+    EXPECT_EQ(add(1, ControlKind::fader).row, 0);
+    EXPECT_EQ(add(2, ControlKind::button).row, 1);
+    const auto fader = add(3, ControlKind::fader);
+    EXPECT_EQ(fader.row, 0);
+    EXPECT_EQ(fader.col, 1);
+    const auto button = add(4, ControlKind::button);
+    EXPECT_EQ(button.row, 1);
+    EXPECT_EQ(button.col, 1);
+}
+
+TEST(ControllerDetectTests, AFullRowContinuesOnTheNextEmptyRow) {
+    std::vector<Control> controls;
+    for (int i = 0; i < kAutoLayoutColumns + 2; ++i)
+        controls.push_back(makeDetectedControl(event(MessageType::cc, 1, 1 + i), controls, ControlKind::knob));
+    EXPECT_EQ(controls[kAutoLayoutColumns].layout.row, 1);
+    EXPECT_EQ(controls[kAutoLayoutColumns].layout.col, 0);
+    EXPECT_EQ(controls[kAutoLayoutColumns + 1].layout.row, 1);
+    EXPECT_EQ(controls[kAutoLayoutColumns + 1].layout.col, 1);
+}
+
+TEST(ControllerDetectTests, FoldKeepsAChosenTypesName) {
+    const auto first = ccAt(1, 53, 100);
+    std::vector<Control> controls = {makeDetectedControl(first, {}, ControlKind::fader)};
+    EXPECT_TRUE(foldIntoPairedControl(controls, lastDetected(controls[0], first), ccAt(1, 21, 102)));
+    EXPECT_EQ(controls[0].name, "Fader 1");
+    EXPECT_EQ(controls[0].message.number, 21);
 }

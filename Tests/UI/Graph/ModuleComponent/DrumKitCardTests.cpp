@@ -222,8 +222,8 @@ TEST(DrumKitCard, EveryNewControlHasAnAccessibleNameAndATooltip) {
     EXPECT_FALSE(pads.grid().getTitle().isEmpty());
     EXPECT_FALSE(pads.grid().getTooltip().isEmpty());
     auto& controls = pads.controls();
-    EXPECT_TRUE(controls.noteStepper().getTooltip().contains("plays when this note arrives"));
-    EXPECT_EQ(controls.noteStepper().getTitle(), "Plays on key for " + scene.kit().pad(pads.grid().picked()).name);
+    EXPECT_TRUE(controls.noteStepper().getTooltip().contains("plays when this key arrives"));
+    EXPECT_EQ(controls.noteStepper().getTitle(), "Trigger key for " + scene.kit().pad(pads.grid().picked()).name);
     EXPECT_TRUE(controls.tuneKeyField().getTooltip().contains("Tune snaps to this key"));
     EXPECT_EQ(controls.tuneKeyField().getTitle(), "Tune scale, own key");
 }
@@ -369,7 +369,6 @@ struct Surface {
     juce::Rectangle<float> outer;
     juce::Point<float> dot;
     std::vector<std::pair<juce::String, juce::Rectangle<float>>> content;
-    bool onRight = false; // a pad tile's dot stands on its right edge; a tab's on its left
 };
 
 float textWidth(const juce::String& text, float height) {
@@ -425,7 +424,7 @@ std::vector<Surface> padSurfacesFor(CardCanvas& canvas, int padCount) {
             continue;
         const auto tile = card->getLocalArea(&grid, grid.padBounds(0)).toFloat() + card->getPosition().toFloat();
         const auto local = tile.toNearestInt().withZeroOrigin();
-        Surface s{padCount > DrumPadGrid::kTallPadLimit ? "short pad tile" : "pad tile", tile, cable.p2, {}, true};
+        Surface s{padCount > DrumPadGrid::kTallPadLimit ? "short pad tile" : "pad tile", tile, cable.p2, {}};
         // The name's letters: 12 px centred in the 14 px name box, clear of its top and bottom pixel.
         s.content.push_back(
             {"pad name", (DrumPadGrid::nameBounds(local).toFloat().reduced(0.0f, 1.0f) + tile.getPosition())});
@@ -481,14 +480,9 @@ void expectClear(const Surface& s) {
     SCOPED_TRACE(s.what.toStdString());
     const float radius = kDot * 0.5f;
     const auto dot = juce::Rectangle<float>(s.dot.x - radius, s.dot.y - radius, kDot, kDot);
-    if (s.onRight) {
-        EXPECT_NEAR(s.outer.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.5f)
-            << "a pad's dot stands 10 px in from the tile's right edge";
-        EXPECT_NEAR(s.dot.y, s.outer.getCentreY(), 0.5f) << "and on the tile's vertical middle";
-    } else {
-        EXPECT_NEAR(dot.getX() - s.outer.getX(), synth::ui::kParkedEdgeMargin, 0.5f)
-            << "a tab's dot stands 10 px in from the outer left edge";
-    }
+    EXPECT_NEAR(s.outer.getRight() - dot.getRight(), synth::ui::kParkedEdgeMargin, 0.5f)
+        << "the dot stands 10 px in from the outer right edge";
+    EXPECT_NEAR(s.dot.y, s.outer.getCentreY(), 0.5f) << "and on its vertical middle";
     EXPECT_TRUE(s.outer.reduced(1.0f).contains(dot)) << "the whole dot lies inside the border";
     for (const auto& [name, rect] : s.content) {
         SCOPED_TRACE(name.toStdString());
@@ -601,7 +595,7 @@ TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
             const int clear = (int)(synth::ui::kParkedEdgeMargin + kDot) + 6;
             for (auto* s : {&strip, &empty}) {
                 s->setLookAndFeel(&lookAndFeel);
-                s->setLabelClearLeft(clear);
+                s->setLabelClearRight(clear);
                 for (int i = 0; i < s->getNumSegments(); ++i)
                     s->setSegmentDotParked(i, true); // a dot on every tab: each title keeps clear of it
                 s->setSize(232, 24);
@@ -616,9 +610,10 @@ TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
                 const auto ink = differingBox(withTitles, without, segment->getBounds().reduced(1));
                 EXPECT_FALSE(ink.isEmpty());
                 EXPECT_TRUE(area.expanded(0, 1).contains(ink)) << "the title stays in its label area";
-                // One pixel of slack: a glyph's anti-aliased edge can bleed a pixel left of its layout box on some
+                // One pixel of slack: a glyph's anti-aliased edge can bleed a pixel past its layout box on some
                 // platforms.
-                EXPECT_GE(ink.getX() - segment->getX(), clear - 1) << "and clear of the dot's room at the tab's left";
+                EXPECT_GE(segment->getRight() - ink.getRight(), clear - 1)
+                    << "and clear of the dot's room at the tab's right";
             }
             strip.setLookAndFeel(nullptr);
             empty.setLookAndFeel(nullptr);

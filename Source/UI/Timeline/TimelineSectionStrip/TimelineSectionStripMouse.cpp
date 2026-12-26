@@ -7,6 +7,7 @@
 
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/ReorderDrag/ReorderDragAnimator.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -255,7 +256,7 @@ std::optional<TimelineSectionStrip::Block> TimelineSectionStrip::blockOf(synth::
     block.id = id;
     block.section = placement->section;
     block.name = section->name;
-    block.colour = colourGlide_.drawn(section->id.value, juce::Colour(section->colourArgb));
+    block.colour = colourGlide_->drawn(section->id.value, juce::Colour(section->colourArgb));
     block.startBeat = placement->startBeat;
     block.lengthBeats = section->lengthBeats;
     block.count = (int)doc_->placementsOf(placement->section).size();
@@ -467,6 +468,17 @@ void TimelineSectionStrip::commitBlockDrop(synth::SectionDropMode mode) {
     std::vector<synth::PlacementId> ids;
     for (const auto& member : dragMembers_)
         ids.push_back(member.block.id);
+    // Refused (a frozen track): the edit still runs so the doc says why, then the drag settles back as on Esc.
+    if (doc_->timeEditRefusal().isNotEmpty()) {
+        performEdit([this, &ids, target, mode] {
+            if (dragCopy_)
+                doc_->placeSectionsTogether(ids, target, mode, secondsPerBeat());
+            else
+                doc_->movePlacementsTogether(ids, target, mode, secondsPerBeat());
+        });
+        cancelBlockDrag();
+        return;
+    }
     for (std::size_t i = 0; i < dragMembers_.size() && i < dragPlan_.group.size(); ++i)
         dragMembers_[i].settleX = (float)xAtBeat(dragPlan_.group[i].second);
     dragSettleX_ = (float)xAtBeat(target + dragLeadBeats_);

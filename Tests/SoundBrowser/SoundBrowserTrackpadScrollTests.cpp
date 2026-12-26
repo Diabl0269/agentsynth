@@ -1,6 +1,5 @@
 // The Sounds list under a trackpad swipe: an even step per display frame at 60 and 120 Hz with one move per frame, a
 // fling into the top stops there without moving back, and a swipe into the top it sits on moves nothing.
-#include "../App/MainComponent/MainComponentTestFixture.h"
 #include "../UI/Layout/TrackpadSwipeHarness.h"
 #include "../UI/Timeline/TimelinePanel/TimelinePanelTestEvents.h"
 #include "SoundBrowserTestKit.h"

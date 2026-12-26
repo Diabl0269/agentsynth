@@ -4,6 +4,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -106,7 +107,7 @@ void StepGridRandomizePanel::applyColours() {
 
 void StepGridRandomizePanel::lookAndFeelChanged() { applyColours(); }
 
-void StepGridRandomizePanel::paint(juce::Graphics& g) { g.fillAll(theme::themeOf(*this).colors.surfaceHi); }
+void StepGridRandomizePanel::paint(juce::Graphics& g) { theme::fillPopoverContent(g, *this); }
 
 void StepGridRandomizePanel::resized() {
     auto area = getLocalBounds().reduced(kPad);

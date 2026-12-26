@@ -77,7 +77,8 @@ struct CardBodyItem {
         false; ///< A knob in the Out lane or a small-knob lane: the small dial (caption above, value box below).
     bool underColumns = false; ///< A lane cell placed under its lane's columns (CardParamItem::underColumns).
     /** A Sync button (CardWidget::Sync) in a lane: no cell of its own; it sits at the end of the caption of the control
-     *  after it (`syncHosts`: that control's item index in each section that lists the button). */
+     *  after it (`syncHosts`: that control's item index in each section that lists the button), or on the lane's title
+     *  when it switches several controls (cardbody::laneTitleSyncOf). */
     bool sync = false;
     std::vector<int> syncHosts;
     /** Where the last applied layout put this control in a lane grid (the keyboard reads it): the lane, its column and
@@ -88,6 +89,7 @@ struct CardBodyItem {
         int row = 0;
         int gridY = 0;
         int gridX = 0;
+        bool feelCell = false; ///< the cell has a length knob, so its Sync button is read before the knob
     };
     mutable LaneSpot laneSpot;
     bool keyField = false; ///< The sequencers' Key: a follow-or-own key field in a wider cell (a Choice otherwise).
@@ -100,7 +102,8 @@ struct CardBodyItem {
     juce::String key() const;
     /** The text the card shows for this parameter: the override, else the parameter's name. */
     juce::String captionText() const;
-    /** True when this item stands in a lane as the Sync button of another control's caption (no cell of its own). */
+    /** True when this item stands in a lane as a Sync button, in another control's caption or on the lane's title (no
+     * cell of its own). */
     bool isLaneSync(const CardBodyPlan& plan) const;
 };
 
@@ -202,16 +205,8 @@ struct CardBodyPlan {
     /** Built by forFace: items name their own member nodes, so a parameter id alone is not an item's key. */
     bool face = false;
 
-    /** A card chrome toggle (Show Envelope Graph) that takes a pill at the right end of the mode row, after the
-     * layout's own controls: `widget` is the card's button (null when only measuring) and `text` its label. Set by the
-     * card (CardBody::setModeRowChromeToggles) or by the size estimate; used only by a plan that has a mode row. */
-    struct ModeRowPill {
-        juce::Component* widget = nullptr;
-        juce::String text;
-    };
-    mutable std::vector<ModeRowPill> modeRowPills;
     /** The mode row's y range in card pixels after the last layout (-1 before the first); the keyboard order reads a
-     *  chrome pill and a combo of the row as one line. */
+     *  pill and a combo of the row as one line. */
     mutable int modeRowTop = -1;
     mutable int modeRowBottom = -1;
 
@@ -270,6 +265,12 @@ struct CardBodyPlan {
 /** True when `condition` holds for `module` now: a choice's value string or a bool's "true"/"false"
  *  is in `is`. A parameter the module lacks, or of another type, never applies its effect (true). */
 bool cardConditionHolds(const CardCondition& condition, juce::AudioProcessor& module);
+
+/** True when `item` is the large knob on a note-division choice (NoteLengthKnob). */
+bool cardBodyIsSteppingKnob(const CardBodyItem& item);
+/** The room a cell keeps under its knob for the S | T | D picker: 0 unless the item, or a member of its swap
+ *  group, is a stepping knob (so the free knob's cell has it too and nothing moves on a flip). */
+int cardBodyFeelRoom(const CardBodyPlan& plan, int group, int item);
 
 /** The segments a switch for `param` shows, left to right: a choice's values, a bool's off and on
  *  texts; empty for any other parameter. */

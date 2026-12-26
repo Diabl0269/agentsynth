@@ -606,18 +606,18 @@ public:
         module is still rendering, one transition behind. */
     bool isBypassed() const { return outputStage_.bypassedForRender(bypassedParam->get()); }
     void setBypassed(bool b) { bypassedParam->setValueNotifyingHost(b ? 1.0f : 0.0f); }
-
     /** Whether this module opted into `addMuteParameter()` (internal-only nodes such as Track In and Track Audio do
      *  not). A caller fanning `setMuted` out over arbitrary modules MUST check this first: `isMuted()` assumes it. */
     bool hasMuteParameter() const { return mutedParam != nullptr; }
-
     bool isMuted() const { return outputStage_.mutedForRender(mutedParam->get()); }
     void setMuted(bool m) { mutedParam->setValueNotifyingHost(m ? 1.0f : 0.0f); }
     /** Message thread: a scale audition is heard through this module even while muted; see AuditionMonitor. */
     void setAuditionAudible(bool on) noexcept { outputStage_.setAuditionAudible(on); }
     bool isAuditionAudible() const noexcept { return outputStage_.auditionAudible(); }
     void setChainFrozen(bool on) noexcept { outputStage_.setFrozen(on); }
+    bool isChainFrozen() const noexcept { return outputStage_.frozen(); }
     void setCableProbe(synth::CableProbe* probe) noexcept { outputStage_.setCableProbe(probe); }
+    synth::ListenPoint& listenPoint() noexcept { return outputStage_.listenPoint(); }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override = 0;
     void releaseResources() override {}
@@ -740,43 +740,14 @@ public:
 
     virtual std::vector<ModulationTarget> getModulationTargets() const { return {}; }
 
-    /** The parameter a modulation target's knob is attached to: the one whose `paramID` equals
-        `target.paramId` when that is set, else the one whose display name equals `target.name`.
-        Null for a target with no knob of its own (a bare CV jack such as Oscillator's Pitch). */
-    /** The raw CV channel that modulates parameter `paramId`, or -1 when no jack drives it. One pass
-        over getModulationTargets(): a target matches when its `paramId` equals `paramId`, or when it
-        declares no `paramId` and its `name` equals that parameter's display name (the knob-binding
-        fallback). The ONE rule the canvas modulator picker and a patch's "destParam" both use. */
-    int modulationChannelForParam(const juce::String& paramId) const {
-        if (paramId.isEmpty())
-            return -1;
-        juce::String displayName;
-        for (auto* param : getParameters()) {
-            if (auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
-                ranged != nullptr && ranged->paramID == paramId) {
-                displayName = ranged->getName(64);
-                break;
-            }
-        }
-        for (const auto& target : getModulationTargets()) {
-            if (target.paramId == paramId)
-                return target.channelIndex;
-            if (target.paramId.isEmpty() && displayName.isNotEmpty() && target.name == displayName)
-                return target.channelIndex;
-        }
-        return -1;
-    }
+    /** The raw CV channel that modulates parameter `paramId`, or -1 when no jack drives it. */
+    int modulationChannelForParam(const juce::String& paramId) const;
 
-    const juce::RangedAudioParameter* parameterForModTarget(const ModulationTarget& target) const {
-        for (auto* param : getParameters()) {
-            auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
-            if (ranged == nullptr)
-                continue;
-            if (target.paramId.isNotEmpty() ? ranged->paramID == target.paramId : ranged->getName(100) == target.name)
-                return ranged;
-        }
-        return nullptr;
-    }
+    /** The knob of a modulation target (by `paramId`, else display name), or null for a bare CV jack. */
+    const juce::RangedAudioParameter* parameterForModTarget(const ModulationTarget& target) const;
+
+    /** The CV on `param`'s modulation input that moves it from `base` to `value`, both in the parameter's units. */
+    virtual float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const;
 
     /** Per-block read of a parameter-CV jack: the block's first sample, or 0 when the graph handed
         this module fewer channels than `channel` (nothing patched into a jack reads as silence). */

@@ -43,7 +43,7 @@ A control the layout renames shows the new name as its caption (a toggle's text)
 parameter name as the caption's tooltip; its component ID stays the parameter's own name.
 
 Around the body, `layoutDefaultContent(bool apply)` adds the card's chrome (Sampler and Wavetable
-rows above it; the LFO wave editor, Show Envelope Graph / Response / Spectrum / Scope rows below it;
+rows above it; the LFO wave editor and the open scope and response panels below it;
 the More row last). It runs twice per size change: once with `apply = false` to measure the
 height, once with `apply = true` from `resized()` to position the children, and the card body's
 own `layout(apply)` follows the same rule. A long card function such as `layoutDefaultContent` gets a new step by extracting a named sibling function first, never by growing the function itself.
@@ -228,11 +228,8 @@ layout adds it.
   widget. A fader, combo, switch or stepper carries its caption inline on its left, in the pill's
   12 px text; the pills keep their width and the rest share what is left. Items that do not fit wrap
   onto another row, 28 px tall each.
-- **Chrome toggles join it.** On a lane card with a mode row they are pills at that row's right end instead
-  ([lane presentation](module-card-layout.md#lane-presentation)). On a card whose layout has a footer, Show Envelope Graph (the ADSR)
-  and the Filter's morph pills are pills at the end
-  of the row instead of full-width
-  rows; the panels they open sit above the row. **Poly** is card chrome too: a footer card puts the
+- **Picture toggles never join it**: they are icons over their picture
+  ([lane presentation](module-card-layout.md#lane-presentation)). **Poly** is card chrome too: a footer card puts the
   `poly` toggle in the footer unless the layout places it elsewhere or hides it, so a default layout
   never lists it. The Poly pill is the one pill that does not toggle itself: a click switches the module's whole
   voice graph as one undo step ([`modulation.md`](../modules/modulation.md#the-poly-toggle)), and the pill then
@@ -357,7 +354,17 @@ out as its own run, by the same measure-and-apply walk:
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
   fader keeps the feel, a key step stops at the ends of the feel. The picker is its own Tab stop, right after its fader, named after its stage to a screen reader ("Attack feel"). Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
-- **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
+- **The note-division knob and its S | T | D picker.** A large knob on a note-division choice (`NoteLengthKnob`,
+  `CardWidgets/NoteLengthKnob.h`; the synced LFO Rate and Delay Time in the default layouts) has exactly the bounds
+  of the free knob it swaps with, and a three-segment picker under it. The picker is a sibling component placed under
+  the knob, and the cell keeps its room for both members of the swap, so a Sync flip moves nothing and changes no card
+  size. The knob steps the lengths of the current feel, the picker the feel; both write the one choice parameter, so
+  one pick, key or drag is one undo step and nothing new is saved. A length has the same place on the dial in every
+  feel (`NoteLengthSteps`, shared with the fader). The LFO's "2/1", "4/1" and "8/1" exist only straight: there T and D
+  are dimmed with the tooltip "Triplet and dotted stop at 1/1", and while T or D is picked the knob stops at 1/1. On
+  the knob Up/Down (and the wheel) step the length and Left/Right move the feel; the picker is its own Tab stop, after
+  the knob. Synced and free values are separate parameters, so each is remembered.
+- **Segmented switch.** `setSegmentEnabled` dims one segment and keeps clicks and keys off it. (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
   "Sync"); the switch
   is the one Tab stop and the segments take no clicks themselves (the switch hit-tests them), so a

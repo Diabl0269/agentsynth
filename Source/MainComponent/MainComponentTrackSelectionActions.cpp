@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
+#include "Timeline/TrackFolderNesting.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -79,7 +80,8 @@ void MainComponent::duplicateTracksBelow(const std::vector<synth::TrackId>& sour
         // The modulator rows are derived once for the whole paste, not after each copied track and each reorder.
         const synth::ui::TimelineAutomationLanes::ModulatorHold hold(timelinePanel.getAutomationLanes());
         pushed = undoManager.recordGraphTimelineAndMacroChange(
-            audioEngine.getGraph(), timelineDoc, graphEditor.getMacros(), [this, &sources, after, &copies, &origins] {
+            audioEngine.getGraph(), timelineDoc, graphEditor.getMacros(),
+            [this, &sources, after, &copies, &origins, growFromSources] {
                 synth::GraphRebuildBatch oneRebuild(audioEngine.getGraph()); // one render-sequence rebuild for all
                 std::map<int, juce::AudioProcessorGraph::NodeID> newCards;   // built once, after the last track
                 for (const auto source : sources)
@@ -91,18 +93,18 @@ void MainComponent::duplicateTracksBelow(const std::vector<synth::TrackId>& sour
                         }
                     }
                 showDuplicatedTrackCards(graphEditor, newCards);
-                // Each copy landed right below its own source; gather them below `after`, in the sources' order.
-                std::vector<synth::TrackId> order;
-                for (const auto& t : timelineDoc.getTracks())
-                    if (std::find(copies.begin(), copies.end(), t.id) == copies.end())
-                        order.push_back(t.id);
-                const auto anchor = std::find(order.begin(), order.end(), after);
-                if (anchor != order.end())
-                    order.insert(anchor + 1, copies.begin(), copies.end());
-                else
-                    order.insert(order.end(), copies.begin(), copies.end());
-                for (size_t i = 0; i < order.size(); ++i)
-                    timelineDoc.moveTrack(order[i], static_cast<int>(i));
+                // Each copy landed right below its own source; gather them below `after`, in the folder that holds it
+                // and in timeline order. Below a folder row is below its whole block, but a paste on an open one goes
+                // inside it, at the top.
+                const auto rows = synth::trackRowsOf(timelineDoc.getTracks());
+                auto below = synth::spotBelow(rows, after);
+                if (const int at = synth::rowIndexOf(rows, after); !growFromSources && at >= 0 &&
+                                                                   rows[(size_t)at].kind == synth::TrackKind::Folder &&
+                                                                   !rows[(size_t)at].collapsed)
+                    below = {after, synth::blockEndOf(rows, at) > at + 1 ? rows[(size_t)at + 1].id : synth::TrackId{}};
+                while (std::find(copies.begin(), copies.end(), below.before) != copies.end())
+                    below = synth::spotBelow(rows, below.before); // one of the copies: gathered too, so look past it
+                timelineDoc.placeTracks(copies, below);
             });
     }
 

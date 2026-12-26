@@ -8,6 +8,7 @@
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/Theme.h"
 #include <optional>
 
@@ -131,7 +132,7 @@ void EQBandTypeMenu::resized() {
 
 void EQBandTypeMenu::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
-    g.fillAll(colors.surface);
+    synth::theme::fillPopoverContent(g, *this);
     g.setColour(colors.border);
     const int dividerX = kPad + kTypeColW + kPad / 2;
     g.drawVerticalLine(dividerX, (float)kPad, (float)(getHeight() - kPad));

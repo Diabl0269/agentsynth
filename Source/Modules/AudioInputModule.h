@@ -21,7 +21,8 @@
  * only the number of VISIBLE jacks follows the device. Channels at or above the visible count are
  * cleared every block, and the owner drops any routing left on a jack that disappeared
  * (GraphEditor::dropRoutingsOnHiddenJacks) — an invisible jack cannot be unplugged. At least one
- * jack stays visible even with no input device.
+ * jack stays visible even with no input device. While no input is open at all (inputs off, the device gone) nothing
+ * replaced the jacks, so the cabled ones stay visible and keep their cables (keepJacksWhileClosed).
  *
  * Bypass: a pure source with no audio input of its own, so bypass clears rather than passing a
  * dry signal through — the documented exception to the two-branch bypass/mute contract. No mute
@@ -102,7 +103,9 @@ public:
     //==============================================================================
 
     int getVisibleInputPortCount() const override { return 0; }
-    int getVisibleOutputPortCount() const override { return visibleChannels_.load(std::memory_order_relaxed); }
+    int getVisibleOutputPortCount() const override {
+        return std::max(visibleChannels_.load(std::memory_order_relaxed), keptJacks_.load(std::memory_order_relaxed));
+    }
 
     juce::String getOutputPortLabel(int channelIndex) const override {
         // "Left"/"Right" for the stereo case the old IO node drew, numbered channels beyond it.
@@ -138,7 +141,14 @@ public:
      *  block later. Writes the same value the audio thread would derive from the next block's
      *  context, so the two writers can never disagree for longer than one block. */
     void setDeviceChannelCount(int deviceChannels) {
+        if (deviceChannels > 0)
+            keptJacks_.store(0, std::memory_order_relaxed);
         visibleChannels_.store(visibleFor(deviceChannels), std::memory_order_relaxed);
+    }
+
+    /** MESSAGE THREAD. Shows at least the first `jacks` until a device with inputs opens (setDeviceChannelCount). */
+    void keepJacksWhileClosed(int jacks) {
+        keptJacks_.store(juce::jlimit(0, kMaxChannels, jacks), std::memory_order_relaxed);
     }
 
 private:
@@ -150,6 +160,7 @@ private:
     // (setDeviceChannelCount); read by the UI. Relaxed is enough: it carries no other data, and a
     // count read one block late costs a repaint, not correctness.
     std::atomic<int> visibleChannels_{1};
+    std::atomic<int> keptJacks_{0}; // written by the message thread only; see keepJacksWhileClosed()
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioInputModule)
 };

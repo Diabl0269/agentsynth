@@ -90,10 +90,6 @@ void TimelineClipLaneArea::showArrivedClips(const std::vector<synth::ClipId>& ad
     repaint();
 }
 
-// Runs at the end of every refresh from the doc. A restore (see RestoreWatch), a finished section edit (move, place,
-// delete with its bars) and a repeat stamp move the clips they changed: glideChangedClips. Any other change lands at
-// once. A refresh between the steps of a section edit keeps the last sync, so the edit's last step is compared with
-// the state before its first and a moved clip glides instead of leaving and coming back.
 void TimelineClipLaneArea::setChannelLinkSurface(TrackChannelLinkSurface* link) noexcept { clipColours_->link = link; }
 
 // A clip's body colour as drawn now: its track's, dimmed by the drawn-muted rule, along its glide. The audio clip
@@ -104,6 +100,13 @@ juce::Colour TimelineClipLaneArea::drawnClipColour(const synth::Track& track, in
         clip.id.value, drawnTrackColour(track, trackIndex, clipColours_->muteStates.clipMuted(track.id, clip)));
 }
 
+void TimelineClipLaneArea::setRowsMovingByKey(bool on) { enterExit_->setRowsMovingByKey(on); }
+
+// Runs at the end of every refresh from the doc. A restore (see RestoreWatch), a finished section edit (move, place,
+// delete with its bars), a repeat stamp and a move key on the track rows glide the clips they changed
+// (glideChangedClips); any other change lands at once. A refresh between the steps of a section edit keeps the last
+// sync, so the edit's last step is compared with the state before its first and a moved clip glides instead of leaving
+// and coming back.
 void TimelineClipLaneArea::glideRestoredClips() {
     if (!clipGlide_->isAnimating())
         enterExit_->dropTrimmedNotes(); // the edges landed: a later glide must not bring old notes back

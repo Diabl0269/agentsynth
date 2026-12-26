@@ -1,6 +1,7 @@
 // DrumMachineComponent: the mouse. A press on an empty cell starts an add stroke (DrumMachineStroke.cpp); a press on a
 // hit waits to see what it is: released in place it removes the hit (Shift: toggles its accent), dragged sideways it
 // starts a remove stroke, dragged up or down it sets the loudness, previewed on screen and committed once on release.
+// With Cmd a press selects instead (DrumMachineSelection.cpp), with Option it copies (DrumMachineClipboard.cpp).
 
 #include "DrumMachineComponent.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -22,6 +23,7 @@ int DrumMachineComponent::getCellVelocity(int row, int step) const {
 
 void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
+    wheel_.stop(); // the press takes the cell under it, so the view stands still from here
     edgeScroll_->press(e.getPosition());
     if (e.mods.isPopupMenu() || !clipId_.isValid())
         return;
@@ -35,6 +37,19 @@ void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     focus_ = *cell;
     const int pitch = getLanePitch(cell->row);
+    if (pitch >= 0 && e.mods.isCommandDown()) {
+        beginBoxSelect(*cell, e.getPosition());
+        repaint();
+        return;
+    }
+    const auto key = drumgrid::cellKey(pitch, cell->step);
+    const bool holdsHit = ghostSourceStep(cell->row, cell->step) < 0 && cells_.count(key) > 0;
+    if (pitch >= 0 && e.mods.isAltDown() && (holdsHit || isCellSelected(cell->row, cell->step))) {
+        beginCopyDrag(*cell, e.getPosition());
+        repaint();
+        return;
+    }
+    clearSelection();
     // A click past the drum's end is ignored: the cell repeats the pattern and has no hit of its own to add or remove.
     if (pitch < 0 || ghostSourceStep(cell->row, cell->step) >= 0)
         return;
@@ -70,6 +85,14 @@ void DrumMachineComponent::mouseDrag(const juce::MouseEvent& e) {
         trackGridDrag(e.getPosition());
         return;
     }
+    if (gesture_.kind == Gesture::Kind::BoxSelect || gesture_.kind == Gesture::Kind::CopyDrag) {
+        if (gesture_.kind == Gesture::Kind::BoxSelect)
+            updateBoxSelect(e.getPosition());
+        else
+            updateCopyDrag(e.getPosition());
+        trackGridDrag(e.getPosition());
+        return;
+    }
     const int dy = gesture_.startY - e.getPosition().y; // up is louder
     if (gesture_.kind == Gesture::Kind::PendingHit) {
         // The first few pixels decide: sideways removes the hits the pointer passes, up or down sets the loudness.
@@ -85,10 +108,13 @@ void DrumMachineComponent::mouseDrag(const juce::MouseEvent& e) {
             return;
         }
         gesture_.kind = Gesture::Kind::Velocity;
-        velocityTween_.erase(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step)); // a drag never eases
+        forgetVelocityGlides(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step)); // a drag never eases
     }
-    const int velocity =
-        juce::jlimit(1, 127, gesture_.startVelocity + static_cast<int>(std::lround(dy * kVelocityPerPixel)));
+    const auto held = cells_.find(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step));
+    if (held == cells_.end())
+        return;
+    const int velocity = drumgrid::reachableLoudest(
+        held->second, gesture_.startVelocity + static_cast<int>(std::lround(dy * kVelocityPerPixel)));
     if (velocity == gesture_.previewVelocity)
         return;
     gesture_.previewVelocity = velocity;
@@ -120,6 +146,14 @@ void DrumMachineComponent::endGesture(bool commit) {
             commitStroke(gesture);
         else
             cancelStroke(gesture);
+        return;
+    }
+    if (gesture.kind == Gesture::Kind::BoxSelect) {
+        endBoxSelect(gesture, commit);
+        return;
+    }
+    if (gesture.kind == Gesture::Kind::CopyDrag) {
+        endCopyDrag(gesture, commit);
         return;
     }
     if (!commit) {

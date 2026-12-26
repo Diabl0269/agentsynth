@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AI/SongSteps/SongSteps.h"
+#include "SongSectionDetails.h"
 #include "SongSectionStrip.h"
 #include "SongTrackDots.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -10,7 +11,7 @@ namespace synth {
 
 // What a finished song card shows under its name (docs/ai/chat-component.md#the-song-card): three pills (tempo, key,
 // track count), the sections as one strip whose fill follows each section's energy, and one dot per track in the
-// colour the timeline gives that track.
+// colour the timeline gives that track. A section's details open between the strip and the dots.
 class SongCardSummary : public juce::Component {
 public:
     static constexpr int kPillHeight = 20;
@@ -26,6 +27,10 @@ public:
 
     /** The height this needs for content `width` wide: the pills wrap onto a second row when they do not fit. */
     int heightFor(int width) const;
+
+    /** The height changed (a section's details opened or closed). */
+    std::function<void()> onLayoutChanged;
+    SongSectionDetails& sectionDetails() { return details_; }
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -52,6 +57,7 @@ private:
     juce::StringArray pills_;
     std::vector<Section> sections_;
     SongSectionStrip strip_{SongSectionStrip::Look::Bar};
+    SongSectionDetails details_{strip_};
     SongTrackDots trackDots_;
 };
 

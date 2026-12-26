@@ -40,6 +40,9 @@ AgentSynthAudioProcessor::AgentSynthAudioProcessor()
     if (auto* backend = dynamic_cast<DefaultHostedPluginBackend*>(&HostedPluginBackend::getDefault()))
         backend->setScanService(&pluginScanService);
 
+    // What an editor of ours uses, whichever service is installed when it opens.
+    engine.setPluginScanService(&pluginScanService);
+
     // Builds the default patch. In HostMode::Hosted this touches no audio device and opens no
     // MIDI input — see AudioEngine::initialise().
     engine.initialise();
@@ -109,6 +112,7 @@ void AgentSynthAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
         buffer.clear(i, 0, buffer.getNumSamples());
 
+    engine.getTransport().setHostOffline(isNonRealtime());
     engine.processHostBlock(buffer, midiMessages);
 
     // producesMidi() is false, so anything the graph left in the buffer (e.g. a Sequencer's note

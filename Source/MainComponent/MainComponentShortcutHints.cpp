@@ -1,4 +1,5 @@
 #include "MainComponentShortcutHints.h"
+#include "UI/Timeline/TransportReadout.h"
 
 #include "UI/Chrome/ShortcutHint/ShortcutHintOverlay.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
@@ -25,6 +26,8 @@ std::unique_ptr<juce::Component> makeMainWindowShortcutHints(juce::Component& ho
         overlay->addTarget(parts.transport->getRecordButton(), "transportRecord");
         overlay->addTarget(parts.transport->getLoopButton(), "transportToggleLoop");
         overlay->addTarget(parts.transport->getMetronomeButton(), "transportToggleMetronome");
+        overlay->addTarget(parts.transport->getTapButton(), "transportTapTempo");
+        overlay->addTarget(parts.transport->getReadout(), "transportCycleTimeDisplay");
     }
 
     // Piano roll header chips are painted rectangles, not children: each is an area target on the roll, so

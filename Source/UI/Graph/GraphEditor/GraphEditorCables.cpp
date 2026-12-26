@@ -878,7 +878,7 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
                 if (editor.dragSourceIsMidi) {
                     p = editor.dragSourceModule->getMidiPortCenter(!editor.dragSourceIsInput);
                 } else {
-                    p = editor.dragSourceModule->getPortCenter(editor.dragSourceChannel, editor.dragSourceIsInput);
+                    p = editor.dragSourceModule->cableDragAnchor(editor.dragSourceChannel, editor.dragSourceIsInput);
                 }
 
                 auto posInContent = editor.dragSourceModule->getBounds().getPosition() + p;

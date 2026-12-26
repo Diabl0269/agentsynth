@@ -32,32 +32,6 @@ namespace {
 
 // A gap that is known and has a ticket. Key: "<scene> / <region id> / <control>: <what>" as a finding prints it.
 const std::vector<KnownGap> kKnownGaps = {
-    // The drum machine's rows and lane chips are not on its Tab walk: the grid's own keys reach a row.
-    {"drum machine open / timeline / LaneChipRow 'Lanes': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Clap row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Closed hat row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Cowbell row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Cymbal row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Kick row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Open hat row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Snare row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Tom row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Clap': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Closed hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Cowbell': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Cymbal': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Kick': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Open hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Snare': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Tom': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Clap': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Closed hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Cowbell': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Cymbal': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Kick': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Open hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Snare': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Tom': not reached by keys", "FRO1549"},
     // Seen on the CI runner only, so marked `varies`: its smaller screen changes the piano roll's layout and the
     // timing of the mixer's column fade and the dock's closing.
     {"piano roll open / timeline / TimelineClipLaneArea 'Clips': not reached by keys", "FRO1818", true},

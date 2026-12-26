@@ -186,6 +186,11 @@ enum CommandIDs {
     toggleMacroPolarityY,
     // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
     toggleUndoHistory,
+    // Punch in and out: switch it on or off, set its range from the loop or the selection, forget it.
+    transportTogglePunch,
+    transportPunchToLoop,
+    transportPunchToSelection,
+    transportClearPunch,
     // Opens or folds the timeline's tempo lane; unbound by default.
     toggleTempoLane,
     // Import a Standard MIDI File as clips (File > Import MIDI...); unbound by default.
@@ -193,7 +198,11 @@ enum CommandIDs {
     // Asks for a name and "Keep clips", then saves the open project as a template for new projects.
     saveProjectAsTemplate,
     // Opens the searchable template list; a pick starts a new untitled project from that template.
-    newFromTemplate
+    newFromTemplate,
+    // Taps the tempo: from the second tap of a series the tempo follows the taps; unbound by default.
+    transportTapTempo,
+    // Cycles the position readout (and the ruler's bar labels) through bars, clock time and both; unbound by default.
+    transportCycleTimeDisplay
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

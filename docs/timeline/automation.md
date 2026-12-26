@@ -56,20 +56,21 @@ empty row is left under the lanes ([below](#adding-a-lane-from-the-timeline)).
   The slot is `LaneValueReadout`, and it is the only readout: while the lane has a selected point it
   shows that point's value (read from the doc, so a drag shows it on release) in the theme accent colour,
   and goes back to the playhead value in muted when the selection clears (click on empty space, Escape,
-  the point deleted). With several points selected it shows the keyboard-cursor point if that one is
-  selected, else the first selected point. `TimelineAutomationLanes::updateSelectedReadout` feeds it from
+  the point deleted). With several points selected it reads how many ("3 points"). While it shows a
+  selection the slot is a button ([typing a point's value](#typing-a-points-value)); on the playhead value it is
+  not, and its tooltip says "Select a point to type its value". `TimelineAutomationLanes::updateSelectedReadout` feeds it from
   each editor's `onSelectionChanged` and after every doc refresh; a selection that empties and refills
   inside one doc notification (a move) changes nothing. The colour cross-fades in 130 ms with an
   `AnimationDriver` and lands at once under Reduce Motion or off screen; nothing repaints once settled.
   Its accessible name says which value it is ("Cutoff value at playhead" / "Cutoff selected point value"),
-  with the text as its description, and its tooltip likewise;
+  with the text as its description, and its tooltip likewise. While a hand has the knob it shows [the hand's value](hand-on-a-lane.md);
 - a strip of **control chips** on the bottom line, ending in a "+" button ([below](#the-control-chips)). The record mode
   is its Read / Write chip: a menu of Off/Read/Touch/Latch/Write (ids = `LaneRecordMode` + 1, Write's chip in the error
   colour) writing `TimelineDoc::setLaneRecordMode` as one undo step — a pick IS a user gesture, unlike
   `AutomationRecorder`'s own Write-drops-to-Touch-on-stop call.;
-- a lane menu: **Add modulator...** ([below](#modulators)), **Change parameter...** and **Duplicate**
+- a lane menu: **Add modulator...** ([below](modulators.md#modulators)), **Change parameter...** and **Duplicate**
   ([below](#change-parameter-and-duplicate)), **Move to track** (every other MIDI/Audio
-  track, `TimelineDoc::moveLaneToTrack`; the [amount lanes](#amount-lane) of the lane's modulators move with it) and
+  track, `TimelineDoc::moveLaneToTrack`; the [amount lanes](modulators.md#amount-lane) of the lane's modulators move with it) and
   **Delete lane** (`TimelineDoc::removeLane`), each one undo step, its block growing in or shrinking away ([lane motion](lane-motion.md)). There is no "..." button: a
   right-click anywhere on the lane ([below](#right-click-anywhere-on-a-lane)), Shift+F10 and Return on the focused
   row open it, and the header's tooltip says so (the space the button took goes to the value readout);
@@ -145,7 +146,7 @@ field over rows grouped under their module's title, Up/Down/Return/Escape, a `ju
 on the row or header. Two small generalisations: an item may carry `searchText` the row does not show (the
 module title, so typing "filter cut" finds Cutoff under "Filter 1"), and a query now matches word by word,
 every word anywhere in the row or its search text (the shared `synth::ui::searchMatches`); and
-`setAccessibleNames` re-words its screen-reader names. A third, for the [add-modulator picker](#modulators): an item may carry a muted second line (`detail`, also searched) and be `enabled = false` (greyed, never highlighted or picked). `collectAddAutomationChoices` turns the host's
+`setAccessibleNames` re-words its screen-reader names. A third, for the [add-modulator picker](modulators.md#modulators): an item may carry a muted second line (`detail`, also searched) and be `enabled = false` (greyed, never highlighted or picked). `collectAddAutomationChoices` turns the host's
 parameters into its items, regrouped so a module's rows are adjacent, and drops any parameter that already
 has a lane.
 
@@ -179,7 +180,7 @@ panel is not on screen. A lane never leaves its own track: the block is clamped 
 
 - A block is a lane row plus its modulator rows, which travel together. Only the header column animates; the curve
   editors and modulator bands follow the new order when the drop commits, as the clip lanes follow a track reorder.
-- The order is `Track::lanes` order. A modulator's [amount lane](#amount-lane) is an ordinary entry of that list that has
+- The order is `Track::lanes` order. A modulator's [amount lane](modulators.md#amount-lane) is an ordinary entry of that list that has
   no row, so the drop passes the doc index of the visible lane whose slot it took (`TimelineDoc::moveLane(lane, index)`:
   the index is where the lane ends up, clamped; a move that changes nothing is not a mutation) and the hidden lanes keep
   their relative places. One undo step (`moveLaneOrderUndoable`); the order is saved and loaded with the track.
@@ -189,7 +190,7 @@ panel is not on screen. A lane never leaves its own track: the block is clamped 
   they reach the points first while any point is selected (Alt+Up/Down moves those points), the lane when none is.
   The lane keeps its header, its accessible names and its focus.
 - **Modulator order.** The modulator rows of one lane have an order of their own, stored with the lane
-  (`AutomationLane::modulatorOrder`, below), moved with the same keys and by their own drag: see [Modulators](#modulators).
+  (`AutomationLane::modulatorOrder`, below), moved with the same keys and by their own drag: see [Modulators](modulators.md#modulators).
 - Not done: the drag does not auto-scroll the track list (a track's lanes normally fit on screen), and the slot the
   lifted block leaves is not outlined with the track list's dashed marker.
 
@@ -199,12 +200,12 @@ Up/Down walk the track list as one column: a track's row, then each of its open 
 modulator rows), then the next track's row, and back. Folded lanes are not stops, and the last stop's Down reaches
 "Add Track". Stepping onto a lane or modulator row also makes its track the focused one, so the routing pane follows.
 Where the arrows navigate: only when focus is on the row itself (a lane header or a modulator row). Return on a row opens its menu. Up/Down on a control chip bubble to the row like any other key, and Alt+Up/Down still move the lane; any other modified
-arrow is left alone. On a modulator row Left folds it to its title line and Right opens it (as a tree view does), and
+arrow is left alone. On a modulator row Left takes it to its smallest height and Right back to the height it had, and
 Alt+Up/Down (the same rebindable `timelineMoveLaneUp` / `timelineMoveLaneDown`) move that modulator one slot among its
-lane's modulators, from the row, any of its controls or its band; see [Modulators](#modulators). Each lane header is named "<Parameter> automation lane" for screen readers and shows the accent ring while
+lane's modulators, from the row, any of its controls or its band; see [Modulators](modulators.md#modulators). Each lane header is named "<Parameter> automation lane" for screen readers and shows the accent ring while
 it holds focus (a click on the header takes focus, see [the lane header](#the-lane-header)); a modulator row is named
-"<Source> mod lane on <Parameter>" and shows the same ring. The name on each is a Tab stop of its own (Return or Space opens
-its picker). Tab from the timeline then goes to the routing pane and the scale pane
+"<Source> mod lane on <Parameter>" and shows the same ring. Tab on either walks its controls (a lane header: name, chips, "+";
+`RowTabWalk.h`), skipping hidden and disabled ones, then goes on to the routing pane and the scale pane; Shift+Tab goes back
 ([focus regions](../control/focus-regions.md)). The panel's stop list is `TimelinePanelLaneKeyboard.cpp`.
 
 ## Right-click anywhere on a lane
@@ -212,7 +213,7 @@ its picker). Tab from the timeline then goes to the routing pane and the scale p
 A right-click opens the lane's own menu with its top-left at the pointer
 (`contextMenuOptionsAtPoint`, see [layout](../layout/layout.md)) on: the lane header (the value readout forwards its
 clicks to it), the lane's curve editor wherever it is not a handle or the curve itself (those keep Delete point and
-Hold/Jump/Linear), a [modulator row](#modulators) and a modulator's band (its curve editor included), where it opens the
+Hold/Jump/Linear), a [modulator row](modulators.md#modulators) and a modulator's band (its curve editor included), where it opens the
 row's menu (Show on canvas, Change source..., Remove modulator). The editor asks its owner through `onLaneMenuRequested`, the band through
 `onMenuRequested`; neither builds a menu itself. Shift+F10 (`openContextMenu`) opens the same menu from a focused header,
 editor, modulator row or band (`KeyboardContextMenuProvider`); on an editor with a stretch selected (two or more
@@ -250,318 +251,11 @@ lane (today the modulator routings, via `moveModulatorRouting` / `copyModulatorR
 attachment adds its branch there and is carried by both items. A host that cannot (a bare one) falls back to the
 doc-only `retargetLaneUndoable` / `duplicateLaneUndoable` when the lane has no modulators.
 
-A modulator row's **Change source...** (see [Modulators](#modulators)) is the same idea for the source of a routing.
+A modulator row's **Change source...** (see [Modulators](modulators.md#modulators)) is the same idea for the source of a routing.
 
 ## Modulators
 
-A lane can carry **modulators**: rows directly under the lane, one per modulation routing into that
-parameter's CV jack. An LFO's output then adds on top of the lane's automated base value, exactly as a
-CV cable on the canvas does ([modulation](../modules/modulation.md)).
-
-**Rows are derived from the graph, never stored in the timeline doc.** For each open lane the panel asks
-`TrackHeaderHost::getModulators(nodeUuid, paramId)`; `MainComponentModulators.cpp` finds the parameter's CV
-channel (`GraphEditor::modulationChannelFor`: the module's `getModulationTargets()` entry whose `paramId`
-matches, or whose name matches the parameter's display name when the target has no `paramId`) and returns
-every `AudioEngine::getModulationRoutings()` ModCV routing into that node and channel -- whether it was added
-from the lane or patched by hand on the canvas. Every node a row names is named by uuid (`ModulatorInfo`,
-`Source/UI/Timeline/AutomationLanes/Modulators/ModulatorInfo.h`), since node ids do not survive an undo
-restore. The rows refresh after every graph change: `MainComponent::reconcileTimelineAfterGraphChange` (undo,
-redo, load), `GraphEditor::onGraphStructureChanged` (anything that rebuilds cards), and the undo manager's
-change broadcast (a cable drag, which rebuilds no card). `TimelineAutomationLanes` pools a lane's rows by
-the routings' keys, so a refresh that finds the same routings keeps the same row objects (focus and an
-in-flight drag survive) and only a changed set rebuilds that lane's rows.
-
-**Add modulator...** (the lane's "..." menu) opens a picker, the Mod Matrix's `ModMatrixPicker` again (as
-"+ Add automation..." does): a search field, then a "New" group (**New LFO**, **New envelope**), then
-"LFOs" and "Envelopes" with every one in the project (`AddModulatorPicker`,
-`Source/UI/Timeline/AutomationLanes/AddModulator/`; the rows come from `TrackHeaderHost::getChangeSourceChoices`,
-the same list and the same row builder as [Change source...](#modulators) below, so the two pickers offer the
-same source types; `AutomationLanesAddModulatorTests` guards it). A row's first line is its card
-title, plus "inside macro Pads" when it sits in a macro; its second line is what it already moves ("moves
-Pad oscillator detune", several joined with commas, or "not connected yet"). The search matches word by word
-over the name, the macro and the targets; "env" and "adsr" find New envelope. A source that already moves **this** parameter stays in the list,
-greyed, with "already moves Cutoff" as its reason: it is not highlighted by Up/Down and a click or Return on
-it does nothing. Up/Down/Return/Escape work as in the other pickers. The item stays disabled, as "Add
-modulator... (no CV input)", on a parameter with no CV jack: a menu item has no tooltip, and the reason has to
-reach a screen reader.
-
-- **New LFO** / **New envelope** ask `TrackHeaderHost::addNewModulator(node, param, typeName, channel)` ("LFO" or
-  "ADSR", from `newModuleSources()`), which reaches `GraphEditor::addNewModulatorTo` and
-  `addModulationSourceModule` (`GraphEditorModulators.cpp`; the same recipe as Change source's New rows): a real card
-  (an LFO: Sine, synced at 1/4, bipolar, full level) placed beside the
-  target card (left of it, else right; anti-overlapped by `resolvePlacement` at its estimated and then its
-  real size), cabled from its output into the parameter's CV jack through `connectPorts` (so `addModRouting`
-  inserts the hidden attenuverter), the attenuverter given a uuid and a depth of 0.5. When the target is a
-  macro member the new module joins that macro (`addSelectionToMacro`, after the cable exists, so the cable is
-  interior and no port is minted); otherwise `makeRoomFor` runs on the new card. All of it is ONE
-  `recordGraphAndMacroChange` step.
-- **An existing LFO or envelope** asks `TrackHeaderHost::connectModulator(uuid, channel, node, param)`, which reaches
-  `GraphEditor::connectExistingModulator` (an envelope is read from the output channel its row names): no new card; the same cable and depth, made inside
-  `MacroGroupController::applyProgrammaticConnectionChange` (as the Mod Matrix and the mixer sends do), so an
-  LFO and a knob in different macros are joined through macro ports. The cable, its depth and any ports are
-  ONE undo step. The new modulator row appears through `getModulators`, which already looks through ports.
-
-Test hook: `synth::ui::test_hooks::addModulatorPickerHookForTest` (receives the picker instead of a call-out).
-
-**The row** (`ModulatorRow`, `Source/UI/Timeline/AutomationLanes/Modulators/`) is 54 px times the row zoom,
-indented 28 px (one step further in than a lane header), three lines in the header column (title; shape and
-rate; sync and amount):
-
-- a 4 px left stripe in the owning track's colour at 45% alpha (`laneColourFor`, pushed to a readable contrast on the
-  row's surface with `readableOn`), a 14 px **marker icon** (a violet wave, `Glyph::LaneMod`; tooltip "Mod lane: an LFO
-  moves this parameter", "...an envelope..." for an envelope source, "...a modulator..." for any other; an info tooltip
-  like the lane header's, display only, hidden from screen readers), the source card's title as a **name button** and,
-  at the right end of that line, a small picture
-  of the LFO's shape (`ModulatorShapeIcon`: sine, triangle, sawtooth, square, a staircase for sample and hold, and a
-  curve with dots for custom; the glyphs are `Glyph::ShapeSine` .. `ShapeCustom`). The picture is display only, named
-  and tooltipped "Sine shape" and so on, and cross-fades over 160 ms when the shape changes (at once while the row
-  is not showing). The row has no "..." button: its menu, **Show on canvas** (select the card and centre the canvas on
-  it), **Change source...** and **Remove modulator**, opens on a right-click anywhere on the row (the picture included), Shift+F10 and
-  Return on the focused row. A **Sync** toggle sits on the third line. The row is inset like a lane header
-  (`ModulatorRow::kIndent` = 16, the stripe, then the same 4 px padding), so its marker and name line up with the lane's
-  above it, on the normal surface; the fold arrow sits in the gutter left of the stripe. The name button is named
-  "Change source of LFO 1 on Cutoff", tooltip "Pick a different source", and a click on it or Return/Space opens the Change
-  source picker (below); it is disabled, with the tooltip "This source cannot be swapped here", when the host cannot
-  re-point the routing. A click on the row anywhere else that is not a control focuses the row on release (a drag from
-  anywhere, the name included, still reorders or moves it and focuses nothing). The row is named "LFO 1 mod lane on Cutoff";
-- the **shape** (Sine/Triangle/Sawtooth/Square/S&H/Custom) and the **rate** (a 1/1..1/32 combo while synced,
-  a Hz bar while free-running);
-- an **Amount** label and a signed readout in the track's colour ("+72%", "-30%" with a real minus sign,
-  "0%"): the [amount lane](#amount-lane)'s value at the playhead when the routing has one, else the
-  attenuverter's own `amount`. The amount is edited on the band, not in the row.
-
-A **fold arrow** (`TrackFoldArrow`, the track header's arrow) sits at the left of the title line, a Tab stop that
-Return, Space or a click toggles; it is named and tooltipped "Collapse LFO 1 on Cutoff" / "Expand LFO 1 on Cutoff", the
-tooltip adding the key ("Left arrow" / "Right arrow" on the row). A folded row is one title line tall (a third of the row,
-times the row zoom): the title and the amount readout stay (the readout moves up to the right end of the title line),
-the shape picture and the shape, rate and sync controls are hidden, and its band shrinks with it, the rows and lanes
-below closing up. **A short row is one line.** A row whose open height is under 54 px at 100% zoom (a third of it under 18 px, `ModulatorRow::kMinLineHeight`; the
-smallest sizes of the drag and of Option+-, or a zoomed-out timeline) takes the folded look whatever its saved fold: the title and
-the amount readout fill the whole row, the shape picture and the shape, rate and sync controls are hidden
-(`ModulatorRow::isCompactLook`), so nothing overlaps. Dragging it taller brings the controls back. Crossing that size eases, it never pops: the controls fade out while the title line grows to the whole row and the folded amount fades in, and the reverse going back (`ModulatorRow::setCrowdMix`, 0 = three lines, 1 = one line; `TimelineAutomationLanes::easeRowCrowd` tweens it on the same 160 ms block clock as row grow-in and leave, `crowdTweens_`). The look lands at once when the timeline is not showing, under Reduce Motion or Animations Off, and for a row's first layout (a project that opens with a small row); a drag back mid-ease reverses from where the ease stands. The saved fold is untouched. `AutomationLanesHeightTest.ARowDraggedToItsSmallestEasesIntoTheOneLineLookInsteadOfPopping` and `...NeverOverlapsItsParts` step it by hand. A row is never shorter than 22 px
-(`ModulatorRow::kMinHeight`), one readable title line, and folding such a row changes nothing (it is one line already).
-`AutomationLanesHeightTest.NoTwoVisibleChildrenOfALaneRowOverlapAtAnyScaleOrZoom` sweeps every scale and zoom. Left on a focused open row folds it, Right on a folded row opens it. Fold state is runtime-only, never
-saved: `TimelineAutomationLanes` keeps a set of folded routing keys (`ModulatorInfo::key()`); a routing replaced in
-place keeps its fold ([row identity](modulator-row-identity.md)), a gone one's key is dropped. The height change is a 160 ms
-`easeOutCubic` tween driven by `TimelineAutomationLanes` (the row shrinks to, and grows from, its title line; the controls
-leave when it lands and return as it starts); it lands at once when the timeline is not showing, under Reduce Motion or
-with Animations Off ([Motion rules](../layout/animation.md#motion-rules)).
-
-**Order.** A lane's rows are in graph order until moved. Alt+Up / Alt+Down (`timelineMoveLaneUp` /
-`timelineMoveLaneDown`, rebindable) on a focused modulator row, one of its controls (a combo or bar would take the arrow
-itself, so the row's key listener is offered it first) or its band (where a bare Up/Down nudges the amount) move that
-modulator one slot up or down among the modulators of the lane. Past the first row's Up or the last row's Down the
-row moves on to the nearest lane on screen that can take it, across tracks (hidden and collapsed tracks and amount
-lanes are skipped, and so is a lane whose jack already has this source), landing at that lane's near end: its top going
-down, its bottom going up. That is the drop's move (`moveModulatorToLane`, one undo step) and keyboard focus follows the
-row there. At the first lane on screen going up, or the last going down, nothing happens; the key is still consumed. One undo step (`setModulatorOrderUndoable`). The order is
-`AutomationLane::modulatorOrder`, a list of routing keys (`modulatorOrderKey`: the routing's Attenuverter uuid, else
-`ModulatorInfo::key()`) saved with the lane as an additive `modulatorOrder` array (absent = empty = graph order), copied by
-Duplicate and kept by Change parameter. The panel sorts the lane's routings by it (`sortedByModulatorOrder`): listed keys
-first in their stored order, every other routing after them in graph order; a stale key is ignored, never pruned. The
-move computes the new order from the lane's rows as shown now and writes it through
-`TimelineAutomationLanes::moveModulatorInOrder(lane, key, newIndex)`, the one function a later drag will also use. A
-reorder keeps the same row and band objects (they are moved to their new slots, not rebuilt), so keyboard focus stays on
-the moved row. The moved row, the row it swaps with and their bands slide from their old y to the new slot (160 ms `easeOutCubic`,
-`TimelineAutomationLanes::glideModulatorRows(lane, oldYs)`, which a drag of modulator rows can reuse); under Reduce
-Motion, Animations Off or with the timeline not showing they land at once. Left and Right fold the row only when the
-row itself has focus, never from one of its controls.
-
-**Drag.** Grab a modulator row's title or an empty part of it (a press on a control never starts a drag; a click without
-4 px of movement is a plain click) and drag it. It is the lane reorder's gesture on the shared `ReorderDragSession`
-(`TimelineAutomationLanesModulatorDrag.cpp`; 4 px threshold, lifted row drawn raised under the grabbing-hand cursor,
-160 ms make-room, 140 ms settle, Esc gives everything back, the animation lands at once when the panel is not showing);
-the row's band follows it. A line at the top of the slot marks where the drop lands, fading in and gliding between
-slots (`DropIndicator`).
-- *Within its lane* the other rows slide aside and the drop writes the new order through `moveModulatorInOrder`, the one
-  function the keyboard move uses: one undo step, the same row and band objects.
-- *Onto another lane* (any lane block of any open track; the slot is the gap between that lane's rows the pointer is at,
-  or right under the lane row when it has none) the modulation moves to that lane's parameter. The pointer's lane is the
-  drop target and `TrackHeaderHost::canMoveModulatorToLane(info, lane)` decides if it is valid: the parameter has a CV
-  jack and the jack does not already have this source. Over a lane that fails that, or over no lane, the drop is "not
-  here": no line is drawn, the lifted row dims, and releasing changes nothing (the row glides back).
-  `TrackHeaderHost::moveModulatorToLane(info, lane, index)` (default false) is ONE
-  `recordGraphTimelineAndMacroChange`: `MainComponent::moveModulatorRouting` cables the source into the new jack at the
-  old depth, re-keys the amount lane to the new Attenuverter (same lane id, track and points) and cuts the old routing;
-  then the destination lane's `modulatorOrder` gets the new routing's key at `index` and the old key leaves the order of
-  every lane on the old jack. One Cmd+Z puts the routing, the amount lane and both orders back.
-- *Making room in another lane* (`TimelineAutomationLanesDragGap.cpp`): while the row hangs over a lane that can take
-  it, of its own track or another, that lane opens a gap of the row's height (row plus band, plus an open Edit controls
-  tray) at the drop's slot, and the gap the row left in its own lane closes, so the lane blocks, curve bodies, bands and
-  tracks below slide with it. Moving to another slot or lane closes the old gap as the new one opens. The gaps are
-  height tweens on the lane-block driver (160 ms `easeOutCubic`, each retargeted from where it stands); the source
-  lane's other rows stay still meanwhile. Over a lane that refuses the row, or over no lane, every gap closes. Esc (or
-  a refused drop) closes them and the row glides back into its own slot. On the drop the row arrives in the gap it
-  opened, so nothing jumps; the moved routing has a new key, but its row is not faded in: it glides from where it was
-  released, drawn whole until it lands. Under Reduce Motion, with Animations off or off screen the gaps open and
-  close at once. A whole-lane drag (lane header) never leaves its track, so it only moves its own track's lanes.
-- Change parameter and Duplicate carry the lane's rows as shown (`shownModulatorOrder`) into its `modulatorOrder`, each
-  carried routing's old key replaced by its new routing's key at the same position (`remapModulatorOrder`).
-- The keyboard path is Alt+Up/Down: within the lane, then past its end into the next lane that can take the row
-  (see Order above); the row's tooltip says "Drag to reorder or move to
-  another lane". A keyboard move into another lane travels the same way: the row glides from where it stood into
-  its new slot while its old gap closes and the new lane's grows. Not done: no auto-scroll while dragging.
-
-Any other source (an envelope, an envelope follower, a macro control...) gets a read-only row: the marker, its card
-title and the amount readout; its band edits the amount exactly like an LFO's. Its menu is the same
-(Show on canvas, Change source..., Remove modulator), and Change source... is offered for an envelope routed through
-an Attenuverter just as for an LFO. A direct cable with no
-attenuverter has no amount: no readout, and its band is a decoration.
-
-Every edit goes through `TrackHeaderHost::setNodeParameter(uuid, paramId, value, ParameterEditPhase)`, which
-`MainComponent` implements with the canvas knobs' own undo idiom: `captureBeforeState` at `Begin`,
-`setValueNotifyingHost` per `Change` (the card follows live), `pushSnapshotFromCapture` at `End`; a combo
-pick, a toggle click or a key press is `Once` (all three). It does not call begin/endChangeGesture: the
-card's `ModuleComponent` captures into the same single undo slot on a gesture, and two owners of that slot
-would interleave. The rows read their values back (`getNodeParameter`) on the panel's existing transport
-poll, only for rows on screen, writing a control only when its value moved and never the one mid-drag.
-
-**Macro ports in the chain.** A row names the real modulator and the real parameter, not the macro ports
-between them: `MainComponent::getModulators` follows each end of the routing through ports
-(`realEndpointBehindPorts`, `Source/UI/Graph/ModMatrixEndpoints.h`), whether the attenuverter sits before or
-after the port and however many macros deep. A routing whose attenuverter sits before a port also leaves a plain
-cable from the far port to the parameter: that cable's source is walked back through ports too
-(`realSourceBehindPorts`), and when it ends on an attenuverter the cable is skipped, since the chain's own row already
-stands for it (a row moved to another track's lane used to show a second, read-only "Macro In" row). Loading a project
-never wraps a cable out of a macro port or an attenuverter in a second attenuverter (`isModulationPassThrough` in the
-connection restore), which used to name the row "Mod Slot 1" after a reopen. When the modulator lives outside the lane's
-macro (another track's macro or the main canvas; a nested macro counts as inside), `ModulatorInfo::sourcePlace` names
-where, the row's title ends with ", from <place>" and a small detach sign after the name says so in its tooltip
-("LFO 2 lives in Audio 1, outside this macro"). The sign is not a stop of its own: the row's title carries it for a
-screen reader. **Remove modulator** follows the cable the same way and removes
-every port the removal leaves with nothing on one side, even when the "delete ports on last cable" preference
-is off (the person asked for the removal), all in the one undo step.
-
-**Change source...** (`TrackHeaderHost::canChangeModulatorSource` / `changeModulatorSource`, implemented by
-`MainComponent`) points the routing at a different LFO or envelope and keeps the drawn [amount lane](#amount-lane). The host says
-yes only for an LFO or an envelope (decided by the mod-source catalogue's group) routed through an Attenuverter (the
-amount lane is keyed by that Attenuverter; a hand-patched direct cable has neither). The item opens a picker
-(`TrackHeaderHost::getChangeSourceChoices`: every LFO and envelope output, macro ports skipped) under the group headers
-"LFOs" and "Envelopes", the current source (same card and same output) ticked and disabled rather than hidden, a source
-that already moves the parameter listed greyed out, and last a "New" group with **New LFO** and **New envelope** (a
-green plus before the text, a "New" tag at the right; `ModMatrixPicker::Item::ticked` / `isNew`). The search placeholder is
-"Search or create a source"; the New rows stay in the list, last, whatever is typed (Return picks the best existing
-match, Down reaches New). The item is always enabled. "Add modulator..." lists the same sources. A New pick calls
-`TrackHeaderHost::changeModulatorSourceToNew(info, typeName, channel)` (type and channel from `newModuleSources()`:
-"LFO" and "ADSR"): `MainComponent::repointModulator` is the recipe below with the source made by
-`GraphEditor::addModulationSourceModule(..., recordUndo=false)` beside the target card, so create + cable + amount-lane
-re-key + cut of the old routing are still ONE undo step. The new routing takes the old one's slot in the order of every
-lane on the jack and the row re-binds in place ([row identity](modulator-row-identity.md)). On a pick
-(the chosen output's channel comes from the catalogue, `LfoChoice::sourceChannel`), ONE
-`recordGraphTimelineAndMacroChange` step cables the new source in at the old routing's
-depth (`GraphEditor::connectModulationSource` with `recordUndo=false`, macro ports crossed as for "Add modulator..."),
-re-keys the amount lane to the new routing's Attenuverter with `TimelineDoc::rebindLane` (same lane id, track and
-points), and cuts the old routing (`removeModulator(..., removeLonelySource=false, recordUndo=false)`). There is no
-confirm dialog because nothing is deleted: the old source stays on the canvas, even when this was its last cable.
-Cmd+Z restores the old source, the lane's old key and the old order together, and the same row swaps back.
-
-**Remove modulator** (`GraphEditor::removeModulator`) removes the routing (the attenuverter chain as a
-whole, or a direct cable's edges), sweeps the macro ports the cable leaves empty, and removes the LFO too when
-no other cable leaves it, through `requestDeleteModule(..., recordUndo=false)` so every pre-removal unbind
-runs -- all one undo step. The routing's [amount lane](#amount-lane) goes in the same step
-(`MainComponent::removeModulator` wraps the graph edit and the lane removal in one
-`recordGraphTimelineAndMacroChange`). The amount lane belongs to the routing, not to the LFO, so it goes even
-when the LFO stays to drive another jack. A row
-that triggers a removal is destroyed by the refresh before the host call returns, so it copies what it
-needs and makes the call its last statement.
-
-**Asking first.** A removal that would also delete the LFO (this routing is the last thing it moves) first asks
-"Remove LFO 1?" with **Remove LFO**, **Keep module**, **Cancel** and a **Remember my choice** box, from every way of
-removing a modulation (`MainComponent::removeModulator`; the question is `confirmRemoveLfo`). An LFO with another
-destination never asks. Details, the stored preference and its reset: [remove-last-modulator](remove-last-modulator.md).
-Test hook: `synth::ui::test_hooks::removeLfoConfirmHookForTest`.
-
-**Layout**: a lane's block is its row plus its modulator rows (`TimelineAutomationLanes::laneBlockHeight`,
-the one helper every geometry function walks), so modulator rows count into the track's extra height and
-move with the track. A track's modulators show whenever its lanes are open. Over the lanes region each row
-is a `ModulatorBand`: the routing's [amount lane](#amount-lane) for a routing through an attenuverter; for a
-direct cable a faint 28% band in the mod-wire colour that takes no clicks, so the clip lanes underneath decide
-(and refuse) as they do for a lane row's backdrop).
-
-### Amount lane
-
-How much a modulator moves its parameter can change over the song. The band beside a modulator row is the
-routing's **amount lane**: -100%..+100% around a dashed centre line, with "+100%", "0" and "-100%" at the left
-edge. Above the line the modulator pushes the parameter its own way; below it, it is inverted; on the line it
-does nothing. Sections of the song where the modulator should be silent are simply stretches at 0.
-
-**Storage** (`ModulatorAmountLane.h/.cpp`): an ordinary automation lane on the routing's hidden attenuverter
-(`nodeUuid` = `ModulatorInfo::attenuverterUuid`, `paramId` `amount`, range -1..1, default 0, Read mode), on
-the track of the lane it modulates. The existing `AutomationApplier` plays it like any lane, so there is no
-engine concept. It is found by `amountLaneFor(doc, attenuverterUuid)` wherever it sits (the doc-wide
-one-lane-per-parameter rule) and written only by `writeAmountLane`, which creates it, replaces every point, or
-removes it when there are no points, as one mutation sequence the caller wraps in one undo step.
-
-**The lane is created lazily, and an empty amount lane never exists.** While the transport plays, the applier
-writes an empty lane's range default (0) every block, which would silence the modulator. So with no amount
-lane the band shows a flat line at the attenuverter's current amount (the knob value, `getNodeParameter`),
-and the knob plays. The first Draw stroke (or Shift-line) or a double-click creates the lane together with its
-points in ONE `recordTimelineChange` step; only the stroke's points are written (the kernel holds the edge
-values outside it). Erasing the last point removes the lane in the same step, and the knob plays again.
-
-**Gestures**: the band holds an ordinary `AutomationLaneEditor` that edits a private one-lane proxy doc
-(`ModulatorBandEdits.cpp`). The proxy mirrors the real lane, or with none is an empty lane whose default is the
-knob value, so the editor paints the flat line. Every gesture the editor commits to the proxy is written into
-the real doc as one undo step; the proxy re-syncs from the real doc on every doc change and on the panel's
-transport poll (asynchronously after its own commit: a doc is never edited from inside its own notification).
-With a lane, every curve tool works as on any lane row. With no lane:
-
-- **Select** (and every tool but Draw and Erase): a vertical drag on the band sets the knob, relative like a
-  knob (the band's height is the whole 200% span), as ONE graph undo step (`setNodeParameter` Begin/Change/End,
-  the step opening on the first move). From that first move the cursor is the grabbing hand and a value bubble
-  (the amount, "+50%") floats at the pointer, as when dragging an empty lane's flat line; both go on release, and **Esc** puts
-  the value back and ends the drag; **Up/Down** nudge it by 1%, **Shift** by 10%, each its own step;
-  **double-click** creates the lane with one point at the snapped beat.
-- **Draw**: the editor takes the press, and the stroke creates the lane.
-
-**Hidden as a lane**: an amount lane whose attenuverter is in a routing into a lane in the doc is not drawn as
-a lane row; it is that modulator row's band (`TimelineAutomationLanes::deriveRoutings` computes the set once per
-sync and refresh, `isAmountLane`). It is matched by the attenuverter's uuid from the routing, never by the
-`amount` parameter name alone (other modules have an `amount` too). It does not count in the track's
-fold-arrow or badge lane count (`TimelineTrackHeaderComponent::setHiddenLaneCount`), the lane choices the
-mixer's "Automate" entries use, or the track's row height. An amount lane something modulates itself stays a
-lane row.
-
-**When the routing goes on the canvas** (the cable, or the LFO with it, deleted there): the attenuverter node
-is gone, so the amount lane is orphaned like any lane whose node is gone -- kept, never deleted -- and with no
-routing to draw it as a band it shows as an ordinary lane row. Undoing the canvas delete hides it again.
-Only the timeline's **Remove modulator** removes it, in the same step (above).
-
-**Painting**: the curve and points in the owning track's colour (`setCurveColour`, drawn with `readableOn`
-against the lane background); the bipolar guide (`AutomationLaneBipolarGuide.h`) is drawn by the lane editor
-for every lane whose range straddles 0 -- the dashed centre line always, the percentage labels only for a
--1..1 range.
-
-**Keyboard and screen reader**: the band is the one Tab stop (the editor inside it takes no focus and is not
-in the accessibility tree; its press hands focus to the band), with the focus ring, named "<Parameter>
-<modulator> amount" ("Cutoff LFO 1 amount"), a slider whose value reads "+50%" (settable while there is no
-lane, read-only with one) and a tooltip ("Drag to set how much LFO 1 moves Cutoff; draw to change it over
-time. Up/Down nudges it (Shift: by 10%)"). Escape cancels a stroke in flight.
-
-**With the rest of the timeline**: a moved lane takes the amount lanes of its routings with it
-(`amountLanesTravellingWith`; a routing drives exactly one parameter, so an amount lane is never shared).
-Deleting the target lane leaves the modulators and their amount lanes in the graph and the doc; with no lane to
-draw it under, the amount lane shows as an ordinary lane row.
-
-### Migration from sections
-
-Projects saved before amount lanes stored LFO **sections** (blocks of the song where the LFO was on) as a lane
-on the LFO's own `level` parameter, Hold 1 inside a block and 0 outside. Opening such a project converts it
-once, in the load path (`MainComponent::migrateSectionsToAmountLanes`, right after `LaneHomeModel::moveUnassignedLanesHome` in
-`loadBundleFromFile` and `loadAutosaveFromFile`, with the graph already built; never on a reconcile, never an
-undo step, and the document opens clean). For each `level` lane the sections UI hid (the LFO modulates another
-lane on the same track and nothing modulates the level lane): every attenuverter routing out of that LFO gets
-an amount lane on the same track with Hold points on the same block edges, the routing's current amount
-inside a block and 0 outside (`amountPointsFromSections`, from `sectionsFromPoints` in
-`ModulatorSections.h`); then the level lane is removed and the LFO's level set to 1. **An LFO with any direct
-cable keeps its level lane**, now shown as an ordinary lane row: a direct cable has no amount to carry the
-blocks. A routing whose parameter has no lane gets its amount lane too (so the sound is unchanged); it shows
-as an ordinary lane row until that parameter gets a lane of its own.
-
-Every control is a Tab stop that a click does not take focus to, shows the accent focus ring, and is named
-for what it controls ("Cutoff LFO shape", "Cutoff LFO rate", ), with the
-same text as its tooltip. Test hooks: `refreshModulators`, `modulatorRowForTest`, `modulatorBandForTest`,
-`modulatorRowBoundsForTest`.
+Each lane can carry modulator rows with their own amount lanes: [lane modulators](modulators.md).
 
 ## The curve canvas
 
@@ -619,24 +313,41 @@ bubble showing it live; nothing is written until mouse-up, which commits through
 `TimelineDoc::setLaneConstantValue` as one undo step. Once the lane has a point the line is a curve and this
 drag does not apply.
 
+The bubble of a hovered point is also a button onto the value box: it stays while the pointer is on it or in the gap
+between it and its point (no timer), takes an accent outline and the pointing-hand cursor, and a click turns it into the
+box. A point under the pointer always wins, so the label never takes a neighbour's drag, and under the Draw, Erase and
+Range tools it is only a readout.
+
 ### Typing a point's value
 
-Double-click a point (Pointer tool), or press Return while the keyboard cursor is on one (a click or Alt+Left/Right puts
-it there), and a small field opens right of the point (left when there is no room) with the value text selected:
-`AutomationLanes/PointReadout/PointValueField.{h,cpp}`, a `juce::TextEditor` child of the editor, glued in
-`AutomationLaneEditorValueField.cpp`. Type a number and press Return to set it; Escape cancels and the keyboard focus
-goes back to the editor. A double-click on a point never adds one; a double-click on empty space adds a point exactly as
-before.
+One box, `AutomationLanes/PointReadout/PointValueField.{h,cpp}` (a `juce::TextEditor` child of whoever shows it), with
+its value text selected. Its content for one opening is a `LaneTypedEdit`, made by
+`AutomationLaneEditor::beginTypedEdit` (`AutomationLaneEditorValueField.cpp`) from the points selected at that moment.
+The ways in:
 
+| Way in | Where the box opens | Which points |
+|---|---|---|
+| Return with the keyboard cursor on a point | Right of the point (left when there is no room) | That point |
+| The point's menu, **Edit value…** above **Delete point** (right-click, or Shift+F10 with one point selected) | The same | That point |
+| Click on the hover value label | In the label's place | That point |
+| The lane header's value slot (click, or Tab to it and press Return) | In the header, also with the points scrolled out of view | Every selected point |
+
+A modulator row's amount lane has all four: its row shows the slot in the amount's place while points are selected
+(`SelectedValueEntry` is shared by both kinds of row), and its values read and type as percent. A double-click on a
+point removes it ([automation points](automation-points.md)); a double-click on empty space adds one.
+
+- **Several points** (header slot). "+500" or "-500" moves every selected point by that; a plain value sets the first
+  and moves the rest by the same amount. Each value is clamped to the range, in one undo step, and the points stay
+  selected. A bare number is in the unit the values are read in (`relativeDelta`). Text left as it was writes nothing.
+  With one point selected the text is a value, so "-500" is minus five hundred.
 - **Parsing.** `AutomationLaneEditor::textToValue` (set by `TimelineAutomationLanes` to `laneTextToValue`) turns the text
   into a lane value through `TrackHeaderHost::getParameterValueFromText`, the inverse of `getParameterValueText`:
   `MainComponent` resolves the lane's parameter and uses its own text-to-value, so "-12" on a dB parameter is -12 dB.
   With no host, or a parameter that does not resolve, the text is read as a plain number with an optional unit ("-12",
   "-12 dB", "3.5%"; `PointValueField::parseNumber`) in the lane's own units. Text with no digit is refused before any
   parser sees it, because a parameter's text-to-value reads "abc" as 0. The result is clamped to the lane's range.
-- **Commit.** Return changes only that point's value (beat, tension and curve are kept) through `commitPointEdit`: one
-  undo step, none when the value is unchanged. With several points selected only the double-clicked point takes the
-  value and the selection stays as it was.
+- **Commit.** Return changes only values (beats, tensions and curves are kept) through `commitPointEdit`: one undo
+  step, none when nothing changes. The dots ease to their new values (at once under Reduce Motion).
 - **Invalid text** keeps the field open, draws its text and outline in the theme's `error` colour and commits nothing;
   typing again clears it. Losing focus commits text that parses and discards text that does not, like the inline label
   editors. The field closes by itself when its point is removed (undo).
@@ -644,7 +355,7 @@ before.
   messages, so the field closes inside the key press and no listener callback ever hides or refocuses it (see
   [the inline label editors](../layout/chrome.md#inline-label-editors-and-accessibility)). The field is a permanent
   child that is hidden, never deleted, while closed.
-- **Motion.** The field fades in 140 ms and out 100 ms through an `AnimationDriver` (no new timer), landing at once under
+- **Motion.** The field fades in 160 ms and out 100 ms through an `AnimationDriver` (no new timer), landing at once under
   Reduce Motion or off screen. The value bubble steps aside while it is open.
 - **Accessibility.** The field is Tab/keyboard-reachable while open, has the accent focus ring (`paintFocusRing`), the
   accessible title "Value of <parameter> point" (`AutomationLaneEditor::laneLabel`) and a tooltip naming Return and
@@ -684,11 +395,11 @@ and returns `true`, and returns `false` when there is nothing to clear so the ke
 
 ## Draw shapes and the lane range
 
-The Draw tool puts down one of six shapes (`synth::ui::DrawShape`, `AutomationLanes/LaneShapes/DrawShape.h`):
-**Free** (the freehand pen; Shift+drag still draws a straight line), **Line** (a straight line), and four
-periodic shapes, **Sine**, **Triangle**, **Saw** and **Square**. The panel owns the shape next to the edit
+The Draw tool puts down one of seven ready-made shapes, or a formula (below) (`synth::ui::DrawShape`, `AutomationLanes/LaneShapes/DrawShape.h`):
+**Free** (the freehand pen; Shift+drag still draws a straight line), **Line** (a straight line), and five
+periodic shapes, **Sine**, **Triangle**, **Saw**, **Square** and **Noise** (random steps, below). The panel owns the shape next to the edit
 tool and pushes it to every lane editor the same way (`TimelinePanelComponent::setDrawShape`), the
-[amount lanes](#amount-lane)' editors included (`ModulatorBand::setDrawShape`), so a box stamp works on an LFO's
+[amount lanes](modulators.md#amount-lane)' editors included (`ModulatorBand::setDrawShape`), so a box stamp works on an LFO's
 amount too and creates its lane like a first pen stroke. The Range tool works there as well (see the lane range below).
 
 **The pen and its shape flyout.** The Draw tool button (`DrawPenButton`) shows the icon of the current shape, so it
@@ -699,25 +410,25 @@ and holding the button for 400 ms (it opens on the hold, without waiting for the
 also pick the tool) or the shape-menu key opens the flyout, all through the button's `SideMenuGesture`; a
 plain click just picks Draw. One tooltip names the Draw key, the three ways to open more shapes and the shape-menu key (Shift+8); the screen-reader description is "More shapes" with that key. The transport row has the same layout whatever the tool.
 
-The flyout (`DrawShapeFlyout`) is a `juce::CallOutBox` under the button on an opaque themed panel of its own (the theme's window colour, `border` outline and corner radius, painted by the content: the call-out's own bubble is JUCE's translucent dark scheme and would show through) with six rows: the shape's icon, its name and
+The flyout (`DrawShapeFlyout`) is a `juce::CallOutBox` under the button on an opaque themed panel of its own (the theme's window colour, `border` outline and corner radius, painted by the content: the call-out's own bubble is JUCE's translucent dark scheme and would show through) with seven rows and, under a rule, **Formula...**: the shape's icon, its name and
 its shortcut right-aligned (read through `shortcutHintFor`, so a rebind shows). The current shape's row is lit, and its shortcut takes the primary ink so it holds 4.5:1 on the lit tint. It
 opens through `launchPopover` (the plain `PopupMotion` fade under Reduce Motion; at once under Animations: Off) and
 closes only through `PopupMotion::dismissCallOut`. Picking a row (click, Enter or Space) closes it and calls
 `TimelinePanelComponent::pickDrawShape`, which sets the shape, switches to Draw and stamps it over a lane range if
 one is selected, so Range-drag, then a pick from the flyout, stamps in one go. Keyboard: focus lands on the current
-shape's row; Up/Down move (wrapping), Home/End jump, Escape closes. A row's own chord (Shift+1..6, or its rebinding, the same match the panel's shape keys use) picks that shape while the menu is open, through the same close-then-pick path as a click; any other Shift+digit (Shift+7, 8, 9) is consumed and closes the menu, so it never stays open ignoring keys and the bare-digit tool change never also runs. Each row is a Tab stop with the accent focus
+shape's row; Up/Down move (wrapping; with Noise current, Down past the last row reaches the Smooth bar), Home/End jump, Escape closes. A row's own chord (Shift+1..7, or its rebinding, the same match the panel's shape keys use) picks that shape while the menu is open, through the same close-then-pick path as a click; any other Shift+digit (Shift+8, 9) is consumed and closes the menu, so it never stays open ignoring keys and the bare-digit tool change never also runs. Each row is a Tab stop with the accent focus
 ring, is titled "Sine shape" and has a tooltip naming its key ("Sine shape  (Shift + 3)", with the Shift symbol on macOS). The Draw button's tooltip
 names the flyout key beside the tool's own ("Draw  (8) · shapes: Shift + 8"). Headless tests take the flyout
 through `test_hooks::drawShapeFlyoutHookForTest()` instead of a CallOutBox.
 
 **Icons.** Every icon is a stroke path in a 24 x 24 box with a 1.8 px round stroke
 (`LaneShapes/DrawShapeIcons.h`, shared by the pen and the rows). Free is a pen drawing a wobbly line, Sine the clean
-wave; the other shapes are the line and the three stepped waves.
+wave, Noise a jagged zigzag; the other shapes are the line and the three stepped waves.
 
-**Keys.** Shift+1..Shift+6 (`timelineShapeFree`..`timelineShapeSquare`, rebindable) pick Draw and that shape,
+**Keys.** Shift+1..Shift+7 (`timelineShapeFree`..`timelineShapeNoise`, rebindable) pick Draw and that shape,
 and stamp it over the lane range when there is one. Shift+8 (`timelineShapeMenu`, "Open shape menu", rebindable)
 opens the flyout; it only opens it. Pressing the Draw key again while Draw is the tool steps to the next shape,
-wrapping after Square.
+wrapping after Noise.
 
 **The box stamp.** With a periodic shape, a drag on a lane draws a box: its x edges are the press and the
 pointer, both snapped; its y edges are the swing (low and high value). The shape previews inside a dashed box
@@ -746,6 +457,21 @@ after the span keeps its meaning. `estimateShapePointCount` bounds the size firs
 lane past `kMaxBreakpointsPerLane` is refused before anything is generated, with no undo entry, and the lane
 shows why for a moment.
 
+**Noise.** A box stamp of Noise makes one random value per cycle, which the chip, the notes on the lane and
+the keys call a **step** ("12 steps · 3 beats"). Each new stroke picks a seed when it is pressed, and a step's value
+is a function of the seed and the step's number (`noiseStepValue`), so the preview is what the release commits,
+**[** and **]** add or remove steps without reshuffling the others, and redo brings the same values back.
+**Smooth** (0 to 100%) is the fraction of each step spent easing from the step before: 0% is held points, 50%
+rounded steps, 100% one continuous curve, never outside the box. While Noise is the current shape, the shape
+list carries a Smooth bar under a rule (`SmoothRow`): drag it, or press Down past the last row and use
+Left/Right (Shift for 1% instead of 5%); Up returns to the list. It is remembered for the next stroke, like the
+shape, and not saved with the project. The shape windows' pens do not offer Noise (`kWindowDrawShapes`).
+
+**A formula as the shape.** The list's last row opens the [formula box](../layout/shape-formula.md). Use makes the formula the pen's shape
+(`DrawShape::Formula`): it is periodic, so the box stamp, the snap and count rules, the preview and the lane range all
+treat it as they treat a Sine, one cycle of the formula per cycle of the box. Where a cycle ends at another value than it
+starts, it drops through a Hold point like the Saw. The formula is kept for the next stroke, not saved with the project.
+
 **The lane range.** With the Range tool, a drag on a lane selects a snapped beat span on that lane only
 (`LaneRangeSelection`: one lane range at a time across every lane, owned by `TimelineAutomationLanes`). It is
 painted like the clip lanes' range, a wash with accent edges. Esc clears it, and so does a press anywhere
@@ -773,57 +499,58 @@ calls to it first, so the editor's own tools are unchanged.
 
 Right-click a lane that holds the lane range, or two or more points selected with the Select tool (its header, or the
 curve editor away from a handle), and the lane menu's first item, **Create custom LFO**, (also offered by a right-click
-inside that stretch on the curve editor, see [lane controls](lane-controls.md#create-custom-lfo-from-the-range)) turns the drawn movement inside the range into a NEW LFO whose Custom wave is that
-shape, so playback sounds the same and the LFO can then be reused elsewhere by drawing its amount band over other bars.
-It always adds an LFO (a lane that already has modulators gets another row). One Cmd+Z removes the LFO, its row, its
-amount lane and puts the lane's points back; Redo re-applies all of it, the wave included (it rides the node's saved
-state).
+inside that stretch on the curve editor, see [lane controls](lane-controls.md#create-custom-lfo-from-the-range)) turns
+the drawn movement inside the range into a NEW LFO whose Custom wave is that shape, so playback sounds the same and the
+LFO can then be reused elsewhere by drawing its amount band over other bars. It always adds an LFO (a lane that already
+has modulators gets another row). One Cmd+Z removes the LFO, its row, its amount lane and puts the lane's points back;
+Redo re-applies all of it, the wave included (it rides the node's saved state).
 
-- **Which stretch.** The Range tool's selection on the lane if there is one, otherwise the points selected on the lane
-  with the Select tool (click, Shift-click or a box) once there are two or more: from the first to the last selected
-  beat (`AutomationLaneEditor::pointSelectionSpan`, read by `TimelineAutomationLanes`'s `laneRangeProvider`). One point
-  or none is no stretch and the item says "select a range first". Everything below is the same for both, and the
-  Range selection wins when a lane has both.
-- **What it makes.** An LFO on Custom, Sync, Retrig off, unipolar. Its rate is the smallest of the LFO's straight rates (1/128
-  up to 8/1, i.e. 8 bars; the triplets and dotted values are never chosen) that fits the range, so 1 bar is 1/1, 3 beats is also 1/1 (the drawn part fills the first
-  three quarters of the cycle and the last value holds to the end), 2 bars is 2/1. Its Level is the drawn movement's
-  height in the parameter's own normalised range (skew included), rounded up to the knob's 0.01 step with the wave drawn
-  that much lower so the product is exact, and the lane is flattened inside the range at the
-  lowest value the curve reaches, so base plus the LFO equals the drawn curve. Its Phase offset is `frac(-start /
-  cycleBeats) * 360` degrees, so under the song-locked phase of a synced LFO the cycle begins on the range's first
-  beat. The routing's depth is full and its amount lane is 0 outside the range and +1 inside.
-- **The wave.** It starts from the range's breakpoints (a Hold segment becomes a step: two points at one `x`, which
-  `LfoCustomWave` reads right-continuously) and, wherever a straight line between two neighbours strays from the curve
-  by more than 1/10000 of the parameter's range (a segment with tension, a skewed parameter), adds readings of the curve
-  there, up to the wave's 64 points (63 plus the tail point when the range is shorter than the cycle). When there are
-  more breakpoints than fit, it reads the curve at evenly spaced beats instead, which rounds off any steps; Level and the
-  base value always come from every breakpoint in the range, so a dense wiggle is never called flat.
+- **Which stretch.** The Range tool's selection on the lane if there is one, otherwise the points selected on the lane with the Select tool
+  (click, Shift-click or a box) once there are two or more: from the first to the last selected beat
+  (`AutomationLaneEditor::pointSelectionSpan`, read by `TimelineAutomationLanes`'s `laneRangeProvider`). One point or none is no stretch and
+  the item says "select a range first". Everything below is the same for both, and the Range selection wins when a lane has both.
+- **What it makes.** An LFO on Custom, Sync, Retrig off, unipolar. Its rate is the smallest of the LFO's straight rates (1/128 up to 8/1,
+  i.e. 8 bars; the triplets and dotted values are never chosen) that fits the range, so 1 bar is 1/1, 3 beats is also 1/1 (the drawn part
+  fills the first three quarters of the cycle and the last value holds to the end), 2 bars is 2/1. Its Level is the CV the drawn movement
+  needs on the parameter's modulation input, by the module's own law ([CV laws](../modules/modulation-cv-laws.md), so a cutoff is measured
+  in its exponential sweep, not in knob travel), rounded up to the knob's 0.01 step with the wave drawn that much lower so the product is
+  exact (a move that needs more than 1 is clamped there). The lane is flattened inside the range at the lowest value the curve reaches, so
+  base plus the LFO plays the drawn move. Its Phase offset is `frac(-start / cycleBeats) * 360` degrees, so under the song-locked phase of a
+  synced LFO the cycle begins on the range's first beat. The routing's depth is full and its amount lane is 0 outside the range and +1
+  inside.
+- **The wave.** A few points joined by straight lines and curves (each point's `bend`), in CV over the drawn height (`CustomLfoWaveFit`).
+  With up to 24 breakpoints inside the range, the points are the range's two ends and every breakpoint (a Hold segment is a step: two points
+  at one `x`, which `LfoCustomWave` reads right-continuously), and a stretch may stray 0.10 of the height from the curve. A freehand drawing
+  with more keeps the ends, its jumps, its lowest and highest and each peak or valley that swings more than 0.03, and may stray 0.03. Each
+  stretch takes the one bend that misses least (a straight stretch stays straight); one that still strays too far is split where that helps
+  most, on a lane breakpoint if one is close, up to the wave's 256 points. A point that adds nothing is dropped. Level and the base value
+  come from every breakpoint in the range, so a dense wiggle is never called flat.
 - **The lane.** Inside the range every breakpoint goes and one Hold point at the range start sits at the base value; a
   Hold point 1e-6 beats before the start keeps a sloped segment arriving at the range as it was, and the point at the
-  range end takes up the curve in the shape of the segment it was in (a point already there is put back as it was).
-  A tension on the segment around the end is kept but its curve restarts at the end.
-- **Disabled, and why.** The item stays in the menu and says why in its own text: "(select a range first)" (no range, or
-  the range is on another lane), "(no CV input)" (the parameter has no CV jack), "(range longer than 8 bars)", "(range
-  is flat)" (the curve moves less than 1/10000 of the parameter's range), "(lane has too many points)".
-- **Motion.** The old curve melts into the flat line: the editor keeps the old shape and cross-fades it out over the
-  range (200 ms, 80 ms under Reduce Motion, at once under Animations Off or off screen) while the old points shrink away,
-  repainting only the range's rectangle. The new modulator row and band fade and grow in like any new routing, and a row whose routing goes (Undo) is replaced by a picture of itself that fades out in a closing gap where it stood (`TimelineAutomationLanes::retireModulatorRows`; dropped at once off screen or under Animations Off, and deleted as soon as its fade and gap end, see [lane-motion.md](lane-motion.md)).
+  range end takes up the curve in the shape of the segment it was in (a point already there is put back as it was). A
+  tension on the segment around the end is kept but its curve restarts at the end.
+- **Disabled, and why.** The item stays in the menu and says why in its own text: "(select a range first)" (no range,
+  or the range is on another lane), "(no CV input)" (the parameter has no CV jack), "(range longer than 8 bars)",
+  "(range is flat)" (the move needs less than 1/10000 of CV), "(lane has too many points)".
+- **Motion.** The old curve melts into the flat line: the editor keeps the old shape and cross-fades it out over the range (200 ms, 80 ms under Reduce Motion, at once under Animations Off or off
+  screen) while the old points shrink away, repainting only the range's rectangle. The new modulator row and band fade and grow in like any new routing, and a row whose routing goes (Undo) is replaced
+  by a picture of itself that fades out in a closing gap where it stood (`TimelineAutomationLanes::retireModulatorRows`; dropped at once off screen or under Animations Off, and deleted as soon as its
+  fade and gap end, see [lane-motion.md](lane-motion.md)).
 
-The math is `CustomLfoFromRange` (`LaneShapes/`, pure, one plan shared by the menu's enabled state and the command);
-the command is `TrackHeaderHost::createCustomLfoFromRange`, implemented by `MainComponent` as one
-`recordGraphTimelineAndMacroChange` around `GraphEditor::addLfoModulator`, the LFO's settings, the amount lane
-and `TimelineDoc::editBreakpoints`; `TimelineAutomationLanes` arms the lane's melt first and spends the range after.
+The math is `CustomLfoFromRange` with `CustomLfoWaveFit` (`LaneShapes/`, pure, one plan for the menu's enabled state
+and the command). The command, `TrackHeaderHost::createCustomLfoFromRange`, is `MainComponent`'s: one
+`recordGraphTimelineAndMacroChange` around `GraphEditor::addLfoModulator`, the LFO's settings, the amount lane and
+`TimelineDoc::editBreakpoints`; `TimelineAutomationLanes` arms the lane's melt first and spends the range after.
 
 ## One gesture, one mutation
 
 Every preview above is strictly component-local (a handful of `preview*_` members, read back by
 `paint()`) and NEVER touches the doc during `mouseDrag` — commit happens exactly once, on mouse-up.
 
-The subtlety: `TimelineDoc`'s own single-point mutators (`addBreakpoint` / `removeBreakpoint`) each
-bump the revision counter independently, so a gesture that touches several points — Pencil's
-thin-and-replace, Line's remove-span-then-add-two-endpoints, a Pointer move to a different beat,
-Eraser's multi-point sweep — calling them in a loop would cost one revision bump,
-i.e. one audio-thread republish, PER POINT instead of per gesture.
+The subtlety: `TimelineDoc`'s own single-point mutators (`addBreakpoint` / `removeBreakpoint`) each bump the revision
+counter independently, so a gesture that touches several points — Pencil's thin-and-replace, Line's
+remove-span-then-add-two-endpoints, a Pointer move to a different beat, Eraser's multi-point sweep — calling them in a
+loop would cost one revision bump, i.e. one audio-thread republish, PER POINT instead of per gesture.
 
 `TimelineDoc::editBreakpoints(laneId, removeBeats, addPoints)` is the batched primitive that fixes
 it: it removes every existing point at a beat in `removeBeats`, then inserts every point in
@@ -922,9 +649,9 @@ collide with the first's own new identity. `swapLaneParams` mutates both sides i
 
 `AutomationLanesReorderTests.cpp` (the header drag, Esc, click versus drag, the track boundary, Alt+Up/Down, Alt+Up on an editor with a point selected, a rebind)
 and `Tests/Timeline/TimelineDoc/TimelineDocLaneOrderTests.cpp` (`moveLane`, save and load; the saved, copied and kept
-`modulatorOrder`) cover the reorder. `AutomationLanesModulatorFoldOrderTests.cpp` covers the modulator rows' fold (a real
-click on the arrow, Return/Space, Left/Right, the one-line height and the band following, the hidden controls, the names,
-the tween and Reduce Motion) and their order (rows sorted by the stored order, Alt+Up/Down from the row, a control and
+`modulatorOrder`) cover the reorder. `AutomationLanesModulatorLinesTests.cpp` covers the two
+lines (the overlap sweep, Sync's cross-fade, the fade by height, hit-testing, Tab, Left/Right, older projects),
+`AutomationLanesModulatorOrderTests.cpp` the order (rows sorted by the stored order, Alt+Up/Down from the row, a control and
 the band, one undo step, the same row kept, the ends, a rebind). `AutomationLanesModulatorDragTests.cpp` covers the row drag
 (a real press and drag on the row: reorder within the lane as one undo step, Esc, a click under 4 px, the drop line, a lane
 that cannot take the row, the host call on a drop onto another lane) and, against a real `MainComponent`, the move

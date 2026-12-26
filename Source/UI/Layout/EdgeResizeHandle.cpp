@@ -14,6 +14,10 @@ EdgeResizeHandle::EdgeResizeHandle(Axis axis)
     setMouseClickGrabsKeyboardFocus(false);
 }
 
+bool EdgeResizeHandle::hitTest(int x, int y) {
+    return juce::Component::hitTest(x, y) && !(yieldsTo && yieldsTo({x, y}));
+}
+
 void EdgeResizeHandle::setKeyboardFocusable(bool focusable) { setWantsKeyboardFocus(focusable); }
 
 // Idle it draws nothing (the seam it sits on already has its own border); hovered or dragging, an
