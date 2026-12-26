@@ -65,49 +65,17 @@ int visibleRightLeg(const Graph& graph, juce::uint32 uid, bool isInput) {
     return -1;
 }
 
-// Feeds `to` from `uid`'s right leg, in place of its left leg fanned there. An input anything else feeds is left as the
-// plan wired it. `right` < 0 (a module with no right leg) feeds an empty input from the left leg.
-void feedRight(Graph& graph, juce::uint32 uid, int right, const Graph::NodeAndChannel& to) {
+// Feeds `to` from `uid`'s right leg, in place of its left leg fanned there. An input that anything but `leaving` feeds
+// stays as the plan wired it. `right` < 0 (a module with no right leg) feeds an empty input from the left leg.
+void feedRight(Graph& graph, juce::uint32 uid, int right, const Graph::NodeAndChannel& to,
+               const Graph::Connection& leaving) {
     const Graph::Connection fan{{Graph::NodeID(uid), 0}, to};
     for (const auto& c : graph.getConnections())
-        if (c.destination == to && c != fan)
+        if (c.destination == to && c != fan && c != leaving)
             return;
     if (right > 0)
         graph.removeConnection(fan, Graph::UpdateKind::none);
     graph.addConnection({{Graph::NodeID(uid), juce::jmax(0, right)}, to}, Graph::UpdateKind::none);
-}
-
-// `cut` was a source's left leg, now routed through `path`. A plan often names that leg alone, which leaves a stereo
-// source's right leg on its old cable, dry beside the effects. It takes the same route here: old cable cut, right
-// leg wired through every module of the path that has one.
-void takeRightLegAlong(Graph& graph, const Graph::Connection& cut, const std::vector<juce::uint32>& path) {
-    const auto from = cut.source.nodeID;
-    int right = visibleRightLeg(graph, from.uid, /*isInput*/ false);
-    if (right <= 0 || cut.source.channelIndex != 0 || !graph.isConnected({cut.source, {Graph::NodeID(path[0]), 0}}))
-        return;
-    std::vector<Graph::Connection> old;
-    for (const auto& c : graph.getConnections()) {
-        if (c.source.nodeID != from || c.source.channelIndex != right)
-            continue;
-        if (std::count(path.begin(), path.end(), c.destination.nodeID.uid) != 0)
-            return; // the plan routed the right leg itself
-        if (c.destination.nodeID == cut.destination.nodeID)
-            old.push_back(c);
-    }
-    if (old.empty())
-        return;
-    for (const auto& c : old)
-        graph.removeConnection(c, Graph::UpdateKind::none);
-    auto previous = from.uid;
-    for (const auto uid : path) {
-        const int in = visibleRightLeg(graph, uid, /*isInput*/ true);
-        if (in > 0)
-            feedRight(graph, previous, right, {Graph::NodeID(uid), in});
-        right = visibleRightLeg(graph, uid, /*isInput*/ false);
-        previous = uid;
-    }
-    for (const auto& c : old)
-        feedRight(graph, previous, right, c.destination);
 }
 
 juce::String joinWords(juce::StringArray words) {
@@ -120,13 +88,58 @@ juce::String joinWords(juce::StringArray words) {
 
 } // namespace
 
+std::set<juce::uint32> addedSince(const juce::AudioProcessorGraph& graph,
+                                  const std::set<juce::AudioProcessorGraph::NodeID>& before) {
+    std::set<juce::uint32> added;
+    for (auto* node : graph.getNodes())
+        if (before.count(node->nodeID) == 0)
+            added.insert(node->nodeID.uid);
+    return added;
+}
+
+void routeRightLegsWithTheLeft(juce::AudioProcessorGraph& graph,
+                               const std::vector<juce::AudioProcessorGraph::Connection>& before,
+                               const std::set<juce::uint32>& freshIds, const juce::String& request) {
+    if (freshIds.empty() || asksForParallel(request))
+        return;
+    for (const auto& old : before) {
+        const auto from = old.source.nodeID;
+        if (old.source.channelIndex <= 0 || freshIds.count(old.destination.nodeID.uid) != 0 ||
+            old.source.channelIndex != visibleRightLeg(graph, from.uid, /*isInput*/ false) || !graph.isConnected(old) ||
+            !graph.isConnected({{from, 0}, {old.destination.nodeID, 0}}))
+            continue;
+        std::vector<juce::uint32> path;
+        bool planRoutedRight = false;
+        for (const auto& c : graph.getConnections()) {
+            if (c.source.nodeID != from || freshIds.count(c.destination.nodeID.uid) == 0)
+                continue;
+            planRoutedRight = planRoutedRight || c.source == old.source;
+            std::set<juce::uint32> visited;
+            if (path.empty() && c.source.channelIndex == 0 && c.destination.channelIndex == 0)
+                reachesThroughFresh(graph, c.destination.nodeID.uid, {old.destination.nodeID, 0}, freshIds, visited,
+                                    path); // fills `path` when it does
+        }
+        if (path.empty() || planRoutedRight)
+            continue;
+        int right = old.source.channelIndex;
+        auto previous = from.uid;
+        for (const auto uid : path) {
+            if (const int in = visibleRightLeg(graph, uid, /*isInput*/ true); in > 0)
+                feedRight(graph, previous, right, {Graph::NodeID(uid), in}, old);
+            right = visibleRightLeg(graph, uid, /*isInput*/ false);
+            previous = uid;
+        }
+        feedRight(graph, previous, right, old.destination, old);
+    }
+}
+
 void cutCablesUnderInsertedEffects(juce::AudioProcessorGraph& graph,
                                    const std::vector<juce::AudioProcessorGraph::Connection>& before,
                                    const std::set<juce::uint32>& freshIds, const juce::String& request,
                                    std::vector<PlanNote>& notes) {
     if (freshIds.empty() || asksForParallel(request))
         return;
-    std::vector<std::pair<Graph::Connection, std::vector<juce::uint32>>> cuts;
+    std::vector<Graph::Connection> cuts;
     std::map<std::pair<juce::uint32, juce::uint32>, std::vector<juce::uint32>> routes;
     for (const auto& cable : before) {
         const auto a = cable.source.nodeID.uid, b = cable.destination.nodeID.uid;
@@ -138,7 +151,7 @@ void cutCablesUnderInsertedEffects(juce::AudioProcessorGraph& graph,
             std::set<juce::uint32> visited;
             std::vector<juce::uint32> path;
             if (reachesThroughFresh(graph, c.destination.nodeID.uid, cable.destination, freshIds, visited, path)) {
-                cuts.emplace_back(cable, path);
+                cuts.push_back(cable);
                 routes.emplace(std::make_pair(a, b), path);
                 break;
             }
@@ -146,10 +159,21 @@ void cutCablesUnderInsertedEffects(juce::AudioProcessorGraph& graph,
     }
     if (cuts.empty())
         return;
-    for (const auto& [cable, path] : cuts)
+    // A right leg the new modules have no room for (a mono effect) still leaves its old cable once they feed that
+    // input.
+    for (const auto& cable : before) {
+        const auto route = routes.find({cable.source.nodeID.uid, cable.destination.nodeID.uid});
+        if (route == routes.end() || cable.source.channelIndex <= 0 ||
+            cable.source.channelIndex != visibleRightLeg(graph, cable.source.nodeID.uid, /*isInput*/ false))
+            continue;
+        for (const auto& c : graph.getConnections())
+            if (c.destination == cable.destination && c.source.nodeID.uid == route->second.back()) {
+                cuts.push_back(cable);
+                break;
+            }
+    }
+    for (const auto& cable : cuts)
         graph.removeConnection(cable, Graph::UpdateKind::none);
-    for (const auto& [cable, path] : cuts)
-        takeRightLegAlong(graph, cable, path);
     GraphRebuildBatch::rebuild(graph);
     for (const auto& [ends, path] : routes) {
         juce::StringArray effects;

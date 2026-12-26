@@ -429,6 +429,34 @@ TEST_F(ChannelFlowTest, AnEffectWiredFromTheLeftOutputAloneTakesTheRightSideAlon
     EXPECT_TRUE(graph.isConnected({at(rig.filter, right), at(gate, 1)})) << "undo restores the right cable";
 }
 
+// A second Filter shows one or two output jacks by the user's preference; either way both sides pass through it.
+TEST_F(ChannelFlowTest, ASecondFilterAfterAStereoFilterLeavesNoSideDry) {
+    for (const bool split : {false, true}) {
+        Rig rig(false);
+        auto& graph = rig.graph();
+        rig.mc.getGraphEditor().setDefaultDualIOForNewModules(split);
+        const auto gate = uidOfType(graph, "Gate");
+        std::set<juce::uint32> old;
+        for (auto* node : graph.getNodes())
+            old.insert(node->nodeID.uid);
+        const auto n = [](juce::uint32 id) { return juce::String((int)id); };
+        const juce::String plan =
+            "{\"mode\": \"merge\", \"nodes\": [{\"id\": 900, \"type\": \"Filter\"}], \"connections\": [{\"src\": " +
+            n(rig.filter) +
+            ", \"srcPort\": 0, \"dst\": 900, \"dstPort\": 0}, {\"src\": 900, \"srcPort\": 0, \"dst\": " + n(gate) +
+            ", \"dstPort\": 0}]}";
+        const auto applied = rig.service().applyProjectEdit(juce::JSON::parse(plan));
+        ASSERT_TRUE(applied.ok) << applied.message;
+        EXPECT_FALSE(connected(graph, rig.filter, gate)) << "split " << split;
+        std::set<int> fedInputs;
+        for (const auto& c : graph.getConnections())
+            if (c.destination.nodeID.uid == gate && old.count(c.source.nodeID.uid) == 0)
+                fedInputs.insert(c.destination.channelIndex);
+        EXPECT_EQ(fedInputs.count(0), 1u) << "split " << split;
+        EXPECT_EQ(fedInputs.count(1), 1u) << "split " << split;
+    }
+}
+
 // Regression test for FRO2810: an effect wired between two modules ran beside the old cable, doubling the dry signal.
 TEST_F(ChannelFlowTest, AnEffectWiredToAnUnrelatedModuleCutsNothing) {
     Rig rig(false);
