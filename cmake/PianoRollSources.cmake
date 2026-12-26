@@ -4,6 +4,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.h
     Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollScaleAssist.cpp
+    Source/UI/PianoRoll/PianoRollComponent/PianoRollHeaderOverflow.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollPainting.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollEditTools.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollAccessibility.cpp

@@ -222,7 +222,7 @@ void PianoRollComponent::onVelocityLaneResizeCommitted(int desiredHeight) {
 // band's BOTTOM before the scale panel, keys column and grid are laid out from what is left, so all
 // three stop above it.
 void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas,
-                                                bool showCaption) {
+                                                bool showCaption, bool shown) {
     header.removeFromLeft(4);
     const int captionWidth = showCaption ? setCaptionWidth(*this) : 0;
     auto group = header.removeFromLeft(velocityGroupWidth(*this) - (showCaption ? 0 : setCaptionWidth(*this)));
@@ -234,6 +234,10 @@ void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, ju
     inner.removeFromLeft(2);
     velocityCaptionBounds_ = inner.removeFromLeft(captionWidth);
     velocityBox_.setBounds(inner.removeFromLeft(kValueBoxWidth));
+    if (!shown) // the whole group is in the More menu
+        velocityGroupBounds_ = velocityChipBounds_ = humanizeChipBounds_ = velocityCaptionBounds_ = {};
+    if (!shown)
+        velocityBox_.setBounds({});
 
     // The lane keeps its FULL height and its top sits at the grid's new bottom, so mid-slide it
     // reaches below the roll's bottom edge and the parent clips it: the strip rises with its
@@ -380,11 +384,12 @@ void PianoRollComponent::showHumanizeMenu() {
     for (const int range : {5, 10, 20})
         menu.addItem(range, "Humanize " + plusMinus + juce::String(range));
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(humanizeChipBounds_)),
-                       [safe](int result) {
-                           if (safe != nullptr && result > 0)
-                               safe->humanizeVelocities(result);
-                       });
+    menu.showMenuAsync(
+        juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(menuAnchor(humanizeChipBounds_))),
+        [safe](int result) {
+            if (safe != nullptr && result > 0)
+                safe->humanizeVelocities(result);
+        });
 }
 
 juce::String PianoRollComponent::velocityTooltipText() const {
