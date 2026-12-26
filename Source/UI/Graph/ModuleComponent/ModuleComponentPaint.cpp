@@ -27,6 +27,7 @@
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
@@ -43,7 +44,8 @@ namespace {
 // slider (a sequencer gate, the Threshold view's) is not addressed this way.
 bool showsModulation(const juce::Slider& slider) {
     return slider.getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag ||
-           dynamic_cast<const synth::ui::CardFader*>(&slider) != nullptr;
+           dynamic_cast<const synth::ui::CardFader*>(&slider) != nullptr ||
+           dynamic_cast<const synth::ui::SampleRegionHandle*>(&slider) != nullptr;
 }
 
 } // namespace
@@ -588,6 +590,11 @@ std::optional<juce::Point<float>> ModuleComponent::getModTargetKnobAnchor(int de
         // this method's own CARD-local contract (see the declaration's comment).
         if (auto* fader = dynamic_cast<synth::ui::CardFader*>(sliders[si]))
             return fader->getPosition().toFloat() + fader->landingPoint(kKnobLandingDotDiameter);
+        if (auto* handle = dynamic_cast<synth::ui::SampleRegionHandle*>(sliders[si])) {
+            if (!handle->isOnWave())
+                return std::nullopt; // parks (ModuleComponentParkedEnd.cpp)
+            return handle->getPosition().toFloat() + handle->landingPoint();
+        }
         const auto sliderBounds = sliders[si]->getBounds().toFloat();
         const auto centre = modRingCentreFor(*sliders[si], sliderBounds);
         const float landingRadius = modRingRadiusFor(sliderBounds) + knobLandingRadiusOffset();
@@ -620,6 +627,9 @@ int ModuleComponent::shownRingSliderIndex(int si) const {
     if (!showsModulation(*sliders[si]))
         return -1;
     if (sliders[si]->isVisible())
+        return si;
+    // A handle off the wave (no sample yet, Instrument mode) still answers for its target, as it draws no jack.
+    if (dynamic_cast<const synth::ui::SampleRegionHandle*>(sliders[si]) != nullptr)
         return si;
     return cardBody_ != nullptr && cardBody_->isSwappedOut(*sliders[si]) ? si : -1;
 }
@@ -715,6 +725,10 @@ juce::Point<int> ModuleComponent::getPortCenter(int index, bool isInput) {
         // that belongs to a real jack.
         if (const auto* hiddenKnob = moreRowButtonForKnobOnlyJack(clamped))
             return {synth::ui::kJackInset, hiddenKnob->getBounds().getCentreY()};
+
+        // A Sampler handle off the wave: the jack it does not draw is where its cable parks.
+        if (const auto parked = offWaveHandleJack(clamped))
+            return parked->roundToInt();
 
         // Not knob-bound: its drawn ROW is its rank among the other non-knob-bound jacks, not its
         // raw visible index -- a knob-bound jack ahead of it in the index order takes no row, so

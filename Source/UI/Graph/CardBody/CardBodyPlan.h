@@ -48,6 +48,7 @@ struct CardBodyItem {
     juce::RangedAudioParameter* partner = nullptr;
     /** A Button only: held (on while pressed) instead of toggling. */
     bool momentary = false;
+    int span = 1; ///< How many mode row cells a swap member runs over while the others are empty.
     /** Stands in an XY pad as its vertical axis: no widget, no cell and no More-row entry of its own. */
     bool consumed = false;
     juce::Component* widget = nullptr;        ///< Null until built, and always in a measure-only plan.
@@ -176,7 +177,7 @@ struct CardBodyPlan {
     struct SwapGroup {
         std::vector<int> members;                               ///< Item indices, in layout order.
         CardBodyItem::Kind cellKind = CardBodyItem::Kind::Knob; ///< The member kind with the tallest cell.
-        int span = 1;                                           ///< The widest member's span (spans are not drawn yet).
+        int span = 1; ///< The widest member's span (drawn by the mode row only).
     };
 
     /** A code dim rule bound to this module's items and parameters. */

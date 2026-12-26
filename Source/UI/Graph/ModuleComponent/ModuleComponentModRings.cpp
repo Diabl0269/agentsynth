@@ -12,6 +12,8 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -90,13 +92,17 @@ bool ModuleComponent::tickModulationRings() {
             }
             continue;
         }
-        ringFades_.holdKnob(step.channel, *knob);
+        // A handle stays in the card's picture: it sits on the wave, and the live layer draws only its dashed line.
+        if (dynamic_cast<synth::ui::SampleRegionHandle*>(knob) == nullptr)
+            ringFades_.holdKnob(step.channel, *knob);
         const auto* fader = dynamic_cast<synth::ui::CardFader*>(knob);
         if (!step.repaint)
             continue;
         repainted = true;
         const auto bounds = getLocalArea(knob, knob->getLocalBounds());
-        if (fader != nullptr)
+        if (auto* handle = dynamic_cast<synth::ui::SampleRegionHandle*>(knob))
+            repaintRing(handle->getTrack().expanded(8)); // the dashed line moves anywhere on the wave
+        else if (fader != nullptr)
             repaintRing(barDrawnBounds(*fader));
         else if (lf != nullptr)
             repaintRing(ringDrawnBounds(modRingCentreFor(*knob, bounds.toFloat()), modRingRadiusFor(bounds.toFloat()),
@@ -104,7 +110,34 @@ bool ModuleComponent::tickModulationRings() {
         else
             repaintRing(bounds.expanded(8));
     }
+    syncPastEndNotice(infos);
     return repainted;
+}
+
+// Tells the Sampler whether modulation has its Start at or past its End, where each handle is its set value plus what
+// its cables add. Only a card with a modulated handle on the wave can be crossed.
+void ModuleComponent::syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos) {
+    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
+    if (chrome == nullptr)
+        return;
+    auto& start = chrome->getStartHandle();
+    auto& end = chrome->getEndHandle();
+    float startMod = 0.0f, endMod = 0.0f; // several cables into one handle add up, as their CV does
+    bool modulated = false;
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh)) {
+        const auto* handle = handleFor(target);
+        if (handle == nullptr)
+            continue;
+        for (const auto& info : infos)
+            if (info.destNodeID == nodeId && info.destChannelIndex == target.channelIndex && !info.isBypassed) {
+                (handle == &start ? startMod : endMod) += info.modSignalValue;
+                modulated = true;
+            }
+    }
+    const float from = juce::jlimit(0.0f, 1.0f, (float)start.getValue() + startMod);
+    const float to = juce::jlimit(0.0f, 1.0f, (float)end.getValue() + endMod);
+    chrome->setStartPastEnd(modulated && start.isOnWave() && from >= to && to < 1.0f);
 }
 
 // The pending-drop-target ring (a released cable would land on this knob, or an outline round a
@@ -174,6 +207,10 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
                 break;
             const auto b = sliders[si]->getBounds().toFloat();
             g.setColour(jackAccentColour);
+            if (dynamic_cast<synth::ui::SampleRegionHandle*>(sliders[si]) != nullptr) {
+                g.drawRoundedRectangle(b.expanded(1.0f), 3.0f, 2.0f);
+                break;
+            }
             if (auto* fader = dynamic_cast<synth::ui::CardFader*>(sliders[si])) {
                 const auto area = fader->travelBounds().getUnion(fader->modBarTrack()).expanded(4.0f);
                 g.drawRoundedRectangle(area.translated(b.getX(), b.getY()), 4.0f, 2.0f);
@@ -244,6 +281,9 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
                 }
         }
         // A ring outside what this paint draws (the cable tick repaints most of the view) costs nothing.
+        auto* handle = dynamic_cast<synth::ui::SampleRegionHandle*>(ringKnob);
+        if (handle != nullptr)
+            ringBounds = handle->getTrack();
         if (ringKnob == nullptr || !g.clipRegionIntersects(ringBounds.expanded(8)))
             continue;
         const AlphaLayer layer(g, ring.alpha);
@@ -267,6 +307,12 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         const auto& hovered = owner.getHoveredModTarget();
         const bool isHovered =
             hovered.has_value() && hovered->nodeId == nodeId && hovered->channel == info.destChannelIndex;
+
+        if (handle != nullptr) {
+            synth::ui::SampleRegionHandle::paintModulatedLine(g, handle->getTrack(), handle->xFor(modNorm),
+                                                              jackAccentColour);
+            continue;
+        }
 
         if (auto* fader = dynamic_cast<synth::ui::CardFader*>(ringKnob)) {
             paintFaderModulation(g, *fader, param, baseNorm, modNorm, themeColours(*this), info.modSignalValue >= 0.0f,
@@ -294,6 +340,8 @@ bool ModuleComponent::wantsModAmountGestureFor(juce::RangedAudioParameter* param
         return false;
     if (e.mods.isAltDown())
         return true;
+    if (dynamic_cast<const synth::ui::SampleRegionHandle*>(&knob) != nullptr)
+        return false; // a handle draws no ring to grab
     if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
         return fader->hitsModBar(e.position);
 

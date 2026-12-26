@@ -3,6 +3,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
@@ -32,6 +33,10 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     auto& card = *host_.card;
     loadButton_.setTooltip("Load an audio file (WAV, AIFF, FLAC, Ogg) into this Sampler");
     loadButton_.onClick = [this] { launchSampleChooser(); };
+    // A press on a parked cable's dot goes to the card, which starts the cable drag.
+    loadButton_.declinesPress = [this](juce::Point<int> p) {
+        return host_.isParkedCableDot && host_.isParkedCableDot(host_.card->getLocalPoint(&loadButton_, p));
+    };
     nameLabel_.setJustificationType(juce::Justification::centredLeft);
     nameLabel_.setMinimumHorizontalScale(0.7f);
     row_.defaultCaption = [this] {
@@ -46,6 +51,7 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     for (juce::Component* part :
          {(juce::Component*)&waveform_, (juce::Component*)&loadButton_, (juce::Component*)&nameLabel_})
         card.addChildComponent(*part);
+    createHandles();
     row_.addPickerToCard();
     card.addChildComponent(editMapButton_);
     row_.addCaptionToCard();
@@ -57,9 +63,71 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     refreshSampleLabel();
     applyMode(isInstrumentMode(), false);
     MissingSoundNotice::sync(notice_, sampler_, card);
+    built_ = true;
+}
+
+// Over the waveform and after the Load row in the card's children; Tab's order is set by setTabAfter.
+void SamplerChrome::createHandles() {
+    const auto make = [this](SampleRegionHandle::Edge edge, const char* id) {
+        auto* param = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(&sampler_, id));
+        jassert(param != nullptr);
+        auto handle = std::make_unique<SampleRegionHandle>(edge, sampler_, *param);
+        handle->setTabAfter(&loadButton_);
+        handle->onMoved = [this] {
+            if (host_.cableEndsMove)
+                host_.cableEndsMove();
+        };
+        host_.card->addChildComponent(*handle);
+        if (host_.addControl)
+            host_.addControl(*handle, *handle, *param, handle->getCaption());
+        return handle;
+    };
+    startHandle_ = make(SampleRegionHandle::Edge::Start, "start");
+    endHandle_ = make(SampleRegionHandle::Edge::End, "end");
+    startHandle_->setPartner(endHandle_.get());
+    endHandle_->setPartner(startHandle_.get());
+    handleFade_ = std::make_unique<FadeVisibility>(std::vector<juce::Component*>{startHandle_.get(), endHandle_.get()});
+}
+
+void SamplerChrome::syncHandles(bool animate) {
+    const bool shown = !isInstrumentMode() && sampler_.getSample() != nullptr;
+    // Cables leave or rejoin with the handles; nothing to tell while the card is still being built.
+    const bool moved = built_ && startHandle_->isOnWave() != shown;
+    if (moved && animate && host_.cableEndsGlide)
+        host_.cableEndsGlide();
+    if (!shown && pastEnd_ != nullptr)
+        pastEnd_->dismiss();
+    startHandle_->setOnWave(shown);
+    endHandle_->setOnWave(shown);
+    if (animate)
+        handleFade_->setShown(shown);
+    else
+        handleFade_->snapTo(shown);
+    startHandle_->syncPosition();
+    endHandle_->syncPosition();
+    if (moved && host_.cableEndsMove)
+        host_.cableEndsMove();
+}
+
+void SamplerChrome::setStartPastEnd(bool crossed) {
+    if (pastEnd_ == nullptr) {
+        if (!crossed)
+            return;
+        pastEnd_ = std::make_unique<PastEndNotice>();
+        host_.card->addChildComponent(*pastEnd_);
+        pastEnd_->toBehind(startHandle_.get()); // the flags stay on top
+        pastEnd_->setTrack(waveform_.getBounds());
+    }
+    pastEnd_->setCrossed(crossed);
+}
+
+void SamplerChrome::releaseBindings() {
+    startHandle_->releaseBinding();
+    endHandle_->releaseBinding();
 }
 
 SamplerChrome::~SamplerChrome() {
+    handleFade_.reset();
     modeAttachment_.reset();
     closeMap();
     for (auto* part : {(juce::Component*)&waveform_, (juce::Component*)&loadButton_, (juce::Component*)&nameLabel_,
@@ -85,6 +153,7 @@ void SamplerChrome::applyMode(bool instrument, bool animate) {
         sampleFade_.snapTo(!instrument);
         instrumentFade_.snapTo(instrument);
     }
+    syncHandles(animate);
     placeNotice();
 }
 
@@ -101,6 +170,10 @@ int SamplerChrome::layout(int y, int contentX, int contentW, int narrowX, int na
         return y + total;
 
     waveform_.setBounds(contentX, y, contentW, kWaveformHeight);
+    startHandle_->setTrack(waveform_.getBounds());
+    endHandle_->setTrack(waveform_.getBounds());
+    if (pastEnd_ != nullptr)
+        pastEnd_->setTrack(waveform_.getBounds());
     const int buttonWidth = juce::jmax(96, narrowW / 2);
     const int loadY = y + kWaveformHeight + kSectionGap;
     loadButton_.setBounds(narrowX, loadY, buttonWidth, kRowHeight);
@@ -118,6 +191,8 @@ void SamplerChrome::poll() {
     row_.poll(); // follows an instrument that changed behind our back (undo, a project load, a restore that failed)
     if (sampler_.getSampleGeneration() != shownSampleGeneration_)
         refreshSampleLabel(); // an undo or redo swaps the sample in place, without a rebuild of the card
+    startHandle_->syncPosition();
+    endHandle_->syncPosition();
     if (strip_.isVisible())
         strip_.poll();
     if (mapView_ != nullptr)
@@ -140,6 +215,8 @@ void SamplerChrome::refreshSampleLabel(const juce::String& fallbackMessage) {
                                                     : (name.isEmpty() ? juce::String("(no sample)") : name),
                        juce::dontSendNotification);
     nameLabel_.setTooltip(name);
+    if (handleFade_ != nullptr)
+        syncHandles(true); // the fade lands at once on a card that is not on screen
     host_.card->repaint();
 }
 

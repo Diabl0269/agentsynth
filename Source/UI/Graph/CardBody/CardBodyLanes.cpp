@@ -529,6 +529,8 @@ struct ModeItem {
     int width = 0;
     int captionWidth = 0; // an inline caption (a choice at the right end); 0 for a pill
     bool pill = false;
+    int span = 1;          // the widest member's span
+    int spanningWidth = 0; // that member's own width
 };
 
 struct ModeRow {
@@ -538,11 +540,60 @@ struct ModeRow {
     int rightWidth = 0;
 };
 
+// A pill group's cell is as wide as its widest member; a spanning member's width is checked against every cell it
+// covers instead (widenForSpans).
+void measureModeGroup(ModeItem& entry, const CardBodyPlan& plan) {
+    for (int member : entry.members) {
+        const auto& item = plan.items[(size_t)member];
+        const int width = Theme::togglePillWidth(item.captionText());
+        if (item.span > 1) {
+            entry.span = std::max(entry.span, item.span);
+            entry.spanningWidth = std::max(entry.spanningWidth, width);
+        } else {
+            entry.width = std::max(entry.width, width);
+        }
+    }
+}
+
+void addEmptyModeCell(ModeRow& row, const CardBodyPlan& plan, int group) {
+    ModeItem entry;
+    entry.pill = true;
+    entry.members = plan.swapGroups[(size_t)group].members;
+    measureModeGroup(entry, plan);
+    row.right.push_back(entry);
+}
+
+// Adds up the row, first giving a spanning cell whatever its member needs beyond the cells it covers.
+void widenForSpans(ModeRow& row) {
+    for (size_t i = 0; i < row.right.size(); ++i) {
+        auto& entry = row.right[i];
+        if (entry.span <= 1)
+            continue;
+        int room = entry.width;
+        for (size_t j = i + 1; j < row.right.size() && j < i + (size_t)entry.span; ++j)
+            room += kFooterGap + row.right[j].width;
+        entry.width += std::max(0, entry.spanningWidth - room);
+    }
+    for (size_t i = 0; i < row.right.size(); ++i)
+        row.rightWidth += (i == 0 ? 0 : kFooterGap) + row.right[i].width;
+}
+
 ModeRow modeRowOf(const CardBodyPlan& plan, int sectionIndex) {
     ModeRow row;
-    for (const auto& cell : cardcells::cellsOf(plan, plan.sections[(size_t)sectionIndex].items, true)) {
-        if (cell.item < 0 || cell.runKind == Kind::View)
+    const auto cells = cardcells::cellsOf(plan, plan.sections[(size_t)sectionIndex].items, true);
+    int covered = 0; // cells the last spanning group still runs over, held even while nothing in them shows
+    for (const auto& cell : cells) {
+        if (cell.runKind == Kind::View)
             continue;
+        const bool held = covered > 0;
+        covered = std::max(0, covered - 1);
+        if (cell.group >= 0)
+            covered = std::max(covered, plan.swapGroups[(size_t)cell.group].span - 1);
+        if (cell.item < 0) {
+            if (held && cell.group >= 0)
+                addEmptyModeCell(row, plan, cell.group);
+            continue;
+        }
         const auto& item = plan.items[(size_t)cell.item];
         if (plan.isModeSelector(cell.item)) {
             row.selector = cell.item;
@@ -560,8 +611,7 @@ ModeRow modeRowOf(const CardBodyPlan& plan, int sectionIndex) {
         entry.pill = item.pill;
         if (cell.group >= 0) {
             entry.members = plan.swapGroups[(size_t)cell.group].members;
-            for (int member : entry.members)
-                entry.width = std::max(entry.width, Theme::togglePillWidth(plan.items[(size_t)member].captionText()));
+            measureModeGroup(entry, plan);
         } else if (item.pill) {
             entry.members = {cell.item};
             entry.width = Theme::togglePillWidth(item.captionText());
@@ -570,9 +620,9 @@ ModeRow modeRowOf(const CardBodyPlan& plan, int sectionIndex) {
             entry.captionWidth = inlineCaptionWidth(item.captionText());
             entry.width = entry.captionWidth + kModeInlineControlWidth;
         }
-        row.rightWidth += (row.right.empty() ? 0 : kFooterGap) + entry.width;
         row.right.push_back(entry);
     }
+    widenForSpans(row);
     return row;
 }
 

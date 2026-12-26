@@ -62,6 +62,8 @@ bool isEditedElsewhere(juce::AudioProcessor& module, const juce::RangedAudioPara
         return true; // 24 bands: the card's selected-band row binds its three knobs, toggle and type to one at a time
     if (typeOf(module) == ModuleType::Wavetable && id == "table")
         return true;
+    if (typeOf(module) == ModuleType::Sampler && (id == "start" || id == "end"))
+        return true; // the handles on the waveform edit them
     if (isSequencer(module) && (id == sequencer_ids::kScale || id == sequencer_ids::kFollowSongKey))
         return true;
     if (const auto* threshold = findCardViewFactory(CardView::Threshold);
@@ -230,6 +232,7 @@ struct SectionPlacer {
         planned.nudge = source.nudge;
         planned.range = source.range;
         planned.momentary = source.momentary;
+        planned.span = juce::jlimit(1, 6, source.span);
         if (source.at && !section.footer)
             section.freeform = true;
         if (section.footer)

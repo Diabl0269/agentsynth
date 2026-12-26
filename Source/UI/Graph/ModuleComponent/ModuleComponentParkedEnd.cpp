@@ -1,20 +1,24 @@
 // ModuleComponentParkedEnd.cpp -- where a cable ends while its knob-only target is out of view, and the pickup of that
 // end. A knob-only target has no jack to fall back on, so its cable ends on the control that brings the knob back, as
 // a knob folded into the Oscillator's More row ends at the More button: the tab button of a knob on another tab, the
-// tile of a Drum Kit pad that is not picked. A tab or pad pick glides the ends (CableEndGlide). Every end on one tab or
-// tile shares one dot: a click opens the list of what modulates the knobs there, a drag picks up the newest cable.
+// tile of a Drum Kit pad that is not picked; for the Sampler's Start and End (no jack either) the Sample segment of
+// the Mode row, or Load Sample while there is no sample. A tab, pad or mode pick glides the ends (CableEndGlide).
+// Every end on one tab, tile or control shares one dot: a click opens the list of what modulates the knobs there, a
+// drag picks up the newest cable.
 // docs/layout/cables.md.
 
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/SamplerModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 
 using namespace detail;
@@ -47,6 +51,8 @@ int slotFor(juce::Rectangle<int> button) { return 1 + button.getX() + button.get
 // the button is not on the card (a hidden pad).
 std::optional<std::pair<juce::Rectangle<int>, int>>
 ModuleComponent::parkedPlaceFor(const ModulationTarget& target) const {
+    if (const auto* handle = handleFor(target))
+        return handle->isOnWave() ? std::nullopt : parkedHandlePlace();
     if (const auto* knob = tabbedKnobFor(target); knob != nullptr && !knob->isVisible())
         return parkedTabPlaceFor(*knob);
     if (!DrumKitModule::isPadParamId(target.paramId))
@@ -76,7 +82,7 @@ int ModuleComponent::parkedCableSlot(int destChannel) const {
     for (const auto& target : modulationTargetsForPass(fresh)) {
         if (target.channelIndex != destChannel)
             continue;
-        if (!target.knobOnly || getModTargetKnobAnchor(destChannel).has_value())
+        if ((!target.knobOnly && handleFor(target) == nullptr) || getModTargetKnobAnchor(destChannel).has_value())
             return -1;
         const auto place = parkedPlaceFor(target);
         return !place.has_value() ? -1 : place->first.isEmpty() ? kFallbackSlot : slotFor(place->first);
@@ -93,7 +99,7 @@ std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChanne
     for (const auto& target : modulationTargetsForPass(fresh)) {
         if (target.channelIndex != destChannel)
             continue;
-        if (!target.knobOnly || getModTargetKnobAnchor(destChannel).has_value())
+        if ((!target.knobOnly && handleFor(target) == nullptr) || getModTargetKnobAnchor(destChannel).has_value())
             return std::nullopt;
         const auto place = parkedPlaceFor(target);
         if (!place.has_value())
@@ -107,6 +113,18 @@ std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChanne
         const auto& b = place->first;
         return juce::Point<float>{(float)b.getRight() - parkedInsetFor(), (float)b.getCentreY()};
     }
+    return std::nullopt;
+}
+
+// Where input jack `index` answers from while it belongs to a Sampler handle that is off the wave (it draws no jack).
+std::optional<juce::Point<float>> ModuleComponent::offWaveHandleJack(int index) const {
+    auto* mb = dynamic_cast<ModuleBase*>(module);
+    if (mb == nullptr)
+        return std::nullopt;
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh))
+        if (mb->mapInputChannel(target.channelIndex).visibleJackIndex == index && handleFor(target) != nullptr)
+            return parkedCableEnd(target.channelIndex, 0);
     return std::nullopt;
 }
 
@@ -168,8 +186,9 @@ void ModuleComponent::syncParkedDotButtons() {
         int modulations = 0;
     };
     std::map<int, Dot> dots;
-    // Only a tabbed card or a Drum Kit ever parks on a tab or a tile: every other card asks its module nothing.
-    const bool canPark = dynamic_cast<DrumKitModule*>(module) != nullptr || hasTabbedBody();
+    // Only a tabbed card, a Drum Kit or a Sampler ever parks on a control: every other card asks its module nothing.
+    const bool canPark = dynamic_cast<DrumKitModule*>(module) != nullptr ||
+                         dynamic_cast<SamplerModule*>(module) != nullptr || hasTabbedBody();
     const JackLayoutPass pass; // one read of the targets for the whole sync
     if (canPark && owner.getModDot().cardHasKnobSources(nodeId)) {
         std::vector<ModulationTarget> fresh;

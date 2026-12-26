@@ -104,8 +104,12 @@ void dump(const char* name, const juce::AudioBuffer<float>& out) {
 }
 
 void expectGolden(const char* name, const juce::AudioBuffer<float>& out, const Golden& golden) {
-    if (juce::SystemStats::getEnvironmentVariable("SAMPLER_GOLDEN_DUMP", {}).isNotEmpty())
-        dump(name, out);
+    // A failing case prints its tables too, so a run on another machine (CI) shows what it rendered.
+    const juce::ScopeGuard dumpTables{[&] {
+        if (::testing::Test::HasFailure() ||
+            juce::SystemStats::getEnvironmentVariable("SAMPLER_GOLDEN_DUMP", {}).isNotEmpty())
+            dump(name, out);
+    }};
     EXPECT_GT(TestAudioHelpers::computeRMS(out, 0), 1e-3f) << name << ": the case must make sound";
     for (int ch = 0; ch < 2; ++ch) {
         double a = 0.0, s = 0.0;

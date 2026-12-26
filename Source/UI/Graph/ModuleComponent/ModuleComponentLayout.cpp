@@ -17,6 +17,7 @@
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
@@ -24,6 +25,8 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
@@ -471,6 +474,42 @@ std::optional<juce::Point<float>> ModuleComponent::foldedJackCentre(int destChan
     return std::nullopt;
 }
 
+// The Sampler handle `target` drives, shown or not; null for any other target.
+const synth::ui::SampleRegionHandle* ModuleComponent::handleFor(const ModulationTarget& target) const {
+    const auto* mb = dynamic_cast<const ModuleBase*>(module);
+    const auto* param = mb != nullptr ? mb->parameterForModTarget(target) : nullptr;
+    const int si = param != nullptr ? sliderParams.indexOf(const_cast<juce::RangedAudioParameter*>(param)) : -1;
+    return si >= 0 ? dynamic_cast<const synth::ui::SampleRegionHandle*>(sliders[si]) : nullptr;
+}
+
+// The control that brings a Sampler handle back: the Mode row's Sample segment in Instrument mode, else (no sample
+// yet) Load Sample. Null when it is not on the card.
+juce::Component* ModuleComponent::parkedHandleControl() const {
+    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
+    if (chrome == nullptr)
+        return nullptr;
+    juce::Component* control = &chrome->getLoadSampleButton();
+    if (chrome->isInstrumentMode()) {
+        auto* mode = cardBody_ != nullptr
+                         ? dynamic_cast<synth::ui::CardSegmentedSwitch*>(cardBody_->findWidget("playMode"))
+                         : nullptr;
+        control = mode != nullptr ? mode->getSegment(SamplerModule::kModeSample) : nullptr;
+    }
+    const bool onCard = control != nullptr && control->isVisible() &&
+                        (control->getParentComponent() == this || control->getParentComponent()->isVisible());
+    return onCard ? control : nullptr;
+}
+
+// {that control, 0}, or the top of the wave's place when it is not on the card.
+std::optional<std::pair<juce::Rectangle<int>, int>> ModuleComponent::parkedHandlePlace() const {
+    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
+    if (chrome == nullptr)
+        return std::nullopt;
+    if (const auto* control = parkedHandleControl())
+        return std::pair{getLocalArea(control, control->getLocalBounds()), 0};
+    return std::pair{juce::Rectangle<int>(), chrome->getStartHandle().getTrack().getY()};
+}
+
 // The knob `target` binds, shown or not, when it sits in a tab section; null for any other target. Only a bound
 // parameter is looked up (every tabbed knob has one).
 const juce::Slider* ModuleComponent::tabbedKnobFor(const ModulationTarget& target) const {
@@ -511,6 +550,8 @@ juce::String ModuleComponent::parkedName(int slot) const {
                 return tab->getButtonText();
         if (auto* kit = dynamic_cast<DrumKitModule*>(module); kit != nullptr)
             return kit->pad(padIndexOf(target.paramId)).name;
+        if (auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome()))
+            return chrome->isInstrumentMode() ? "Sample" : "Load Sample";
     }
     return {};
 }
@@ -524,6 +565,8 @@ juce::Component* ModuleComponent::parkedFocusFallback(int slot) const {
             return cardBody_->tabStripOf(*knob);
         if (auto* chrome = dynamic_cast<synth::ui::DrumKitChrome*>(getInstrumentChrome()))
             return &chrome->getPads().grid();
+        if (handleFor(target) != nullptr)
+            return parkedHandleControl();
     }
     return nullptr;
 }
@@ -545,6 +588,10 @@ juce::Component* ModuleComponent::revealParkedKnob(int destChannel) {
             chrome->getPads().grid().pick(padIndexOf(target.paramId), false);
             return padKnobForTarget(target).slider;
         }
+        // A Sampler handle is off the wave only for want of a sample or in Instrument mode: neither is a view to
+        // switch, so the control its dot sits on takes the keys.
+        if (handleFor(target) != nullptr)
+            return parkedHandleControl();
     }
     return nullptr;
 }
