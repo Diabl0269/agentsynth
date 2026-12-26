@@ -2,8 +2,10 @@
 // docs/modules/modulation.md#the-mod-dot-menu.
 
 #include "ModDotPanelLaunch.h"
+#include "ModDotCanvasPicker.h"
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/OpenedFrom.h"
+#include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 
 namespace synth::ui {
 
@@ -33,6 +35,26 @@ ModDotPanelFrame* launchInFrame(std::unique_ptr<juce::Component> content, juce::
     frame->onClosed = [frame] { juce::MessageManager::callAsync([frame] { delete frame; }); };
     frame->showOnDesktop();
     return frame;
+}
+
+void letCurveBoxSitOver(ModDotPanelFrame& frame) {
+    frame.keepOpenOnPressAt = [](juce::Point<int> screenPoint) { return modCurvePopoverContains(screenPoint); };
+    frame.escapeGoesElsewhere = [] {
+        if (!isModCurvePopoverOpen())
+            return false;
+        closeModCurvePopover();
+        return true;
+    };
+    frame.onClosed = [closed = frame.onClosed] {
+        closeModCurvePopover();
+        if (closed)
+            closed();
+    };
+}
+
+bool somethingOverPanelHoldsKeys(const ModDotCanvasPicker* picker) {
+    return isModCurvePopoverOpen() || (picker != nullptr && picker->choiceList() != nullptr) ||
+           juce::Component::getNumCurrentlyModalComponents() > 0;
 }
 
 } // namespace synth::ui

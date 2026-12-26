@@ -38,6 +38,16 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/ModDot/ModDotControllerPopover.cpp
     Source/UI/Graph/ModDot/ModDotGlyphs.cpp
     Source/UI/Graph/ModDot/ModDotPopover.cpp
+    Source/UI/Graph/ModDot/ModDotPopoverPick.cpp
+    Source/UI/Graph/CanvasPick/PickChoiceList.h
+    Source/UI/Graph/CanvasPick/PickChoiceList.cpp
+    Source/UI/Graph/CanvasPick/PickPointerLabel.h
+    Source/UI/Graph/CanvasPick/PickPointerLabel.cpp
+    Source/UI/Graph/CanvasPick/PickThroughVeil.h
+    Source/UI/Graph/PortPanel/CableCardDrop.h
+    Source/UI/Graph/PortPanel/CableCardDrop.cpp
+    Source/UI/Graph/PortPanel/PortModuleMatch.h
+    Source/UI/Graph/PortPanel/PortModuleMatch.cpp
     Source/UI/Graph/ModDot/ModDotSourceRow.cpp
     Source/UI/Graph/ModDot/ModDotSourcesPage.cpp
     Source/UI/Graph/ModDot/ModSourceRowWiring.cpp

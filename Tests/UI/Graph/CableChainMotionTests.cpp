@@ -316,7 +316,8 @@ TEST(CardOutline, ThePickOnCanvasOutlineOfACardHugsItsCorners) {
         picker.paintEntireComponent(g, false);
         return img;
     };
-    const auto bare = render();
+    const auto thin = render();
+    juce::Image bare(juce::Image::ARGB, c.editor.getWidth(), c.editor.getHeight(), true);
     const auto at = card.getCentre();
     picker.mouseMove(mouseAt(picker, at, at, false));
     ASSERT_GT(picker.getOutlineAlphaForTest(), 0.9f);
@@ -330,6 +331,12 @@ TEST(CardOutline, ThePickOnCanvasOutlineOfACardHugsItsCorners) {
     for (int dx = -1; dx <= 1; ++dx)
         for (int dy = -1; dy <= 1; ++dy)
             onArc = juce::jmax(onArc, difference(p.x + dx, p.y + dy));
+    float thinOnArc = 0.0f;
+    for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+            thinOnArc = juce::jmax(thinOnArc, thin.getPixelAt(p.x + dx, p.y + dy).getFloatAlpha());
+    EXPECT_GT(thinOnArc, 0.2f) << "what can be picked wears a thin outline on the same arc";
+    EXPECT_LT(thinOnArc, onArc) << "fainter than the one under the pointer";
     EXPECT_GT(onArc, 0.5f) << "the outline crosses the card body's corner arc";
     EXPECT_LT(difference(p.x - 2, p.y - 2), 0.02f) << "and nothing is drawn outside the corner";
     picker.end();

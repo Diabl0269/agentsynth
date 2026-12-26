@@ -35,6 +35,10 @@ public:
     /** True while the pointer is over the row or its remove button has keyboard focus. */
     bool isHighlighted() const noexcept { return highlighted_; }
 
+    /** The row a pick just made. */
+    void setSelected(bool selected);
+    bool isSelected() const noexcept { return mod_ != nullptr ? mod_->isSelected() : selected_; }
+
     // What the user did.
     std::function<void(PortConnectionRow&)> onRemove;
     std::function<void(PortConnectionRow&, bool highlighted)> onHighlight;
@@ -61,6 +65,7 @@ private:
 
     PortConnection connection_;
     bool hovered_ = false;
+    bool selected_ = false;
     bool focused_ = false;
     bool highlighted_ = false;
     ModDotHoverFade hover_;

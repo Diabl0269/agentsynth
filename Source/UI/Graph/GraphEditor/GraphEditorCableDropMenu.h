@@ -4,11 +4,11 @@
 // drop point and cables it, as one undo step. docs/layout/cables.md#dropping-a-cable-on-empty-canvas.
 
 #include "UI/Graph/PortPanel/PortConnectionList.h"
-#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <functional>
 #include <optional>
 #include <vector>
 
+class MacroCardComponent;
 class ModuleComponent;
 
 namespace synth::ui {

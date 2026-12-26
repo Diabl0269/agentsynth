@@ -15,6 +15,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPanelFrame.h"
+#include "UI/Graph/PortPanel/PortConnectionsPanel.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 #include <regex>
@@ -207,6 +208,25 @@ TEST_F(FrameRelay, EscStillClosesThePanel) {
 
 // A window put on the desktop with showOnDesktop() outside ModDotPanelFrame itself is registered here with its relay:
 // a new one fails by name until its keys reach the app (launchInFrame wires the relay for every caller of it).
+// Regression test for FRO1668: the press that made a canvas pick closed the panel, since the pick was over by the time
+// the panel's outside-press check saw it.
+TEST_F(FrameRelay, APressOnTheCanvasPickLayerNeverClosesThePanel) {
+    openJackPanel();
+    auto* frame = findFrame();
+    ASSERT_NE(frame, nullptr);
+    auto* panel = dynamic_cast<synth::ui::PortConnectionsPanel*>(editor_->getPortPanel().getPanel());
+    ASSERT_NE(panel, nullptr);
+    panel->startPick();
+    auto* picker = panel->canvasPicker();
+    ASSERT_NE(picker, nullptr);
+    EXPECT_TRUE(frame->isPickingThrough());
+    const auto press = makeModuleClickWithMods(*picker, {4, 4}, plainLeftClick());
+    panel->stopPick(); // what a pick does before the global listener hears the same press
+    EXPECT_FALSE(frame->isPickingThrough());
+    static_cast<juce::Component*>(frame)->mouseDown(press);
+    EXPECT_FALSE(frame->isClosing());
+}
+
 TEST(FrameRelayScan, EveryFramedWindowGetsTheAppShortcutRelay) {
     using synth::test::source_scan::mentionsAny;
     using synth::test::source_scan::sourceTexts;
