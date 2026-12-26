@@ -173,7 +173,7 @@ TEST_F(ModuleComponentTest, AdsrStagesAreOneRowOfFadersAndTheModeRowHoldsPoly) {
         if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child)) {
             if (toggle->getComponentID() == "Poly")
                 polyToggle = toggle;
-            if (toggle->getButtonText() == "Show Envelope Graph")
+            if (toggle->getTitle() == "Show Envelope Graph")
                 graphToggle = toggle;
         }
     ASSERT_NE(polyToggle, nullptr);

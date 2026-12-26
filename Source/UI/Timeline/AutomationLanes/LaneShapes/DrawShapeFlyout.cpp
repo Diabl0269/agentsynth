@@ -183,9 +183,7 @@ juce::String DrawShapeFlyout::getRowTooltip(DrawShape shape) const {
     return row != nullptr ? row->getTooltip() : juce::String();
 }
 
-// The panel the rows sit on, from theme tokens like the other popovers' panels (KeyPicker, ModMatrixPicker). It is the
-// opaque window colour, not `surface`: Neon's surface is translucent and the call-out's own dark bubble would show
-// through it,, which made the rows unreadable in the light theme.
+// The popover ground the rows sit on, like the other popovers' panels (KeyPicker, ModMatrixPicker).
 void DrawShapeFlyout::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto bounds = getLocalBounds().toFloat();

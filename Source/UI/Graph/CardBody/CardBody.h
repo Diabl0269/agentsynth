@@ -62,17 +62,14 @@ public:
     int layout(int y, const cardbody::BodyGeometry& g, bool apply) const;
     /** Lays out the More row (a no-op without hidden parameters); returns the y below it. */
     int layoutMoreRow(int y, const cardbody::BodyGeometry& g, bool apply) const;
-    /** True when the layout has a footer section; the card's chrome toggles then join that row. */
+    /** True when the layout has a footer section. */
     bool hasFooter() const { return plan_.hasFooter(); }
     /** Lays out the footer row: its items, then `chromeToggles` (null entries skipped) as pills. */
     int layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,
                      const std::vector<juce::ToggleButton*>& chromeToggles) const;
 
-    /** True when the layout has a mode row (a lane grid's top row); the card's chrome toggles then join it. */
+    /** True when the layout has a mode row (a lane grid's top row). */
     bool hasModeRow() const { return plan_.hasModeRow(); }
-    /** Gives the mode row the card's chrome toggles (Show Envelope Graph), as pills at its right end after the layout's
-     * own controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
-    void setModeRowChromeToggles(const std::vector<juce::ToggleButton*>& toggles);
 
     // ---- Conditions ------------------------------------------------------------------------------
     /** True for a swap-group member out of view only because a sibling is shown in its cell. */

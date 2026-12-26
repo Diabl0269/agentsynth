@@ -15,7 +15,7 @@ namespace synth::cardbody {
 /** One cell a lane packs now, by plan item index. */
 struct LanePackedCell {
     std::vector<int> members; ///< The swap group's members, or the one control.
-    int sync = -1;            ///< The Sync button at the end of its caption, or -1.
+    int sync = -1;            ///< The Sync button at the end of its caption, or -1 (also when it stands on the title).
 };
 
 /** The cells plan section `section` packs now, in order: a view, an empty cell and a control a condition hides take no
@@ -38,6 +38,7 @@ struct LaneChromeRects {
     juce::Rectangle<int> divider;
     juce::Rectangle<int> header;
     juce::Rectangle<int> titleRule;
+    juce::Rectangle<int> titleSync; ///< The Sync button on the title (laneTitleSyncOf).
 };
 
 struct LaneGridView {

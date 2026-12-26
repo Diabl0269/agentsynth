@@ -109,8 +109,7 @@ void ControlStylePanel::write(std::optional<synth::theme::KnobStyle> knob,
         apply();
 }
 
-// The panel paints its own surface and hairline border (the shared Popover look), so it reads the same in every
-// theme whichever window hosts it.
+// The popover ground every call-out content stands on.
 void ControlStylePanel::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void ControlStylePanel::resized() {

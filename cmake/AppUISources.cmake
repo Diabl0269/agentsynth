@@ -813,6 +813,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyGeometry.h
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.h
     Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp

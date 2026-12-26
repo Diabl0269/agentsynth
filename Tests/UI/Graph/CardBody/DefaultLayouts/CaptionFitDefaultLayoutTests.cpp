@@ -164,6 +164,8 @@ TEST(SyncCaptionButton, AClickTogglesTheParameterAndALitButtonMeansSynced) {
 
 TEST(SyncCaptionButton, TheCaptionCarriesTheButtonOnItsRowAfterItsWords) {
     for (const auto& c : kSyncCases) {
+        if (juce::String(c.type) == "ADSR")
+            continue; // it switches four faders, so it stands on the lane's title (EnvelopeSyncOnTitleTests)
         SCOPED_TRACE(c.type);
         CardCanvas canvas;
         const auto id = canvas.add(synth::AIStateMapper::createModule(c.type), 0, 0);

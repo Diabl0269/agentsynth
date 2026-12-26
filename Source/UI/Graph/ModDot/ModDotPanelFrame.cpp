@@ -5,6 +5,7 @@
 #include "TestMode/AutomationHiding.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/PressBeneath.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 
