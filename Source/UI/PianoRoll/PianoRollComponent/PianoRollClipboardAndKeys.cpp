@@ -5,6 +5,7 @@
 // mouse, zoom).
 
 #include "PianoRollComponent.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/PianoRoll/NoteGlide.h"
 
 #include "AppUndoManager.h"
@@ -420,7 +421,7 @@ bool PianoRollComponent::selectAdjacentNote(bool forward) {
     return true;
 }
 
-void PianoRollComponent::scrollNoteIntoView(const synth::MidiNote& note) {
+void PianoRollComponent::scrollNoteIntoView(const synth::MidiNote& note, bool glide) {
     const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
     if (clip == nullptr || rollView_.pixelsPerBeat <= 0.0)
         return;
@@ -447,10 +448,20 @@ void PianoRollComponent::scrollNoteIntoView(const synth::MidiNote& note) {
         first = std::min(startAbs, endAbs - visibleBeats);
 
     // setHorizontalView repaints once and notifies the ruler's mapping override; calling it only on
-    // a real change is what keeps an on-screen navigation at zero extra repaints. No animation —
-    // this is a keyboard jump, not a gesture.
-    if (std::abs(first - rollView_.firstVisibleBeat) > kBeatEpsilon)
-        setHorizontalView(rollView_.pixelsPerBeat, first);
+    // a real change is what keeps an on-screen navigation at zero extra repaints. A keyboard walk
+    // jumps; `glide` (an undo or redo bringing notes back) eases there instead.
+    if (std::abs(first - rollView_.firstVisibleBeat) <= kBeatEpsilon)
+        return;
+    const double ppb = rollView_.pixelsPerBeat;
+    const auto read = [this, ppb](int axis) { return axis == 0 ? rollView_.firstVisibleBeat * ppb : 0.0; };
+    const auto scroll = [this, ppb](int, double d) {
+        setHorizontalView(rollView_.pixelsPerBeat, rollView_.firstVisibleBeat + d / ppb);
+    };
+    if (glide && !synth::ui::prefersReducedMotion() &&
+        wheel_.tween().flyBy(*this, (first - rollView_.firstVisibleBeat) * ppb, 0.0,
+                             synth::ui::ScrollTweenRunner::kDurationMs, read, scroll))
+        return;
+    setHorizontalView(ppb, first);
 }
 
 bool PianoRollComponent::isQuantiseEnabled() const {

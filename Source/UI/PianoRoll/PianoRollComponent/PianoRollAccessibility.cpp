@@ -10,9 +10,11 @@
 // ends it without this file being told, and every selection-based verb acts on it unchanged.
 
 #include "PianoRollComponent.h"
+
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/PianoRoll/NoteGlide.h"
 
 #include "PianoRollHeaderChip.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -112,6 +114,11 @@ void PianoRollComponent::paintFocusedNoteRing(juce::Graphics& g) {
         rect = gridRegion().reduced(3);
     if (rect.isEmpty())
         return;
+    if (!wholeGrid) { // the ring grows with a returning note
+        const float scale = noteGlide_->presence().lookFor(getFocusedNote()).scale;
+        rect = rect.withSizeKeepingCentre(juce::roundToInt((float)rect.getWidth() * scale),
+                                          juce::roundToInt((float)rect.getHeight() * scale));
+    }
     // The ring keeps clear of the keys column and the header, exactly like the note it surrounds.
     const juce::Graphics::ScopedSaveState state(g);
     g.reduceClipRegion(gridRegion());

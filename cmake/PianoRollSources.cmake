@@ -29,4 +29,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/PianoRoll/PianoRollComponent/PianoRollMidiFunctions.cpp
     Source/UI/PianoRoll/NoteGlide.h
     Source/UI/PianoRoll/NoteGlide.cpp
+    Source/UI/PianoRoll/NotePresence.h
+    Source/UI/PianoRoll/NotePresence.cpp
 )

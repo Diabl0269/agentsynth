@@ -21,6 +21,7 @@
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TrackSelectionModel.h"
@@ -531,12 +532,31 @@ void TimelinePanelComponent::syncTrackHeaders() {
     glideTrackRowsFrom(reorderedRows);
     // An undo that returns tracks selects them and puts the row focus (the keys' cursor) on the first, without taking
     // the keyboard away from wherever it is; a redo that deletes returns none, and the selection pruning above stands.
+    // A returned row wholly out of view is glided to from what was on screen, never jumped to.
+    const auto showReturned = [this] {
+        const auto span = rowLayout().trackSpan(focusedTrackIndex_);
+        const int viewTop = (int)std::llround(viewState_.trackScrollY);
+        const int viewHeight = trackHeaderViewport_.getMaximumVisibleHeight();
+        const bool below = span.getStart() >= viewTop + viewHeight;
+        const bool above = span.getStart() < viewTop && span.getEnd() <= viewTop + span.getLength();
+        if ((below || above) && canAnimateTrackGlide() && !prefersReducedMotion()) {
+            if (above)
+                scrollTrackRows(span.getLength()); // the rows on screen stay where they were
+            const double target = below ? span.getEnd() - viewHeight : span.getStart();
+            const auto read = [this](int axis) { return axis == 1 ? viewState_.trackScrollY : 0.0; };
+            const auto scroll = [this](int, double d) { scrollTrackRows(d); };
+            if (wheel_.tween().flyBy(*this, 0.0, target - viewState_.trackScrollY, ScrollTweenRunner::kDurationMs, read,
+                                     scroll))
+                return;
+        }
+        ensureTrackVisible(focusedTrackIndex_);
+    };
     if (!returnedTracks.empty()) {
         focusTrackKeepingSelection(returnedTracks.front());
         trackSelection_->selectAll(returnedTracks);
         applyTrackSelectionToHeaders();
         if (juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
-            ensureTrackVisible(focusedTrackIndex_);
+            showReturned();
     }
 }
 
