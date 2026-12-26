@@ -17,6 +17,11 @@ bool insertsNameFilter(const std::vector<synth::InstrumentTrackInsert>& inserts)
  *  (Gate, Parametric EQ, Compressor, each at most once), are the channel's stages: taking them over moves nothing. */
 size_t countOwnModuleInserts(const std::vector<synth::InstrumentTrackInsert>& inserts);
 
+/** Turns Dual I/O on for a module whose right leg sits on its own channel block. The Filter needs it: joined, its one
+ *  jack carries the left leg alone and the track would lose its right side. An effect on ch0/ch1 is left alone, since
+ *  its joined jack owns both legs. */
+void splitJacksWhenJoinedHidesTheRightLeg(juce::AudioProcessor& processor);
+
 /** Turns the channel stage each of `channelInserts` names on, with the insert's params, and returns the stages'
  *  uuids in insert order. */
 std::vector<juce::String> applyInsertsToChannelStages(juce::AudioProcessorGraph& graph,

@@ -378,10 +378,10 @@ void MainComponent::applyInstrumentEnvelopeParams(const juce::var& envelopeParam
 // buildInstrumentTrackBody step 3b: each effect insert a timelineOps op asked for, in order, after
 // the envelope stage and before the channel's Gate. Created through the factory, the jacks
 // preference applied like the instrument's, then the op's params through the patch path's own
-// untrusted apply (they were checked by AIStateMapper::validateNodeParams at validation). Wires
-// the previous stage's L (ch0) and R (`sourceRightChannel`) into the insert's ch0 and its own right
-// leg; a mono insert takes L only and feeds both legs onward from ch0. False on a factory/addNode
-// failure (the caller cleans up).
+// untrusted apply (they were checked by AIStateMapper::validateNodeParams at validation). An insert
+// whose joined jack would hide its right leg (the Filter) is split whatever the preference. Wires the previous stage's
+// L (ch0) and R (`sourceRightChannel`) into the insert's ch0 and its own right leg; a mono insert takes L only and
+// feeds both legs onward from ch0. False on a factory/addNode failure (the caller cleans up).
 bool MainComponent::buildInstrumentInserts(const std::vector<synth::InstrumentTrackInsert>& inserts,
                                            InstrumentChainBuild& build) {
     auto& graph = audioEngine.getGraph();
@@ -393,6 +393,7 @@ bool MainComponent::buildInstrumentInserts(const std::vector<synth::InstrumentTr
         if (auto* paramsObj = insert.params.getDynamicObject())
             synth::AIStateMapper::applyUntrustedParams(processor.get(), paramsObj);
         synth::AIStateMapper::applyUntrustedState(processor.get(), insert.state);
+        synth::maincomponent::splitJacksWhenJoinedHidesTheRightLeg(*processor);
 
         auto nodePtr = graph.addNode(std::move(processor));
         if (nodePtr == nullptr)
