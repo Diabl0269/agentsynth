@@ -52,6 +52,9 @@ public:
     /** Puts the first four shapes in the map's corners (adding built-in ones for the empty corners) and the cursor in
      *  the middle, all gliding there. What is selected stays selected. One undo step. */
     void fourCorners();
+    /** The cursor as the module hears it; while that reading is still the one from before fourCorners(), where the
+     *  ring was put. */
+    juce::Point<float> getHeardCursor() const;
 
 private:
     void pushDots(bool glide, bool keepSelection = false);

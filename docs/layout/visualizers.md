@@ -674,7 +674,8 @@ empty space, on the Edit shapes button's menu (right-click or Shift+F10; a map o
 Shift+F10 from the focused map or cursor, with focus staying on the map. The first four shapes take top left, top right,
 bottom left and bottom right in list order, empty corners get a built-in shape not already used (LFO: soft sine,
 triangle, ramp up, square; Filter: the factory shapes), further shapes stay where they are and the cursor goes to the
-middle. Only x and y change: every dot keeps its depth (and any further position value) and the cursor keeps its depth.
+middle. It is applied with the motion of an undo (`AppUndoManager::runAsRestore`), so dots, cursor, knobs and the curve
+under the map ease into place. Only x and y change: every dot keeps its depth (and any further position value) and the cursor keeps its depth.
 An added shape is placed as Add places one: with 3D on at the cursor's depth, with 3D off with no depth stored. Deleting
 shapes afterwards, to fewer than four too, leaves the others in their places. It is one undo step (the cursor gesture brackets the whole graph) and turns a hidden map on. Dots and cursor
 glide there, new dots grow in, and the cursor ignores the modulated reading until audio has caught up.
