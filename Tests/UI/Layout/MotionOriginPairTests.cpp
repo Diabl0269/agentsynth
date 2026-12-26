@@ -2,12 +2,14 @@
 // grow things in and shrink them away through the shared exit/enter plans: each grow is centred where its reverse
 // shrinks to. The rest of the guard sits with each surface's tests: the Sections strip and the clips under its blocks
 // (SectionMotionOriginsTests.cpp), automation lane blocks (AutomationLanesBlockMotionTests.cpp), module cards
-// (CablesAfterTheirCardTests.cpp) and drum hits (DrumMachineStrokeTests.cpp). Piano-roll notes have no enter or exit
-// motion, so there is no pair to hold. Known mismatch, not asserted: a clip with no section block grows from its left
+// (CablesAfterTheirCardTests.cpp) and drum hits (DrumMachineStrokeTests.cpp). Piano-roll notes hold their pair below.
+// Known mismatch, not asserted: a clip with no section block grows from its left
 // edge and shrinks toward its middle (TimelineClipLaneSectionGlide.cpp). A new surface adds its pair.
 
+#include "../PianoRoll/PianoRollTestHelpers.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListPlan.h"
 #include "UI/Layout/ExitEnterRowSlots.h"
+#include "UI/PianoRoll/NoteGlide.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -88,4 +90,48 @@ TEST(MotionOriginPairs, APopoverRowShrinksAndReturnsAboutItsOwnMiddle) {
         EXPECT_NEAR(drawn.getCentreX(), 100.0f, 1.0e-3f);
         EXPECT_NEAR(drawn.getCentreY(), 60.0f, 1.0e-3f);
     }
+}
+
+// Where the note differs from the empty grid: the box it is drawn in.
+static juce::Rectangle<int> drawnBox(juce::Component& roll, const juce::Image& empty, juce::Rectangle<int> around) {
+    const auto now = roll.createComponentSnapshot(roll.getLocalBounds());
+    juce::Rectangle<int> box;
+    for (int y = around.getY(); y < around.getBottom(); ++y)
+        for (int x = around.getX(); x < around.getRight(); ++x)
+            if (now.getPixelAt(x, y) != empty.getPixelAt(x, y))
+                box = box.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : box.getUnion({x, y, 1, 1});
+    return box;
+}
+
+TEST(MotionOriginPairs, APianoRollNoteGrowsFromTheMiddleItShrinksInto) {
+    PianoRollFixture f;
+    const auto clip = f.doc.addClip(f.doc.addTrack(TrackKind::Midi, "Track 1"), 0.0, 8.0, "Clip");
+    f.open(clip);
+    const auto empty = f.roll.createComponentSnapshot(f.roll.getLocalBounds());
+    const auto note = f.doc.addNote(clip, makeNote(1.0, 60, 2.0));
+    f.roll.refreshFromDoc();
+    f.roll.noteGlideForTest().forceAnimateForTest(true);
+    const auto rect = f.roll.getNoteRect(note);
+    f.roll.getSelectionForTest().setSelection({note});
+    f.roll.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+    f.roll.refreshFromDoc();
+    auto& presence = f.roll.noteGlideForTest().presence();
+    f.undo.undo();
+    f.roll.refreshFromDoc();
+    presence.stepForTest(0.0);
+    presence.stepForTest(30.0);
+    const auto growing = drawnBox(f.roll, empty, rect);
+    presence.stepForTest(500.0);
+    f.undo.redo();
+    f.roll.refreshFromDoc();
+    presence.stepForTest(0.0);
+    presence.stepForTest(80.0);
+    const auto shrinking = drawnBox(f.roll, empty, rect);
+    ASSERT_FALSE(growing.isEmpty());
+    ASSERT_FALSE(shrinking.isEmpty());
+    EXPECT_LT(growing.getWidth(), rect.getWidth());
+    EXPECT_LT(shrinking.getWidth(), rect.getWidth());
+    EXPECT_NEAR(growing.getCentreX(), rect.getCentreX(), 2);
+    EXPECT_NEAR(shrinking.getCentreX(), rect.getCentreX(), 2);
+    EXPECT_NEAR(growing.getCentreY(), shrinking.getCentreY(), 1);
 }

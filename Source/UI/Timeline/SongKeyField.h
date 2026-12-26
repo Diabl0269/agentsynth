@@ -54,6 +54,8 @@ public:
     /** Launches the picker; unset = a CallOutBox from the field. Tests replace it to keep the picker in hand. */
     std::function<void(std::unique_ptr<juce::Component> picker, juce::Rectangle<int> screenArea)> pickerLauncher;
 
+    /** While the field is folded away, where the picker grows from instead. */
+    std::function<juce::Component*()> popupAnchor;
     /** Opens the key picker (the field's click, Space, Return, Down, and the Set song key command). */
     void openPicker();
     /** The open picker, or null. */

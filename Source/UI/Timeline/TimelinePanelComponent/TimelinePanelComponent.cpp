@@ -33,6 +33,7 @@
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 #include "UI/Timeline/TransportReadout.h"
+#include "UI/Timeline/TransportRowFold.h"
 #include <algorithm>
 #include <cmath>
 
@@ -308,6 +309,8 @@ TimelinePanelComponent::TimelinePanelComponent()
     // The automation lane editors, over the clip lanes and under the playhead.
     initAutomationLanes();
 
+    initTransportFold(); // after every control it folds exists
+
     // No transport-bar chrome may steal keyboard focus on click:
     // MainComponent::resolveEditSurface() reads REAL focus, so clicking the snap toggle (or any
     // other chrome control) would otherwise silently reroute the very next Cmd+X/C/V/D from the
@@ -343,10 +346,11 @@ TimelinePanelComponent::TimelinePanelComponent()
     // Tab reads the panel top to bottom, left to right. JUCE sorts siblings by top edge, and the Add Track button is
     // inset from its strip, so with an editor open it would be visited after the editor beside it; every focusable
     // sibling is named here (one that is missing sorts after all of these).
-    synth::ui::setReadingFocusOrder(
-        {&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_, &snapCombo_, &sidePane_,
-         sectionStrip_.get(), &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(), &trackHeaderWidthHandle_,
-         &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_, &drum_->grid, &audioEditor_->editor});
+    synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_,
+                                     &snapCombo_, &fold_->getMoreButton(), &sidePane_, sectionStrip_.get(),
+                                     &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(),
+                                     &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
+                                     &drum_->grid, &audioEditor_->editor});
 }
 
 // LIFETIME CONTRACT: the installed ShortcutManager is expected to outlive this component --

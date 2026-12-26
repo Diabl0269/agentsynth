@@ -49,13 +49,16 @@ public:
         int velocity = 100;
         bool selected = false;
         juce::Colour colour;
+        float grow = 1.0f; // of its height, while its note grows in or shrinks away
+        float alpha = 1.0f;
     };
 
     // Every member may be left empty; an empty provider reads as "nothing", an empty callback as
     // "nobody listening". All are called on the message thread only.
     struct Host {
         std::function<std::vector<Stick>()> sticks;
-        std::function<int()> gutterWidth; // px at the left edge that hold the scale, not sticks
+        std::function<std::vector<Stick>()> leaving; // of removed notes still shrinking: drawn, never hit
+        std::function<int()> gutterWidth;            // px at the left edge that hold the scale, not sticks
         std::function<bool()> isDrawToolActive;
         std::function<void(const std::map<synth::NoteId, int>&)> onPreview;
         std::function<void(const std::vector<std::pair<synth::NoteId, int>>&)> onCommit;

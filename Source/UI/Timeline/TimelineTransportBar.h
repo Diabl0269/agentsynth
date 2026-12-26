@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace synth {
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
@@ -193,9 +194,18 @@ public:
     /** The Follow playhead button, borrowed from the panel (which owns its state and wiring) and shown right after the
      *  metronome, with the playback buttons. It is a child of the bar from here on. */
     void setFollowButton(juce::Component& button);
-    int getWidthToTimeSignature() const;
-    /** The width of the playback buttons and the gaps between them. */
-    int getButtonsWidth() const;
+    /** The width of what never leaves the bar: its padding, Play, the tempo and the time signature. */
+    int getFixedWidth() const;
+    /** What `control` (one of getFoldableControls) adds to the bar's width, its gap included. */
+    int getFoldWidth(const juce::Component& control) const;
+    /** The bar's own controls that may fold into the panel's More button (TransportRowFold). */
+    std::vector<juce::Component*> getFoldableControls() const;
+    /** Which of them are folded now: they are left out of the layout. */
+    std::function<bool(const juce::Component&)> isFolded;
+    /** How much of its room a control that may fold takes now (TransportRowFold::getPresence). */
+    std::function<float(const juce::Component&)> foldPresence;
+    /** Where the key picker and the metronome options grow from while their own control is folded away. */
+    std::function<juce::Component*()> foldedAnchor;
 
     // ---- test accessors ----
     juce::Button& getReturnToStartButton() noexcept { return returnToStartButton_; }

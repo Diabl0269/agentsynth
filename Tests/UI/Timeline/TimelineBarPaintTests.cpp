@@ -56,11 +56,12 @@ juce::String nameOf(const juce::Component& c) { return c.getTitle().isNotEmpty()
 // cut off, and it lay over the next tool.
 TEST(TimelineBarPaintTest, EveryControlAndItsRingStayInsideTheBarAndOffTheNeighbours) {
     for (const auto& theme : synth::theme::builtInThemes())
-        for (const bool captions : {true, false}) {
+        for (const auto& [captions, width] : {std::pair(true, 1600), std::pair(false, 1600), std::pair(true, 560)}) {
             Bar f(theme, captions);
+            f.panel.setSize(width, 400); // the narrow one shows the More button
             const auto row = f.panel.getTransportBarBounds();
             const auto stops = f.keys().getStops();
-            ASSERT_GE(stops.size(), 20u);
+            ASSERT_GE(stops.size(), width == 1600 ? 20u : 5u);
             for (size_t i = 0; i < stops.size(); ++i) {
                 auto& stop = *stops[i];
                 const auto painted = synth::test::paintedBounds(f.panel, stop, row.getBottom() + 4, [&](bool ringed) {
@@ -117,7 +118,8 @@ TEST(TimelineBarPaintTest, ANarrowBarNeverCutsTheSnapValue) {
         const int whole = synth::theme::AppLookAndFeel::comboBoxWidthToFitItems(combo);
         for (int width = 460; width < 1200; width += 7) {
             f.panel.setSize(width, 400);
-            EXPECT_GE(combo.getWidth(), whole) << theme.name << " at " << width << " px";
+            if (combo.isVisible()) // else it is folded into More, whole in its menu
+                EXPECT_GE(combo.getWidth(), whole) << theme.name << " at " << width << " px";
         }
     }
 }
