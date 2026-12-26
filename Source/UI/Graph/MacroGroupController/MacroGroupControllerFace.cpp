@@ -31,10 +31,7 @@ void MacroGroupController::setMacroFace(const juce::String& macroId, synth::Macr
         const auto* m = host_.getMacros().find(macroId);
         if (m == nullptr || !m->collapsed || after == nullptr || !after->isVisible() || before.isEmpty())
             return;
-        if (after->getWidth() > before.getWidth() || after->getHeight() > before.getHeight())
-            makeRoomFor("m:" + macroId, before);
-        else if (after->getWidth() < before.getWidth() || after->getHeight() < before.getHeight())
-            returnDisplacedNeighbours(macroId);
+        settleFaceRoom(macroId, before);
     };
     if (recordUndo && host_.undo())
         host_.undo()->recordGraphAndMacroChange(host_.graph(), host_.getMacros(), doSetFace);
@@ -55,6 +52,14 @@ void MacroGroupController::previewMacroFace(const juce::String& macroId, synth::
     macro->previewFace = std::move(face);
     host_.syncMacroCards();
     host_.requestRepaint();
+}
+
+std::optional<juce::Rectangle<int>> MacroGroupController::facePreviewedFrom(const juce::String& macroId) const {
+    const auto* macro = host_.getMacros().find(macroId);
+    const auto from = previewFrom_.find(macroId);
+    if (macro == nullptr || !macro->previewFace || from == previewFrom_.end())
+        return std::nullopt;
+    return from->second;
 }
 
 std::vector<std::set<juce::String>>

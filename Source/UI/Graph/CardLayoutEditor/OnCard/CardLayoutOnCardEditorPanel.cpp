@@ -223,9 +223,7 @@ void CardLayoutOnCardEditor::hideControl(juce::String paramId) {
 // (control_motion::kCloseGapMs). Focus goes back to the first outline left.
 // By value: the caller's string can belong to an outline the write deletes.
 void CardLayoutOnCardEditor::writeHide(juce::String paramId) {
-    std::vector<std::pair<juce::String, juce::Rectangle<int>>> before;
-    for (const auto& c : cells_)
-        before.emplace_back(c.key, c.rect);
+    const auto before = cells_;
     {
         GlideHold hold(*this); // the closing-the-gap glide below
         editControl(paramId, [paramId](CardLayout l, std::optional<int>) {
@@ -233,9 +231,11 @@ void CardLayoutOnCardEditor::writeHide(juce::String paramId) {
         });
     }
     std::vector<Move> moves;
-    for (const auto& [key, rect] : before)
-        if (const int cell = indexOfCell(key); cell >= 0 && key != paramId)
-            moves.push_back({key, rect, cells_[(size_t)cell].rect, control_motion::kCloseGapMs, false});
+    for (const auto& was : before)
+        if (const int cell = indexOfCell(was.key); cell >= 0 && was.key != paramId) {
+            const auto& now = cells_[(size_t)cell];
+            moves.push_back({was.key, rectDrawnAs(now, was), now.rect, control_motion::kCloseGapMs, false});
+        }
     startGlide(std::move(moves));
     if (auto* first = outlines_.getFirst())
         first->grabKeyboardFocus();

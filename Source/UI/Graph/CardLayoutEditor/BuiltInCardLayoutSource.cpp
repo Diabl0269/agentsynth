@@ -209,9 +209,14 @@ void BuiltInCardLayoutSource::refreshCard() {
     if (editor == nullptr)
         return;
     auto* before = card();
+    const auto size =
+        before != nullptr ? juce::Point<int>(before->getWidth(), before->getHeight()) : juce::Point<int>();
     editor->updateComponents();
-    if (auto* rebuilt = card(); rebuilt != nullptr && rebuilt != before)
+    if (auto* rebuilt = card(); rebuilt != nullptr && rebuilt != before) {
+        // What it grew over is measured from the card it replaces: a new card may have noted its own size already.
+        editor->getMacroController().noteModuleSize(nodeId_, size);
         editor->handleModuleResized(rebuilt);
+    }
 }
 
 // Apply to all clears this module's own layout first, so the store's listener, which runs inside

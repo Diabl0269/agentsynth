@@ -312,8 +312,13 @@ void CardBody::styleFooterItems() {
             synth::ui::setTogglePillStyle(*toggle, true);
         if (auto* label = dynamic_cast<juce::Label*>(item.label)) {
             label->setFont(synth::theme::AppLookAndFeel::uiFont(synth::theme::AppLookAndFeel::kTogglePillFontHeight));
-            label->setJustificationType(juce::Justification::centredLeft);
-            label->setBorderSize(juce::BorderSize<int>(1, cardbody::kCaptionSideInset, 1, 5));
+            // Among a flowed section's cells a knob's caption stands over its dial, as in a lane; a box's leads it.
+            const bool overDial =
+                section->flows() && (item.kind == CardBodyItem::Kind::Knob ||
+                                     item.kind == CardBodyItem::Kind::KnobLarge || item.isVerticalFader(item.kind));
+            label->setJustificationType(overDial ? juce::Justification::centred : juce::Justification::centredLeft);
+            const int right = overDial ? cardbody::kCaptionSideInset : 5;
+            label->setBorderSize(juce::BorderSize<int>(1, cardbody::kCaptionSideInset, 1, right));
         }
     }
 }

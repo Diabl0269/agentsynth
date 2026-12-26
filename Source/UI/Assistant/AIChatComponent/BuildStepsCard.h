@@ -29,6 +29,8 @@ class BuildStepsCard : public SongCardBase {
 public:
     struct Actions {
         std::function<void()> onCancel;
+        // "Build again" on a failed, cancelled or refused build: spends the price again.
+        std::function<void()> onBuildAgain;
         // Play was pressed on the finished song: the host plays the project from the start.
         std::function<void()> onPlay;
         // "Apply again" on a built song whose result is kept.
@@ -97,6 +99,8 @@ public:
     juce::Component& cancelButtonForTesting() { return cancelButton; }
     SongChangeOffer& offerForTesting() { return offer; }
     bool offerShownForTesting() const { return offerFade_.isShown(); }
+    juce::TextButton& buildAgainButtonForTesting() { return buildAgainButton; }
+    bool buildAgainShownForTesting() const { return buildAgainFade_.isShown(); }
     void pressThumbForTesting(bool up) { (up ? thumbsUpButton : thumbsDownButton).onClick(); }
 
 private:
@@ -110,6 +114,7 @@ private:
     void syncBlocks();
     void setDetailsOpen(bool open, bool animate);
     void setRating(int rating);
+    void refreshBuildAgain();
     void notifyRate();
     void styleFeedbackControls();
     void parentHierarchyChanged() override;
@@ -130,6 +135,7 @@ private:
     synth::ui::StopButton cancelButton{"Cancel"};
     // Once built: the song can go in again; the line under it says what that did.
     juce::TextButton applyAgainButton{"Apply again"};
+    juce::TextButton buildAgainButton; // a build that ended without a song
     juce::Label applyAgainNote, statusLabel;
     CardUndoConflict conflict;
     bool undoModeShown_ = false;
@@ -152,6 +158,7 @@ private:
     synth::ui::AnimationDriver listAnim;
     synth::ui::AnimationDriver barAnim;
     synth::ui::FadeVisibility cancelFade_{&cancelButton};
+    synth::ui::FadeVisibility buildAgainFade_{&buildAgainButton};
     synth::ui::FadeVisibility applyAgainFade_{&applyAgainButton};
     synth::ui::FadeVisibility applyAgainNoteFade_{&applyAgainNote};
     synth::ui::FadeVisibility statusFade_{&statusLabel};

@@ -63,6 +63,8 @@ void TimelinePanelComponent::wireDrumMachine() {
         const bool onSwitch = drum_->grid.getTabWalk().focusedStop() == &drum_->grid.getViewSwitch();
         closeDrumMachine();
         openPianoRoll(id);
+        if (auto* lit = dynamic_cast<CardSegmentedSwitch*>(pianoRoll_.findChildWithID("pianoRollViewSwitch")))
+            lit->slideFrom(0);
         if (auto* other = pianoRoll_.findChildWithID("pianoRollViewSwitch"); onSwitch && other != nullptr)
             pianoRoll_.getTabWalk().focusStop(*other);
     };
@@ -93,6 +95,8 @@ void TimelinePanelComponent::wireDrumMachine() {
         const bool onSwitch = from != nullptr && pianoRoll_.getTabWalk().focusedStop() == from;
         closePianoRoll();
         openDrumMachine(id);
+        if (drum_->grid.isOpen())
+            drum_->grid.getViewSwitch().slideFrom(1);
         if (onSwitch && drum_->grid.isOpen())
             drum_->grid.getTabWalk().focusStop(drum_->grid.getViewSwitch());
     };
