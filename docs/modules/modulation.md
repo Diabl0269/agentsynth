@@ -696,12 +696,11 @@ the arrows keep working.
   (`kModDotNewSourceDepth`); the cable, its depth and any ports are ONE undo step. The list folds and the new row grows
   in selected (and chosen for a later dot drag).
 * **Pick on canvas.** The right half puts the [shared pick layer](../layout/cables.md#picking-on-the-canvas) over the
-  canvas (`ModDotCanvasPicker`). A press on an output jack adds that output as the source. A press on a module adds its only free output, or its
-  only free modulation output; a module that leaves a choice opens a list of its outputs at the pointer. The new source
-  starts at +25 percent, one undo step, and its row comes in selected; the panel stays open. The knob's own card and
-  sources already on the knob cannot be picked, and a press on them leaves the mode on. Esc, the half again or the
-  canvas being rebuilt (`GraphEditor::onBeforeDetachAllModuleComponents`, through `ModDotController::endCanvasPick`)
-  ends it. The Add source list is the keyboard path to the same outputs.
+  canvas (`ModDotCanvasPicker`). A press on an output jack adds that output; a press on a module adds its only free
+  output, or its only free modulation output, and a module that leaves a choice lists its outputs at the pointer. The new
+  source starts at +25 percent, one undo step, its row selected, and the panel stays open. The knob's own card and
+  sources already on it cannot be picked. Esc, the half again or the canvas being rebuilt
+  (`ModDotController::endCanvasPick`) ends it. The Add source list is the keyboard path to the same outputs.
 * **Remove** goes through the same path as the timeline's "Remove modulator" (`ModDotController::host.removeModulator`,
   set by `MainComponent` to `removeModulator`): the routing and its amount lane go in one undo step, the ports it
   crossed are swept, and removing an LFO's last destination asks first (Remove LFO, Keep module or Cancel, with a
