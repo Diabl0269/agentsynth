@@ -71,13 +71,13 @@ type Sampler size 400x507
   child 69 component id="" at 380,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
   in 0 14, 58
   in 1 31, 342
-  in 2 12, 109
+  in 2 186, 185
   in 3 192, 343
   in 4 192, 435
   in 5 273, 343
   in 6 346, 388
   in 7 31, 435
-  in 8 388, 149
+  in 8 186, 185
   in 9 112, 342
   in 10 273, 343
   in 11 273, 435
