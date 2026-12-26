@@ -120,6 +120,7 @@ struct GridCell {
     CaptionedWidget widgets;
     int cellHeight = 0;
     int widgetWidth = 0;
+    int below = 0; ///< room kept under the widget (a length knob's S | T | D picker); the widget is not made taller
 };
 /** Cells of different grid kinds (knobs, large knobs, faders) in one `columns` grid: row r holds cells
  *  r * columns ..., each placed as layoutGridRun places a cell of its own height and width, and a row is as tall as

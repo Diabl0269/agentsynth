@@ -108,6 +108,9 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TrackChannelLinkController.cpp
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineRulerClock.cpp
+    Source/UI/Timeline/TransportReadout.h
+    Source/UI/Timeline/TransportReadout.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp

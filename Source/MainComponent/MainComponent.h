@@ -900,6 +900,7 @@ private:
 
     synth::TransportDoc committedTransport_; // the transport state the undo history and document last recorded
     synth::TransportDoc pendingTransport_;   // a changed value waiting out its debounce
+    std::pair<int, int> lastTapStep_{0, -1}; // tap series of the latest transport step, its edit serial
     juce::uint32 pendingTransportSinceMs_ = 0;
 
     bool isBounceInProgress_ = false;  // ONE flag for Export Audio and Export Stems: the offline render is exclusive

@@ -88,6 +88,7 @@ struct CardBodyItem {
         int row = 0;
         int gridY = 0;
         int gridX = 0;
+        bool feelCell = false; ///< the cell has a length knob, so its Sync button is read before the knob
     };
     mutable LaneSpot laneSpot;
     bool keyField = false; ///< The sequencers' Key: a follow-or-own key field in a wider cell (a Choice otherwise).
@@ -270,6 +271,12 @@ struct CardBodyPlan {
 /** True when `condition` holds for `module` now: a choice's value string or a bool's "true"/"false"
  *  is in `is`. A parameter the module lacks, or of another type, never applies its effect (true). */
 bool cardConditionHolds(const CardCondition& condition, juce::AudioProcessor& module);
+
+/** True when `item` is the large knob on a note-division choice (NoteLengthKnob). */
+bool cardBodyIsSteppingKnob(const CardBodyItem& item);
+/** The room a cell keeps under its knob for the S | T | D picker: 0 unless the item, or a member of its swap
+ *  group, is a stepping knob (so the free knob's cell has it too and nothing moves on a flip). */
+int cardBodyFeelRoom(const CardBodyPlan& plan, int group, int item);
 
 /** The segments a switch for `param` shows, left to right: a choice's values, a bool's off and on
  *  texts; empty for any other parameter. */

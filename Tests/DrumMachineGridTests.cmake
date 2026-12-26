@@ -1,0 +1,5 @@
+# The drum grid: cell editing, keys and the panel hosting; selecting and copying steps.
+target_sources(Tests PRIVATE
+    UI/DrumMachine/DrumMachineTests.cpp
+    UI/DrumMachine/DrumMachineSelectionTests.cpp
+)
