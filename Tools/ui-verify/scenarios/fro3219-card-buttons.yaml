@@ -1,0 +1,61 @@
+# The folded card's two buttons are one matching pair, and the bypass and mute dots light in their own slots beside them:
+# neither button, nor the card, moves by a pixel. Each button names its key in its tooltip.
+#
+# What a user does: rests on the pencil and on the arrow, mutes the macro and bypasses it from the card's menu.
+record: true
+motion: true
+pop_check: {undo: false}   # undo's own clicks would move the pointer off the buttons
+save_project: "FRO3219 buttons"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: folded-card-family.agsproj}
+  - openProject: {path: "${SCRATCH}/folded-card-family.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: Done, instant: "set-up: the suggested face is kept"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
+  - remember: {id: "macroCard:Wobble Bass > editFace", field: bounds, as: pencilAt}
+  - remember: {id: "macroCard:Wobble Bass > foldArrow", field: bounds, as: arrowAt}
+  - remember: {id: "macroCard:Wobble Bass", field: bounds, as: cardAt}
+  - hover: {id: "macroCard:Wobble Bass > editFace"}
+  - expect: {id: tooltipWindow, contains: {tipText: "Edit Layout (E)"}, within_ms: 3000}
+  - mark: {check: 1, name: pencil-tooltip}
+  - screenshot: {name: pencil-hover}
+  - hover: {id: "macroCard:Wobble Bass > foldArrow"}
+  - expect: {id: tooltipWindow, contains: {tipText: "Show the modules inside"}, within_ms: 3000}
+  - mark: {check: 1, name: arrow-tooltip}
+  - screenshot: {name: arrow-hover}
+  - click: {id: "macroCard:Wobble Bass", x: 60, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Mute Macro"}
+  - key: {keys: return, instant: "a state dot switches"}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Wobble Bass > editFace", bounds: {remembered: pencilAt}}
+  - expect: {id: "macroCard:Wobble Bass > foldArrow", bounds: {remembered: arrowAt}}
+  - expect: {id: "macroCard:Wobble Bass", bounds: {remembered: cardAt}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: muted}
+  - mark: {check: 2, name: muted}
+  - click: {id: "macroCard:Wobble Bass", x: 60, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Bypass Macro"}
+  - key: {keys: return, instant: "a state dot switches"}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Wobble Bass > editFace", bounds: {remembered: pencilAt}}
+  - expect: {id: "macroCard:Wobble Bass > foldArrow", bounds: {remembered: arrowAt}}
+  - expect: {id: "macroCard:Wobble Bass", bounds: {remembered: cardAt}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: muted-and-bypassed}
+  - mark: {check: 2, name: muted-and-bypassed}

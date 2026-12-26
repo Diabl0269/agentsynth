@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Layout/FadeAmount.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -35,6 +36,8 @@ public:
     std::function<void(int deltaPx)> onDragged;
     /** Mouse-up after a drag that moved: the owner's cue to commit (one undo step, persist). */
     std::function<void()> onDragEnded;
+    /** Mouse-up of a press that never moved: what onDragStarted began is over, with nothing to commit. */
+    std::function<void()> onPressReleased;
     /** Double-click, or Return when focused: back to the default size. */
     std::function<void()> onResetRequested;
     /** An arrow key when focused: +1 grows (Down/Right), -1 shrinks (Up/Left). */
@@ -54,7 +57,11 @@ public:
     void setKeyboardFocusable(bool focusable);
 
     bool isHighlighted() const noexcept { return hovered_ || dragging_; }
+    /** How lit the strip is drawn, 0 to 1: it fades in and out with isHighlighted(). */
+    float litAmount() const noexcept { return lit_.value(); }
     bool isDragging() const noexcept { return dragging_; }
+    /** The owner took the drag back (Esc): the rest of this press moves and commits nothing. */
+    void cancelDrag();
 
     void paint(juce::Graphics& g) override;
     void mouseEnter(const juce::MouseEvent& e) override;
@@ -76,6 +83,7 @@ private:
     bool moved_ = false;
     bool quietAfterDrag_ = false;
     int pressScreen_ = 0;
+    FadeAmount lit_{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EdgeResizeHandle)
 };

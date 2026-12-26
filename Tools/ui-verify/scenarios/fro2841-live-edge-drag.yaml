@@ -1,0 +1,63 @@
+# A slow drag of a folded macro's right edge in Edit Layout: at each width the card, its controls and the cards beside it
+# glide into place while the button is still held, the release moves nothing, Cmd+Z glides back and Esc puts it all back.
+# Slowed so the 160 ms glides have in-between frames.
+#
+# What a user does: opens Edit Layout on Wobble Bass, drags the right edge to every width and back, lets go, undoes, drags
+# again and presses Esc before letting go.
+record: true
+motion: true
+save_project: "FRO2841 live edge"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: wobble-bass-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: rest, instant: "the suggested face"}
+  - slow_motion: {factor: 2}
+  - mouseDown: {id: "Card width"}
+  - glide: {name: to-two-and-a-half, frames: 26, do: {mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 700, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-to-two-and-a-half, instant: "still held"}
+  - glide: {name: to-one-and-a-half, frames: 26, do: {mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 420, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-to-one-and-a-half, instant: "still held"}
+  - glide: {name: to-one, frames: 26, do: {mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 280, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-to-one, instant: "still held"}
+  - glide: {name: back-to-one-and-a-half, frames: 26, do: {mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 425, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-back-to-one-and-a-half, instant: "still held"}
+  - mark: {check: 2, name: face-edge-held-at-each-width}
+  - mouseUp: {id: "macroCard:Wobble Bass", x: 425, y: 120}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: released, instant: "the same picture as while held"}
+  - expect: {id: "macroCard:Wobble Bass", faceWidthStep: 1.5}
+  - glide: {name: undo, frames: 26, do: {key: {keys: cmd+z}}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: undo-glides-the-width-back}
+  - mouseDown: {id: "Card width"}
+  - glide: {name: before-esc, frames: 26, do: {mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 280, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-before-esc, instant: "still held"}
+  - glide: {name: esc, frames: 26, do: {key: {keys: escape}}}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: esc-puts-the-width-back}
+  - mouseUp: {id: "macroCard:Wobble Bass", x: 280, y: 120, instant: "the release after Esc does nothing"}
+  - screenshot: {name: escaped, instant: "as before the drag, Edit Layout still open"}
+  - click: {id: Cancel, instant: "the bar and outlines leave"}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Wobble Bass", face: false}
+  - screenshot: {name: cancelled, instant: "the plain folded card, its neighbours back"}

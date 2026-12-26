@@ -144,9 +144,8 @@ void CardLayoutOnCardEditor::addControl(const juce::String& paramId) {
 }
 
 bool CardLayoutOnCardEditor::addOwnControl(const juce::String& paramId) {
-    writing_ = true;
-    const auto added = source_->addOwnControl(paramId);
-    writing_ = false;
+    std::optional<juce::String> added;
+    writeFromHome([&] { added = source_->addOwnControl(paramId); });
     if (!added.has_value())
         return false;
     keepHomes_ = true;

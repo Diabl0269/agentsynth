@@ -1,6 +1,7 @@
 // CardLayoutOnCardEditorPanel.cpp -- the per-control panel of the on-card editor: opening it in a call-out
 // beside the control, keeping it anchored to the control's outline as the card rebuilds, and the writes
 // its fields make. docs/layout/module-card-layout.md#editing-a-layout.
+#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutOnCardEditor.h"
 #include "ControllerPanel/MacroPanelWiring.h"
 #include "OnCardControlOptions.h"
@@ -144,12 +145,13 @@ void CardLayoutOnCardEditor::launchPanel(std::unique_ptr<juce::Component> panel,
 }
 
 // The call-out deletes its content once it has gone; the editor lets go of it at once, so nothing it
-// does afterwards reaches the panel. A panel with no call-out (a test's) is only hidden. The control panel
-// and the Add control panel never stand together, so closing one closes whichever is open.
+// does afterwards reaches the panel. A panel with no call-out (a test's) is only hidden. The control panel,
+// the Add control panel and the Header panel never stand together, so closing one closes whichever is open.
 void CardLayoutOnCardEditor::closePanel() {
-    juce::Component* open[] = {panel_.getComponent(), addPanel_.getComponent()};
+    juce::Component* open[] = {panel_.getComponent(), addPanel_.getComponent(), headerPanel_.getComponent()};
     panel_ = nullptr;
     addPanel_ = nullptr;
+    headerPanel_ = nullptr;
     panelParamId_ = {};
     panelSide_.reset();
     for (auto* panel : open)
@@ -162,6 +164,8 @@ void CardLayoutOnCardEditor::dismissPanel() {
     juce::Component* opener = nullptr;
     if (addPanel_ != nullptr)
         opener = &addControl_;
+    else if (headerPanel_ != nullptr)
+        opener = &editBar_.getHeaderButton();
     else if (panel_ != nullptr)
         opener = getOutlineForTest(panelParamId_);
     closePanel();
@@ -223,9 +227,7 @@ void CardLayoutOnCardEditor::hideControl(juce::String paramId) {
 // (control_motion::kCloseGapMs). Focus goes back to the first outline left.
 // By value: the caller's string can belong to an outline the write deletes.
 void CardLayoutOnCardEditor::writeHide(juce::String paramId) {
-    std::vector<std::pair<juce::String, juce::Rectangle<int>>> before;
-    for (const auto& c : cells_)
-        before.emplace_back(c.key, c.rect);
+    const auto before = cells_;
     {
         GlideHold hold(*this); // the closing-the-gap glide below
         editControl(paramId, [paramId](CardLayout l, std::optional<int>) {
@@ -233,9 +235,11 @@ void CardLayoutOnCardEditor::writeHide(juce::String paramId) {
         });
     }
     std::vector<Move> moves;
-    for (const auto& [key, rect] : before)
-        if (const int cell = indexOfCell(key); cell >= 0 && key != paramId)
-            moves.push_back({key, rect, cells_[(size_t)cell].rect, control_motion::kCloseGapMs, false});
+    for (const auto& was : before)
+        if (const int cell = indexOfCell(was.key); cell >= 0 && was.key != paramId) {
+            const auto& now = cells_[(size_t)cell];
+            moves.push_back({was.key, rectDrawnAs(now, was), now.rect, control_motion::kCloseGapMs, false});
+        }
     startGlide(std::move(moves));
     if (auto* first = outlines_.getFirst())
         first->grabKeyboardFocus();

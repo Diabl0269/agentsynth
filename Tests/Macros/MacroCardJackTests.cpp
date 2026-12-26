@@ -338,7 +338,7 @@ TEST(MacroCardJack, BoundaryCableThroughAPortAnchorsAtItsJackWhileAnInteriorMemb
         if (cable.id.srcUid == extOscId.uid && cable.id.dstUid == m.b.uid) {
             foundInteriorCable = true;
             // projectToRectEdge always lands exactly on the card's rectangle perimeter; a port
-            // jack never does (it is inset kMacroCardJackInsetX px from the edge). Distinguish the
+            // jack never does (it is inset kJackInset px from the edge). Distinguish the
             // two treatments by that property rather than duplicating projectToRectEdge's formula.
             const bool onEdge = juce::approximatelyEqual(cable.p2.x, (float)cardBounds.getX()) ||
                                 juce::approximatelyEqual(cable.p2.x, (float)cardBounds.getRight()) ||

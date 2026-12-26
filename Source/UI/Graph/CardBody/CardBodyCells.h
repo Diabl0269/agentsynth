@@ -25,4 +25,9 @@ std::vector<Cell> cellsOf(const CardBodyPlan& plan, const std::vector<int>& indi
 void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell, juce::Rectangle<int> box,
                  const cardbody::BodyGeometry& g);
 
+/** The room a lane's cell asks for (caption, Sync button and all), and that cell placed on its own in `box`. */
+juce::Point<int> standaloneCellSize(const CardBodyPlan& plan, const Cell& cell);
+void placeStandaloneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell,
+                         juce::Rectangle<int> box, const cardbody::BodyGeometry& g);
+
 } // namespace synth::cardcells

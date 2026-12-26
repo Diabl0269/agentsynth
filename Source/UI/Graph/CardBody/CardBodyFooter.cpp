@@ -7,6 +7,7 @@
 #include "CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <algorithm>
 
 namespace synth {
 
@@ -123,6 +124,32 @@ int layoutCardBodyFooter(const CardBodyPlan& plan, const std::vector<CardFooterE
         y += cardbody::kFooterRowHeight + cardbody::kFooterRowGap;
     }
     return y;
+}
+
+int layoutFaceFooter(const CardBodyPlan& plan, const std::optional<CardFooterExtra>& poly, int y,
+                     const cardbody::BodyGeometry& g, bool apply) {
+    if (!poly.has_value())
+        return layoutCardBodyFooter(plan, {}, y, g, apply);
+    if (!footerChips(plan, {}).empty())
+        return layoutCardBodyFooter(plan, {*poly}, y, g, apply);
+    const auto pill = pillChip(poly->widget, poly->text);
+    int bottom = y;
+    if (const auto spare = cardBodyFlowSpare(plan, y, g);
+        spare.getWidth() < pill.width || spare.getHeight() < pill.height) {
+        const bool bodyAbove = std::any_of(plan.sections.begin(), plan.sections.end(), [](const auto& section) {
+            return !section.footer && (section.visible || section.holding) && section.takesRoom();
+        });
+        bottom += (bodyAbove ? cardbody::kFooterRowGap : 0) + pill.height;
+    }
+    if (apply && pill.widget != nullptr)
+        pill.widget->setBounds(g.contentX + g.contentW - pill.width, bottom - pill.height, pill.width, pill.height);
+    return bottom;
+}
+
+int CardBody::layoutFaceFooter(int y, const cardbody::BodyGeometry& g, bool apply, juce::ToggleButton* poly) const {
+    return synth::layoutFaceFooter(
+        plan_, poly != nullptr ? std::optional<CardFooterExtra>({poly, poly->getButtonText()}) : std::nullopt, y, g,
+        apply);
 }
 
 int CardBody::layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,

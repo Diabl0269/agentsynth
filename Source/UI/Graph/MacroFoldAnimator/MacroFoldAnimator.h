@@ -34,6 +34,10 @@ public:
         std::function<juce::Colour(synth::ui::ModuleCategory)> categoryColour;
         /** Strokes `cable` (its ends already moved) with the canvas' wire look at `alpha`. */
         std::function<void(juce::Graphics&, const VisibleCable&, float alpha)> paintCable;
+        /** The fold arrow of `macroId` on its border drawn at `border`: `openness` 1 open, 0 folded. */
+        std::function<void(juce::Graphics&, const juce::String& macroId, juce::Rectangle<float> border, float openness,
+                           float alpha)>
+            paintFoldArrow;
         /** The module card of `nodeUid` on the canvas now: a re-sync that rebuilt the cards gives the fold the new
          *  one to hold. Unset: a rebuilt card is not held. */
         std::function<juce::Component*(uint32_t nodeUid)> moduleFor;
@@ -152,6 +156,8 @@ public:
     std::optional<juce::Rectangle<float>> outlineFor(const juce::String& macroId) const;
     /** The same for an expanding macro, as the integer rect its border is painted with. */
     std::optional<juce::Rectangle<int>> expandOutlineFor(const juce::String& macroId) const;
+    /** How far the fold arrow of an expanding macro has turned open, 0..1; nothing when it does not unfold. */
+    std::optional<float> opennessFor(const juce::String& macroId) const;
     /** Whether the module's real card is still held back. */
     bool isHeld(uint32_t nodeUid) const;
     /** The rect the nested macro `macroId` is drawn at now as one box of its parent's fold; empty when none is. */
@@ -199,6 +205,7 @@ private:
     std::vector<juce::Rectangle<float>> moduleRects(const Live& live) const;
     juce::Rectangle<float> outline(const Live& live) const noexcept;
     float outlineProgress(const Live& live) const noexcept;
+    float openness(const Live& live) const noexcept;
     void retargetRunning(const std::vector<Plan>& incoming);
     int indexOf(const Live& live, uint32_t nodeUid) const noexcept;
     std::optional<DrawnCable> expandCable(const Live& live, const VisibleCable& cable) const;

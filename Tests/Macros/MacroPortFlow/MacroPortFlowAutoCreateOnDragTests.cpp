@@ -1,5 +1,6 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MacroPortFlowTestHelpers.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 // Topic: auto-creating a macro port when a dragged cable crosses an EXPANDED macro's
 // boundary (jack-to-jack, both endpoints real ModuleComponents), including the mod-CV

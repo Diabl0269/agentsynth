@@ -53,6 +53,10 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
         paintEnvelopeGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::edit)
         paintPencilGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::fold)
+        synth::theme::paintDisclosureChevron(
+            g, chip.withSizeKeepingCentre(kCardFoldArrowSide, kCardFoldArrowSide).getIntersection(glyphArea), 0.0f,
+            ink);
     else
         synth::theme::paintGlyph(g, synth::theme::Glyph::Detach, glyphArea,
                                  ink); // the pop-out mark every surface shares

@@ -175,8 +175,8 @@ default keeps favourites in-memory only, which is what a headless test gets.
 `MacroCardComponent::beginRename()` directly — the same inline `TextEditor` affordance
 `ModuleComponent` gives its own title — rather than expanding; a double-click anywhere else on the
 card expands. `getTitleRowBounds()` is the ONE rectangle both `paint()` (what is drawn) and
-`mouseDoubleClick()` (what is clickable) use, so the two cannot drift apart, and it excludes the
-top-right expand-chevron's hit zone.
+`mouseDoubleClick()` (what is clickable) use, so the two cannot drift apart, and it ends left of the
+bypass and mute dots and [the header's](#the-header) buttons.
 
 Because `mouseDown` already arms a card body-drag (`dragStartPosition` / `bodyDragActive` /
 `dragger.startDraggingComponent` / `GraphEditor::beginMacroCardDrag`) before a double-click's second
@@ -223,6 +223,26 @@ names, shown by `MainComponent`'s `juce::TooltipWindow` — except while a jack 
 that port's own (`portTooltip`): "<name>: input|output", then "Nothing connected inside" or "Inside: <modules>" read
 from the graph (a folded macro hides its inner cables), never the member list.
 
+## The header
+
+`MacroCardHeader.cpp` draws and places it; `MacroCardHeader.h` and `MacroFaceGeometry.h` hold its numbers.
+
+- **One set of chips.** The fold arrow is the rightmost chip on every folded card, the pencil (Edit Layout) stands beside
+  it on a card with a face, and the open macro's collapse button on its border is the same chip in the same corner. All
+  come from `synth::ui::cardHeaderChipBounds(width, slot, centreY)`, the function a module card's header uses, so the
+  size, the 24 px pitch and the ground (`paintCardChip`) cannot drift between the cards. Each is a `CardIconToggle`: a
+  focus ring, a title, and a tooltip that names its key as bound now ("Edit Layout (E)", "Show the modules inside (U)").
+- **The dots never move anything.** Bypass and mute are 8 px dots left of the chips, in two fixed slots kept whether or
+  not either is lit. The name ends before them, cut with an ellipsis, and the tooltip then gives it whole.
+- **The arrow rides the fold.** Folding and opening draw the chip at the card's or border's current corner, turning
+  between the two, so it never jumps ([Macro fold motion](macro-fold-motion.md)).
+- **The strip.** On a faced card the name and buttons sit on a strip in the macro's colour and everything under it is a
+  panel in the theme's card surface, jacks included. Nothing is left empty in the macro's colour: the first jack is
+  14 px under the strip, 14 px in from the edge as on a module card (`synth::ui::kJackInset`). Only the title's size changes
+  the strip's height (28, 32 or 42 px); a long name, a hover, a badge or Edit Layout never moves a jack.
+- **Made your own.** A face can carry an icon before the name, a small or large name, and its own first knobs or a live
+  wave between the port names ([custom module design](../macros/custom-module-design.md#the-header)).
+
 ## Direct port add/remove from the collapsed card
 
 **FRO24 (founder decision, 2026-09-27): the two most common Configure I/O operations —
@@ -264,8 +284,7 @@ No confirm dialog — undo covers it. Because the delete is two clicks apart (do
 dot can no longer delete a port; it expands the macro.
 
 **Neither affordance steals a card body-drag or a real cable drag.** The '+' and '-' hit-tests are checked in
-`mouseDown()` at the SAME precedence `getExpandButtonBounds()` already has — before the shift/cmd multi-select branch
-and the drag-arm fallback — so a click that misses both falls straight through to the card's ordinary
+`mouseDown()` before the shift/cmd multi-select branch and the drag-arm fallback — so a click that misses both falls straight through to the card's ordinary
 selection/drag handling. A press on a port dot never arms the body drag: a drag past the click threshold pulls a cable
 out of the jack like a module's jack, and a release without one opens the panel
 ([`docs/macros/ports.md#how-a-port-is-drawn`](../macros/ports.md#how-a-port-is-drawn)).
@@ -356,7 +375,7 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
   around those seams (a mixer row's Remove, `MixerInsertList::removeRow`), from `MacroGroupController::dropFacesBoundTo`, so no
   attachment outlives a member. A knob's undo comes from the member's own (hidden) card, which listens to the same parameter.
 - **Jacks along the top.** `macroCardPortLayout` places them like a module card's: inputs left, outputs right, a row
-  every 20 px from a 38 px header, the body below the lowest jack (`MacroFaceGeometry.h`). The side strips and the
+  every 20 px from 14 px under the title strip, the body below the lowest jack (`MacroFaceGeometry.h`). The side strips and the
   '+' and '-' buttons are not drawn (`macroCardStripWidths` is {0, 0}). Every consumer of the layout (painting, hit
   testing, the port panel, `collapsedCardJackAnchor` and so every cable end) follows it, and a stereo port keeps its
   one or two rows by its own Dual I/O state. The body rides the card's bottom edge while a port glide changes the
@@ -390,14 +409,11 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
   its state, and says what a click does ("Poly: Oscillator on, Filter off. Click to switch both on"); more than fit
   the 90-character tooltip cap become "and N more" (`macroPolyTooltip`). It has no MIDI Learn (it stands for several
   parameters).
-- **The Edit button.** A faced card has a pencil chip in its header, left of the bypass/mute badge slots and level
-  with the expand chevron (a `CardIconToggle` with the `edit` glyph, id `editFace`, title "Edit Layout"). It opens the
-  Edit Layout the right-click item opens. It is the last Tab stop of the face (after the Poly switch), and the Open
-  Card Editor key (E) presses it with the card selected or focused. A faceless folded card has none (its menu item
-  still suggests a face). The chevron's tooltip reads "Show the modules inside". The chip sits inside the header band,
-  so the card's height and jacks do not move; a long name shortens to leave it room.
+- **The Edit button.** The pencil in [the header](#the-header) (id `editFace`) opens the Edit Layout the right-click item
+  opens, and the Open Card Editor key (E) presses it with the card selected or focused. A faceless folded card has none
+  (its menu item still suggests a face).
 - **Keyboard and screen reader.** The arrows select a folded card like any module card, Return steps into its face,
-  Tab and Option+arrows walk the controls and the Poly switch in reading order, then the Edit button, Esc (or Tab past either end) goes back
+  Tab and Option+arrows walk the controls and the Poly switch in reading order, then the Edit button and the fold arrow, Esc (or Tab past either end) goes back
   to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter"; its tooltip
   says whose it is ("Cutoff, in Filter"), then what a card's own tooltip explains, within 90 characters. Double-click
   elsewhere on the card still opens the macro, and folding it again brings the face back with the values the parameters

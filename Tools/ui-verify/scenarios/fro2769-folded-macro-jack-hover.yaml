@@ -16,8 +16,8 @@ steps:
   - wheel: {id: window, x: 900, y: 500, dy: -0.65}
   - wait: {}
   - expect: {id: "macroCard:Collapsed macro", collapsed: true, members: 3}
-  # The output jack sits at (270, 38) on the card (macroCardPortLayout: the card's width less 10, the first row).
-  - hover: {id: "macroCard:Collapsed macro", x: 270, y: 38}
+  # The output jack sits at (266, 38) on the card (macroCardPortLayout: the card's width less 14, the first row).
+  - hover: {id: "macroCard:Collapsed macro", x: 266, y: 38}
   - wait: {settleMs: 1800}
   - expect: {id: tooltipWindow, contains: {tipText: "LFO Out: output. Inside: "}, within_ms: 3000}
   - mark: {check: 1, name: jack-hover-tooltip}

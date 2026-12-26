@@ -2,6 +2,7 @@
 // focused control (1 px, Shift 8 px) and write once the keys settle, Esc cancels a drag or the session,
 // each move is announced. Alt+arrows, Shift+Alt+arrows and Shift+Alt+0 on a lane control are in ...LaneKeyboard.cpp.
 // docs/layout/module-card-layout.md#accessibility.
+#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutOnCardEditor.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/FocusRegion.h"
@@ -113,7 +114,7 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
     }
     if (key != juce::KeyPress::escapeKey)
         return false;
-    if (panel_ != nullptr || addPanel_ != nullptr)
+    if (panel_ != nullptr || addPanel_ != nullptr || headerPanel_ != nullptr)
         dismissPanel();
     else if (drag_.pressed)
         cancelDrag();
@@ -144,6 +145,8 @@ void CardLayoutOnCardEditor::nudge(const juce::String& key, int dx, int dy) {
     int cell = indexOfCell(key);
     if (cell < 0 || cells_[(size_t)cell].panelOnly || cells_[(size_t)cell].lane)
         return; // a lane control moves by slot and nudges by Shift+Alt (CardLayoutOnCardEditorLaneKeyboard.cpp)
+    if (isFlowSection(cells_[(size_t)cell].section))
+        return moveFlowByKey(key, dx + dy < 0 ? -1 : 1);
     if (nudgeKey_ != key) {
         flushNudge();
         cell = indexOfCell(key);

@@ -33,11 +33,6 @@ float MacroCardComponent::portNameAlpha() const {
     return macroPortNameAlphaAtZoom(zoom);
 }
 
-bool MacroCardComponent::portNameIsTruncated(const juce::String& name) const {
-    const juce::Font font{juce::FontOptions(kMacroPortNameFontSize)};
-    return juce::GlyphArrangement::getStringWidth(font, name) > (float)kMacroPortNameRoom;
-}
-
 juce::Rectangle<float> MacroCardComponent::getAddPortButtonBounds(bool isInput) const {
     if (isShowingFace())
         return {}; // a face has no '+': ports are added from the open macro or by dropping a cable on the card
@@ -188,7 +183,8 @@ void MacroCardComponent::paintPortStrips(juce::Graphics& g, const synth::Macro& 
     // Jack dots. Colour follows ModuleComponent::paint's own jack convention (audioWire for a MIDI
     // port, accent for Audio/CV); a JACK dot is not a cable, so this is not the *Wire-at-a-paint-site
     // the cable-colour invariant forbids. A port's user colour, or an armed picker preview, wins.
-    g.setFont(juce::Font(juce::FontOptions(kMacroPortNameFontSize)));
+    g.setFont(juce::Font(
+        juce::FontOptions(faced ? synth::theme::themeOf(*this).type.micro : kMacroPortNameFontSize))); // a module's
     const auto paintRow = [&](const juce::String& uuid, synth::MacroPortKind kind,
                               const std::optional<juce::Colour>& colour, juce::Point<float> at, float radius,
                               float alpha) {
@@ -466,7 +462,7 @@ void MacroCardComponent::paintCableDropHint(juce::Graphics& g, const synth::Macr
     for (const auto& port : layout)
         rows += port.isInput == hint.isInput ? 1 : 0;
     const float x = (float)synth::ui::jackCentreX(getWidth(), hint.isInput);
-    const float y = isShowingFace() ? (float)macro_face::jackY(rows)
+    const float y = isShowingFace() ? (float)macro_face::jackY(rows, titleStrip())
                                     : (float)(kMacroPortRowsTop + rows * kMacroPortRowHeight + kMacroPortRowHeight / 2);
     const auto plus = getAddPortButtonBounds(hint.isInput);
     const auto slot = juce::Rectangle<float>(kDot, kDot).withCentre({x, y});

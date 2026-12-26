@@ -193,9 +193,10 @@ CardBody::CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& mod
     , plan_(CardBodyPlan::forModule(module, layout, dimRules))
     , layout_(layout) {}
 
-CardBody::CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve)
+CardBody::CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve,
+                   int bandKnobs)
     : host_(std::move(host))
-    , plan_(CardBodyPlan::forFace(face, resolve))
+    , plan_(CardBodyPlan::forFace(face, resolve, bandKnobs))
     , layout_(face) {}
 
 // An item's own node, or the host's when the item is the body's own module's.
@@ -311,8 +312,13 @@ void CardBody::styleFooterItems() {
             synth::ui::setTogglePillStyle(*toggle, true);
         if (auto* label = dynamic_cast<juce::Label*>(item.label)) {
             label->setFont(synth::theme::AppLookAndFeel::uiFont(synth::theme::AppLookAndFeel::kTogglePillFontHeight));
-            label->setJustificationType(juce::Justification::centredLeft);
-            label->setBorderSize(juce::BorderSize<int>(1, cardbody::kCaptionSideInset, 1, 5));
+            // Among a flowed section's cells a knob's caption stands over its dial, as in a lane; a box's leads it.
+            const bool overDial =
+                section->flows() && (item.kind == CardBodyItem::Kind::Knob ||
+                                     item.kind == CardBodyItem::Kind::KnobLarge || item.isVerticalFader(item.kind));
+            label->setJustificationType(overDial ? juce::Justification::centred : juce::Justification::centredLeft);
+            const int right = overDial ? cardbody::kCaptionSideInset : 5;
+            label->setBorderSize(juce::BorderSize<int>(1, cardbody::kCaptionSideInset, 1, right));
         }
     }
 }

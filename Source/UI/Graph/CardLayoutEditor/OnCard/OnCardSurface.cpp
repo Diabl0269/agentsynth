@@ -1,6 +1,7 @@
 // OnCardSurface.cpp -- forwards each question to the module card or the macro card under the editor.
 
 #include "OnCardSurface.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -33,6 +34,29 @@ synth::cardbody::BodyGeometry OnCardSurface::bodyGeometry() const {
 
 juce::Rectangle<int> OnCardSurface::freePlaceArea() const {
     return module_ != nullptr ? module_->freePlaceArea() : juce::Rectangle<int>();
+}
+
+std::vector<juce::Component*> OnCardSurface::footerExtras() const {
+    if (macro_ != nullptr && macro_->getPolyPill() != nullptr && macro_->getPolyPill()->isVisible())
+        return {macro_->getPolyPill()};
+    return {};
+}
+
+std::optional<juce::Point<int>> OnCardSurface::widthTagEnd() const {
+    return macro_ != nullptr ? std::optional(macro_->headerRoomEnd()) : std::nullopt;
+}
+
+juce::String OnCardSurface::unitKey() const {
+    return module_ != nullptr ? "n:" + juce::String((juce::int64)module_->getNodeId().uid) : "m:" + macroId();
+}
+
+juce::String OnCardSurface::macroId() const { return macro_ != nullptr ? macro_->getMacroId() : juce::String(); }
+
+void OnCardSurface::layOutAtWidth(int width) const {
+    if (module_ != nullptr)
+        module_->layOutAtWidth(width);
+    else if (macro_ != nullptr)
+        macro_->layOutAtWidth(width);
 }
 
 void OnCardSurface::setLayoutHeld(bool held) const noexcept {

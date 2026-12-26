@@ -20,14 +20,14 @@ steps:
   - remember: {id: "macroCard:Collapsed macro", field: bounds, as: cardAt}
   - screenshot: {name: 1-before}
 
-  # The output jack sits at (270, 38) on the card (macroCardPortLayout: the card's width less 10, the first row).
-  - drag: {from: "macroCard:Collapsed macro", to: "card:Filter > Cutoff", fromX: 270, fromY: 38, steps: 30}
+  # The output jack sits at (266, 38) on the card (macroCardPortLayout: the card's width less 14, the first row).
+  - drag: {from: "macroCard:Collapsed macro", to: "card:Filter > Cutoff", fromX: 266, fromY: 38, steps: 30}
   - mark: {check: 1, name: jack-to-knob}                           # right as the cable lands: the clip holds the drag
   - expect: {id: "card:Filter", contains: {cabledTargets: Cutoff}, within_ms: 3000}
   - expect: {id: "macroCard:Collapsed macro", bounds: {remembered: cardAt}}
   - screenshot: {name: 2-jack-to-knob}
 
-  - click: {id: "macroCard:Collapsed macro", x: 270, y: 38}
+  - click: {id: "macroCard:Collapsed macro", x: 266, y: 38}
   - expect: {id: portConnectionsPanel, exists: true, within_ms: 3000}
   - expect: {id: "macroCard:Collapsed macro", bounds: {remembered: cardAt}}
   - mark: {check: 2, name: click-opens-panel}

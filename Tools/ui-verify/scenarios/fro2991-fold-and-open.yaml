@@ -1,0 +1,54 @@
+# Opening and folding a macro with its cables attached: the arrow stays in the corner it was pressed in and turns, the
+# cable's end slides between the card's jack and the border's port, and undo and redo play the same.
+#
+# What a user does: clicks the folded Wobble Bass's arrow, clicks the same chip on the open border, then Cmd+Z twice.
+record: true
+motion: true
+pop_check: {undo: false}   # the steps below undo by themselves
+save_project: "FRO2991 fold and open"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: folded-card-family.agsproj}
+  - openProject: {path: "${SCRATCH}/folded-card-family.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: Done, instant: "set-up: the suggested face is kept"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: folded-before}
+  - slow_motion: {factor: 2}
+  - glide: {name: open, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "macroCard:Wobble Bass > foldArrow"}}}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: false}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: open}
+  - mark: {check: 1, name: opened-cables-attached}
+  - glide: {name: fold, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "macroCard:Wobble Bass > fold"}}}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: folded-after}
+  - mark: {check: 2, name: folded-cables-attached}
+  - glide: {name: undo-fold, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: false}
+  - mark: {check: 3, name: undo-opens}
+  - glide: {name: undo-open, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: undo-folds}

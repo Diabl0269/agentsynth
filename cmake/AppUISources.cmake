@@ -439,6 +439,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/MacroGroupController/MacroGroupController.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerInternal.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerDisplacement.cpp
+    Source/UI/Graph/MacroGroupController/MacroGroupControllerPreview.cpp
+    Source/UI/Graph/NeighbourPreview/NeighbourPreview.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerGeometry.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFold.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFoldPack.cpp
@@ -814,6 +816,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBody.cpp
     Source/UI/Graph/CardBody/CardBody.h
     Source/UI/Graph/CardBody/CardBodyConditions.cpp
+    Source/UI/Graph/CardBody/CardBodyBand.cpp
     Source/UI/Graph/CardBody/CardBodyFooter.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.h
@@ -822,6 +825,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyLaneTitle.cpp
     Source/UI/Graph/CardBody/CardBodyLaneTitle.h
     Source/UI/Graph/CardBody/CardBodyLaneView.h
+    Source/UI/Graph/CardBody/CardBodyFlow.cpp
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -882,6 +886,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutHeaderPanel.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutHeaderPanel.h
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorAdd.cpp
@@ -889,10 +895,12 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorDrag.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorFollow.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorGroups.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorHeader.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorHideDrag.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorKeyboard.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorScope.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorArrange.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorTimeTempo.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorTestSeams.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.cpp

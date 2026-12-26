@@ -18,7 +18,9 @@ inline constexpr float kCardChipGlyphInset = 3.0f; ///< The glyph area is the ch
 inline constexpr int kCardChipSide = 18;           ///< The chip's side, in card pixels.
 inline constexpr int kCardChipRoom = 5; ///< Band around the chip inside its component: hit area and tooltip anchor.
 inline constexpr int kCardChipComponentSide = kCardChipSide + 2 * kCardChipRoom;
-inline constexpr int kCardChipHitSide = 22; ///< The clickable square around the chip's centre (one header slot).
+inline constexpr int kCardChipHitSide = 22;       ///< The clickable square around the chip's centre (one header slot).
+inline constexpr int kCardHeaderCentreY = 14;     ///< A module card's header line: its 24 px header runs y = 2 .. 26.
+inline constexpr float kCardFoldArrowSide = 8.0f; ///< The fold arrow's area on a chip, centred.
 /** The surface band between a focused chip's ring and its lit fill: narrower than kFocusFillGap, so the fill of an
  *  18 px chip stays large around its glyph. */
 inline constexpr float kCardChipFillGap = 1.0f;
@@ -59,8 +61,13 @@ void setCardChipImages(juce::DrawableButton& button, const juce::Drawable& icon,
 
 /** The bounds of the header chip component in slot `slot` (0 = rightmost) of a card `cardWidth` wide: slots step 24 px
  *  from the right edge less 10 (so the Delete chip clears the card's rounded corner by kFocusFillGap), the chip is
- * centred on the slot and on the header's 24 px band. */
-juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot);
+ * centred on the slot and on the header line `centreY`. */
+juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot, int centreY = kCardHeaderCentreY);
+
+/** The fold arrow as a header chip at rest, for a surface that is no button (an open macro's border, the fold between
+ *  the two): `openness` 0 points right (folded), 1 down (open). `themed` only lends its theme. */
+void paintCardFoldChip(juce::Graphics& g, const juce::Component& themed, juce::Rectangle<float> chip, float openness,
+                       float alpha = 1.0f);
 
 /** A chip component: clicks land only in its slot (kCardChipHitSide square), not in the band around the chip. Sets
  *  kCardChipProperty so a DrawableButton paints as the chip. */

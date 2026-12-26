@@ -89,13 +89,21 @@ void setCardChipImages(juce::DrawableButton& button, const juce::Drawable& icon,
     button.setImages(rest.get(), hot.get(), hot.get(), disabled.get(), on.get(), on.get(), on.get(), on.get());
 }
 
-juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot) {
+void paintCardFoldChip(juce::Graphics& g, const juce::Component& themed, juce::Rectangle<float> chip, float openness,
+                       float alpha) {
+    const ButtonStateEase::Amounts atRest;
+    paintCardChipSurface(g, themed, atRest, chip, alpha);
+    synth::theme::paintDisclosureChevron(g, chip.withSizeKeepingCentre(kCardFoldArrowSide, kCardFoldArrowSide),
+                                         openness,
+                                         cardChipInk(synth::theme::themeOf(themed), atRest).withMultipliedAlpha(alpha));
+}
+
+juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot, int centreY) {
     constexpr int kStep = 24;
-    constexpr int kHeaderCentreY = 14; // the 24 px header runs y = 2 .. 26
     // 10 px in from the card's edge: the chip's rounded corner clears the roundest theme's card corner (16 px) by
     // kFocusFillGap beside the outline stroke.
     const int centreX = cardWidth - 10 - slot * kStep - kCardChipHitSide / 2;
-    return juce::Rectangle<int>(kCardChipComponentSide, kCardChipComponentSide).withCentre({centreX, kHeaderCentreY});
+    return juce::Rectangle<int>(kCardChipComponentSide, kCardChipComponentSide).withCentre({centreX, centreY});
 }
 
 } // namespace synth::ui

@@ -318,12 +318,13 @@ Both scan through `Tests/UI/SourceScan.h`, which the theme sweep uses too.
 Every write of the on-card editor (`CardLayoutOnCardEditor::writeLayout`) runs in the card glide's restore
 `CardGlideAnimator::Scope`, exactly as the right-click quick path and an undo do, so the cards a bigger or smaller card
 pushes slide and its jack rows fade. The editor's own card is exempt from that slide (`setCardExempt`), so its controls
-glide through the editor instead: `writeLayout` keeps the cells, group titles and views (on a lane card also every lane title, divider and rule and the card's edge) as they were drawn and, once the
+glide through the editor instead: `writeLayout` keeps the cells, group titles, views and the card's edge (on a lane card also every lane title, divider and rule, on a face its columns' titles and lines) as they were drawn and, once the
 card has rebuilt, `animateRestore` glides each from there to its new rect (160 ms, `easeOutCubic`). That covers a size
 change (Show as Fader, Size, Direction: the control grows or shrinks in place and the row it repacks follows, one glide
-for the one undo step), a Preset, the Shared | Separate switch, a control added from the strip and every write that
-moves a neighbour. A write whose caller glides itself (a drop's settle and push, a group move, Hide's close-the-gap, a
+for the one undo step), a Preset, a face's Rows / Columns switch, the Shared | Separate switch, a control added from the strip and every write that
+moves a neighbour. A cell is wider than its control only where nothing stands beside it, so the start is where the
+control was drawn (`rectDrawnAs`), never the old cell. A write whose caller glides itself (a drop's settle and push, a group move, Hide's close-the-gap, a
 drop from the Add panel) holds `GlideHold` so the glide is not started twice. Under Reduce Motion, Animations Off or a
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
-under Reduce Motion (landed at once). A width change (the card's edge dragged or stepped between its width steps, or fitted to a control added or removed) is one more write of this kind: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).
+under Reduce Motion (landed at once). A width change (the card's edge stepped between its width steps by key, or fitted to a control added or removed) is one more write of this kind; a drag of the edge has already shown its width by the release, which moves nothing: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).

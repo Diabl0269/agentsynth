@@ -17,7 +17,9 @@ namespace {
 constexpr int kHandleWidth = 8;
 constexpr int kHandleTopRoom = 28;   // below the card's header corner
 constexpr int kHandleBottomRoom = 8; // above its bottom corner
-constexpr int kChipGap = 6;
+constexpr int kWidthTagGap = 6;
+constexpr int kChipTopGap = 2;     // between the header's buttons and the first jack, touching neither
+constexpr int kHeaderButtons = 16; // a button that starts above this is one of the card's header
 
 juce::String columnsText(double step) {
     const auto text = juce::String(step, 1);
@@ -38,6 +40,7 @@ void CardLayoutOnCardEditor::setUpWidthHandle() {
     widthHandle_->onDragStarted = [this] { beginWidthDrag(); };
     widthHandle_->onDragged = [this](int deltaPx) { dragWidthBy(deltaPx); };
     widthHandle_->onDragEnded = [this] { endWidthDrag(); };
+    widthHandle_->onPressReleased = [this] { endWidthDrag(); };
     widthHandle_->onKeyboardStep = [this](int direction) { stepWidth(direction); };
     widthHandle_->onResetRequested = [this] { resetWidth(); };
     addAndMakeVisible(*widthHandle_);
@@ -75,64 +78,100 @@ int CardLayoutOnCardEditor::contentWidthNow() const {
 void CardLayoutOnCardEditor::beginWidthDrag() {
     if (closed_ || source_ == nullptr || card_ == nullptr)
         return;
+    flushNudge();
     cancelDrag();
-    widthDrag_ = {true, cardWidthNow(), cardWidthNow(), 0.0};
+    if (finishGlide_) // every step is laid out from the card at rest
+        std::exchange(finishGlide_, nullptr)();
+    settleCard();
+    const int width = cardWidthNow();
+    widthDrag_ = {true, width, width, 0.0, width, readShape()};
     widthDrag_.step = cardwidth::snapToStep(widthDrag_.wanted, contentWidthNow());
+    escapeKey_.arm(*this, [this] { cancelWidthDrag(); });
     showWidthGuide();
 }
 
-// The drag follows the pointer with a guide at the width the release would write; nothing is written until then.
+// The pointer picks a step; at each new one the card, all that is on it and the cards around it glide to where a
+// release would leave them, laid out from the press each time. Nothing is written until the release.
 void CardLayoutOnCardEditor::dragWidthBy(int deltaPx) {
     if (!widthDrag_.active)
         return;
     widthDrag_.wanted = widthDrag_.start + (int)std::lround((double)deltaPx / zoomNow());
-    widthDrag_.step = cardwidth::snapToStep(widthDrag_.wanted, contentWidthNow());
+    const double step = cardwidth::snapToStep(widthDrag_.wanted, contentWidthNow());
+    widthDrag_.step = step;
+    // Pressed and not yet pulled off its width, the card keeps it, on a step or not.
+    const int width =
+        widthDrag_.wanted == widthDrag_.start ? widthDrag_.start : cardwidth::widthFor(contentWidthNow(), step);
+    if (width != std::exchange(widthDrag_.shownWidth, width)) {
+        if (width == widthDrag_.start) {
+            settleNeighbours();
+            glideShapeTo(widthDrag_.press);
+        } else {
+            const auto shape = shapeAtWidth(width);
+            showNeighboursAt({shape.card.getWidth(), shape.card.getHeight()});
+            glideShapeTo(shape);
+        }
+    }
     showWidthGuide();
 }
 
+// The release writes what is shown, as one undo step; nothing on screen moves for it.
 void CardLayoutOnCardEditor::endWidthDrag() {
     if (!widthDrag_.active)
         return;
-    const double step = widthDrag_.step;
-    widthDrag_ = {};
+    const auto drag = std::exchange(widthDrag_, {});
+    escapeKey_.disarm();
     showWidthGuide();
     if (closed_ || source_ == nullptr)
         return;
-    const bool alreadyThere =
-        cardwidth::stepWidthPx(step) == cardWidthNow() && source_->currentLayout().widthStep == step;
-    if (!alreadyThere)
-        writeWidthStep(step);
-}
-
-// The accent guide at the snapped edge and a chip naming it, drawn with the drop chip the other drags use.
-void CardLayoutOnCardEditor::showWidthGuide() {
-    if (!widthDrag_.active) {
-        if (slot_.isEmpty()) {
-            dropChip_.setVisible(false);
-            dropChip_.setAlpha(1.0f);
-        }
-        repaint();
+    if (drag.shownWidth == drag.start) { // let go where it began: whatever is still gliding home gets there
+        if (!finishGlide_)
+            settleCardIfHome();
         return;
     }
-    dropChip_.setText(stepName(widthDrag_.step));
-    dropChip_.setAlpha(1.0f);
-    const int width = dropChip_.preferredWidth();
-    const int guideX = std::min(cardwidth::stepWidthPx(widthDrag_.step), cardArea().getRight());
-    dropChip_.setBounds(toOverlay(
-        {std::max(2, guideX - width - kChipGap), cardArea().getY() + kChipGap, width, CardLayoutDropChip::kHeight}));
-    dropChip_.setVisible(true);
-    dropChip_.toFront(false);
-    repaint();
+    dropGlide();
+    writeWidthStep(drag.step);
 }
 
-void CardLayoutOnCardEditor::paintWidthGuide(juce::Graphics& g) const {
+// Esc while the edge is held: the card and its neighbours glide back to the press and the session goes on. The rest of
+// the gesture does nothing.
+void CardLayoutOnCardEditor::cancelWidthDrag() {
     if (!widthDrag_.active)
         return;
-    const auto& theme = synth::theme::themeOf(*this);
-    const float x = (float)cardwidth::stepWidthPx(widthDrag_.step) - 0.5f;
-    g.setColour(theme.colors.accent);
-    const float dash[] = {5.0f, 4.0f};
-    g.drawDashedLine(juce::Line<float>(x, 0.0f, x, (float)cardArea().getHeight()), dash, 2, 1.5f);
+    const auto drag = std::exchange(widthDrag_, {});
+    escapeKey_.disarm();
+    widthHandle_->cancelDrag();
+    showWidthGuide();
+    if (closed_ || source_ == nullptr || drag.shownWidth == drag.start)
+        return;
+    settleNeighbours();
+    glideShapeTo(drag.press);
+    announce("Card width as it was");
+}
+
+// The tag naming the step, inside the card's right edge as it is drawn and under the header's buttons; on a macro's
+// card, whose jacks start right under its title strip, in the strip beside its buttons. It keeps to the
+// edge while it fades out, so it never stands still beside a card that is gliding back.
+void CardLayoutOnCardEditor::showWidthGuide() {
+    if (widthDrag_.active)
+        widthTag_.setText(stepName(widthDrag_.step));
+    widthTagFade_.setShown(widthDrag_.active);
+    if (!widthTag_.isVisible() || card_ == nullptr)
+        return;
+    const int width = widthTag_.preferredWidth();
+    if (const auto end = surface()->widthTagEnd()) {
+        const auto at = cardArea().getPosition() + *end;
+        widthTag_.setBounds(toOverlay({std::max(cardArea().getX() + 2, at.x - width),
+                                       at.y - CardLayoutDropChip::kHeight / 2, width, CardLayoutDropChip::kHeight}));
+        widthTag_.toFront(false);
+        return;
+    }
+    int top = 0;
+    for (const auto* child : card_->getChildren())
+        if (dynamic_cast<const juce::Button*>(child) != nullptr && child->isVisible() && child->getY() < kHeaderButtons)
+            top = std::max(top, child->getBottom());
+    widthTag_.setBounds(toOverlay({std::max(2, cardArea().getRight() - width - kWidthTagGap),
+                                   cardArea().getY() + top + kChipTopGap, width, CardLayoutDropChip::kHeight}));
+    widthTag_.toFront(false);
 }
 
 // An arrow steps to the next width in that direction (never under what the content needs, never past the widest); the

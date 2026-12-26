@@ -5,6 +5,7 @@
 
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
+#include <optional>
 
 namespace synth {
 
@@ -32,6 +33,16 @@ inline int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor
 int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                         const cardbody::BodyGeometry& g, bool apply);
 
+/** The run of row sections that arranges itself by the card's width, whose first section is `first`
+ *  (CardBodyFlow.cpp); returns the y below it. */
+int layoutCardBodyFlow(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
+                       const cardbody::BodyGeometry& g, bool apply);
+/** The free columns at the end of the last line of the body's closing run, whose bottom is `bottom` (what
+ *  layoutCardBodySections returned); empty when the body ends in anything else or that line is full. */
+juce::Rectangle<int> cardBodyFlowSpare(const CardBodyPlan& plan, int bottom, const cardbody::BodyGeometry& g);
+/** How many columns such a run stands in on a card with this much content width: 1 to 3. */
+int cardBodyFlowColumns(int contentWidth);
+
 /** The mode row, section `section` (CardBodyLanes.cpp): its first control on the left, the others at the right end;
  *  returns the y below it. */
 int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor* module, int section, int y,
@@ -52,5 +63,17 @@ struct CardFooterExtra {
  *  too narrow; returns the y below it (`y` itself when there is nothing to show). */
 int layoutCardBodyFooter(const CardBodyPlan& plan, const std::vector<CardFooterExtra>& extras, int y,
                          const cardbody::BodyGeometry& g, bool apply);
+
+/** Takes a face's first `knobs` shown Macros knobs out of the body for the band between the port names. */
+void markFaceBand(CardBodyPlan& plan, int knobs);
+/** The height of that band's cells, captions included; 0 with none in it. */
+int faceBandHeight(const CardBodyPlan& plan);
+/** Places them side by side in the middle of `area`, none wider than its share. */
+void layoutFaceBand(const CardBodyPlan& plan, juce::Rectangle<int> area, const cardbody::BodyGeometry& g);
+
+/** The footer of a folded macro's face, whose only button is Poly: with no footer items of its own, `poly` takes the
+ *  free end of the body's last line, at the bottom right, or a line of its own; returns the y below it. */
+int layoutFaceFooter(const CardBodyPlan& plan, const std::optional<CardFooterExtra>& poly, int y,
+                     const cardbody::BodyGeometry& g, bool apply);
 
 } // namespace synth

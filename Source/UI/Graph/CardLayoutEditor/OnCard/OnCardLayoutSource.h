@@ -13,6 +13,10 @@
 
 class MacroControlModule;
 
+namespace synth {
+struct MacroFaceHeader;
+}
+
 namespace synth::ui {
 
 /** The Macros knob a control is, for the panel's Name, Polarity and curve fields. */
@@ -21,6 +25,9 @@ struct OnCardMacroKnob {
     int index = -1;
     juce::AudioProcessorGraph::NodeID node;
 };
+
+/** The two ways a macro's face can be grouped by module: side by side, or one module to a line. */
+enum class FaceArrangement { Columns, Rows };
 
 class OnCardLayoutSource : public CardLayoutEditorSource {
 public:
@@ -52,6 +59,23 @@ public:
     virtual std::optional<juce::String> addOwnControl(const juce::String& /*key*/) { return std::nullopt; }
     /** The module a face's control belongs to, spoken with it and part of its outline's id; empty for a module card. */
     virtual juce::String moduleOf(const juce::String& /*key*/) const { return {}; }
+
+    /** The bar's Rows / Columns switch: there when the card has several modules' controls to group. */
+    virtual bool offersArrangements() const { return false; }
+    /** How the controls stand now; none after a hand arrangement. */
+    virtual std::optional<FaceArrangement> arrangement() const { return std::nullopt; }
+    /** The current layout's own controls grouped the `wanted` way. */
+    virtual CardLayout arrangedAs(FaceArrangement /*wanted*/) const { return currentLayout(); }
+
+    /** The bar's Header button: there for a folded macro's face, whose title strip has a look of its own. */
+    virtual bool offersHeader() const { return false; }
+    virtual MacroFaceHeader header() const;
+    virtual void setHeader(const MacroFaceHeader& /*header*/) {}
+    /** Whether "My knobs" and "Live wave" would have anything to show between the ports. */
+    virtual bool headerKnobsAvailable() const { return false; }
+    virtual bool headerWaveAvailable() const { return false; }
+    /** Opens the colour picker for the card, pointing at `screenArea`. */
+    virtual void pickColour(juce::Rectangle<int> /*screenArea*/) {}
 
     /** Done was chosen. */
     virtual void sessionDone() {}

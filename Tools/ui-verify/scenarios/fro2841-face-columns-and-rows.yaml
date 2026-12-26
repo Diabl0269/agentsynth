@@ -1,0 +1,41 @@
+# The first layout suggested for a folded macro: its own knobs across the top, then Oscillator, Filter and LFO side by side
+# under their names, one Rate with its Sync button. The Rows | Columns switch in the bar arranges it the other way and back.
+#
+# What a user does: right-clicks the folded Wobble Bass, picks Edit Layout..., clicks Rows, then Columns.
+record: true
+motion: true
+save_project: "FRO2841 first layout"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: wobble-bass-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - glide: {name: open-face, frames: 12, do: {key: {keys: return}}, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: columns, instant: "the suggested face in columns"}
+  - mark: {check: 1, name: opens-in-columns}
+  - slow_motion: {factor: 2}
+  - glide: {name: to-rows, frames: 26, do: {click: {id: Arrange, x: 24, y: 10}}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: rows, instant: "one module to a line"}
+  - mark: {check: 1, name: switch-to-rows}
+  - glide: {name: to-columns, frames: 26, do: {click: {id: Arrange, x: 90, y: 10}}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: switch-back-to-columns}
+  - glide: {name: undo-switch, frames: 26, do: {key: {keys: cmd+z}}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: undo-brings-the-rows-back}

@@ -45,11 +45,14 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, std::unique_
                                                const ShortcutManager* shortcuts)
     : graphEditor_(&editor)
     , shortcuts_(shortcuts)
-    , source_(std::move(source)) {
+    , source_(std::move(source))
+    , neighbours_(editor) {
     setTitle("Layout editing");
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     editBar_.onCancel = [this] { cancel(); };
     editBar_.onDone = [this] { done(); };
+    editBar_.onArrange = [this](FaceArrangement wanted) { arrangeAs(wanted); };
+    editBar_.onHeader = [this] { openHeaderPanel(); };
     editBar_.onPreset = [this] {
         buildPresetMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(editBar_.getPresetButton()));
     };
@@ -82,6 +85,8 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, std::unique_
     renameLabel_.onTextChange = [this] { commitRename(renameLabel_.getText()); };
     addChildComponent(renameLabel_);
     addChildComponent(dropChip_);
+    widthTag_.setComponentID("cardWidthTag");
+    addChildComponent(widthTag_);
     setUpWidthHandle();
 }
 
@@ -90,6 +95,7 @@ CardLayoutOnCardEditor::~CardLayoutOnCardEditor() {
     stopTimer();
     cancelPendingUpdate();
     closePanel();
+    neighbours_.putBack();
     if (!closed_) { // a closed session already let go; another may hold the card and the mini map by now
         releaseCardGlide();
         updateMinimapRoom(false);
@@ -143,6 +149,8 @@ std::unique_ptr<CardLayoutOnCardEditor> CardLayoutOnCardEditor::openOver(GraphEd
         opened->restoreHook_ = undo->addRestoreSettledHook([self = opened.get()] { self->handleUpdateNowIfNeeded(); });
     opened->rememberSync();
     opened->syncToCard();
+    if (opened->unwrittenFrom().has_value())
+        opened->settleNeighbours();
     opened->followCard(true);
     if (opened->isShowing()) {
         opened->playEntrance();
@@ -235,6 +243,8 @@ void CardLayoutOnCardEditor::syncToCard() {
     cancelRename();
     guides_.clear();
     refreshTimeTempo();
+    refreshArrangement();
+    refreshHeader();
     placeOver(card->getBounds());
     cells_ = collectCells(surface, hasSyncLooks());
     refreshHomes();
@@ -279,16 +289,36 @@ void CardLayoutOnCardEditor::syncAfterOutsideChange() {
     const auto before = cells_;
     const auto shapesBefore = groupShapes_;
     const auto beforeImage = cardImage_;
+    if (rebuilt)
+        neighbours_.forget(); // the restore put every card where it belongs
     syncToCard();
     if (closed_)
         return;
+    if (rebuilt && unwrittenFrom().has_value())
+        settleNeighbours();
     animateRestore(before, shapesBefore, beforeImage, rebuilt);
     followCard();
+}
+
+// Every part no cell holds that stands elsewhere than in `shapesBefore`. The edge of a card whose controls stand freely
+// glides only sideways: such a card is at its new height at once, so a control coming back from under it is not cut.
+void CardLayoutOnCardEditor::addShapeMoves(std::vector<Move>& moves,
+                                           const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
+                                           double ms) const {
+    const bool heightGlides = isLaneCard() || surface()->macroId().isNotEmpty();
+    for (const auto& [key, rect] : shapesBefore) {
+        const auto now = groupShapes_.find(key);
+        if (now == groupShapes_.end() || now->second == rect ||
+            (key == kCardKey && !heightGlides && now->second.getWidth() == rect.getWidth()))
+            continue;
+        moves.push_back({key, rect, now->second, ms, false});
+    }
 }
 
 void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& before,
                                             const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
                                             const juce::Image& beforeImage, bool rebuilt) {
+    heldFrom_ = {}; // everything is in the moves below
     if (!canAnimate())
         return;
     const auto rectBefore = [&before](const juce::String& key) -> const OnCardCell* {
@@ -303,13 +333,15 @@ void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& befor
         const auto* was = rectBefore(cell.key);
         if (was == nullptr)
             arrived.push_back(cell.key);
-        else if (was->rect != cell.rect)
-            moves.push_back({cell.key, was->rect, cell.rect, 160.0, false});
+        else
+            moves.push_back({cell.key, rectDrawnAs(cell, *was), cell.rect, 160.0, false}); // startGlide drops the still
     }
     // A group's title (with its outline) and views glide with the group's controls.
-    for (const auto& [key, rect] : shapesBefore)
-        if (const auto now = groupShapes_.find(key); now != groupShapes_.end() && now->second != rect)
-            moves.push_back({key, rect, now->second, 160.0, false});
+    addShapeMoves(moves, shapesBefore, 160.0);
+    // A line between two columns the card now has grows down from its top.
+    for (const auto& [key, rect] : groupShapes_)
+        if (key.startsWith(kLineKey) && shapesBefore.count(key) == 0)
+            moves.push_back({key, rect.withHeight(0), rect, 160.0, false});
     startGlide(std::move(moves));
     if (!rebuilt)
         return;
@@ -396,9 +428,9 @@ void CardLayoutOnCardEditor::done() {
     if (closed_ || closing_)
         return;
     flushNudge();
-    writing_ = true;
-    source_->sessionDone(); // before close() lets the source go
-    writing_ = false;
+    if (card_ != nullptr && cardHeld_)
+        settleCard();
+    writeFromHome([this] { source_->sessionDone(); }); // before close() lets the source go
     close(true);
 }
 
@@ -410,6 +442,10 @@ void CardLayoutOnCardEditor::close(bool keep) {
     if (closed_ || closing_)
         return;
     closing_ = true;
+    if (std::exchange(widthDrag_, {}).active) {
+        widthHandle_->cancelDrag();
+        showWidthGuide();
+    }
     releaseCardGlide();
     closePanel();
     stopTimer();
@@ -442,6 +478,10 @@ void CardLayoutOnCardEditor::close(bool keep) {
         laneNudge_ = {};
         liftedParts_.restore();
         dropPendingHide();
+        const bool unwritten = unwrittenFrom().has_value();
+        neighbours_.sendHome();
+        if (unwritten) // the plain card is back first: what a preview moved is no change to record
+            source_->sessionEnded();
         source_->restoreOpeningLayout();
     }
     source_->sessionEnded();
@@ -525,7 +565,7 @@ void CardLayoutOnCardEditor::componentMovedOrResized(juce::Component& component,
             updateMinimapRoom(true);
         return;
     }
-    if (&component != cardIdentity_ || writing_ || closed_)
+    if (&component != cardIdentity_ || writing_ || closed_ || measuringCard_)
         return;
     placeOver(component.getBounds());
     if (sizingCard_)
@@ -548,6 +588,14 @@ void CardLayoutOnCardEditor::componentBeingDeleted(juce::Component& component) {
 }
 
 void CardLayoutOnCardEditor::handleAsyncUpdate() {
+    if (widthDrag_.active) {
+        if (!cardRebuilt_)
+            return;      // the drag draws the card
+        widthDrag_ = {}; // the card it began on is gone (an undo while the edge is held)
+        escapeKey_.disarm();
+        widthHandle_->cancelDrag();
+        showWidthGuide();
+    }
     if (!closed_ && !writing_ && !drag_.moving)
         syncAfterOutsideChange();
 }
@@ -566,7 +614,6 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     g.fillPath(band);
     paintEmptySlots(g);
     paintDropTarget(g);
-    paintWidthGuide(g);
     g.setColour(theme.colors.accent.withAlpha(theme.metrics.guideAlpha));
     for (const auto& guide : guides_) {
         const auto p = (float)guide.position;

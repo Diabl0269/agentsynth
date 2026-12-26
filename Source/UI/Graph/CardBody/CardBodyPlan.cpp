@@ -14,6 +14,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardWidgets/NoteLengthSteps.h"
 #include <set>
@@ -525,6 +526,7 @@ void placeFromLayout(juce::AudioProcessor* module, const CardLayout& layout, Car
         section.visibleWhen = source->visibleWhen;
         section.footer = source->id == CardSection::kFooterId;
         section.row = source->presentation == CardPresentation::Row && !section.footer;
+        section.flow = section.row ? source->flow : CardRowFlow::Packed;
         section.lane = source->presentation == CardPresentation::Lane && !section.footer;
         section.outLane = section.lane && source->id == CardSection::kOutLaneId;
         section.smallKnobs = section.lane && !section.outLane && source->smallKnobs;
@@ -658,7 +660,7 @@ static bool addFaceItem(CardBodyPlan& plan, const CardParamItem& source, const F
     return true;
 }
 
-CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamResolver& resolve) {
+CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamResolver& resolve, int bandKnobs) {
     CardBodyPlan plan;
     plan.face = true;
     CardLayout placed;
@@ -676,6 +678,7 @@ CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamReso
     plan.more.clear();
     plan.evaluateConditions();
     applyMacroNames(plan);
+    markFaceBand(plan, bandKnobs);
     return plan;
 }
 
@@ -752,7 +755,10 @@ juce::String CardBodyItem::captionText() const {
 }
 
 bool CardBodyItem::isLaneSync(const CardBodyPlan& plan) const {
-    return sync && section >= 0 && plan.sections[(size_t)section].lane && !syncHosts.empty();
+    if (!sync || section < 0 || syncHosts.empty())
+        return false;
+    const auto& home = plan.sections[(size_t)section];
+    return home.lane || home.flows();
 }
 
 juce::String CardBodyItem::key() const {

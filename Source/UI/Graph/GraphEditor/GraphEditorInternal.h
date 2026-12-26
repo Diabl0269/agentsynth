@@ -45,10 +45,6 @@ inline synth::ui::ModuleCategory categoryForNode(juce::AudioProcessorGraph::Node
 // to fit its port rows (macroCardHeightFor). Its width matches a standard module card's so it sits
 // comfortably on the same grid.
 inline constexpr int kMacroCardHeight = 90;
-// Same inset from the card's left/right edge ModuleComponent's own MIDI jacks use on an
-// identically-wide kSingleWidth card (x=10 / getWidth()-10) — a macro's boundary jacks read like
-// any other module's.
-inline constexpr int kMacroCardJackInsetX = 10;
 // Click tolerance, matching ModuleComponent::getPortForPoint's own `< 10`.
 inline constexpr float kMacroCardJackHitRadius = 10.0f;
 
@@ -60,7 +56,7 @@ inline constexpr float kMacroCardJackHitRadius = 10.0f;
 inline constexpr int kMacroPortRowHeight = 16;
 inline constexpr int kMacroPortRowsTop = 30;           // first row's top on the card, below the title row
 inline constexpr int kMacroPortStripFooter = 22;       // room below the last row for the '+'/'-' pair
-inline constexpr int kMacroPortStripInset = 18;        // name x from the strip's outer edge (jack at 10, + 8)
+inline constexpr int kMacroPortStripInset = 18;        // name x from an open macro's border (jack on it)
 inline constexpr int kMacroPortStripPadding = 8;       // after the name column
 inline constexpr int kMacroPortNameRoom = 62;          // the name column's width; a longer name is ellipsised
 inline constexpr int kMacroHullStripInnerJackRoom = 8; // open macro only: room for the inner jack
