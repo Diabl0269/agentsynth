@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppUndoManager.h"
+#include "MacroFaceHeader.h"
 #include "MacroSet.h"
 #include "Modules/MacroPortShape.h"
 #include "TestMode/TestModeStateSource.h"
@@ -25,8 +26,9 @@ class MacroCardFaceGrowth;
 class MacroFaceBodyHost;
 } // namespace synth
 namespace synth::ui {
+class FadeVisibility;
 class ShownFade;
-}
+} // namespace synth::ui
 namespace synth::ui::asksynthy {
 struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
 }
@@ -148,12 +150,25 @@ public:
     void setFaceMidiLearnArmed(juce::AudioProcessorGraph::NodeID node, const juce::String& paramId);
     /** Shows a face control's menu, beside `screenAnchor` when given, else at the pointer. */
     void showFaceMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenAnchor);
-    /** The card's Edit button (opens Edit Layout, as the right-click item does); null while the card shows no face. */
     juce::Button* getPolyPill() const noexcept { return polyPill_.get(); }
+    /** The card's Edit button (opens Edit Layout, as the right-click item does); null while the card shows no face. */
     juce::Button* getEditButton() const noexcept { return editButton_.get(); }
-    /** The face controls the keys walk, in reading order, then the Edit button. */
+    /** The fold arrow at the card's right end: it opens the macro. */
+    juce::Button* getFoldButton() const noexcept { return foldButton_.get(); }
+    /** The height of the title strip across a faced card's top, as drawn now; the jacks start under it. */
+    int titleStrip() const;
+    /** How tall what stands between the port names is (the macro's own knobs or the live wave); 0 with nothing there.
+     */
+    int betweenHeight() const;
+    /** The live wave between the port names; null until a face asks for one. */
+    juce::Component* getLiveWave() const noexcept { return wave_.get(); }
+    /** The y the title, the bypass and mute dots and both buttons are centred on. */
+    int headerCentreY() const;
+    /** Where the header's free room ends, left of the bypass and mute dots, on the header line. */
+    juce::Point<int> headerRoomEnd() const;
+    /** The controls the keys walk: the face's in reading order, then the Edit button and the fold arrow. */
     std::vector<juce::Component*> getFaceKeyboardControls() const;
-    /** Moves keyboard focus to the first face control; false without one. */
+    /** Moves keyboard focus to the first of them; false when none shows. */
     bool enterFaceFromKeyboard();
     bool keyPressed(const juce::KeyPress& key) override;
     bool showContextMenuForKeyboardFocus() override;
@@ -201,7 +216,6 @@ public:
     juce::Rectangle<float> getRemovePortButtonBoundsForTest(bool isInput) const {
         return getRemovePortButtonBounds(isInput);
     }
-    juce::Rectangle<float> getExpandButtonBoundsForTest() const { return getExpandButtonBounds(); }
     juce::String getHoveredPortUuidForTest() const { return hoveredPortUuid_.value_or(juce::String()); }
 
     /** Where a cable hovering this card would land: one of the card's ports, or a new port on `isInput`'s side. */
@@ -262,14 +276,39 @@ private:
     // it via setShowContextMenuHookForTest() — see that setter's comment.
     std::function<void(juce::PopupMenu&)> showContextMenuHook_;
 
-    /** Top-right hit zone for the visible expand chevron — right-click's "Expand" menu item did
-     *  the same thing but nothing on the card *looked* clickable, so grouping fresh modules and
-     *  then finding your way back into them was a guessing game (double-click, undocumented). */
-    juce::Rectangle<float> getExpandButtonBounds() const;
+    // ---- The header: name, bypass and mute dots, Edit, fold arrow (MacroCardHeader.cpp) ----
+    void makeFoldButton();
+    void foldButtonClicked();
+    void placeHeaderButtons();
+    /** The name (unless its editor is open over it) and the two dots. */
+    void paintHeader(juce::Graphics& g, const synth::Macro& macro, const synth::theme::Colors& themeColors);
+    juce::Font titleFont() const;
+    bool titleIsCut() const;
+    int titleIconRoom() const; // the icon before the name and its gap; 0 without one
+    synth::MacroFaceHeader faceHeader() const;
+    // A title size change under way: the strip goes from one height to the other as the card does.
+    struct StripGlide {
+        int fromStrip = 0;
+        int fromHeight = 0;
+        int toStrip = 0;
+        int toHeight = 0;
+    };
+    std::optional<StripGlide> stripGlide_;
+    int cabledStrip_ = 0; // the strip the cables were last told about
+    void dropStaleStripGlide();
+
+    // ---- Between the port names (MacroCardBetween.cpp) ----
+    void syncWave();
+    void placeBetween(); // the wave and, unless Edit Layout holds the face, the band's knobs
+    void dropWave();
+    std::unique_ptr<juce::Component> wave_; // a ScopeComponent on the first audio output
+    std::unique_ptr<synth::ui::FadeVisibility> waveFade_;
+    juce::AudioProcessorGraph::NodeID waveNode_;
+    const juce::AudioProcessor* waveProcessor_ = nullptr;
 
     /** One bypass/mute indeterminate-indicator badge's bounds (docs/macros/ports.md
-     *  docs/macros/ports.md#bypass-and-mute), just left of the expand chevron — `mute=false` is the outer (bypass)
-     * slot, `true` the inner (mute) slot nearer the chevron. Purely a function of `getExpandButtonBounds()`, so paint()
+     *  docs/macros/ports.md#bypass-and-mute), just left of the header's buttons — `mute=false` is the outer (bypass)
+     * slot, `true` the inner (mute) slot nearer the buttons. The slots never move with what is lit, so paint()
      * and getTitleRowBounds() (which reserves room for both slots so a long macro name can never paint under them) read
      * the SAME rectangles a test can assert against — the same "one layout definition" principle macroCardPortLayout
      * applies to port jacks. */
@@ -281,7 +320,7 @@ private:
     static constexpr float kToggleBadgeGap = 5.0f;
 
     /** The title row's hit zone, in this card's local bounds — the SAME rectangle paint() draws
-     *  the name into (minus the chevron reservation), so a double-click's rename zone can never
+     *  the name into, so a double-click's rename zone can never
      *  drift from what is drawn. paint() and mouseDoubleClick() both call this rather than
      *  computing the rect separately. */
     juce::Rectangle<int> getTitleRowBounds() const;
@@ -296,9 +335,8 @@ private:
     void paintCableDropHint(juce::Graphics& g, const synth::Macro& macro, const synth::theme::Colors& themeColors);
 
     // Opacity of the port names, '-' glyph and inner dividers at the canvas zoom (0 = dots only); the strips keep
-    // their width. portNameIsTruncated: the name would be ellipsised in its column.
+    // their width.
     float portNameAlpha() const;
-    bool portNameIsTruncated(const juce::String& name) const;
 
     // The '+' / '-' buttons at the foot of each strip. '-' is empty when the side has no port or
     // names are hidden. Both are card-local.
@@ -337,8 +375,8 @@ private:
 
     // The port the mouse rests over, kept fresh by mouseMove()/mouseExit() — see those.
     std::optional<juce::String> hoveredPortUuid_;
-    bool hoveredChevron_ = false; // the pointer is on the expand chevron: the tooltip says what it opens
-    int hoveredPortJack_ = -1;    // the hovered row's MacroCardPort::visibleJack (-1 = whole port)
+    bool hoveredCutTitle_ = false; // the pointer is on a name too long for its row: the tooltip gives it whole
+    int hoveredPortJack_ = -1;     // the hovered row's MacroCardPort::visibleJack (-1 = whole port)
 
     GraphEditor& owner;
     juce::String macroId;
@@ -362,8 +400,8 @@ private:
     std::unique_ptr<synth::ui::MacroCardPortGlide> portGlide_; // made with the card
 
     // The face: the body (which owns its host), and what it was built from so a sync can tell it is stale.
-    void paintFace(juce::Graphics& g, const synth::Macro& macro, juce::Colour ink, juce::Colour macroColour,
-                   const synth::theme::Colors& themeColors);
+    void releaseFaceBody(bool processorsAlive); // the body alone: the wave stays for the next one
+    void paintFace(juce::Graphics& g);
     void layoutFace();
     int faceBodyTop() const;
     int faceMeasuredHeight() const;
@@ -392,11 +430,9 @@ private:
     juce::Component::SafePointer<juce::Component> focusForTest_;
     void syncPolyPill();
     void syncEditButton();
-    /** The Edit button's component bounds, card-local: its chip sits left of the bypass/mute badge slots, level with
-     *  the chevron. */
-    juce::Rectangle<int> getEditButtonBounds() const;
     void facePolyClicked();
-    std::unique_ptr<juce::ToggleButton> editButton_; // a synth::ui::CardIconToggle; the card's own while it has a face
+    std::unique_ptr<juce::ToggleButton> foldButton_; // a synth::ui::CardIconToggle, made with the card
+    std::unique_ptr<juce::ToggleButton> editButton_; // another; the card's own while it has a face
     std::unique_ptr<juce::ToggleButton> polyPill_;   // a MacroFacePolyPill; the card's own, so a face rebuild keeps it
     juce::AudioProcessorGraph::NodeID armedNode_;
     juce::String armedParamId_;

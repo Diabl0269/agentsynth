@@ -52,6 +52,7 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, std::unique_
     editBar_.onCancel = [this] { cancel(); };
     editBar_.onDone = [this] { done(); };
     editBar_.onArrange = [this](FaceArrangement wanted) { arrangeAs(wanted); };
+    editBar_.onHeader = [this] { openHeaderPanel(); };
     editBar_.onPreset = [this] {
         buildPresetMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(editBar_.getPresetButton()));
     };
@@ -243,6 +244,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     guides_.clear();
     refreshTimeTempo();
     refreshArrangement();
+    refreshHeader();
     placeOver(card->getBounds());
     cells_ = collectCells(surface, hasSyncLooks());
     refreshHomes();

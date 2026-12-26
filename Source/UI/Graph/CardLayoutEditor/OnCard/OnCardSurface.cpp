@@ -41,6 +41,10 @@ std::vector<juce::Component*> OnCardSurface::footerExtras() const {
     return {};
 }
 
+std::optional<juce::Point<int>> OnCardSurface::widthTagEnd() const {
+    return macro_ != nullptr ? std::optional(macro_->headerRoomEnd()) : std::nullopt;
+}
+
 juce::String OnCardSurface::unitKey() const {
     return module_ != nullptr ? "n:" + juce::String((juce::int64)module_->getNodeId().uid) : "m:" + macroId();
 }

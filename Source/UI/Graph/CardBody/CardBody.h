@@ -41,8 +41,10 @@ public:
     CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
              const std::vector<CardDimRule>& dimRules = {});
     /** A macro's face: `face`'s param items each name a member node `resolve` maps to the processor and parameter that
-     *  item binds. No views, More row or section conditions; each item's conditions read its own processor. */
-    CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve);
+     *  item binds. No views, More row or section conditions; each item's conditions read its own processor. `bandKnobs`
+     *  of its Macros knobs stand between the port names (layoutBand). */
+    CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve,
+             int bandKnobs = 0);
     /** The body for `module`'s card, its layout resolved for node `nodeId` against `store` (may be
      *  null); null when the card builds its own widgets (cardBodyBuildsWidgetsFor). Message thread only. */
     static std::unique_ptr<CardBody> createFor(ModuleComponent& card, juce::AudioProcessor& module,
@@ -67,6 +69,12 @@ public:
     /** Lays out the footer row: its items, then `chromeToggles` (null entries skipped) as pills. */
     int layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,
                      const std::vector<juce::ToggleButton*>& chromeToggles) const;
+    /** The same for a folded macro's face, whose one button is `poly` (null without one): synth::layoutFaceFooter. */
+    int layoutFaceFooter(int y, const cardbody::BodyGeometry& g, bool apply, juce::ToggleButton* poly) const;
+
+    /** The knobs a face shows between its port names: the height they take (0 with none), and placing them. */
+    int bandHeight() const;
+    void layoutBand(juce::Rectangle<int> area, const cardbody::BodyGeometry& g) const;
 
     /** True when the layout has a mode row (a lane grid's top row). */
     bool hasModeRow() const { return plan_.hasModeRow(); }

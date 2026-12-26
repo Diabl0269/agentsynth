@@ -17,7 +17,7 @@ namespace {
 constexpr int kHandleWidth = 8;
 constexpr int kHandleTopRoom = 28;   // below the card's header corner
 constexpr int kHandleBottomRoom = 8; // above its bottom corner
-constexpr int kChipGap = 6;
+constexpr int kWidthTagGap = 6;
 constexpr int kChipTopGap = 2;     // between the header's buttons and the first jack, touching neither
 constexpr int kHeaderButtons = 16; // a button that starts above this is one of the card's header
 
@@ -148,7 +148,8 @@ void CardLayoutOnCardEditor::cancelWidthDrag() {
     announce("Card width as it was");
 }
 
-// The tag naming the step, inside the card's right edge as it is drawn and under the header's buttons. It keeps to the
+// The tag naming the step, inside the card's right edge as it is drawn and under the header's buttons; on a macro's
+// card, whose jacks start right under its title strip, in the strip beside its buttons. It keeps to the
 // edge while it fades out, so it never stands still beside a card that is gliding back.
 void CardLayoutOnCardEditor::showWidthGuide() {
     if (widthDrag_.active)
@@ -156,12 +157,19 @@ void CardLayoutOnCardEditor::showWidthGuide() {
     widthTagFade_.setShown(widthDrag_.active);
     if (!widthTag_.isVisible() || card_ == nullptr)
         return;
+    const int width = widthTag_.preferredWidth();
+    if (const auto end = surface()->widthTagEnd()) {
+        const auto at = cardArea().getPosition() + *end;
+        widthTag_.setBounds(toOverlay({std::max(cardArea().getX() + 2, at.x - width),
+                                       at.y - CardLayoutDropChip::kHeight / 2, width, CardLayoutDropChip::kHeight}));
+        widthTag_.toFront(false);
+        return;
+    }
     int top = 0;
     for (const auto* child : card_->getChildren())
         if (dynamic_cast<const juce::Button*>(child) != nullptr && child->isVisible() && child->getY() < kHeaderButtons)
             top = std::max(top, child->getBottom());
-    const int width = widthTag_.preferredWidth();
-    widthTag_.setBounds(toOverlay({std::max(2, cardArea().getRight() - width - kChipGap),
+    widthTag_.setBounds(toOverlay({std::max(2, cardArea().getRight() - width - kWidthTagGap),
                                    cardArea().getY() + top + kChipTopGap, width, CardLayoutDropChip::kHeight}));
     widthTag_.toFront(false);
 }

@@ -193,9 +193,10 @@ CardBody::CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& mod
     , plan_(CardBodyPlan::forModule(module, layout, dimRules))
     , layout_(layout) {}
 
-CardBody::CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve)
+CardBody::CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve,
+                   int bandKnobs)
     : host_(std::move(host))
-    , plan_(CardBodyPlan::forFace(face, resolve))
+    , plan_(CardBodyPlan::forFace(face, resolve, bandKnobs))
     , layout_(face) {}
 
 // An item's own node, or the host's when the item is the body's own module's.

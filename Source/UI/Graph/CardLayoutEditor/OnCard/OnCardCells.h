@@ -26,6 +26,7 @@ struct OnCardCell {
     int section = -1;                   ///< Index into the plan's sections.
     std::vector<juce::String> paramIds; ///< Every member of the cell, shown or not.
     bool panelOnly = false;             ///< In the footer, a tab or the mode row: opens the options panel, never moves.
+    bool band = false;                  ///< Between a face's port names (CardBodyItem::inBand): also panelOnly.
     bool lane = false;              ///< In a lane of the lane grid: snaps to a lane slot and nudges inside its cell.
     juce::Rectangle<int> rect;      ///< Caption and widget together, in card pixels.
     juce::Rectangle<int> widgetRel; ///< The widget's bounds relative to rect's top-left.

@@ -144,12 +144,13 @@ void CardLayoutOnCardEditor::launchPanel(std::unique_ptr<juce::Component> panel,
 }
 
 // The call-out deletes its content once it has gone; the editor lets go of it at once, so nothing it
-// does afterwards reaches the panel. A panel with no call-out (a test's) is only hidden. The control panel
-// and the Add control panel never stand together, so closing one closes whichever is open.
+// does afterwards reaches the panel. A panel with no call-out (a test's) is only hidden. The control panel,
+// the Add control panel and the Header panel never stand together, so closing one closes whichever is open.
 void CardLayoutOnCardEditor::closePanel() {
-    juce::Component* open[] = {panel_.getComponent(), addPanel_.getComponent()};
+    juce::Component* open[] = {panel_.getComponent(), addPanel_.getComponent(), headerPanel_.getComponent()};
     panel_ = nullptr;
     addPanel_ = nullptr;
+    headerPanel_ = nullptr;
     panelParamId_ = {};
     panelSide_.reset();
     for (auto* panel : open)
@@ -162,6 +163,8 @@ void CardLayoutOnCardEditor::dismissPanel() {
     juce::Component* opener = nullptr;
     if (addPanel_ != nullptr)
         opener = &addControl_;
+    else if (headerPanel_ != nullptr)
+        opener = &editBar_.getHeaderButton();
     else if (panel_ != nullptr)
         opener = getOutlineForTest(panelParamId_);
     closePanel();

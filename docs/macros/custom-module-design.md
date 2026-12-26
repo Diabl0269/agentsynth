@@ -63,6 +63,7 @@ Macro
 MacroFace
   width  : 1 | 1.5 | 2 | 2.5         // card columns: 280, 420, 560 or 700 px (Q2 D, round 2)
   layout : CardLayout                // v2 (an emptied face is written as v1 with no slots and reads back empty)
+  header : MacroFaceHeader           // icon, title size, between the ports; written only when changed
 ```
 
 The width step lives on the face (`MacroFace::widthStep`, saved shape unchanged). Built-in module cards now
@@ -158,6 +159,8 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   `"flow": "columns"` or `"lines"` (`CardRowFlow`; written only when set, ignored by older builds, which draw the
   groups packed in rows). `CardBodyFlow.cpp` lays them out: how many columns stand side by side follows the card's
   width (one at 280 px, two at 420, three from 560), and the cells of a column wrap.
+- **The header (built).** Edit Layout's **Header** button opens a panel for the strip across the card's top:
+  [The header](#the-header).
 - **Moving a control on such a face (built).** It takes a place, not a spot: while it is dragged the others show the
   face with it there, and the release writes that. Left and Up move the focused control one place earlier, Right and
   Down one later, on into the next group at the end of its own. A titled group keeps its title when its last control
@@ -172,6 +175,37 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   The pill never toggles itself, as today.
 - **Fold motion (built).** Folding a faced macro flies each member into the bounding box of its own controls on
   the face, or the card centre if it has none (`macro_preview::boxes` gains a face mode).
+
+---
+
+## The header
+
+`MacroFaceHeader` (`Source/MacroFaceHeader.h`) is part of the face, so it saves, pastes, travels in a snippet and undoes
+with it. A new card has no icon, a normal title and nothing between its ports; an older project opens with the same.
+
+| Field | Choices | What it does |
+| --- | --- | --- |
+| `icon` | `none`, `wave`, `bolt`, `star` | A 14 px picture before the name, in the name's ink |
+| `title` | `small`, `normal`, `large` | The name's size and with it the strip's height: 28, 32 or 42 px, the only thing that changes it |
+| `between` | `empty`, `knobs`, `wave` | What stands between the port names |
+
+JSON: `"header": { "icon": "wave", "title": "large", "between": "knobs" }` beside `width` and `layout`, each field only
+when it is not the default. An unknown word reads as the default and never costs the macro its face.
+
+- **My knobs.** The face's first Macros knobs, two at one card width and four from 1.5 up, are drawn between the port
+  names instead of in their row. The saved layout does not change: `CardBodyItem::inBand` marks them, the rows skip them
+  and `MacroCardFace.cpp` places them, so "Empty" puts them back where they were. In Edit Layout such a knob opens its
+  panel but is not dragged.
+- **Live wave.** The macro's first audio output, drawn by the `ScopeComponent` the module cards use. A macro with no
+  audio output reserves no room for it, and the panel says why.
+- **Room.** While something stands there the port names keep 72 px a side, the body starts under whichever is lower, the
+  last jack or the band, and `faceCardHeight` measures the same from the plan alone.
+- **The panel.** Icon, Title and Between ports are `CardSegmentedSwitch` rows, Colour opens the macro's own colour
+  picker. Each pick is one undo step, written like any other edit of the open editor, so the card, its jacks and its
+  cables glide (160 ms; at once under Reduce Motion). Cancel puts the header and the colour back too. Keys: Tab to Header,
+  Return opens, Left and Right pick, Esc closes and returns the keyboard to the button.
+- **One clock.** While a title-size change glides the card's height, the strip, the jacks and the header line are read
+  from the height drawn now (`MacroCardComponent::titleStrip`), so nothing has a timer of its own to fall out of step.
 
 ---
 

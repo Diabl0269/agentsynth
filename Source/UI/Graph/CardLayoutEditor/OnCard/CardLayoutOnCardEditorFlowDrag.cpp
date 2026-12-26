@@ -90,7 +90,7 @@ CardLayoutOnCardEditor::FlowSpot CardLayoutOnCardEditor::flowSpotAt(juce::Point<
     FlowSpot spot;
     int nearest = std::numeric_limits<int>::max();
     for (int i = 0; i < (int)sections.size(); ++i)
-        if (sections[(size_t)i].flows() && sections[(size_t)i].visible)
+        if (sections[(size_t)i].flows() && sections[(size_t)i].visible && !sections[(size_t)i].inBand)
             if (const int d = distanceTo(flowAreaOf(i), pointer); d < nearest) {
                 nearest = d;
                 spot.section = i;
@@ -217,7 +217,8 @@ void CardLayoutOnCardEditor::moveFlowByKey(const juce::String& key, int directio
         const int count = sectionCount();
         const auto& sections = surface()->getCardBody()->getPlan().sections;
         int next = spot.section + direction;
-        while (next >= 0 && next < count && !(sections[(size_t)next].flows() && sections[(size_t)next].visible))
+        while (next >= 0 && next < count &&
+               !(sections[(size_t)next].flows() && sections[(size_t)next].visible && !sections[(size_t)next].inBand))
             next += direction;
         if (next < 0 || next >= count)
             return announce(cells_[(size_t)cell].caption + " is already " + (direction < 0 ? "first" : "last"));

@@ -62,6 +62,12 @@ public:
     bool offersArrangements() const override;
     std::optional<FaceArrangement> arrangement() const override;
     CardLayout arrangedAs(FaceArrangement wanted) const override;
+    bool offersHeader() const override { return true; }
+    MacroFaceHeader header() const override;
+    void setHeader(const MacroFaceHeader& header) override;
+    bool headerKnobsAvailable() const override;
+    bool headerWaveAvailable() const override;
+    void pickColour(juce::Rectangle<int> screenArea) override;
     std::optional<juce::String> addOwnControl(const juce::String& key) override;
     juce::String moduleOf(const juce::String& key) const override;
     void sessionDone() override;
@@ -84,12 +90,14 @@ private:
     MacroControlModule* bankOf(const juce::String& uuid) const;
     void rememberBanks();
     void restoreBanks();
+    void restoreColour();
 
     juce::Component::SafePointer<juce::Component> editor_;
     GraphEditor* graphEditor() const;
     AppUndoManager* undo_;
     juce::String id_;
     bool openedFaceless_ = false;
+    juce::Colour openingColour_;
     MacroFaceRef opening_;
     MacroFace suggestion_;
     std::vector<std::pair<juce::String, MacroBankSnapshot>> openingBanks_; // by member uuid

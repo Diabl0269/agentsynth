@@ -191,6 +191,24 @@ void placeBlock(const CardBodyPlan& plan, juce::AudioProcessor* module, const Fl
     }
 }
 
+// The sections of the run starting at `first` that take room.
+std::vector<int> shownInRun(const CardBodyPlan& plan, int first) {
+    std::vector<int> shown;
+    for (int s = first; s < (int)plan.sections.size(); ++s) {
+        const auto& section = plan.sections[(size_t)s];
+        if (!section.row || section.flow != plan.sections[(size_t)first].flow)
+            break;
+        if ((section.visible || section.holding) && section.takesRoom())
+            shown.push_back(s);
+    }
+    return shown;
+}
+
+// An untitled section leading the run (the macro's own knobs) stands across the whole card.
+bool leadsAcross(const CardBodyPlan& plan, const std::vector<int>& shown) {
+    return shown.size() > 1 && !plan.sections[(size_t)shown.front()].hasHeader();
+}
+
 } // namespace
 
 int cardBodyFlowColumns(int contentWidth) {
@@ -200,19 +218,11 @@ int cardBodyFlowColumns(int contentWidth) {
 int layoutCardBodyFlow(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                        const cardbody::BodyGeometry& g, bool apply) {
     const auto flow = plan.sections[(size_t)first].flow;
-    std::vector<int> shown;
-    for (int s = first; s < (int)plan.sections.size(); ++s) {
-        const auto& section = plan.sections[(size_t)s];
-        if (!section.row || section.flow != flow)
-            break;
-        if ((section.visible || section.holding) && (section.hasHeader() || !section.items.empty()))
-            shown.push_back(s);
-    }
+    auto shown = shownInRun(plan, first);
     const bool stacked = cardBodyFlowColumns(g.contentW) == 1;
     const int top = y;
     const auto lineGap = [&] { return y > top ? cardbody::kBlockGap : 0; };
-    // An untitled section leading the run (the macro's own knobs) stands across the whole card.
-    if (shown.size() > 1 && !plan.sections[(size_t)shown.front()].hasHeader()) {
+    if (leadsAcross(plan, shown)) {
         const auto block = blockOf(plan, shown.front(), g.contentW, true, stacked);
         if (apply)
             placeBlock(plan, module, block, {g.contentX, y, g.contentW, block.height}, false, g);
@@ -240,6 +250,36 @@ int layoutCardBodyFlow(const CardBodyPlan& plan, juce::AudioProcessor* module, i
         y += height;
     }
     return y;
+}
+
+juce::Rectangle<int> cardBodyFlowSpare(const CardBodyPlan& plan, int bottom, const cardbody::BodyGeometry& g) {
+    int last = (int)plan.sections.size() - 1;
+    while (last >= 0 && plan.sections[(size_t)last].footer)
+        --last;
+    if (last < 0 || !plan.sections[(size_t)last].flows() || plan.sections[(size_t)last].flow == CardRowFlow::Lines)
+        return {};
+    int first = last;
+    while (first > 0 && plan.sections[(size_t)first - 1].row &&
+           plan.sections[(size_t)first - 1].flow == plan.sections[(size_t)last].flow)
+        --first;
+    auto shown = shownInRun(plan, first);
+    if (leadsAcross(plan, shown))
+        shown.erase(shown.begin());
+    if (shown.empty())
+        return {};
+    const int count = std::min((int)shown.size(), cardBodyFlowColumns(g.contentW));
+    const int used = (int)shown.size() % count;
+    if (used == 0)
+        return {};
+    const auto widths = columnWidths(plan, shown, count, g.contentW);
+    int x = g.contentX;
+    int height = 0;
+    for (int c = 0; c < used; ++c) {
+        x += widths[(size_t)c] + kColumnGap;
+        height = std::max(
+            height, blockOf(plan, shown[shown.size() - (size_t)(used - c)], widths[(size_t)c], false, false).height);
+    }
+    return {x, bottom - height, g.contentX + g.contentW - x, height};
 }
 
 } // namespace synth

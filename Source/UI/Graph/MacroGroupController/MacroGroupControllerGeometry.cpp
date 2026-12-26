@@ -10,6 +10,7 @@
 #include "MacroGroupControllerInternal.h"
 #include "ModelCardBounds.h"
 #include "UI/Graph/JackInset.h"
+#include "UI/Macros/MacroCardComponent/MacroCardHeader.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
 
 #include "AudioEngine/NodeUuidCache.h"
@@ -526,28 +527,21 @@ juce::String MacroGroupController::macroChipAt(juce::Point<int> canvasPos) const
                           [this](const synth::Macro& macro) { return macroChipBounds(macro.id); });
 }
 
-namespace {
-// Size of the collapse button's square hit zone, and its margin from the hull's right edge —
-// mirrors MacroCardComponent::getExpandButtonBounds' own fixed-size-plus-margin shape.
-constexpr int kMacroCollapseButtonSize = 14;
-constexpr int kMacroCollapseButtonMargin = 6;
-} // namespace
-
+// The folded card's arrow chip on the open macro's border: the same corner, the same line.
 juce::Rectangle<int> MacroGroupController::macroCollapseButtonBounds(const juce::String& macroId) const {
     const auto hull = paintedHullBounds(macroId);
-    if (hull.isEmpty())
+    const auto* macro = host_.getMacros().find(macroId);
+    if (hull.isEmpty() || macro == nullptr)
         return {};
-
-    // Vertically centred in the same chip row macroChipBounds occupies; horizontally at the
-    // row's RIGHT end, mirroring the chip's own left-end placement.
-    return juce::Rectangle<int>(hull.getRight() - kMacroCollapseButtonMargin - kMacroCollapseButtonSize,
-                                hull.getY() + (kMacroChipHeight - kMacroCollapseButtonSize) / 2,
-                                kMacroCollapseButtonSize, kMacroCollapseButtonSize);
+    return macro_card::foldChipIn(hull.toFloat(), macro_card::headerCentreY(*macro)).toNearestInt();
 }
 
 juce::String MacroGroupController::macroCollapseButtonAt(juce::Point<int> canvasPos) const {
-    return deepestMacroAt(host_.getMacros(), canvasPos,
-                          [this](const synth::Macro& macro) { return macroCollapseButtonBounds(macro.id); });
+    constexpr int kHit = synth::ui::kCardChipHitSide;
+    return deepestMacroAt(host_.getMacros(), canvasPos, [this](const synth::Macro& macro) {
+        const auto chip = macroCollapseButtonBounds(macro.id);
+        return chip.isEmpty() ? chip : chip.withSizeKeepingCentre(kHit, kHit);
+    });
 }
 
 juce::Rectangle<int> MacroGroupController::macroCableAnchorBounds(const synth::Macro& macro) const {
@@ -597,10 +591,17 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
     // right, the labels beside the dots. The same rows and ports, only placed apart.
     const bool faced = macro_face::drawsFace(*macro);
     int cardWidth = faced ? macro_face::cardWidth(*macro->shownFace()) : synth::LayoutUtil::kSingleWidth;
-    // While Edit Layout shows the card at another width, the jacks keep to the edge that is drawn.
+    int strip = faced ? macro_face::titleStripFor(macro->shownFace()->header.title) : 0;
+    bool filledBetween = false;
+    // While the card is drawn at another width or its title strip is on its way to another height, the jacks keep to
+    // what is drawn.
     for (const auto* card : host_.macroCards())
-        if (faced && card != nullptr && card->getMacroId() == macroId && card->isShowingFace())
+        if (faced && card != nullptr && card->getMacroId() == macroId && card->isShowingFace()) {
             cardWidth = card->getWidth();
+            strip = card->titleStrip();
+            filledBetween = card->betweenHeight() > 0;
+        }
+    constexpr int kNameInset = synth::ui::kJackInset + 8; // a side strip's name clears its dot
     auto placeSide = [&](const std::vector<const synth::MacroPort*>& side, int x, bool isInputSide) {
         int row = 0;
         auto emit = [&](const synth::MacroPort& p, const juce::String& name, int visibleJack) {
@@ -615,14 +616,18 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
             port.order = p.order;
             port.jackPos = {x, rowTop + kMacroPortRowHeight / 2};
             if (faced) {
-                port.jackPos = {x, macro_face::jackY(port.row)};
+                port.jackPos = {x, macro_face::jackY(port.row, strip)};
                 port.labelArea = synth::ui::jackLabelBounds(port.jackPos, isInputSide);
+                if (filledBetween) // a long name is cut before what stands between the two sides
+                    port.labelArea =
+                        isInputSide
+                            ? port.labelArea.withRight(std::min(port.labelArea.getRight(), macro_face::kPortNameRoom))
+                            : port.labelArea.withLeft(
+                                  std::max(port.labelArea.getX(), cardWidth - macro_face::kPortNameRoom));
             } else if (isInputSide)
-                port.labelArea = {kMacroPortStripInset, rowTop, widths.first - kMacroPortStripInset,
-                                  kMacroPortRowHeight};
+                port.labelArea = {kNameInset, rowTop, widths.first - kNameInset, kMacroPortRowHeight};
             else
-                port.labelArea = {cardWidth - widths.second, rowTop, widths.second - kMacroPortStripInset,
-                                  kMacroPortRowHeight};
+                port.labelArea = {cardWidth - widths.second, rowTop, widths.second - kNameInset, kMacroPortRowHeight};
             port.colour = p.colour; // MacroCardComponent falls back to the kind tint
             result.push_back(port);
         };
@@ -637,8 +642,8 @@ MacroGroupController::macroCardPortLayout(const juce::String& macroId) const {
             }
         }
     };
-    placeSide(inputs, kMacroCardJackInsetX, true);
-    placeSide(outputs, cardWidth - kMacroCardJackInsetX, false);
+    placeSide(inputs, (int)synth::ui::jackCentreX(cardWidth, true), true);
+    placeSide(outputs, (int)synth::ui::jackCentreX(cardWidth, false), false);
     return result;
 }
 

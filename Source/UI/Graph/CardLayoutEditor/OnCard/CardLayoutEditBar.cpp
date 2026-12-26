@@ -25,6 +25,12 @@ CardLayoutEditBar::CardLayoutEditBar() {
         if (onApplyTo)
             onApplyTo();
     };
+    header_.setTitle("Header");
+    header_.setTooltip("Choose the icon, the title size, the colour and what stands between the ports");
+    header_.onClick = [this] {
+        if (onHeader)
+            onHeader();
+    };
     cancel_.setTitle("Cancel");
     cancel_.setTooltip("Undo everything since Edit layout (Esc)");
     cancel_.onClick = [this] {
@@ -45,6 +51,7 @@ CardLayoutEditBar::CardLayoutEditBar() {
     addAndMakeVisible(preset_);
     addAndMakeVisible(applyTo_);
     addChildComponent(arrange_);
+    addChildComponent(header_);
     addAndMakeVisible(cancel_);
     addAndMakeVisible(done_);
 }
@@ -54,10 +61,14 @@ void CardLayoutEditBar::setScopeButtonsShown(bool shown) {
     applyTo_.setVisible(shown);
 }
 
-void CardLayoutEditBar::setArrangeShown(bool shown) {
-    if (shown == arrange_.isVisible())
+void CardLayoutEditBar::setArrangeShown(bool shown) { showPart(arrange_, shown); }
+
+void CardLayoutEditBar::setHeaderShown(bool shown) { showPart(header_, shown); }
+
+void CardLayoutEditBar::showPart(juce::Component& part, bool shown) {
+    if (shown == part.isVisible())
         return;
-    arrange_.setVisible(shown);
+    part.setVisible(shown);
     if (auto* tab = getParentComponent())
         tab->resized();
     resized();
@@ -73,7 +84,7 @@ void CardLayoutEditBar::setArrangement(std::optional<FaceArrangement> arrangemen
 
 int CardLayoutEditBar::preferredWidth() const {
     return (preset_.isVisible() ? kMinWidth : kButtonWidth * 2 + kGap + 16) +
-           (arrange_.isVisible() ? kArrangeWidth + kGap : 0);
+           (arrange_.isVisible() ? kArrangeWidth + kGap : 0) + (header_.isVisible() ? kButtonWidth + kGap : 0);
 }
 
 // Done is the primary action: the accent fill, with the text every accent-filled button has.
@@ -111,13 +122,19 @@ void CardLayoutEditBar::paint(juce::Graphics& g) {
 
 void CardLayoutEditBar::resized() {
     auto area = getLocalBounds().reduced(8, 0).withY((kHeight - kButtonHeight) / 2).withHeight(kButtonHeight);
-    done_.setBounds(area.removeFromRight(kButtonWidth));
-    area.removeFromRight(kGap);
-    cancel_.setBounds(area.removeFromRight(kButtonWidth));
-    area.removeFromRight(kGap);
+    const bool narrow = header_.isVisible() && getWidth() < preferredWidth();
+    const int gap = narrow ? kNarrowGap : kGap;
+    done_.setBounds(area.removeFromRight(narrow ? kNarrowDoneWidth : kButtonWidth));
+    area.removeFromRight(gap);
+    cancel_.setBounds(area.removeFromRight(narrow ? kNarrowCancelWidth : kButtonWidth));
+    area.removeFromRight(gap);
+    if (header_.isVisible()) {
+        header_.setBounds(area.removeFromRight(narrow ? kNarrowHeaderWidth : kButtonWidth));
+        area.removeFromRight(gap);
+    }
     if (arrange_.isVisible()) {
-        arrange_.setBounds(area.removeFromRight(kArrangeWidth));
-        area.removeFromRight(kGap);
+        arrange_.setBounds(area.removeFromRight(std::min(kArrangeWidth, area.getWidth())));
+        area.removeFromRight(gap);
     }
     applyTo_.setBounds(area.removeFromRight(kApplyToWidth));
     area.removeFromRight(kGap);

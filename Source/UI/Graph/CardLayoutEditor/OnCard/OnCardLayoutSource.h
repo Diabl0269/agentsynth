@@ -4,6 +4,7 @@
 // content needs to be, and how a session ends. A module card's source is BuiltInCardLayoutSource; a folded macro's
 // face is MacroFaceLayoutSource.
 
+#include "MacroFaceHeader.h"
 #include "OnCardAddControlModel.h"
 #include "UI/Graph/CardLayoutEditor/CardLayoutEditorSource.h"
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -62,6 +63,16 @@ public:
     virtual std::optional<FaceArrangement> arrangement() const { return std::nullopt; }
     /** The current layout's own controls grouped the `wanted` way. */
     virtual CardLayout arrangedAs(FaceArrangement /*wanted*/) const { return currentLayout(); }
+
+    /** The bar's Header button: there for a folded macro's face, whose title strip has a look of its own. */
+    virtual bool offersHeader() const { return false; }
+    virtual MacroFaceHeader header() const { return {}; }
+    virtual void setHeader(const MacroFaceHeader& /*header*/) {}
+    /** Whether "My knobs" and "Live wave" would have anything to show between the ports. */
+    virtual bool headerKnobsAvailable() const { return false; }
+    virtual bool headerWaveAvailable() const { return false; }
+    /** Opens the colour picker for the card, pointing at `screenArea`. */
+    virtual void pickColour(juce::Rectangle<int> /*screenArea*/) {}
 
     /** Done was chosen. */
     virtual void sessionDone() {}

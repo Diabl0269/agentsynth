@@ -5,6 +5,7 @@
 #include "CardLayoutDropChip.h"
 #include "CardLayoutEditBar.h"
 #include "CardLayoutGroupHandle.h"
+#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutHideZone.h"
 #include "CardLayoutOutline.h"
 #include "OnCardCells.h"
@@ -131,6 +132,8 @@ public:
     }
     juce::TextButton& getAddButtonForTest() noexcept { return addControl_; }
     CardSegmentedSwitch& getTimeTempoSwitchForTest() noexcept { return timeTempo_; }
+    /** The open Header panel, or null once it is closed. */
+    CardLayoutHeaderPanel* getHeaderPanelForTest() const { return headerPanel_.getComponent(); }
     /** The open Add control panel, or null once it is closed. */
     CardLayoutAddPanel* getAddPanelForTest() const { return addPanel_.getComponent(); }
     /** The Apply to and Preset menus as the bar's buttons would show them. */
@@ -521,6 +524,8 @@ private:
      *  GlideHold. */
     enum class WriteGlide { Moves, Restore };
     void writeLayout(const CardLayout& layout, WriteGlide glide = WriteGlide::Moves);
+    /** Runs `write` (one change through the source) with everything it moves gliding from where it is drawn. */
+    void writeThrough(const std::function<void()>& write, WriteGlide glide = WriteGlide::Moves);
     /** While one lives, writeLayout lands the card at once and leaves the glide to its owner. */
     struct GlideHold {
         explicit GlideHold(CardLayoutOnCardEditor& e)
@@ -635,6 +640,10 @@ private:
     /** The bar's Rows / Columns switch (CardLayoutOnCardEditorArrange.cpp). */
     void refreshArrangement();
     void arrangeAs(FaceArrangement wanted);
+    /** The bar's Header panel (CardLayoutOnCardEditorHeader.cpp). */
+    void openHeaderPanel();
+    void refreshHeader();
+    void chooseHeader(const MacroFaceHeader& wanted);
     bool hasSyncLooks() const;
     juce::RangedAudioParameter* syncParameter() const;
     void rememberSync();
@@ -672,6 +681,7 @@ private:
     juce::String panelParamId_;
     std::optional<oncard::PanelSide> panelSide_; ///< Where the panel first opened; it stays there as the card rebuilds.
     juce::Component::SafePointer<CardLayoutAddPanel> addPanel_;
+    juce::Component::SafePointer<CardLayoutHeaderPanel> headerPanel_;
     juce::TextButton addControl_{"+ Add control"};
     CardSegmentedSwitch timeTempo_{"Controls", juce::StringArray{"Shared", "Separate"}};
     /// The switch fades in and out and "+ Add control" slides over with it (docs/layout/animation.md).

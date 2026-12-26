@@ -14,6 +14,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardWidgets/NoteLengthSteps.h"
 #include <set>
@@ -659,7 +660,7 @@ static bool addFaceItem(CardBodyPlan& plan, const CardParamItem& source, const F
     return true;
 }
 
-CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamResolver& resolve) {
+CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamResolver& resolve, int bandKnobs) {
     CardBodyPlan plan;
     plan.face = true;
     CardLayout placed;
@@ -677,6 +678,7 @@ CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamReso
     plan.more.clear();
     plan.evaluateConditions();
     applyMacroNames(plan);
+    markFaceBand(plan, bandKnobs);
     return plan;
 }
 

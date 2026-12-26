@@ -6,6 +6,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <vector>
 
 class MacroCardComponent;
@@ -44,6 +45,8 @@ public:
     juce::Rectangle<int> freePlaceArea() const;
     /** The buttons a face's footer row holds that are the card's own (the voices button). */
     std::vector<juce::Component*> footerExtras() const;
+    /** Where the width tag ends on a macro's title strip (its right end, its middle); none on a module card. */
+    std::optional<juce::Point<int>> widthTagEnd() const;
     /** The card's layout unit on the canvas ("n:<node>" or "m:<macro>"), and its macro (empty for a module card). */
     juce::String unitKey() const;
     juce::String macroId() const;

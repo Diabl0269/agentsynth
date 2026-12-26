@@ -239,9 +239,12 @@ TEST(MacroFaceMotion, TheOutputJackAndItsCableStayOnTheEdgeInEveryFrameOfADrag) 
             EXPECT_EQ(cableFromEdge(), cableAtRest);
             auto* tag = w.editor->findChildWithID("cardWidthTag");
             ASSERT_NE(tag, nullptr);
-            const int tagBottom = w.rig.card()->getLocalArea(tag, tag->getLocalBounds()).getBottom();
+            const auto tagAt = w.rig.card()->getLocalArea(tag, tag->getLocalBounds());
+            EXPECT_LE(tagAt.getBottom(), w.rig.card()->titleStrip()) << "the width tag stays on the title strip";
+            EXPECT_LE((float)tagAt.getRight(), w.rig.card()->getToggleBadgeBoundsForTest(false).getX());
+            EXPECT_FALSE(tagAt.intersects(w.rig.card()->getEditButton()->getBounds()));
             for (const auto& port : controller.macroCardPortLayout(w.rig.macroId))
-                EXPECT_LE(tagBottom, port.jackPos.y - 7) << "the width tag clears the jack's dot";
+                EXPECT_LE(tagAt.getBottom(), port.jackPos.y - 7) << "and clears the jack's dot";
         }
         w.release(0);
     }

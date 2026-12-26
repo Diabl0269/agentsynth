@@ -35,7 +35,8 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
               const cardbody::BodyGeometry& geometry, bool widen, OnCardCell& cell) {
     const auto& section = plan.sections[(size_t)sectionIndex];
     cell = {}; // a cell rebuilt narrower starts clean
-    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode;
+    cell.band = plan.items[(size_t)members.front()].inBand;
+    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode || cell.band;
     cell.lane = section.lane && !cell.panelOnly;
     const CardBodyItem* shown = nullptr;
     for (int member : members) {

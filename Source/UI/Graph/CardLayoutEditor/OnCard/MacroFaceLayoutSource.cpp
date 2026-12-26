@@ -16,6 +16,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -46,6 +47,7 @@ MacroFaceLayoutSource::MacroFaceLayoutSource(GraphEditor& editor, AppUndoManager
     if (const auto* m = macro()) {
         openedFaceless_ = !m->face;
         opening_ = m->face;
+        openingColour_ = m->colour;
     }
     suggestion_ = suggestedFace(faceMembers(editor, id_));
     rememberBanks();
@@ -163,6 +165,7 @@ std::optional<MacroFace> MacroFaceLayoutSource::faceFrom(const CardLayout& edite
             item.label = item.label->substring(0, MacroFace::kMaxTextLength);
     });
     MacroFace face;
+    face.header = header(); // the layout has no say in the title strip's look
     face.widthStep = layout.widthStep.value_or(MacroFace::kWidthSteps.front());
     layout.widthStep.reset();
     layout.hidden.clear();
@@ -192,9 +195,59 @@ void MacroFaceLayoutSource::apply(const CardLayout& layout, bool) {
 
 CardLayout MacroFaceLayoutSource::reset(bool) {
     auto face = suggestion_;
+    face.header = header();
     face.retainNodes(faceNodes());
     write(face);
     return currentLayout();
+}
+
+MacroFaceHeader MacroFaceLayoutSource::header() const {
+    const auto* m = macro();
+    return m != nullptr && m->shownFace() != nullptr ? m->shownFace()->header : MacroFaceHeader();
+}
+
+void MacroFaceLayoutSource::setHeader(const MacroFaceHeader& header) {
+    if (auto face = shownFace()) {
+        face->header = header;
+        write(*face);
+    }
+}
+
+bool MacroFaceLayoutSource::headerKnobsAvailable() const {
+    const auto face = shownFace();
+    if (!face.has_value())
+        return false;
+    for (const auto& section : face->layout.sections)
+        for (const auto& item : section.items)
+            if (const auto* param = std::get_if<CardParamItem>(&item);
+                param != nullptr && macroIndexOf(param->paramId) >= 0)
+                return true;
+    return false;
+}
+
+bool MacroFaceLayoutSource::headerWaveAvailable() const {
+    const auto* m = macro();
+    return m != nullptr && macro_face::firstAudioOutput(*m) != nullptr;
+}
+
+// The app's own picker, with its live preview and its one undo step per pick.
+void MacroFaceLayoutSource::pickColour(juce::Rectangle<int> screenArea) {
+    if (auto* editor = graphEditor())
+        editor->promptRecolourMacro(id_, screenArea);
+}
+
+// Cancel gives the opening colour back, on the card and on the track that mirrors it.
+void MacroFaceLayoutSource::restoreColour() {
+    auto* editor = graphEditor();
+    auto* m = editor->getMacros().find(id_);
+    if (m == nullptr || m->colour == openingColour_)
+        return;
+    m->colour = openingColour_;
+    if (const auto& make = editor->getMacroController().makeMacroColourMirror)
+        if (const auto mirror = make(id_))
+            mirror(openingColour_);
+    editor->syncMacroCards();
+    editor->repaint();
 }
 
 juce::Component* MacroFaceLayoutSource::findCard() const {
@@ -246,6 +299,7 @@ void MacroFaceLayoutSource::restoreOpeningLayout() {
                 opening->retainNodes(faceNodes());
             editor->getMacroController().setMacroFace(id_, std::move(opening), false);
         }
+        restoreColour();
         restoreBanks();
     });
 }
