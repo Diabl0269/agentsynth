@@ -1,0 +1,70 @@
+# The More button and its menu without a mouse, the ways the menu closes, and the menu in the other themes.
+#
+# What a user does (fixture clip-and-sequencer.agsproj): on a narrow window (AI panel and Undo History open) presses
+# Cmd+Shift+Up, sends the ring to the end of the row, onto More, and presses Return: the menu lists what is folded. Esc closes it. Opens it
+# with the mouse and clicks away; opens it again and presses More a second time: each closes it. Then looks at the button
+# and the menu in Daylight, Neon and Warm.
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1400, height: 900}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - key: {keys: "alt+cmd+z"}
+  - wait: {settleMs: 600}
+  # The Undo History opens with its search field focused; give the focus back to the timeline, keyboard only after.
+  - click: {id: timelineClipLaneArea, x: 200, y: 300}
+  - wait: {}
+  - key: {keys: cmd+shift+up}
+  - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
+  - key: {keys: end}                                        # More is the last control of the row
+  - screenshot: {name: ring-walk}
+  - expect: {id: timelineTopBarRing, topBarRing: "More transport controls"}
+  - screenshot: {name: ring-on-more}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: "menuRow:Follow Playhead", showing: true, within_ms: 2000}
+  - screenshot: {name: menu-by-keyboard}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: "menuRow:Follow Playhead", exists: false}
+  # The mouse: click away, then a second press on More.
+  - click: {id: timelineTransportMore}
+  - wait: {}
+  - expect: {id: "menuRow:Follow Playhead", showing: true, within_ms: 2000}
+  - click: {id: timelineClipLaneArea, x: 200, y: 300}
+  - wait: {settleMs: 600}
+  - expect: {id: "menuRow:Follow Playhead", exists: false}
+  - click: {id: timelineTransportMore}
+  - wait: {}
+  - expect: {id: "menuRow:Follow Playhead", showing: true, within_ms: 2000}
+  - click: {id: timelineTransportMore}
+  - wait: {settleMs: 600}
+  - expect: {id: "menuRow:Follow Playhead", exists: false}
+  # The other themes.
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportMore}
+  - wait: {settleMs: 600}
+  - screenshot: {name: more-daylight}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportMore}
+  - wait: {settleMs: 600}
+  - screenshot: {name: more-neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportMore}
+  - wait: {settleMs: 600}
+  - screenshot: {name: more-warm}
+  - key: {keys: escape}

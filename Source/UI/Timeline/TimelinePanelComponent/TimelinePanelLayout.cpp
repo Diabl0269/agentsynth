@@ -43,11 +43,6 @@ constexpr const char* kPianoRollKeyLabelsPropertyKey = "pianoRollKeyLabels";
 // below it scroll, the button never does.
 constexpr int kAddTrackButtonHeight = 22;
 
-// The transport row's spacing: the same gaps as the transport bar's own buttons (TimelineTransportBar.cpp).
-constexpr int kBarEdge = 4;
-constexpr int kButtonGap = 4;
-constexpr int kGroupGap = 12;
-
 // Same adaptive-density beat-tick threshold TimelineRulerComponent uses for its own beat ticks —
 // duplicated (not shared) because it's a one-line, purely-cosmetic constant and the grid lives on
 // the panel while the ticks live on the ruler.
@@ -60,8 +55,6 @@ constexpr double kMinBeatLinePixelsPerBeat = 8.0;
 constexpr double kZoomWheelSensitivity = 2.0;
 constexpr float kFineGridLineAlpha = 0.7f; // fainter than the snap grid it sits among
 constexpr double kScrollPixelsPerWheelUnit = 200.0;
-
-constexpr int kSnapComboWidth = 90;
 
 // A marker's stem where it crosses the CLIPS, well under the ruler flag's own alpha: it has to
 // locate the marker against the arrangement without competing with the clips for attention.
@@ -583,79 +576,6 @@ void TimelinePanelComponent::resized() {
     placeLaneBodies();
 
     layoutTransportRow();
-}
-
-// The Add Track, Snap and clip sizing buttons share the "Show button labels" preference with the top bar. The names
-// stay their screen-reader titles either way; icon-only, the tooltips carry them.
-void TimelinePanelComponent::setToolbarLabelsShown(bool shown) {
-    addTrackButton_.setLayout(ToolbarButtonLayout::Inline);
-    addTrackButton_.setContentCentred(true);
-    addTrackButton_.setLabel(addTrackButton_.getName(), shown);
-    tempoLane_->toggleButton().setLabel("Tempo", shown);
-    snapToggleButton_.setLayout(ToolbarButtonLayout::Inline);
-    toolbarLabelsShown_ = shown;
-    showBarCaptions(shown && barCaptionsFit());
-    layoutTransportRow();
-}
-
-// A bar too narrow for the captions drops them before it cuts a playback button or the time.
-bool TimelinePanelComponent::barCaptionsFit() const {
-    const auto widthOf = [](const ToolbarButton& button) { return button.getPreferredWidth() + kGroupGap; };
-    const auto* dockBack = dynamic_cast<const ToolbarButton*>(dockBack_);
-    const int needed = widthOf(sidePaneButton_) + transportBar_.getWidthToTimeSignature() + kGroupGap +
-                       EditToolStrip::kWidth + kGroupGap + clipSizingButton_->getWidestCaptionWidth() + kButtonGap +
-                       snapToggleButton_.getPreferredWidthFor(snapToggleButton_.getName()) + kButtonGap +
-                       kSnapComboWidth + (dockBack != nullptr ? widthOf(*dockBack) : 0) + kBarEdge;
-    return transportBarBounds_.isEmpty() || transportBarBounds_.getWidth() >= needed;
-}
-
-void TimelinePanelComponent::showBarCaptions(bool shown) {
-    snapToggleButton_.setLabel(snapToggleButton_.getName(), shown);
-    clipSizingButton_->setCaptionShown(shown);
-}
-
-// Its own step so the transport row can be re-laid out without laying out the whole panel.
-void TimelinePanelComponent::layoutTransportRow() {
-    // Groups from the left: the side pane, then the transport bar (playback buttons, tempo, key, readout). From the
-    // right: dock back, then how the next edit behaves (clip sizing, Snap and its value), then the tools in EditTool
-    // order (1, 2, 3, 4, 5, 7, 8). The transport bar takes what is left. A chip may be as tall as the bar: it paints
-    // its 24 px in the middle.
-    if (const bool shown = toolbarLabelsShown_ && barCaptionsFit(); shown != clipSizingButton_->isCaptionShown())
-        showBarCaptions(shown);
-    auto row = transportBarBounds_.reduced(kBarEdge, 0);
-    const int comboHeight = (int)neutralChipSpec(ToolbarButtonLayout::Inline).height;
-    sidePaneButton_.setBounds(row.removeFromLeft(sidePaneButton_.getPreferredWidth()));
-    row.removeFromLeft(kGroupGap);
-    if (dockBack_ != nullptr) {
-        auto* chip = dynamic_cast<ToolbarButton*>(dockBack_);
-        if (chip != nullptr)
-            chip->setLayout(ToolbarButtonLayout::Inline);
-        dockBack_->setBounds(row.removeFromRight(chip != nullptr ? chip->getPreferredWidth() : row.getHeight()));
-        row.removeFromRight(kGroupGap);
-    }
-    // A bar with no room left for the playback buttons, tempo and time signature takes it from the snap combo first,
-    // down to the width at which its longest value still reads whole.
-    const int others = snapToggleButton_.getEasedWidth() + clipSizingButton_->getSlidingWidth() + 2 * kButtonGap +
-                       EditToolStrip::kWidth + 2 * kGroupGap;
-    const int missing = transportBar_.getWidthToTimeSignature() - (row.getWidth() - kSnapComboWidth - others);
-    int comboWidth = kSnapComboWidth;
-    if (missing > 0) {
-        const int whole =
-            juce::jmin(kSnapComboWidth, synth::theme::AppLookAndFeel::comboBoxWidthToFitItems(snapCombo_));
-        comboWidth = juce::jmax(whole, kSnapComboWidth - missing);
-    }
-    // Whole or not at all, as the playback buttons are: what no longer fits goes with everything left of it.
-    const auto takeRight = [&row](int width, int gap) {
-        const auto slot = row.removeFromRight(row.getWidth() >= width ? width : 0);
-        row.removeFromRight(slot.isEmpty() ? row.getWidth() : gap);
-        return slot;
-    };
-    const auto comboSlot = takeRight(comboWidth, kButtonGap);
-    snapCombo_.setBounds(comboSlot.withSizeKeepingCentre(comboSlot.getWidth(), comboHeight));
-    snapToggleButton_.setBounds(takeRight(snapToggleButton_.getEasedWidth(), kButtonGap));
-    clipSizingButton_->setBounds(takeRight(clipSizingButton_->getSlidingWidth(), kGroupGap));
-    toolStrip_->setBounds(takeRight(EditToolStrip::kWidth, kGroupGap));
-    transportBar_.setBounds(row.isEmpty() ? row : row.expanded(kBarEdge, 0)); // its own edge padding, taken back
 }
 
 //==============================================================================

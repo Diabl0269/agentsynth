@@ -227,11 +227,10 @@ toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.
   (`Inline`), or 20 px high, 6 px corners and 24 px wide (`InlineCompact`, the Mixer's bar). Icons draw at 18 px (14
   compact), which keeps their ink under 15 px. A button may be taller than its chip; the chip sits in the middle.
 - **Spacing**: 4 px between two chips of a group, 12 px between groups.
-- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for them, before it cuts a
-  playback button, the tempo or the time signature (`TimelinePanelComponent::barCaptionsFit`).
-  Narrower still, the snap value's field gives up width so the playback buttons stay (never less than its
-  longest value needs), and a control that no longer fits goes as a whole: none is ever cut.
-  A detached panel's window opens 960 px wide, room for the whole bar.
+- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for every control with
+  them (`TimelinePanelComponent::barCaptionsFit`), then narrows the snap value's field (never below what its longest
+  value needs), then [folds controls into a More button](../timeline/transport.md#a-narrow-bar-folds): none is ever cut
+  or out of reach.
 - **Colours**: the ground is the theme's text colour at 10% (9% on a light theme), hovered 19% (17%), pressed 26%
   (24%). Lit is the accent with the ink that reads best on it (`bestInkOn`), whatever the button's group; hovering a lit
   chip leans its fill towards that ink. Only Record has a lit colour of its own (`setLitColour`).
