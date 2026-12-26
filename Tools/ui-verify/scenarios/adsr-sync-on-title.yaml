@@ -21,16 +21,22 @@ steps:
   - wait: {settleMs: 800}
   - key: {keys: escape}
   - expect: {id: "card:ADSR", exists: true, within_ms: 3000}
-  - drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -200, toY: 200}
+  - drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -600, toY: 40}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
   - wait: {settleMs: 500}
   - mark: {check: 1, name: sync-off}
   - click: {id: "card:ADSR > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: sync-on}
   - click: {id: "card:ADSR > Sync"}
   - wait: {settleMs: 1200}
   - click: {id: "card:ADSR > Show Envelope Graph"}
   - wait: {settleMs: 800}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: graph-folded}
   - click: {id: "card:ADSR > Show Envelope Graph"}
   - wait: {settleMs: 800}
@@ -44,6 +50,8 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:ADSR > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: sync-on-neon}
   - key: {keys: "cmd+,"}
   - wait: {}
@@ -55,6 +63,8 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:ADSR > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: sync-off-warm}
   - key: {keys: "cmd+,"}
   - wait: {}
@@ -68,4 +78,6 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:ADSR > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: sync-on-daylight}

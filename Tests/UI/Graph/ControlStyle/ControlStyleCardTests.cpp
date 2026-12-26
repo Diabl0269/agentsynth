@@ -16,6 +16,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ControlStyleOverride.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <gtest/gtest.h>
 
 using namespace cardbody_test;
@@ -335,6 +336,7 @@ TEST(ControlStylePanel, EveryButtonPressesOnSpaceAndConsumesIt) {
 // panel left its ground to the call-out; it paints the theme's popover ground itself, in every built-in theme.
 TEST(ControlStylePanel, PaintsTheThemesPopoverGroundInEveryBuiltInTheme) {
     PanelRig rig;
+    synth::theme::markPopoverSurface(*rig.panel); // as the call-out it opens in does
     for (const auto& theme : synth::theme::builtInThemes()) {
         synth::theme::AppLookAndFeel lnf;
         lnf.applyTheme(theme);

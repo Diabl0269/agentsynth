@@ -1,21 +1,21 @@
 # What opens from a module stands out from the card under it in every theme: a lighter panel with a clear neutral line and
 # a deeper shadow. Shown for the knob's modulation panel, the modulation curve box and the output jack's panel.
 #
-# What a user does: opens a project where LFO 1 modulates the VCA's Level, clicks the Level knob's dot, then the curve
-# chip in that panel, closes both, clicks LFO 1's CV jack and closes it. Then the same in Neon, Warm and Daylight.
+# What a user does: opens a project where an LFO modulates the Filter's Cutoff, clicks the Cutoff knob's dot, then the curve
+# chip in that panel, closes both, clicks the LFO's CV jack and closes it. Then the same in Neon, Warm and Daylight.
 record: true
 save_project: Popovers stand out
 settings:
   themeId: obsidian
   themeMode: Dark
 steps:
-  - openProject: {path: "${FIXTURES}/port-panel-mod.agsproj"}
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {settleMs: 700}
-  - click: {id: "Level modulation, 1 source"}
+  - click: {id: "Cutoff modulation, 1 source"}
   - expect: {id: modDotPopover, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: knob-panel-obsidian}
-  - click: {id: "LFO 1 curve"}
+  - click: {id: "LFO curve"}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: curve-box-obsidian}
@@ -23,7 +23,7 @@ steps:
   - expect: {id: modCurveBox, exists: false, within_ms: 2000}
   - key: {keys: escape, target: modDotPopover}
   - expect: {id: modDotPopover, exists: false, within_ms: 2000}
-  - click: {id: "card:LFO 1 > jack:out:CV"}
+  - click: {id: "card:LFO > jack:out:CV"}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: jack-panel-obsidian}
@@ -37,11 +37,11 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 800}
-  - click: {id: "Level modulation, 1 source"}
+  - click: {id: "Cutoff modulation, 1 source"}
   - expect: {id: modDotPopover, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: knob-panel-neon}
-  - click: {id: "LFO 1 curve"}
+  - click: {id: "LFO curve"}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: curve-box-neon}
@@ -49,7 +49,7 @@ steps:
   - expect: {id: modCurveBox, exists: false, within_ms: 2000}
   - key: {keys: escape, target: modDotPopover}
   - expect: {id: modDotPopover, exists: false, within_ms: 2000}
-  - click: {id: "card:LFO 1 > jack:out:CV"}
+  - click: {id: "card:LFO > jack:out:CV"}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: jack-panel-neon}
@@ -63,11 +63,11 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 800}
-  - click: {id: "Level modulation, 1 source"}
+  - click: {id: "Cutoff modulation, 1 source"}
   - expect: {id: modDotPopover, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: knob-panel-warm}
-  - click: {id: "LFO 1 curve"}
+  - click: {id: "LFO curve"}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: curve-box-warm}
@@ -75,7 +75,7 @@ steps:
   - expect: {id: modCurveBox, exists: false, within_ms: 2000}
   - key: {keys: escape, target: modDotPopover}
   - expect: {id: modDotPopover, exists: false, within_ms: 2000}
-  - click: {id: "card:LFO 1 > jack:out:CV"}
+  - click: {id: "card:LFO > jack:out:CV"}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: jack-panel-warm}
@@ -91,11 +91,11 @@ steps:
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 800}
-  - click: {id: "Level modulation, 1 source"}
+  - click: {id: "Cutoff modulation, 1 source"}
   - expect: {id: modDotPopover, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: knob-panel-daylight}
-  - click: {id: "LFO 1 curve"}
+  - click: {id: "LFO curve"}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: curve-box-daylight}
@@ -103,7 +103,7 @@ steps:
   - expect: {id: modCurveBox, exists: false, within_ms: 2000}
   - key: {keys: escape, target: modDotPopover}
   - expect: {id: modDotPopover, exists: false, within_ms: 2000}
-  - click: {id: "card:LFO 1 > jack:out:CV"}
+  - click: {id: "card:LFO > jack:out:CV"}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: jack-panel-daylight}

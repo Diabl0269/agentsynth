@@ -5,18 +5,26 @@ settings:
   themeId: obsidian
   themeMode: Dark
 steps:
-  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - openProject: {path: "${FIXTURES}/envelope-pair.agsproj"}
   - wait: {settleMs: 700}
   - expect: {id: "card:Amp Env", exists: true, within_ms: 3000}
+  - hover: {id: "card:Amp Env", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: amp-sync-off}
   - click: {id: "card:Amp Env > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:Amp Env", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: amp-sync-on}
   - click: {id: "card:Amp Env > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:Amp Env", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: filter-sync-off}
   - click: {id: "card:Filter Env > Sync"}
   - wait: {settleMs: 1200}
+  - hover: {id: "card:Amp Env", x: 60, y: 10}
+  - wait: {settleMs: 500}
   - mark: {check: 1, name: filter-sync-on}
   - click: {id: "card:Filter Env > Sync"}
   - wait: {settleMs: 1200}
