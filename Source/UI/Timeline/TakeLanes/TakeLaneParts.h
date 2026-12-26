@@ -80,6 +80,12 @@ public:
     void focusLost(FocusChangeType type) override;
 
 private:
+    // The colours that ease, as keys of colourGlide_.
+    enum GlideKey { kTrackKey, kBarKey, kNameKey };
+    juce::Colour restingBarColour(const Content& content) const;
+    juce::Colour restingNameColour(bool playing) const;
+    void colourName();
+
     TakeSoloButton solo_;
     NonModalLabel name_;
     EdgeResizeHandle heightHandle_;

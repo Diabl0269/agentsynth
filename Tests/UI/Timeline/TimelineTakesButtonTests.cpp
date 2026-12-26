@@ -186,3 +186,19 @@ TEST(TimelineTakesButtonTests, TheButtonIsATabStopThatSpaceAndEnterPress) {
     EXPECT_TRUE(button.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_FALSE(r.lanes().isExpanded(r.track));
 }
+
+TEST(TimelineTakesButtonTests, AfterAPressTheLaneKeysActOnThatTrack) {
+    for (const size_t i : {size_t{0}, size_t{1}}) {
+        TakesRig r(0);
+        const auto& tracks = r.mc.getTimelineDoc().getTracks();
+        ASSERT_GE(tracks.size(), 2u);
+        auto* button =
+            dynamic_cast<TrackTakesButton*>(r.panel->getTrackHeaderAt((int)i)->findChildWithID("trackTakesButton"));
+        ASSERT_NE(button, nullptr);
+        const auto before = tracks[i].takeLanes.size();
+        button->onClick();
+        EXPECT_TRUE(r.panel->keyPressed(
+            juce::KeyPress('t', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0)));
+        EXPECT_GT(tracks[i].takeLanes.size(), before) << "track " << i;
+    }
+}

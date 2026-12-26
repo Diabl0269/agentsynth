@@ -30,7 +30,11 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
                 continue;
             auto& button = header->getTakesButton();
             if (!button.onClick)
-                button.onClick = [this, id] { takeLanes().toggle(id); };
+                button.onClick = [this, id, &button] {
+                    takeLanes().toggle(id);
+                    if (!button.hasKeyboardFocus(false)) // a mouse press: the lane keys go on with this track
+                        returnToTrackHeader(id);
+                };
             return &button;
         }
         return nullptr;

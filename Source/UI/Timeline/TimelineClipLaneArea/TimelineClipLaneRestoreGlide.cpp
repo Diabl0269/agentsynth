@@ -3,6 +3,7 @@
 // class is declared in TimelineClipLaneArea.h.
 
 #include "AppUndoManager.h"
+#include "Timeline/ClipSourceTime.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
@@ -116,7 +117,7 @@ void TimelineClipLaneArea::glideRestoredClips() {
         restored = restoreWatch_->take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     }
     if (doc_ != nullptr) // before the section-edit bookkeeping below, which may return early
-        clipColours_->sync(*doc_, restored);
+        clipColours_->sync(*doc_, restored, {secondsPerBeat(), songTempo().map});
     const auto change = doc_ != nullptr ? enterExit_->classify(*doc_, restored) : ClipLaneChange{};
     if (change.intermediate)
         return;

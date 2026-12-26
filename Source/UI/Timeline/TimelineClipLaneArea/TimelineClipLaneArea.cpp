@@ -475,18 +475,19 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         paintSizingReadout(g, shown);
 }
 
-// Fills the stretches of a take the track plays now, read from the track's own clips, so a comp piece that is moved,
-// trimmed or deleted takes its highlight with it. `rect` is where the clip is drawn (gliding included).
+// Fills the stretches of a take the track plays now, read from the track's own clips, so a comp piece that is
+// moved, trimmed or deleted takes its highlight with it; a change fades (LitSpanGlide). `rect` is where the clip is
+// drawn (gliding included).
 void TimelineClipLaneArea::paintLitSpans(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row,
                                          juce::Rectangle<float> body, juce::Rectangle<int> rect, juce::Colour fill) {
-    if (clip.muted || clip.lengthBeats <= 0.0)
+    if (clip.lengthBeats <= 0.0)
         return;
-    const synth::TakeTime time{secondsPerBeat(), transport_ != nullptr ? &transport_->getTempoMap() : nullptr};
     const auto xOf = [&](double beat) {
-        return (float)rect.getX() + (float)((beat - clip.startBeat) / clip.lengthBeats) * (float)rect.getWidth();
+        return (float)rect.getX() + (float)(beat / clip.lengthBeats) * (float)rect.getWidth();
     };
-    g.setColour(fill);
-    for (const auto& span : synth::litSpansOf(*row.track, *row.lane, clip, time)) {
+    const synth::TakeTime time{secondsPerBeat(), transport_ != nullptr ? &transport_->getTempoMap() : nullptr};
+    for (const auto& span : clipColours_->lit.piecesOf(clip.id.value, litStretches(row, clip, time))) {
+        g.setColour(fill.withMultipliedAlpha(span.level));
         juce::Graphics::ScopedSaveState save(g);
         const float from = xOf(span.startBeat);
         if (g.reduceClipRegion(

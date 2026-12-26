@@ -40,6 +40,10 @@ TakeHeader::TakeHeader()
     : heightHandle_(EdgeResizeHandle::Axis::Vertical)
     , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setComponentID("takeLaneHeader");
+    colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
+        colourName();
+        repaint();
+    });
     addAndMakeVisible(name_);
     name_.setComponentID("takeLaneName");
     name_.setEditable(false, true, false);
@@ -69,11 +73,16 @@ TakeHeader::TakeHeader()
 
 TakeHeader::~TakeHeader() { name_.removeMouseListener(this); }
 
-juce::Colour TakeHeader::drawnColour() const { return colourGlide_->drawn(0, content_.trackColour); }
+juce::Colour TakeHeader::drawnColour() const { return colourGlide_->drawn(kTrackKey, content_.trackColour); }
 
 void TakeHeader::setContent(const Content& content) {
+    // The bar and the name fade as the lane starts or stops playing.
+    if (content.playing != content_.playing && content_.label.isNotEmpty()) {
+        colourGlide_->note(kBarKey, restingBarColour(content_), restingBarColour(content), true);
+        colourGlide_->note(kNameKey, restingNameColour(content_.playing), restingNameColour(content.playing), true);
+    }
     // A mute eases, any other change lands.
-    noteTrackColour(*colourGlide_, 0, content_.trackColour, content.trackColour, false);
+    noteTrackColour(*colourGlide_, kTrackKey, content_.trackColour, content.trackColour, false);
     content_ = content;
     if (!name_.isBeingEdited())
         name_.setText(content.label, juce::dontSendNotification);
@@ -104,7 +113,20 @@ void TakeHeader::lookAndFeelChanged() {
     const auto& colors = synth::theme::themeOf(*this).colors;
     solo_.setColour(juce::TextButton::buttonOnColourId, colors.trackSoloOn);
     solo_.setColour(juce::TextButton::textColourOnId, colors.bg0);
-    name_.setColour(juce::Label::textColourId, content_.playing ? colors.textPrimary : colors.textMuted);
+    colourName();
+}
+
+juce::Colour TakeHeader::restingBarColour(const Content& content) const {
+    return colourGlide_->drawn(kTrackKey, content.trackColour).withAlpha(content.playing ? 1.0f : 0.35f);
+}
+
+juce::Colour TakeHeader::restingNameColour(bool playing) const {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    return playing ? colors.textPrimary : colors.textMuted;
+}
+
+void TakeHeader::colourName() {
+    name_.setColour(juce::Label::textColourId, colourGlide_->drawn(kNameKey, restingNameColour(content_.playing)));
 }
 
 void TakeHeader::resized() {
@@ -127,7 +149,7 @@ void TakeHeader::paint(juce::Graphics& g) {
     g.setColour(theme.colors.border);
     g.drawHorizontalLine(getHeight() - 1, 0.0f, (float)getWidth());
     if (!content_.empty) {
-        g.setColour(drawnColour().withAlpha(content_.playing ? 1.0f : 0.35f));
+        g.setColour(colourGlide_->drawn(kBarKey, restingBarColour(content_)));
         g.fillRoundedRectangle(
             juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
     }
