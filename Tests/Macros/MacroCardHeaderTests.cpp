@@ -143,7 +143,7 @@ TEST(MacroCardHeader, TheArrowOpensTheMacroInOneUndoStepAndTheOpenBorderHasItInT
 TEST(MacroCardHeader, ARightPressOnAChipOpensTheCardsMenuAndNothingElse) {
     FaceRig rig(true);
     auto* card = rig.card();
-    for (auto* button : {card->getFoldButton(), card->getEditButton()}) {
+    for (juce::Component* button : {card->getFoldButton(), card->getEditButton()}) { // a Button's own are protected
         int menus = 0;
         card->setShowContextMenuHookForTest([&](juce::PopupMenu&) { ++menus; });
         const auto event = pressOn(*button, button->getLocalBounds().getCentre().toFloat(),
