@@ -9,7 +9,6 @@
 #include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Assistant/PartLitWash.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <set>
 
 // Concern: what a box over the project points at (cards, tracks, clips, the cables between cards, or one control), the
@@ -186,9 +185,8 @@ juce::String MainComponentPoint::textOf(const std::vector<PartRef>& parts, int c
         auto name = synth::selectionctx::oneLine(clip->name);
         if (name.isEmpty() && track != nullptr)
             name = synth::selectionctx::oneLine(track->name);
-        const auto bars =
-            synth::selectionctx::barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats,
-                                         synth::ui::beatsPerBarFor(&links_.graph.getAudioEngine().getTransport()));
+        const auto bars = synth::selectionctx::barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats,
+                                                       &links_.graph.getAudioEngine().getTransport().getTempoMap());
         words.add((name.isEmpty() ? juce::String("Clip") : name) + ", bars " + synth::selectionctx::barsText(bars));
     }
     if (cables > 0)
@@ -221,9 +219,7 @@ std::optional<MainComponentPoint::Resolved> MainComponentPoint::resolveBox(juce:
 std::optional<MainComponentPoint::Resolved> MainComponentPoint::resolveClick(juce::Point<int> at) {
     // A control under the pointer is the point alone ("Cutoff on Filter"); otherwise the innermost part there.
     if (auto* under = overlay_->componentBeneath(at)) {
-        auto label = synth::ui::asksynthy::cardControlLabel(under);
-        if (label.isEmpty())
-            label = synth::ui::asksynthy::mixerControlLabel(under);
+        const auto label = synth::ui::asksynthy::controlLabelAt(under);
         if (label.isNotEmpty()) {
             Resolved resolved;
             resolved.text = label;
@@ -282,9 +278,7 @@ std::vector<PointOverlay::Candidate> MainComponentPoint::candidates(juce::Compon
         candidateParts_.push_back(std::move(part));
     };
     if (before != nullptr) {
-        auto label = synth::ui::asksynthy::cardControlLabel(before);
-        if (label.isEmpty())
-            label = synth::ui::asksynthy::mixerControlLabel(before);
+        const auto label = synth::ui::asksynthy::controlLabelAt(before);
         if (label.isNotEmpty() && before->isShowing())
             push(label, "control", links_.host.getLocalArea(before, before->getLocalBounds()), std::nullopt);
     }

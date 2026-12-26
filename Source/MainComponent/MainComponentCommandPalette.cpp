@@ -6,6 +6,9 @@
 #include "Project/ProjectTemplates.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
 #include "AudioEngine/AudioEngine.h"
@@ -30,7 +33,6 @@
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
-#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
@@ -402,7 +404,11 @@ void MainComponentCommandPalette::addZoomFitEntries() {
         entries_.push_back(entry);
         runners_.push_back([this, kind] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
-            mc_.timelinePanel.viewFit().run(kind);
+            auto& audio = mc_.timelinePanel.getAudioClipEditor();
+            if (audio.isOpen())
+                audio.viewport().fitTo(kind);
+            else
+                mc_.timelinePanel.viewFit().run(kind);
         });
     }
 }
@@ -441,20 +447,13 @@ void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
     runners_.push_back([this] {
         auto& m = mc_;
         m.showBottomDockTabFromShortcut(Tab::Timeline);
-        auto& lane = m.timelinePanel.getClipLaneArea();
-        if (auto* doc = lane.getTimelineDoc()) {
-            const auto result = synth::ui::splitatplayhead::splitAt(
-                *doc, m.timelinePanel.getClipSelection().getSelected(),
-                m.audioEngine.getTransport().getPositionSnapshot().ppq, lane.secondsPerBeat(), lane.getUndoManager(),
-                &m.timelinePanel.freezeUi());
-            if (m.timelinePanel.onShowMessage && synth::ui::splitatplayhead::messageFor(result).isNotEmpty())
-                m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
-        }
+        m.timelinePanel.splitAtPlayhead();
     });
 }
 
 // Reverse and Normalize act on the selected audio clips, like their keys, which only the timeline takes: their own rows
-// with the key's text, greyed out while no audio clip is selected. A pick shows the timeline first, then acts.
+// with the key's text, greyed out while no audio clip is selected. A pick shows the timeline first, then acts. With a
+// part selected in the open audio clip editor, the two act on that part instead, as their keys do there.
 void MainComponentCommandPalette::addAudioClipProcessEntries() {
     auto& lane = mc_.timelinePanel.getClipLaneArea();
     const auto* doc = lane.getTimelineDoc();
@@ -470,10 +469,17 @@ void MainComponentCommandPalette::addAudioClipProcessEntries() {
         entry.text = ShortcutManager::getActionDescription(actionId);
         entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
         entry.keywords = keywords;
-        entry.enabled = anyAudio;
+        using Edit = synth::ui::AudioClipEditorComponent::SelectionEdit;
+        const auto edit = reverse ? Edit::Reverse : Edit::Normalize;
+        const auto& editor = mc_.timelinePanel.getAudioClipEditor();
+        entry.enabled = editor.selectedPart().has_value() ? editor.canApplySelectionEdit(edit) : anyAudio;
         entries_.push_back(entry);
-        runners_.push_back([this, reverse] {
+        runners_.push_back([this, reverse, edit] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            if (auto& open = mc_.timelinePanel.getAudioClipEditor(); open.selectedPart().has_value()) {
+                open.applySelectionEdit(edit);
+                return;
+            }
             auto& clips = mc_.timelinePanel.getClipLaneArea();
             reverse ? clips.clipProcess().reverseSelected() : clips.clipProcess().normalizeSelected();
         });
@@ -642,6 +648,8 @@ void MainComponentCommandPalette::addSettingEntries() {
           // The Preferences rows with no in-bar form: a number field, a per-type list, a folder, or a
           // choice that asks for consent. They open Settings > Preferences.
           TabSetting{"Follow playhead point", "timeline smooth follow percent", "Preferences"},
+          TabSetting{synth::ui::kHandWaitName, "hand wins lane read release glide wait seconds timeline",
+                     "Preferences"},
           TabSetting{"Autosave backups to keep", "autosave history snapshots", "Preferences"},
           TabSetting{"Default Audio track preset", "mixer new track chain", "Preferences"},
           TabSetting{"Default Instrument track preset", "mixer new track chain", "Preferences"},
@@ -790,8 +798,12 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::ui::kSoundRowShowBarsKey, "Sound list: show bars", "sounds browser loop row", true, nullptr},
         {synth::ui::kSoundRowShowLengthKey, "Sound list: show length", "sounds browser duration row", true, nullptr},
         {synth::ui::kSoundRowShowKeyKey, "Sound list: show key", "sounds browser loop scale row", true, nullptr},
+        {synth::kApplyPlansByThemselvesSettingKey, "Apply plans by themselves",
+         "ai assistant chat auto apply edit plan automatically", false, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
+        {synth::kKeepAddedContextSettingKey, "Keep added context after sending", "ai assistant chat chips pin", true,
+         nullptr}, // read at each send
         // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.
         {"defaultDualIOForNewModules", "Split Left/Right jacks on new modules", "dual io stereo ports", false,
          [](MainComponent& m, bool on) {

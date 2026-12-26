@@ -73,8 +73,8 @@ the slider).
 A track row also takes Cmd+D (rebindable `timelineDuplicateFocusedTrack`) to duplicate its track, named in the row's tooltip and
 beside "Duplicate Track" in its menu; focus follows the copy. It takes Ctrl+E (`timelineShowFocusedTrackModule`) to show its module on the canvas and Ctrl+Cmd+E (Ctrl+Alt+E off the Mac, `timelineToggleFocusedTrackPluginWindow`) to open or close a hosted plugin's window, both named in its tooltip; the row's target button does the same, is a Tab stop with the focus ring, and is named "Show <track> module" (the mixer column header has the same button, "Edit <channel> on canvas"). A row that has a menu (a track row, an automation lane header, a modulator row) has no "..." button: the menu is a
 right-click, Shift+F10 (`KeyboardContextMenuProvider`) or Return on the focused row, the row is named for what it is
-("Cutoff automation lane") and its tooltip lists the three ways in. A picture that only shows state (the modulator
-shape icon) is named and tooltipped but is not a Tab stop; the control it mirrors stays the one that edits.
+("Cutoff automation lane") and its tooltip lists the three ways in. A modulator row's wave button is its Shape menu (a
+Tab stop whose tooltip and spoken value name the shape); controls its height has faded out are no Tab stops.
 A lane header's control chips, its "+" button and the "+" row's buttons are Tab stops with a name and a tooltip ("Name: what it does"); in Edit controls Left/Right walk the chips and Alt+Left/Right move one, as the arrows of a list of controls ([`lane-controls.md`](../timeline/lane-controls.md)).
 
 The question that Backspace or Delete on a track row (or mixer strip) asks is an alert window: Delete is the default button (focused on open, so Return confirms; Cmd+Z undoes it),
@@ -85,7 +85,8 @@ Remove LFO and Cancel (Tab order = the visual order) and calls its box **Remembe
 with **Keep track** and **Remove track** (Return), and the track-delete question for a track with a macro mirrors it with **Keep macro**
 and **Remove macro** (Return).
 
-Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`). No button
+Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`), and one that
+asks for text opens in its field with the suggested text selected, Tab going on to the buttons. No button
 may keep a window-wide Return shortcut (`Button::addShortcut`): JUCE clicks a shortcut button when the key is
 released, so Return on a focused **Keep** button would also press **Remove**.
 
@@ -203,7 +204,8 @@ entry in `Tests/UI/Accessibility/AccessibilityBaseline.h`:
 
 A panel that keeps real focus on its root while a ring moves across its top bar uses `synth::ui::KeyRing`
 (`Source/UI/Layout/KeyRing.h`): the Timeline's and the Mixer's top bars. The ring is a painted box (`paintFocusRingAlways`,
-drawn in `paintOverChildren`), so it tells a screen reader nothing by itself: the owner returns
+drawn in `paintOverChildren`), or, on a [neutral toolbar button](../layout/chrome.md#neutral-chips), drawn by the button inside its own chip: `KeyRingStop`),
+so it tells a screen reader nothing by itself: the owner returns
 `KeyRing::createAccessibilityHandler()` from its own `createAccessibilityHandler()` (role group, value = the ringed
 control's name, empty when off) and the ring notifies `valueChanged` on every enter, move and leave. The owner's
 `focusLost` calls `leave()`. Down leaves the ring and then runs the owner's optional `KeyRing::onDown`, which puts focus on the first control below the bar (the Timeline's Add Track, the Mixer's strip), so the key never ends on a panel root that draws no ring; Escape only leaves. The Timeline sorts stops by on-screen X; the Mixer passes `Order::given` because its
@@ -211,7 +213,28 @@ reading order is not left to right. A stop is skipped unless it is enabled, visi
 non-empty rectangle, and the step helper's Up/Down (`neighbourStop` over `shownFocusableDescendants`, `FocusStepWithin.h`) skips zero-size
 controls the same way, so a key
 never lands on something that shows nothing. `makeKeyRingProbe(ring, id)` gives the owner a hidden child that reports
-the ringed control's name to test mode (`topBarRing`). The main Toolbar and Canvas toolbar keep their own, older ring.
+the ringed control's name to test mode (`topBarRing`). The main Toolbar and Canvas toolbar keep their own, older ring, with the same keys ([Arrows go round in a bar](#arrows-go-round-in-a-bar)).
+
+## Arrows go round in a bar
+
+In a bar of buttons, **Left on the first one goes to the last, Right on the last goes to the first**; Home and End jump
+to the ends; hidden and disabled stops are skipped, across the wrap too; with one stop in use the ring stays on it. The
+ring is simply at the other end, nothing slides. There is no preference and no hop from one bar to the next: Tab moves
+between areas, Down or Escape leaves a bar for what it belongs to. One helper, `ringStep`
+(`Source/UI/Layout/RingStep.h`), does the walk for every bar and for a search list's highlight:
+
+| Bar | Down / Escape |
+|---|---|
+| Timeline top bar, Mixer top bar (`KeyRing`) | Down to the first control below, Escape back to the panel |
+| Main toolbar | the view in the main area |
+| Canvas toolbar | the canvas |
+| [Lane chips](../layout/lane-chips.md) | the editor's grid |
+| The audio clip editor's selection strip (`EditorTabWalk::setArrowRing`) | Down to the waveform; Escape clears the selected part and lands there. Tab walks on through the strip to the back chip |
+| The AI panel's title bar | As the rest of the AI panel: Down steps on to the panel's next control (the next button in the row first), Escape goes back to the panel |
+
+Not a bar, so the old ends stay: [tab strips](#tab-strips), lists in Settings and dialogs, rows where the last step
+already leads somewhere (the EQ band chips go on to "+", the piano roll and drum machine headers back to the grid).
+Guards: `RingStepTests.cpp` and each bar's keyboard tests.
 
 ## The reach test
 
@@ -470,7 +493,8 @@ same step works in side panes (`PaneKeys`, `optionStepPane`), popovers, dialogs 
 (`optionStepWithin`) and between a module card's controls. A new control that reads arrow key codes itself must return
 false when Alt is down; guards: `OptionStepTests.cpp` (every dialog and card) and `PaneKeysWalk.h` (panes).
 
-**Exception: a search list's highlight wraps.** The "stops at the ends" rule is for moving *focus* between controls.
+**A search list's highlight wraps too.** A list of controls stops at its ends (the table above), as tab strips do; a
+[bar](#arrows-go-round-in-a-bar) and a search list go round.
 The highlighted row of a search list (the picker behind Cmd+K, the Mod Matrix, Replace with, the instrument picker and
 the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a selection inside one control, and there
 Up on the first row goes to the last and Down on the last to the first. Research (from using them, not re-measured in

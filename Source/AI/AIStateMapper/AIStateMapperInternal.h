@@ -26,7 +26,6 @@
 #include "../../Modules/FX/GateModule.h"
 #include "../../Modules/FX/LimiterModule.h"
 #include "../../Modules/FX/MultibandCompressorModule.h"
-#include "../../Modules/FX/ParametricEQModule.h"
 #include "../../Modules/FX/PhaserModule.h"
 #include "../../Modules/FX/PitchShifterModule.h"
 #include "../../Modules/FX/ReverbModule.h"
@@ -80,6 +79,9 @@ inline bool isModulationPassThrough(juce::AudioProcessor* source) {
 
 using ModuleFactoryFunc = std::function<std::unique_ptr<juce::AudioProcessor>()>;
 
+// Built out of line, so this header does not pull the EQ into every file that includes it.
+std::unique_ptr<juce::AudioProcessor> makeParametricEq();
+
 // Factory map for module creation
 inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory() {
     static const std::unordered_map<juce::String, ModuleFactoryFunc> factory = {
@@ -112,7 +114,7 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Limiter", []() { return std::make_unique<LimiterModule>(); }},
         {"Gate", []() { return std::make_unique<GateModule>(); }},
         {"Multiband Compressor", []() { return std::make_unique<MultibandCompressorModule>(); }},
-        {"Parametric EQ", []() { return std::make_unique<ParametricEQModule>(); }},
+        {"Parametric EQ", makeParametricEq},
         {"Voice Mixer", []() { return std::make_unique<VoiceMixerModule>(); }},
         {"Bitcrusher", []() { return std::make_unique<BitcrusherModule>(); }},
         {"Pitch Shifter", []() { return std::make_unique<PitchShifterModule>(); }},
@@ -235,27 +237,7 @@ inline bool isUnexposedParam(juce::AudioProcessor& processor, const juce::String
 // One of a Parametric EQ band's six parameters (bandNOn/Freq/Gain/Q/Type/Slope) while that band is off and every one
 // of the six is at its default: nothing the band says is worth showing the model, and a patch that leaves it out
 // leaves it exactly so. The model's compact view of a node (nodeToJSON's forModel) skips these.
-inline bool isDisabledDefaultEqBandParam(juce::AudioProcessor& processor, const juce::String& paramId) {
-    if (dynamic_cast<ParametricEQModule*>(&processor) == nullptr || !paramId.startsWith("band"))
-        return false;
-    const int band = paramId.substring(4).getIntValue();
-    if (band < 1 || band > ParametricEQModule::kMaxBands)
-        return false;
-    const juce::String prefix = "band" + juce::String(band);
-    if (!paramId.startsWith(prefix) || paramId.substring(prefix.length()).containsAnyOf("0123456789"))
-        return false;
-    int found = 0;
-    for (auto* param : processor.getParameters())
-        if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param); r != nullptr && r->paramID.startsWith(prefix)) {
-            const auto rest = r->paramID.substring(prefix.length());
-            if (rest != "On" && rest != "Freq" && rest != "Gain" && rest != "Q" && rest != "Type" && rest != "Slope")
-                continue;
-            ++found;
-            if (r->getValue() != r->getDefaultValue())
-                return false;
-        }
-    return found == 6;
-}
+bool isDisabledDefaultEqBandParam(juce::AudioProcessor& processor, const juce::String& paramId);
 
 // The parameter as the model may see it, or null for one it never sees: the Drum Kit's per-pad parameters, which
 // its group ids (kickLevel, closedDecay ...) write.

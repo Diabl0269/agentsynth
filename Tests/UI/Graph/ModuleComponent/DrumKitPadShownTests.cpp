@@ -181,7 +181,7 @@ TEST(DrumKitPadShown, TheCardShrinksWithTheRowsAndGrowsBack) {
         scene.flipSwitch();
     }
     EXPECT_EQ(scene.grid().visibleCount(), 4);
-    EXPECT_EQ(scene.grid().getHeight(), DrumPadGrid::heightFor(4));
+    EXPECT_EQ(scene.grid().getHeight(), DrumPadGrid::heightFor(4) + 2 * DrumPadGrid::kRingRoom);
     EXPECT_LT(scene.card().getHeight(), height) << "one row of pads, not two";
     scene.pads().showAllChip().onClick();
     EXPECT_EQ(scene.card().getHeight(), height);

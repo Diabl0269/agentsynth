@@ -374,8 +374,11 @@ void expectParkedAndPickable(Scene& scene, const StartCable& start, juce::Compon
     ASSERT_TRUE(scene.card().parkedDotChannelAt(dot).has_value());
     EXPECT_EQ(scene.card().getComponentAt(dot), &scene.card()) << "the press reaches the card";
     scene.card().mouseDown(makeModuleClickWithMods(scene.card(), dot, plainLeftClick()));
+    scene.card().mouseDrag(makeModuleClickWithMods(scene.card(), dot + juce::Point<int>(0, 40), plainLeftClick()));
     EXPECT_TRUE(scene.canvas.editor.isCableDragFrom(scene.card()));
     scene.canvas.editor.cancelLiveDragGestures();
+    auto* button = scene.card().getParkedDotButton(scene.card().parkedCableSlot(SamplerModule::kPositionCVCh));
+    ASSERT_NE(button, nullptr) << "the dot has a focusable button that lists its modulations";
 }
 
 juce::Component& sampleSegment(Scene& scene) {
@@ -396,6 +399,11 @@ TEST(SamplerRegionHandle, ACableOnStartParksOnTheSampleSegmentInInstrumentMode) 
     setMode(bare, true);
     expectParkedAndPickable(scene, start, sampleSegment(scene));
     EXPECT_EQ(scene.card().getHeight(), bare.card().getHeight()) << "no jack row appears for it";
+
+    EXPECT_EQ(scene.card().getParkedDotButton(scene.card().parkedCableSlot(SamplerModule::kPositionCVCh))->getTitle(),
+              "Sample, 1 modulation");
+    EXPECT_EQ(scene.card().revealParkedKnob(SamplerModule::kPositionCVCh), &sampleSegment(scene));
+    EXPECT_TRUE(scene.sampler().isInstrumentMode()) << "a heading never switches Mode";
 
     setMode(scene, false);
     EXPECT_FALSE(start.cable().parkedEnd);

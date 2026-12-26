@@ -3,23 +3,29 @@
 // a knob folded into the Oscillator's More row ends at the More button: the tab button of a knob on another tab, the
 // tile of a Drum Kit pad that is not picked; for the Sampler's Start and End (no jack either) the Sample segment of
 // the Mode row, or Load Sample while there is no sample. A tab, pad or mode pick glides the ends (CableEndGlide).
+// Every end on one tab, tile or control shares one dot: a click opens the list of what modulates the knobs there, a
+// drag picks up the newest cable.
 // docs/layout/cables.md.
 
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/SamplerModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModDot/ModDotButton.h"
+#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 
+using namespace detail;
+
 namespace {
-constexpr float kParkedDotGap = 1.0f;  // clear space between the dot and the button's border
 constexpr float kParkedEndX = 10.0f;   // the fallback spot's x: where a gutter jack would be
-constexpr float kParkedEndStep = 6.0f; // between two parked ends on one button, so their cables never meet
+constexpr float kParkedEndStep = 6.0f; // between two ends on the fallback spot, so their cables never meet
 constexpr int kFallbackSlot = 0;       // the slot of every end that has no button of its own
 
 static_assert(synth::ui::kParkedDotDiameter == ModuleComponent::kKnobLandingDotDiameter);
@@ -28,24 +34,12 @@ static_assert(synth::ui::kParkedDotDiameter == ModuleComponent::kKnobLandingDotD
 // dot's radius.
 float parkedInsetFor() { return synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter * 0.5f; }
 
-// How far the dot's centre stays above the bottom edge: the dot's radius, the border drawn there (a tab button and a
-// pad tile both stroke the theme's hairline) and a gap, so the whole dot lies clear of the border.
-float parkedBottomInsetFor(const juce::Component& card) {
-    const float border = juce::jmax(1.0f, synth::theme::themeOf(card).metrics.borderWidth);
-    return ModuleComponent::kKnobLandingDotDiameter * 0.5f + border + kParkedDotGap;
-}
-
 bool visibleUpTo(const juce::Component& card, const juce::Component& control) {
     const juce::Component* c = &control;
     for (; c != nullptr && c != &card; c = c->getParentComponent())
         if (!c->isVisible())
             return false;
     return c == &card;
-}
-
-// The 0-based pad a "pad<N><Field>" parameter id names.
-int padIndexOf(const juce::String& paramId) {
-    return paramId.substring(3).initialSectionContainingOnly("0123456789").getIntValue() - 1;
 }
 
 // A slot per button: its place on the card, never 0 (the fallback's).
@@ -96,8 +90,8 @@ int ModuleComponent::parkedCableSlot(int destChannel) const {
     return -1;
 }
 
-// The first end is level with the button's middle; each rank sits one step lower, kept inside the button (or the card
-// for the fallback spot).
+// Every end on one tab or tile is its one dot, at the right edge on the middle line; on the fallback spot, which has no
+// dot to share, each rank sits one step lower, kept on the card.
 std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChannel, int rank) const {
     if (dynamic_cast<ModuleBase*>(module) == nullptr)
         return std::nullopt;
@@ -110,19 +104,14 @@ std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChanne
         const auto place = parkedPlaceFor(target);
         if (!place.has_value())
             return std::nullopt;
-        const float step = (float)rank * kParkedEndStep;
         if (place->first.isEmpty()) {
             const float y = (float)place->second;
+            const float step = (float)rank * kParkedEndStep;
             return juce::Point<float>{kParkedEndX,
                                       juce::jmin(y + step, juce::jmax(y, (float)getHeight() - kParkedEndStep))};
         }
         const auto& b = place->first;
-        // A pad tile's dot sits on its right edge, a tab button's on its left; both on the middle line.
-        const float centre = (float)b.getCentreY();
-        const float lowest = juce::jmax(centre, (float)b.getBottom() - parkedBottomInsetFor(*this));
-        const float x = DrumKitModule::isPadParamId(target.paramId) ? (float)b.getRight() - parkedInsetFor()
-                                                                    : (float)b.getX() + parkedInsetFor();
-        return juce::Point<float>{x, juce::jmin(centre + step, lowest)};
+        return juce::Point<float>{(float)b.getRight() - parkedInsetFor(), (float)b.getCentreY()};
     }
     return std::nullopt;
 }
@@ -139,27 +128,137 @@ std::optional<juce::Point<float>> ModuleComponent::offWaveHandleJack(int index) 
     return std::nullopt;
 }
 
-// The channel whose parked dot lies under card-local `local`, if any. The dot is 7 px across; the pickup reaches a few
-// px past it, more on a zoomed-out canvas, as the knob's own does.
+// The channel whose parked dot lies under card-local `local`, if any; where several cables share the dot, the one
+// connected last (the newest attenuverter). The dot is 7 px across; the pickup reaches a few px past it, more on a
+// zoomed-out canvas, as the knob's own does.
 std::optional<int> ModuleComponent::parkedDotChannelAt(juce::Point<int> local) const {
     const float scale = hitToleranceScale();
     const float reach = kKnobLandingDotDiameter * 0.5f * scale + 4.0f * scale;
     const auto origin = getPosition().toFloat();
+    std::optional<int> channel;
+    juce::uint32 newest = 0;
     for (const auto& cable : owner.buildVisibleCables())
         if (cable.parkedEnd && cable.destNodeId == nodeId.uid &&
-            (cable.p2 - origin).getDistanceFrom(local.toFloat()) <= reach)
-            return cable.destChannel;
-    return std::nullopt;
+            (cable.p2 - origin).getDistanceFrom(local.toFloat()) <= reach &&
+            (!channel.has_value() || cable.id.attenUid > newest)) {
+            channel = cable.destChannel;
+            newest = cable.id.attenUid;
+        }
+    return channel;
 }
 
-// A press on a parked end's dot picks the cable up by its input jack, as the dot on a knob does. False when the press
-// is not on one.
-bool ModuleComponent::pickUpParkedDot(const juce::MouseEvent& e) {
-    const auto parked = parkedDotChannelAt(e.getPosition());
+std::vector<int> ModuleComponent::parkedChannels(int slot) const {
+    std::vector<int> channels;
+    std::vector<ModulationTarget> fresh;
+    if (slot <= kFallbackSlot || dynamic_cast<ModuleBase*>(module) == nullptr)
+        return channels;
+    for (const auto& target : modulationTargetsForPass(fresh))
+        if (parkedCableSlot(target.channelIndex) == slot)
+            channels.push_back(target.channelIndex);
+    return channels;
+}
+
+// A knob-only target's jack index is past the visible jacks, which getPortCenter clamps: the wire would leave from an
+// unrelated knob. It leaves from where that target's resting cable ends.
+juce::Point<int> ModuleComponent::cableDragAnchor(int index, bool isInput) {
     auto* mb = dynamic_cast<ModuleBase*>(module);
-    if (!parked.has_value() || mb == nullptr)
+    if (isInput && mb != nullptr && index >= mb->getVisibleInputPortCount()) {
+        if (const auto parked = parkedCableEnd(index, 0))
+            return parked->roundToInt();
+        if (const auto knob = knobAnchorForVisibleInputJack(index))
+            return knob->roundToInt();
+        if (const auto* more = moreRowButtonForKnobOnlyJack(index))
+            return {synth::ui::kJackInset, more->getBounds().getCentreY()};
+    }
+    return getPortCenter(index, isInput);
+}
+
+synth::ui::ModDotButton* ModuleComponent::getParkedDotButton(int slot) const {
+    for (auto* button : parkedDotButtons_)
+        if (button->getDestChannel() == slot) // a parked dot's button is keyed by its tab's or tile's slot
+            return button;
+    return nullptr;
+}
+
+void ModuleComponent::syncParkedDotButtons() {
+    struct Dot {
+        juce::Point<float> centre;
+        int modulations = 0;
+    };
+    std::map<int, Dot> dots;
+    // Only a tabbed card, a Drum Kit or a Sampler ever parks on a control: every other card asks its module nothing.
+    const bool canPark = dynamic_cast<DrumKitModule*>(module) != nullptr ||
+                         dynamic_cast<SamplerModule*>(module) != nullptr || hasTabbedBody();
+    const JackLayoutPass pass; // one read of the targets for the whole sync
+    if (canPark && owner.getModDot().cardHasKnobSources(nodeId)) {
+        std::vector<ModulationTarget> fresh;
+        for (const auto& target : modulationTargetsForPass(fresh)) {
+            const int count = owner.getModDot().knobSourceCount(nodeId, target.channelIndex);
+            const int slot = count > 0 ? parkedCableSlot(target.channelIndex) : -1;
+            if (slot <= kFallbackSlot)
+                continue;
+            if (const auto end = parkedCableEnd(target.channelIndex, 0)) {
+                dots[slot].centre = *end;
+                dots[slot].modulations += count;
+            }
+        }
+    }
+    for (int i = parkedDotButtons_.size(); --i >= 0;)
+        if (dots.count(parkedDotButtons_[i]->getDestChannel()) == 0)
+            parkedDotButtons_.remove(i);
+    for (const auto& [slot, dot] : dots) {
+        auto* button = getParkedDotButton(slot);
+        if (button == nullptr) {
+            button = parkedDotButtons_.add(new synth::ui::ModDotButton(slot, *this));
+            button->onActivate = [this, slot = slot] {
+                if (auto* b = getParkedDotButton(slot))
+                    owner.getModDot().toggleTabPanel(nodeId, slot, *b);
+            };
+            addAndMakeVisible(button);
+        }
+        const auto name = parkedName(slot);
+        const auto count = juce::String(dot.modulations) + (dot.modulations == 1 ? " modulation" : " modulations");
+        const auto title = name + ", " + count;
+        if (button->getTitle() != title) {
+            button->setTitle(title);
+            button->setTooltip(count + " under " + name + ". Click to see them, drag to connect another source.");
+        }
+        const auto centre = dot.centre.roundToInt();
+        const auto bounds =
+            juce::Rectangle<int>(synth::ui::ModDotButton::kSize, synth::ui::ModDotButton::kSize).withCentre(centre);
+        if (button->getBounds() != bounds)
+            button->setBounds(bounds);
+        button->setDotOffset(dot.centre - centre.toFloat());
+    }
+}
+
+bool ModuleComponent::pressParkedDot(const juce::MouseEvent& e) {
+    parkedPress_.reset();
+    const auto channel = parkedDotChannelAt(e.getPosition());
+    if (!channel.has_value() || dynamic_cast<ModuleBase*>(module) == nullptr)
         return false;
-    owner.beginConnectionDrag(this, mb->mapInputChannel(*parked).visibleJackIndex, /*isInput*/ true, /*isMidi*/ false,
-                              e.getScreenPosition());
+    parkedPress_ = ParkedPress{parkedCableSlot(*channel), *channel, e.getScreenPosition(), false};
+    return true;
+}
+
+// Past the click threshold the cable comes off, by its input jack, as the dot on a knob does.
+void ModuleComponent::dragParkedDot(const juce::MouseEvent& e) {
+    auto* mb = dynamic_cast<ModuleBase*>(module);
+    if (!parkedPress_.has_value() || parkedPress_->dragging || mb == nullptr ||
+        e.getScreenPosition().getDistanceFrom(parkedPress_->downAt) < synth::ui::ModDotController::kClickThresholdPx)
+        return;
+    parkedPress_->dragging = true;
+    owner.getModDot().closePopover(); // the list is of what was there before the cable moved
+    owner.beginConnectionDrag(this, mb->mapInputChannel(parkedPress_->channel).visibleJackIndex, /*isInput*/ true,
+                              /*isMidi*/ false, e.getScreenPosition());
+}
+
+// True when the release was a click on a dot (it opens or closes the panel); a drag ends as any cable drag does.
+bool ModuleComponent::releaseParkedDot() {
+    const auto press = std::exchange(parkedPress_, std::nullopt);
+    if (!press.has_value() || press->dragging)
+        return false;
+    if (auto* button = getParkedDotButton(press->slot))
+        owner.getModDot().toggleTabPanel(nodeId, press->slot, *button);
     return true;
 }

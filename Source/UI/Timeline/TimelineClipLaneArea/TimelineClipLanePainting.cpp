@@ -9,6 +9,8 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/SplitPreviewLine.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -146,9 +148,7 @@ void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
     // accent instead of a flat white literal.
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
-    const float x = (float)bounds.getCentreX();
-    g.setColour(accent.withAlpha(0.9f));
-    g.drawLine(x, (float)bounds.getY(), x, (float)bounds.getBottom(), 1.0f);
+    splitpreview::paint(g, bounds, accent);
 }
 
 //==============================================================================
@@ -339,13 +339,14 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
     const int scroll = (int)std::llround(viewState_.trackScrollY);
     const auto& tracks = doc_->getTracks();
     for (int i = 0; i < (int)tracks.size(); ++i) {
-        const auto row = rowBounds(layout, i);
+        auto row = rowBounds(layout, i);
         if (tracks[(size_t)i].kind == synth::TrackKind::Automation) {
             g.setColour(sectionBg);
             g.fillRect(row);
         } else if (tracks[(size_t)i].kind == synth::TrackKind::Folder) {
             // A folder row holds no clips of its own: it shows its members' content, a lane each in its own colour
             // (FolderRowPreview.h), with the clips' drawn colours so a member's mute dims and fades its lane.
+            row = clipGlide_->drawnAt(-tracks[(size_t)i].id.value, row.toFloat()).toNearestInt(); // with its header
             g.setColour(sectionBg);
             g.fillRect(row);
             FolderPreviewSource source;

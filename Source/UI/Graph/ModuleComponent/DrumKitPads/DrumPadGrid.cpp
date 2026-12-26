@@ -7,7 +7,6 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
-#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/MarkFade.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -122,13 +121,37 @@ DrumPadGrid::DrumPadGrid(DrumKitModule& kit)
         cells_[(size_t)i] = std::make_unique<Cell>(*this, i);
         addChildComponent(*cells_[(size_t)i]);
     }
+    wireLights();
     refresh();
+}
+
+// The counters as the card finds them are old news: a project opening lights nothing.
+void DrumPadGrid::wireLights() {
+    lights_.read = [this](const HitLights::Emit& emit) {
+        for (int i = 0; i < synth::drums::kMaxPads; ++i)
+            emit(i, kit_.padHitWord(i));
+    };
+    lights_.onChanged = [this](int index) {
+        if (isPadVisible(index))
+            cells_[(size_t)index]->repaint();
+        // Also for a shown pad: one revealed mid-fade must still put the hidden-pads line out.
+        if (onHiddenLightChanged)
+            onHiddenLightChanged();
+    };
+    lights_.rebaseline();
+}
+
+std::pair<float, juce::Colour> DrumPadGrid::hiddenLight() const {
+    std::pair<float, juce::Colour> brightest{0.0f, juce::Colour()};
+    for (const int i : lights_.litKeys())
+        if (!isPadVisible(i) && lights_.level(i) > brightest.first)
+            brightest = {lights_.level(i), padColour(i, kit_.pad(i))};
+    return brightest;
 }
 
 DrumPadGrid::~DrumPadGrid() {
     slide_.stop();
     ringSlide_.stop();
-    flash_.stop();
     markFade_.stop();
 }
 
@@ -161,6 +184,7 @@ void DrumPadGrid::refresh() {
             cell.setTitle(padTitle(i));
     }
     retargetMarks();
+    refreshNotes();
     refreshColours();
     if (picked_ >= count_)
         pick(count_ - 1, false);
@@ -212,13 +236,14 @@ juce::Rectangle<int> DrumPadGrid::padBounds(int index) const {
     if (slot < 0)
         return {};
     const int padH = order_.size() > (size_t)kTallPadLimit ? kShortPad : kTallPad;
-    const int padW = (getWidth() - (kColumns - 1) * kGap) / kColumns;
+    const auto area = padArea();
+    const int padW = (area.getWidth() - (kColumns - 1) * kGap) / kColumns;
     const int row = slot / kColumns;
     const int col = slot % kColumns;
     // The last column takes the pixels the division leaves, so the grid's right edge lines up with the card's.
     const int x = col * (padW + kGap);
-    const int w = col == kColumns - 1 ? getWidth() - x : padW;
-    return {x, row * (padH + kGap), w, padH};
+    const int w = col == kColumns - 1 ? area.getWidth() - x : padW;
+    return {area.getX() + x, area.getY() + row * (padH + kGap), w, padH};
 }
 
 // The pad under the pointer is what an instrument pad's canvas mark follows (DrumKitPadsSection::refreshTargetMark).
@@ -275,8 +300,9 @@ juce::String DrumPadGrid::padTitle(int index) const {
         const auto module = linkedModule(index);
         words << (module.isNotEmpty() ? ", plays " + module + " on your canvas" : juce::String(", removed, silent"));
     }
-    return kit_.pad(index).name + " pad, " + words + ", " + juce::String(slotOf(index) + 1) + " of " +
-           juce::String(visibleCount());
+    const auto note = noteShown(index);
+    return kit_.pad(index).name + " pad, " + words + (note.isEmpty() ? juce::String() : ", sounds " + note) + ", " +
+           juce::String(slotOf(index) + 1) + " of " + juce::String(visibleCount());
 }
 
 juce::String DrumPadGrid::padTooltip(int index) const {
@@ -293,8 +319,6 @@ juce::String DrumPadGrid::getTooltip() {
     const int under = padAt(synth::ui::AppTooltipWindow::pointerIn(*this).roundToInt());
     return under >= 0 ? padTooltip(under) : "Drum pads: click a pad to play it, Shift+click to pick it without sound";
 }
-
-bool DrumPadGrid::isFlashing(int index) const { return index == flashing_; }
 
 void DrumPadGrid::layoutCells() {
     for (int i = 0; i < synth::drums::kMaxPads; ++i) {
@@ -450,17 +474,7 @@ void DrumPadGrid::pick(int index, bool play) {
     if (play) {
         kit_.auditionPad(index);
         auditioned_ = index;
-        // The flash is feedback that the click sounded; with nothing animating (off screen, Animations Off) the sound
-        // is the feedback.
-        if (FadeVisibility::canAnimateIn(this)) {
-            flashing_ = index;
-            flash_.start(
-                updater_, kFlashMs, [](float t) { return t; }, [](float) {},
-                [this] {
-                    flashing_ = -1;
-                    repaint();
-                });
-        }
+        lights_.strike(index, synth::drums::kAuditionVelocity); // at once; the strike's own hit merges with it
     }
     moveRingTo(index, true);
     if (onPicked)
@@ -518,7 +532,8 @@ bool DrumPadGrid::hitTest(int x, int y) {
         return false;
     if (isSoundDragLive())
         return padAt({x, y}) >= 0;
-    return juce::Component::hitTest(x, y);
+    // The ring room around the pads is not the grid's: a press there reaches the card and the canvas.
+    return padArea().contains(x, y);
 }
 
 // Every container up the tree: the canvas has one of its own, and the Sounds view drags through the window's.
@@ -675,11 +690,17 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     const auto& c = synth::theme::themeOf(*this).colors;
     const auto& pad = kit_.pad(index);
     const auto r = area.toFloat().reduced(0.5f);
-    g.setColour(isFlashing(index) ? c.surfaceHi.overlaidWith(c.accent.withAlpha(0.35f)) : c.surfaceHi);
+    g.setColour(c.surfaceHi);
     g.fillRoundedRectangle(r, kCorner);
     g.setColour(c.border);
     g.drawRoundedRectangle(r, kCorner, 1.0f);
+    const float lit = lights_.level(index);
+    paintHitLight(g, r, kCorner, c.surfaceHi, drawnColour(index), {c.textPrimary}, lit);
 
+    if (lit > 0.0f) { // a surface halo keeps the dot apart from a pad lit in its own colour
+        g.setColour(c.surfaceHi);
+        g.fillEllipse(colourDotBounds(area).expanded(1.5f));
+    }
     g.setColour(drawnColour(index));
     g.fillEllipse(colourDotBounds(area));
     if (const float a = markAlpha(index, Mark::Wave); a > 0.0f) {
@@ -697,6 +718,7 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.setColour(c.textPrimary);
     g.setFont(synth::theme::AppLookAndFeel::uiFont(kNameFont));
     g.drawText(pad.name, nameBounds(area), juce::Justification::centredLeft, true);
+    paintNote(g, index, area);
 }
 
 // The picked pad's accent ring (sliding between pads) and, while the grid holds keyboard focus, the focus ring
@@ -708,10 +730,13 @@ void DrumPadGrid::paintOverChildren(juce::Graphics& g) {
     if (!ringRect_.isEmpty()) { // none while the picked pad is hidden
         g.setColour(c.accent);
         g.drawRoundedRectangle(ringRect_.reduced(1.0f), kCorner, 2.0f);
+        if (lights_.level(picked_) > 0.0f) { // a surface band keeps the ring apart from the light inside it
+            g.setColour(c.surfaceHi);
+            g.drawRoundedRectangle(ringRect_.reduced(2.5f), kCorner - 1.0f, 1.0f);
+        }
     }
     paintDropOutlines(g);
-    if (hasKeyboardFocus(false) && focusMarksShown())
-        paintFocusRingAlways(g, getLocalBounds().toFloat(), *this, kCorner);
+    paintFocusRing(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 
 // While a sound is dragged every pad gets a faint outline; the pad under the pointer gets the accent one.
@@ -738,11 +763,25 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     for (const int i : order_)
         colours.add(juce::String(i + 1) + ":" + padColour(i, kit_.pad(i)).toDisplayString(false));
     into.setProperty("padColours", colours.joinIntoString(","));
+    juce::StringArray notes; // "pad:note", with a * where the song key moved it
+    for (const int i : order_)
+        if (noteShown(i).isNotEmpty())
+            notes.add(juce::String(i + 1) + ":" + noteShown(i) + (noteMoved(i) ? "*" : ""));
+    into.setProperty("padNotes", notes.joinIntoString(","));
     into.setProperty("padCount", count_);
     into.setProperty("visiblePads", visibleCount());
     into.setProperty("pickedPad", picked_ + 1);
-    // auditionedPad is the last pad this grid asked to play; lastPlayedPad is set by the audio thread, so it stays 0
-    // in a test-mode instance, which has no audio device.
+    // auditionedPad is the last pad this grid asked to play; lastPlayedPad, padHits ("pad:count" for every pad ever
+    // struck) and litPads come from the audio thread.
+    juce::StringArray hits, lit;
+    for (int i = 0; i < synth::drums::kMaxPads; ++i) {
+        if (const auto count = synth::drums::padHitCount(kit_.padHitWord(i)); count > 0)
+            hits.add(juce::String(i + 1) + ":" + juce::String(count));
+        if (lights_.level(i) > 0.0f)
+            lit.add(juce::String(i + 1));
+    }
+    into.setProperty("padHits", hits.joinIntoString(","));
+    into.setProperty("litPads", lit.joinIntoString(","));
     into.setProperty("auditionedPad", auditioned_ + 1);
     into.setProperty("lastPlayedPad", kit_.lastPlayedPad() + 1);
     const auto& pad = kit_.pad(picked_);

@@ -13,6 +13,7 @@ namespace synth::ui {
 
 CurveEditorComponent::CurveEditorComponent() {
     setWantsKeyboardFocus(true);
+    initMarkerStyle();
     stateProbe_ = makeCurveEditorStateProbe(*this);
     addChildComponent(*stateProbe_);
     stateProbe_->setVisible(true);
@@ -147,25 +148,6 @@ void CurveEditorComponent::setSnapToGrid(bool enabled) { snapToGrid_ = enabled; 
 void CurveEditorComponent::setFillBaselineLevel(float level) {
     fillBaselineLevel_ = level;
     repaint();
-}
-
-void CurveEditorComponent::setPlayhead(std::optional<CurvePlayhead> playhead) {
-    if (playhead_ == playhead)
-        return;
-    // The marker is a hairline down the editor plus a dot, both drawn at paint time from the playhead and the
-    // current geometry, so the strips it leaves and takes are all that change; a curve edit repaints whole itself.
-    if (playhead_.has_value())
-        repaint(playheadMarkerBounds(*playhead_));
-    playhead_ = playhead;
-    if (playhead_.has_value())
-        repaint(playheadMarkerBounds(*playhead_));
-}
-
-juce::Rectangle<int> CurveEditorComponent::playheadMarkerBounds(const CurvePlayhead& playhead) const {
-    const float x = currentGeometry().playheadPosition(playhead).x;
-    // The dot reaches 4 px either side of x and the hairline is one px from (int)x; 1 px more for the dot's soft edge.
-    const auto plot = plotBounds();
-    return juce::Rectangle<float>(x - 5.0f, plot.getY(), 10.0f, plot.getHeight()).getSmallestIntegerContainer();
 }
 
 void CurveEditorComponent::beginGesture() {
@@ -477,5 +459,59 @@ void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 }
 
 void CurveEditorComponent::resized() { repaint(); }
+
+namespace {
+constexpr double kStyleFadeMs = 160.0;
+constexpr float kSmallestMovePx = 0.1f; // a move too small to see draws nothing
+
+bool drawsDot(CurveMarkerStyle style) { return style != CurveMarkerStyle::line; }
+bool drawsLine(CurveMarkerStyle style) { return style != CurveMarkerStyle::dot; }
+} // namespace
+
+// The moving marker (an LFO's phase, an envelope's progress): how it follows the app-wide style, and which strip a
+// move invalidates. paintPlayheadMarker (CurveEditorPaint.cpp) draws it.
+void CurveEditorComponent::initMarkerStyle() {
+    const auto repaintMarker = [this] {
+        if (playhead_.has_value())
+            repaint(playheadMarkerBounds(*playhead_));
+    };
+    markerDotFade_.onFrame = repaintMarker;
+    markerLineFade_.onFrame = repaintMarker;
+    markerDotFade_.jumpTo(drawsDot(curveMarkerStyle()) ? 1.0f : 0.0f);
+    markerLineFade_.jumpTo(drawsLine(curveMarkerStyle()) ? 1.0f : 0.0f);
+    addCurveMarkerStyleListener(this);
+}
+
+void CurveEditorComponent::curveMarkerStyleChanged() {
+    markerDotFade_.fadeTo(drawsDot(curveMarkerStyle()) ? 1.0f : 0.0f, kStyleFadeMs, easeOutCubic);
+    markerLineFade_.fadeTo(drawsLine(curveMarkerStyle()) ? 1.0f : 0.0f, kStyleFadeMs, easeOutCubic);
+}
+
+void CurveEditorComponent::setPlayhead(std::optional<CurvePlayhead> playhead) {
+    if (playhead_ == playhead)
+        return;
+    // A move under a tenth of a pixel is left undrawn, and measured from what is drawn, so slow moves add up.
+    if (playhead_.has_value() && playhead.has_value()) {
+        const auto geometry = currentGeometry();
+        if (geometry.playheadPosition(*playhead_).getDistanceFrom(geometry.playheadPosition(*playhead)) <
+            kSmallestMovePx)
+            return;
+    }
+    // The marker is a hairline down the editor plus a dot, both drawn at paint time from the playhead and the
+    // current geometry, so the strips it leaves and takes are all that change; a curve edit repaints whole itself.
+    if (playhead_.has_value())
+        repaint(playheadMarkerBounds(*playhead_));
+    playhead_ = playhead;
+    if (playhead_.has_value())
+        repaint(playheadMarkerBounds(*playhead_));
+}
+
+juce::Rectangle<int> CurveEditorComponent::playheadMarkerBounds(const CurvePlayhead& playhead) const {
+    const float x = currentGeometry().playheadPosition(playhead).x;
+    // The dot reaches 4 px either side of x and the hairline half a px; 1 px more for their soft edges.
+    const auto plot = plotBounds();
+    const float reach = kMarkerDotRadius + 1.0f;
+    return juce::Rectangle<float>(x - reach, plot.getY(), 2.0f * reach, plot.getHeight()).getSmallestIntegerContainer();
+}
 
 } // namespace synth::ui

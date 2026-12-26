@@ -2,6 +2,7 @@
 // It must place messages where the JUCE collector did.
 
 #include <gtest/gtest.h>
+#include <utility>
 #include <vector>
 
 #include "AudioEngine/RtMidiCollector.h"
@@ -11,6 +12,12 @@ namespace {
 juce::MidiMessage stamped(juce::MidiMessage m, double seconds) {
     m.setTimeStamp(seconds);
     return m;
+}
+
+// As a MIDI driver stamps it. A message stamped 0 is dropped when more than a block passes before the drain, which a
+// slow machine does by itself.
+juce::MidiMessage arrivingNow(juce::MidiMessage m) {
+    return stamped(std::move(m), juce::Time::getMillisecondCounterHiRes() * 0.001);
 }
 
 std::vector<juce::MidiMessage> positions(const juce::MidiBuffer& buffer, std::vector<int>* at = nullptr) {
@@ -36,9 +43,9 @@ TEST(RtMidiCollectorTest, EmptyQueueAddsNothing) {
 TEST(RtMidiCollectorTest, MessageArrivingJustNowLandsAtTheEndOfTheBlock) {
     synth::RtMidiCollector collector;
     collector.reset(48000.0);
-    // Timestamp 0 with a clock that was reset moments ago gives a position of about -0 samples: the short
-    // time since the previous call puts it right at the end of the block, as juce::MidiMessageCollector did.
-    ASSERT_TRUE(collector.push(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100)));
+    // The short time since the previous call puts it at the end of the block, as juce::MidiMessageCollector did; a
+    // slow machine can place it earlier, so only the block's bounds are checked.
+    ASSERT_TRUE(collector.push(arrivingNow(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100))));
     juce::MidiBuffer out;
     collector.removeNextBlockOfMessages(out, 512);
     std::vector<int> at;
@@ -52,10 +59,10 @@ TEST(RtMidiCollectorTest, MessageArrivingJustNowLandsAtTheEndOfTheBlock) {
 TEST(RtMidiCollectorTest, ChannelFilterKeepsOnlyThatChannel) {
     synth::RtMidiCollector collector;
     collector.reset(44100.0);
-    collector.push(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100));
-    collector.push(juce::MidiMessage::noteOn(2, 61, (juce::uint8)100));
-    collector.push(juce::MidiMessage::noteOn(3, 62, (juce::uint8)100));
-    collector.push(juce::MidiMessage::midiClock()); // a system message has no channel
+    collector.push(arrivingNow(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100)));
+    collector.push(arrivingNow(juce::MidiMessage::noteOn(2, 61, (juce::uint8)100)));
+    collector.push(arrivingNow(juce::MidiMessage::noteOn(3, 62, (juce::uint8)100)));
+    collector.push(arrivingNow(juce::MidiMessage::midiClock())); // a system message has no channel
 
     juce::MidiBuffer out;
     collector.removeNextBlockOfMessages(out, 512, 3);
@@ -68,7 +75,7 @@ TEST(RtMidiCollectorTest, NoFilterKeepsEveryMessageInArrivalOrder) {
     synth::RtMidiCollector collector;
     collector.reset(44100.0);
     for (int note = 60; note < 64; ++note)
-        collector.push(juce::MidiMessage::noteOn(1, note, (juce::uint8)100));
+        collector.push(arrivingNow(juce::MidiMessage::noteOn(1, note, (juce::uint8)100)));
     juce::MidiBuffer out;
     collector.removeNextBlockOfMessages(out, 512);
     const auto msgs = positions(out);
@@ -80,7 +87,7 @@ TEST(RtMidiCollectorTest, NoFilterKeepsEveryMessageInArrivalOrder) {
 TEST(RtMidiCollectorTest, QueueIsEmptyAfterABlock) {
     synth::RtMidiCollector collector;
     collector.reset(44100.0);
-    collector.push(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100));
+    collector.push(arrivingNow(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100)));
     juce::MidiBuffer first;
     collector.removeNextBlockOfMessages(first, 512);
     juce::MidiBuffer second;
@@ -94,9 +101,9 @@ TEST(RtMidiCollectorTest, SysExIsRefusedAndShortMessagesAreCarried) {
     collector.reset(44100.0);
     const juce::uint8 sysex[] = {0x01, 0x02, 0x03, 0x04};
     EXPECT_FALSE(collector.push(juce::MidiMessage::createSysExMessage(sysex, 4)));
-    EXPECT_TRUE(collector.push(juce::MidiMessage::controllerEvent(1, 7, 99)));
-    EXPECT_TRUE(collector.push(juce::MidiMessage::programChange(1, 5)));
-    EXPECT_TRUE(collector.push(juce::MidiMessage::midiClock()));
+    EXPECT_TRUE(collector.push(arrivingNow(juce::MidiMessage::controllerEvent(1, 7, 99))));
+    EXPECT_TRUE(collector.push(arrivingNow(juce::MidiMessage::programChange(1, 5))));
+    EXPECT_TRUE(collector.push(arrivingNow(juce::MidiMessage::midiClock())));
     juce::MidiBuffer out;
     collector.removeNextBlockOfMessages(out, 512);
     EXPECT_EQ(out.getNumEvents(), 3);

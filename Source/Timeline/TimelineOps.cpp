@@ -832,7 +832,7 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
             result = hostOp(where, runPlaceSectionOp(*opObj, doc, sectionOps));
         else if (opName == "clearRange") {
             juce::String phrase;
-            result = hostOp(where, runClearRangeOp(*opObj, doc, phrase));
+            result = hostOp(where, runClearRangeOp(*opObj, doc, phrase, host != nullptr ? host->tempoMap() : nullptr));
             if (result.ok)
                 parts.add(phrase);
         } else
@@ -847,9 +847,10 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
 
     if (const auto markerText = describeMarkers(markers); markerText.isNotEmpty())
         parts.add(markerText);
-    if (const auto madeText = describeMadeSections(sectionOps.made); madeText.isNotEmpty())
+    const TempoMapData* meter = host != nullptr ? host->tempoMap() : nullptr;
+    if (const auto madeText = describeMadeSections(sectionOps.made, meter); madeText.isNotEmpty())
         parts.add(madeText);
-    if (const auto placedText = describePlacedSections(sectionOps.placed); placedText.isNotEmpty())
+    if (const auto placedText = describePlacedSections(sectionOps.placed, meter); placedText.isNotEmpty())
         parts.add(placedText);
 
     // Sentence-cased once at the end rather than per part, so the parts read as one sentence

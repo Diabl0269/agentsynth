@@ -805,6 +805,9 @@ std::optional<ModuleComponent::Port> ModuleComponent::getPortForPoint(juce::Poin
 // jack/module, so a control's own setTooltip() (juce::SettableTooltipClient) is unaffected;
 // juce::TooltipWindow only calls this while the mouse is actually over this component.
 juce::String ModuleComponent::getTooltip() {
+    for (auto* dot : parkedDotButtons_)
+        if (dot->getBounds().contains(synth::ui::pointerIn(*this)))
+            return dot->getTooltip();
     if (const auto shaped = shapedTooltipAtPointer(); shaped.isNotEmpty())
         return shaped;
     // A docked port widget's name fades in with zoom; while it is faded, or when it is ellipsised, the tooltip
@@ -906,6 +909,7 @@ void ModuleComponent::resized() {
     // --- Default Layout ---
     layoutDefaultContent(/*apply*/ true);
     syncModDotButtons(); // the dots follow their knobs
+    syncParkedDotButtons();
 }
 
 void ModuleComponent::refreshPortLayout() {

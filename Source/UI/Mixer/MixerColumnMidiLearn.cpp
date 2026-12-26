@@ -150,7 +150,8 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
         menu.addSeparator();
     }
     if (!graphEditor_->onMidiLearnRequested) {
-        synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
+        synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName(),
+                                                "strip:" + juce::String(nodeId_.uid) + ":" + param.paramID);
         if (menu.getNumItems() > 0)
             showContextMenuHook_(menu);
         return; // the MIDI Remote host isn't wired (headless build)
@@ -191,7 +192,8 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
 
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
     // After the MIDI block, as on every card knob: the item sits in the same place on every control's menu.
-    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
+    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName(),
+                                            "strip:" + juce::String(nodeId_.uid) + ":" + param.paramID);
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
@@ -241,31 +243,32 @@ void MixerColumnComponent::showSoloMidiLearnMenu() {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
-    synth::ui::asksynthy::appendControlItem(menu, "Solo", header_.getDisplayName());
+    synth::ui::asksynthy::appendControlItem(menu, "Solo", header_.getDisplayName(),
+                                            "strip:" + juce::String(nodeId_.uid) + ":solo");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
 }
 
-// The learnable control that is, or holds, `control`, named for the ask-about key; empty when there is none.
-juce::String MixerColumnComponent::askLabelFor(const juce::Component* control) const {
-    for (const auto* c = control; c != nullptr && c != this; c = c->getParentComponent())
-        for (const auto& e : midiLearnableEntries_)
-            if (e.component == c) {
-                const auto name = e.isSolo             ? juce::String("Solo")
-                                  : e.param != nullptr ? e.param->getName(100)
-                                                       : e.targetName;
-                return synth::ui::asksynthy::controlLabel(name, header_.getDisplayName());
-            }
-    return {};
+synth::ui::asksynthy::ControlRef MixerColumnComponent::controlOwner() const {
+    synth::ui::asksynthy::ControlRef ref;
+    ref.owner = synth::ui::asksynthy::ControlRef::Owner::strip;
+    ref.canvas = graphEditor_;
+    ref.node = nodeId_.uid;
+    ref.ownerName = header_.getDisplayName();
+    return ref;
 }
 
-juce::String synth::ui::asksynthy::mixerControlLabel(juce::Component* focused) {
-    if (focused == nullptr)
-        return {};
-    if (auto* column = focused->findParentComponentOfClass<MixerColumnComponent>())
-        return column->askLabelFor(focused);
-    return {};
+std::optional<synth::ui::asksynthy::ControlRef> MixerColumnComponent::controlAt(const juce::Component& within) const {
+    for (const auto* c = &within; c != nullptr && c != this; c = c->getParentComponent())
+        for (const auto& e : midiLearnableEntries_)
+            if (e.component == c) {
+                auto ref = controlOwner();
+                ref.name = e.isSolo ? juce::String("Solo") : e.param != nullptr ? e.param->getName(100) : e.targetName;
+                ref.control = e.isSolo ? juce::String("solo") : e.param != nullptr ? e.param->paramID : e.targetName;
+                return ref;
+            }
+    return std::nullopt;
 }
 
 // ============================================================================

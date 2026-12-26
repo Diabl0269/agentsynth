@@ -3,6 +3,10 @@
 target_sources(Core PRIVATE
     Source/Mixer/ChannelGainStaging/ChannelGainStaging.h
     Source/Mixer/ChannelGainStaging/ChannelGainStaging.cpp
+    Source/Mixer/ChannelGainStaging/ChannelStagingRun.h
+    Source/Mixer/ChannelGainStaging/ChannelStagingRun.cpp
+    Source/Mixer/ChannelGainStaging/ChannelStagingController.h
+    Source/Mixer/ChannelGainStaging/ChannelStagingController.cpp
     Source/Timeline/ClipResample.h
     Source/Timeline/InstrumentTrackOpReader.cpp
     Source/Timeline/InstrumentTrackOpReader.h
@@ -27,8 +31,14 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineValidatorSections.h
     Source/Timeline/TimelineDoc/TimelineDocFolders.cpp
     Source/Timeline/TimelineDoc/TimelineDocFreeze.cpp
+    Source/Timeline/TrackFolderNesting.cpp
+    Source/Timeline/TrackFolderNesting.h
     Source/Timeline/TrackFolders.h
     Source/Timeline/TakeComp.cpp
     Source/Timeline/TakeComp.h
+    Source/Timeline/PunchReplace.cpp
+    Source/Timeline/PunchReplace.h
+    Source/Transport/PunchCommands.cpp
+    Source/Transport/PunchCommands.h
     Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
 )

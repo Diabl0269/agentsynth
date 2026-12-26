@@ -781,6 +781,18 @@ TEST_F(SamplerModuleTest, ExtraStateCarriesTheLoadedFile) {
     file.deleteFile();
 }
 
+// Regression test for FRO3266: a restore that could not open its file forgot the path.
+TEST_F(SamplerModuleTest, ARestoredStateWithAMissingFileKeepsItsPath) {
+    auto missing = synth::test::uniqueTempFile("sampler-unplugged.wav");
+    missing.deleteFile();
+    juce::DynamicObject::Ptr state = new juce::DynamicObject();
+    state->setProperty("sampleFile", missing.getFullPathName());
+
+    module->setExtraState(juce::var(state.get()));
+
+    EXPECT_EQ(module->getExtraState().getProperty("sampleFile", {}).toString(), missing.getFullPathName());
+}
+
 TEST_F(SamplerModuleTest, TrustedGraphJSONRestoresTheSample) {
     auto file = writeRampWav("sampler-graphstate-146.wav", 1024);
 

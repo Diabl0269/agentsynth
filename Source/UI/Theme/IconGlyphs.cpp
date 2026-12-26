@@ -92,20 +92,24 @@ void paintCross(juce::Graphics& g, juce::Rectangle<float> inner) {
     g.drawLine(inner.getX(), inner.getBottom(), inner.getRight(), inner.getY(), 1.6f);
 }
 
+// The head sits higher in the square than the point is low, so the finished ink is moved onto the square's centre. The
+// joints are round: a mitred point would spill out of the square.
 void paintPin(juce::Graphics& g, juce::Rectangle<float> area, bool pinned) {
     const auto square = centredSquare(area);
     const float headR = square.getWidth() * 0.22f;
     const auto centre = square.getCentre();
-    juce::Path p;
-    p.addEllipse(centre.x - headR, square.getY() + headR * 0.4f, headR * 2.0f, headR * 2.0f);
-    p.addTriangle(centre.x - headR * 0.7f, square.getY() + headR * 1.8f, centre.x + headR * 0.7f,
-                  square.getY() + headR * 1.8f, centre.x, square.getBottom());
+    juce::Path pin;
+    pin.addEllipse(centre.x - headR, square.getY() + headR * 0.4f, headR * 2.0f, headR * 2.0f);
+    pin.addTriangle(centre.x - headR * 0.7f, square.getY() + headR * 1.8f, centre.x + headR * 0.7f,
+                    square.getY() + headR * 1.8f, centre.x, square.getBottom());
+    juce::Path ink;
     if (pinned) {
-        p.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f, centre.x, centre.y));
-        g.fillPath(p);
+        ink = pin;
+        ink.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f));
     } else {
-        g.strokePath(p, juce::PathStrokeType(1.4f));
+        juce::PathStrokeType(1.4f, juce::PathStrokeType::curved).createStrokedPath(ink, pin);
     }
+    g.fillPath(ink, juce::AffineTransform::translation(centre - ink.getBounds().getCentre()));
 }
 
 // Three dots drawn rather than a text ellipsis, so the glyph never depends on font coverage.
@@ -223,12 +227,12 @@ void paintLaneMarker(juce::Graphics& g, juce::Rectangle<float> area, bool mod) {
         g.strokePath(path, stroke);
         return;
     }
-    path.startNewSubPath(at(1, 11));
-    path.lineTo(at(5, 4));
-    path.lineTo(at(9, 8));
-    path.lineTo(at(13, 2));
+    path.startNewSubPath(at(1, 11.5f));
+    path.lineTo(at(5, 4.5f));
+    path.lineTo(at(9, 8.5f));
+    path.lineTo(at(13, 2.5f));
     g.strokePath(path, stroke);
-    for (const auto dot : {at(5, 4), at(9, 8)})
+    for (const auto dot : {at(5, 4.5f), at(9, 8.5f)})
         g.fillEllipse(juce::Rectangle<float>(3.2f * scale, 3.2f * scale).withCentre(dot));
 }
 
@@ -471,6 +475,25 @@ void paintEdit(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// One note standing between two beat lines, on a 14 x 14 grid.
+void paintSync(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto square = centredSquare(area);
+    const float scale = square.getWidth() / 14.0f;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(square.getX() + x * scale, square.getY() + y * scale);
+    };
+    juce::Path lines;
+    for (const float x : {1.5f, 12.5f}) {
+        lines.startNewSubPath(at(x, 2.0f));
+        lines.lineTo(at(x, 12.0f));
+    }
+    lines.startNewSubPath(at(8.4f, 9.2f));
+    lines.lineTo(at(8.4f, 2.6f));
+    g.strokePath(lines,
+                 juce::PathStrokeType(1.3f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillEllipse(juce::Rectangle<float>(3.6f * scale, 2.7f * scale).withCentre(at(6.8f, 9.6f)));
+}
+
 // Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
 void paintNote(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
@@ -686,6 +709,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
     case Glyph::Edit:
         paintEdit(g, area);
         break;
+    case Glyph::Sync:
+        paintSync(g, area);
+        break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:
     case Glyph::SocialGitHub:
@@ -695,5 +721,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     }
 }
+
+// Named for the Sync pills, which need this one glyph and not the whole list.
+extern const Glyph kSyncGlyph;
+const Glyph kSyncGlyph = Glyph::Sync;
 
 } // namespace synth::theme

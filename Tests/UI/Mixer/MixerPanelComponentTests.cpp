@@ -4,7 +4,7 @@
 // (newPatchForTest() + simulateAddAudioTrackClick(), the ChannelFlow suite's own rig style).
 #include "../../TestWait.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
-#include "../Layout/ChipSweepSupport.h"
+#include "../Layout/ChipSweepLitChip.h"
 #include "../SourceScan.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
@@ -736,9 +736,11 @@ TEST(MixerChipSweepTest, TheTimelineTransportRowChipsAreAsTallAsTheirChipAndRing
                   Site{"Tempo", &panel.getTempoLane().toggleButton(), false}}) {
                 SCOPED_TRACE(site.name);
                 ASSERT_TRUE(site.button->isVisible()); // not isShowing: headless Linux has no native window
-                EXPECT_GE(site.button->getHeight(),
-                          (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
-                              synth::ui::kChipRingPad);
+                // A neutral chip draws its ring inside itself, so it needs no room around it.
+                if (!site.button->isNeutral())
+                    EXPECT_GE(site.button->getHeight(),
+                              (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
+                                  synth::ui::kChipRingPad);
                 measured += expectLitChipWhole(panel, *site.button, theme, window, site.clickable);
             }
             panel.setLookAndFeel(nullptr);
@@ -783,7 +785,18 @@ TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
         {"Source/UI/ModuleViews/ShapeEditor/PitchGridRows.cpp", "the pitch grid's Snap"},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelToolbar.cpp", "the mixer bar (MixerChipSweepTest)"},
         {"Source/UI/Timeline/ClipSizingButton.cpp", "the timeline's Sizing"},
-        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp", "the timeline's Add Track and Snap"},
+        // Neutral chips and cells draw their ring inside themselves: PaintedBounds.h measures them on their bars
+        // (TimelineBarPaintTest, EditToolStripPaintTest, MixerTopBarRingTest).
+        {"Source/UI/Layout/DetachablePanelHost/DockBackButton.h", "a detached window's Dock back (neutral)"},
+        {"Source/UI/Layout/SidePane/SidePaneToggleButton.cpp", "the side pane button (neutral)"},
+        {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "the Draw tool's cell (neutral)"},
+        {"Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.cpp",
+         "the audio clip editor's selection strip (neutral)"},
+        {"Source/UI/Timeline/EditToolStrip.cpp", "the edit tools' cells (neutral)"},
+        {"Source/UI/Timeline/FollowPlayheadButton.h", "Follow (neutral)"},
+        {"Source/UI/Timeline/TimelineTransportBar.cpp", "the transport buttons (neutral)"},
+        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTopBar.cpp", "the timeline's Add Track and Snap"},
+        {"Source/UI/Timeline/TransportRowFold.cpp", "the timeline's More button (neutral)"},
         {"Source/UI/Timeline/TempoLane/TempoLane.cpp", "the timeline's Tempo button, on the Add row"},
     };
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts())

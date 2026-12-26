@@ -79,7 +79,7 @@ python3 Tools/ui-verify/run.py Tools/ui-verify/scenarios/poly-switch-chain.yaml 
 ```
 
 Screenshots and a `run.log` land in the output folder (one per scenario when a directory runs), plus an MP4 with
-`record: true` and a saved project with `save_project: <name>`. `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
+`record: true` and a saved project with `save_project: <name>` (`save_project_chat: true` puts the open AI chat in it, and the project opens on that chat). `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
 `proof/<name>.png` and cuts a short clip around it ([Proof marks](../../docs/development/test-mode.md#proof-marks)); a
 recorded video is made of the same frames. A `mark` after a `glide` cuts its clip from the glide's first frame, cropped to the glide's `crop` and scaled up, and fails when that crop holds fewer than three distinct in-between frames. `stale_pixel_check: true` fails a step that leaves
 pixels on screen that a full repaint would not draw, with the pictures in `stale-step-NN/`
@@ -128,6 +128,12 @@ and a Reverb, a folded track macro below it, and a loose Reverb between them, wi
 open) with a Compressor lane on each track and an LFO on Audio 1's Ratio lane;
 `UiVerifyCrossTrackLanesFixture.DISABLED_WritesCrossTrackLanesProject` regenerates it and
 `scenarios/mod-row-cross-track-drag.yaml` and `scenarios/mod-row-key-move-across-lanes.yaml` drive it.
+
+`fixtures/eq-compare-band.agsproj` is a ten-track song of looped audio clips (a Drums folder, a Synths bus, an EQ on
+every track) whose tracks overlap in frequency, and `eq-compare-alone.agsproj` its Guitar track by itself;
+`fixtures/make_eq_compare_band.py` writes both. The `eq-compare-*` scenarios use them, and `eq-suggest-*` the first.
+`fixtures/eq-suggest-held.agsproj` (two held notes: nothing to suggest) and `eq-suggest-full.agsproj` (all 24 EQ bands in
+use) are written by `fixtures/make_eq_suggest.py`.
 
 `fixtures/macro-card-drops.agsproj` holds an open track macro (a Channel Strip) beside folded macros, and
 `scenarios/macro-card-drops.yaml` drops the strip's Left and Right cables on a folded card and on its input jack;

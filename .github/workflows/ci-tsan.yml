@@ -120,9 +120,19 @@ jobs:
         CACHE_WARM_EXPECTED: "false"
       run: bash scripts/ci-cache-check.sh
 
+    # Skips the save when it would crowd out main's caches (scripts/ci-cache-room.sh).
+    - name: Check cache room
+      id: tsan-ccache-room
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        REPLACED_PREFIX: ${{ runner.os }}-tsan-ccache-${{ github.ref_name }}-
+      run: bash scripts/ci-cache-room.sh
+
     - name: Save ccache
       id: tsan-ccache-save
-      if: always()
+      if: always() && steps.tsan-ccache-room.outputs.save == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}

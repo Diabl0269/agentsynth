@@ -1,0 +1,70 @@
+# An automation lane's header by keyboard: Tab walks its name and chips before it leaves the Timeline.
+#
+# What a user does:
+#   1. Opens the lane-rows project (a Cutoff lane), shows the timeline and opens the automation.
+#   2. With the Cutoff lane focused presses Tab: name, Read / Write, Add mod, "+", each with the ring.
+#   3. Shift+Tab goes back to "Add mod"; Tab past the "+" goes on to the next area, no longer in the lane.
+#   4. With a point selected the header value is a button: Tab from the name reaches it, before Read / Write, and Return
+#      opens the value box.
+record: true
+pop_check: {undo: false} # its Undo click would take the focus the keys need
+save_project: lane-header-keys
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - key: {keys: home, target: Cutoff automation lane}
+  - wait: {settleMs: 300}
+  - expect: {id: Cutoff automation lane, hasFocus: true}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: stop-0-row}
+  - key: {keys: tab}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > Change parameter of Cutoff", hasFocus: true}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: stop-1-name}
+  - mark: {check: 1, name: tab-on-the-name}
+  - key: {keys: tab}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > Read / Write", hasFocus: true}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: stop-2-read}
+  - mark: {check: 1, name: tab-on-read-write}
+  - key: {keys: tab}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > Add mod", hasFocus: true}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: stop-3-add-mod}
+  - mark: {check: 1, name: tab-on-add-mod}
+  - key: {keys: tab}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > More actions", hasFocus: true}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: stop-4-more}
+  - mark: {check: 1, name: tab-on-more-actions}
+  - key: {keys: shift+tab}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > Add mod", hasFocus: true}
+  - mark: {check: 2, name: shift-tab-goes-back}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > More actions", hasFocus: false}
+  - expect: {id: Cutoff automation lane, hasFocus: false}
+  - mark: {check: 3, name: tab-leaves-the-lane}
+  # 4. with a point selected the value in the header is one more stop (the lane starts empty: a pen stroke fills it)
+  - click: {id: timelineToolDraw}
+  - drag: {from: automationLaneState, fromX: 24, fromY: 12, to: automationLaneState, toX: 120, toY: 28, steps: 20}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - key: {keys: "cmd+a", target: Cutoff automation lane}
+  - wait: {settleMs: 500}
+  - key: {keys: tab, target: "Cutoff automation lane > Change parameter of Cutoff"}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane > Cutoff selected point value", hasFocus: true}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: stop-value}
+  - mark: {check: 4, name: tab-on-the-value}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - screenshot: {id: Cutoff automation lane, scale: 4, name: value-box}
+  - mark: {check: 4, name: return-opens-the-box}

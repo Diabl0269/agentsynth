@@ -13,6 +13,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentTimelineOpsHost.cpp
     Source/MainComponent/MainComponentTimelineOpsHostSounds.cpp
     Source/MainComponent/MainComponentSetup.cpp
+    Source/MainComponent/HandOnLaneWiring.h
+    Source/MainComponent/HandOnLaneWiring.cpp
     Source/MainComponent/MainComponentAddList.cpp
     Source/MainComponent/MainComponentSetupToolbar.cpp
     Source/MainComponent/MainComponentSetupTimeline.cpp
@@ -104,8 +106,12 @@ set(APPUI_SOURCES
     Source/UI/Timeline/CursorGlide/PhysicalKeyState.cpp
     Source/UI/Timeline/TrackChannelLinkController.h
     Source/UI/Timeline/TrackChannelLinkController.cpp
+    Source/UI/Timeline/TrackSwitches.cpp
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineRulerClock.cpp
+    Source/UI/Timeline/TransportReadout.h
+    Source/UI/Timeline/TransportReadout.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp
@@ -153,7 +159,10 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerMeter.cpp
     Source/UI/Mixer/MixerMeterReadout.h
     Source/UI/Mixer/MixerMeterReadout.cpp
+    Source/UI/Mixer/MixerLoudnessReadouts.h
+    Source/UI/Mixer/MixerLoudnessReadouts.cpp
     Source/UI/Mixer/MixerValueField.h
+    Source/UI/Mixer/MixerStripText.cpp
     Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
     Source/UI/Mixer/MixerFaderSlider.h
@@ -286,6 +295,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/ExitEnterRowSlots.h
     Source/UI/Layout/FocusRing.h
     Source/UI/Layout/FocusRing.cpp
+    Source/UI/Layout/HitLight.h
+    Source/UI/Layout/HitLight.cpp
     Source/UI/Layout/FocusVisible.h
     Source/UI/Layout/FocusVisible.cpp
     Source/UI/Layout/KeyRing.h
@@ -317,6 +328,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/AutomationLaneEditor.cpp
     Source/UI/Timeline/AutomationLaneEditorPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorValueField.cpp
+    Source/UI/Timeline/AutomationLaneEditorPointMenu.cpp
     Source/UI/Timeline/AutomationLaneEditorStretch.cpp
     Source/UI/Timeline/AutomationLaneEditorDrawnPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorCurvePath.cpp
@@ -481,6 +493,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentAudioDrop.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentWavetable.cpp
+    Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h
+    Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentLayout.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentPaint.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp
@@ -570,6 +584,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp
     Source/UI/MidiRemote/Detect/DetectModeController.h
     Source/UI/MidiRemote/Detect/DetectModeController.cpp
+    Source/UI/MidiRemote/Detect/DetectTypeRow.cpp
     Source/UI/MidiRemote/AddController/AddControllerPopover.h
     Source/UI/MidiRemote/AddController/AddControllerPopover.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h
@@ -585,6 +600,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceGroupDrag.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceMotion.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceView.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceFollow.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.cpp
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.h
@@ -803,6 +819,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyGeometry.h
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.h
     Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp

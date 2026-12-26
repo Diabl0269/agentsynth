@@ -67,6 +67,13 @@ frozen track, `addClip`, `addLane` and `moveClipToTrack` into it refuse, and tim
 track is frozen (they would leave the copy behind). Reading is not locked, and neither are mute, solo, name, colour, fader or
 pan. The UI says why ("Unfreeze <track> to edit it"). Duplicating a frozen track copies the music, unfrozen.
 
+A refused time or section edit (move, place again, option-drag copy, delete with bars, variation switch, or a paste or
+Option copy-drag that would grow a section) changes nothing, adds no undo step and shows one warning toast over the
+timeline, "Unfreeze <track> to move sections or change time", naming the first frozen track. The doc keeps the reason
+(`TimelineDoc::takeRefusal`) and `AppUndoManager::recordTimelineChange`, which every such gesture goes through, reports it
+once (`onTimelineEditRefused`), so a new gesture needs no message of its own. An AI `placeSection` plan is refused before
+it applies and says the same in the reply.
+
 ## Unfreeze
 
 One undo step that clears `Track::freeze`. The engine switches the chain on and the copy off at the next publish. The rendered

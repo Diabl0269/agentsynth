@@ -37,6 +37,34 @@ void ModulatorBand::rebuildProxyLane(float defaultValue) {
         editor_->setActiveLane(proxyLane_);
 }
 
+// The row's value slot shows the keyboard-cursor point's amount while it is selected, else the first selected one's.
+void ModulatorBand::reportSelection() {
+    if (!onSelectedValue)
+        return;
+    std::optional<juce::String> text;
+    const auto* lane = proxy_.getLane(proxyLane_);
+    if (editor_ != nullptr && lane != nullptr) {
+        const auto& selection = editor_->getPointSelection();
+        const auto cursor = selection.getCursor();
+        if (selection.size() > 1) {
+            text = juce::String(selection.size()) + " points";
+        } else if (!selection.isEmpty()) {
+            const double beat =
+                cursor.has_value() && selection.contains(*cursor) ? *cursor : selection.getSelected().front();
+            for (const auto& p : lane->points)
+                if (p.beat == beat)
+                    text = amountText(p.value);
+        }
+    }
+    onSelectedValue(text);
+}
+
+std::optional<LaneTypedEdit> ModulatorBand::beginSelectedEdit() {
+    if (editor_ == nullptr)
+        return std::nullopt;
+    return editor_->beginTypedEdit(editor_->getPointSelection().getSelected());
+}
+
 // The proxy follows the real doc, never the reverse: these writes are the band's own (syncingProxy_), so
 // timelineChanged() does not mistake them for an edit to commit.
 void ModulatorBand::syncProxy() {
@@ -61,6 +89,7 @@ void ModulatorBand::syncProxy() {
         removeBeats.push_back(point.beat);
     proxy_.editBreakpoints(proxyLane_, removeBeats, wanted);
     repaint();
+    reportSelection();
 }
 
 // The editor committed a gesture to the proxy (one mutation per gesture): that gesture becomes ONE timeline
@@ -88,6 +117,7 @@ void ModulatorBand::commitProxy() {
     if (real != nullptr ? samePoints(real->points, points) : points.empty())
         return;
     writeToRealDoc(points);
+    reportSelection();
 }
 
 void ModulatorBand::createLaneWithPoint(double beat, double value) {

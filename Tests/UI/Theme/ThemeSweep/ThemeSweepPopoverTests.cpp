@@ -1,10 +1,10 @@
 // ThemeSweepPopoverTests.cpp -- the popovers (the content of a juce::CallOutBox, opened through PopupHost) in every
-// built-in theme. A popover's content must paint an opaque themed panel of its own: the call-out's bubble behind it is
-// JUCE's translucent dark scheme, so a content that paints nothing showed dark rows on a dark ghost in the light theme
-// (the pen's shape flyout). Every content class named in PopoverRegistry.h must be listed here, either swept or
-// exempt with a reason; a new popover content that is in neither fails ThemeSweepPopovers.EveryPopoverContentIsListed
-// (docs/layout/theming.md, "Theme sweep guard").
+// built-in theme. A popover opens over a card, so it has a ground, a hover and a line of its own (PopoverTheme.h):
+// its ground and its line must stand off the card, and its text must read on both grounds. Every content class named in
+// PopoverRegistry.h must be listed here, either swept or exempt with a reason; a new popover content that is in neither
+// fails ThemeSweepPopovers.EveryPopoverContentIsListed (docs/layout/theming.md, "Theme sweep guard").
 #include "../../Layout/PopoverRegistry.h"
+#include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "Transport/TransportService.h"
@@ -14,11 +14,16 @@
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
+#include "UI/Graph/ModDot/ModDotPanelFrame.h"
 #include "UI/ModuleViews/EQKeyList.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/PopoverTheme.h"
+#include "UI/Theme/ThemeLoader.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
@@ -66,6 +71,9 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return std::make_unique<synth::ui::DrumIdeasPanel>([ctx] { return ctx; });
                         },
                         {}});
+        list.push_back({"MakeASoundPanel",
+                        [] { return std::make_unique<synth::ui::MakeASoundPanel>("Create adds a new track."); },
+                        {}});
         list.push_back({"UsageCard",
                         [] {
                             auto summary = synth::UsageSummary::of(true, 7, 30);
@@ -100,6 +108,7 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return std::make_unique<Owned>();
                         },
                         {}});
+        list.push_back({"EQComparePopover", [] { return synth::test::makeComparePopover(); }, {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
         list.push_back({"GrooveFeelPanel",
                         [] {
@@ -129,6 +138,15 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return panel;
                         },
                         {}});
+        list.push_back(
+            {"FormulaPanel",
+             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x)*x"}); },
+             {}});
+        // The same box with a mistake in the text.
+        list.push_back(
+            {"FormulaPanel",
+             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x"}); },
+             {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :
@@ -151,6 +169,20 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
     }();
     return surfaces;
 }
+
+/** `content` on the anchor the way launchPopover hosts it: marked, its colours read again. */
+void showAsPopover(SweepEnvironment& env, juce::Component& content) {
+    synth::theme::markPopoverSurface(content);
+    env.anchor().addAndMakeVisible(content);
+    content.sendLookAndFeelChange();
+}
+
+juce::Colour popoverGroundOf(const synth::theme::Theme& theme) {
+    return synth::theme::windowBackgroundFor(synth::theme::popoverThemeOf(theme));
+}
+
+constexpr double kMinLineOnCard = 3.0;
+constexpr double kMinGroundOnCard = 1.25; // a dark theme's lighter panel; a light theme has nowhere lighter to go
 
 double luminance(juce::Colour c) {
     return 0.2126 * c.getFloatRed() + 0.7152 * c.getFloatGreen() + 0.0722 * c.getFloatBlue();
@@ -186,7 +218,7 @@ TEST(ThemeSweepPopovers, TheShapeFlyoutIsAnOpaqueThemedPanelWithReadableRowsInEv
     for (const auto& theme : sweepThemes()) {
         SweepEnvironment env(theme);
         auto content = popoverSurfaces().front().make();
-        env.anchor().addAndMakeVisible(*content);
+        showAsPopover(env, *content);
         auto& flyout = static_cast<DrawShapeFlyout&>(*content);
         const auto image = renderToImage(flyout);
         writeSweepPng("popover-shape-flyout", theme.id, image);
@@ -201,9 +233,7 @@ TEST(ThemeSweepPopovers, TheShapeFlyoutIsAnOpaqueThemedPanelWithReadableRowsInEv
             EXPECT_EQ(pixel.getAlpha(), 255) << theme.id << ": probe at " << p.x << "," << p.y << " is not opaque";
         }
         probesByTheme[theme.id.toStdString()] = pixels;
-        // The panel is the theme's window colour, not the call-out's dark scheme.
-        EXPECT_EQ(pixels[5], synth::theme::windowBackgroundFor(theme))
-            << theme.id; // bottom edge, under no lit row, clear of the text
+        EXPECT_EQ(pixels[5], popoverGroundOf(theme)) << theme.id; // bottom edge, under no lit row, clear of the text
 
         for (const auto shape : synth::ui::kAllDrawShapes) {
             auto* row = flyout.getRow(shape);
@@ -211,7 +241,7 @@ TEST(ThemeSweepPopovers, TheShapeFlyoutIsAnOpaqueThemedPanelWithReadableRowsInEv
             // A pixel inside the row, right of the shortcut text: what the text is drawn over (the current row's lit
             // fill included).
             const auto behind = image.getPixelAt(row->getRight() - 4, row->getBounds().getCentreY());
-            const auto& colours = theme.colors;
+            const auto colours = synth::theme::popoverThemeOf(theme).colors;
             EXPECT_GE(contrastRatio(colours.textPrimary, behind), kMinTextContrast)
                 << theme.id << ": the " << drawShapeName(shape) << " row's name";
             const auto hint = flyout.getCurrentShape() == shape ? colours.textPrimary : colours.textMuted;
@@ -241,7 +271,7 @@ TEST(ThemeSweepPopovers, TheLitGenreChipReadsAndShowsItsAccentBorderInEveryTheme
         SweepEnvironment env(theme);
         auto content = popoverSurfaces().at(1).make();
         ASSERT_EQ(popoverSurfaces().at(1).content, "DrumIdeasPanel");
-        env.anchor().addAndMakeVisible(*content);
+        showAsPopover(env, *content);
         auto& panel = static_cast<synth::ui::DrumIdeasPanel&>(*content);
         using synth::ui::drumideas::Style;
         ASSERT_EQ(panel.getSelectedStyle(), static_cast<int>(Style::House)) << "the stored genre opens lit";
@@ -274,11 +304,11 @@ TEST(ThemeSweepPopovers, TheControlPanelIsAnOpaqueThemedPanelWithReadableCaption
     for (const auto& theme : sweepThemes()) {
         SweepEnvironment env(theme);
         auto panel = entry->make();
-        env.anchor().addAndMakeVisible(*panel);
+        showAsPopover(env, *panel);
         const auto image = renderToImage(*panel);
         writeSweepPng("popover-control-panel", theme.id, image);
         const auto behind = image.getPixelAt(panel->getWidth() - 5, panel->getHeight() / 2);
-        EXPECT_EQ(behind, synth::theme::windowBackgroundFor(theme)) << theme.id;
+        EXPECT_EQ(behind, popoverGroundOf(theme)) << theme.id;
         int captions = 0;
         for (auto* child : panel->getChildren())
             if (auto* caption = dynamic_cast<juce::Label*>(child); caption != nullptr && caption->isVisible()) {
@@ -298,14 +328,111 @@ TEST(ThemeSweepPopovers, TheEqKeyListAndHintLineReadInEveryTheme) {
     for (const auto& theme : sweepThemes()) {
         SweepEnvironment env(theme);
         synth::ui::EQKeyList list(nullptr);
-        env.anchor().addAndMakeVisible(list);
+        showAsPopover(env, list);
         const auto image = renderToImage(list);
         writeSweepPng("popover-eq-keys", theme.id, image);
-        const auto background = synth::theme::windowBackgroundFor(theme);
+        const auto background = popoverGroundOf(theme);
+        const auto colours = synth::theme::popoverThemeOf(theme).colors;
         EXPECT_EQ(image.getPixelAt(list.getWidth() / 2, list.getHeight() - 5), background) << theme.id;
-        EXPECT_GE(contrastRatio(theme.colors.textMuted, background), kMinTextContrast) << theme.id;
-        EXPECT_GE(contrastRatio(theme.colors.textPrimary, theme.colors.surfaceHi), kMinTextContrast) << theme.id;
-        EXPECT_GE(contrastRatio(theme.colors.accent, background), 3.0) << theme.id << ": the bold link";
+        EXPECT_GE(contrastRatio(colours.textMuted, background), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(colours.textPrimary, colours.surfaceHi), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(colours.accent, background), 3.0) << theme.id << ": the bold link";
         list.setLookAndFeel(nullptr);
+    }
+}
+
+// A popover opens over a card, so it is told apart from one: its line reads on the card in every theme, its ground is
+// lighter than the card in every dark theme, and both text colours read on the ground and on a hovered row.
+TEST(ThemeSweepPopovers, ThePopoverColoursStandOffTheCardAndCarryTextInEveryTheme) {
+    for (const auto& theme : sweepThemes()) {
+        const auto card = synth::theme::windowBackgroundFor(theme);
+        const auto c = synth::theme::popoverThemeOf(theme).colors;
+        EXPECT_EQ(c.surface.getAlpha(), 255) << theme.id << ": the canvas never shows through a popover";
+        EXPECT_GE(contrastRatio(c.border, card), kMinLineOnCard) << theme.id << ": the line on the card";
+        if (luminance(card) < 0.5)
+            EXPECT_GE(contrastRatio(c.surface, card), kMinGroundOnCard) << theme.id << ": the ground on the card";
+        EXPECT_LT(c.border.getSaturation(), theme.colors.accent.getSaturation())
+            << theme.id << ": the line is neutral, the accent means picked";
+        for (const auto ground : {c.surface, c.surfaceHi})
+            for (const auto text : {c.textPrimary, c.textMuted})
+                EXPECT_GE(contrastRatio(text, ground), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(c.accent, c.surface), 3.0) << theme.id << ": the focus ring on the ground";
+    }
+}
+
+// A content either paints the popover's ground or paints none and shows the box's: never the card's colour.
+TEST(ThemeSweepPopovers, EveryContentSitsOnThePopoverGroundInEveryTheme) {
+    juce::MessageManager::getInstance();
+    for (const auto& theme : sweepThemes())
+        for (const auto& surface : popoverSurfaces()) {
+            if (!surface.make)
+                continue;
+            SweepEnvironment env(theme);
+            auto content = surface.make();
+            showAsPopover(env, *content);
+            const auto pixel = renderToImage(*content).getPixelAt(2, content->getHeight() - 3);
+            if (pixel.getAlpha() > 0)
+                EXPECT_EQ(pixel, popoverGroundOf(theme)) << theme.id << ": " << surface.content;
+            content->setLookAndFeel(nullptr);
+        }
+}
+
+// The two windows a popover opens in draw that ground and line themselves, with the shadow past them.
+TEST(ThemeSweepPopovers, TheCallOutAndTheDotPanelDrawTheGroundTheLineAndTheShadowInEveryTheme) {
+    juce::MessageManager::getInstance();
+    const auto hasColour = [](const juce::Image& image, int y, juce::Colour wanted) {
+        for (int x = 0; x < image.getWidth(); ++x)
+            if (image.getPixelAt(x, y) == wanted)
+                return true;
+        return false;
+    };
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        env.anchor().setSize(900, 700);
+        const auto c = synth::theme::popoverThemeOf(theme).colors;
+        juce::Component content;
+        content.setSize(200, 120);
+
+        juce::CallOutBox box(content, {400, 200, 20, 20}, &env.anchor());
+        const auto boxImage = renderToImage(box);
+        writeSweepPng("popover-call-out", theme.id, boxImage);
+        const auto inBox = box.getLocalArea(&content, content.getLocalBounds());
+        EXPECT_EQ(boxImage.getPixelAt(inBox.getCentreX(), inBox.getCentreY()), c.surface) << theme.id;
+        EXPECT_GT(boxImage.getPixelAt(inBox.getCentreX(), inBox.getBottom() + 12).getAlpha(), 0) << theme.id;
+
+        auto owned = std::make_unique<juce::Component>();
+        owned->setSize(200, 120);
+        synth::ui::ModDotPanelFrame frame(std::move(owned), env.anchor(), {100, 300, 12, 12}, {0, 0, 900, 700});
+        env.anchor().addAndMakeVisible(frame);
+        const auto frameImage = renderToImage(frame);
+        writeSweepPng("popover-dot-panel", theme.id, frameImage);
+        const auto panel = frame.placement().panel;
+        EXPECT_EQ(frameImage.getPixelAt(panel.getCentreX(), panel.getCentreY()), c.surface) << theme.id;
+        EXPECT_GT(frameImage.getPixelAt(panel.getCentreX(), panel.getBottom() + 12).getAlpha(), 0) << theme.id;
+        EXPECT_FALSE(hasColour(frameImage, panel.getCentreY(), theme.colors.border) &&
+                     theme.colors.border != c.border && theme.colors.border != c.surface)
+            << theme.id << ": the card's own line is not the popover's";
+    }
+}
+
+// A theme file written before the popover colours existed still gets a popover that stands off its own cards.
+TEST(ThemeSweepPopovers, AThemeFileWithoutPopoverColoursGetsReadableOnesOfItsOwn) {
+    for (const auto& theme : sweepThemes()) {
+        auto json = synth::theme::ThemeLoader::themeToJson(theme);
+        auto* colours = json["colors"].getDynamicObject();
+        ASSERT_NE(colours, nullptr);
+        for (const char* key : {"popoverGround", "popoverHover", "popoverEdge"}) {
+            ASSERT_TRUE(colours->hasProperty(key)) << key << " is not written";
+            colours->removeProperty(key);
+        }
+        const auto parsed = synth::theme::ThemeLoader::parseTheme(json);
+        ASSERT_TRUE(parsed.has_value()) << theme.id;
+        const auto card = synth::theme::windowBackgroundFor(*parsed);
+        const auto c = synth::theme::popoverThemeOf(*parsed).colors;
+        EXPECT_GE(contrastRatio(c.border, card), kMinLineOnCard) << theme.id;
+        if (luminance(card) < 0.5)
+            EXPECT_GE(contrastRatio(c.surface, card), kMinGroundOnCard) << theme.id;
+        for (const auto ground : {c.surface, c.surfaceHi})
+            EXPECT_GE(contrastRatio(c.textMuted, ground), kMinTextContrast) << theme.id;
     }
 }

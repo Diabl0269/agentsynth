@@ -81,11 +81,12 @@ TEST(DrumKitPadsCard, AFreshKitShowsEightPadsInTwoRowsOfFourAndTheKickIsPicked) 
     auto& grid = scene.grid();
     EXPECT_EQ(scene.pads().stepper().getValueText(), "8");
     EXPECT_EQ(grid.picked(), 0);
-    EXPECT_EQ(grid.getHeight(), 2 * DrumPadGrid::kTallPad + DrumPadGrid::kGap);
-    EXPECT_EQ(grid.padBounds(0).getPosition(), juce::Point<int>(0, 0)) << "pad 1 is top left";
-    EXPECT_EQ(grid.padBounds(3).getY(), 0);
-    EXPECT_EQ(grid.padBounds(4).getX(), 0) << "four a row";
-    EXPECT_EQ(grid.padBounds(3).getRight(), grid.getWidth());
+    constexpr int room = DrumPadGrid::kRingRoom; // the grid stands out of its pads for the focus ring
+    EXPECT_EQ(grid.getHeight(), 2 * DrumPadGrid::kTallPad + DrumPadGrid::kGap + 2 * room);
+    EXPECT_EQ(grid.padBounds(0).getPosition(), juce::Point<int>(room, room)) << "pad 1 is top left";
+    EXPECT_EQ(grid.padBounds(3).getY(), room);
+    EXPECT_EQ(grid.padBounds(4).getX(), room) << "four a row";
+    EXPECT_EQ(grid.padBounds(3).getRight(), grid.getWidth() - room);
     for (int i = 0; i < synth::drums::kMaxPads; ++i)
         EXPECT_EQ(grid.padCell(i).isVisible(), i < 8) << i;
 }
@@ -104,7 +105,7 @@ TEST(DrumKitPadsCard, TheStepperChangesTheRowsAndTheCardHeightInStepsOfFour) {
 
     scene.pads().stepper().onTypedValue("30");
     EXPECT_EQ(scene.kit().padCount(), 32) << "a typed count rounds up to a multiple of four";
-    EXPECT_EQ(scene.grid().getHeight(), DrumPadGrid::heightFor(32));
+    EXPECT_EQ(scene.grid().getHeight(), DrumPadGrid::heightFor(32) + 2 * DrumPadGrid::kRingRoom);
     EXPECT_EQ(scene.grid().padBounds(0).getHeight(), DrumPadGrid::kShortPad) << "short pads above sixteen";
     EXPECT_EQ(scene.pads().stepper().getTitle(), "Pads, 32 of 32 maximum");
     const auto estimate = synth::measureDataDrivenCardSize("Drum Kit");
@@ -211,7 +212,7 @@ TEST(DrumKitPadsCard, ThePadsAndTheirControlsHaveNamesAndTooltips) {
     scene.click(1, true);
     auto& controls = scene.pads().controls();
     EXPECT_EQ(controls.getTitle(), "Snare controls");
-    EXPECT_EQ(controls.noteCaption().getText(), "Plays on");
+    EXPECT_EQ(controls.noteCaption().getText(), "Trigger key");
     EXPECT_EQ(controls.noteStepper().getValueText(), "D1 (38)");
     EXPECT_EQ(controls.knob(PadParam::Level).getTitle(), "Level: Snare");
     EXPECT_EQ(controls.knob(PadParam::Decay).getTooltip(), "Decay: Snare");
@@ -272,7 +273,7 @@ TEST(DrumKitPadsCard, PadsPaintInEveryThemesColours) {
         const auto pad = grid.padBounds(1);
         const auto face = image.getPixelAt(pad.getCentreX(), pad.getCentreY());
         EXPECT_TRUE(closeColour(face, theme.colors.surfaceHi)) << "the pad face is the theme's raised surface";
-        const auto ring = image.getPixelAt(1, grid.padBounds(0).getCentreY());
+        const auto ring = image.getPixelAt(grid.padBounds(0).getX() + 1, grid.padBounds(0).getCentreY());
         EXPECT_TRUE(closeColour(ring, theme.colors.accent)) << "the picked pad's ring is the accent";
         grid.setLookAndFeel(nullptr);
     }

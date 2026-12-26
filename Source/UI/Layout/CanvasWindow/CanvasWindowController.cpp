@@ -1,6 +1,7 @@
 // Concern: CanvasWindowController's detach/dock-back state machine and the window's content (toolbar over canvas).
 #include "CanvasWindowController.h"
 #include "UI/Chrome/CanvasToolbar/CanvasToolbar.h"
+#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include "UI/Layout/DetachablePanelHost/DockBackSlot.h"
 
 namespace synth::ui {
@@ -45,9 +46,10 @@ CanvasWindowController::CanvasWindowController(CanvasToolbar& toolbar, juce::Com
     , canvas_(canvas)
     , appProperties_(appProperties)
     , lookAndFeel_(lookAndFeel)
-    , shortcutManager_(shortcutManager) {
-    dockBackButton_.setComponentID("dockBack");
-    dockBackButton_.onClick = [this] { setDetached(false); };
+    , shortcutManager_(shortcutManager)
+    , dockBackButton_(std::make_unique<DockBackButton>()) {
+    dockBackButton_->setComponentID("dockBack");
+    dockBackButton_->onClick = [this] { setDetached(false); };
 }
 
 // The window goes before its content, and the content lets the borrowed toolbar and canvas go without touching the
@@ -69,7 +71,7 @@ void CanvasWindowController::setDetached(bool detached) {
         // The canvas first: raiseAndFocusPanel() and Cmd+digit focus it; Tab then reaches the toolbar.
         window_->registerHostedPanelFocusRegion("canvas", canvas_);
         window_->addHostedPanelFocusRegion("canvasToolbar", toolbar_);
-        content_->setDockBackButton(&dockBackButton_);
+        content_->setDockBackButton(dockBackButton_.get());
         if (editsBlocked_)
             window_->setEditsBlocked(true, onEditRefused_);
         // A real peer before setVisible, as DetachablePanelHost::setDetached does; never on a display-less runner.

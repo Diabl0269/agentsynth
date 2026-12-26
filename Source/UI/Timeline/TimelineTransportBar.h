@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Transport/TransportService.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Graph/PickTargetOverlay/PickCandidate.h"
 #include "UI/Layout/ContextMenuPlacement.h"
-#include "UI/Layout/IconButton.h"
 #include "UI/Layout/NonModalLabel.h"
+#include "UI/Layout/SpaceClaimingButton.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Timeline/SongKeyField.h"
 #include <functional>
@@ -12,9 +14,13 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace synth {
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
+class TapTempo;  // Transport/TapTempo.h
 } // namespace synth
 
 // TimelineTransportBar — play/stop/record/loop + BPM/time-signature editors + the bar:beat
@@ -26,8 +32,8 @@ class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 // edit rather than cached. The panel's EXISTING 10 Hz poll
 // (TimelinePanelComponent::updateFromTransport) is the only thing that ever calls this bar's own
 // updateFromTransport(): no timer here, no per-frame repaint. It resyncs button visuals and
-// BPM/time-sig label text from the snapshot, and refreshes the bar:beat readout, string-diffed so
-// an unchanged tick repaints nothing.
+// BPM/time-sig label text from the snapshot, and refreshes the position readout (bars, clock time or both),
+// string-diffed so an unchanged tick repaints nothing.
 //
 // Recording is the one control this bar is NOT authoritative over: starting a take requires an
 // armed MIDI track, which only MainComponent can see. onRecordToggled reports the user's INTENT;
@@ -50,22 +56,25 @@ struct MetronomeOptions; // Transport/MetronomeOptions.h, included by the .cpps:
 
 namespace synth::ui {
 
-class FineDrag;        // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
-class PopoverSlot;     // UI/Layout/PopupHost.h
-class SideMenuGesture; // UI/Chrome/ToolbarButton/SideMenuMark.h
+class FineDrag;                   // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
+class PopoverSlot;                // UI/Layout/PopupHost.h
+class TransportReadout;           // UI/Timeline/TransportReadout.h
+enum class TimeDisplayMode : int; // the same header
+class SideMenuGesture;            // UI/Chrome/ToolbarButton/SideMenuMark.h
 
 // "Record also starts playback" (default ON): the Settings key, read at use time by the record flow and the tooltip.
 inline constexpr const char* kRecordStartsPlaybackKey = "recordStartsPlayback";
 /** Whether picking a timeline tool shows its name in the status bar (default ON); same string as the Preferences
  * switch. */
 inline constexpr const char* kTimelineToolHintKey = "timelineToolHint";
+/** The position readout's display mode ("bars", "time" or "both"; default bars). */
+inline constexpr const char* kTimeDisplayModeKey = "transportTimeDisplay";
 
 class TimelineTransportBar : public juce::Component {
 public:
     TimelineTransportBar();
     ~TimelineTransportBar() override;
 
-    void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
 
@@ -98,11 +107,6 @@ public:
     // a theme token. Every other lit glyph still uses theme.colors.accent.
     static constexpr juce::uint32 kRecordRedArgb = 0xFFE53935;
 
-    // The colour the record glyph is painting in right now — red when engaged, a neutral text
-    // colour when idle. The same accessor paintButton() itself uses, so this is the drawn state,
-    // not a parallel guess at it.
-    juce::Colour getRecordGlyphColourForTest() const { return recordButton_.glyphColour(false, false); }
-
     // Metronome + count-in. Non-owning; may be null (tests, or before MainComponent finishes
     // wiring) — the button click is then inert, matching setTransport's null contract. Whichever of
     // setMetronome()/setApplicationProperties() runs SECOND is what makes the persisted enabled
@@ -133,6 +137,48 @@ public:
     /** Clamped to 0-2; persisted, shown in the metronome button's tooltip and in the open options popover. */
     void setCountInBars(int bars);
 
+    // ---- Position readout (docs/timeline/transport.md#position-readout) ----
+
+    /** What the readout (and the ruler's bar labels) show; persisted. Switching cross-fades the readout. */
+    TimeDisplayMode getTimeDisplayMode() const noexcept { return timeDisplayMode_; }
+    void setTimeDisplayMode(TimeDisplayMode mode);
+    /** Bars, then clock time, then both: the readout's click and Return, and the rebindable cycle action. */
+    void cycleTimeDisplayMode();
+    /** Fired after the mode changed (and once at startup restore); the panel passes it on to the ruler. */
+    std::function<void(TimeDisplayMode)> onTimeDisplayModeChanged;
+    /** The beat where the song ends (its last clip's end), for the clock readout's song length; unset = 0. */
+    std::function<double()> songEndBeat;
+    /** The display text of the cycle action's key (empty: unbound), named in the readout's tooltip. */
+    void setReadoutShortcut(const juce::String& key);
+    TransportReadout& getReadout() noexcept { return *readout_; }
+
+    // ---- Tap tempo (docs/timeline/transport.md#tap-tempo) ----
+
+    /** One tap: from the second of a series on the tempo at the playhead follows the mean of the last eight gaps
+     *  (rounded to a tenth, clamped to the transport's range) and its digits ease to it; the button flashes once.
+     *  Returns the tempo it set, or nothing for a first, ignored or transport-less tap. The button, its key and the
+     *  tap action all come here. */
+    std::optional<double> tapTempo();
+    /** tapTempo() for a key: while `keyCode` stays down its auto-repeat taps nothing. */
+    std::optional<double> tapTempoFromKey(int keyCode);
+    /** Replaces the "is this key still down" read. */
+    void setKeyDownProbeForTest(std::function<bool(int)> probe) { keyDownProbe_ = std::move(probe); }
+    /** True from a tap until the pause that ends its series. */
+    bool isTapSeriesActive() const;
+    /** The id of the tap series that changed the tempo since the last call, 0 when none did: the owner folds one
+     *  series into one undo step. */
+    int takeTapSeriesId() noexcept { return std::exchange(unclaimedTapSeries_, 0); }
+    /** The display text of the tap action's key (empty: unbound), named in the button's tooltip. */
+    void setTapShortcut(const juce::String& key);
+    juce::Button& getTapButton() noexcept { return tapButton_; }
+    /** True from a tap until its flash ends. */
+    bool isTapFlashingForTest() const noexcept { return tapButton_.getToggleState(); }
+    /** Replaces the millisecond clock the taps are timed by. */
+    void setTapClockForTest(std::function<double()> clock) { tapClock_ = std::move(clock); }
+    /** True while the tempo digits are still easing to a tapped value. */
+    bool isBpmEasingForTest() const noexcept { return bpmAnim_.isRunning(); }
+    void completeBpmEaseForTest() { bpmAnim_.completeForTest(); }
+
     /** The display text of the metronome toggle's and the options' keys (empty: unbound); the metronome button's
      *  tooltip names both, with the current count-in. */
     void setMetronomeShortcuts(const juce::String& toggleKey, const juce::String& optionsKey);
@@ -144,6 +190,22 @@ public:
 
     // Fired after the Play / Stop button (or Space, which clicks it) starts the transport; not on stop.
     std::function<void()> onPlayStarted;
+
+    /** The Follow playhead button, borrowed from the panel (which owns its state and wiring) and shown right after the
+     *  metronome, with the playback buttons. It is a child of the bar from here on. */
+    void setFollowButton(juce::Component& button);
+    /** The width of what never leaves the bar: its padding, Play, the tempo and the time signature. */
+    int getFixedWidth() const;
+    /** What `control` (one of getFoldableControls) adds to the bar's width, its gap included. */
+    int getFoldWidth(const juce::Component& control) const;
+    /** The bar's own controls that may fold into the panel's More button (TransportRowFold). */
+    std::vector<juce::Component*> getFoldableControls() const;
+    /** Which of them are folded now: they are left out of the layout. */
+    std::function<bool(const juce::Component&)> isFolded;
+    /** How much of its room a control that may fold takes now (TransportRowFold::getPresence). */
+    std::function<float(const juce::Component&)> foldPresence;
+    /** Where the key picker and the metronome options grow from while their own control is folded away. */
+    std::function<juce::Component*()> foldedAnchor;
 
     // ---- test accessors ----
     juce::Button& getReturnToStartButton() noexcept { return returnToStartButton_; }
@@ -167,7 +229,7 @@ public:
     juce::Label& getBpmLabel() noexcept { return bpmLabel_; }
     juce::Label& getTimeSigLabel() noexcept { return timeSigLabel_; }
     SongKeyField& getSongKeyField() noexcept { return songKeyField_; }
-    juce::String getReadoutTextForTest() const noexcept { return lastReadoutText_; }
+    juce::String getReadoutTextForTest() const;
     /** How many times the readout's cached string actually changed (and so requested a repaint) —
      *  the test hook that proves the string-diff gate, the same counting idiom
      *  TimelinePanelComponent::getTransportUpdateCountForTest() uses. */
@@ -224,16 +286,18 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
 
 private:
-    // One of the five transport buttons: a synth::ui::IconButton (Framed) whose Glyph names the action
-    // it triggers and picks the drawn glyph. getToggleState() selects the visual: play vs stop for
-    // PlayStop, outline vs filled-red for Record, dim vs lit-accent for Loop and Metronome.
+    // One of the five transport buttons: a neutral ToolbarButton that draws its own Path glyph, picked by the action it
+    // triggers and by getToggleState() (play or stop, an outlined or a filled record dot). Lit it is the accent, the
+    // record button always kRecordRedArgb.
     // Right-click-safe (synth::ui::midilearn::RightClickSafeButton, Source/UI/MidiRemote/MidiLearnMenu.h)
     // so a MIDI Learn menu can open on any of them without also toggling playback/record/loop/metronome.
-    class GlyphButton : public synth::ui::midilearn::RightClickSafeButton<synth::ui::IconButton> {
+    class GlyphButton : public synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>> {
     public:
-        enum class Glyph { PlayStop, Record, Loop, Metronome, ReturnToStart };
+        enum class Glyph { PlayStop, Record, Loop, Metronome, ReturnToStart, Tap };
         GlyphButton(const juce::String& name, Glyph glyph);
         Glyph getGlyph() const noexcept { return glyph_; }
+        bool paintsOwnGlyph() const override { return true; }
+        void paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink, bool lit) const override;
 
     private:
         Glyph glyph_;
@@ -251,7 +315,7 @@ private:
         SideMenuGesture& getMenuGesture() noexcept { return *gesture_; }
         /** True from a hold that opened the options until that press is released. */
         bool isHoldGestureDown() const noexcept;
-        void paintUnderBorder(juce::Graphics& g, juce::Rectangle<float> chip, float radius) const override;
+        void paintMarkUnderBorder(juce::Graphics& g) const override;
         void mouseDown(const juce::MouseEvent& e) override;
         void mouseDrag(const juce::MouseEvent& e) override;
         void mouseUp(const juce::MouseEvent& e) override;
@@ -314,6 +378,13 @@ private:
     double currentBpmForDrag() const noexcept;
     void applyDraggedBpm(double anchorBpm, float deltaY);
     void refreshReadout(const synth::TransportService::PositionSnapshot& snapshot);
+    juce::StringArray linesFor(TimeDisplayMode mode, const synth::TransportService::PositionSnapshot& snapshot) const;
+    void refreshReadoutTooltip();
+    void refreshTapTooltip();
+    void easeBpmTo(double bpm);
+    void flashTapButton();
+    void pollHeldTapKey();
+    void applyReadingOrder();
     static juce::String formatBpm(double bpm);
     static juce::String formatTimeSig(int numerator, int denominator);
 
@@ -324,13 +395,27 @@ private:
     GlyphButton recordButton_{"timelineTransportRecord", GlyphButton::Glyph::Record};
     GlyphButton loopButton_{"timelineTransportLoop", GlyphButton::Glyph::Loop};
     MetronomeButton metronomeButton_;
+    juce::Component::SafePointer<juce::Component> followButton_; // see setFollowButton
     BpmDragLabel bpmLabel_{*this};
     synth::ui::NonModalLabel timeSigLabel_;
+    GlyphButton tapButton_{"timelineTransportTap", GlyphButton::Glyph::Tap};
     SongKeyField songKeyField_;
 
-    juce::String lastReadoutText_;
+    std::unique_ptr<TransportReadout> readout_;
     int readoutRepaintCount_ = 0;
-    juce::Rectangle<int> readoutBounds_;
+    TimeDisplayMode timeDisplayMode_{}; // Bars
+    juce::String readoutKey_;
+
+    std::unique_ptr<synth::TapTempo> tapEstimator_;
+    std::function<double()> tapClock_;
+    juce::String tapKey_;
+    int unclaimedTapSeries_ = 0;
+    int tapFlashGeneration_ = 0;
+    int heldTapKey_ = 0;
+    std::function<bool(int)> keyDownProbe_;
+    juce::TimedCallback tapKeyRelease_{[this] { pollHeldTapKey(); }};
+    juce::VBlankAnimatorUpdater bpmUpdater_{this};
+    AnimationDriver bpmAnim_;
 
     // See setMetronome()/setApplicationProperties(): `pendingMetronomeEnabled_` is the
     // last-known-enabled value regardless of which of the two setters supplied it, applied to

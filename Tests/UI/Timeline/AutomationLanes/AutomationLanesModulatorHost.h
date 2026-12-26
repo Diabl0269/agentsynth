@@ -3,7 +3,6 @@
 // AutomationLanesModulatorHost.h -- a stub TrackHeaderHost that answers every lane with the same modulator routings and
 // records what the rows write, plus a LanesPanel wired to it. Header-only; not registered in Tests/CMakeLists.txt.
 
-#include "AutomationLanesMenuFixture.h"
 #include "AutomationLanesTestFixture.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <map>

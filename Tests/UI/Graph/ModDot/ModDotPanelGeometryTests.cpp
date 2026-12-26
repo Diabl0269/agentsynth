@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <functional>
 #include <gtest/gtest.h>
+#include <set>
 #include <vector>
 
 namespace {
@@ -113,6 +114,25 @@ TEST(ModDotPanelFrameTest, FollowsThePanelsGrowthKeepingTheArrowLevelWithTheDotA
         EXPECT_EQ(contentPtr->getHeight(), height);
         EXPECT_EQ(frame.getY() + contentPtr->getY(), frame.getY() + ModDotPanelFrame::kShadow);
     }
+}
+
+// The window swallows presses in its margin, so it must end short of the dot on whichever side the panel opens, or a
+// second press on the dot would close the panel and open it again.
+TEST(ModDotPanelFrameTest, TheShadowMarginNeverCoversTheDotOnEitherSide) {
+    juce::Component screen;
+    screen.setBounds(kScreen);
+    juce::Component anchor;
+    std::set<bool> sides;
+    for (const int x : {100, kScreen.getRight() - 60}) {
+        const juce::Rectangle<int> dot(x, 200, 12, 12);
+        auto content = std::make_unique<juce::Component>();
+        content->setSize(280, 200);
+        ModDotPanelFrame frame(std::move(content), anchor, dot, kScreen);
+        screen.addAndMakeVisible(frame);
+        EXPECT_FALSE(frame.getBounds().intersects(dot)) << "dot at " << x;
+        sides.insert(frame.placement().arrowOnLeft);
+    }
+    EXPECT_EQ(sides.size(), 2u) << "both sides were tried";
 }
 
 // The window takes every press (a native window swallows a press its components decline); the panel and its arrow are
@@ -373,4 +393,35 @@ TEST(ModDotPanelFrameTest, ClosingShrinksThePanelFrameByFrameBackIntoItsDot) {
     EXPECT_LT(alphas[2], 1.0f);
     EXPECT_LT(scales.back(), 0.1f) << "on the last frame it is down on the dot, not at half size";
     pumpUntil([&] { return m.closed >= 1; });
+}
+
+TEST(ModDotPanelFrameTest, APressInAQuestionTheListRaisedLeavesItOpen) {
+    juce::Component screen;
+    screen.setBounds(kScreen);
+    juce::Component anchor, elsewhere;
+    auto content = std::make_unique<juce::Component>();
+    content->setSize(280, 120);
+    ModDotPanelFrame frame(std::move(content), anchor, {100, 300, 12, 12}, kScreen);
+    screen.addAndMakeVisible(frame);
+    bool closed = false;
+    frame.onClosed = [&closed] { closed = true; };
+    const auto pressOn = [&frame](juce::Component& target) {
+        const juce::Point<float> at(4.0f, 4.0f);
+        const auto now = juce::Time::getCurrentTime();
+        static_cast<juce::Component&>(frame).mouseDown(juce::MouseEvent(
+            juce::Desktop::getInstance().getMainMouseSource(), at, kPlainMouse, juce::MouseInputSource::defaultPressure,
+            0.0f, 0.0f, 0.0f, 0.0f, &target, &target, now, at, now, 1, false));
+    };
+
+    juce::Component question, button;
+    question.addAndMakeVisible(button);
+    question.addToDesktop(0);
+    question.setVisible(true);
+    question.enterModalState(false);
+    pressOn(button);
+    EXPECT_FALSE(frame.isClosing()) << "answering the question keeps the list";
+    question.exitModalState(0);
+
+    pressOn(elsewhere);
+    EXPECT_TRUE(frame.isClosing() || closed) << "a press anywhere else still closes it";
 }

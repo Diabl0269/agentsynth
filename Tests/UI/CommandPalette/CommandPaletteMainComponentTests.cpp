@@ -136,6 +136,7 @@ const std::map<juce::String, juce::String>& controlNameToRowName() {
     static const std::map<juce::String, juce::String> names{
         {"Autosave interval in minutes", "Autosave interval"},
         {"Follow playhead point, percent of the visible width", "Follow playhead point"},
+        {"Automation: take the knob back after, seconds", "Automation: take the knob back after"},
     };
     return names;
 }

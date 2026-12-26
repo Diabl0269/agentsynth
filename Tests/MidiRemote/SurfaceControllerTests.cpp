@@ -129,6 +129,34 @@ struct Harness {
     juce::RangedAudioParameter& gain(int i) { return *findParameterByID(&strip(i), "gain"); }
 };
 
+// The first two strips' gain faders, each recording its gestures as a mixer fader does.
+struct TwoFaders {
+    explicit TwoFaders(Harness& harness)
+        : h(harness)
+        , a(harness.gain(0))
+        , b(harness.gain(1)) {
+        a.addListener(&listener);
+        b.addListener(&listener);
+    }
+    ~TwoFaders() {
+        a.removeListener(&listener);
+        b.removeListener(&listener);
+    }
+    void undoAll() {
+        for (int i = 0; i < 16 && h.undo.undo(); ++i) {
+        }
+    }
+    void redoAll() {
+        for (int i = 0; i < 16 && h.undo.redo(); ++i) {
+        }
+    }
+
+    Harness& h;
+    juce::RangedAudioParameter& a;
+    juce::RangedAudioParameter& b;
+    UndoGestureListener listener{h.undo, h.engine.getGraph()};
+};
+
 } // namespace
 
 TEST(MidiRemoteSurfaceController, BindsOneUnitAndKeepsTheDrainTickAliveWithNoGenericMappings) {
@@ -257,4 +285,80 @@ TEST(MidiRemoteSurfaceController, AGestureOnADeletedStripIsDroppedOnReconcile) {
     h.surfaces.refreshLayout();
     EXPECT_EQ(h.surfaces.activeGestureCount(), 0);
     h.touch(0, false); // releasing now touches nothing freed
+}
+
+// Regression test for FRO3285: releasing one untouched fader dropped the undo step of the other one's move.
+TEST(MidiRemoteSurfaceController, AFaderMovedAfterAnotherIsReleasedStillUndoes) {
+    Harness h(2);
+    TwoFaders faders(h);
+    const float startB = faders.b.getValue();
+
+    h.touch(0, true);
+    h.touch(1, true);
+    h.touch(0, false);
+    h.fader(1, 12000);
+    h.touch(1, false);
+    ASSERT_NE(faders.b.getValue(), startB);
+
+    ASSERT_TRUE(h.undo.canUndo()) << "the second fader's move made no undo step";
+    faders.undoAll();
+    EXPECT_NEAR(faders.b.getValue(), startB, 1.0e-4f);
+}
+
+// Regression test for FRO3285: touching a second fader overwrote the first one's starting level.
+TEST(MidiRemoteSurfaceController, UndoAfterTwoOverlappingTouchesReturnsTheFirstFaderToItsStart) {
+    Harness h(2);
+    TwoFaders faders(h);
+    const float startA = faders.a.getValue();
+
+    h.touch(0, true);
+    h.fader(0, 4000);
+    h.touch(1, true);
+    h.fader(0, 12000);
+    h.touch(0, false);
+    h.touch(1, false);
+    ASSERT_NE(faders.a.getValue(), startA);
+
+    faders.undoAll();
+    EXPECT_NEAR(faders.a.getValue(), startA, 1.0e-4f) << "undo stops at the level the fader had half way";
+}
+
+// Regression test for FRO3285: the last movement of the fader released second was in no undo step.
+TEST(MidiRemoteSurfaceController, UndoThenRedoKeepsTheFinalLevelOfTheFaderReleasedLast) {
+    Harness h(2);
+    TwoFaders faders(h);
+
+    h.touch(0, true);
+    h.touch(1, true);
+    h.fader(0, 4000);
+    h.fader(1, 4000);
+    h.touch(0, false);
+    h.fader(1, 12000);
+    h.touch(1, false);
+    const float finalA = faders.a.getValue();
+    const float finalB = faders.b.getValue();
+
+    faders.undoAll();
+    faders.redoAll();
+    EXPECT_NEAR(faders.a.getValue(), finalA, 1.0e-4f);
+    EXPECT_NEAR(faders.b.getValue(), finalB, 1.0e-4f) << "redo stops where the second fader was half way";
+}
+
+// Regression test for FRO3285: a mute pressed while a fader was held dropped the fader's later movement.
+TEST(MidiRemoteSurfaceController, AMutePressedDuringAHeldFaderKeepsTheFadersLaterMovement) {
+    Harness h(2);
+    TwoFaders faders(h);
+    auto* muted = findParameterByID(&h.strip(1), "muted");
+
+    h.touch(0, true);
+    h.press(mcu::kMuteFirstNote + 1);
+    h.fader(0, 12000);
+    h.touch(0, false);
+    const float finalA = faders.a.getValue();
+    ASSERT_GT(muted->getValue(), 0.5f);
+
+    faders.undoAll();
+    faders.redoAll();
+    EXPECT_NEAR(faders.a.getValue(), finalA, 1.0e-4f) << "the movement after the mute is in no undo step";
+    EXPECT_GT(muted->getValue(), 0.5f);
 }

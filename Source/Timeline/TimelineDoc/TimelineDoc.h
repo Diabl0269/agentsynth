@@ -15,6 +15,10 @@
 
 namespace synth {
 
+class TempoMapData;
+struct TrackRow;  // TrackFolderNesting.h
+struct TrackSpot; // likewise
+
 // Notes stay sorted by (startBeat, pitch, id). A new field must be added to sameClipContent
 // (TimelineDocSectionSync.cpp), or sections will not notice it changed. One Clip type covers MIDI and audio; the
 // track's TrackKind says which half a player reads. Audio fields are additive.
@@ -172,7 +176,8 @@ struct AutomationLane {
     static constexpr double kMinHeightScale = 0.5;
     static constexpr double kMaxHeightScale = 4.0;
     double heightScale = 1.0;
-    // Each modulator row's own height, by modulatorOrder key, within [kMinHeightScale, kMaxHeightScale]; saved.
+    // Each modulator row's own height, by modulatorOrder key; saved. At its smallest a row is one line at every zoom.
+    static constexpr double kMinModulatorHeightScale = 0.18;
     std::map<juce::String, double> modulatorHeightScales;
     // The height of a modulator row with no entry above; a file without it loads it as heightScale.
     double modulatorHeightScale = 1.0;
@@ -201,8 +206,8 @@ struct Track {
     bool soloed = false;
     bool armed = false;
     // Track folders (docs/timeline/track-folders.md). A member names its folder row; the members sit right below it.
-    TrackId folder;         // invalid = top level; never set on a Folder row (one level of folders)
-    bool collapsed = false; // Folder rows only: the members are hidden
+    TrackId folder;         // invalid = top level; a Folder row may name the folder that holds it
+    bool collapsed = false; // Folder rows only: everything inside is hidden
     // The clip row's height relative to the timeline's shared row height (1 = default). Display
     // data only, saved with the project; always within [kMinHeightScale, kMaxHeightScale].
     static constexpr double kMinHeightScale = 0.5;
@@ -356,13 +361,17 @@ public:
     // at any time. newIndex is clamped to the non-Automation slots (an Automation track never
     // moves). No-op (no revision bump, no notification) when id doesn't resolve or is at newIndex.
     bool moveTrack(TrackId id, int newIndex);
-    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one. Folder
-    // membership follows position afterwards (TimelineDocFolders.cpp).
-    // `moved` are the tracks the user dragged: their old folder is forgotten, where they landed decides.
+    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one, or when it
+    // tears a moved folder from its block. `moved` are the tracks the user dragged: where they landed decides their
+    // folder (planTrackOrder, TrackFolderNesting.h).
     bool setTrackOrder(const std::vector<TrackId>& order, const std::vector<TrackId>& moved = {});
-    // Track folders (TimelineDocFolders.cpp). groupTracks puts `members` (tracks, never folders) in one new Folder row
-    // placed where the first of them stood, as one step; invalid TrackId when nothing qualifies. ungroupFolder removes
-    // the row and frees its members. A Folder's own muted/soloed (setTrackMuted/Soloed) apply to every member at play.
+    // Track folders (TimelineDocFolders.cpp), each one step. placeTracks puts `moved` in the folder and at the place
+    // named; stepTracks moves each one place up (-1) or down (+1); both false when nothing can move. groupTracks puts
+    // `members` (tracks and folders) in a new Folder row where the first of them stood; invalid TrackId when nothing
+    // qualifies. ungroupFolder removes the row and leaves its members in the folder that held it. A Folder's own
+    // muted/soloed (setTrackMuted/Soloed) apply at play to everything inside it.
+    bool placeTracks(const std::vector<TrackId>& moved, const TrackSpot& spot);
+    bool stepTracks(const std::vector<TrackId>& moved, int direction, bool pastTracks = false);
     TrackId groupTracks(const std::vector<TrackId>& members, const juce::String& name, juce::uint32 colourArgb);
     bool ungroupFolder(TrackId folder);
     bool setFolderCollapsed(TrackId folder, bool collapsed);
@@ -388,6 +397,11 @@ public:
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
     bool setTrackFreeze(TrackId id, const TrackFreeze& freeze); // freeze.md; an inactive one unfreezes
     bool hasFrozenTrack() const noexcept;                       // true while any track plays frozen
+    // Why time and sections cannot move now ("Unfreeze <track> to ..."), or empty. Every op that would move them
+    // refuses then and keeps this line until takeRefusal() reads it.
+    juce::String timeEditRefusal() const;
+    juce::String takeRefusal();
+    bool hasRefusal() const noexcept { return pendingRefusal.isNotEmpty(); }
     // Copies `source` directly below it with fresh ids; `uuidRemap` rebinds the copy (see the definition).
     TrackId duplicateTrack(TrackId source, const juce::String& name, juce::uint32 colourArgb,
                            const std::map<juce::String, juce::String>& uuidRemap);
@@ -506,10 +520,13 @@ public:
     bool trimClipStart(ClipId id, double newStartBeat, double secondsPerBeat);
     // MIDI clips only: left edge to `newStartBeat`, end fixed, notes keep their absolute beat.
     bool resizeClipLeft(ClipId id, double newStartBeat);
-    // MIDI clips only: the dragged edge to absolute `edgeBeat` (the other edge fixed), notes per `mode`.
-    bool resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat);
+    // The dragged edge to absolute `edgeBeat` (the other fixed), notes per `mode`. Audio: left Trim with `tempo` only.
+    bool resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, double edgeBeat,
+                        const TempoMapData* tempo = nullptr);
     // Right edge to absolute `newEndBeat`, strictly inside the clip; notes past it are cut.
     bool trimClipEnd(ClipId id, double newEndBeat);
+    // Splits one clip at whichever of the two beats lie inside it; returns the piece between them (`id` if uncut).
+    ClipId splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, double secondsPerBeat);
     // Splits `tracks`' clips at both edges; returns the clips then wholly inside [start, end).
     std::vector<ClipId> splitClipsAtRangeEdges(const std::vector<TrackId>& tracks, double startBeat, double endBeat,
                                                double secondsPerBeat);
@@ -779,6 +796,10 @@ public:
     void forEachStoredVariationClip(const std::function<void(const Clip&)>& visit) const;
     // Rewrites the audio refs of those clips (and their stretch origins) through `rewrite`; false when none matched.
     bool remapStoredAssetRefs(const std::map<juce::String, juce::String>& rewrite);
+    // Calls `visit` for every audio file ref the document holds, wherever it sits; a ref may come more than once.
+    void forEachAssetRef(const std::function<void(const juce::String&)>& visit) const;
+    // Rewrites every one of those refs through `rewrite`, frozen tracks included; false when none matched.
+    bool remapAssetRefs(const std::map<juce::String, juce::String>& rewrite);
     // Turns each marker into a section up to the next marker (the last up to endBeat); returns placements made.
     int makeSectionsFromMarkers(double endBeat, const std::function<juce::uint32(int index)>& colourFor,
                                 double secondsPerBeat);
@@ -921,6 +942,7 @@ private:
     void finishSectionEdit() noexcept;
     // Section variations (TimelineDocSectionVariations.cpp).
     void refreshStoredVariations(Section& section);
+    bool refuseTimeEdit(); // true, keeping the reason for takeRefusal(), while a track is frozen
     PlacementContent variationContent(const Section& section, int letter) const;
     bool switchPlacementVariation(PlacementId placement, int letter);
     int newVariation(const SectionPlacement& placement, const std::set<std::int64_t>& ownTracks);
@@ -928,9 +950,11 @@ private:
     void forgetLaneInVariations(LaneId lane);
     void eraseLanePoints(double startBeat, double endBeat);
     std::vector<TrackId> trackIds(bool includeAutomation) const;
-    bool moveFolderBlock(TrackId folder, int newIndex);
+    bool applyTrackRows(const std::vector<TrackRow>& rows); // a plan (TrackFolderNesting.h) as one edit
+    void arrangeTracks(const std::vector<TrackRow>& rows);
     void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
-    void settleFolderMembership(); // after any reorder: a track strictly inside a folder's block joins it, else leaves
+    void settleFolderMembership();
+    void handMembersToParent(TrackId folder);
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
     void openRoomAt(double atBeat, double length, double secondsPerBeat);
@@ -953,6 +977,7 @@ private:
     int sectionSyncSuspended = 0;
     std::int64_t sectionStampCount = 0;
     std::vector<PlacementId> lastStampedPlacements;
+    juce::String pendingRefusal; // runtime only
     std::int64_t sectionEditCount = 0;
     bool sectionEditOpen = false;
     std::set<std::int64_t> storedStale; // runtime only: sections whose variations' stored music needs a refresh

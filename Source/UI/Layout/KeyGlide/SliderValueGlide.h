@@ -34,6 +34,9 @@ public:
     /** Every glide made from now on runs off screen, also in a slider a restore builds. */
     static void forceAllForTest(bool force);
     void forceAnimateForTest(bool force);
+    /** Draws the slider travelling from `proportion` of its travel to its value, the value box saying the new value
+     *  at once: a control that took another's place (a knob swapped for the length knob on a Sync flip). */
+    void glideFrom(double proportion);
     void stepForTest(double ms);
 
 private:
@@ -53,6 +56,7 @@ private:
     double resting_ = 0.0;
     int waited_ = 0;
     bool forced_ = false;
+    bool pointerOnly_ = false;               // glideFrom(): the value box is not counted along
     std::unique_ptr<KeyedPointTween> tween_; // made on the first glide: most sliders never need one
 };
 

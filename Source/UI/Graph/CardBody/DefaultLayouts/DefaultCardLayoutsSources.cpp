@@ -25,7 +25,7 @@ constexpr int kOscillatorRevision = 4;
 constexpr int kSamplerRevision = 6; // earlier 5: Start and End knobs in a time lane (SamplerRegionUpgrade)
 constexpr int kDrumKitRevision = 4;
 constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
-constexpr int kLfoRevision = 3;       // earlier: the old grid with a Free/Sync switch
+constexpr int kLfoRevision = 5;       // earlier: the synced Rate as a box, or the old grid with a switch
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
     CardLayout layout;
@@ -147,23 +147,24 @@ CardLayout malletLayout() {
 // sliders move the same parameters but never stand in for the knobs, so the cables and mod dots stay on them. The map,
 // its Edit shapes button and its pill are card chrome under the curve editor (MorphShapesCard).
 CardSection morphLane() {
-    auto morph = lane("custom", "Morph", {param("morphX"), param("morphY")});
+    auto morph =
+        lane("custom", "Morph", {param("morphX"), param("morphY"), showWhen(param("morphZ"), "morph3d", {"true"})});
     morph.visibleWhen = CardCondition{"shape", {"Custom"}, CardConditionEffect::Show};
     return morph;
 }
 
 // The Shape choice is the mode row's selector (six values do not fit one switch), with Bipolar and Retrig as pills at
 // its right end. Rate is the one control the LFO is about, so it is the hero: its Sync button sits at the end of its
-// caption (lit = the note division takes the dial's cell, off = Hz). Phase, Fade In and Smooth are the shape and time
-// of the wave; Level is the Out lane. The custom-wave editor stays card chrome and opens under the body while the
-// shape is Custom.
+// caption (lit = a length knob with S | T | D under it takes the Hz knob's place, off = Hz). Phase, Fade In and Smooth
+// are the shape and time of the wave; Level is the Out lane. The custom-wave editor stays card chrome and opens under
+// the body while the shape is Custom.
 CardLayout lfoLayout() {
     return layoutOf(
         {modeRow({param("shape"), param("bipolar"), param("retrig")}),
          lane("hero", "Rate",
               {param("mode", CardWidget::Sync),
                showWhen(labelled(param("rateHz", CardWidget::KnobLarge), "Rate"), "mode", {"false"}),
-               showWhen(labelled(param("rateSync"), "Rate"), "mode", {"true"})}),
+               showWhen(labelled(param("rateSync", CardWidget::KnobLarge), "Rate"), "mode", {"true"})}),
          lane("shape-time", joined("Shape", "Time"),
               {param("phase"), labelled(param("fadeIn"), "Fade In"), dimUnless(param("glide"), "shape", {"S&H"})}),
          morphLane(), outLane({param("level")})});
@@ -195,6 +196,17 @@ CardLayout wavetableLayout() {
          outLane({param("pan"), param("level")})});
 }
 
+// Morph Z shows only with the map's 3D switch on; a rule, so a saved layout hides it too.
+CardDimRule lfoDepthRule() {
+    CardDimRule rule{"morphZ", {"morph3d"}, [](juce::AudioProcessor& module) {
+                         auto* depth = findParameterByID(&module, "morph3d");
+                         return depth != nullptr && depth->getValue() < 0.5f;
+                     }};
+    rule.hides = true;
+    rule.collapses = true;
+    return rule;
+}
+
 } // namespace
 
 void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
@@ -208,7 +220,7 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add("Drum Kit", drumKitLayout(), kDrumKitRevision);
     defaults.add("Pluck", pluckLayout(), kLaneRevision);
     defaults.add("Mallet", malletLayout(), kLaneRevision);
-    defaults.add("LFO", lfoLayout(), kLfoRevision);
+    defaults.add("LFO", lfoLayout(), kLfoRevision, {lfoDepthRule()});
     defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
 }
 

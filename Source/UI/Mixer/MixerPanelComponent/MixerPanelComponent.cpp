@@ -13,6 +13,7 @@
 #include "Mixer/MixerSends/MixerSends.h"
 #include "MixerPanelInternal.h"
 #include "Modules/ChannelStripModule.h"
+#include "Timeline/TrackFolders.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -313,8 +314,8 @@ std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc) {
     std::vector<juce::uint32> colours;
     for (const auto& track : doc.getTracks()) {
         colours.push_back(track.colourArgb);
-        if (track.kind == synth::TrackKind::Folder)
-            colours.push_back(track.muted ? 1u : 0u); // a folder's M rings and dims its tracks' strips too
+        // A folder's M rings and dims the strips of every track inside it, and moving a track in or out changes that.
+        colours.push_back(synth::mutingFolderOf(doc, track) != nullptr ? 1u : 0u);
     }
     return colours;
 }
@@ -803,6 +804,7 @@ void MixerPanelComponent::resetAllMeterReadouts() {
         column->resetMeterReadout();
     if (masterColumn_ != nullptr)
         masterColumn_->resetMeterReadout();
+    resetWholeSongLoudness();
 }
 
 void MixerPanelComponent::resized() {
@@ -830,6 +832,9 @@ void MixerPanelComponent::resized() {
     placeColumns(columnHeight, /*relayout=*/true);
     if (columnMotion_.isRunning() && viewport_.getBounds() != motionArea)
         columnMotion_.finishNow();
+    // A panel that got too short for the loudness readouts takes the keys off them.
+    if (rowFocus_.has_value() && rowFocus_->kind == MixerRowKind::Loudness)
+        reconcileRowFocus();
 
     toolbar_.refresh();
 }

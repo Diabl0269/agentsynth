@@ -77,6 +77,10 @@ public:
     static std::uint32_t packSongKey(const std::optional<MusicalScale>& key) noexcept;
     static std::optional<MusicalScale> unpackSongKey(std::uint32_t packed);
 
+    // Message thread only. Sets the punch range (kept while off) and whether takes punch; false when asked to switch
+    // on with no range. See the .cpp for the contract: nothing reaches the audio thread.
+    bool setPunch(double startBeat, double endBeat, bool enabled);
+
     // Message thread only. The tempo, time signature, loop and song key last requested, valid immediately.
     const TransportDoc& getDocumentState() const noexcept { return documentState_; }
     // Message thread only. Sets the song key and posts time signature, bpm and loop; true if all three were queued.
@@ -244,6 +248,19 @@ public:
     // Consistent snapshot of the position at the start of the current block.
     PositionSnapshot getPositionSnapshot() const noexcept;
 
+    // -- Auditions (any thread) ----------------------------------------------
+    // A soloed EQ band, a suggestion being tried out: heard by whoever is listening now, never part of the song. While
+    // an export or a host's offline render runs, a module drops its own at the first sample of the block. Read from
+    // here, and not from each module's non-realtime flag, because the graph sets that only on the modules it holds.
+    bool areAuditionsSuspended() const noexcept {
+        return auditionSuspends_.load(std::memory_order_acquire) > 0 || hostOffline_.load(std::memory_order_acquire);
+    }
+    // One suspendAuditions() per resumeAuditions(); use AuditionSuspendGuard.
+    void suspendAuditions() noexcept { auditionSuspends_.fetch_add(1, std::memory_order_acq_rel); }
+    void resumeAuditions() noexcept { auditionSuspends_.fetch_sub(1, std::memory_order_acq_rel); }
+    // The plugin, before every block: its host is rendering to a file.
+    void setHostOffline(bool offline) noexcept { hostOffline_.store(offline, std::memory_order_release); }
+
     // juce::AudioPlayHead — modules call getPlayHead()->getPosition() in
     // processBlock; implemented off the snapshot so it is safe from any thread.
     juce::Optional<juce::AudioPlayHead::PositionInfo> getPosition() const override;
@@ -257,6 +274,8 @@ public:
     static constexpr double kMinLoopLengthBeats = 1.0 / 16.0;
 
 private:
+    std::atomic<int> auditionSuspends_{0};
+    std::atomic<bool> hostOffline_{false};
     struct Command {
         enum class Type : int { Play, Stop, LocateBeat, SetLoop, SetBpm, SetTimeSignature };
         Type type = Type::Stop;

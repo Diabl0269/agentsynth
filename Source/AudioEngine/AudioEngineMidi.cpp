@@ -3,6 +3,7 @@
 // Remote sink, ExternalMidiModule nodes, and the MIDI collector.
 
 #include "AudioEngine.h"
+#include "AudioEngine/MidiInputChoices.h"
 #include "MidiRemote/RemoteEngine/RemoteMessageSink.h"
 #include "Modules/ExternalMidiModule.h"
 #include <algorithm>
@@ -22,6 +23,10 @@ juce::Array<juce::MidiDeviceInfo> AudioEngine::availableMidiInputs() const {
 // which caller happens to run first -- keyed like reconcileMidiInputs(), since that is what the
 // MIDI Remote source key is.
 bool AudioEngine::openMidiInput(const juce::MidiDeviceInfo& info) {
+    // The one gate every opener goes through (launch, hotplug, a MIDI Remote profile): switched off stays closed.
+    if (midiInputChoices_->isOff(info, availableMidiInputs()))
+        return false;
+
     const bool alreadyOpen = std::any_of(midiInputs.begin(), midiInputs.end(),
                                          [&](const auto& open) { return open->getIdentifier() == info.identifier; });
     if (alreadyOpen)
@@ -61,52 +66,43 @@ void AudioEngine::openMidiDevicesForRemote(const std::vector<juce::String>& devi
         ensureMidiDeviceOpen(name);
 }
 
-// initialiseDevices() only ever opened the MIDI inputs available at that ONE moment (app
-// launch). A controller plugged in afterwards -- or ticked in the Audio tab once CoreMIDI/the OS
-// enumerates it, which can arrive after that launch loop has already run -- was invisible to MIDI
-// Learn/MIDI Remote and to general MIDI input alike, because nothing ever re-ran the open loop.
-// changeListenerCallback calls this on every AudioDeviceManager change broadcast (device picks,
-// sample-rate changes, AND MIDI Input ticks all share the one broadcast) to keep midiInputs in
-// step with the Audio tab's checkboxes.
+// initialiseDevices() only opens what is connected at launch, so a synth switched on later has to be opened here.
+// juce::AudioDeviceManager listens for device-list changes itself and broadcasts them, so changeListenerCallback
+// runs this on a plug or unplug as well as on every Audio-tab change.
 //
-// Open is additive: anything ticked that isn't open yet. Close is deliberately NOT "anything
-// unticked" -- deviceManager's own enabled-device bookkeeping stays empty for every user who has
-// never touched the Audio tab (no saved DEVICESETUP to restore it from), while the launch loop
-// above opens EVERY available input regardless of that bookkeeping. Treating "not enabled" as
-// "close it" would therefore close every MIDI input for those users on the very first change
-// broadcast (deviceManager.initialise() can itself send one) -- a straight regression of the
-// existing "MIDI just works out of the box" behaviour. Close is instead keyed on physical
-// presence: a device that has vanished from availableMidiInputs() (unplugged) is removed so a
-// later replug -- which JUCE will hand a fresh identifier or, on some backends, the same one --
-// is never mistaken for "already open" by ensureMidiDeviceOpen()'s own by-name check.
+// Open: the launch rule, so every connected input the user has not switched off. With the launch rule off (a test
+// seam), only what the device manager has enabled.
+//
+// Close: an input that has vanished (unplugged) or was switched off. Deliberately NOT "anything the device manager
+// does not list as enabled": its bookkeeping is empty for a user who never touched the Audio tab, while the launch
+// loop opens every input regardless, so that rule would close them all on the first broadcast.
 bool AudioEngine::reconcileMidiInputs() {
     if (isHosted())
         return false;
 
-    bool changed = false;
-    const auto available = availableMidiInputs();
+    juce::Array<juce::MidiDeviceInfo> open;
+    for (const auto& input : midiInputs)
+        open.add(input->getDeviceInfo());
 
-    for (auto& info : available) {
-        if (!deviceManager.isMidiInputDeviceEnabled(info.identifier))
-            continue;
-        const bool alreadyOpen = std::any_of(midiInputs.begin(), midiInputs.end(), [&](const auto& input) {
-            return input->getIdentifier() == info.identifier;
-        });
-        if (!alreadyOpen && openMidiInput(info))
-            changed = true;
-    }
-
-    // Windows workaround inherited from shutdown()'s own midiInputs.clear() loop (see that
-    // function's comment / commit f8d5b10, "wrap MIDI device creation in platform-specific macros
-    // for Windows") -- juce::MidiInput::stop() during a live reconcile hits the same platform
-    // hazard shutdown() was written to avoid, so a disconnected device on Windows stays in
-    // midiInputs (harmlessly inert; its driver thread is already gone) rather than risk it.
+    // Windows workaround inherited from shutdown()'s own midiInputs.clear() loop (see that function's comment
+    // / commit f8d5b10) -- stopping a device that has gone hits the same platform hazard, so on Windows it
+    // stays in midiInputs (harmlessly inert; its driver thread is already gone).
+    bool closeUnplugged = false;
 #if JUCE_LINUX || JUCE_BSD || JUCE_MAC || JUCE_IOS
+    closeUnplugged = true;
+#endif
+    const auto plan = synth::planMidiInputs(
+        availableMidiInputs(), open, *midiInputChoices_,
+        [this](const juce::String& identifier) {
+            return openAllMidiInputsEnabled() || deviceManager.isMidiInputDeviceEnabled(identifier);
+        },
+        closeUnplugged);
+
+    bool changed = false;
+    for (const auto& info : plan.open)
+        changed = openMidiInput(info) || changed;
     for (auto it = midiInputs.begin(); it != midiInputs.end();) {
-        const bool stillPresent = std::any_of(available.begin(), available.end(), [&](const auto& info) {
-            return info.identifier == (*it)->getIdentifier();
-        });
-        if (!stillPresent) {
+        if (plan.close.contains((*it)->getIdentifier())) {
             (*it)->stop();
             it = midiInputs.erase(it);
             changed = true;
@@ -114,9 +110,37 @@ bool AudioEngine::reconcileMidiInputs() {
             ++it;
         }
     }
-#endif
-
     return changed;
+}
+
+bool AudioEngine::isMidiInputOn(const juce::MidiDeviceInfo& info) const {
+    return !midiInputChoices_->isOff(info, availableMidiInputs());
+}
+
+void AudioEngine::setMidiInputOn(const juce::MidiDeviceInfo& info, bool on) {
+    if (isHosted())
+        return;
+    midiInputChoices_->setOff(info, !on, availableMidiInputs());
+    deviceManager.setMidiInputDeviceEnabled(info.identifier, on);
+    if (!silentAudioDevice_) {
+        bool changed = on && openMidiInput(info);
+        changed = reconcileMidiInputs() || changed;
+        if (changed && onMidiDevicesChanged)
+            onMidiDevicesChanged();
+    }
+    // JUCE only broadcasts when its own bookkeeping changed, which it did not for an input never ticked there.
+    deviceManager.sendChangeMessage();
+}
+
+void AudioEngine::logFirstMidiMessages() {
+    for (const auto& first : midiInputSources_.takeFirstMessages()) {
+        juce::String name = first.identifier;
+        for (const auto& input : midiInputs)
+            if (input->getIdentifier() == first.identifier)
+                name = input->getName();
+        juce::Logger::writeToLog("MIDI: first message this session from '" + name + "', status 0x" +
+                                 juce::String::toHexString(first.status));
+    }
 }
 
 // The driver thread reads this list because the message thread mutates the graph. Holding the nodes keeps each module
@@ -144,7 +168,16 @@ std::vector<juce::String> AudioEngine::getOpenMidiInputIdentifiers() const {
     identifiers.reserve(midiInputs.size());
     for (const auto& input : midiInputs)
         identifiers.push_back(input->getIdentifier());
+    identifiers.insert(identifiers.end(), injectedMidiSources_.begin(), injectedMidiSources_.end());
     return identifiers;
+}
+
+void AudioEngine::addInjectedMidiSource(const juce::String& identifier) {
+    if (std::find(injectedMidiSources_.begin(), injectedMidiSources_.end(), identifier) != injectedMidiSources_.end())
+        return;
+    injectedMidiSources_.push_back(identifier);
+    if (onMidiDevicesChanged)
+        onMidiDevicesChanged();
 }
 
 void AudioEngine::handleIncomingMidiMessage(juce::MidiInput* source, const juce::MidiMessage& message) {
@@ -165,6 +198,8 @@ void AudioEngine::handleIncomingMidiMessageFromSource(const juce::String& source
     // the underlying juce::MidiInput.
     if (externalMidiSuspended_.load(std::memory_order_acquire))
         return;
+
+    midiInputSources_.noteHeard(sourceKey, message); // before MIDI Remote: a consumed message still arrived
 
     // MIDI Remote gets first look, before the ExternalMidiModule fan-out and the collector push: a
     // message it consumes goes nowhere else
@@ -202,5 +237,6 @@ void AudioEngine::handleIncomingMidiMessageFromSource(const juce::String& source
     // The per-device copy recording filters on, beside the merged one and after the same early-outs, so a note is
     // in a device's lane exactly when it is in the stream the graph plays.
     midiInputSources_.push(sourceKey, message);
+    midiInputSources_.noteReachedTracks(sourceKey, message);
     midiMessageCollector.addMessageToQueue(message);
 }

@@ -21,10 +21,14 @@ class GraphEditor; // Forward declaration
 class ModuleComponent;
 namespace synth {
 class CardBody;
+class MacroCardFaceGrowth;
 class MacroFaceBodyHost;
 } // namespace synth
 namespace synth::ui {
 class ShownFade;
+}
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
 }
 namespace synth::theme {
 struct Colors;
@@ -57,6 +61,8 @@ public:
     ~MacroCardComponent() override;
 
     const juce::String& getMacroId() const noexcept { return macroId; }
+    /** The control on its face that is or holds a component, on the member module it sets, for the AI panel. */
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     /** Test mode: the macro's `name` and `collapsed` flag, and `members` (its direct member count). */
     void addTestModeState(juce::DynamicObject& into) const override;
@@ -98,6 +104,9 @@ public:
     /** Builds, rebuilds or drops the face body to match the macro now; GraphEditor::syncMacroCards calls it before it
      *  sizes the card. A body bound to a member that went is never kept. */
     void syncFace();
+    /** After the card took its bounds and rows: glides to a face that got or lost controls at its end. */
+    void settleFaceGrowth(bool animate);
+    synth::MacroCardFaceGrowth& faceGrowthForTest() noexcept { return *faceGrowth_; }
     /** The size the faced card has: its width step and the body's measured height; {0, 0} without a face. */
     juce::Point<int> getFaceSize() const;
     /** How many controls the face shows. */
@@ -364,6 +373,7 @@ private:
     synth::MacroFaceBodyHost* faceHost_ = nullptr;
     synth::MacroFaceRef builtFace_;
     std::vector<const juce::AudioProcessor*> faceProcessors_;
+    std::unique_ptr<synth::MacroCardFaceGrowth> faceGrowth_; // made with the card
     juce::String captionsOfFace() const;
     void faceRebuilt(); // tells an open layout editor its outlines are stale
     juce::String faceCaptions_;

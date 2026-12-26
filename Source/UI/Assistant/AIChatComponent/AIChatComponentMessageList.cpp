@@ -2,7 +2,9 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -19,15 +21,12 @@
 #include "SongPlanCard.h"
 #include "ThinkingDots.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
-#include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Timeline/DrawnMuted.h"
-#include "UI/Timeline/TrackColour.h"
 #include <thread>
 
 namespace synth {
@@ -54,8 +53,7 @@ public:
 
         // The bubble itself is the list item and speaks the whole message (see
         // createAccessibilityHandler); the text view inside is a Tab stop for selecting and copying.
-        setTitle(synth::ui::describeChatMessageForAccessibility(
-            role, text, data.planOk && data.planJson.isNotEmpty() && !data.song));
+        setTitle(EditWatch::spokenName(data));
         // The text is a read-only editor (SelectableChatText): the mouse selects it, Cmd+C copies, Cmd+A selects all,
         // and a right click offers Copy. It always holds the whole text at full height; textClip shows the first six
         // lines of it while the message is folded, so nothing is ever cut with an ellipsis.
@@ -409,7 +407,7 @@ private:
         const bool planning = phase == SongSession::Phase::ready || phase == SongSession::Phase::replanning ||
                               phase == SongSession::Phase::dismissed;
         if (planning) {
-            SongPlanCard::Actions actions{hooks.onBuild, hooks.onReplan, hooks.onCancelPlan};
+            SongPlanCard::Actions actions{hooks.onBuild, hooks.onReplan, hooks.onCancelPlan, hooks.onPlace};
             songPlanCard = std::make_unique<SongPlanCard>(*session, std::move(actions));
             songCard = songPlanCard.get();
         } else {
@@ -419,6 +417,7 @@ private:
             actions.onApplyAgain = hooks.onApplyAgain;
             actions.probeUndo = hooks.probeUndo;
             actions.onUndo = hooks.onUndo;
+            actions.onOffer = hooks.onOffer;
             actions.trackColour = hooks.trackColour;
             actions.melodyClipPresent = hooks.melodyClipPresent;
             actions.onShowMelodyClip = hooks.onShowMelodyClip;
@@ -687,6 +686,8 @@ void AIChatComponent::layoutMessageList(int listWidth) {
             h = bubble->getRequiredHeight(w);
         } else if (child == followUps_.get()) {
             continue; // placed with the reply it belongs to
+        } else if (editWatch_->placeNote(child, listWidth, y)) {
+            continue;
         } else if (child == waitingSpinner) {
             continue; // sits inside the waiting label's row below
         } else if (dynamic_cast<juce::Label*>(child)) {
@@ -791,6 +792,7 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
 void AIChatComponent::updateChatDisplay() {
     dropWaitingRow();
     messageList.removeChildComponent(followUps_.get()); // kept across redraws, so it can fade out
+    editWatch_->detachNote();
     messageList.deleteAllChildren();
 
     if (firstBuiltMessage_ > messages.size())
@@ -799,7 +801,7 @@ void AIChatComponent::updateChatDisplay() {
         messageList.addAndMakeVisible(makeBubbleAt(i));
     messageList.addChildComponent(*followUps_); // after every bubble: a bubble's child index is its message index
 
-    if (isWaitingForResponse && songBuildIndex < 0) {
+    if (isWaitingForResponse && songBuildIndex < 0 && !editWatch_->cardShowsWait()) {
         // The thinking row: a pulsing dot and the elapsed-time line, in the chat itself. The first time a wait starts
         // it fades in; a rebuild during the same wait keeps it showing.
         waitingSpinner = new ThinkingDots();
@@ -820,6 +822,7 @@ void AIChatComponent::updateChatDisplay() {
             waitingRowShown_ = true;
         }
     }
+    editWatch_->attachNote();
 
     updateExportButton();
     updateEmptyState();
@@ -833,59 +836,6 @@ void AIChatComponent::updateChatDisplay() {
 std::int64_t AIChatComponent::nextMessageId() {
     static std::int64_t last = 0;
     return ++last;
-}
-
-AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
-    SongHooks hooks;
-    juce::Component::SafePointer<AIChatComponent> safeThis(this);
-    // The card is deleted by the redraw these trigger, so each runs on the next message-loop turn.
-    auto later = [safeThis](std::function<void(AIChatComponent&)> action) {
-        juce::MessageManager::callAsync([safeThis, action] {
-            if (auto* self = safeThis.getComponent())
-                action(*self);
-        });
-    };
-    hooks.onBuild = [later, i] { later([i](AIChatComponent& c) { c.buildSongAt(i); }); };
-    hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
-    hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
-    hooks.onApplyAgain = [later, i] { later([i](AIChatComponent& c) { c.applySongAgain(i); }); };
-    hooks.probeUndo = cardUndoHooks(i).probe;
-    hooks.onUndo = [later, i](bool keepMine) { later([i, keepMine](AIChatComponent& c) { c.undoSong(i, keepMine); }); };
-    hooks.onPlay = [safeThis] {
-        if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
-            self->onPlaySong();
-    };
-    // Track names are unique in a song (the engine refuses a second track of one name), so the name finds the track.
-    hooks.trackColour = [safeThis](const juce::String& name) -> std::optional<juce::Colour> {
-        const auto* doc = safeThis != nullptr ? safeThis->aiService.getTimelineDoc() : nullptr;
-        if (doc == nullptr)
-            return std::nullopt;
-        const auto& tracks = doc->getTracks();
-        for (int row = 0; row < (int)tracks.size(); ++row)
-            if (const auto& track = tracks[(size_t)row]; track.name == name)
-                return synth::ui::drawnTrackColour(
-                    track, row, synth::ui::DrawnMuteStates::read(*doc, nullptr).trackMuted(track.id));
-        return std::nullopt;
-    };
-    // The session is held by the message, not the card, so the closures hold it too and read the open project each
-    // time.
-    const auto session = i < messages.size() ? messages[i].song : nullptr;
-    hooks.melodyClipPresent = [safeThis, session] {
-        return session != nullptr && safeThis != nullptr && safeThis->songMelodyClip(*session).isValid();
-    };
-    hooks.onShowMelodyClip = [safeThis, session] {
-        if (session == nullptr || safeThis == nullptr)
-            return false;
-        const auto clip = safeThis->songMelodyClip(*session);
-        if (!clip.isValid() || !safeThis->onShowMelodyClip)
-            return false;
-        safeThis->onShowMelodyClip(clip);
-        return true;
-    };
-    hooks.onReplan = [later, i](int length, int detail) {
-        later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });
-    };
-    return hooks;
 }
 
 bool AIChatComponent::refreshSongBubble(size_t index) {

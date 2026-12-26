@@ -92,7 +92,7 @@ TEST_F(DetachedPanelWindowTest, TinyPersistedBoundsRejectedFallsBackToCentredDef
         settings->setValue("testWindowBounds", juce::Rectangle<int>(0, 62, 128, 128).toString());
 
     DetachedPanelWindow window(panel, title, "testWindowBounds", &appProperties, nullptr, &shortcutManager);
-    EXPECT_EQ(window.getWidth(), 640) << "a 128x128 persisted rect must be rejected as implausible";
+    EXPECT_EQ(window.getWidth(), 960) << "a 128x128 persisted rect must be rejected as implausible";
     EXPECT_EQ(window.getHeight(), 420);
 }
 
@@ -110,7 +110,7 @@ TEST_F(DetachedPanelWindowTest, OffscreenPersistedBoundsRejectedFallsBackToCentr
         settings->setValue("testWindowBounds", juce::Rectangle<int>(200000, 200000, 640, 420).toString());
 
     DetachedPanelWindow window(panel, title, "testWindowBounds", &appProperties, nullptr, &shortcutManager);
-    EXPECT_EQ(window.getWidth(), 640) << "a persisted rect off every display must be rejected too";
+    EXPECT_EQ(window.getWidth(), 960) << "a persisted rect off every display must be rejected too";
     EXPECT_EQ(window.getHeight(), 420);
 }
 

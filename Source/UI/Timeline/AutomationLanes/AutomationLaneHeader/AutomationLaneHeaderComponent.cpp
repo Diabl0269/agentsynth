@@ -3,11 +3,13 @@
 // AutomationLaneHeaderControls.cpp, the parameter pickers in AutomationLaneHeaderParameterPicker.cpp.
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.h"
 #include "UI/Timeline/DrawnMuted.h"
 
 namespace synth::ui {
@@ -43,6 +45,7 @@ AutomationLaneHeaderComponent::AutomationLaneHeaderComponent(synth::TimelineDoc&
     , laneId_(lane)
     , host_(host)
     , undo_(undo)
+    , hand_(std::make_unique<LaneHandMark>(*this))
     , strip_(LaneControlKind::Automation, controls, controlActions()) {
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("automationLaneHeader");
@@ -65,9 +68,11 @@ AutomationLaneHeaderComponent::AutomationLaneHeaderComponent(synth::TimelineDoc&
     strip_.onContextMenu = [this](juce::Point<int> screen) { showMenuAt(contextMenuOptionsAtPoint(screen)); };
 
     addAndMakeVisible(readout_);
+    valueEntry_ = std::make_unique<SelectedValueEntry>(*this, readout_);
     // The readout takes mouse clicks (for its tooltip), so a right-click on it is forwarded here to open the menu.
     readout_.addMouseListener(this, false);
 
+    hand_->onFrame = [this] { showHandAmount(); };
     refreshFromDoc();
 }
 
@@ -81,7 +86,7 @@ void AutomationLaneHeaderComponent::refreshFromDoc() {
     parameterName_ = labels.parameter;
     moduleName_ = labels.module;
     setTitle(parameterName_ + " automation lane");
-    setDescription(moduleName_);
+    setDescription(spokenDescription());
     nameButton_.setName(parameterName_);
     nameButton_.setActionText("Change parameter of " + parameterName_, "Pick a different parameter");
     readout_.setParameterName(parameterName_);
@@ -113,11 +118,10 @@ void AutomationLaneHeaderComponent::setSelectedPointValue(const std::optional<ju
 }
 
 void AutomationLaneHeaderComponent::setSharedWith(const juce::String& trackNames) {
-    const auto spoken = trackNames.isEmpty() ? moduleName_ : moduleName_ + ". Shared with " + trackNames;
-    setDescription(spoken);
     if (trackNames == sharedWith_)
         return;
     sharedWith_ = trackNames;
+    setDescription(spokenDescription());
     resized();
     repaint();
 }

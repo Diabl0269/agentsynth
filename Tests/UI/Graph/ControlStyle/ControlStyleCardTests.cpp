@@ -16,6 +16,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ControlStyleOverride.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <gtest/gtest.h>
 
 using namespace cardbody_test;
@@ -332,9 +333,10 @@ TEST(ControlStylePanel, EveryButtonPressesOnSpaceAndConsumesIt) {
 }
 
 // Regression test for FRO635: the call-out showed the panel's dark-on-dark text in the light theme because the
-// panel left its ground to the call-out; it paints the theme's surface itself, in every built-in theme.
-TEST(ControlStylePanel, PaintsTheThemeSurfaceInEveryBuiltInTheme) {
+// panel left its ground to the call-out; it paints the theme's popover ground itself, in every built-in theme.
+TEST(ControlStylePanel, PaintsTheThemesPopoverGroundInEveryBuiltInTheme) {
     PanelRig rig;
+    synth::theme::markPopoverSurface(*rig.panel); // as the call-out it opens in does
     for (const auto& theme : synth::theme::builtInThemes()) {
         synth::theme::AppLookAndFeel lnf;
         lnf.applyTheme(theme);
@@ -347,8 +349,7 @@ TEST(ControlStylePanel, PaintsTheThemeSurfaceInEveryBuiltInTheme) {
         }
         // Left of the row labels, below the title: plain panel ground.
         const auto pixel = image.getPixelAt(6, rig.panel->getHeight() / 2);
-        // Within 1 per channel: a translucent surface (Neon) round-trips through premultiplied alpha.
-        const auto want = theme.colors.surface;
+        const auto want = theme.colors.popoverGround;
         EXPECT_NEAR(pixel.getAlpha(), want.getAlpha(), 1) << theme.id;
         EXPECT_NEAR(pixel.getRed(), want.getRed(), 1) << theme.id;
         EXPECT_NEAR(pixel.getGreen(), want.getGreen(), 1) << theme.id;

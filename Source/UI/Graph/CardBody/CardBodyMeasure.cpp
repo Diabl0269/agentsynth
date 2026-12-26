@@ -90,41 +90,10 @@ int contentTopY(const CardBodyPlan& plan, ModuleBase& module, int width) {
     return y;
 }
 
-// The ADSR's Show Envelope Graph toggle exists when its layout places the Envelope view.
-bool hasEnvelopeToggle(const CardBodyPlan& plan, ModuleBase& module) {
-    if (module.getModuleType() != ModuleType::ADSR)
-        return false;
-    for (const auto& item : plan.items)
-        if (item.kind == CardBodyItem::Kind::View && item.view == CardView::Envelope)
-            return true;
-    return false;
-}
-
-// The chrome toggles a fresh card shows, in footerChromeToggles' order (the Filter's Show Response and Show Spectrum
-// are icons on its picture, not pills).
-std::vector<CardFooterExtra> freshChromeToggles(const CardBodyPlan& plan, ModuleBase& module) {
-    std::vector<CardFooterExtra> toggles;
-    if (hasEnvelopeToggle(plan, module))
-        toggles.push_back({nullptr, kShowEnvelopeText});
-    return toggles;
-}
-
-// The chrome toggles join the mode row of a lane card without a footer, as the live card gives them.
-void addFreshChromeToggles(CardBodyPlan& plan, ModuleBase& module) {
-    if (!plan.hasFooter() && plan.hasModeRow())
-        for (const auto& toggle : freshChromeToggles(plan, module))
-            plan.modeRowPills.push_back({nullptr, toggle.text});
-}
-
-// The rows layoutDefaultContent adds below the body: the ADSR's Show Envelope Graph row (or, on a card
-// with a footer, the footer row holding it), then the folded More row.
-int measureRowsBelowBody(const CardBodyPlan& plan, ModuleBase& module, int y, const BodyGeometry& g) {
-    if (plan.hasFooter()) {
-        y = layoutCardBodyFooter(plan, freshChromeToggles(plan, module), y, g, /*apply*/ false);
-    } else {
-        if (hasEnvelopeToggle(plan, module) && !plan.hasModeRow()) // on a lane card it is a pill in the mode row
-            y += kRowHeight + 2;
-    }
+// The rows layoutDefaultContent adds below the body: a footer row, then the folded More row.
+int measureRowsBelowBody(const CardBodyPlan& plan, int y, const BodyGeometry& g) {
+    if (plan.hasFooter())
+        y = layoutCardBodyFooter(plan, {}, y, g, /*apply*/ false);
     if (!plan.more.empty())
         y += kMoreRowGap + kRowHeight + 2;
     return y;
@@ -145,7 +114,6 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
     const auto* entry = defaults.find(AIStateMapper::getFactoryTypeName(&module));
     auto plan = entry != nullptr ? CardBodyPlan::forModule(module, entry->layout, entry->dimRules)
                                  : CardBodyPlan::forModule(module, std::nullopt);
-    addFreshChromeToggles(plan, module);
     const int width =
         cardwidth::widthFor(cardWidthFor(module, plan), entry != nullptr ? entry->layout.widthStep : std::nullopt);
     const bool macros = module.getModuleType() == ModuleType::MacroControl;
@@ -166,7 +134,7 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
     y = layoutCardBodySections(plan, &module, y, g, /*apply*/ false);
     if (macros)
         y = std::max(y, jackClear);
-    y = measureRowsBelowBody(plan, module, y, g);
+    y = measureRowsBelowBody(plan, y, g);
     return juce::Point<int>(width, std::max(100, y + kBottomPadding));
 }
 
@@ -185,7 +153,6 @@ int measureCardContentWidth(juce::AudioProcessor& module, const std::optional<Ca
     if (base == nullptr)
         return synth::LayoutUtil::kSingleWidth;
     auto plan = CardBodyPlan::forModule(module, layout, dimRules);
-    addFreshChromeToggles(plan, *base);
     return cardWidthFor(*base, plan);
 }
 

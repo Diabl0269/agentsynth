@@ -28,6 +28,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -35,6 +36,7 @@
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
@@ -444,7 +446,12 @@ void CardBody::createKeyField(CardBodyItem& item, juce::AudioParameterChoice& pa
 // MIDI Learn; it owns this body, so it outlives every widget here.
 void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param) {
     const bool isFloat = dynamic_cast<juce::AudioParameterFloat*>(&param) != nullptr;
-    auto* knob = new synth::ui::CardKnobSlider();
+    // A knob on a note-division choice is the length knob with the S | T | D picker under it.
+    auto* divisions = dynamic_cast<juce::AudioParameterChoice*>(&param);
+    if (divisions != nullptr && !synth::ui::NoteLengthSteps::of(divisions->choices).has_value())
+        divisions = nullptr;
+    auto* lengths = divisions != nullptr ? new synth::ui::NoteLengthKnob() : nullptr;
+    auto* knob = lengths != nullptr ? lengths : new synth::ui::CardKnobSlider();
     widgets_.add(knob);
     knob->setComponentID(param.getName(100));
     if (isFloat) {
@@ -467,6 +474,11 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     if (isFloat)
         applyAdsrTimeSkew(*knob, param);
     applyLayoutRange(*knob, param, item.range);
+    if (lengths != nullptr) {
+        paramAttachments_.add(lengths->bindTo(*divisions, item.captionText(), widgetsAlive_).release());
+        host_->registerLearnable(lengths->getPicker(), &param, item.node);
+        host_->listenToMouse(lengths->getPicker(), item.node, false); // right click: the control menu
+    }
 
     auto* label = new juce::Label(param.getName(100), item.captionText());
     nameRenamedCaption(*label, item, param);
@@ -494,10 +506,11 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     if (item.caption.has_value()) // the caption's own spelling when it only differs from the name in case
         toggle->setTooltip(item.captionText().equalsIgnoreCase(param.getName(100)) ? item.captionText()
                                                                                    : param.getName(100));
-    if (item.sync) { // the word says "Sync"; the tooltip says to what
-        toggle->setButtonText("Sync");
-        toggle->setTitle("Sync");
-        toggle->setTooltip(synth::cardbody::kSyncTooltip);
+    if (item.sync) { // the word is not drawn (the glyph is), but it still sizes the pill and names it
+        toggle->setButtonText(synth::ui::actiontext::kSync);
+        toggle->setTitle(synth::ui::actiontext::kSync);
+        toggle->setTooltip(synth::ui::actiontext::kSyncTip);
+        synth::ui::setTogglePillGlyph(*toggle, synth::theme::kSyncGlyph);
     }
     // Master's Safety limiter says what it does, not just its name.
     if (param.paramID == MasterModule::kSafetyLimiterId && dynamic_cast<MasterModule*>(item.module) != nullptr)
@@ -582,7 +595,8 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
         paramAttachments_.add(lengths->bindTo(*divisions, widgetsAlive_).release());
         host_->listenToMouse(*lengths, item.node, true); // a right click on the picker opens the control menu too
     }
-    fader->setDoubleClickReturnValue(true, param.convertFrom0to1(param.getDefaultValue()));
+    if (!splitsFeel) // the length fader keeps its own, in the feel it shows
+        fader->setDoubleClickReturnValue(true, param.convertFrom0to1(param.getDefaultValue()));
     host_->addSlider(
         *fader, param,
         *addCaption(item, param, vertical ? juce::Justification::centred : juce::Justification::centredLeft),
@@ -598,7 +612,7 @@ void CardBody::createSegmented(CardBodyItem& item, juce::RangedAudioParameter& p
     segmented->setComponentID(param.getName(100));
     segmented->setTooltip(param.getName(100));
     // A parked cable's dot can sit on a segment (the Sampler's Mode row): the press passes to the card.
-    segmented->setLabelClearLeft((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) + 4);
+    segmented->setLabelClearRight((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) + 4);
     segmented->declinesPress = [this, segmented](juce::Point<int> p) {
         return host_->parkedDotChannelAt(host_->hostComponent().getLocalPoint(segmented, p)).has_value();
     };
@@ -868,7 +882,7 @@ std::optional<CardLaneStop> cardBodyLaneStopOf(const CardBody& body, const juce:
     bool sync = false;
     for (const auto& item : body.getPlan().items)
         sync = sync || (item.sync && item.widget != nullptr && item.widget == component);
-    return CardLaneStop{spot->lane, spot->column, spot->row, spot->gridX, spot->gridY, sync};
+    return CardLaneStop{spot->lane, spot->column, spot->row, spot->gridX, spot->gridY, sync, spot->feelCell};
 }
 
 bool cardBodyIsStaleFor(const CardBody& body, const juce::AudioProcessorGraph::Node& node) {

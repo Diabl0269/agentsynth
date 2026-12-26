@@ -4,6 +4,7 @@
 # their own list so Tests/CMakeLists.txt stays under the file-size cap.
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/PunchRecordingTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderLivePreviewTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderInputFilterTests.cpp
@@ -13,6 +14,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/InputTakeRecorderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/RtMidiCollectorTests.cpp # the lock-free MIDI input collector
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentAudioTakesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentAudioTakesLimitsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackMonitorTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackInputMonitoringTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackInputMonitorClipTests.cpp
@@ -21,6 +23,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentRenderToAudioColdStartTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/RenderPreRollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/RenderEdgeDeclickTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentMakeASoundTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentPeaksBackfillTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Chrome/RenderProgressDialogTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRoutingPaneAudioInputTests.cpp

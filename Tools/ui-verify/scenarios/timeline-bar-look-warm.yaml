@@ -1,0 +1,101 @@
+# The bar above the timeline in Warm: the seven edit tools are one joined strip with thin dividers, every other button
+# is a separate chip of the same height, and a divider goes away beside a tool that is hovered, pressed, lit or ringed.
+#
+# What a user does: opens the timeline and looks at the bar (check 1). Rests the pointer on Split (check 2: the divider
+# on each side of it fades). Clicks Split, then rests on Glue beside it (check 3: two active cells, no line between them).
+# Presses Cmd+Shift+Up and walks the keyboard ring along the bar: Follow after the metronome, the tools, Clip sizing,
+# Snap (check 4: the whole ring shows, inside each button). Turns Show button labels off and on again in the command
+# palette (check 5: the chips slide to their icons and back).
+motion: true
+record: true
+save_project: timeline-bar-look-warm
+pop_check: {off: "stills and glide strips are the proof; the palette and the top bar's captions change with no tween"}
+settings:
+  themeId: warm
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 4000}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelinePanel, name: 1-rest, scale: 3}
+  - screenshot: {id: timelinePanel, name: 1-rest-tools, scale: 6}
+  - mark: {check: 1, name: rest}
+  - glide: {name: hover-split, frames: 8, do: {hover: {id: timelineToolSplit}}, crop: {x: 1140, y: 684, w: 226, h: 45}}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 2-hover-split, scale: 6}
+  - mark: {check: 2, name: hover-split}
+  - glide: {name: light-split, frames: 10, do: {click: {id: timelineToolSplit}}, crop: {x: 1140, y: 684, w: 226, h: 45}}
+  - expect: {id: timelineToolSplit, toggleState: true}
+  - hover: {id: timelineToolGlue}
+  - wait: {settleMs: 400}
+  - screenshot: {id: timelinePanel, name: 3-lit-split-hover-glue, scale: 6}
+  - mark: {check: 3, name: lit-split-hover-glue}
+  - hover: {id: window, x: 1000, y: 800}
+  - key: {keys: cmd+shift+up}
+  - expect: {id: timelineTopBarRing, topBarRing: "Play / Stop", within_ms: 2000}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-play, scale: 3}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: "Follow Playhead"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-follow, scale: 3}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: "Select Tool"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-select, scale: 6}
+  - glide: {name: ring-to-range, frames: 8, do: {key: {keys: right}}, crop: {x: 1140, y: 684, w: 226, h: 45}}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: "Split Tool"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-lit-split, scale: 6}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: "Draw Tool"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-draw, scale: 6}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: "Clip sizing"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-trim, scale: 3}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: "Snap"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelinePanel, name: 4-ring-snap, scale: 3}
+  - screenshot: {id: timelineSnapToggle, name: 4-ring-snap-chip, scale: 6}
+  - mark: {check: 4, name: ring-on-snap}
+  - click: {id: timelineFollowPlayheadToggle}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 400}
+  - screenshot: {id: timelinePanel, name: 4-follow-lit, scale: 3}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: button labels}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Show button labels, Setting, on", exists: true}
+  # Slowed to a third: at full speed the frames are too few; slower, 60 of them end before the slide does.
+  - slow_motion: {factor: 3}
+  - glide: {name: captions-off, frames: 60, do: {key: {keys: return}}, crop: {x: 1100, y: 684, w: 500, h: 45}}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: timelinePanel, name: 5-captions-off, scale: 3}
+  - glide: {name: captions-on, frames: 60, do: {key: {keys: return}}, crop: {x: 1100, y: 684, w: 500, h: 45}}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  - screenshot: {id: timelinePanel, name: 5-captions-on, scale: 3}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: captions-back-on}

@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -101,7 +102,7 @@ void StepGridChordPicker::resized() { layoutAll(); }
 
 void StepGridChordPicker::paint(juce::Graphics& g) {
     const auto& c = theme::themeOf(*this).colors;
-    g.fillAll(c.surfaceHi);
+    theme::fillPopoverContent(g, *this);
     g.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
     g.setColour(c.textMuted);
     g.drawText(content_.header, juce::Rectangle<int>(kPad, kPad, kWidth - 2 * kPad, kHeaderHeight),

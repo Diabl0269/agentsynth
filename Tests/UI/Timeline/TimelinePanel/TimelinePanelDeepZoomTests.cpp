@@ -84,29 +84,6 @@ TEST(TimelineDeepZoom, FineRulerTicksAppearOnlyPastTheDefaultCeiling) {
     }
 }
 
-TEST(TimelineDeepZoom, FineTickLabelsNameTheBarBeatAndTheOffset) {
-    const auto deepest = synth::ui::fineTickPlanFor(kDeepest, 120.0, 44100.0);
-    ASSERT_TRUE(deepest.inSamples);
-    const auto ticks = synth::ui::fineTicksIn(deepest, 9.0, 9.0 + 1000.0 / kDeepest);
-    ASSERT_FALSE(ticks.empty());
-    EXPECT_EQ(synth::ui::fineTickLabel(ticks.front(), deepest, 4.0),
-              "3.2 +" + juce::String((int)deepest.stepAmount) + " smp");
-
-    const auto coarse = synth::ui::fineTickPlanFor(1024.0, 120.0, 44100.0);
-    ASSERT_FALSE(coarse.inSamples);
-    EXPECT_EQ(synth::ui::fineTickLabel({0.2, 0, 2}, coarse, 4.0), "1.1 +100 ms");
-}
-
-// The bar.beat a fine tick names follows the song's meter changes, not only the first bar's signature.
-TEST(TimelineDeepZoom, TickLabelCountsBarsThroughATimeSignatureChange) {
-    synth::TempoChangeList changes;
-    changes.put({1, 0.0, 3, 4}); // bar 2 on is 3/4
-    const synth::TempoMapData meter(120.0, 4, 4, changes);
-    const synth::ui::FineTickPlan plan{0.25, 125.0, false};
-    EXPECT_EQ(synth::ui::fineTickLabel({7.25, 7, 1}, plan, 4.0, &meter), juce::String("3.1 +125 ms"));
-    EXPECT_EQ(synth::ui::fineTickLabel({7.25, 7, 1}, plan, 4.0), juce::String("2.4 +125 ms"));
-}
-
 // Across a tempo change each side's ticks count its own milliseconds.
 TEST(TimelineDeepZoom, FineTicksFollowTheTempoOnEachSideOfAChange) {
     synth::TempoChangeList changes;

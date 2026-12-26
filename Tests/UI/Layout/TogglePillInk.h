@@ -131,6 +131,9 @@ inline std::vector<std::string> sharedPillFindings(juce::ToggleButton& pill) {
     auto out = inkFindings(pill, theme);
     juce::ToggleButton footerPill(pill.getButtonText());
     footerPill.getProperties().set(synth::theme::AppLookAndFeel::kTogglePillProperty, true);
+    const juce::Identifier glyph(synth::theme::AppLookAndFeel::kPillGlyphProperty);
+    if (pill.getProperties().contains(glyph)) // the same picture, so the sampled spot differs in the fill alone
+        footerPill.getProperties().set(glyph, pill.getProperties()[glyph]);
     footerPill.setLookAndFeel(&pill.getLookAndFeel());
     footerPill.setSize(pill.getWidth(), synth::theme::AppLookAndFeel::kTogglePillHeight);
     const auto lane = litFill(pill, theme).toString();

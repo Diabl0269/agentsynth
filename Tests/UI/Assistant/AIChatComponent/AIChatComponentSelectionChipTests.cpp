@@ -124,12 +124,27 @@ TEST(SelectionContext, ANameWithLineBreaksOrBracketsCannotBreakTheBlock) {
     EXPECT_TRUE(raw.contains("Cards: a b\n"));
 }
 
+// Clips, ranges, sections, markers and automation points all count bars through these two.
+TEST(SelectionContext, BarsFollowATimeSignatureChangePartWayThrough) {
+    synth::TempoChangeList changes;
+    changes.count = 1;
+    changes.items[0].bar = 4; // 3/4 for four bars, then 6/8
+    changes.items[0].numerator = 6;
+    changes.items[0].denominator = 8;
+    const synth::TempoMapData meter(120.0, 3, 4, changes);
+    EXPECT_EQ(sc::barOf(11.0, &meter), 4);
+    EXPECT_EQ(sc::barOf(12.0, &meter), 5);
+    EXPECT_EQ(sc::barOf(15.0, &meter), 6);
+    EXPECT_EQ(sc::barSpan(9.0, 18.0, &meter), (std::pair<int, int>{4, 6}));
+}
+
 TEST(SelectionContext, EachKindSaysWhatIsSelectedOnItsChip) {
     EXPECT_EQ(sc::chipText(*sc::cardsPart({"Filter", "Reverb"})), "Selected: Filter, Reverb");
-    EXPECT_EQ(sc::barSpan(32.0, 64.0, 4.0), (std::pair<int, int>{9, 16}));
-    EXPECT_EQ(sc::barSpan(0.0, 4.0, 4.0), (std::pair<int, int>{1, 1}));
-    EXPECT_EQ(sc::barSpan(6.0, 9.0, 3.0), (std::pair<int, int>{3, 3})) << "three beats a bar";
-    const auto bars = *sc::barsPart(sc::barSpan(32.0, 64.0, 4.0), {"Bass", "Lead"});
+    EXPECT_EQ(sc::barSpan(32.0, 64.0, nullptr), (std::pair<int, int>{9, 16}));
+    EXPECT_EQ(sc::barSpan(0.0, 4.0, nullptr), (std::pair<int, int>{1, 1}));
+    const synth::TempoMapData threeFour(120.0, 3, 4);
+    EXPECT_EQ(sc::barSpan(6.0, 9.0, &threeFour), (std::pair<int, int>{3, 3})) << "three beats a bar";
+    const auto bars = *sc::barsPart(sc::barSpan(32.0, 64.0, nullptr), {"Bass", "Lead"});
     EXPECT_EQ(sc::chipText(bars), "Bars 9-16");
     EXPECT_EQ(sc::fullText(bars), "Selected bars 9-16 on Bass, Lead") << "the tooltip names the tracks";
     EXPECT_EQ(sc::chipText(*sc::clipsPart({{"Bass", "Bass", {17, 32}}})), "Clip: Bass, bars 17-32");
@@ -140,6 +155,9 @@ TEST(SelectionContext, EachKindSaysWhatIsSelectedOnItsChip) {
     EXPECT_EQ(sc::chipText(*sc::tracksPart({"Bass", "Drums"})), "Tracks: Bass, Drums");
     EXPECT_EQ(sc::chipText(*sc::notesPart(4, "Bass")), "4 notes in Bass");
     EXPECT_EQ(sc::chipText(*sc::notesPart(1, "")), "1 note");
+    EXPECT_EQ(sc::chipText(*sc::notesPart(1, "Bass", "C3", "7")), "C3 note in Bass") << "one note goes by its pitch";
+    EXPECT_FALSE(sc::notesPart(1, "Bass", "C3", "7")->isStill(*sc::notesPart(1, "Bass", "C3", "8")))
+        << "another C3 is another note, so its chip shows after the first was sent";
     EXPECT_FALSE(sc::cardsPart({}).has_value());
     EXPECT_FALSE(sc::notesPart(0, "Bass").has_value());
     EXPECT_FALSE(sc::tracksPart({"", " "}).has_value()) << "blank names name nothing";
@@ -168,7 +186,7 @@ TEST_F(AIChatComponentTest, TheChipShowsTheSelectionAndGoesWithTheNextMessage) {
     ASSERT_TRUE(row.isShown());
     ASSERT_EQ(row.count(), 1);
     EXPECT_EQ(rig.chips().chipTexts(), "Selected: Filter, Reverb");
-    EXPECT_EQ(row.chip(0).getTitle(), "Selection: Filter, Reverb");
+    EXPECT_EQ(row.chip(0).getTitle(), "Selected: Filter, Reverb");
     EXPECT_EQ(row.chip(0).getComponentID(), "aiSelectionChip");
     EXPECT_EQ(row.removeButton(0).getTitle(), "Remove this from the message");
     EXPECT_EQ(row.removeButton(0).getComponentID(), "aiSelectionChipRemove");
@@ -193,7 +211,7 @@ TEST_F(AIChatComponentTest, TheChipShowsTheSelectionAndGoesWithTheNextMessage) {
     EXPECT_EQ(*message.selection, kFilterReverb);
     auto* line = rig.sentLine(*rig.chat, message.id);
     ASSERT_NE(line, nullptr) << "the sent message names what went with it";
-    EXPECT_EQ(line->text(), "Filter, Reverb");
+    EXPECT_EQ(line->text(), "With: Filter, Reverb");
     EXPECT_TRUE(rig.chips().shown().empty()) << "sent: the chip leaves";
 }
 
@@ -209,7 +227,7 @@ TEST_F(AIChatComponentTest, ASentOrRemovedKindStaysHiddenUntilItsSelectionChange
     EXPECT_TRUE(rig.chips().shown().empty()) << "the same selection stays hidden";
     rig.select(snapshotOf({sc::cardsPart({"Filter"}), sc::barsPart({17, 24}, {"Bass"})}));
     ASSERT_EQ(rig.chips().shown().parts.size(), 1u) << "the bars changed: that kind comes back, the cards do not";
-    EXPECT_EQ(rig.chips().chipTexts(), "Bars 17-24");
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: bars 17-24");
 
     rig.chips().chipRow->removeButton(0).onClick();
     EXPECT_TRUE(rig.chips().shown().empty()) << "the x hides it";
@@ -305,11 +323,11 @@ TEST_F(AIChatComponentTest, ASecondPressTakesAFocusedControlsChipOffAgain) {
     EXPECT_EQ(rig.chips().chipTexts(), "");
 
     // Only that control leaves; the right-click item still only adds.
-    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
     rig.chips().toggle(knob, true);
     rig.chips().toggle(knob, true);
     EXPECT_EQ(rig.chips().chipTexts(), "About: Fader on Bass");
-    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
     EXPECT_EQ(rig.chips().chipTexts(), "About: Fader on Bass");
 }
 
@@ -401,7 +419,7 @@ TEST_F(AIChatComponentTest, TheBlocksNestCardThenQuotesThenSelectionAndAReplaySh
     EXPECT_EQ(*replayed[at].selection, kFilterReverb) << "then the selection";
     auto* line = rig.sentLine(reopened, replayed[at].id);
     ASSERT_NE(line, nullptr) << "the replayed bubble shows the dim line";
-    EXPECT_EQ(line->text(), "Filter, Reverb");
+    EXPECT_EQ(line->text(), "With: Filter, Reverb");
 
     bool saved = false;
     for (const auto& file : rig.historyDir.findChildFiles(juce::File::findFiles, false))
@@ -469,7 +487,7 @@ TEST_F(AIChatComponentTest, BackspaceOnAFocusedChipRemovesItAndTheKeysMoveOn) {
     ASSERT_TRUE(keys::takeFocus(row.chip(0)));
     auto delivered = keys::deliver(row.chip(0), backspace);
     EXPECT_TRUE(delivered.handled) << "the chip uses the key up";
-    EXPECT_EQ(rig.chips().chipTexts(), "Bars 9-16") << "Backspace removed the cards chip";
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: bars 9-16") << "Backspace removed the cards chip";
     EXPECT_TRUE(row.chip(0).hasKeyboardFocus(false)) << "the keys move to the chip that took its place";
 
     delivered = keys::deliver(row.chip(0), del);
@@ -541,7 +559,7 @@ TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
     SelectionRig rig;
     ASSERT_TRUE(rig.chips().shown().empty());
     const auto focusBefore = rig.chat->getInputFocusRequestsForTesting();
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
     EXPECT_EQ(rig.chat->getInputFocusRequestsForTesting(), focusBefore + 1) << "the caret goes to the field";
 
@@ -550,28 +568,26 @@ TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
     EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
 
     rig.select(kFilterReverb);
-    ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "the live selection and the pin sit together, the pin last";
-    EXPECT_EQ(rig.chips().shown().parts.back().kind, sc::Kind::pinned);
+    ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "the live selection and the pin sit together, the pin first";
+    EXPECT_EQ(rig.chips().shown().parts.front().kind, sc::Kind::pinned);
 
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
-    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
-    EXPECT_EQ(rig.chips().shown().parts.back().full, "Cutoff on Filter, Fader on Bass")
-        << "pins join in one chip, none twice";
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
+    rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
+    EXPECT_EQ(rig.chips().pinTexts(), "About: Cutoff on Filter|About: Fader on Bass") << "one chip each, none twice";
 
     const auto calls = rig.replies->prompts.size();
     rig.typeAndSend("why is this dull");
     ASSERT_EQ(rig.replies->prompts.size(), calls + 1);
-    EXPECT_TRUE(rig.replies->prompts[calls].contains("About: Cutoff on Filter, Fader on Bass\n"))
+    EXPECT_TRUE(rig.replies->prompts[calls].contains("About: Cutoff on Filter\nAbout: Fader on Bass\n"))
         << rig.replies->prompts[calls];
     rig.chips().poll();
-    for (const auto& part : rig.chips().shown().parts)
-        EXPECT_NE(part.kind, sc::Kind::pinned);
+    EXPECT_EQ(rig.chips().pinTexts(), "About: Cutoff on Filter|About: Fader on Bass") << "the pins stay";
 }
 
 TEST_F(AIChatComponentTest, TheXOnAPinnedChipRemovesItForGood) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     SelectionRig rig;
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     ASSERT_EQ(rig.chips().chipRow->count(), 1);
     rig.chips().chipRow->removeButton(0).onClick();
     EXPECT_TRUE(rig.chips().shown().empty());
@@ -697,7 +713,7 @@ struct PointChipRig : plan_rig::PlanRig {
 
 } // namespace
 
-TEST_F(AIChatComponentTest, PointChipsAreNumberedTokensAfterTheSelectionChipsInOneRow) {
+TEST_F(AIChatComponentTest, PointChipsAreNumberedTokensBeforeTheSelectionChipsInOneRow) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     PointChipRig rig;
     rig.selected = {};
@@ -709,15 +725,15 @@ TEST_F(AIChatComponentTest, PointChipsAreNumberedTokensAfterTheSelectionChipsInO
     EXPECT_FALSE(rig.chips().addPoint(10, "too many"));
 
     auto& row = *rig.chips().chipRow;
-    ASSERT_EQ(row.count(), 3) << "the selection's chip, then the points by number, all in the one row";
-    EXPECT_EQ(row.texts(), "Selected: Filter | Filter, Reverb, cable | Bass, bars 33-48");
-    EXPECT_EQ(row.chip(1).getTitle(), "Point 1: Filter, Reverb, cable");
-    EXPECT_TRUE(row.chip(1).getTooltip().contains("Point 1: Filter, Reverb, cable"));
-    EXPECT_TRUE(row.chip(1).getTooltip().contains("Hover to light it in the project"));
-    EXPECT_TRUE(row.chip(1).getWantsKeyboardFocus());
-    EXPECT_TRUE(row.removeButton(1).getWantsKeyboardFocus());
+    ASSERT_EQ(row.count(), 3) << "the points by number, then the selection's chip, all in the one row";
+    EXPECT_EQ(row.texts(), "Filter, Reverb, cable | Bass, bars 33-48 | Selected: Filter");
+    EXPECT_EQ(row.chip(0).getTitle(), "Point 1: Filter, Reverb, cable");
+    EXPECT_TRUE(row.chip(0).getTooltip().contains("Point 1: Filter, Reverb, cable"));
+    EXPECT_TRUE(row.chip(0).getTooltip().contains("Hover to light it in the project"));
+    EXPECT_TRUE(row.chip(0).getWantsKeyboardFocus());
+    EXPECT_TRUE(row.removeButton(0).getWantsKeyboardFocus());
     EXPECT_EQ(rig.chips().pointTexts(), "1:Filter, Reverb, cable|2:Bass, bars 33-48");
-    EXPECT_EQ(row.chip(0).getHeight(), row.chip(1).getHeight()) << "the same chip, the same height";
+    EXPECT_EQ(row.chip(0).getHeight(), row.chip(2).getHeight()) << "the same chip, the same height";
 }
 
 TEST_F(AIChatComponentTest, TheNextPointNumberIsTheLowestFreeOneAndNineFillTheField) {
@@ -801,7 +817,7 @@ TEST_F(AIChatComponentTest, SendCarriesThePointsOnTheirOwnLinesAndTheBubbleNames
     rig.chips().addPoint(2, "Bass, bars 33-48");
     rig.typeAndSend("Why does 1 get muddy in 2?");
     EXPECT_TRUE(rig.chat->wordRepliesForTesting().lastModelText().endsWith(
-        "[Selected in the project]\nCards: Filter\nPoint 1: Filter, Reverb, cable\nPoint 2: Bass, bars 33-48\n"
+        "[Selected in the project]\nPoint 1: Filter, Reverb, cable\nPoint 2: Bass, bars 33-48\nCards: Filter\n"
         "[End selection]\nWhy does 1 get muddy in 2?"));
     EXPECT_EQ(rig.sent, std::vector<bool>({true}));
     EXPECT_EQ(rig.chips().pointCount(), 0) << "the chips leave";
@@ -811,8 +827,8 @@ TEST_F(AIChatComponentTest, SendCarriesThePointsOnTheirOwnLinesAndTheBubbleNames
     ASSERT_NE(message.selection, nullptr);
     ASSERT_EQ(message.selection->parts.size(), 3u);
     EXPECT_EQ(sc::sentLine(*message.selection),
-              juce::String("Filter") + juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + "1 Filter, Reverb, cable" +
-                  juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + "2 Bass, bars 33-48");
+              juce::String("1 Filter, Reverb, cable") + juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) +
+                  "2 Bass, bars 33-48" + juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + "Filter");
 }
 
 TEST_F(AIChatComponentTest, AMessageWithNoPointsTellsTheAppSoAndANewChatClearsThePoints) {

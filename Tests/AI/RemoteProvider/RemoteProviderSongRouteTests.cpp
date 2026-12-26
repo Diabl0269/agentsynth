@@ -202,3 +202,116 @@ TEST_F(RemoteProviderTest, CancellingAStreamStopsLinesAndFinishesWithCancelled) 
     EXPECT_EQ(result.error.kind, synth::AIProvider::AIErrorKind::Cancelled);
     EXPECT_EQ(lines.load(), 1);
 }
+
+namespace {
+
+// A build that streams one line and then stays open until it is cancelled, beside a change stream that does the same.
+struct OpenStreams {
+    synth::RemoteProvider::StreamPerformer performer() {
+        return [this](const juce::String& url, const juce::StringPairArray&, const juce::String&, int,
+                      const std::atomic<bool>& cancelled, const Chunker& onBody) {
+            const std::string first = "{\"type\":\"ping\"}\n";
+            onBody(first.data(), first.size());
+            const bool change = url.contains("/change");
+            (change ? changeOpen : buildOpen) = true;
+            const auto until = juce::Time::getMillisecondCounter() + 5000;
+            while (!cancelled.load() && !(change ? endChange : endBuild).load() &&
+                   juce::Time::getMillisecondCounter() < until)
+                juce::Thread::sleep(2);
+            synth::RemoteProvider::HttpResult result;
+            result.transportFailed = cancelled.load();
+            result.httpStatus = 200;
+            return result;
+        };
+    }
+    static void waitFor(const std::atomic<bool>& flag) {
+        const auto until = juce::Time::getMillisecondCounter() + 5000;
+        while (!flag.load() && juce::Time::getMillisecondCounter() < until)
+            juce::Thread::sleep(2);
+        ASSERT_TRUE(flag.load());
+    }
+    std::atomic<bool> buildOpen{false}, changeOpen{false}, endBuild{false}, endChange{false};
+};
+
+} // namespace
+
+TEST_F(RemoteProviderTest, AChangeIsAnsweredAndBuiltWhileTheBuildStillStreams) {
+    OpenStreams streams;
+    juce::String planUrl;
+    auto plain = [&](const juce::String& url, const juce::StringPairArray&, const juce::String&, int,
+                     const std::atomic<bool>&) {
+        planUrl = url;
+        return makeSuccess(R"({"data":{"changesNothing":true}})");
+    };
+    synth::RemoteProvider provider{kMockHost, plain, "", streams.performer()};
+    provider.setTestMode(true);
+
+    MockPromptCallback build, change, changeBuild;
+    CallbackLatch buildEnded;
+    provider.streamRouteRequest("/v1/song/build", songBody(), nullptr, [&](const synth::AIProvider::AIResponse& r) {
+        buildEnded.fire();
+        build(r);
+    });
+    streams.waitFor(streams.buildOpen);
+
+    provider.sendRouteRequest("/v1/song/change", songBody(),
+                              [&](const synth::AIProvider::AIResponse& r) { change(r); });
+    EXPECT_TRUE(change.getResult().success);
+    EXPECT_EQ(planUrl, kMockHost + "/v1/song/change");
+
+    provider.streamRouteRequest("/v1/song/change/build", songBody(), nullptr,
+                                [&](const synth::AIProvider::AIResponse& r) { changeBuild(r); });
+    streams.waitFor(streams.changeOpen);
+    EXPECT_FALSE(buildEnded.hasFired()) << "the first stream stays open while the change builds";
+
+    streams.endChange = true;
+    EXPECT_TRUE(changeBuild.getResult().success);
+    EXPECT_FALSE(buildEnded.hasFired());
+    streams.endBuild = true;
+    EXPECT_TRUE(build.getResult().success);
+}
+
+TEST_F(RemoteProviderTest, CancellingAChangeLeavesTheBuildRunning) {
+    OpenStreams streams;
+    synth::RemoteProvider provider{kMockHost, nullptr, "", streams.performer()};
+    provider.setTestMode(true);
+
+    MockPromptCallback build, change;
+    CallbackLatch buildEnded;
+    provider.streamRouteRequest("/v1/song/build", songBody(), nullptr, [&](const synth::AIProvider::AIResponse& r) {
+        buildEnded.fire();
+        build(r);
+    });
+    const auto changeId = provider.streamRouteRequest("/v1/song/change/build", songBody(), nullptr,
+                                                      [&](const synth::AIProvider::AIResponse& r) { change(r); });
+    streams.waitFor(streams.buildOpen);
+    streams.waitFor(streams.changeOpen);
+    provider.cancel(changeId);
+    EXPECT_EQ(change.getResult().error.kind, synth::AIProvider::AIErrorKind::Cancelled);
+    EXPECT_FALSE(buildEnded.hasFired());
+    streams.endBuild = true;
+    EXPECT_TRUE(build.getResult().success);
+}
+
+TEST_F(RemoteProviderTest, DestroyingTheProviderDuringAChangeAnswersBothAndDoesNotBlock) {
+    OpenStreams streams;
+    std::atomic<int> answered{0};
+    double tookMs = 0.0;
+    {
+        auto provider = std::make_unique<synth::RemoteProvider>(kMockHost, synth::RemoteProvider::HttpPerformer{}, "",
+                                                                streams.performer());
+        provider->setTestMode(true);
+        for (const char* route : {"/v1/song/build", "/v1/song/change/build"})
+            provider->streamRouteRequest(route, songBody(), nullptr, [&](const synth::AIProvider::AIResponse& r) {
+                EXPECT_EQ(r.error.kind, synth::AIProvider::AIErrorKind::Cancelled);
+                ++answered;
+            });
+        streams.waitFor(streams.buildOpen);
+        streams.waitFor(streams.changeOpen);
+        const auto from = juce::Time::getMillisecondCounterHiRes();
+        provider.reset();
+        tookMs = juce::Time::getMillisecondCounterHiRes() - from;
+    }
+    EXPECT_EQ(answered.load(), 2);
+    EXPECT_LT(tookMs, 1500.0) << "a quit during a change must not wait for the streams to end by themselves";
+}

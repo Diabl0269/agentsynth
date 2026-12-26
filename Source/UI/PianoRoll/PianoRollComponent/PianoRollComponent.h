@@ -48,11 +48,10 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // The roll owns its OWN horizontal (beatToX/xToBeat) and vertical (yForPitch/pitchForY) mapping,
 // independent of the panel-wide TimelineViewState (consulted only for the shared snap division) and
 // of the panel-wide TimelinePlayheadOverlay (this class implements
-// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead) — see
-// PianoRollComponent.cpp for the full coordinate-system contract every unit in this directory
-// shares. Notes are clip-relative in the doc (MidiNote::startBeat); every doc read/write here
-// converts to absolute beats via clip->startBeat and back.
-// Gesture table: docs/timeline/piano-roll.md#select-tool-gestures.
+// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead); the full
+// coordinate-system contract is in PianoRollComponent.cpp. Notes are clip-relative in the doc (MidiNote::startBeat);
+// every doc read/write here converts to absolute beats via clip->startBeat and back. Gesture table:
+// docs/timeline/piano-roll.md#select-tool-gestures.
 namespace synth::ui {
 
 class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
@@ -141,8 +140,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
-    // Theme switch: drops the tool-cursor cache and re-applies the active tool's cursor — see
-    // PianoRollEditTools.cpp.
+    // Theme switch: drops the tool-cursor cache and re-applies the active tool's cursor — see PianoRollEditTools.cpp.
     void lookAndFeelChanged() override;
     // Ends any note audition in flight when hidden — see onAuditionNote and PianoRollAudition.cpp.
     void visibilityChanged() override;
@@ -156,6 +154,7 @@ public:
     // The focused note: the one the selection holds (Alt+Left/Right land on it); invalid otherwise; ringed in focus.
     synth::NoteId getFocusedNote() const noexcept;
     int getSelectedNoteCount() const noexcept { return selection_.size(); }
+    decltype(auto) getSelectedNoteIds() const { return selection_.getSelected(); }
     // What a screen reader says for the grid: the focused note ("C4, bar 2 beat 1, length 1/8,
     // velocity 100"), else the clip's name and note count. Empty while no clip is open.
     juce::String getAccessibilityValueText() const;
@@ -310,7 +309,7 @@ public:
     // "Drum machine" was picked on the view switch, shown while the open clip is on a Drum Kit track.
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
-    void setViewSwitchSlot(juce::Rectangle<int> slot); // the drum view's switch rect, so both views match
+    void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip); // the drum view's, so both match
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
@@ -609,7 +608,7 @@ private:
     // ---- Alt+Left/Right note navigation (selection only — never a mutation, never an undo step)
     // ---- see PianoRollClipboardAndKeys.cpp for the full contract (canonical order, anchor edge).
     bool selectAdjacentNote(bool forward);
-    void scrollNoteIntoView(const synth::MidiNote& note);
+    void scrollNoteIntoView(const synth::MidiNote& note, bool glide = false);
 
     // ---- Rebindable surface keys ---- see PianoRollZoom.cpp for the full resolution contract
     // (strict-once-installed, the Shift-chord normalisation matchesAction routes through).
@@ -898,7 +897,6 @@ private:
     bool quantiseLengthFlash_ = false;
 
     // ---- Scale assist panel ----
-    //
     // A child component, always present (addChildComponent — so it starts invisible), toggled by
     // the header's "Scale" button and restored from PropertiesFile in setPropertiesFile. Owned by
     // value: it outlives openClip/closeRoll exactly like the note clipboard, so switching clips
@@ -954,6 +952,7 @@ private:
 
     juce::Rectangle<int> backButtonBounds_;
     juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
+    juce::Rectangle<int> drumBackChip_;   // the drum view's Clips chip, handed over with the slot
     bool drumKitTrack_ = false;
     juce::Rectangle<int> quantiseButtonBounds_;       // note STARTS to the grid; an action
     juce::Rectangle<int> quantiseLengthButtonBounds_; // note LENGTHS to the grid; Alt+Q's twin

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Modules/Shapes/ShapeLibrary.h"
 #include "PerNoteBar.h"
 #include "ShapeDrawPenButton.h"
 #include "ShapeDropCurve.h"
@@ -23,10 +22,16 @@
 #include <optional>
 #include <vector>
 
+namespace synth::shapes {
+enum class ShapeKind;
+struct LibraryShape;
+} // namespace synth::shapes
+
 namespace synth::ui {
 
 class DrawShapeFlyout;
 class PitchGridRows;
+class FormulaPopover;
 class PopoverSlot;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
@@ -196,10 +201,9 @@ private:
     void edit(const std::function<void(std::vector<ShapeItem>&)>& mutate);
     void stampCurveOnSelected(const LfoCustomWave& curve);
     void noteStartFromUsed(const juce::String& name, const LfoCustomWave& curve, bool saved);
-    void finishSave(const juce::String& typed, const LfoCustomWave& curve);
-    void writeShape(const juce::String& name, const LfoCustomWave& curve, bool replace);
     void openPickShapeMenu();
     void openDrawFlyout();
+    void openFormulaBox();
     std::unique_ptr<DrawShapeFlyout> makeDrawFlyout();
     bool pickToolFromKey(const juce::KeyPress& key);
     void restorePen();
@@ -232,6 +236,7 @@ private:
     std::shared_ptr<ShapeListAdapter> adapter_;
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
+    bool laidOut3D_ = false;
     int lastGeneration_ = -1;
     RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;
@@ -241,6 +246,7 @@ private:
     ShapeToolKeys toolKeys_;
     juce::Component::SafePointer<juce::Component> drawFlyout_;
     std::unique_ptr<PopoverSlot> drawFlyoutSlot_;
+    std::unique_ptr<FormulaPopover> formulaPopover_; // made on first use
 
     ShapeWindowMap map_;
     ShapeMapController controller_;
