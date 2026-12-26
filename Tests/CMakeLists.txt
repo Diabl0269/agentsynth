@@ -993,7 +993,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/DrumKitPadSoundTests.cmake) # Drum Kit pads 
 include(${CMAKE_CURRENT_SOURCE_DIR}/CableFoldTests.cmake) # the More row a cable drag opened folds away again
 include(${CMAKE_CURRENT_SOURCE_DIR}/MidiRemoteTests.cmake) # the MIDI Remote model, engine and MIDI Learn pages
 include(${CMAKE_CURRENT_SOURCE_DIR}/SamplerTests.cmake) # the Sampler engine: instruments, regions, granular
-include(${CMAKE_CURRENT_SOURCE_DIR}/DrumMachineGridTests.cmake) # the drum machine grid and its Tab walk
+include(${CMAKE_CURRENT_SOURCE_DIR}/DrumMachineGridTests.cmake) # the drum grid, selection and copying
 include(GoogleTest)
 # The post-build discovery step runs the binary with --gtest_list_tests. CMake's default budget for
 # that is 5 s, which the suite outgrew somewhere past ~1250 tests: discovery times out, the build

@@ -58,6 +58,9 @@ struct Block;
 namespace synth::ui {
 
 class RestoredColourGlide;
+struct DrumSelection; // DrumSelectionState.h
+struct DrumCopyBlock;
+struct DrumCopyPlan;
 
 class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
@@ -281,6 +284,22 @@ public:
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
 
+    // ---- Selecting and copying cells (DrumMachineSelection.cpp, DrumMachineClipboard.cpp) ----
+    int getSelectedCellCount() const noexcept;
+    bool isCellSelected(int row, int step) const;
+    bool isCopyDragging() const noexcept;
+    /** False while a header control has the focus: the verbs below then leave the cells alone. */
+    bool clipboardKeysActive() const;
+    bool canCopySelection() const;
+    bool canPasteSelection() const;
+    /** Each acts on the selection, else the focus cell, and returns false when it changed nothing. Paste lands on the
+     *  focused step; duplicate lands right after the block. */
+    bool copySelection();
+    bool cutSelection();
+    bool pasteSelection();
+    bool duplicateSelection();
+    bool selectAllCells();
+
     // ---- Ideas: starters, variations, randomize (DrumMachineIdeas.cpp) ----
     juce::Button& getIdeasButton() noexcept { return ideasButton_; }
     void openIdeasPanel();
@@ -388,7 +407,7 @@ private:
         float to = 1.0f;
     };
     struct Gesture {
-        enum class Kind { None, PendingHit, Velocity, EdgeDrag, Stroke };
+        enum class Kind { None, PendingHit, Velocity, EdgeDrag, Stroke, BoxSelect, CopyDrag };
         Kind kind = Kind::None;
         Cell cell;
         int pitch = 0;
@@ -406,6 +425,9 @@ private:
         double lastAuditionMs = 0.0;                  ///< a stroke: when it last auditioned
         std::vector<std::pair<int, int>> strokeCells; ///< a stroke: (pitch, step) in the order passed
         std::set<drumgrid::CellKey> strokeKeys;
+        bool moved = false; ///< a box or copy drag: past the drag threshold
+        int dRow = 0;       ///< a copy drag: how far the pointer is from the pressed cell
+        int dStep = 0;
     };
     class StateProbe;
     struct EdgeSlide {
@@ -423,6 +445,7 @@ private:
         double startMs = 0.0;
         bool growing = true;
         drumgrid::CellHits hits;
+        bool settling = false; ///< a dropped copy: brightens from its preview instead of growing
     };
     /** A hit of the previous grid shrinking out at its old place after the resolution changed (an undo or redo across
      *  a finer grid): it cannot live in hitMotions_, whose keys are steps of the current grid. */
@@ -637,6 +660,36 @@ private:
     void leaveDepartingRow();
     bool handleRowControlKey(const juce::KeyPress& key, juce::Component& stop);
 
+    // DrumMachineSelection.cpp
+    std::set<drumgrid::CellKey> actionCells() const;
+    int hitCellsIn(const std::set<drumgrid::CellKey>& cells) const;
+    void setSelection(std::set<drumgrid::CellKey> cells, bool animate = true);
+    void clearSelection(bool animate = true);
+    void resetSelection();
+    void pruneSelection();
+    std::set<drumgrid::CellKey> cellBox(Cell a, Cell b) const;
+    Cell clampedCellAt(juce::Point<int> pos) const;
+    void beginBoxSelect(Cell cell, juce::Point<int> pos);
+    void updateBoxSelect(juce::Point<int> pos);
+    void endBoxSelect(const Gesture& box, bool commit);
+    void announceSelection();
+    bool extendSelection(int dRow, int dStep);
+    bool handleSelectionKey(const juce::KeyPress& key);
+    void removeSelectedHits();
+    void paintSelection(juce::Graphics& g);
+
+    // DrumMachineClipboard.cpp
+    DrumCopyBlock captureBlock(const std::set<drumgrid::CellKey>& cells) const;
+    DrumCopyPlan planCopies(const DrumCopyBlock& block, double anchorBeat, int rowDelta) const;
+    int applyCopies(const DrumCopyPlan& plan, bool fromDrag);
+    void selectPlacedCopy(const DrumCopyPlan& plan);
+    void beginCopyDrag(Cell cell, juce::Point<int> pos);
+    void updateCopyDrag(juce::Point<int> pos);
+    void endCopyDrag(const Gesture& drag, bool commit);
+    void fadeOutCopyPreview();
+    void paintCopyPreview(juce::Graphics& g);
+    void paintCopyHint(juce::Graphics& g);
+
     // DrumMachineStroke.cpp
     void beginStroke(const Cell& first, bool erase, int velocity, juce::Point<float> pos);
     void extendStroke(juce::Point<float> pos);
@@ -649,6 +702,7 @@ private:
     // DrumMachineAccessibility.cpp
     juce::String describeHitSettings(int pitch, int step) const;
     juce::String describeRowSettings(int pitch) const;
+    juce::String describeFocusCell() const;
 
     // DrumMachineKeys.cpp
     bool matchesAction(const juce::KeyPress& key, const juce::String& actionId, const juce::KeyPress& fallback) const;
@@ -683,6 +737,7 @@ private:
     double cellsStepBeats_ = 0.0;
     Cell focus_{0, 0};
     Gesture gesture_;
+    std::unique_ptr<DrumSelection> selection_;    // made by the constructor
     std::unique_ptr<EdgeScrollTimer> edgeScroll_; // forward declared: keeps the header narrow
     DrumHitLane* edgeLane_ = nullptr;             ///< the lane whose ramp is held at an edge, or null for the grid
 

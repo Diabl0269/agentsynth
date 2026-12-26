@@ -53,8 +53,10 @@ void spliceSnapRows(std::vector<Entry>& rows) {
 template <class Entry>
 void spliceDrumRowLengthRows(std::vector<Entry>& rows) {
     std::vector<Entry> lengthRows;
-    for (const char* id : {"drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar",
-                           "drumMachineRowLongerBar", "drumMachineCarryRight", "drumMachineCarryLeft"})
+    for (const char* id :
+         {"drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar", "drumMachineRowLongerBar",
+          "drumMachineCarryRight", "drumMachineCarryLeft", "drumMachineSelectLeft", "drumMachineSelectRight",
+          "drumMachineSelectUp", "drumMachineSelectDown"})
         lengthRows.push_back({id, ShortcutCategory::DrumMachine});
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "drumMachinePlayClip"; });
@@ -144,7 +146,9 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
                                       Entry{"transportTogglePunch", ShortcutCategory::General},
                                       Entry{"transportPunchToLoop", ShortcutCategory::General},
                                       Entry{"transportPunchToSelection", ShortcutCategory::General},
-                                      Entry{"transportClearPunch", ShortcutCategory::General}};
+                                      Entry{"transportClearPunch", ShortcutCategory::General},
+                                      Entry{"transportTapTempo", ShortcutCategory::General},
+                                      Entry{"transportCycleTimeDisplay", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
     rows.insert(
         std::find_if(rows.begin(), rows.end(),

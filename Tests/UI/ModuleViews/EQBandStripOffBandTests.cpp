@@ -382,3 +382,22 @@ TEST(EQBandStripCross, FocusOnAChipShowsItsCross) {
     }
     parent.removeFromDesktop();
 }
+
+// A switched-off chip's dashed outline fits a whole number of dash periods around the closed path, so the seam
+// where the path closes is a dash, not a longer gap. Checked on the real rounded outline at chip sizes, two-digit bands
+// included (their chip is wider), and the pattern keeps the dash-to-gap ratio.
+TEST(EQBandStripOffBand, TheDashedOutlineFitsAWholeNumberOfPeriodsAroundTheChip) {
+    for (int w = 24; w <= 260; w += 7) {
+        for (int h = 14; h <= 30; h += 4) {
+            juce::Path outline;
+            outline.addRoundedRectangle(0.5f, 0.5f, (float)w, (float)h, (float)h * 0.5f);
+            const float length = outline.getLength();
+            const auto [on, off] = synth::ui::eqChipDashPattern(length);
+            const float periods = length / (on + off);
+            EXPECT_NEAR(periods, std::round(periods), 1e-3f) << "w=" << w << " h=" << h;
+            EXPECT_NEAR(on / off, 3.0f / 2.5f, 1e-3f) << "w=" << w << " h=" << h;
+            EXPECT_GT(on, 0.0f);
+            EXPECT_GT(off, 0.0f);
+        }
+    }
+}

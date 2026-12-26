@@ -7,6 +7,7 @@
 // clip-relative in the document, so every cell maps through clip->startBeat.
 
 #include "DrumMachineComponent.h"
+#include "DrumSelectionState.h"
 
 #include "AppUndoManager.h"
 #include "DrumIdeasPanel.h"
@@ -60,11 +61,13 @@ DrumMachineComponent::DrumMachineComponent()
     setTitle("Drum machine grid");
     attachStateProbe();
     edgeScroll_ = std::make_unique<EdgeScrollTimer>(*this);
+    selection_ = std::make_unique<DrumSelection>();
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
     setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
                "Click a hit to remove it, drag a hit sideways to remove several\n"
                "or up or down to change how loud it is.\n"
-               "Shift-click for an accent");
+               "Shift-click for an accent\n"
+               "Cmd-drag a box, or Cmd-click hits, to select; Option-drag copies them");
     setWantsKeyboardFocus(true);
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) { recolourRows(); });
@@ -213,6 +216,7 @@ void DrumMachineComponent::openClip(synth::ClipId id) {
     stopClipPreview();
     wheel_.stop();
     gesture_ = {};
+    resetSelection();
     hitMotions_.clear();
     leavingHits_.clear();
     flashes_.clear();
@@ -260,6 +264,7 @@ void DrumMachineComponent::closeGrid() {
     stopClipPreview();
     wheel_.stop();
     endGesture(false);
+    resetSelection();
     velocityTween_.clear();
     blockTween_.clear();
     focusStepIn_.reset();
@@ -312,6 +317,10 @@ void DrumMachineComponent::refreshFromDoc() {
         restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
     const bool sameGrid = std::abs(cellsStepBeats_ - getStepBeats()) < 1.0e-12;
     glideRestore_ = restored; // a velocity an undo or redo changed glides (cells and lanes), a live edit does not
+    if (!sameGrid)
+        resetSelection(); // its steps were cells of the old grid
+    else if (restored)
+        clearSelection();
     rebuildCells();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);
@@ -403,6 +412,7 @@ void DrumMachineComponent::syncLanes(bool animate) {
     for (size_t i = 0; i < slots_.size(); ++i)
         if (slots_[i].lane.pitch == focusPitch)
             focus_.row = static_cast<int>(i);
+    pruneSelection();
     if (changed)
         startRowMotion();
 }

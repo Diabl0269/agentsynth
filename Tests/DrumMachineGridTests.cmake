@@ -1,6 +1,6 @@
-# The drum machine step grid and its Tab walk. Kept in their own list so Tests/CMakeLists.txt stays under the file-size
-# cap.
+# The drum grid: cell editing, keys, the Tab walk and the panel hosting; selecting and copying steps.
 target_sources(Tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/UI/DrumMachine/DrumMachineTests.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/UI/DrumMachine/DrumMachineTabWalkTests.cpp
+    UI/DrumMachine/DrumMachineTests.cpp
+    UI/DrumMachine/DrumMachineSelectionTests.cpp
+    UI/DrumMachine/DrumMachineTabWalkTests.cpp
 )

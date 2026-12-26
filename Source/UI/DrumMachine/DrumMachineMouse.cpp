@@ -1,6 +1,7 @@
 // DrumMachineComponent: the mouse. A press on an empty cell starts an add stroke (DrumMachineStroke.cpp); a press on a
 // hit waits to see what it is: released in place it removes the hit (Shift: toggles its accent), dragged sideways it
 // starts a remove stroke, dragged up or down it sets the loudness, previewed on screen and committed once on release.
+// With Cmd a press selects instead (DrumMachineSelection.cpp), with Option it copies (DrumMachineClipboard.cpp).
 
 #include "DrumMachineComponent.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -36,6 +37,19 @@ void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     focus_ = *cell;
     const int pitch = getLanePitch(cell->row);
+    if (pitch >= 0 && e.mods.isCommandDown()) {
+        beginBoxSelect(*cell, e.getPosition());
+        repaint();
+        return;
+    }
+    const auto key = drumgrid::cellKey(pitch, cell->step);
+    const bool holdsHit = ghostSourceStep(cell->row, cell->step) < 0 && cells_.count(key) > 0;
+    if (pitch >= 0 && e.mods.isAltDown() && (holdsHit || isCellSelected(cell->row, cell->step))) {
+        beginCopyDrag(*cell, e.getPosition());
+        repaint();
+        return;
+    }
+    clearSelection();
     // A click past the drum's end is ignored: the cell repeats the pattern and has no hit of its own to add or remove.
     if (pitch < 0 || ghostSourceStep(cell->row, cell->step) >= 0)
         return;
@@ -68,6 +82,14 @@ void DrumMachineComponent::mouseDrag(const juce::MouseEvent& e) {
     }
     if (gesture_.kind == Gesture::Kind::Stroke) {
         extendStroke(e.position);
+        trackGridDrag(e.getPosition());
+        return;
+    }
+    if (gesture_.kind == Gesture::Kind::BoxSelect || gesture_.kind == Gesture::Kind::CopyDrag) {
+        if (gesture_.kind == Gesture::Kind::BoxSelect)
+            updateBoxSelect(e.getPosition());
+        else
+            updateCopyDrag(e.getPosition());
         trackGridDrag(e.getPosition());
         return;
     }
@@ -124,6 +146,14 @@ void DrumMachineComponent::endGesture(bool commit) {
             commitStroke(gesture);
         else
             cancelStroke(gesture);
+        return;
+    }
+    if (gesture.kind == Gesture::Kind::BoxSelect) {
+        endBoxSelect(gesture, commit);
+        return;
+    }
+    if (gesture.kind == Gesture::Kind::CopyDrag) {
+        endCopyDrag(gesture, commit);
         return;
     }
     if (!commit) {

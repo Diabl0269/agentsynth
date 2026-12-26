@@ -65,7 +65,7 @@ steps:
   - key: {keys: shift+tab}
   - wait: {}
   - expect: {id: drumMachineState, focused: Solo Cowbell, within_ms: 1500}
-  - key: {keys: up}
+  - glide: {name: row-scroll, frames: 14, do: {key: {keys: up}}}
   - wait: {}
   - expect: {id: drumMachineState, focused: Solo Cymbal, within_ms: 1500}
   - screenshot: {name: 05-row-above}
