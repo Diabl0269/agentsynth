@@ -91,7 +91,8 @@ void DualIOJackGlide::captureBefore() {
             }
         }
         for (const auto& [visible, head] : heads) {
-            pending_.heads[k].insert(head);
+            if (drawn.empty() || drawn.count(visible) != 0) // a channel that has no jack now heads none
+                pending_.heads[k].insert(head);
             if (const auto it = drawn.find(visible); it != drawn.end())
                 pending_.jacks[k].push_back({head, it->second->label});
         }
@@ -164,7 +165,12 @@ void DualIOJackGlide::layoutSide(bool isInput) {
     for (const auto& old : pending_.jacks[k]) {
         const bool stillHeads = std::any_of(s.headOf.begin(), s.headOf.end(),
                                             [&old](const auto& entry) { return entry.second == old.raw; });
-        if (!stillHeads && s.to.count(old.raw) != 0 && s.from.count(old.raw) != 0)
+        const auto was = pending_.centres[k].find(old.raw);
+        if (stillHeads || was == pending_.centres[k].end())
+            continue;
+        if (s.to.count(old.raw) == 0) // no jack took it over: it fades where it was
+            s.from[old.raw] = s.to[old.raw] = was->second;
+        if (s.from.count(old.raw) != 0)
             s.ghosts.push_back(old);
     }
 }
@@ -178,13 +184,16 @@ void DualIOJackGlide::start() {
     layoutSide(false);
     layoutSide(true);
     cableFrom_ = std::move(pending_.cables);
+    dropRestingKeyCables();
     clearSlides();
     for (auto* child : card_.getChildren())
         if (const auto it = pending_.childY.find(child);
             pending_.onScreen && it != pending_.childY.end() && it->second != child->getY())
             slides_.push_back({child, (float)(it->second - child->getY())});
+    const bool appears = pending_.onScreen && (!sides_[0].fresh.empty() || !sides_[1].fresh.empty());
     pending_ = {};
-    const bool moves = !sides_[0].from.empty() || !sides_[1].from.empty() || !cableFrom_.empty() || !slides_.empty();
+    const bool moves =
+        appears || !sides_[0].from.empty() || !sides_[1].from.empty() || !cableFrom_.empty() || !slides_.empty();
     const bool animate = (animateOffScreen || (card_.getParentComponent() != nullptr && card_.isShowing())) &&
                          !synth::ui::animationsOff() && !synth::ui::prefersReducedMotion();
     if (!moves || !animate) {
@@ -196,6 +205,17 @@ void DualIOJackGlide::start() {
     driver_.start(
         updater_, kMs, [](float t) { return synth::ui::easeOutCubic(t); }, [this](float e) { frame(e); },
         [this] { land(); });
+}
+
+// A key's cable never changes which channel it lands on, so one whose jack stays put is not this glide's to carry: it
+// may be the very cable the edit brought, which grows in on its own.
+void DualIOJackGlide::dropRestingKeyCables() {
+    const auto* mb = dynamic_cast<ModuleBase*>(card_.module);
+    std::erase_if(cableFrom_, [&](const auto& entry) {
+        const int raw = std::get<2>(entry.first);
+        return std::get<3>(entry.first) && mb->mapInputChannel(raw).role == PortRole::Sidechain &&
+               side(true).from.count(raw) == 0;
+    });
 }
 
 // The controls below the jacks move by a row when the jacks split or merge: each is drawn from where it was, by a
@@ -241,6 +261,13 @@ juce::Point<int> DualIOJackGlide::drawnJack(int visible, bool isInput, juce::Poi
 
 float DualIOJackGlide::labelAlpha(int visible, bool isInput) const {
     return live_ && side(isInput).fresh.count(visible) != 0 ? e_ : 1.0f;
+}
+
+float DualIOJackGlide::jackAlpha(int visible, bool isInput) const {
+    if (!live_ || side(isInput).fresh.count(visible) == 0)
+        return 1.0f;
+    const auto& s = side(isInput);
+    return s.from.count(s.headOf.at(visible)) != 0 ? 1.0f : e_;
 }
 
 // A cable keeps its place across the change by what it comes from: a merge can move the right leg's cable onto the

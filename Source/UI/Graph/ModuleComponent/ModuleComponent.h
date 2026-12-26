@@ -268,6 +268,8 @@ public:
      *  so GraphEditor drops the cables left on it (the card gets one jack row shorter, see
      *  ModuleBase::getReservedInputPortCount). Called synchronously by GraphEditor too. Message thread only. */
     void applyDualIOLayoutChange();
+    /** Lays the card out for the jacks it shows now, gliding there; `rewire` runs once they are adopted. */
+    void glidePortLayout(const std::function<void()>& rewire = {});
 
     /** Serum-style modulation drop: the visible knob under `localPoint` as the input Port its CV jack would be (`index`
      *  is the RAW channel). Not part of getPortForPoint: a press on a knob must keep starting a value drag, so this
@@ -923,7 +925,8 @@ private:
     // --- Parametric EQ card ---
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().
     void layoutParametricEQ();
-    int parametricEQHeight() const;
+    int parametricEQHeight();
+    int parametricEQContentTop(); // where the strip starts: under the curve and the lowest jack
     std::optional<std::pair<juce::Point<int>, int>> eqLaneStop(const juce::Component* stop) const;
     /** Tells a Parametric EQ card which band channels' cables land on a chip now; no-op on any other card. */
     void setEqChipBadges(const std::vector<int>& channels);

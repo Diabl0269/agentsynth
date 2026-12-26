@@ -3,7 +3,7 @@
 // DualIOJackGlide.h -- a card's jacks gliding when its Dual I/O changes which jack each raw channel sits on: the one
 // Audio jack splits into Left and Right, and they merge back, with the cables on them following every frame. The card's
 // layout is final at once; only where the jacks and cable ends are DRAWN trails it. docs/layout/animation.md, "Dual I/O
-// split and merge".
+// split and merge". A jack that comes or goes with no other to split from (a Parametric EQ's keys) fades in its place.
 
 #include "UI/Layout/UIAnimation.h"
 #include <cstdint>
@@ -50,6 +50,8 @@ public:
     juce::Point<int> drawnJack(int visible, bool isInput, juce::Point<int> laidOut) const;
     /** 0..1: how much of a jack's label shows (a jack the change made fades its label in). */
     float labelAlpha(int visible, bool isInput) const;
+    /** 0..1: how much of a jack's dot shows; only one that comes with no jack to split from is ever under 1. */
+    float jackAlpha(int visible, bool isInput) const;
     /** Card-local end of the cable between this card's raw `ownRaw` and (`otherNode`, `otherChannel`), or nullopt
      *  when the cable ends on its jack as drawn. */
     std::optional<juce::Point<float>> cableEnd(uint32_t otherNode, int otherChannel, int ownRaw, bool isInput) const;
@@ -112,6 +114,7 @@ private:
     const Side& side(bool isInput) const noexcept { return sides_[isInput ? 1 : 0]; }
     std::optional<juce::Point<float>> drawnRaw(bool isInput, int raw) const;
     void layoutSide(bool isInput);
+    void dropRestingKeyCables();
     void frame(float e);
     void land();
     void clearSlides();
