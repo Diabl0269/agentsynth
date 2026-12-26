@@ -1,13 +1,13 @@
 // Request building & sending: sendMessage/sendProjectMessage and the content/body builders they share (including
 // the per-request collapsing of tracks, docs/ai/request-context.md), plus chat-history bookkeeping (trim/clear) that
 // every send path feeds into.
+#include "AI/RequestTracks.h"
 #include "AIIntegrationService.h"
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
-#include "RequestTracks.h"
 #include <algorithm>
 #include <set>
 

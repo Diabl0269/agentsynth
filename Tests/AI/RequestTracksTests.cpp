@@ -75,7 +75,7 @@ TEST(RequestTracksTests, OnlyTheUsersOwnWordsAreReadForRoles) {
     card.title = "Darker pad";
     card.detail = "the bass filter";
     const auto selected = synth::selectionctx::header() + "\nCards: Drums\n" + synth::selectionctx::endMarker() + "\n";
-    const auto quoted = synth::wordreply::build({{"the pad is wide", "louder stabs"}}, selected + "darker bass");
+    const auto quoted = synth::wordreply::build({{0, {}, "the pad is wide", "louder stabs"}}, selected + "darker bass");
     const auto request = synth::cardreply::build(card, quoted) +
                          "\n\n[Your previous plan could not be applied: no pad. Send a corrected plan that applies to "
                          "this project.]";
