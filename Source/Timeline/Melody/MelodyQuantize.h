@@ -17,7 +17,8 @@ struct MelodyOptions {
     std::optional<MusicalScale> key; // SnapToKey only; empty means "detect it from the notes"
     double gridBeats = 0.25;         // SnapToKey only
     double secondsPerBeat = 0.5;
-    double lengthBeats = 4.0; // notes are clamped to 0..lengthBeats
+    double lengthBeats = 4.0;        // notes are clamped to 0..lengthBeats
+    double transposeSemitones = 0.0; // what playback adds to the analysed audio (a clip's pitch shift)
 };
 
 struct MelodyNote {

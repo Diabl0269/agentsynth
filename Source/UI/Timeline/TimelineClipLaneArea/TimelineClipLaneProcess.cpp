@@ -18,17 +18,16 @@ namespace synth::ui {
 namespace {
 using clipprocess::kNormalizeActionId;
 using clipprocess::kNormalizeFallback;
+using clipprocess::kPitchDownActionId;
+using clipprocess::kPitchDownFallback;
+using clipprocess::kPitchUpActionId;
+using clipprocess::kPitchUpFallback;
 using clipprocess::kReverseActionId;
 using clipprocess::kReverseFallback;
 
 constexpr double kZeroWindowSeconds = 0.01;
 // Read in whole chunks, so one block serves a long drag instead of a read per mouse move.
 constexpr std::int64_t kZeroReadChunk = 1 << 16;
-constexpr const char* kPitchUpActionId = "timelineClipPitchUp";
-constexpr const char* kPitchDownActionId = "timelineClipPitchDown";
-constexpr int kShiftAlt = juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier;
-const juce::KeyPress kPitchUpFallback(juce::KeyPress::upKey, juce::ModifierKeys(kShiftAlt), 0);
-const juce::KeyPress kPitchDownFallback(juce::KeyPress::downKey, juce::ModifierKeys(kShiftAlt), 0);
 constexpr double kPitchKeyStepSemitones = 1.0;
 } // namespace
 
@@ -223,6 +222,32 @@ synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<in
     return look;
 }
 
+void ClipProcess::paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect) {
+    if (clip.assetRef.isEmpty())
+        return;
+    const auto paintTag = [&](double semitones, float alpha) {
+        if (synth::clipPitchCents(semitones) == 0 || alpha <= 0.0f)
+            return;
+        const auto tag = synth::clipPitchText(semitones);
+        const int width = (int)std::ceil(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), tag)) + 2;
+        const auto bounds = ClipFadeGainHandles::pitchTagBounds(rect, width);
+        if (bounds.isEmpty())
+            return;
+        juce::Graphics::ScopedSaveState state(g);
+        g.beginTransparencyLayer(alpha);
+        g.drawText(tag, bounds, juce::Justification::bottomRight, false);
+        g.endTransparencyLayer();
+    };
+    const auto* from = morph_.from(clip.id);
+    if (from == nullptr || from->pitchSemitones == clip.pitchSemitones) {
+        paintTag(clip.pitchSemitones, 1.0f);
+        return;
+    }
+    const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
+    paintTag(from->pitchSemitones, old);
+    paintTag(clip.pitchSemitones, 1.0f - old);
+}
+
 void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
                                 juce::Rectangle<int> restingRect, juce::Colour onLane) {
     const auto drawn = drawnWindow(clip, rect, restingRect);
@@ -233,7 +258,9 @@ void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce
     };
     morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
     const auto* from = morph_.from(clip.id);
-    if (from == nullptr) {
+    // A pitch-only change leaves the picture as it is: only the tag fades (paintPitchTag).
+    if (from == nullptr || (from->assetRef == drawn.assetRef && from->sourceStartSeconds == drawn.sourceStartSeconds &&
+                            from->gainDb == drawn.gainDb)) {
         paintLook(drawn);
         return;
     }

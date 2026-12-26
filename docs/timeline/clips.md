@@ -352,16 +352,18 @@ An audio clip can be shifted in semitones and cents **without changing its speed
 Info line). `Clip::pitchSemitones` is kept to the cent within two octaves each way (`Timeline/ClipPitch.h`).
 
 - **Setting it.** The audio editor's **Pitch** box (type and Return; Up / Down a semitone, Shift ten cents; Escape or
-  clicking away drops an unapplied edit); `timelineClipPitchUp` / `timelineClipPitchDown` (Shift+Alt+Up / Down,
+  clicking away drops an unapplied edit); `timelineClipPitchUp` / `timelineClipPitchDown` (Cmd+Up / Down, Ctrl off the Mac,
   rebindable) on the selected audio clips or the open one, each keeping its own offset; the clip menu's **Pitch up**,
   **Pitch down** and **Reset pitch**; the command palette. One undo step each. MIDI and frozen clips are skipped.
-- **Showing it.** A shifted clip draws `+3 st` at its bottom right, under the handles; screen readers hear "pitch plus 3
+- **Showing it.** A shifted clip draws `+3 st` at its bottom right, under the handles (it fades in, out and between
+  values); screen readers hear "pitch plus 3
   semitones". The waveform is unchanged.
 - **Playback.** The same live stretch as a loop that follows the tempo ([below](#loops-follow-the-tempo)), at ratio 1 when
   it keeps its own speed, offline export included. At 0 st a clip needing no stretch is the plain copy, bit for bit.
   A clip first shifted while the song plays sounds unshifted until the prefetch thread has made its stretch.
 - **Carried by** split, duplicate, copy/paste, range copies, linked sections and Glue (the first clip's, as for gain).
-  Relink, Reverse and Normalize keep it.
+  Relink, Reverse and Normalize keep it. Pieces with different pitch cannot be glued in the audio editor, and Convert to
+  melody writes its notes at the shifted pitch.
 - **Saved** as an optional `"pitchSemitones"`, written only when set; a value outside -24 to 24, or on a clip with no
   audio, makes the project malformed.
 - **Tests**: `ClipPitchTests.cpp`, `ClipPitchAudioTest`, `TimelinePanelClipPitch`.

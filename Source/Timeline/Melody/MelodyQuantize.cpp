@@ -77,8 +77,11 @@ MusicalScale detectHumKey(const std::vector<CutNote>& notes) {
     return detectKey(weights).value_or(MusicalScale{});
 }
 
-std::vector<MelodyNote> notesToMelody(const std::vector<CutNote>& notes, const MelodyOptions& options,
+std::vector<MelodyNote> notesToMelody(const std::vector<CutNote>& analysed, const MelodyOptions& options,
                                       MusicalScale* usedKey) {
+    auto notes = analysed;
+    for (auto& note : notes)
+        note.midi += (float)options.transposeSemitones;
     if (options.mode == MelodyMode::AsSung)
         return asSung(notes, options);
     const MusicalScale key = options.key.has_value() ? *options.key : detectHumKey(notes);

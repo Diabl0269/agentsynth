@@ -19,8 +19,8 @@ steps:
   - click: {id: timelineClipLaneArea, x: 40, y: 40, instant: "selecting a clip is set-up"}
   - click: {id: timelineClipLaneArea, x: 140, y: 40, mods: [shift], instant: "selecting a clip is set-up"}
   - wait: {settleMs: 300}
-  - key: {keys: "shift+alt+up", instant: "a value tag changes in place"}
-  - key: {keys: "shift+alt+up", instant: "a value tag changes in place"}
+  - key: {keys: "cmd+up", instant: "a value tag changes in place"}
+  - key: {keys: "cmd+up", instant: "a value tag changes in place"}
   - expect: {id: timelineClipPitches, clipPitch: "Tone:+2 st;Tone B:+2 st", within_ms: 2000}
   - click: {id: timelineClipLaneArea, x: 40, y: 40, button: right}
   - wait: {settleMs: 500}

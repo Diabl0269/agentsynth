@@ -23,6 +23,10 @@ inline const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModif
                                              0);
 inline const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
                                                0);
+inline constexpr const char* kPitchUpActionId = "timelineClipPitchUp";
+inline constexpr const char* kPitchDownActionId = "timelineClipPitchDown";
+inline const juce::KeyPress kPitchUpFallback(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0);
+inline const juce::KeyPress kPitchDownFallback(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0);
 } // namespace clipprocess
 
 class ClipProcess {
@@ -64,6 +68,10 @@ public:
     /** The same on named clips (the menu's and the editor's own). */
     bool nudgePitch(const std::vector<synth::ClipId>& ids, double deltaSemitones);
     bool setPitch(const std::vector<synth::ClipId>& ids, double semitones);
+
+    /** The "+3 st" tag of a shifted audio clip drawn in `rect`; it fades in, out and between values with the waveform
+     *  morph. */
+    void paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect);
 
     /** Reverse and Normalize for the clip menu, on the clicked clip or the selection it belongs to. */
     void addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked);

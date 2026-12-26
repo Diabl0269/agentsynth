@@ -394,6 +394,7 @@ private:
         std::int64_t clipId = kNoClip;
         std::int64_t frame = 0;
         std::int64_t framesAhead = 0; // from `frame`; more than a block for a clip that follows the tempo
+        bool pitched = false;         // also needs the slot's stretch made before an offline block
     };
     using PrimeTargets = std::array<PrimeTarget, kMaxStreams>;
 

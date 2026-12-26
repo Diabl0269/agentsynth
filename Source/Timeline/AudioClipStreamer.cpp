@@ -267,7 +267,8 @@ AudioClipStreamer::PrimeTargets AudioClipStreamer::primeTargetsForBeat(double be
             assignment.clipId,
             sourceFrameForClipBeat(assignment.startBeat, assignment.sourceStartSeconds, assignment.sourceBpm, clipBeat,
                                    bpm, sampleRate, map),
-            warpedFramesAhead(assignment.sourceBpm, assignment.pitchSemitones != 0.0, bpm, sampleRate, framesAhead)};
+            warpedFramesAhead(assignment.sourceBpm, assignment.pitchSemitones != 0.0, bpm, sampleRate, framesAhead),
+            assignment.pitchSemitones != 0.0};
     }
 
     return targets;
@@ -303,6 +304,13 @@ bool AudioClipStreamer::isPrimed(const PrimeTargets& targets) const {
         const std::int64_t fileLength = handle.playbackLengthFrames.load(std::memory_order_acquire);
         if (fileLength <= 0 || target.frame >= fileLength)
             continue; // past the end of the take — silence is the correct content
+
+        // A pitched clip with no stretch yet would be rendered at its recorded pitch.
+        if (target.pitched) {
+            const auto* warp = streams_[(std::size_t)slot].warpPtr.load(std::memory_order_acquire);
+            if (warp == nullptr || !(warp->preparedSampleRate() > 0.0))
+                return false;
+        }
 
         const std::int64_t need = std::min(target.frame + target.framesAhead, fileLength);
         if (handle.ringStartSourceFrame.load(std::memory_order_acquire) > target.frame)

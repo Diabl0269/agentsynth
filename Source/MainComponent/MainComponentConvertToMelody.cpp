@@ -91,6 +91,7 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     job.options.key = songKey;
     job.options.secondsPerBeat = secondsPerBeat;
     job.options.lengthBeats = std::min(clip->lengthBeats, kMaxAnalysedSeconds / secondsPerBeat);
+    job.options.transposeSemitones = clip->pitchSemitones; // the notes match what the clip plays
     const double grid = mc.timelinePanel.getViewState().divisionBeatsRaw(synth::beatsPerBarOf(snapshot));
     // The timeline snap is for placing clips (a quarter by default); notes never go coarser than a 1/16 step, or
     // quick hummed notes would merge.

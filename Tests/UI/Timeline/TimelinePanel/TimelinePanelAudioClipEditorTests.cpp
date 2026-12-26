@@ -171,7 +171,7 @@ TEST(TimelinePanelAudioClipEditor, TheEditorHasANameATooltipAndTheBackChipIsOnIt
 }
 
 namespace {
-const juce::ModifierKeys kShiftAlt{juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier};
+const juce::ModifierKeys kPitchMods{juce::ModifierKeys::commandModifier};
 } // namespace
 
 TEST(TimelinePanelClipPitch, TheLaneKeyShiftsEverySelectedAudioClipAsOneUndoStep) {
@@ -182,7 +182,7 @@ TEST(TimelinePanelClipPitch, TheLaneKeyShiftsEverySelectedAudioClipAsOneUndoStep
     bed.panel.getClipSelection().setSelection({bed.audio, other, bed.midi});
     const int serial = bed.undo.getEditSerial();
 
-    EXPECT_TRUE(bed.lane().keyPressed(juce::KeyPress(juce::KeyPress::upKey, kShiftAlt, 0)));
+    EXPECT_TRUE(bed.lane().keyPressed(juce::KeyPress(juce::KeyPress::upKey, kPitchMods, 0)));
     EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, 1.0);
     EXPECT_DOUBLE_EQ(bed.doc.getClip(other)->pitchSemitones, -1.0) << "each keeps its offset";
     EXPECT_EQ(bed.undo.getEditSerial(), serial + 1);
@@ -195,7 +195,7 @@ TEST(TimelinePanelClipPitch, TheLaneKeyShiftsEverySelectedAudioClipAsOneUndoStep
 TEST(TimelinePanelClipPitch, AMidiClipAloneLetsThePitchKeyFallThrough) {
     AudioEditorBed bed;
     bed.panel.getClipSelection().setSelection({bed.midi});
-    EXPECT_FALSE(bed.lane().keyPressed(juce::KeyPress(juce::KeyPress::upKey, kShiftAlt, 0)));
+    EXPECT_FALSE(bed.lane().keyPressed(juce::KeyPress(juce::KeyPress::upKey, kPitchMods, 0)));
 }
 
 TEST(TimelinePanelClipPitch, APastedClipKeepsItsPitch) {
@@ -241,7 +241,7 @@ TEST(TimelinePanelClipPitch, TheEditorBoxAppliesATypedValueAndStepsFromWhatIsTyp
 TEST(TimelinePanelClipPitch, TheEditorsPitchKeyActsOnTheOpenClipAndTheBoxIsOnTheTabWalk) {
     AudioEditorBed bed;
     bed.panel.openClipEditor(bed.audio);
-    EXPECT_TRUE(bed.editor().keyPressed(juce::KeyPress(juce::KeyPress::downKey, kShiftAlt, 0)));
+    EXPECT_TRUE(bed.editor().keyPressed(juce::KeyPress(juce::KeyPress::downKey, kPitchMods, 0)));
     EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, -1.0);
     EXPECT_EQ(bed.editor().getPitchBox().getText(), "-1 st");
     const auto stops = bed.editor().getTabWalk().getStops();

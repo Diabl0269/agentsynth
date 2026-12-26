@@ -261,6 +261,8 @@ TEST(ClipPitchAudioTest, ThreeSemitonesUpRaisesARecordingWithoutChangingItsLengt
     EXPECT_NEAR(estimateHz(data, (int)(1.1 * rate), (int)(1.9 * rate), rate), kHighHz * kThreeSemitones,
                 kHighHz * 0.01);
     EXPECT_GT(rms(data, (int)(0.01 * rate), (int)(0.1 * rate)), 0.2) << "sounds from the clip's start";
+    EXPECT_NEAR(estimateHz(data, (int)(0.01 * rate), (int)(0.11 * rate), rate), kLowHz * kThreeSemitones, kLowHz * 0.03)
+        << "already shifted in the first 100 ms of the export";
     EXPECT_GT(rms(data, (int)(1.9 * rate), (int)(1.98 * rate)), 0.2) << "and to its end";
     EXPECT_LT(rms(data, (int)(2.05 * rate), (int)(2.4 * rate)), 1.0e-3) << "but no further";
 }
@@ -398,16 +400,90 @@ TEST(ClipPitchAudioTest, ChangingThePitchWhilePlayingLeavesNoGap) {
     for (int b = 0; b < kPerStep * 4; ++b)
         // A stretched tone's level dips for a moment after its shift changes (0.18 against 0.35 RMS); never silence.
         EXPECT_GT(rms(left.data(), b * kBlock, (b + 1) * kBlock), 0.1) << "silent block " << b;
-    const auto stepAt = [&](const std::vector<float>& data, int step) {
-        const int at = step * kPerStep * kBlock;
-        return largestStep(data.data(), at - kBlock, at + 2 * kBlock);
-    };
     const double toneStep = 2.0 * juce::MathConstants<double>::pi * kLowHz * 1.3 * kAmplitude / kSampleRate;
     for (int step = 1; step < 4; ++step) {
         const int at = step * kPerStep * kBlock;
         const double largest = largestStep(left.data(), at - kBlock, at + 2 * kBlock);
-        std::cout << "[switch] " << steps[step - 1] << " -> " << steps[step] << " st, largest step " << largest
-                  << std::endl;
         EXPECT_LT(largest, 2.0 * toneStep) << "switch " << step;
     }
+}
+
+// Pitch 0 on a clip that keeps its own speed is the plain read: every sample the streamer hands out is the file's,
+// before any shift and again once a live shift back to 0 has faded out.
+TEST(ClipPitchAudioTest, AtZeroThePlayedSamplesAreTheFilesOwnEvenAfterALiveShift) {
+    synth::AudioClipStreamer streamer;
+    ScopedTempDir root{"agentsynth_clip_pitch_exact"};
+    ASSERT_TRUE(writeTwoToneWav(root.dir.getChildFile(kClipAssetRef)));
+    const auto file = readWav(root.dir.getChildFile(kClipAssetRef));
+    ASSERT_TRUE(file.ok);
+    TimelineDoc doc;
+    const auto track = doc.addTrack(TrackKind::Audio, "A");
+    const auto clip = doc.addClip(track, 0.0, 4.0, "c");
+    ASSERT_TRUE(doc.setClipAsset(clip, kClipAssetRef, 0.0));
+    streamer.setPrefetchPausedForTest(true);
+    streamer.setAssetRoots(root.dir, juce::File());
+    streamer.setEngineSampleRate(file.sampleRate);
+    streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+    streamer.pumpForTest();
+    const auto* handle = streamer.acquire(clip.value);
+    ASSERT_NE(handle, nullptr);
+
+    constexpr int kBlock = 512;
+    constexpr int kPerStep = 8;
+    std::vector<float> left(kBlock), right(kBlock);
+    int different = 0;
+    int compared = 0;
+    for (int b = 0; b < kPerStep * 3; ++b) {
+        const double pitch = b / kPerStep == 1 ? 3.0 : 0.0; // as recorded, shifted while playing, back to 0
+        if (b > 0 && b % kPerStep == 0) {
+            ASSERT_TRUE(doc.setClipPitchSemitones(clip, pitch));
+            streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+        }
+        if (pitch != 0.0) {
+            streamer.readWarpedFrames(handle, (double)b * kBlock, 1.0, left.data(), right.data(), kBlock, pitch);
+        } else {
+            streamer.readFrames(handle, b * kBlock, left.data(), right.data(), kBlock);
+            streamer.fadeOutOfWarp(handle, b * kBlock, left.data(), right.data(), kBlock);
+            const bool fading = b == kPerStep * 2; // the one block that carries the cross-fade
+            for (int i = fading ? synth::ClipWarp::kFadeFrames : 0; i < kBlock; ++i, ++compared)
+                different += left[(std::size_t)i] != file.audio.getSample(0, b * kBlock + i) ? 1 : 0;
+        }
+        streamer.pumpForTest();
+    }
+    EXPECT_GT(compared, 7000);
+    EXPECT_EQ(different, 0);
+}
+
+// The slot keeps one stretch for every clip and value it serves: a shift must not stay behind on a later unshifted
+// read.
+TEST(ClipPitchAudioTest, TheStretchForgetsAShiftWhenTheSameSlotGoesOnToFollowTheTempoAtZero) {
+    synth::AudioClipStreamer streamer;
+    ScopedTempDir root{"agentsynth_clip_pitch_reset"};
+    ASSERT_TRUE(writeTwoToneWav(root.dir.getChildFile(kClipAssetRef)));
+    TimelineDoc doc;
+    const auto track = doc.addTrack(TrackKind::Audio, "A");
+    const auto clip = doc.addClip(track, 0.0, 4.0, "c");
+    ASSERT_TRUE(doc.setClipAsset(clip, kClipAssetRef, 0.0));
+    ASSERT_TRUE(doc.setClipPitchSemitones(clip, 3.0));
+    streamer.setPrefetchPausedForTest(true);
+    streamer.setAssetRoots(root.dir, juce::File());
+    streamer.setEngineSampleRate(kSampleRate);
+    streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+    streamer.pumpForTest();
+    const auto* handle = streamer.acquire(clip.value);
+    ASSERT_NE(handle, nullptr);
+
+    constexpr int kBlock = 512;
+    constexpr int kBlocks = 32;
+    std::vector<float> left(kBlock * kBlocks), right(kBlock * kBlocks);
+    const auto play = [&](double ratio, double pitch) {
+        for (int b = 0; b < kBlocks; ++b) {
+            streamer.readWarpedFrames(handle, (double)b * kBlock * ratio, ratio, left.data() + b * kBlock,
+                                      right.data() + b * kBlock, kBlock, pitch);
+            streamer.pumpForTest();
+        }
+        return estimateHz(left.data(), kBlock * 4, kBlock * 28, kSampleRate);
+    };
+    EXPECT_NEAR(play(1.0, 3.0), kLowHz * kThreeSemitones, kLowHz * 0.01);
+    EXPECT_NEAR(play(1.25, 0.0), kLowHz, kLowHz * 0.01);
 }

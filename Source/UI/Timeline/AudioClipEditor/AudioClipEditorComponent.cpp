@@ -356,11 +356,9 @@ bool AudioClipEditorComponent::keyPressed(const juce::KeyPress& key) {
     if (tabWalk_->focusedStop() != nullptr)
         return key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey;
     // The pitch keys act on the open clip itself, whatever the lane has selected.
-    for (const auto& [action, fallbackKey, delta] :
-         {std::tuple{"timelineClipPitchUp", juce::KeyPress::upKey, 1.0},
-          std::tuple{"timelineClipPitchDown", juce::KeyPress::downKey, -1.0}}) {
-        const juce::KeyPress fallback(
-            fallbackKey, juce::ModifierKeys(juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier), 0);
+    for (const auto& [action, fallback, delta] :
+         {std::tuple{clipprocess::kPitchUpActionId, clipprocess::kPitchUpFallback, 1.0},
+          std::tuple{clipprocess::kPitchDownActionId, clipprocess::kPitchDownFallback, -1.0}}) {
         if (keyMatches(key, action, fallback)) {
             lane_.clipProcess().nudgePitch({clipId_}, delta);
             syncPitchBox();
