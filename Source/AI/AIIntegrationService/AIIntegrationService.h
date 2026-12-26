@@ -8,6 +8,7 @@
 #include <juce_core/juce_core.h>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "Timeline/ArrangementContext.h"
@@ -19,8 +20,19 @@ class AppUndoManager; // Forward declaration — the service only holds a non-ow
 namespace synth::planrevert {
 struct PlanSnapshot;
 }
+namespace synth::planplace {
+enum class Choice;
+struct Placement;
+struct Project;
+struct Request;
+} // namespace synth::planplace
 
 namespace synth {
+
+namespace projectedit {
+struct Plan;
+struct RunResult;
+} // namespace projectedit
 
 class MacroSet;
 
@@ -59,9 +71,12 @@ struct ProjectEditResult {
     // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
     std::vector<PlanChangeRow> changeRows;
     int patchLineCount = 0;
+    bool changesNothing = false; // the plan applies and would leave the project exactly as it is
     // A real apply that pushed an undo step: the live project around it (NOT patchBefore/After, which are of the
     // scratch graph and number new nodes differently), what a card's Undo and Apply again work from.
     std::shared_ptr<const planrevert::PlanSnapshot> liveBefore, liveAfter;
+    // Where the plan's new parts go, when the caller asked (AI/PlanRevert/PlanPlacement.h); null otherwise.
+    std::shared_ptr<const planplace::Placement> placement;
 };
 
 /**
@@ -187,6 +202,8 @@ public:
 
     /** The app's graph-side builder for addInstrumentTrack ops; null (the default) rejects them. Not owned. */
     void setTimelineOpsHost(TimelineOpsHost* host) { timelineOpsHost = host; }
+    /** The song's bar lines, for bar numbers shown to the person; null without a host (4/4). */
+    const TempoMapData* tempoMap() const;
 
     /** Applies a previously previewed envelope through the host callback. One undo step. */
     TimelineOpsResult applyTimelineOps(const juce::var& envelope);
@@ -200,13 +217,21 @@ public:
 
     // -- Edit plans (AIIntegrationServiceProjectEdit.cpp) ---------------------------------------
 
-    /** Checks a plan on scratch copies, mutating nothing live. */
-    ProjectEditResult previewProjectEdit(const juce::var& root) const;
+    /** Checks a plan on scratch copies, mutating nothing live. With a `placement` request a new part that meets music
+     *  already in the project goes where the request says (docs/ai/timeline-ops.md#where-a-new-part-goes); `root` is
+     *  always the model's own plan. Without one the plan runs exactly as written. With `asOf`, against that earlier
+     *  state of the project instead of the live one: whether the plan fitted the project its request saw. */
+    ProjectEditResult previewProjectEdit(const juce::var& root, const planplace::Request* placement = nullptr,
+                                         const planrevert::PlanSnapshot* asOf = nullptr) const;
 
     /** Previews, then applies the whole plan as ONE undo step through the host; all or nothing.
      *  With no host installed (a plugin build or a test without a timeline), a plan that carries no
      *  timeline ops still applies: its patch goes through applyPatch() in the mode the preview chose. */
-    ProjectEditResult applyProjectEdit(const juce::var& root);
+    ProjectEditResult applyProjectEdit(const juce::var& root, const planplace::Request* placement = nullptr);
+
+    /** The project's tracks as a placement reads them, and what `plan` would do with them, with no preview run. */
+    planplace::Project describeProjectForPlacement() const;
+    planplace::Placement placementOf(const juce::var& plan, const planplace::Request& request) const;
 
     /** What the live project holds that an edit plan can change; nullopt without a host (a plugin build). */
     std::optional<planrevert::PlanSnapshot> capturePlanSnapshot() const;
@@ -216,15 +241,17 @@ public:
      *  before and after like for an apply. Refused while the project loads. */
     ProjectEditResult restorePlanSnapshot(const planrevert::PlanSnapshot& target);
 
-    /** Runs `hook` after every undo or redo step settles, while the returned handle lives (null without an undo
-     *  manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
+    /** Runs `hook` after every undo or redo step settles (not after this service's own applies and restores), while the
+     * returned handle lives (null without an undo manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
     [[nodiscard]] std::shared_ptr<void> addUndoSettledHook(std::function<void()> hook);
 
     /** The undo manager's edit serial (it moves with every edit, undo and redo); 0 without an undo manager. */
     int undoEditSerial() const;
 
-    /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. */
-    AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback);
+    /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. `refusedRetry`
+     *  marks the one retry of a refused plan (hosted only): the request carries `refusedRetry: true`. */
+    AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback,
+                                             bool refusedRetry = false);
 
     // -- Song steps (AIIntegrationServiceSongSteps.cpp, docs/ai/song-steps.md)
     // ------------------------------------------ A whole song asked of the hosted service: a free, priced plan first,
@@ -264,6 +291,7 @@ public:
     struct SongBuildCallbacks {
         std::function<void(const songsteps::StreamEvent&)> onEvent; // every event of the stream, in order
         std::function<void(const SongBuildOutcome&)> onFinished;    // exactly once
+        std::shared_ptr<const planplace::Request> placement;        // where the song goes next to music that is there
     };
 
     /** Spends the plan's price and builds it: streams the steps to `callbacks.onEvent`, and on the final `done`
@@ -311,6 +339,13 @@ public:
         // references into the graph's processors (e.g. detach module components so ScopeComponent timers
         // stop) before the old processors/VisualBuffers are freed. Default no-op for listeners that don't.
         virtual void aiPatchAboutToApply() {}
+        /** Before a restore writes anything (restorePlanSnapshot), whether or not it frees a module. */
+        virtual void aiRestoreAboutToStart() {}
+        /** Before a restore frees `nodes`, and only those: let go of them. */
+        virtual void aiNodesAboutToGo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+            juce::ignoreUnused(nodes);
+            aiPatchAboutToApply();
+        }
         virtual void aiPatchApplied() = 0;
     };
 
@@ -326,6 +361,10 @@ public:
     /** Sends a user message and gets a response. */
     AIProvider::RequestId sendMessage(const juce::String& text, AIProvider::CompletionCallback callback,
                                       bool useStructuredOutput = false);
+
+    /** sendMessage for a question to a local model: the project goes along so it can be answered ("what key is this
+     * song in?"), and no schema does, so the answer comes back in words. */
+    AIProvider::RequestId sendQuestion(const juce::String& text, AIProvider::CompletionCallback callback);
 
     /** Abandons an in-flight request obtained from sendMessage(). The caller's callback still
      *  fires exactly once, with AIErrorKind::Cancelled, and no assistant turn is added to the
@@ -430,10 +469,21 @@ public:
     /** True when the active provider sends the prompt/patch to a remote/hosted server
      *  (RemoteProvider). False for a local provider (Ollama) or when none is installed yet. */
     bool isCurrentProviderHosted() const { return provider != nullptr && provider->isHosted(); }
+    bool hasProvider() const { return provider != nullptr; }
 
 private:
     /** The project's song key as the requests carry it ("D Dorian (D E F G A B C)"); empty when it has none. */
     juce::String songKeyContext() const;
+
+    std::shared_ptr<const planplace::Placement> placeWith(projectedit::Plan& plan, const planplace::Request* request,
+                                                          const TimelineDoc& doc,
+                                                          const juce::AudioProcessorGraph& graph) const;
+    bool runPlanLive(const juce::var& root, projectedit::Plan& plan, TimelineDoc& doc,
+                     const std::set<juce::uint32>& uidsBefore, projectedit::RunResult& run);
+    bool writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok);
+    void runWithRestoreMotion(bool nodesComeBack, const std::function<void()>& edit);
+    void noteTracksLeaving();
+    bool ownEditRunning_ = false; // see addUndoSettledHook()
 
     std::unique_ptr<AIProvider> provider;
     std::vector<AIProvider::Message> chatHistory;
@@ -526,8 +576,13 @@ private:
     juce::String buildSystemPrompt() const;
     void refreshSystemPrompt();
 
-    /** Builds the patch-augmented request content for a user message, without mutating chatHistory. */
-    juce::String buildPatchAugmentedContent(const juce::String& text);
+    /** Builds the patch-augmented request content for a user message, without mutating chatHistory. `question`: the
+     * same project, worded to be answered rather than edited. */
+    juce::String buildPatchAugmentedContent(const juce::String& text, bool question = false);
+
+    enum class LocalAsk { chat, edit, question };
+    AIProvider::RequestId sendLocalMessage(const juce::String& text, AIProvider::CompletionCallback callback,
+                                           LocalAsk ask);
 
     // Wraps a caller's completion callback with shared success bookkeeping (assistant-turn
     // history, conversation-id re-push). Shared by sendMessage() and sendProjectMessage().

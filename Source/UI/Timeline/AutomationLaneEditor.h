@@ -161,6 +161,7 @@ public:
     void setEditTool(EditTool tool);
     // What the Draw tool puts down (AutomationLaneShapeGesture): the pen, a line, or a stamped shape.
     void setDrawShape(DrawShape shape) noexcept;
+    void setNoiseSmooth(double smooth) noexcept { shapeGesture_.setNoiseSmooth(smooth); }
     DrawShape getDrawShape() const noexcept { return shapeGesture_.getDrawShape(); }
     // The shared lane range (non-owning, may be null) and this lane's shape/range gestures.
     void setLaneRange(LaneRangeSelection* range) noexcept { shapeGesture_.setLaneRange(range); }
@@ -258,6 +259,9 @@ public:
 
     // The typed-value field beside a point.
     PointValueField& getValueFieldForTest() noexcept { return valueField_; }
+    /** A typed edit of the points at `beats` (ascending), for a value box outside the editor; nullopt when one of them
+     *  is not on the lane. The editor must outlive the box's use of it. */
+    std::optional<LaneTypedEdit> beginTypedEdit(std::vector<double> beats);
 
     // The value bubble over the hovered or dragged point.
     PointValueBubble& getPointBubbleForTest() noexcept { return bubble_; }
@@ -315,6 +319,7 @@ private:
 
     double currentBeatsPerBar() const;
     double snappedBeatAt(double rawBeat) const;
+    double beatOnTimeline(int x) const; // never before beat 0, where no point can be written
     double clampValue(double value) const;
 
     // The beats of every EXISTING breakpoint in [loBeat, hiBeat] (inclusive) — a pure read, handed
@@ -463,11 +468,22 @@ private:
     double pushGapBeats() const;
 
     // ---- Typed value (AutomationLaneEditorValueField.cpp) ----
-    bool openValueField(double beat);
+    bool openValueField(double beat, std::optional<juce::Point<int>> centre = std::nullopt);
     bool openValueFieldOnCursor();
     std::optional<double> parseTypedValue(const juce::String& text) const;
-    void commitTypedValue(double beat, double value);
+    std::optional<double> typedDelta(const juce::String& text) const;
+    std::vector<LaneBreakpoint> typedPoints(const std::vector<double>& beats) const;
+    void commitTypedText(const std::vector<double>& beats, const juce::String& text);
     void closeValueFieldIfPointGone();
+
+    // ---- The hover value label, clickable (AutomationLaneEditorPointMenu.cpp) ----
+    bool labelTakesPress() const;
+    bool overBubbleZone(juce::Point<int> pos) const;
+    void setBubbleHover(bool hover);
+    bool pressBubble(const juce::MouseEvent& e);
+    bool showCursorPointMenu();
+    std::optional<double> bubbleBeat_; // the point the shown bubble names
+    bool bubbleHover_ = false;         // the pointer is on the bubble itself
 
     void handlePopupClick(const juce::MouseEvent& e);
     void showContextMenu(juce::PopupMenu menu, juce::Point<int> at);

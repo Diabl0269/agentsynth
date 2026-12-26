@@ -4,14 +4,19 @@
 // single MainComponent.cpp -- see MainComponent::initialiseCommon in MainComponent.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/MidiInputChoices.h"
+#include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
 #include "MainComponentInternal.h"
+#include "MainComponentMidiImport.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "Timeline/MidiClipFile.h"
+#include "Timeline/MidiTakeLog.h"
 #include "ToastHost.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -20,11 +25,16 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
+#include <limits>
 
 namespace {
 
@@ -43,10 +53,25 @@ void wireKeyAuditionDefaultSound(AudioEngine& engine, synth::ui::TimelinePanelCo
 } // namespace
 
 void MainComponent::wireTimelinePanel() {
+    // A refused time or section edit (a frozen track) says why over the timeline, whichever gesture asked for it.
+    undoManager.onTimelineEditRefused = [this](const juce::String& reason) {
+        if (toast_)
+            toast_->show(synth::ToastSurface::timeline, reason, {}, {}, {},
+                         synth::ui::ToastComponent::Severity::warning);
+        else
+            statusBar.showMessage(reason);
+    };
     wireTimelinePanelServicesAndShortcuts();
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
     wireTimelineRecordToggle();
+    // A tempo lane gesture is recorded at once, not by the transport's debounced poll: two quick edits stay two steps.
+    timelinePanel.getTempoLane().onEdit = [this](const synth::TransportDoc& doc) {
+        if (!audioEngine.getTransport().applyDocumentState(doc))
+            return;
+        recordTransportStep(doc);
+        pendingTransport_ = doc;
+    };
     // The mixer strips share the timeline's track selection (one model) and its delete: the delete key and the header
     // menu's Delete ask through deleteTrackAfterConfirm / deleteTrackFromMenu (the selected set when the strip's track
     // is one of several, one undo step), and Option+Left/Right reorders the set in one undo step like a column drop.
@@ -75,17 +100,16 @@ void MainComponent::wireTimelinePanel() {
         else
             deleteTrackAfterConfirm(id);
     };
-    selectionHost.reorderTracks = [this](const std::vector<synth::TrackId>& order) {
-        performTrackEdit([this, order] {
-            for (size_t i = 0; i < order.size(); ++i)
-                timelineDoc.moveTrack(order[i], static_cast<int>(i));
-        });
+    selectionHost.moveTracks = [this](const std::vector<synth::TrackId>& tracks, int direction) {
+        performTrackEdit([this, tracks, direction] { timelineDoc.stepTracks(tracks, direction, /*pastTracks=*/true); });
         bottomDock.rebuildMixer();
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
     synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
         appProperties.getUserSettings()->getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard")));
+    synth::ui::setCurveMarkerStyle(synth::ui::curveMarkerStyleFromString(
+        appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
@@ -102,9 +126,6 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
         beginPanelSlide();
     };
 
-    // Bottom-docked timeline panel toggle. Mirrors the AI-panel handler above exactly (flip +
-    // persist BEFORE the slide, applyToolbarIcons, then beginPanelSlide) — the axis it slides on
-    // is resized()'s business, not the toggle's.
     // Wire the panel to the real transport + persisted settings.
     timelinePanel.setTransport(&audioEngine.getTransport());
     audioEngine.getTransport().onTimeSignatureChanged = [this] { publishTimelineAndRebindRecorder(); }; // swing steps
@@ -323,6 +344,14 @@ void MainComponent::wireTimelineHookInventory() {
                 programmaticApplyScopes.pop_back();
             reconcileTimelineAfterGraphChange();
         });
+    // Lanes sit where their module sits: every graph or macro edit that changes a module's home moves its lanes in
+    // the same undo step.
+    laneHomes_ = std::make_unique<synth::LaneHomeModel>(audioEngine, timelineDoc, graphEditor.getMacros());
+    undoManager.setLaneRehomer(
+        &timelineDoc, [this](const juce::var& macrosBefore) { return laneHomes_->prepareRehome(macrosBefore); });
+    timelinePanel.getAutomationLanes().patchSectionsSource = [this] { return laneHomes_->patchSections(); };
+    timelinePanel.getAutomationLanes().sharedUsersSource = [this] { return laneHomes_->sharedLaneUsers(); };
+
     // 5. TRACK LIST MOTION: a track an undo/redo removes or brings back shrinks away or grows in, on the timeline and
     // in
     //    the mixer (the same two calls deleteTrack makes around its own removal).
@@ -365,6 +394,11 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
         const auto file = audioEngine.getAudioClipStreamer().resolveAssetRef(assetRef);
         return file == juce::File() ? 0.0 : synth::AudioClipStreamer::readFileSampleRate(file);
     });
+    // The file's length, for drawing the edge ramp of a clip that ends inside it.
+    timelinePanel.getClipLaneArea().setAssetSecondsResolver([this](const juce::String& assetRef) -> double {
+        const auto file = audioEngine.getAudioClipStreamer().resolveAssetRef(assetRef);
+        return file == juce::File() ? 0.0 : synth::AudioClipStreamer::readFileSeconds(file);
+    });
     // The raw samples of a finished asset, read from the same file playback uses: what the waveform draws when a clip
     // is zoomed in past one peak bucket per pixel.
     timelinePanel.getClipLaneArea().setAssetSamplesResolver([this](const juce::String& assetRef,
@@ -383,6 +417,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onRelinkAudioRequested = [this](synth::ClipId id) { promptRelinkClipAsset(id); };
     timelinePanel.getClipLaneArea().onConvertToMelodyRequested = [this](synth::ClipId id, bool snapToKey) {
         MainComponentConvertToMelody::request(*this, id, snapToKey);
+    };
+    // Reverse and Normalize: the lane area picks the audio clips; the render and the measuring are the host's.
+    timelinePanel.getClipLaneArea().clipProcess().onReverse = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::reverseAudioClips(*this, ids);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.
@@ -417,6 +458,17 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onAudioFileDroppedBelowTracks = [this](double startBeat, juce::File file) {
         MainComponentAudioImport::addAudioTrackWithClip(*this, startBeat, file,
                                                         synth::soundbrowser::rememberedLoopTempo(file));
+    };
+    // A .mid dropped on a MIDI row, or under the last track (no track: new ones).
+    timelinePanel.getClipLaneArea().onMidiFileDropped = [this](std::optional<synth::TrackId> track, double startBeat,
+                                                               juce::File file) {
+        MainComponentMidiImport::importFile(*this, file, track, startBeat);
+    };
+    timelinePanel.getClipLaneArea().midiFileParts = [](const juce::File& file) {
+        std::vector<int> parts;
+        for (const auto& track : synth::MidiClipFile::importFromFile(file).tracks)
+            parts.push_back(track.part);
+        return parts;
     };
     // P on the clip lanes = loop the selection. The lane area knows the span; only this owns the
     // transport (same division as every other callback above). Whether P also ARMS looping is the
@@ -542,6 +594,18 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
 
     const int countInBars = timelinePanel.getTransportBar().getCountInBars();
 
+    // Punch (docs/timeline/punch.md): the range is read once, here, so a take is never changed by editing it mid-take.
+    // Pressed from a stop with the playhead already past the range, Record rolls in from a lead-in before it (the
+    // count-in, or one bar without one), as Cubase and Logic do; pressed while playing past it, nothing can record.
+    const auto punchDoc = transport.getDocumentState();
+    const bool punching = punchDoc.punching();
+    const double beatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
+    double startBeat = snap.ppq;
+    if (punching && !snap.playing && !waitForPlay && startBeat >= punchDoc.punchEndBeat) {
+        startBeat = std::max(0.0, punchDoc.punchStartBeat - (countInBars > 0 ? 0.0 : beatsPerBar));
+        statusBar.showMessage("Punch is on: recording starts before the punch range");
+    }
+
     // Count-in pre-roll, only from a full stop — a record engaged while already playing
     // gets no pre-roll (the user is already mid-performance) and no forced click, matching
     // today's plain "record implies roll" behaviour exactly.
@@ -550,7 +614,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         // The transport stays stopped. Punch-in 0 filters nothing, so a locate before Play cannot drop notes.
         punchInBeat = 0.0;
     } else if (!snap.playing && countInBars > 0) {
-        const double beatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
+        punchInBeat = startBeat;
         const double preRollStart = std::max(0.0, punchInBeat - (double)countInBars * beatsPerBar);
         transport.locateBeat(preRollStart);
         // Forced audible through the pre-roll regardless of the user's own metronome toggle;
@@ -558,20 +622,40 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         // and unconditionally by commitMidiRecording() on stop.
         audioEngine.getMetronome().setForcedOn(true);
         transport.play();
+    } else if (!snap.playing && startBeat != snap.ppq) {
+        transport.locateBeat(startBeat);
+        transport.play();
+        punchInBeat = startBeat;
     } else {
         if (!snap.playing)
             transport.play();
         punchInBeat = transport.getPositionSnapshot().ppq;
     }
 
+    // The range this take records into: from the later of its start and where the take begins (the count-in's end
+    // included) to the range's end. A take that begins after the range's end is held at the end, so it records nothing.
+    synth::PunchWindow window;
+    double rangeStart = 0.0, rangeEnd = std::numeric_limits<double>::infinity();
+    if (punching && !waitForPlay) {
+        rangeStart = std::min(std::max(punchDoc.punchStartBeat, punchInBeat), punchDoc.punchEndBeat);
+        rangeEnd = punchDoc.punchEndBeat;
+        window = {rangeStart, rangeEnd, 60.0 / (snap.bpm > 0.0 ? snap.bpm : 120.0), true};
+        if (rangeStart >= rangeEnd && snap.playing && !snap.looping)
+            statusBar.showMessage("Punch is on, but the playhead is past the punch range - nothing will record");
+    }
+
     // The captures start HERE, at record-on, after the locate/play above -- see startAudioTakes.
+    for (auto& take : takes) {
+        take.punchStartBeat = rangeStart;
+        take.punchOutBeat = rangeEnd;
+    }
     if (!takes.empty() && !startAudioTakes(takes, punchInBeat, snap.sampleRate, snap.bpm))
         return;
     if (!midiTargets.empty()) {
         // punchInBeat is BOTH the recorder's own bookkeeping and the audio-thread filter
         // threshold — captureBlock() drops everything before it, so the pre-roll bars the
         // performer plays along with the click are heard but never committed.
-        midiRecorder.startRecording(midiTargets, punchInBeat);
+        midiRecorder.startRecording(midiTargets, punchInBeat, window);
     } else if (!anyArmed) {
         // Nothing armed: the transport is rolling and the indicator is about to light, but no
         // take of either kind starts. Arming a track MID-ROLL does not retroactively start one
@@ -598,8 +682,11 @@ std::vector<synth::MidiRecorder::TakeTarget> MainComponent::collectMidiTakeTarge
     for (const auto& track : timelineDoc.getTracks()) {
         if (!track.armed || track.kind != synth::TrackKind::Midi || track.recordsEveryMidiInput())
             continue;
-        const int source = track.midiInputId.isEmpty() ? synth::MidiRecorder::kAnySource
-                                                       : audioEngine.getMidiInputSources().sourceFor(track.midiInputId);
+        // A replugged device can come back under a new identifier: the saved name finds it again.
+        const auto inputId =
+            synth::resolveMidiInputId(track.midiInputId, track.midiInputName, audioEngine.getAvailableMidiInputs());
+        const int source =
+            inputId.isEmpty() ? synth::MidiRecorder::kAnySource : audioEngine.getMidiInputSources().sourceFor(inputId);
         targets.push_back({track.id, source, track.midiInputChannel});
     }
     return targets;

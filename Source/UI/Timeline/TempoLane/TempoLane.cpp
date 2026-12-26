@@ -1,0 +1,297 @@
+#include "TempoLane.h"
+
+#include "AppUndoManager.h"
+#include "Transport/TransportService.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
+#include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/AutomationLaneEditor.h"
+#include "UI/Timeline/AutomationLanes/PointSelection/LanePointEdits.h"
+#include "UI/Timeline/TempoLane/TempoLanePoints.h"
+#include <cmath>
+
+namespace synth::ui {
+
+namespace {
+constexpr const char* kScratchNode = "tempo";
+constexpr const char* kScratchParam = "bpm";
+constexpr const char* kOpenSetting = "timelineTempoLaneOpen";
+constexpr int kBottomRule = 2; // the board's 2 px rule that closes the lane off from the tracks
+
+juce::String bpmText(double bpm) {
+    auto text = juce::String(bpm, 1);
+    return text.endsWith(".0") ? text.dropLastCharacters(2) : text;
+}
+
+bool samePoints(const std::vector<synth::AutomationLane::Breakpoint>& a,
+                const std::vector<synth::AutomationLane::Breakpoint>& b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const auto& x, const auto& y) {
+               return std::abs(x.beat - y.beat) < 1e-9 && std::abs(x.value - y.value) < 1e-6 && x.curve == y.curve;
+           });
+}
+
+// The last point's curve draws nothing (no segment follows it), so it keeps the one it is drawn with: an undo that
+// takes a ramp's end point away is then a removal only, which the editor glides, not a removal plus a re-shape.
+void keepLastPointsCurve(std::vector<synth::AutomationLane::Breakpoint>& wanted,
+                         const std::vector<synth::AutomationLane::Breakpoint>& shown) {
+    if (wanted.empty())
+        return;
+    for (const auto& p : shown)
+        if (std::abs(p.beat - wanted.back().beat) < 1e-9) {
+            wanted.back().curve = p.curve;
+            wanted.back().tension = p.tension;
+        }
+}
+} // namespace
+
+TempoLane::TempoLane(TimelineViewState& panelView)
+    : panelView_(panelView)
+    , clipboard_(std::make_unique<LanePointClipboard>())
+    , editor_(std::make_unique<AutomationLaneEditor>(laneView_))
+    , toggle_(std::make_unique<ToolbarButton>("Tempo")) {
+    setComponentID("timelineTempoLane");
+    setTitle("Tempo lane");
+    copyView();
+    scratchTrack_ = scratch_.addTrack(synth::TrackKind::Automation, "Tempo");
+    rebuildScratchLane(range_.first, range_.second);
+    scratch_.addListener(this);
+
+    editor_->setTimelineDoc(&scratch_);
+    editor_->setActiveLane(scratchLane_);
+    editor_->setClipboard(clipboard_.get());
+    editor_->setComponentID("timelineTempoCurve");
+    editor_->setTitle("Tempo curve");
+    editor_->setTooltip(editor_->getTooltip().replace("Automation:", "Tempo (points snap to bars; a sloped line is a "
+                                                                     "ramp, a step is a jump):"));
+    editor_->valueToText = [](double value) { return bpmText(value) + " bpm"; };
+    editor_->textToValue = [](const juce::String& text) -> std::optional<double> {
+        const auto trimmed = text.trim().upToFirstOccurrenceOf(" ", false, false);
+        if (trimmed.isEmpty() || !trimmed.containsOnly("0123456789."))
+            return std::nullopt;
+        return trimmed.getDoubleValue();
+    };
+    editor_->laneLabel = [] { return juce::String("Tempo"); };
+    editor_->onViewScrolledByDrag = [this] {
+        panelView_.firstVisibleBeat = laneView_.firstVisibleBeat;
+        if (onViewScrolled)
+            onViewScrolled();
+    };
+    addChildComponent(*editor_); // shown while the lane is open or moving, so a closed lane is no keyboard stop
+
+    toggle_->setComponentID("timelineTempoLaneButton");
+    toggle_->setIcon(synth::theme::Icon::TrackAutomation, ToolbarGroup::View);
+    toggle_->setLayout(ToolbarButtonLayout::Inline);
+    toggle_->setLabel("Tempo", true);
+    toggle_->setClickingTogglesState(false); // the lane's own state is the truth
+    toggle_->onClick = [this] { toggleOpen(); };
+    lookAndFeelChanged();
+}
+
+TempoLane::~TempoLane() {
+    motion_.stop(updater_);
+    cancelPendingUpdate();
+    scratch_.removeListener(this);
+}
+
+void TempoLane::setTransport(synth::TransportService* transport) {
+    transport_ = transport;
+    editor_->setTransport(transport);
+    sync();
+}
+
+void TempoLane::setRestoreSource(const AppUndoManager* undo) { editor_->setRestoreSource(undo); }
+
+void TempoLane::setSettings(juce::PropertiesFile* settings) {
+    settings_ = nullptr; // restoring is not a change to keep
+    if (settings != nullptr)
+        setOpen(settings->getBoolValue(kOpenSetting, false), false);
+    settings_ = settings;
+}
+
+void TempoLane::setHeaderWidth(int width) {
+    if (width == headerWidth_)
+        return;
+    headerWidth_ = width;
+    resized();
+    repaint();
+}
+
+// The panel's mapping, so the curve's bar lines sit on the ruler's to the pixel; snapped to whole bars, because a
+// tempo change lives at a bar line.
+void TempoLane::copyView() {
+    laneView_ = panelView_;
+    laneView_.snap = TimelineViewState::Snap::Bar;
+    laneView_.snapEnabled = true;
+}
+
+void TempoLane::viewChanged() {
+    copyView();
+    repaint();
+}
+
+// The range is fixed when a lane is made, so a new range is a new scratch lane.
+void TempoLane::rebuildScratchLane(double minBpm, double maxBpm) {
+    const juce::ScopedValueSetter<bool> guard(loading_, true);
+    if (scratchLane_.isValid())
+        scratch_.removeLane(scratchLane_);
+    scratchLane_ = scratch_.addLane(scratchTrack_, kScratchNode, kScratchParam,
+                                    {(float)minBpm, (float)maxBpm, (float)((minBpm + maxBpm) * 0.5)});
+    range_ = {minBpm, maxBpm};
+}
+
+void TempoLane::sync() {
+    if (writing_)
+        return;
+    copyView();
+    loadFromTransport();
+    repaint();
+}
+
+void TempoLane::loadFromTransport() {
+    if (transport_ == nullptr)
+        return;
+    const auto& doc = transport_->getDocumentState();
+    const auto range = tempoLaneRange(doc);
+    if (range != range_) {
+        rebuildScratchLane(range.first, range.second);
+        editor_->setActiveLane(scratchLane_);
+    }
+    auto wanted = tempoLanePoints(doc, transport_->getTempoMap());
+    const auto* lane = scratch_.getLane(scratchLane_);
+    if (lane != nullptr)
+        keepLastPointsCurve(wanted, lane->points);
+    if (lane == nullptr || samePoints(lane->points, wanted)) {
+        // The curve's own edit already holds the song's points: the editor takes them as its drawn state now, so the
+        // undo that follows glides from them (it compares against what it last synced).
+        editor_->laneDocChanged();
+        return;
+    }
+    std::vector<double> remove;
+    for (const auto& p : lane->points)
+        remove.push_back(p.beat);
+    {
+        const juce::ScopedValueSetter<bool> guard(loading_, true);
+        scratch_.editBreakpoints(scratchLane_, remove, wanted);
+    }
+    editor_->laneDocChanged();
+}
+
+// One gesture in the curve is one change of the scratch lane, so one undo step on the song. The points then reload
+// from the song once the gesture has unwound: on their bars, in the range the song now needs.
+void TempoLane::writeToTransport() {
+    if (transport_ == nullptr)
+        return;
+    const auto* lane = scratch_.getLane(scratchLane_);
+    if (lane == nullptr)
+        return;
+    const auto& current = transport_->getDocumentState();
+    const auto next = tempoFromLanePoints(lane->points, current, transport_->getTempoMap());
+    if (next.has_value() && *next != current) {
+        const juce::ScopedValueSetter<bool> guard(writing_, true);
+        if (onEdit)
+            onEdit(*next);
+        else
+            transport_->applyDocumentState(*next);
+    }
+    triggerAsyncUpdate();
+}
+
+void TempoLane::timelineChanged(const synth::TimelineDoc&) {
+    if (!loading_ && !writing_)
+        writeToTransport();
+}
+
+void TempoLane::handleAsyncUpdate() { sync(); }
+
+int TempoLane::drawnHeight() const noexcept { return (int)std::lround(openness_ * (float)kOpenHeight); }
+
+// The lane grows from the bottom of its button's row and folds back into it: its top edge never moves, only its
+// bottom does, on the 160 ms ease-out every lane block uses (docs/timeline/lane-motion.md).
+void TempoLane::setOpen(bool open, bool animate) {
+    if (open == open_)
+        return;
+    open_ = open;
+    toggle_->setToggleState(open, juce::dontSendNotification);
+    if (settings_ != nullptr)
+        settings_->setValue(kOpenSetting, open);
+    if (onOpenChanged)
+        onOpenChanged(open);
+    if (open)
+        editor_->setVisible(true);
+    if (!animate || !FadeVisibility::canAnimateIn(toggle_.get()) || prefersReducedMotion()) {
+        landMotion();
+        return;
+    }
+    motionFrom_ = openness_;
+    motion_.start(updater_, kMotionMs, easeOutCubic, [this](float t) { motionFrame(t); }, [this] { landMotion(); });
+}
+
+void TempoLane::motionFrame(float t) {
+    const float target = open_ ? 1.0f : 0.0f;
+    openness_ = motionFrom_ + (target - motionFrom_) * t;
+    if (onHeightChanged)
+        onHeightChanged();
+}
+
+void TempoLane::landMotion() {
+    motion_.stop(updater_);
+    openness_ = open_ ? 1.0f : 0.0f;
+    editor_->setVisible(open_);
+    if (onHeightChanged)
+        onHeightChanged();
+}
+
+std::vector<synth::AutomationLane::Breakpoint> TempoLane::shownPointsForTest() const {
+    const auto* lane = scratch_.getLane(scratchLane_);
+    return lane != nullptr ? lane->points : std::vector<synth::AutomationLane::Breakpoint>{};
+}
+
+void TempoLane::stepMotionForTest(float t) {
+    if (!motion_.isRunning())
+        return;
+    if (t >= 1.0f)
+        landMotion();
+    else
+        motionFrame(t);
+}
+
+juce::Rectangle<int> TempoLane::headerArea() const {
+    return juce::Rectangle<int>(0, 0, headerWidth_, kOpenHeight - kBottomRule);
+}
+
+// Laid out at the full open height whatever the drawn height: while it moves the lane is cut at its moving bottom
+// edge, never squashed.
+void TempoLane::resized() {
+    editor_->setBounds(headerWidth_, 0, juce::jmax(0, getWidth() - headerWidth_), kOpenHeight - kBottomRule);
+}
+
+// The curve takes the tempo flags' violet, so the lane and the ruler's flags read as one thing.
+void TempoLane::lookAndFeelChanged() {
+    editor_->setCurveColour(synth::theme::themeOf(*this).colors.hueViolet);
+    repaint();
+}
+
+// A look and feel inherited from the panel arrives with the parent, not through lookAndFeelChanged: the curve takes
+// the theme's violet (the ruler's tempo-flag colour) from the first paint.
+void TempoLane::parentHierarchyChanged() { lookAndFeelChanged(); }
+
+void TempoLane::paint(juce::Graphics& g) {
+    copyView();
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto& c = theme.colors;
+    g.fillAll(c.bg1);
+    const auto header = headerArea();
+    g.setColour(c.surface);
+    g.fillRect(header);
+    // The bpm scale beside the curve: the top and the bottom of the range, right-aligned to the column's edge.
+    g.setColour(c.textMuted);
+    g.setFont(synth::theme::AppLookAndFeel::uiSemiBoldFont(theme.type.label));
+    const auto scale = header.reduced(8, 3);
+    g.drawText(bpmText(range_.second) + " bpm", scale, juce::Justification::topRight, false);
+    g.drawText(bpmText(range_.first) + " bpm", scale, juce::Justification::bottomRight, false);
+    g.setColour(c.border);
+    g.fillRect(0, kOpenHeight - kBottomRule, getWidth(), kBottomRule);
+}
+
+} // namespace synth::ui

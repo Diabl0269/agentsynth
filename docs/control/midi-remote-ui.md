@@ -33,7 +33,7 @@ Learn from there binds the right parameter (or, for the mixer column's Solo, a [
 |---|---|---|---|
 | Generic module card | rotary sliders (float/int params) | the existing `mouseDown` slider-identity match in `ModuleComponentInteraction.cpp` → `showAutomateMenuForSlider` grows the MIDI items | **shipped**: right-click "Cutoff" on Filter → Learn → CC binds `(uuid, "cutoff")` |
 | Generic module card | `ToggleButton` per bool param | `registerMidiLearnable` + a `RightClickSafeButton<juce::ToggleButton>` guard so a right-click never also toggles it | **shipped**: right-click a bool toggle → Learn → note/CC toggles it |
-| Folded macro face | every face knob, fader, choice and switch | per-node `MidiLearnableRegistry` on the face host; items from `NodeParamMenu.h` against the member node (the face's Poly switch has no entry: it stands for several parameters) | **shipped**: right-click or the menu key on a face control shows the member's own items; badge and armed outline draw on the face |
+| Folded macro face | every face knob, fader, choice and switch | per-node `MidiLearnableRegistry` on the face host; items from `NodeParamMenu.h` against the member node (the face's Poly switch has no entry: it stands for several parameters) | **shipped**: right-click or the menu key on a face control shows the member's own items (a Macros controller is called by the name the user gave it, `paramMenuName`); badge and armed outline draw on the face |
 | Generic module card | `ComboBox` per choice param | right-click on a `ComboBox` must **not** open its popup: `ModuleComponent::mouseDown`'s registry lookup runs before the combo's own native popup handling | **shipped**: right-click a choice combo → Learn shows the MIDI block; the popup never opens |
 | Bespoke cards | EQ card bands, Envelope card knobs, Wavetable card, Sampler controls | each card's own control creation registers its controls with the same registry the generic path uses (`registerMidiLearnable(component, param)`), so `mouseDown` needs no card-specific branches. A knob that re-binds to another parameter (the Drum Kit's picked-pad knobs) calls `rebindMidiLearnable(component, param)` on every bind, which points its entry at the new parameter; the ADSR and Comparator Threshold slider, built with the card body's views, joins the same way. A guard test walks every knob and fader on every default card and fails on one with no entry | **shipped**: every parameter visible on a bespoke card is learnable; a control with no parameter shows no MIDI items |
 | Header buttons | Bypass, Mute, Dual I/O | same registry, via `RightClickSafeButton<juce::DrawableButton>` | **shipped**: right-click Bypass → Learn → pad toggles bypass |
@@ -371,12 +371,31 @@ re-bound automatically.
 ### Detect mode
 
 **Detect** toggles the surface into detection: every message the profile's device sends that
-is not yet a control appears as a new cell in touch order (kind guessed: CC → knob, note →
-pad, pitch bend → wheel, NRPN → knob; name "CC 21" / "C3" / "NRPN 1024"), pulsing until the next one arrives; an existing control's cell lights
-instead. A hint row reads *"Touch each knob, fader and button once. Rename or retype them
-afterwards. Turn an encoder left then right to detect its encoding."* Leaving Detect keeps
-everything. Detect never consumes messages, never assigns anything, and never touches the
-patch's MIDI flow.
+is not yet a control appears as a new cell, pulsing until the next one arrives; an existing control's cell
+lights instead. A hint row holds the **Control type** chooser (Auto, Knobs, Faders, Buttons, Pads,
+Encoders) and reads *"Touch each knob, fader and button once. Rename or retype them afterwards."*
+Leaving Detect keeps everything. Detect never consumes messages, never assigns anything, and never touches
+the patch's MIDI flow.
+
+- **Types.** Every session starts on **Auto**: a note is a pad, pitch bend a wheel, MMC a button, NRPN a
+  knob, and a CC is a button while its values are only 0 and 127, else a knob (name "CC 21" / "C3" /
+  "NRPN 1024"). Faders and knobs send the same message, so choose Faders for them. A button Auto added this
+  session turns into a knob (and moves to the knob row) at its first value in between, unless it was
+  retyped, renamed or moved since. A chosen type applies to every new control, named per type ("Fader 1",
+  "Fader 2"); known controls and chosen types never change.
+- **Rows.** Controls land in touch order. Each type continues its own row, else takes the first empty one.
+- **Notes.** A fader's touch sensor sends a note just before the fader moves, so a new note waits 400 ms:
+  movement drops it (and ignores that note for the rest of the session), a release without movement adds it
+  at once. Under Knobs, Faders or Encoders a note adds nothing and the row says *"That was a note. Try
+  Buttons or Pads."* Under Faders a pitch-bend or modulation-wheel message is a fader. Under Buttons or Pads
+  channel aftertouch is ignored.
+- **One undo step** removes the whole session ("Detect 8 faders, 8 buttons"); a Detect undo or redo leaves
+  Detect on, and the next control starts a new step. Detect's controls are profile edits, not project ones.
+- **View.** The surface slides to the newest or touched control until you pan or zoom by hand.
+- **Keyboard.** Tab goes from Detect to the chooser; Left/Right and Home/End change the type, Up/Down move
+  on through the panel. A row too narrow for six segments and the hint folds the chooser into a menu button.
+- **Empty controller.** The surface reads *"No controls yet. Press Detect to add them."*, and with Detect on
+  *"Move a control to add it."*
 
 How it is built (`Source/UI/MidiRemote/Detect/`, `MidiRemotePanelDetect.cpp`): the panel's single
 `RemoteEngine::drainActivity` pass feeds `DetectModeController`, which decides per event on a copy of
@@ -491,7 +510,8 @@ Nothing in the panel pops. The inspector and the orphan view cross-fade; the pag
 warning row, the undo cue, the inspector's control fields and the Add Controller button fade with
 `FadeVisibility`, and the two hint rows tween the toolbar's height so the surface slides. A control added to or
 removed from the shown controller grows in or shrinks away on the surface like controls on a card; a different
-controller replaces the grid at once. A cell an undo or redo of a move puts on another grid place glides there from where it is
+controller replaces the grid at once. A cell's entrance keeps running when the next control rebuilds the grid,
+and Detect's view follow glides for 200 ms (at once under Reduce Motion or Animations Off). A cell an undo or redo of a move puts on another grid place glides there from where it is
 drawn ([undo and redo glide](../layout/undo-glide.md)); a live drag stays direct. See
 [Fading things in and out](../layout/animation.md#fading-things-in-and-out).
 

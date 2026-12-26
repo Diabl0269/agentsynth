@@ -5,8 +5,8 @@
 //
 // Threads. The audio thread asks the generator for the block's events and pushes them, each with the wall-clock time
 // it should leave at, into one lock-free ring (onBlock, never allocates, locks or logs). A dedicated sender thread
-// pops them and writes each to every open port when its time comes. The message thread opens and closes the ports.
-// A hosted plugin never calls onBlock: the host owns the clock.
+// queues each for every open port at its time plus that port's offset, and writes it when that comes. The message
+// thread opens and closes the ports. A hosted plugin never calls onBlock: the host owns the clock.
 
 #include "AudioEngine/SpscRing.h"
 #include "Transport/MidiClockGenerator.h"
@@ -24,6 +24,8 @@ namespace synth {
 struct MidiClockPort {
     juce::String identifier;
     juce::String name;
+    int offsetMs = 0; // sent this much later than the audio is heard; negative is earlier
+    /** The same device; the offset is not part of which port it is. */
     bool operator==(const MidiClockPort& other) const { return identifier == other.identifier && name == other.name; }
 };
 
@@ -39,8 +41,9 @@ public:
     ~MidiClockOut() override;
 
     // -- Message thread --------------------------------------------------------------------------------------------
-    /** Sends clock to exactly these ports: opens the new ones (a port that fails stays listed and is retried on the
-     * next call), closes the others after a Stop so a synth that was following does not keep running. */
+    /** Sends clock to exactly these ports, each with its offset: opens the new ones (a port that fails stays listed and
+     * is retried on the next call), closes the others after a Stop so a synth that was following does not keep running.
+     */
     void setPorts(const std::vector<MidiClockPort>& ports);
     /** Retries every port that could not be opened and reopens the rest (a device was plugged in or out). */
     void reopen();
@@ -55,15 +58,27 @@ public:
 
 private:
     struct Slot {
-        double dueMs = 0.0;
+        double dueMs = 0.0;     // when the block it belongs to is heard
+        double latencyMs = 0.0; // how early a port may be: not before the audio callback
         std::uint8_t data[3] = {0, 0, 0};
         std::uint8_t size = 1;
     };
+    struct OpenPort {
+        explicit OpenPort(Sink s)
+            : sink(std::move(s)) {
+            queue.reserve(64);
+        }
+        const Sink sink;
+        std::atomic<int> offsetMs{0};
+        juce::CriticalSection sendLock; // sender and message thread: nothing is sent once `closed`
+        bool closed = false;
+        std::vector<Slot> queue; // sender thread; due times carry the offset
+    };
     struct Entry {
         MidiClockPort port;
-        Sink sink;
+        std::shared_ptr<OpenPort> open; // null when it could not be opened
     };
-    using SinkList = std::vector<Sink>;
+    using OpenList = std::vector<std::shared_ptr<OpenPort>>;
 
     void run() override;
     void publish();
@@ -71,8 +86,8 @@ private:
 
     Opener opener_;
     std::vector<Entry> entries_; // message thread
-    juce::CriticalSection sinksLock_;
-    std::shared_ptr<const SinkList> sinks_ = std::make_shared<const SinkList>();
+    juce::CriticalSection openLock_;
+    std::shared_ptr<const OpenList> open_ = std::make_shared<const OpenList>();
     std::atomic<int> openCount_{0};
     std::atomic<bool> resync_{false};
 

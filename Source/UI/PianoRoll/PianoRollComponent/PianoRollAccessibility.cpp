@@ -103,7 +103,7 @@ void PianoRollComponent::refreshAccessibilityValue() {
 }
 
 void PianoRollComponent::paintFocusedNoteRing(juce::Graphics& g) {
-    if (!focusRingForced_ && !hasKeyboardFocus(false))
+    if (!focusRingForced_ && !showsFocusRing(*this))
         return;
     auto rect = getNoteRect(getFocusedNote());
     // With no note to ring (an empty clip) the ring surrounds the grid, so focus on the roll never shows nothing.
@@ -192,10 +192,11 @@ void PianoRollComponent::setDrumKitTrack(bool isDrumKit) {
     repaint();
 }
 
-void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot) {
-    if (viewSwitchSlot_ == slot)
+void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip) {
+    if (viewSwitchSlot_ == slot && drumBackChip_ == backChip)
         return;
     viewSwitchSlot_ = slot;
+    drumBackChip_ = backChip;
     resized();
     repaint();
 }

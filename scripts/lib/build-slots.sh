@@ -14,6 +14,14 @@
 # reserved slot is one more slot file in the same folder that ordinary builds never try, so at most one
 # priority build holds it at a time (a second priority build waits for it or for a normal slot).
 #
+# Slots go to the builds that have waited longest. A waiting build keeps an entry named <start time>-<pid>
+# in <slots dir>/queue, and on each poll it tries the slots only while it is among the oldest N entries (N =
+# the slot count); the entry goes when the build gets its slot, gives up, exits or is signalled. No entry can
+# block the others for good: one whose process is gone is deleted, one its owner has not touched for
+# BUILD_SLOT_QUEUE_STALE seconds (every poll touches it) does not count, and neither does any other file
+# name. A build that cannot write its entry just polls, and so do priority builds and older checkouts of
+# this script, which know no queue.
+#
 # Each build appends a line to <git common dir>/ci-local-build-times.log (time, worktree, steps, seconds
 # waited, build seconds, slots in use, "priority" or empty, CPU seconds) for tuning the slot count. Build
 # seconds is wall time while the slot is held; CPU seconds is the user plus system time of the build
@@ -33,6 +41,7 @@
 #   CI_LOCAL_BUILD_SLOT_TIMEOUT  seconds a build may wait for a slot (default: 7200)
 #   CI_LOCAL_SLOT_MIN_EDGES      a build with this many steps left or fewer takes no slot (default: 60)
 #   CI_LOCAL_BUILD_POLL          seconds between looks at the slots (default: 3)
+#   BUILD_SLOT_QUEUE_STALE       seconds without a touch before a queue entry stops counting (default: 120)
 #   BUILD_SLOT_BUILD_DIR         the build folder the stall watchdog watches for new .o/.a files
 #   BUILD_SLOT_STALL_SECS        seconds without a new .o/.a file before the slot is released (default: 1800; 0: off)
 #   BUILD_SLOT_STALL_POLL        seconds between watchdog looks (default: a third of the above, 1 to 30)
@@ -42,6 +51,8 @@
 source "$(dirname "${BASH_SOURCE[0]}")/test-shards.sh"
 
 BUILD_DIR_LOCK_HOLDER=""
+BUILD_SLOT_QUEUE_ENTRY=""
+BUILD_SLOT_QUEUE_PLACES=1
 
 # build_slots_total <jobs>
 build_slots_total() {
@@ -103,7 +114,9 @@ build_dir_lock() {
     return 1
 }
 
+# Also takes this process out of the build queue, so the one EXIT trap covers both.
 build_dir_unlock() {
+    [ -n "$BUILD_SLOT_QUEUE_ENTRY" ] && rm -f "$BUILD_SLOT_QUEUE_ENTRY"
     [ -n "$BUILD_DIR_LOCK_HOLDER" ] && kill "$BUILD_DIR_LOCK_HOLDER" 2>/dev/null || true
     return 0
 }
@@ -151,15 +164,50 @@ build_slots_busy() {
     echo "$busy"
 }
 
+# build_slot_pid_gone <pid> -- true only when no such process exists. A sandboxed gate may not signal another
+# gate's process: that fails too, with another message, and means the process is alive.
+build_slot_pid_gone() {
+    local err
+    err="$( (LC_ALL=C; kill -0 "$1") 2>&1)" && return 1
+    case "$err" in *"No such process"*) return 0 ;; esac
+    return 1
+}
+
+# build_slot_my_turn -- the SLOT_TURN_CHECK of a waiting build: touches its queue entry and succeeds when fewer
+# than BUILD_SLOT_QUEUE_PLACES live entries are older. Fails only for entries it can prove are live and older.
+build_slot_my_turn() {
+    local queue mine pid name older=0 now stale="${BUILD_SLOT_QUEUE_STALE:-120}" touched
+    case "$stale" in '' | *[!0-9]*) stale=120 ;; esac
+    touch "$BUILD_SLOT_QUEUE_ENTRY" 2>/dev/null || return 0
+    queue="$(dirname "$BUILD_SLOT_QUEUE_ENTRY")"
+    mine="$(basename "$BUILD_SLOT_QUEUE_ENTRY")"
+    now="$(date +%s)"
+    for name in $(ls "$queue" 2>/dev/null | grep -E '^[0-9]{1,12}-[0-9]{1,9}$' | sort -t- -k1,1n -k2,2n); do
+        [ "$name" = "$mine" ] && break
+        pid="${name#*-}"
+        if build_slot_pid_gone "$pid"; then
+            rm -f "$queue/$name" 2>/dev/null
+            continue
+        fi
+        touched="$(stat -c %Y "$queue/$name" 2>/dev/null || stat -f %m "$queue/$name" 2>/dev/null)"
+        case "$touched" in '' | *[!0-9]*) continue ;; esac
+        [ $((now - touched)) -gt "$stale" ] && continue
+        older=$((older + 1))
+    done
+    [ "$older" -lt "$BUILD_SLOT_QUEUE_PLACES" ]
+}
+
 # build_slot_wrapper -- the shell snippet that runs inside the slot: <stamp> <slots dir> <build dir>
-# <stall secs> <poll secs> <lock tool> <command> [args...]. Writes the start time to <stamp>, runs the command (kept
+# <stall secs> <poll secs> <lock tool> <queue entry> <command> [args...]. Leaves the queue (it has its slot),
+# writes the start time to <stamp>, runs the command (kept
 # in the foreground, so Ctrl-C reaches it), writes the CPU seconds of the command to <stamp>.cpu, and
 # exits with the command's status. A background watchdog releases the slot when no .o/.a file in the
 # build folder changed for <stall secs>: with flock, by unlocking the slot file the tool left open in
 # this process; with lockf, which keeps the lock in its own process, by ending that process.
 BUILD_SLOT_WRAPPER='
-stamp=$0 sdir=$1 bdir=$2 stall=$3 poll=$4 tool=$5
-shift 5
+stamp=$0 sdir=$1 bdir=$2 stall=$3 poll=$4 tool=$5 entry=$6
+shift 6
+[ -n "$entry" ] && rm -f "$entry"
 date +%s >"$stamp"
 echo $$ >"$stamp.wrap"
 lockfds=""
@@ -244,20 +292,27 @@ build_slot_run() {
     t0="$(date +%s)"
     if [ "$edges" != unknown ] && [ "$edges" -le "$min" ]; then
         echo "ci-local: $edges build steps left (at most $min): building without a build slot."
-        bash -c "$BUILD_SLOT_WRAPPER" "$stamp" "" "" 0 1 none "$@" || rc=$?
+        bash -c "$BUILD_SLOT_WRAPPER" "$stamp" "" "" 0 1 none "" "$@" || rc=$?
     else
         if [ "$(test_slot_pick_tool)" = none ]; then
             echo "ci-local: WARNING neither flock nor lockf found -- the build runs with no machine-wide limit."
         fi
         busy="$(build_slots_busy "$dir" "$slots")"
-        local take="$slots"
+        local take="$slots" turn=""
         if [ -n "$prio" ]; then
             take=$((slots + 1))
             echo "ci-local: priority build: may use the reserved slot beyond the $slots normal slot(s)."
+        elif mkdir -p "$dir/queue" 2>/dev/null && touch "$dir/queue/$t0-$$" 2>/dev/null; then
+            BUILD_SLOT_QUEUE_ENTRY="$dir/queue/$t0-$$"
+            BUILD_SLOT_QUEUE_PLACES="$slots"
+            turn=build_slot_my_turn
+            [ -n "$(trap -p EXIT)" ] || trap 'build_dir_unlock' EXIT
         fi
         SLOT_WAIT_NOTICE="ci-local: waiting for a build slot ($busy of $slots in use by other gates)" \
-            SLOT_POLL_SECONDS="${CI_LOCAL_BUILD_POLL:-3}" \
-            test_slot_run "$dir" "$take" "$timeout" bash -c "$BUILD_SLOT_WRAPPER" "$stamp" "$dir" "${BUILD_SLOT_BUILD_DIR:-}" "$stall" "$poll" "$(test_slot_pick_tool)" "$@" || rc=$?
+            SLOT_POLL_SECONDS="${CI_LOCAL_BUILD_POLL:-3}" SLOT_TURN_CHECK="$turn" \
+            test_slot_run "$dir" "$take" "$timeout" bash -c "$BUILD_SLOT_WRAPPER" "$stamp" "$dir" "${BUILD_SLOT_BUILD_DIR:-}" "$stall" "$poll" "$(test_slot_pick_tool)" "$BUILD_SLOT_QUEUE_ENTRY" "$@" || rc=$?
+        [ -n "$BUILD_SLOT_QUEUE_ENTRY" ] && rm -f "$BUILD_SLOT_QUEUE_ENTRY"
+        BUILD_SLOT_QUEUE_ENTRY=""
         if [ "$rc" -eq "$TEST_SLOT_TIMEOUT_STATUS" ]; then
             echo "ci-local: gave up waiting for a build slot after ${timeout}s; re-run, or raise CI_LOCAL_BUILD_SLOT_TIMEOUT." >&2
         fi

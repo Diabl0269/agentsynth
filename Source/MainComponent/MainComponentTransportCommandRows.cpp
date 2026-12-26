@@ -3,8 +3,12 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "ToastHost.h"
 #include "Transport/MarkerJump.h"
+#include "Transport/PunchCommands.h"
+#include "Transport/TransportService.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 
 namespace {
 // The current marker beats, for jumpToAdjacentMarker (MarkerJump.h) -- getMarkers() is
@@ -36,6 +40,75 @@ void sayAfterClick(MainComponent& m, const juce::String& what, std::function<boo
     });
 }
 
+// What Set Punch Range to Selection reads, as Set Loop to Selection does: a live range, else the selected clips' span.
+synth::PunchSelection punchSelectionOf(MainComponent& m) {
+    auto& lanes = m.getTimelinePanel().getClipLaneArea();
+    if (const auto range = lanes.getRangeSpan())
+        return std::make_pair(range->startBeat, range->endBeat);
+    return lanes.getSelectedClipSpan();
+}
+
+// Applies a punch edit: the transport takes the range (the ruler's flags glide to it, one undo step follows from the
+// transport poll) and the line says what happened, on the status bar and, with the timeline closed, as a toast.
+bool applyPunchEdit(MainComponent& m, const synth::PunchEdit& edit) {
+    if (edit.changed)
+        m.getAudioEngine().getTransport().setPunch(edit.after.punchStartBeat, edit.after.punchEndBeat,
+                                                   edit.after.punchEnabled);
+    m.getStatusBar().showMessage(edit.message);
+    m.toastHiddenTimeline(edit.message);
+    return true;
+}
+
+// The punch rows (docs/timeline/punch.md), a template over MainComponent's private row type so MainComponent.h
+// stays at its size cap.
+template <class Spec>
+std::vector<Spec> buildPunchRows() {
+    return {
+        {AppCommands::transportTogglePunch,
+         "Toggle Punch In/Out",
+         "Record only inside the punch range; switching on with no range starts from the loop, the selection or the "
+         "bar",
+         "Transport",
+         "transportTogglePunch",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::togglePunch(transport.getDocumentState(), punchSelectionOf(m),
+                                                         transport.getPositionSnapshot().ppq, transport.getTempoMap()));
+         }},
+        {AppCommands::transportPunchToLoop,
+         "Set Punch Range to Loop",
+         "Make the punch range the loop's range and switch punch on",
+         "Transport",
+         "transportPunchToLoop",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::punchToLoop(transport.getDocumentState(), transport.getTempoMap()));
+         }},
+        {AppCommands::transportPunchToSelection,
+         "Set Punch Range to Selection",
+         "Make the punch range the selected range, or the selected clips' span, and switch punch on",
+         "Transport",
+         "transportPunchToSelection",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::punchToSelection(transport.getDocumentState(), punchSelectionOf(m),
+                                                              transport.getTempoMap()));
+         }},
+        {AppCommands::transportClearPunch,
+         "Clear Punch Range",
+         "Forget the punch range and switch punch off",
+         "Transport",
+         "transportClearPunch",
+         {},
+         [](MainComponent& m) {
+             return applyPunchEdit(m, synth::clearPunch(m.getAudioEngine().getTransport().getDocumentState()));
+         }},
+    };
+}
+
 } // namespace
 
 // ---- Transport: promoted to command-dispatched actions (docs/control/midi-remote.md#action-targets's
@@ -49,20 +122,22 @@ void sayAfterClick(MainComponent& m, const juce::String& what, std::function<boo
 // Appended LAST in commandTable() (never interleaved -- see the snapSet id comment in
 // AppCommands.h for why that is always safe) so MainComponentCommandTableTests.cpp's
 // kExpectedOrder only gains a suffix.
-std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows() {
-    // A command that points a popover or editor at a control of the timeline: it has no place until the show slide
-    // lands, and a slide closed again before it landed leaves nothing to point at.
-    const auto openOnceShown = [](std::function<void(MainComponent&)> open) {
-        return [open](MainComponent& m) {
-            m.focusRegions_.focusRegionById("timeline");
-            m.timelineSlide_.whenSettled(
-                [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving(), open] {
-                    if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
-                        open(*safe);
-                });
-            return true;
-        };
+// A command that points a popover or editor at a control of the timeline: it has no place until the show slide
+// lands, and a slide closed again before it landed leaves nothing to point at.
+std::function<bool(MainComponent&)> MainComponent::openOnceTimelineShown(std::function<void(MainComponent&)> open) {
+    return [open](MainComponent& m) {
+        m.focusRegions_.focusRegionById("timeline");
+        m.timelineSlide_.whenSettled(
+            [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving(), open] {
+                if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
+                    open(*safe);
+            });
+        return true;
     };
+}
+
+std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows() {
+    const auto openOnceShown = openOnceTimelineShown;
     std::vector<MainComponent::CommandSpec> rows = {
         {AppCommands::transportPlay,
          "Play",
@@ -85,6 +160,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportStop",
          {},
          [](MainComponent& m) {
+             if (m.timelinePanel.stopClipLoopIfRunning())
+                 return true;
              auto& transport = m.audioEngine.getTransport();
              if (transport.getPositionSnapshot().playing)
                  transport.stop();
@@ -243,20 +320,37 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportMetronomeOptions",
          {},
          openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTransportBar().openMetronomeOptions(); })},
+        {AppCommands::toggleTempoLane,
+         "Show / Hide Tempo Lane",
+         "Open or fold the tempo lane under the ruler, where tempo jumps and ramps are drawn",
+         "Transport",
+         "transportToggleTempoLane",
+         {},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTempoLane().toggleOpen(); })},
     };
+    const auto punchRows = buildPunchRows<MainComponent::CommandSpec>();
+    rows.insert(rows.end(), punchRows.begin(), punchRows.end());
     return rows;
 }
 
 // ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
 // (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
+// A popped-out timeline is on screen in its own window, so it is told plainly like a docked one.
+void MainComponent::showTimelineMessage(const juce::String& message) {
+    if (!isTimelineReachable() && !bottomDock.getTimelineHost().isDetached())
+        toastHiddenTimeline(message);
+    else if (toast_)
+        toast_->show(synth::ToastSurface::timeline, message);
+}
+
 void MainComponent::toastHiddenTimeline(const juce::String& message) {
-    if (isTimelineReachable() || !toast_)
+    if (isTimelineReachable() || bottomDock.getTimelineHost().isDetached() || !toast_)
         return;
     toast_->show(
         synth::ToastSurface::canvas, message, "Show timeline",
         [safe = juce::Component::SafePointer(this)] {
             if (safe != nullptr)
-                safe->ensureBottomDockOpen();
+                safe->showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline);
         },
         "Open the timeline");
 }

@@ -50,3 +50,9 @@ target_sources(Core PRIVATE
     Source/AudioEngine/TrackWorkerRender.h
     Source/AudioEngine/TrackWorkerRender.cpp
 )
+
+# The live signal of the one cable being looked at (docs/architecture/audio-engine.md#cable-probe).
+target_sources(Core PRIVATE
+    Source/AudioEngine/CableProbe.h
+    Source/AudioEngine/CableProbe.cpp
+)

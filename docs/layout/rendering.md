@@ -285,6 +285,19 @@ silence design, beyond this canvas work).
   invalidates the old and the new marker strips (`playheadMarkerBounds()`: the dot's reach plus the hairline, full
   height) and not the whole editor; the marker is drawn at paint time from the playhead, so what shows is what a full
   repaint shows. Guard: `CurveEditorPaintTest.APlayheadStepRepaintsOnlyTheMarkerStripsAndLooksLikeAFullRepaint`.
+  A move under a tenth of a pixel is left undrawn.
+- **The marker moves between audio blocks.** A module publishes its LFO phase or envelope progress once per block
+  (`synth::AtomicPlayhead` in `Modules/VisualBuffer.h`: position, rate, a publish count and a restart count in one
+  lock-free word), which at long blocks is far below the display rate. The card's 15 Hz tick only notices that the
+  marker moved and starts a `MotionFramePump`; each frame `PlayheadFollower` runs the published rate forward, eases any
+  error out without ever stepping backwards, and jumps on a retrigger, a new envelope stage or a stage end. The frames
+  stop 30 quiet frames after publishing stops (bypass, mute, no device) or the marker rests, and a card scrolled out of
+  view reads nothing. A free-running LFO never rests, so its card runs frames for as long as it is on screen. Guards:
+  `PlayheadFollower.*` and `MotionFollow.EveryMovingMarkerReaderFollowsOnDisplayRateFrames`
+  (`Tests/UI/ModuleViews/MotionFollowTests.cpp`), `ModuleComponentTest.LfoMarkerIsDrawnOnFramesThatRunWhileItIsPublished`.
+- **The marker's look is one app-wide choice**: Dot and line (default), Dot only or Line only, in the right-click and
+  Shift+F10 menu of the LFO card's curve (the Marker submenu) and of the envelope curve. It is saved as
+  `curveMarkerStyle`, and every open curve editor cross-fades to it (`UI/ModuleViews/CurveEditor/CurveMarkerStyle.h`).
 - **A display that follows a modulated value ticks faster only while it moves.** The Wavetable
   display reads the live position at 15 Hz and switches to 30 Hz only while the drawn or the live
   position moves (an LFO on Position), back to 15 Hz once both rest; the repaint stays gated on its
@@ -296,8 +309,7 @@ silence design, beyond this canvas work).
   `juce::VBlankAttachment` on the view) then runs one frame per display refresh, each reading the modulated value and
   repainting the view's own bounds when it moved, and stops after 30 quiet frames. A gated tick drew an automated
   Morph X in 15 steps a second, which a screen capture shows as a stepping cursor. An idle view runs no frame. Guards:
-  `MotionFollow.*`, `MotionFramePump.*` (`Tests/UI/ModuleViews/MotionFollowTests.cpp`); the Wavetable view and the ADSR
-  graph still step at their tick and are owed by a ticket in `MotionFollow.EveryModulatedReaderFollowsOnDisplayRateFrames`.
+  `MotionFollow.*`, `MotionFramePump.*` (`Tests/UI/ModuleViews/MotionFollowTests.cpp`).
 - **A theme switch is exactly one re-skin pass**: `AppLookAndFeel::applyTheme()` into
   `sendLookAndFeelChangeMessage()` into one `repaint()`. No timer is started and no continuous
   repaint is added during or after a theme switch.

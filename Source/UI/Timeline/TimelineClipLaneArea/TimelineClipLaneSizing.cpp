@@ -7,10 +7,13 @@
 
 #include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneInternal.h"
+#include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
@@ -36,7 +39,7 @@ std::optional<synth::ClipEdgeResult> TimelineClipLaneArea::resizePreviewFor(cons
         return std::nullopt;
     const auto edge = left ? synth::ClipEdge::Left : synth::ClipEdge::Right;
     auto result = synth::clipEdgeResult(*active, edge, dragSizingMode(), left ? previewStart_ : active->startBeat,
-                                        previewLength_);
+                                        previewLength_, &detail::songTempo(transport_));
     if (clip.id == active->id)
         return result;
 
@@ -109,6 +112,15 @@ void TimelineClipLaneArea::refreshLimitHint() {
             text = kSectionLimitEdgeHint;
     } else if (dragMode_ == DragMode::Move && renderDrop_->active()) {
         text = renderDrop_->hint();
+    } else if (dragMode_ == DragMode::Move && !dragClips_.empty() &&
+               std::min_element(
+                   dragClips_.begin(), dragClips_.end(),
+                   [](const auto& a, const auto& b) {
+                       return a.originalStart < b.originalStart;
+                   })->originalStart +
+                       viewState_.xToBeat((double)keepInsideSpan(lastDragPointer_.x, 0, getWidth())) - mouseDownBeat_ <
+                   -1.0 / viewState_.pixelsPerBeat) {
+        text = kTimelineStartLimitHint; // the drag asks for a start before bar 1; stepDragPreview() holds it there
     } else if (dragMode_ == DragMode::Move && !copyDrag_ &&
                (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0)) {
         for (const auto& origin : dragClips_) {

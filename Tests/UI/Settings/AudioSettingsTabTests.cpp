@@ -10,6 +10,7 @@
 #include "UI/Settings/AudioSettingsTab/AudioSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include <gtest/gtest.h>
 
@@ -59,6 +60,12 @@ public:
             if (device.identifier == id)
                 device.enabled = on;
     }
+    void setMidiClockOffset(const juce::String& id, int ms) override {
+        offsetCalls.push_back({id, ms});
+        for (auto& device : clockOutputs)
+            if (device.identifier == id)
+                device.clockOffsetMs = ms;
+    }
     int renderCores() override { return 0; } // the Render cores row shows, so the layout checks cover it
 
     AudioInterfaceInfo info;
@@ -69,6 +76,7 @@ public:
     std::vector<AudioMidiDevice> midiIn{{"a", "Keystation 49", true}, {"b", "nanoKONTROL2", false}};
     std::vector<AudioMidiDevice> clockOutputs{{"p", "PolyBrute 12", false}, {"q", "IAC Driver Bus 1", true}};
     std::vector<std::pair<juce::String, bool>> clockCalls;
+    std::vector<std::pair<juce::String, int>> offsetCalls;
 };
 
 // A press and release on the middle of `component`, delivered to its own mouse callbacks as the live mouse would
@@ -282,21 +290,50 @@ TEST_F(AudioSettingsTabTest, ANameTypedInTheFieldIsStoredOnReturnAndShownWhenThe
     EXPECT_EQ(again->getInputsTableForTest().getNameEditorForTest(1)->getText(), juce::String());
 }
 
-TEST_F(AudioSettingsTabTest, TheUseTickTurnsTheJackOnAndOffThroughTheSource) {
+TEST_F(AudioSettingsTabTest, TheUseControlsAndTheMidiInputsAreSwitches) {
+    auto tab = makeTab();
+    const auto isSwitch = [](juce::ToggleButton& button) {
+        return (bool)button.getProperties()[synth::ui::kSwitchToggleProperty];
+    };
+    EXPECT_TRUE(isSwitch(*tab->getInputsTableForTest().getUseSwitchForTest(0)));
+    auto& midi = tab->getMidiForTest();
+    ASSERT_EQ(midi.getNumInputSwitchesForTest(), 2);
+    auto* first = &midi.getInputSwitchForTest(0);
+    EXPECT_TRUE(isSwitch(*first));
+    midi.refresh();
+    EXPECT_EQ(&midi.getInputSwitchForTest(0), first) << "a refresh keeps the switch, so it glides and keeps the keys";
+
+    midi.setSize(400, midi.preferredHeight(400));
+    for (auto* child : midi.getChildren())
+        if (auto* picker = dynamic_cast<juce::ComboBox*>(child))
+            EXPECT_GT(picker->getHeight(), 0) << "the MIDI output picker keeps its row under the inputs";
+
+    juce::AudioDeviceManager manager;
+    manager.addAudioDeviceType(std::make_unique<synth::SilentAudioDeviceType>()); // so no platform type is created
+    AudioOutputsSection outputs(manager);
+    outputs.setChannelsForTest({"Left", "Right"}, juce::BigInteger(3));
+    auto* left = &outputs.getSwitchForTest(0);
+    EXPECT_TRUE(isSwitch(*left));
+    outputs.setChannelsForTest({"Left", "Right"}, juce::BigInteger(1));
+    EXPECT_EQ(&outputs.getSwitchForTest(0), left);
+    EXPECT_FALSE(outputs.getSwitchForTest(1).getToggleState());
+}
+
+TEST_F(AudioSettingsTabTest, TheUseSwitchTurnsTheJackOnAndOffThroughTheSource) {
     auto tab = makeTab();
     auto& table = tab->getInputsTableForTest();
-    auto* tick = table.getUseTickForTest(1);
-    ASSERT_NE(tick, nullptr);
-    EXPECT_EQ(tick->getTitle(), "Use In 2");
-    EXPECT_TRUE(tick->getToggleState());
-    clickThroughMouse(*tick);
+    auto* use = table.getUseSwitchForTest(1);
+    ASSERT_NE(use, nullptr);
+    EXPECT_EQ(use->getTitle(), "Use In 2");
+    EXPECT_TRUE(use->getToggleState());
+    clickThroughMouse(*use);
     ASSERT_EQ(source.usedCalls.size(), 1u);
     EXPECT_EQ(source.usedCalls[0].first, 1);
     EXPECT_EQ(source.usedCalls[0].count, 1);
     EXPECT_FALSE(source.usedCalls[0].used);
 
     source.store.setPaired(kType, source.info.deviceName, 0, true);
-    clickThroughMouse(*table.getUseTickForTest(0));
+    clickThroughMouse(*table.getUseSwitchForTest(0));
     EXPECT_EQ(source.usedCalls.back().count, 2) << "a stereo input switches both jacks";
 }
 
@@ -412,10 +449,10 @@ TEST_F(AudioSettingsTabTest, EverySectionsVisibleRowsSitInsideItAtItsPreferredHe
             EXPECT_TRUE(outputs.getLocalBounds().contains(outputs.getNoneBoundsForTest()));
             continue;
         }
-        EXPECT_EQ(outputs.getTickBoundsForTest(0).getY(), 8) << "the first output sits right under the header";
+        EXPECT_EQ(outputs.getSwitchBoundsForTest(0).getY(), 8) << "the first output sits right under the header";
         for (int i = 0; i < count; ++i)
-            EXPECT_TRUE(outputs.getLocalBounds().contains(outputs.getTickBoundsForTest(i)))
-                << count << " outputs, tick " << i << " at " << outputs.getTickBoundsForTest(i).toString();
+            EXPECT_TRUE(outputs.getLocalBounds().contains(outputs.getSwitchBoundsForTest(i)))
+                << count << " outputs, tick " << i << " at " << outputs.getSwitchBoundsForTest(i).toString();
     }
     for (int i = 0; i < AudioSettingsTab::kNumSections; ++i) {
         auto& section = tab->getSectionForTest(static_cast<Section>(i));
@@ -472,17 +509,17 @@ TEST_F(AudioSettingsTabTest, RecordingShowsTheTakeFormatAndTheAutomaticLatencyRe
 TEST_F(AudioSettingsTabTest, TheMidiSectionKeepsTheControllersCaptionAndOneTickPerInput) {
     auto tab = makeTab();
     EXPECT_TRUE(tab->getCaptionTextForTest().startsWith("Controllers: nanoKONTROL2."));
-    EXPECT_EQ(tab->getMidiForTest().getNumInputTicksForTest(), 2);
+    EXPECT_EQ(tab->getMidiForTest().getNumInputSwitchesForTest(), 2);
 }
 
 TEST_F(AudioSettingsTabTest, EachMidiOutputHasASendClockSwitchThatReachesTheSourceThroughItsMouseCallbacks) {
     auto tab = makeTab();
     auto& midi = tab->getMidiForTest();
-    ASSERT_EQ(midi.getNumClockTicksForTest(), 2);
-    auto* polybrute = midi.getClockTickForTest(0);
+    ASSERT_EQ(midi.getNumClockSwitchesForTest(), 2);
+    auto* polybrute = &midi.getClockSwitchForTest(0);
     EXPECT_EQ(polybrute->getTitle(), "Send clock to PolyBrute 12");
     EXPECT_FALSE(polybrute->getToggleState());
-    EXPECT_TRUE(midi.getClockTickForTest(1)->getToggleState());
+    EXPECT_TRUE(midi.getClockSwitchForTest(1).getToggleState());
     EXPECT_TRUE(polybrute->getWantsKeyboardFocus());
     tab->setSectionOpen(Section::Midi, true);
     tab->setSize(SettingsWindow::kMinWidth, SettingsWindow::kMinHeight);
@@ -490,6 +527,33 @@ TEST_F(AudioSettingsTabTest, EachMidiOutputHasASendClockSwitchThatReachesTheSour
     clickThroughMouse(*polybrute);
     ASSERT_EQ(source.clockCalls.size(), 1u);
     EXPECT_EQ(source.clockCalls[0], (std::pair<juce::String, bool>{"p", true}));
+}
+
+TEST_F(AudioSettingsTabTest, TheClockOffsetFieldStepsByKeyAndMouseAndIsOffWithItsClock) {
+    auto tab = makeTab();
+    auto& midi = tab->getMidiForTest();
+    tab->setSectionOpen(Section::Midi, true);
+    tab->setSize(SettingsWindow::kMinWidth, SettingsWindow::kMinHeight);
+    auto& off = midi.getClockOffsetForTest(0);
+    auto& on = midi.getClockOffsetForTest(1);
+    EXPECT_FALSE(off.isEnabled());
+    ASSERT_TRUE(on.isEnabled());
+    EXPECT_TRUE(on.getWantsKeyboardFocus());
+    EXPECT_EQ(on.getTitle(), "Clock offset for IAC Driver Bus 1");
+    EXPECT_EQ(on.getValueText(), "0 ms");
+
+    EXPECT_TRUE(on.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    ASSERT_EQ(source.offsetCalls.size(), 1u);
+    EXPECT_EQ(source.offsetCalls.back(), (std::pair<juce::String, int>{"q", -1}));
+    EXPECT_EQ(on.getValueText(), "-1 ms");
+
+    on.onTypedValue("-250 ms"); // past the range: held at its end
+    EXPECT_EQ(source.offsetCalls.back().second, -100);
+    on.onTypedValue("fast"); // not a number: the value stays
+    EXPECT_EQ(on.getValueText(), "-100 ms");
+
+    clickThroughMouse(midi.getClockSwitchForTest(0));
+    EXPECT_TRUE(off.isEnabled());
 }
 
 TEST_F(AudioSettingsTabTest, NoVisibleControlsOverlapAtTheTabsSmallestSizeUnderEveryTheme) {

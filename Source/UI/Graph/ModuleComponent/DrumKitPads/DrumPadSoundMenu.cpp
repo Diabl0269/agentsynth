@@ -147,10 +147,21 @@ juce::PopupMenu DrumPadSoundMenu::buildPadMenu(const DrumKitModule& kit, int ind
     menu.addItem(add({Kind::ChooseFile}), "Replace from file...");
     menu.addItem(add({Kind::Reset}), "Reset to kit sound");
     menu.addSeparator();
+    juce::PopupMenu::Item recolour("Change colour...");
+    recolour.itemID = add({Kind::ChangeColour});
+    recolour.shortcutKeyDescription = juce::String::fromUTF8("\xe2\x8c\xa5") + "C";
+    menu.addItem(recolour);
+    menu.addItem(add({Kind::DefaultColour}), "Use the default colour", kit.pad(index).colour != 0);
+    menu.addSeparator();
     juce::PopupMenu::Item toggle(kit.padKept(index) ? "Hide pad" : "Show pad");
     toggle.itemID = add({Kind::ToggleShown});
     toggle.shortcutKeyDescription = "H";
     menu.addItem(toggle);
+    if (kit.followsSongKey()) {
+        const auto pitched = kit.padPitch(index).pitched;
+        const bool can = pitched == synth::drums::Pitched::Yes;
+        menu.addItem(add({Kind::ToggleFollow}), "Follow song key", can, can && kit.pad(index).followsKey);
+    }
     const auto showAll = showAllText(kit.hiddenPadCount(), kit.revealedPadCount()); // the card chip's own words
     menu.addItem(add({Kind::ShowAll}), showAll.menuItem, showAll.enabled);
     menu.addSeparator();

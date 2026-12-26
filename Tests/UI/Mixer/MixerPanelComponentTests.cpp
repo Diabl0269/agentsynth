@@ -4,7 +4,7 @@
 // (newPatchForTest() + simulateAddAudioTrackClick(), the ChannelFlow suite's own rig style).
 #include "../../TestWait.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
-#include "../Layout/ChipSweepSupport.h"
+#include "../Layout/ChipSweepLitChip.h"
 #include "../SourceScan.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
@@ -28,6 +28,7 @@
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
 #include "UI/Timeline/ClipSizingButton.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 #include <regex>
@@ -716,31 +717,34 @@ TEST(MixerChipSweepTest, EveryInlineLayoutHasRingRoomAroundItsChipCaptionedOrNot
 TEST(MixerChipSweepTest, TheTimelineTransportRowChipsAreAsTallAsTheirChipAndRingRoom) {
     const AnimationsOff animationsOff;
     int measured = 0;
-    forEveryThemeAndDepth([&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf,
-                              const std::string& label) {
-        SCOPED_TRACE(label);
-        synth::ui::TimelinePanelComponent panel;
-        panel.setLookAndFeel(&lf);
-        panel.setSize(1400, 600);
-        panel.resized();
-        Window window(panel);
-        struct Site {
-            const char* name;
-            ToolbarButton* button;
-            bool clickable; // a click on Snap only flips the view; Add Track and Sizing do something
-        };
-        for (const auto& site :
-             {Site{"Add Track", &panel.getAddTrackButton(), false}, Site{"Snap", &panel.getSnapToggleButton(), true},
-              Site{"Sizing", &panel.getClipSizingButton(), false}}) {
-            SCOPED_TRACE(site.name);
-            ASSERT_TRUE(site.button->isVisible()); // not isShowing: headless Linux has no native window
-            EXPECT_GE(site.button->getHeight(),
-                      (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
-                          synth::ui::kChipRingPad);
-            measured += expectLitChipWhole(panel, *site.button, theme, window, site.clickable);
-        }
-        panel.setLookAndFeel(nullptr);
-    });
+    forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
+            synth::ui::TimelinePanelComponent panel;
+            panel.setLookAndFeel(&lf);
+            panel.setSize(1400, 600);
+            panel.resized();
+            Window window(panel);
+            struct Site {
+                const char* name;
+                ToolbarButton* button;
+                bool clickable; // a click on Snap only flips the view; Add Track and Sizing do something
+            };
+            for (const auto& site :
+                 {Site{"Add Track", &panel.getAddTrackButton(), false},
+                  Site{"Snap", &panel.getSnapToggleButton(), true}, Site{"Sizing", &panel.getClipSizingButton(), false},
+                  Site{"Tempo", &panel.getTempoLane().toggleButton(), false}}) {
+                SCOPED_TRACE(site.name);
+                ASSERT_TRUE(site.button->isVisible()); // not isShowing: headless Linux has no native window
+                // A neutral chip draws its ring inside itself, so it needs no room around it.
+                if (!site.button->isNeutral())
+                    EXPECT_GE(site.button->getHeight(),
+                              (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
+                                  synth::ui::kChipRingPad);
+                measured += expectLitChipWhole(panel, *site.button, theme, window, site.clickable);
+            }
+            panel.setLookAndFeel(nullptr);
+        });
     EXPECT_GT(measured, 40);
 }
 
@@ -781,7 +785,16 @@ TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
         {"Source/UI/ModuleViews/ShapeEditor/PitchGridRows.cpp", "the pitch grid's Snap"},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelToolbar.cpp", "the mixer bar (MixerChipSweepTest)"},
         {"Source/UI/Timeline/ClipSizingButton.cpp", "the timeline's Sizing"},
+        // Neutral chips and cells draw their ring inside themselves: PaintedBounds.h measures them on their bars
+        // (TimelineBarPaintTest, EditToolStripPaintTest, MixerTopBarRingTest).
+        {"Source/UI/Layout/DetachablePanelHost/DockBackButton.h", "a detached window's Dock back (neutral)"},
+        {"Source/UI/Layout/SidePane/SidePaneToggleButton.cpp", "the side pane button (neutral)"},
+        {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "the Draw tool's cell (neutral)"},
+        {"Source/UI/Timeline/EditToolStrip.cpp", "the edit tools' cells (neutral)"},
+        {"Source/UI/Timeline/FollowPlayheadButton.h", "Follow (neutral)"},
+        {"Source/UI/Timeline/TimelineTransportBar.cpp", "the transport buttons (neutral)"},
         {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp", "the timeline's Add Track and Snap"},
+        {"Source/UI/Timeline/TempoLane/TempoLane.cpp", "the timeline's Tempo button, on the Add row"},
     };
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts())
         if (std::regex_search(text, inlineLayout))

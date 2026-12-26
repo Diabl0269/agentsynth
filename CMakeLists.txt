@@ -295,6 +295,10 @@ add_library(Core STATIC
     Source/Mixer/SoloAudibleSet.h
     Source/Mixer/SoloAudibleSet.cpp
     Source/Mixer/PeakMeterLatch.h
+    Source/Mixer/LoudnessMeter.h
+    Source/Mixer/LoudnessMeter.cpp
+    Source/Mixer/MasterLoudness.h
+    Source/Mixer/MasterLoudness.cpp
     Source/Mixer/MixerViewDoc.h
     Source/Mixer/MixerViewDoc.cpp
     Source/Mixer/MixerSends/MixerSends.h
@@ -318,8 +322,11 @@ add_library(Core STATIC
     Source/Transport/StemExporter.h
     Source/Transport/StemRunner.cpp
     Source/Transport/StemRunner.h
+    Source/Transport/PathLatency.cpp
+    Source/Transport/PathLatency.h
     Source/Transport/StemSession.cpp
     Source/Transport/StemSession.h
+    Source/Transport/BarSpan.h
     Source/Transport/TempoMap.h
     Source/Transport/TransportDoc.cpp
     Source/Transport/TransportService.cpp
@@ -341,28 +348,17 @@ add_library(Core STATIC
     Source/Timeline/AutomationRecorder.cpp
     Source/Timeline/AutomationRecorder.h
     Source/Timeline/EpochExchange.h
+    Source/Timeline/HandOnLane.h
     Source/Timeline/MidiClipFile.cpp
     Source/Timeline/MidiClipFile.h
     Source/Timeline/PeaksFile.cpp
     Source/Timeline/PeaksFile.h
     Source/Timeline/TakePlacement.cpp
     Source/Timeline/TakePlacement.h
-    Source/Timeline/TimelineDoc/TimelineDoc.h
-    Source/Timeline/TimelineDoc/TimelineDocAutomation.cpp
-    Source/Timeline/TimelineDoc/TimelineDocClips.cpp
-    Source/Timeline/TimelineDoc/TimelineDocCore.cpp
-    Source/Timeline/TimelineDoc/TimelineDocInternal.h
-    Source/Timeline/TimelineDoc/TimelineDocMarkers.cpp
-    Source/Timeline/TimelineDoc/TimelineDocLinkedClips.cpp
-    Source/Timeline/TimelineDoc/TimelineDocNotes.cpp
-    Source/Timeline/TimelineDoc/TimelineDocRanges.cpp
-    Source/Timeline/TimelineDoc/TimelineDocScaleSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineDocSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineDocStretchOriginSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineDocTracks.cpp
     Source/Timeline/TimelineReconciler.cpp
     Source/Timeline/TimelineReconciler.h
     Source/Timeline/TimelineSnapshot.cpp
+    Source/Timeline/AudioClipEdgeDeclick.h
     Source/Timeline/TimelineSnapshot.h
     Source/Timeline/TimelineSnapshotExchange.h
     Source/Timeline/TrackOwnership.cpp
@@ -442,6 +438,7 @@ add_library(Core STATIC
     Source/Plugin/Hosting/HostedPluginModule.h
     Source/Plugin/Hosting/HostedPluginModuleCardLayout.cpp
     Source/Plugin/Hosting/HostedPluginModuleModSlots.cpp
+    Source/Plugin/Hosting/HostedPluginNotes.h
     Source/Plugin/Hosting/PluginScanService.cpp
     Source/Plugin/Hosting/PluginScanService.h
     Source/Plugin/Hosting/PluginScanCrashGuard.cpp
@@ -559,6 +556,7 @@ include(cmake/GraphQuerySources.cmake)
 include(cmake/ModCurveSources.cmake)
 include(cmake/ProjectLoadSources.cmake)
 include(cmake/PluginCrashRecoverySources.cmake)
+include(cmake/TimelineDocSources.cmake)
 include(cmake/TimelineOpsSources.cmake)
 include(cmake/MidiRecordingSources.cmake)
 include(cmake/AudioClipStreamingSources.cmake)
@@ -571,6 +569,7 @@ include(cmake/SoundPackSources.cmake)
 include(cmake/SoundBrowserSources.cmake)
 include(cmake/FilterSources.cmake)
 include(cmake/ParametricEQSources.cmake)
+include(cmake/ListeningSources.cmake)
 include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
 include(cmake/UndoSources.cmake)

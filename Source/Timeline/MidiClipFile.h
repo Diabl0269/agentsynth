@@ -9,6 +9,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 /**
  * @brief Standard MIDI File (SMF) import/export for timeline clips.
  *
@@ -57,6 +59,9 @@ public:
     struct ImportedTrack {
         juce::String name;           // from a MetaEvent track-name event, if present; empty otherwise
         std::vector<MidiNote> notes; // sorted by (startBeat, pitch), same invariant as Clip::notes
+        std::vector<CcLane> ccLanes; // controller curves as held steps; empty unless the reader asked for them
+        int part = 0;                // its place among the file's parts; a named part with no notes still takes a place
+        double endBeat = 0;          // where the file says the track ends; 0 unless the reader asked for controllers
     };
 
     struct ImportResult {
@@ -65,21 +70,30 @@ public:
         std::vector<ImportedTrack> tracks; // empty tracks are never included
     };
 
-    // Parses a Standard MIDI File (type 0 or 1) from a stream, so a caller can feed an in-memory .mid
-    // blob. See the class comment for the pairing/tempo/bounds contract. Rejects (ok=false):
+    // Limits of importFromFile: size, and tracks with notes.
+    static constexpr juce::int64 kMaxImportFileBytes = 4 * 1024 * 1024;
+    static constexpr int kMaxImportTracks = 64;
+
+    // Parses a Standard MIDI File (type 0 or 1) from a stream — NOT only from a File, so a future
+    // caller can feed an in-memory .mid blob straight from a model response. See the class
+    // comment for the pairing/tempo/bounds contract. Rejects (ok=false):
     //  - a stream that isn't a valid SMF (bad header, truncated) — message is generic, no crash;
     //  - a file using SMPTE time format — message mentions "SMPTE";
     //  - any track whose note count would exceed TimelineDoc::kMaxNotesPerClip — rejects the WHOLE
     //    import, not just that track.
-    static ImportResult importFromStream(juce::InputStream& stream);
+    // `readControllers` (off for the AI path) also fills ccLanes; a lane over kMaxBreakpointsPerLane rejects the file.
+    static ImportResult importFromStream(juce::InputStream& stream, bool readControllers = false);
+
+    static ImportResult importFromFile(const juce::File& file);
+
+    static double clipLengthBeats(const ImportedTrack& track);
 
     // Convenience: creates one clip per non-empty ImportedTrack on `trackId`, all starting at the
     // same `startBeat` (stacked, not sequenced — the caller decides layout). Each clip's length is
-    // ceil(last note end) within that track, floored at 1 beat. All-or-nothing against the doc's
-    // kMaxClipsPerTrack cap: if the track doesn't have room for every incoming clip, NOTHING is
-    // added and this returns false (the doc is left byte-identical). Also returns false, with no
-    // mutation, if `result.ok` is false, `trackId` doesn't resolve to a track, or there is nothing
-    // non-empty to import.
+    // clipLengthBeats(): its last note end, controller change or end of track, in whole beats. All-or-nothing against
+    // the doc's kMaxClipsPerTrack cap: if the track doesn't have room for every incoming clip, NOTHING is added and
+    // this returns false (the doc is left byte-identical). Also returns false, with no mutation, if `result.ok` is
+    // false, `trackId` doesn't resolve to a track, or there is nothing non-empty to import.
     //
     // One doc mutation per clip (addClip) plus one per note (addNote) — this function performs no
     // batching of its own. The caller is responsible for wrapping the whole call in
@@ -107,6 +121,7 @@ public:
             double bpm = 120.0;
             int numerator = 4;
             int denominator = 4;
+            bool tempoOnly = false; // a step inside a ramp: no time signature written with it
         };
         std::vector<TempoEvent> tempoEvents;
         // Absolute beats [start, end). When set, the file is TRIMMED to it: notes wholly outside are
@@ -119,6 +134,9 @@ public:
     // (audio and automation tracks are skipped). Muted tracks, clips and notes contribute no notes,
     // matching playback; a muted track is still emitted, empty. Returns false on a non-finite or
     // non-positive bpm or time signature, a range with end <= start, or a failed stream write.
+    /** Fills the tempo, signature and tempoEvents from the song's map; a ramp becomes a tempo step every sixteenth. */
+    static void setTempoFromMap(ArrangementExportOptions& options, const TempoMapData& map);
+
     static bool exportArrangement(const TimelineDoc& doc, const ArrangementExportOptions& options,
                                   juce::OutputStream& stream);
     static bool exportArrangementToFile(const TimelineDoc& doc, const ArrangementExportOptions& options,

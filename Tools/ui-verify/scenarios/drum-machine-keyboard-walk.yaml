@@ -5,7 +5,7 @@
 #   1. Opens the project with a Drum Kit track and its "Beat 1" clip, and focuses the timeline (Cmd+Shift+T).
 #   2. Tab: the Sections lane. Tab: the header column divider. Tab: the Drum Kit track's row. Tab: its clip, outlined, read as "MIDI clip Beat 1 ...".
 #   3. Return: the drum machine opens on the clip with the grid focused.
-#   4. Tab, Tab, ...: Back to clips, View switch, Play clip, Hear notes while editing, Steps per bar, Swing, Humanise, Ideas (Show all drums is greyed with
+#   4. Tab, Tab, ...: Back to clips, View switch, Play clip, Hear notes while editing, Grid, Swing, Humanise, Ideas (Show all drums is greyed with
 #      nothing hidden, so it is skipped), then back to the grid. Each stop shows the accent focus ring.
 #   5. Shift+Tab from the grid goes back to Ideas; Escape closes the drum machine and focus is back on the clip.
 record: true
@@ -48,8 +48,8 @@ steps:
   - screenshot: {name: 05b-hear-notes}
   - key: {keys: tab}
   - wait: {}
-  - expect: {id: drumMachineState, focused: Steps per bar}
-  - screenshot: {name: 06-steps-per-bar}
+  - expect: {id: drumMachineState, focused: Grid}
+  - screenshot: {name: 06-grid}
   - key: {keys: tab}
   - wait: {}
   - expect: {id: drumMachineState, focused: Swing}

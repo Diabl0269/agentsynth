@@ -1,8 +1,8 @@
 // The usage widget in every theme (bug kind theme-sweep): the full pie at the limit is the theme's stop red, readable
 // on the panel and clearly not the accent, the pie and the signed-out pill show their ink, and each is written as a PNG
 // for the sweep's folder.
+#include "../../Theme/ThemeSweep/ThemeSweepRoot.h"
 #include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
-#include "../../Theme/ThemeSweep/ThemeSweepToolbarHelpers.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include <cmath>
 #include <gtest/gtest.h>

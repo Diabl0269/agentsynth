@@ -1,0 +1,51 @@
+# A compared track goes and comes back while the EQ window is open, on the ten-track song of eq-compare-mouse. The
+# window keeps the main window behind it from taking clicks, so the track goes and comes back with the undo keys.
+#
+# What a user does: deletes the Kick channel on the canvas, opens the Guitar's EQ window (Kick is not in the list) and
+# presses Cmd+Z there (it is). Compares Kick and Vocal while the song plays, presses Cmd+Shift+Z: Kick's line leaves and
+# Vocal stays. Presses Cmd+Z: Kick is back, ticked and drawn.
+motion: true
+record: true
+save_project: eq-compare-undo
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "macroCard:Kick", x: 40, y: 45}
+  - wait: {settleMs: 300}
+  - key: {keys: backspace, instant: "only asks the Remove / Keep track question; nothing on the canvas moves yet"}
+  - expect: {id: "Remove track", showing: true, within_ms: 2000}
+  - click: {id: "Remove track", instant: "the canvas without the channel, before the EQ window is open; not what this checks"}
+  - expect: {id: "macroCard:Kick", exists: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 4 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - expect: {id: "eqCompareRow:Kick", exists: false}
+  - mark: {check: 1, name: no-kick-in-the-list}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - wait: {settleMs: 600}
+  - click: {id: eqCompare}
+  - expect: {id: "eqCompareRow:Kick", exists: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Kick"}
+  - click: {id: "eqCompareRow:Vocal"}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - key: {keys: space, target: eqWindowCurve}
+  - expect: {id: eqCompareLayer, compared: 2, sounding: true, within_ms: 4000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: kick-and-vocal-compared}
+  - glide: {name: redo-takes-it-away, frames: 14, do: {key: {keys: "cmd+shift+z", target: eqWindowCurve}}}
+  - expect: {id: eqCompareLayer, compared: 1, within_ms: 3000}
+  - expect: {id: eqCompare, text: "Compare 1", within_ms: 1500}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: kick-deleted-vocal-stays}
+  - glide: {name: undo-brings-it-back, frames: 14, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
+  - expect: {id: eqCompareLayer, compared: 2, sounding: true, within_ms: 3000}
+  - expect: {id: eqCompare, text: "Compare 2", within_ms: 1500}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: undone-ticked-again}

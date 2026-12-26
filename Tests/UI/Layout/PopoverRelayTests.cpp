@@ -186,6 +186,22 @@ T* findFirst(juce::Component& root) {
     return nullptr;
 }
 
+/** Notes, at the moment it is told of an undo or redo, whether the project already shows it. */
+class UndoReader
+    : public juce::Component
+    , public synth::ui::AppUndoAware {
+public:
+    explicit UndoReader(std::function<bool()> undone)
+        : undone_(std::move(undone)) {
+        setSize(80, 40);
+    }
+    void appUndoneOrRedone() override { seen.push_back(undone_()); }
+    std::vector<bool> seen;
+
+private:
+    std::function<bool()> undone_;
+};
+
 class MainPopoverRelay : public main_popover::MainPopoverTest {
 protected:
     // Two audio tracks for the strips and headers: the second one's add is the undo step the keys take back and bring
@@ -272,4 +288,20 @@ TEST_F(MainPopoverRelay, TheScaleAssistKeyPickerTakesCmdZCmdShiftZAndSpaceFromTh
     synth::test::waitUntil([&] { return timeline.getPianoRoll().isScalePanelShowing(); });
     Capture popover(*mc_);
     exercise("scale assist key", [&] { timeline.getPianoRoll().getScaleAssistPanel().openKeyPicker(); }, popover, true);
+}
+
+// Regression test for FRO1858: an open panel that stays through an undo re-read the project before the undo ran, so it
+// always showed the step before.
+TEST_F(MainPopoverRelay, ContentToldOfAnUndoReadsTheProjectAfterIt) {
+    Capture popover(*mc_);
+    auto content = std::make_unique<UndoReader>([this] { return undone(); });
+    auto* reader = content.get();
+    synth::ui::launchPopover(std::move(content), {100, 100, 20, 20}, &mc_->getGraphEditor(), {});
+    ASSERT_NE(popover.box(), nullptr);
+    ASSERT_TRUE(main_popover::dispatch(*popover.box(), *reader, main_popover::kUndo));
+    ASSERT_TRUE(synth::test::waitUntil([&] { return reader->seen.size() == 1; }));
+    EXPECT_TRUE(reader->seen.back()) << "told before the undo ran";
+    ASSERT_TRUE(main_popover::dispatch(*popover.box(), *reader, main_popover::kRedo));
+    ASSERT_TRUE(synth::test::waitUntil([&] { return reader->seen.size() == 2; }));
+    EXPECT_FALSE(reader->seen.back()) << "told before the redo ran";
 }

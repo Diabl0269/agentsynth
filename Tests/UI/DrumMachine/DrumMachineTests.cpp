@@ -1,4 +1,4 @@
-// The drum machine step grid: cell mapping, editing gestures as undo steps, rows, steps per bar, the panel hosting
+// The drum machine step grid: cell mapping, editing gestures as undo steps, rows, the grid step, the panel hosting
 // and the keyboard and screen-reader paths.
 
 #include "../PianoRoll/PianoRollTestHelpers.h"
@@ -140,17 +140,19 @@ TEST(DrumMachineGridTest, ShowAllDrumsAddsTheRestOfTheKit) {
     EXPECT_GE(f.grid.rowOfPitch(51), 0);
 }
 
-TEST(DrumMachineGridTest, StepsPerBarChangeKeepsNotesWhereTheyAreInTime) {
+TEST(DrumMachineGridTest, AGridChangeKeepsNotesWhereTheyAreInTime) {
     DrumFixture f;
     f.doc.addNote(f.clip, makeNote(1.0, 36, 0.25));
     f.grid.refreshFromDoc();
     f.undo.clearUndoHistory();
-    f.grid.getStepsCombo().setSelectedId(1, juce::sendNotificationSync); // 8 per bar
-    EXPECT_EQ(f.c().stepsPerBar, 8);
+    EXPECT_EQ(f.grid.getStepsCombo().getCurrentName(), "1/16");
+    f.grid.getStepsCombo().setCurrentName("1/8", juce::sendNotificationSync);
+    EXPECT_DOUBLE_EQ(f.grid.getStepBeats(), 0.5);
     EXPECT_DOUBLE_EQ(f.c().notes[0].startBeat, 1.0);
     EXPECT_EQ(f.grid.getStepCount(), 16);
-    EXPECT_EQ(f.grid.getCellVelocity(f.grid.rowOfPitch(36), 2), 100) << "beat 1 is step 2 of 8 per bar";
+    EXPECT_EQ(f.grid.getCellVelocity(f.grid.rowOfPitch(36), 2), 100) << "beat 1 is step 2 of an eighth-note grid";
     f.undo.undo();
+    EXPECT_FALSE(f.c().drumStep.isSet());
     EXPECT_EQ(f.c().stepsPerBar, 16);
 }
 
@@ -223,8 +225,8 @@ struct HeaderWalk {
             &f.grid);
     }
 };
-const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip", "drumHearNotes",
-                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",    "drumHumanise",
+const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch", "drumPlayClip", "drumHearNotes",
+                                     "drumShowAll",  "drumGridStep",   "drumSwing",    "drumHumanise",
                                      "drumIdeas",    "drumMachineGrid"};
 } // namespace
 
@@ -291,7 +293,7 @@ TEST(DrumMachineGridTest, LeftFromAHeaderStopStepsBackAndShiftedArrowsAreNotTheH
     f.grid.setComponentID("drumMachineGrid");
     HeaderWalk walk(f);
     for (int i = 0; i < 3; ++i)
-        ASSERT_TRUE(walk.press(true)); // view switch, Play clip, Show all (skipped when greyed: then Steps per bar)
+        ASSERT_TRUE(walk.press(true)); // view switch, Play clip, Show all (skipped when greyed: then Grid)
     const auto at = walk.visited.strings.getLast();
     ASSERT_TRUE(walk.arrow(false));
     EXPECT_NE(walk.visited.strings.getLast(), at);
@@ -517,8 +519,7 @@ TEST(DrumMachinePanelTest, SwitchingToPianoRollAndBackKeepsTheSameClip) {
     EXPECT_EQ(rollViewSwitch(f.panel)->getSelectedIndex(), 1) << "every open lights Piano roll again";
 }
 
-// A drum header too narrow to give the clip name the Clips chip's width puts its switch where the roll has that chip;
-// there the roll keeps the switch just after Clips.
+// Also where the drum header is too narrow to show the clip name and its switch starts where the name would.
 TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
     std::set<int> sharedSpots;
     for (int width = 800; width <= 1700; width += 20) {
@@ -529,11 +530,7 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
             auto& grid = f.panel.getDrumMachine();
             const auto inPanel = [&](juce::Component& c) { return f.panel.getLocalArea(&c, c.getLocalBounds()); };
             juce::Rectangle<int> inRoll, inGrid;
-            int afterClips = 0;
-            const auto readRoll = [&] {
-                inRoll = inPanel(*rollViewSwitch(f.panel));
-                afterClips = f.panel.getLocalPoint(&roll, juce::Point<int>(64, 0)).x;
-            };
+            const auto readRoll = [&] { inRoll = inPanel(*rollViewSwitch(f.panel)); };
             if (rollFirst) {
                 f.panel.openPianoRoll(f.drumClip);
                 readRoll();
@@ -548,13 +545,38 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
                 readRoll();
             }
             ASSERT_EQ(inGrid.getWidth(), 184);
-            EXPECT_EQ(inRoll, inGrid.withX(std::max(inGrid.getX(), afterClips)))
-                << "panel width " << width << (rollFirst ? ", roll opened first" : "");
-            if (inGrid.getX() >= afterClips)
-                sharedSpots.insert(inGrid.getX());
+            EXPECT_EQ(inRoll, inGrid) << "panel width " << width << (rollFirst ? ", roll opened first" : "");
+            sharedSpots.insert(inGrid.getX());
         }
     }
     EXPECT_GT(sharedSpots.size(), 2u) << "the sweep covers widths where the switch's x follows the toolbar's width";
+}
+
+TEST(DrumMachinePanelTest, TheClipsChipAndNameSitInTheSameSpotInBothViews) {
+    // Narrow headers shrink the chip to its triangle in both views; wide ones keep the word in both.
+    bool sawCompact = false, sawFull = false;
+    for (int width = 500; width <= 1700; width += 4) {
+        PanelFixture f;
+        f.panel.setSize(width, 360);
+        auto& roll = f.panel.getPianoRoll();
+        auto& grid = f.panel.getDrumMachine();
+        f.panel.openDrumMachine(f.drumClip);
+        const auto gridChip = grid.getBackButtonBounds();
+        f.panel.openPianoRoll(f.drumClip);
+        ASSERT_EQ(roll.getBackButtonBounds(), gridChip) << "panel width " << width;
+        (gridChip.getWidth() < 40 ? sawCompact : sawFull) = true;
+    }
+    EXPECT_TRUE(sawCompact && sawFull) << "the sweep crosses the threshold";
+
+    // Resizing with the roll already open (drum view hidden) follows the new width too.
+    PanelFixture f;
+    f.panel.setSize(1700, 360);
+    f.panel.openPianoRoll(f.drumClip);
+    for (const int width : {600, 1700}) {
+        f.panel.setSize(width, 360);
+        const auto rollChip = f.panel.getPianoRoll().getBackButtonBounds();
+        EXPECT_EQ(rollChip.getWidth() < 40, width == 600) << "panel width " << width;
+    }
 }
 
 TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClippingTheValueBox) {
@@ -802,8 +824,8 @@ TEST(DrumMachineHeaderTest, ASwitchToAnyOtherThemeLaysTheCaptionsOutAgain) {
 
 // Platform-font guard: the captions use the system's own monospaced face where no theme face resolves, and some are a
 // fifth wider (Windows). With larger type standing in for them, an 800 px header still keeps every field and the Ideas
-// button: the first caption shortens to "Steps" to make the room, and keeps its full wording in a wide header.
-TEST(DrumMachineHeaderTest, WiderFontsShortenTheStepsCaptionBeforeAnyFieldIsLost) {
+// button, and the grid box is wide enough for its longest choice.
+TEST(DrumMachineHeaderTest, WiderFontsKeepEveryFieldAtEightHundredPixels) {
     juce::MessageManager::getInstance();
     for (auto theme : synth::theme::builtInThemes()) {
         theme.type.value *= 1.1f;
@@ -817,9 +839,8 @@ TEST(DrumMachineHeaderTest, WiderFontsShortenTheStepsCaptionBeforeAnyFieldIsLost
         EXPECT_GE(f.grid.getHumaniseField().getWidth(), 18) << what;
         EXPECT_GE(f.grid.getIdeasButton().getWidth(), 18) << what;
         EXPECT_LE(f.grid.getIdeasButton().getRight(), 800) << what;
-        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps") << what;
-        f.grid.setSize(1400, 320);
-        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps per bar") << what;
+        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Grid") << what;
+        EXPECT_GE(f.grid.getStepsCombo().getWidth(), laf.comboBoxWidthToFitItems(f.grid.getStepsCombo())) << what;
         f.grid.setLookAndFeel(nullptr);
     }
 }
@@ -854,6 +875,8 @@ TEST(DrumMachineHeaderTest, NarrowHeaderShrinksItsGroupGapsBeforeAnyFieldIsDropp
                     << what << ": gap " << gap;
                 if (captions[2].rect.isEmpty() || f.grid.getIdeasButton().getBounds().isEmpty()) {
                     EXPECT_EQ(gap, kFloorGap) << what << ": a field was dropped while a gap could still shrink";
+                    EXPECT_TRUE(f.grid.getStepsCombo().isCompact())
+                        << what << ": a field was dropped while the Grid box could still shrink";
                     ++squeezed;
                 }
             }

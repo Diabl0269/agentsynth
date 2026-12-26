@@ -1,0 +1,143 @@
+// TimelineClipLaneProcess.cpp -- ClipProcess: Reverse and Normalize in the clip lanes (see the header).
+
+#include "TimelineClipLaneProcess.h"
+
+#include "ClipFadeGainHandles.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TrackFreezeUi.h"
+#include <algorithm>
+
+namespace synth::ui {
+
+namespace {
+constexpr const char* kReverseActionId = "timelineClipReverse";
+constexpr const char* kNormalizeActionId = "timelineClipNormalize";
+const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+} // namespace
+
+ClipProcess::ClipProcess(TimelineClipLaneArea& lane)
+    : lane_(lane)
+    , morph_(lane) {}
+
+// The audio clips (not on a frozen track) among `ids`: what an item or a key may act on.
+std::vector<synth::ClipId> ClipProcess::processable(const std::vector<synth::ClipId>& ids) const {
+    std::vector<synth::ClipId> out;
+    const auto* doc = lane_.doc_;
+    if (doc == nullptr)
+        return out;
+    for (const auto id : ids) {
+        const auto* clip = doc->getClip(id);
+        if (clip != nullptr && !clip->assetRef.isEmpty() && !TrackFreezeUi::refuseClipEdit(lane_.freezeUi_, *doc, id))
+            out.push_back(id);
+    }
+    return out;
+}
+
+bool ClipProcess::run(bool reverse, const std::vector<synth::ClipId>& ids) {
+    const auto& callback = reverse ? onReverse : onNormalize;
+    if (!callback)
+        return false;
+    const auto targets = processable(ids);
+    if (targets.empty())
+        return false;
+    callback(targets);
+    return true;
+}
+
+bool ClipProcess::reverseSelected() { return run(true, lane_.selection_.getSelected()); }
+bool ClipProcess::normalizeSelected() { return run(false, lane_.selection_.getSelected()); }
+
+// Greyed, not hidden, when nothing among the clips can be processed (a frozen track), so the items never move.
+void ClipProcess::addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked) {
+    if (!onReverse && !onNormalize)
+        return;
+    const auto ids = lane_.clipsForMenuAction(clicked);
+    const bool canRun = !processable(ids).empty();
+    menu.addSeparator();
+    const auto add = [&](const char* text, const char* actionId, const juce::KeyPress& fallback, bool reverse) {
+        juce::PopupMenu::Item item(text);
+        item.setEnabled(canRun);
+        const auto bound = lane_.shortcuts_ != nullptr ? lane_.shortcuts_->getBinding(actionId) : fallback;
+        if (bound.isValid())
+            item.shortcutKeyDescription = bound.getTextDescriptionWithIcons();
+        item.action = [this, ids, reverse] { run(reverse, ids); };
+        menu.addItem(item);
+    };
+    if (onReverse)
+        add("Reverse", kReverseActionId, kReverseFallback, true);
+    if (onNormalize)
+        add("Normalize", kNormalizeActionId, kNormalizeFallback, false);
+}
+
+// The keys act on the selected clips; false, so the key falls through, when none of them is an audio clip.
+bool ClipProcess::handleKey(const juce::KeyPress& key) {
+    if (lane_.matchesClipAction(key, kReverseActionId, kReverseFallback))
+        return reverseSelected();
+    if (lane_.matchesClipAction(key, kNormalizeActionId, kNormalizeFallback))
+        return normalizeSelected();
+    return false;
+}
+
+void ClipProcess::sync() {
+    if (lane_.doc_ != nullptr)
+        morph_.sync(*lane_.doc_);
+}
+
+// While a Reverse, Normalize or relink (or its undo) fades, the old shape is drawn over the new one at the fade's
+// strength, each in its own layer so the two never add up.
+// The part of the asset an audio clip shows as drawn: the live edge drag's preview, and, while a trimmed left edge
+// glides to it (a snapped drag step, an undo or redo), the window that keeps the waveform still under the edge.
+synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect,
+                                     juce::Rectangle<int> restingRect) const {
+    synth::Clip look = clip;
+    if (const auto preview = lane_.resizePreviewFor(clip)) {
+        look.startBeat = preview->startBeat;
+        look.lengthBeats = preview->lengthBeats;
+        look.sourceStartSeconds = preview->sourceStartSeconds;
+    }
+    const bool trimDrag = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft &&
+                          lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Trim;
+    const double ppb = lane_.viewState_.pixelsPerBeat;
+    if (rect == restingRect || !(ppb > 0.0) || !(trimDrag || morph_.isTrimmed(clip.id)))
+        return look;
+    const double beats = (double)(rect.getX() - restingRect.getX()) / ppb;
+    look.sourceStartSeconds += beats * synth::clipSecondsPerBeat(look, lane_.secondsPerBeat());
+    look.startBeat += beats;
+    look.lengthBeats = (double)rect.getWidth() / ppb;
+    return look;
+}
+
+void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                                juce::Rectangle<int> restingRect, juce::Colour onLane) {
+    const auto drawn = drawnWindow(clip, rect, restingRect);
+    const auto paintLook = [&](const synth::Clip& look) {
+        juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
+        lane_.handles_->applyWaveformGain(g, look, rect);
+        lane_.paintWaveform(g, look, rect, onLane);
+    };
+    morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
+    const auto* from = morph_.from(clip.id);
+    if (from == nullptr) {
+        paintLook(drawn);
+        return;
+    }
+    const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
+    synth::Clip before = drawn;
+    before.assetRef = from->assetRef;
+    before.sourceStartSeconds = from->sourceStartSeconds;
+    before.gainDb = from->gainDb;
+    g.beginTransparencyLayer(1.0f - old);
+    paintLook(drawn);
+    g.endTransparencyLayer();
+    g.beginTransparencyLayer(old);
+    paintLook(before);
+    g.endTransparencyLayer();
+}
+
+float ClipProcess::oldAmountForTest(synth::ClipId id) const {
+    return morph_.from(id) != nullptr ? morph_.oldAmount() : 0.0f;
+}
+
+} // namespace synth::ui

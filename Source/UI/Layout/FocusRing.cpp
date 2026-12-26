@@ -1,4 +1,5 @@
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -49,6 +50,7 @@ bool& focusFillStepShownForTest() {
 } // namespace
 
 void setFocusFillStepShownForTest(bool shown) { focusFillStepShownForTest() = shown; }
+bool isFocusFillStepShownForTest() { return focusFillStepShownForTest(); }
 
 // Within 0.12 per channel (RGB, 0..1): a fill that close to the accent leaves the ring no contrast to read by.
 bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme) {
@@ -62,7 +64,7 @@ bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme) {
 bool showsFocusFillStep(const juce::Component& comp) {
     if (comp.getProperties()[kFocusFillHasOwnBandProperty])
         return false;
-    if (focusFillStepShownForTest())
+    if (focusFillStepShownForTest() || comp.getProperties()[kFocusFillRingedProperty])
         return true;
     const juce::Component* owner = &comp;
     if (comp.getProperties()[kFocusRingOwnerIsParentProperty] && comp.getParentComponent() != nullptr)
@@ -70,13 +72,14 @@ bool showsFocusFillStep(const juce::Component& comp) {
     return showsFocusRing(*owner);
 }
 
-float focusFillInset(const juce::Component& comp, const synth::theme::Theme& theme) {
-    return showsFocusFillStep(comp) ? focusRingThickness(theme) + kFocusFillGap : 0.0f;
+float focusFillInset(const juce::Component& comp, const synth::theme::Theme& theme, float gap) {
+    return showsFocusFillStep(comp) ? focusRingThickness(theme) + gap : 0.0f;
 }
 
 juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth::theme::Theme& theme,
-                                        juce::Rectangle<float> fill, juce::Rectangle<float> ringArea, float amount) {
-    const float inset = focusFillInset(comp, theme) * juce::jlimit(0.0f, 1.0f, amount);
+                                        juce::Rectangle<float> fill, juce::Rectangle<float> ringArea, float amount,
+                                        float gap) {
+    const float inset = focusFillInset(comp, theme, gap) * juce::jlimit(0.0f, 1.0f, amount);
     if (inset <= 0.0f)
         return fill;
     const auto stepped = fill.getIntersection(ringArea.reduced(inset));
@@ -94,7 +97,9 @@ juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth
 
 void setFocusRingsShownForTest(bool shown) { focusRingsShownForTest() = shown; }
 
-bool showsFocusRing(const juce::Component& comp) { return comp.hasKeyboardFocus(false) || focusRingsShownForTest(); }
+bool showsFocusRing(const juce::Component& comp) {
+    return (comp.hasKeyboardFocus(false) && focusMarksShownOn(&comp)) || focusRingsShownForTest();
+}
 
 void paintFocusRing(juce::Graphics& g, juce::Rectangle<float> area, const juce::Component& comp, float cornerRadius) {
     if (showsFocusRing(comp))

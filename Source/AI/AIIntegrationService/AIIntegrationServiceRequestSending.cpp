@@ -15,6 +15,17 @@ namespace synth {
 AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text,
                                                         AIProvider::CompletionCallback callback,
                                                         bool useStructuredOutput) {
+    return sendLocalMessage(text, std::move(callback), useStructuredOutput ? LocalAsk::edit : LocalAsk::chat);
+}
+
+AIProvider::RequestId AIIntegrationService::sendQuestion(const juce::String& text,
+                                                         AIProvider::CompletionCallback callback) {
+    return sendLocalMessage(text, std::move(callback), LocalAsk::question);
+}
+
+AIProvider::RequestId AIIntegrationService::sendLocalMessage(const juce::String& text,
+                                                             AIProvider::CompletionCallback callback, LocalAsk ask) {
+    const bool useStructuredOutput = ask == LocalAsk::edit;
     // The stored history always keeps the user's original text. Patch context is ephemeral:
     // it is spliced into the outgoing request only, never retained in chatHistory.
     chatHistory.push_back({"user", text});
@@ -33,8 +44,8 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
 
     std::vector<AIProvider::Message> request = chatHistory;
     lastRequestMergeOnly_ = false; // buildPatchAugmentedContent sets it when a local model is shown a non-empty patch
-    if (useStructuredOutput && !request.empty())
-        request.back().content = buildPatchAugmentedContent(text);
+    if (ask != LocalAsk::chat && !request.empty())
+        request.back().content = buildPatchAugmentedContent(text, ask == LocalAsk::question);
 
     // With the timeline tools on, the output contract grows an OPTIONAL `timelineOps` array —
     // patch-only responses stay exactly as valid, so nothing changes for pure patch asks.
@@ -120,7 +131,7 @@ juce::var AIIntegrationService::buildStrippedPatchJson(const juce::String& reque
     return graphJson;
 }
 
-juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String& text) {
+juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String& text, bool question) {
     juce::StringArray collapsedLines;
     juce::var graphJson = buildStrippedPatchJson(text, collapsedLines);
     juce::String patchSection;
@@ -136,8 +147,8 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
     // security model (read-path only; name-only file references; no plugin identifiers).
     juce::String arrangementSection;
     if (timelineDoc != nullptr && transportService != nullptr && !timelineDoc->isEmpty()) {
-        const juce::String summary =
-            ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot());
+        const juce::String summary = ArrangementContext::summarize(
+            *timelineDoc, audioGraph, transportService->getPositionSnapshot(), 2000, &transportService->getTempoMap());
         if (summary.isNotEmpty())
             arrangementSection = "## Arrangement\n" + summary;
     }
@@ -153,6 +164,13 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
         content << "Current patch is empty.\n\n";
     if (arrangementSection.isNotEmpty())
         content << arrangementSection << "\n\n";
+    if (question) {
+        if (const auto key = songKeyContext(); key.isNotEmpty())
+            content << "Song key: " << key << "\n\n";
+        content << "The user asks a question about the project above. Answer it in plain words, with no JSON.\n\n";
+        content << "User question: " << text;
+        return content;
+    }
     if (timelineToolsActive()) {
         const juce::String targets = buildAutomationTargetsSection();
         if (targets.isNotEmpty())
@@ -273,7 +291,8 @@ juce::var AIIntegrationService::buildArrangeRequestBody(const juce::String& text
     // say so explicitly rather than have the field quietly go missing").
     juce::String arrangement;
     if (timelineDoc != nullptr && transportService != nullptr && !timelineDoc->isEmpty())
-        arrangement = ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot());
+        arrangement = ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot(),
+                                                    2000, &transportService->getTempoMap());
     body->setProperty("arrangementContext", arrangement);
 
     juce::Array<juce::var> paramTargets;

@@ -289,8 +289,6 @@ std::optional<CardBodyItem::Kind> cardBodyKindFor(const juce::RangedAudioParamet
  *  where the card draws a fader. */
 bool steppedFaderAllowed(const juce::RangedAudioParameter& param, bool sectionIsLook, bool swapsWithVerticalFader);
 
-/** The Macros knob a parameter id names ("macro3" is 2), or -1 for any other id. */
-int macroIndexOf(const juce::String& paramId);
 /** An XY pad item's height under its caption: a pad on a Macros knob has an axis strip above and below its plot, for
  *  the Uni / Bi chips. */
 int xyPadHeight(const CardBodyItem& item);

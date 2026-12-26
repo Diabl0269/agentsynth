@@ -14,6 +14,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include <set>
 
 namespace synth {
@@ -46,6 +47,8 @@ bool isEditedElsewhere(juce::AudioProcessor& module, const juce::RangedAudioPara
         return true;
     if (MacroControlModule::isBipolarParamId(id) && dynamic_cast<const MacroControlModule*>(&module) != nullptr)
         return true; // each Macros knob's polarity is set in Edit Layout's per-control panel
+    if (id == "morph3d" && (typeOf(module) == ModuleType::Filter || typeOf(module) == ModuleType::LFO))
+        return true; // the 3D pill of the morph map's card section
     if (isAdsr(module)) {
         if (id == "attackCurve" || id == "decayCurve" || id == "releaseCurve")
             return true;
@@ -752,14 +755,6 @@ int CardBodyPlan::findParam(const juce::String& paramId, const juce::String& fac
             items[(size_t)i].faceNode == faceNode)
             return i;
     return -1;
-}
-
-// The Macros knob named `paramId` ("macro3" is 3), or -1.
-int macroIndexOf(const juce::String& paramId) {
-    if (!paramId.startsWith("macro") || !paramId.substring(5).containsOnly("0123456789") || paramId.length() <= 5)
-        return -1;
-    const int number = paramId.substring(5).getIntValue();
-    return number >= 1 && number <= MacroControlModule::kMaxMacros ? number - 1 : -1;
 }
 
 int xyPadHeight(const CardBodyItem& item) {

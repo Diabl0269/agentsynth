@@ -34,6 +34,7 @@ const std::map<std::string, std::string> kDocumented = {
     {"Marker", "Sources"},
     {"Action", "Sequencing"},
     {"Project", "Utility"},
+    {"Template", "Utility"},
     {"View", "Utility"},
     {"Setting", "Utility"},
     {"New", "text"},
@@ -46,7 +47,7 @@ std::set<std::string> tagsTheCodeSets() {
           synth::ui::PaletteKind::Track, synth::ui::PaletteKind::Marker, synth::ui::PaletteKind::Setting,
           synth::ui::PaletteKind::Project, synth::ui::PaletteKind::Preset})
         tags.insert(synth::ui::paletteKindTag(kind).toStdString());
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     const auto& addList = texts.at("Source/UI/AddList/AddList.cpp");
     const auto from = addList.find("juce::String tagOfTrackRow");
     const auto body = addList.substr(from, addList.find("\n}\n", from) - from);
@@ -169,7 +170,7 @@ TEST(TagHue, APaintedTagIsTheNewSizeAndTheRowKeepsItsHeight) {
 }
 
 TEST(TagHue, OnlyTagHueDrawsATagOutlineAndNoRowPaintsATagInMuted) {
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     const std::regex outline(R"(drawRoundedRectangle\([^;]*\))");
     const auto& picker = texts.at("Source/UI/Graph/ModMatrixPickerRow.h");
     EXPECT_EQ(picker.find("kTagFontSize"), std::string::npos) << "the tag's size lives in TagHue.h";

@@ -1,14 +1,15 @@
 // TimelineClipLaneMouse.cpp
 //
 // Mouse handling: mouseDown/mouseDrag/mouseUp/mouseDoubleClick, drag-preview and
-// auto-scroll updates, double-click clip creation, and file drag/drop. TimelineClipLaneArea
-// is declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this
-// directory hold the rest of the class.
+// auto-scroll updates and double-click clip creation (file drag/drop: TimelineClipLaneFileDrop.cpp).
+// TimelineClipLaneArea is declared in TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this directory
+// hold the rest of the class.
 
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -206,6 +207,19 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
     if (dragMode_ == DragMode::None || doc_ == nullptr)
         return;
 
+    // Over the chat's field a dragged clip is being pinned there, not moved: it stays drawn where it was.
+    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), false)) {
+        edgeScroll_->stop();
+        limitHint_->hide();
+        previewDeltaBeats_ = 0.0;
+        previewRowDelta_ = 0;
+        setCopyDrag(false);
+        renderDrop_->end();
+        renderDrop_->press();
+        repaint();
+        return;
+    }
+
     if (dragMode_ == DragMode::Move)
         setCopyDrag(e.mods.isAltDown());
     else
@@ -373,6 +387,7 @@ bool TimelineClipLaneArea::cancelDrag() {
         return false;
     edgeScroll_->stop();
     limitHint_->hide();
+    asksynthy::clipDrag(std::nullopt, false); // the chat's field stops lighting
 
     switch (dragMode_) {
     case DragMode::Range:
@@ -416,6 +431,11 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     edgeScroll_->stop();
     limitHint_->hide(); // it said its piece during the drag: the release adds no toast
+
+    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), true)) {
+        cancelDrag(); // pinned in the chat: nothing moved, nothing to undo
+        return;
+    }
 
     if (dragMode_ == DragMode::Range) {
         endRangeGesture();
@@ -500,6 +520,8 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                             spans.emplace_back(clips[i].originalStart + delta,
                                                clips[i].originalStart + delta + clips[i].lengthBeats);
                     grown = doc_->growSectionsToFit(spans, currentBeatsPerBar(), secondsPerBeat());
+                    if (grown.empty() && doc_->hasRefusal())
+                        return; // the section cannot grow now: the whole drop is refused
                 }
                 for (std::size_t i = 0; i < clips.size(); ++i) {
                     const auto& origin = clips[i];
@@ -555,10 +577,10 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
             const double newStart = previewStart_;
             const double newLength = previewLength_;
             // ONE undo step, through the sizing rule the preview painted with (TimelineDoc::resizeClipEdge); an
-            // audio clip moves its start and resizes so the end stays fixed.
+            // audio clip under Carry contents (or a Stretch with no renderer) moves and resizes, its audio with it.
             const auto mode = dragSizingMode();
             auto mutate = [this, id, newStart, newLength, mode] {
-                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart)) {
+                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart, &songTempo(transport_))) {
                     doc_->moveClip(id, newStart);
                     doc_->resizeClip(id, newLength);
                 }
@@ -738,101 +760,6 @@ void TimelineClipLaneArea::launchAudioFileChooser(std::function<void(const juce:
                                   if (file != juce::File() && onChosen)
                                       onChosen(file);
                               });
-}
-
-//==============================================================================
-bool TimelineClipLaneArea::isReadableAudioFile(const juce::File& file) const {
-    return audioFormats_.findFormatForFileExtension(file.getFileExtension()) != nullptr;
-}
-
-juce::File TimelineClipLaneArea::firstAudioFileIn(const juce::StringArray& files) const {
-    for (const auto& path : files) {
-        const juce::File file(path);
-        if (isReadableAudioFile(file))
-            return file;
-    }
-    return {};
-}
-
-int TimelineClipLaneArea::dropRowFor(const juce::StringArray& files, int x, int y) const {
-    if (doc_ == nullptr || firstAudioFileIn(files) == juce::File())
-        return -1;
-    const auto row = trackIndexAt({x, y});
-    if (!row)
-        return -1;
-    // Audio rows only: a MIDI/Automation row cannot hold an asset, so it neither highlights nor
-    // accepts a drop; nor does a frozen one.
-    const auto& track = doc_->getTracks()[(std::size_t)*row];
-    return track.kind == synth::TrackKind::Audio && !track.freeze.active() ? *row : -1;
-}
-
-void TimelineClipLaneArea::setFileDropRow(int row) {
-    if (row == fileDropRow_)
-        return; // repaint ONLY on a row change — a drag reports every pixel of movement
-    const auto layout = getRowLayout();
-    const int previous = fileDropRow_;
-    fileDropRow_ = row;
-    if (previous >= 0)
-        repaint(rowBounds(layout, previous));
-    if (fileDropRow_ >= 0)
-        repaint(rowBounds(layout, fileDropRow_));
-}
-
-bool TimelineClipLaneArea::isInterestedInFileDrag(const juce::StringArray& files) {
-    return firstAudioFileIn(files) != juce::File();
-}
-
-// The empty space under the last track (or the whole area when there are no tracks): a drop there makes a new audio
-// track. It needs the owner's callback, so a lane area with none shows no hint and takes no drop there.
-bool TimelineClipLaneArea::isBelowTracks(juce::Point<int> pos) const {
-    return doc_ != nullptr && onAudioFileDroppedBelowTracks && pos.y >= 0 &&
-           pos.y + (int)std::llround(viewState_.trackScrollY) >= getRowLayout().totalHeight();
-}
-
-juce::Rectangle<int> TimelineClipLaneArea::belowTracksStrip() const {
-    if (doc_ == nullptr)
-        return {};
-    constexpr int kInset = 3;
-    const int top = getRowLayout().totalHeight() - (int)std::llround(viewState_.trackScrollY);
-    return juce::Rectangle<int>(kInset, top + kInset, getWidth() - 2 * kInset, getRowHeight() - 2 * kInset)
-        .getIntersection(getLocalBounds());
-}
-
-void TimelineClipLaneArea::setBelowTracksHint(bool on) {
-    if (on == belowTracksHint_)
-        return;
-    belowTracksHint_ = on;
-    repaint(belowTracksStrip());
-}
-
-void TimelineClipLaneArea::fileDragMove(const juce::StringArray& files, int x, int y) {
-    setFileDropRow(dropRowFor(files, x, y));
-    setBelowTracksHint(firstAudioFileIn(files) != juce::File() && isBelowTracks({x, y}));
-}
-
-void TimelineClipLaneArea::fileDragExit(const juce::StringArray& files) {
-    juce::ignoreUnused(files);
-    setFileDropRow(-1);
-    setBelowTracksHint(false);
-}
-
-void TimelineClipLaneArea::filesDropped(const juce::StringArray& files, int x, int y) {
-    const auto file = firstAudioFileIn(files);
-    const bool below = file != juce::File() && isBelowTracks({x, y});
-    const int row = dropRowFor(files, x, y);
-    setFileDropRow(-1);
-    setBelowTracksHint(false);
-    if (file == juce::File() || doc_ == nullptr)
-        return;
-
-    if (const auto frozenRow = trackIndexAt({x, y}); frozenRow && !below && row < 0)
-        TrackFreezeUi::refuseEdit(freezeUi_, *doc_,
-                                  doc_->getTracks()[(std::size_t)*frozenRow].id); // says why it ignores the drop
-    const double startBeat = floorSnappedBeatAt(viewState_.xToBeat((double)x));
-    if (below)
-        onAudioFileDroppedBelowTracks(startBeat, file);
-    else if (row >= 0 && onAudioFileDropped)
-        onAudioFileDropped(doc_->getTracks()[(std::size_t)row].id, startBeat, file);
 }
 
 void TimelineClipLaneArea::mouseMove(const juce::MouseEvent& e) {

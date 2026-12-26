@@ -564,12 +564,10 @@ jobs:
     needs: [version, build]
     # Only tag + release on push to main. workflow_dispatch is therefore a
     # build-only dry-run, safe to trigger on a branch to validate the matrix
-    # (incl. the Windows build) before merging. needs.version.result == 'success' is checked
-    # explicitly (not just needs.build.result) because always() bypasses the default
-    # needs-must-succeed gate for BOTH dependencies: if `version` failed, `build` never runs and
-    # comes back "skipped" — which does not contain "failure" — so without this check a broken
-    # `version` job would silently let `release` through with no version to tag with.
-    if: always() && needs.version.result == 'success' && !contains(needs.build.result, 'failure') && github.event_name == 'push'
+    # (incl. the Windows build) before merging. No always(): the default gate requires `version`
+    # and every `build` leg to have succeeded, so a leg GitHub cancelled (no free runner) cannot
+    # publish a release without its platform. retry-release.yml re-runs such a leg.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Creates the tag and the GitHub release, so it needs write access to contents.
     permissions:

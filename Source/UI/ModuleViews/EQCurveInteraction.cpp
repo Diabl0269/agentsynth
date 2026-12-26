@@ -39,7 +39,7 @@ int EQCurveComponent::hitTestBand(juce::Point<float> p) const {
 
 // Slots 1-4 keep their home-frequency picking (and their own types); past four the lowest free slot is reused as a
 // Bell. The band's settings are written before it switches on, so it never plays its old shape.
-int EQCurveComponent::addBandAt(float freqHz, float gainDb) {
+int EQCurveComponent::addBandAt(float freqHz, float gainDb, bool asBell) {
     int band = eqModule.findBandForNewPoint(freqHz);
     const bool extra = band < 0;
     if (extra)
@@ -48,7 +48,7 @@ int EQCurveComponent::addBandAt(float freqHz, float gainDb) {
         return -1;
 
     beginGesture();
-    if (extra)
+    if (extra || asBell)
         eqModule.setBandType(band, synth::eq::BandType::Peak);
     eqModule.setBandFreq(band, freqHz);
     eqModule.setBandGain(band, gainDb);
@@ -63,6 +63,9 @@ int EQCurveComponent::addBandAt(float freqHz, float gainDb) {
 }
 
 int EQCurveComponent::addPointAt(juce::Point<float> p) { return addBandAt(freqAtX(p.x), gainAtY(p.y)); }
+
+// For a band placed on one frequency: a home shelf there would turn down everything below or above it too.
+int EQCurveComponent::addBellAt(float freqHz) { return addBandAt(freqHz, 0.0f, true); }
 
 int EQCurveComponent::addBandInLargestGap() {
     std::vector<float> logs;

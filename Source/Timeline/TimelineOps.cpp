@@ -564,10 +564,7 @@ TimelineOpsResult runPlaceMidiClip(const juce::String& where, juce::DynamicObjec
     // since lengthBeats is always positive.
     int noteCount = 0;
     for (const auto& importedTrack : imported.tracks) {
-        double lastEnd = 0.0;
-        for (const auto& note : importedTrack.notes)
-            lastEnd = std::max(lastEnd, note.startBeat + note.lengthBeats);
-        const double clipLength = std::max(std::ceil(lastEnd), 1.0);
+        const double clipLength = MidiClipFile::clipLengthBeats(importedTrack);
         if (!isLengthInBounds(clipLength) || !isBeatInBounds(startBeat + clipLength))
             return fail(where + "carries a .mid blob whose notes end at beat " + juce::String(startBeat + clipLength) +
                         ", which is beyond " + beatRangeText() + " once \"startBeat\" is added.");
@@ -835,7 +832,7 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
             result = hostOp(where, runPlaceSectionOp(*opObj, doc, sectionOps));
         else if (opName == "clearRange") {
             juce::String phrase;
-            result = hostOp(where, runClearRangeOp(*opObj, doc, phrase));
+            result = hostOp(where, runClearRangeOp(*opObj, doc, phrase, host != nullptr ? host->tempoMap() : nullptr));
             if (result.ok)
                 parts.add(phrase);
         } else
@@ -850,9 +847,10 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
 
     if (const auto markerText = describeMarkers(markers); markerText.isNotEmpty())
         parts.add(markerText);
-    if (const auto madeText = describeMadeSections(sectionOps.made); madeText.isNotEmpty())
+    const TempoMapData* meter = host != nullptr ? host->tempoMap() : nullptr;
+    if (const auto madeText = describeMadeSections(sectionOps.made, meter); madeText.isNotEmpty())
         parts.add(madeText);
-    if (const auto placedText = describePlacedSections(sectionOps.placed); placedText.isNotEmpty())
+    if (const auto placedText = describePlacedSections(sectionOps.placed, meter); placedText.isNotEmpty())
         parts.add(placedText);
 
     // Sentence-cased once at the end rather than per part, so the parts read as one sentence

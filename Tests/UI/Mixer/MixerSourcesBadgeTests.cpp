@@ -369,11 +369,11 @@ struct Columns {
 // The rows' own centres, which the header is held to.
 Columns rowColumns(juce::Component& column, synth::ui::MixerInsertList& inserts) {
     Columns found;
-    int bypasses = 0, shows = 0;
+    int crosses = 0, shows = 0, bypasses = 0, bypassX = 0;
     for (int row = 0; row < inserts.getRowCount(); ++row) {
-        if (auto* bypass = inserts.getBypassButtonForTest(row)) {
-            const int x = centreXIn(column, *bypass);
-            EXPECT_TRUE(bypasses++ == 0 || x == found.toggle) << "bypass of row " << row;
+        if (auto* cross = inserts.getRemoveButtonForTest(row)) {
+            const int x = centreXIn(column, *cross);
+            EXPECT_TRUE(crosses++ == 0 || x == found.toggle) << "cross of row " << row;
             found.toggle = x;
         }
         if (auto* show = inserts.getShowButtonForTest(row)) {
@@ -381,7 +381,13 @@ Columns rowColumns(juce::Component& column, synth::ui::MixerInsertList& inserts)
             EXPECT_TRUE(shows++ == 0 || x == found.show) << "show of row " << row;
             found.show = x;
         }
+        if (auto* bypass = inserts.getBypassButtonForTest(row)) {
+            const int x = centreXIn(column, *bypass);
+            EXPECT_TRUE(bypasses++ == 0 || x == bypassX) << "bypass of row " << row;
+            bypassX = x;
+        }
     }
+    EXPECT_GT(crosses, 0);
     EXPECT_GT(bypasses, 0);
     EXPECT_GT(shows, 0) << "needs a module insert, so there is a show button to compare";
     return found;

@@ -13,7 +13,7 @@ namespace synth::ui {
 namespace {
 
 std::optional<DrawShape> shapeNamed(const juce::String& name) {
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         if (name == drawShapeName(shape))
             return shape;
     return std::nullopt;
@@ -62,7 +62,7 @@ void ShapeListEditor::updatePenButton() {
         return (toolName + " " + toolKeys_.hint(tool)).trimEnd();
     };
     juce::StringArray tools{withKey(std::nullopt)};
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         tools.add(withKey(shape));
     const auto selectKey = toolKeys_.hint(std::nullopt);
     const auto again = selectKey.isEmpty() ? juce::String("Press again") : "Press again or " + selectKey;
@@ -166,7 +166,8 @@ std::unique_ptr<DrawShapeFlyout> ShapeListEditor::makeDrawFlyout() {
         [safe](DrawShape shape) {
             if (safe != nullptr)
                 safe->setPen(shape);
-        });
+        },
+        std::vector<DrawShape>{kWindowDrawShapes.begin(), kWindowDrawShapes.end()});
     flyout->setSelectRow(
         {toolKeys_.hint(std::nullopt), !pen_.has_value(),
          [safe] {

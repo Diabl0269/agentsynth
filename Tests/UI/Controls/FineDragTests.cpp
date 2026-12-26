@@ -267,8 +267,10 @@ const char* const kResize = "resizes a panel or pane to a width or height, not a
 const char* const kForward = "forwards the drag to its parent, whose entry decides";
 
 const std::map<std::string, std::string> kNotAValue = {
+    {"DrumLaneScrollBar", "the lanes' scroll bar: the drag scrolls the view, no value"},
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
+    {"PolarityChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},
     {"PointOverlay", "a drag draws a box over the project; no value moves"},
     {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
@@ -400,10 +402,13 @@ TEST(FineDragEveryControl, EveryClassThatOverridesMouseDragSaysWhetherShiftSlows
 TEST(FineDragEveryControl, EveryJuceSliderIsAFineDragSlider) {
     // A juce::Slider declared, made or derived from anywhere in Source other than FineDragSlider itself. The three
     // faders that do their own drag maths (and never call juce::Slider's mouse handlers) are in kValueDrags above.
+    // RestoreGlidingSlider only draws: it is the base of FineDragSlider and of those faders, so it counts as plain too.
     static const std::regex made(
-        R"(make_unique<\s*juce::Slider\s*>|\bjuce::Slider\s+\w+\s*[;{(]|new\s+juce::Slider\b)");
-    static const std::regex derived(R"(class\s+(\w+)\s*(?:final\s*)?:\s*(?:public\s+)?juce::Slider\b)");
-    static const std::set<std::string> ownDrag = {"MixerFaderSlider", "CardFader", "ModDotAmountBar"};
+        R"(make_unique<\s*(?:juce::Slider|RestoreGlidingSlider)\s*>|\b(?:juce::Slider|RestoreGlidingSlider)\s+\w+\s*[;{(]|new\s+juce::Slider\b)");
+    static const std::regex derived(
+        R"(class\s+(\w+)\s*(?:final\s*)?:\s*(?:public\s+)?(?:juce::Slider|RestoreGlidingSlider)\b)");
+    static const std::set<std::string> ownDrag = {"MixerFaderSlider", "CardFader", "ModDotAmountBar",
+                                                  "RestoreGlidingSlider"};
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file == "Source/UI/Controls/FineDrag/FineDragSlider.h")
             continue;
@@ -414,7 +419,7 @@ TEST(FineDragEveryControl, EveryJuceSliderIsAFineDragSlider) {
         for (std::sregex_iterator it(text.begin(), text.end(), derived), end; it != end; ++it)
             if (!ownDrag.count((*it)[1]))
                 ADD_FAILURE() << file << ": " << (*it)[1]
-                              << " derives from juce::Slider directly - derive from FineDragSlider";
+                              << " derives from a plain slider directly - derive from FineDragSlider";
     }
 }
 

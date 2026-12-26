@@ -40,6 +40,7 @@ void ShortcutManager::addGeneralDefaultBindings() {
     // (Cmd+Shift+E); 'P' reads as "Patch".
     bindings["exportPatchOnly"] =
         juce::KeyPress('p', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+    bindings["importMidi"] = juce::KeyPress();
     bindings["openProject"] = juce::KeyPress('o', juce::ModifierKeys::commandModifier, 0);
     bindings["newPatch"] = juce::KeyPress('n', juce::ModifierKeys::commandModifier, 0);
     bindings["undo"] = juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0);
@@ -189,6 +190,7 @@ void ShortcutManager::addGeneralDefaultBindings() {
     bindings["transportJumpToNextMarker"] = juce::KeyPress();
     bindings["transportJumpToPreviousMarker"] = juce::KeyPress();
     bindings["transportEditTempoAtPlayhead"] = juce::KeyPress();
+    bindings["transportToggleTempoLane"] = juce::KeyPress();
     // Selection stepping -- unbound like the transport family, reachable from MIDI Remote.
     bindings["selectNextModule"] = juce::KeyPress();
     bindings["selectPreviousModule"] = juce::KeyPress();
@@ -217,6 +219,9 @@ void ShortcutManager::addGeneralDefaultBindings() {
 
 // The focus-region keys: the Tab cycle and the direct-focus chords (General).
 void ShortcutManager::addFocusDefaultBindings() {
+    // Project templates: File menu and Cmd+K; the key is the user's to give.
+    bindings["newFromTemplate"] = juce::KeyPress();
+    bindings["saveProjectAsTemplate"] = juce::KeyPress();
     // Tab/Shift+Tab cycle keyboard focus between the app's currently OPEN focus regions
     // (Library, Canvas, Timeline, AI Panel, Mod Matrix — see Source/UI/Layout/FocusRegion.h; a closed
     // region is skipped, never opened, by the cycle itself). Bare Tab is free to claim: this
@@ -323,6 +328,11 @@ void ShortcutManager::addClipLevelDefaultBindings() {
     bindings["timelineClipFadeOutShorter"] = juce::KeyPress(juce::KeyPress::rightKey, ctrlAlt, 0);
     bindings["timelineClipGainUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineClipGainDown"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0);
+    // Shift+Opt+R / N: an audio clip's two process verbs (Reverse, Normalize), free everywhere in the app.
+    bindings["timelineClipReverse"] =
+        juce::KeyPress('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+    bindings["timelineClipNormalize"] =
+        juce::KeyPress('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 }
 
 namespace {
@@ -336,6 +346,14 @@ void addSplitAtPlayheadBinding(std::map<juce::String, juce::KeyPress>& bindings)
 void addMetronomeOptionsBinding(std::map<juce::String, juce::KeyPress>& bindings) {
     bindings["transportMetronomeOptions"] = juce::KeyPress(
         'm', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier, 0);
+}
+
+// Punch In/Out beside the Ctrl+R / Ctrl+M transport chords on Ctrl+P; the range-setting rows stay unbound.
+void addPunchBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    bindings["transportTogglePunch"] = juce::KeyPress('p', juce::ModifierKeys::ctrlModifier, 0);
+    bindings["transportPunchToLoop"] = juce::KeyPress();
+    bindings["transportPunchToSelection"] = juce::KeyPress();
+    bindings["transportClearPunch"] = juce::KeyPress();
 }
 
 // Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
@@ -353,18 +371,23 @@ void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
     bindings["timelineZoomPrevious"] = juce::KeyPress('z', alt | shift, 0);
 }
 
-// Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Cmd+Alt+Shift+T shows or hides
-// them, Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from the
-// active lane into the composite and Cmd+Alt+Shift+K keeps the composite. Plain Up / Down / Left / Right / Enter work
-// inside a lane as well.
-void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+// Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Ctrl+L shows or hides them (the
+// Takes button in the track header does the same; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord
+// adds Alt), Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from
+// the active lane into the composite, Cmd+Alt+Shift+K keeps the composite and plain T solos the focused lane's take
+// (Ableton's audition key). Plain Up / Down / Left / Right / Enter work inside a lane as well.
+void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool isMac) {
     addMetronomeOptionsBinding(bindings);
+    addPunchBindings(bindings);
     addZoomFitBindings(bindings);
     addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
-    bindings["timelineToggleTakeLanes"] = juce::KeyPress('t', takeChord | juce::ModifierKeys::shiftModifier, 0);
+    bindings["timelineToggleTakeLanes"] =
+        isMac ? juce::KeyPress('l', juce::ModifierKeys::ctrlModifier, 0)
+              : juce::KeyPress('l', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier, 0);
     bindings["timelineTakeLaneUp"] = juce::KeyPress(juce::KeyPress::upKey, takeChord, 0);
     bindings["timelineTakeLaneDown"] = juce::KeyPress(juce::KeyPress::downKey, takeChord, 0);
+    bindings["timelineSoloTake"] = juce::KeyPress('t', juce::ModifierKeys(), 0);
     bindings["timelineCompBar"] = juce::KeyPress(juce::KeyPress::returnKey, takeChord, 0);
     bindings["timelineKeepComposite"] = juce::KeyPress('k', takeChord | juce::ModifierKeys::shiftModifier, 0);
 }
@@ -378,8 +401,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     // piano roll on purpose: one binding, one key, whichever surface has focus.
     // J, not Q: Cubase's own snap key. Q is Cubase's *quantise*, which is what the piano roll
     // uses it for, so leaving snap on Q made one letter mean two different verbs depending on
-    // which timeline surface had focus. Still shared with the roll — one binding, one key,
-    // whichever surface has focus.
+    // which timeline surface had focus. Still shared with the roll.
     bindings["timelineSnapToggle"] = juce::KeyPress('j', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineLoopSelection"] = juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0);
     // F mirrors the transport strip's follow-playhead button; global like J/P (ShortcutScope.cpp). Bare L is not here:
@@ -408,7 +430,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineToolErase"] = juce::KeyPress('5', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineToolMute"] = juce::KeyPress('7', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineToolDraw"] = juce::KeyPress('8', juce::ModifierKeys::noModifiers, 0);
-    // The Draw tool's shapes (synth::ui::DrawShape), Shift+1..6 in strip order: each picks Draw and the
+    // The Draw tool's shapes (synth::ui::DrawShape), Shift+1..7 in strip order: each picks Draw and the
     // shape. Stored as Shift plus the digit, never as the shifted glyph; keyPressMatches maps the '!'
     // macOS delivers back to '1'. No shipped version bound Shift+digit, so no saved setting shadows these.
     bindings["timelineShapeFree"] = juce::KeyPress('1', juce::ModifierKeys::shiftModifier, 0);
@@ -417,6 +439,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineShapeTriangle"] = juce::KeyPress('4', juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineShapeSaw"] = juce::KeyPress('5', juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineShapeSquare"] = juce::KeyPress('6', juce::ModifierKeys::shiftModifier, 0);
+    bindings["timelineShapeNoise"] = juce::KeyPress('7', juce::ModifierKeys::shiftModifier, 0);
     // Shift+8 opens the pen's shape flyout (Shift on the Draw key): no other action uses Shift+8
     // (snapSetHundredTwentyEighth is Ctrl+Shift+8, and modifier equality is exact).
     bindings["timelineShapeMenu"] = juce::KeyPress('8', juce::ModifierKeys::shiftModifier, 0);
@@ -485,7 +508,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineFreezeTrack"] = juce::KeyPress(
         'f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
         0);
-    addTakeLaneBindings(bindings);
+    addTakeLaneBindings(bindings, defaultsPlatform == DefaultsPlatform::Mac);
     // Ctrl+E shows the focused track's module. A REAL ctrlModifier on every platform (Cmd+E is taken on the Mac, and
     // off the Mac Cmd is Ctrl, so the one literal chord is the same everywhere). The Mixer's "mixerToggleEq" also
     // carries Ctrl+E on the Mac; conflicts are per category and the track row claims the key first, so neither moves.
@@ -701,6 +724,8 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerToggleSends"] =
         juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 's' : 'd', mixerSectionMods, 0);
     bindings["mixerToggleEq"] = juce::KeyPress('e', mixerSectionMods, 0);
+    // The "u" of loudness: L is the take lanes'.
+    bindings["mixerResetLoudness"] = juce::KeyPress('u', mixerSectionMods, 0);
 
     // Down moves from the focused column into its insert, send and EQ rows (Tab is the app-wide region cycle, so it
     // stays free); bare E opens the focused column's EQ. Return is not free for the EQ: it already selects the focused

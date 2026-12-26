@@ -8,6 +8,7 @@
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "Mixer/MixerGraphLookup.h"
 #include "Mixer/MixerSends/MixerBusHead.h"
 #include "MixerModelInternal.h"
 #include "Modules/ChannelStripModule.h"
@@ -25,11 +26,6 @@ namespace synth {
 namespace {
 using NodeID = juce::AudioProcessorGraph::NodeID;
 using Connection = juce::AudioProcessorGraph::Connection;
-
-juce::AudioProcessor* processorFor(juce::AudioProcessorGraph& graph, NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    return node != nullptr ? node->getProcessor() : nullptr;
-}
 
 // Distinct NODES, never a raw connection count -- a stereo pair is TWO connections (ch0 and the
 // right leg) to the very same next node, which must count as one successor/predecessor, not two,

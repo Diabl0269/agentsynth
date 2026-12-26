@@ -23,8 +23,9 @@ void DrumMachineComponent::record(const std::function<void()>& mutation, bool ou
 }
 
 // Rebuilds the cell index from the clip. Cells that appeared or vanished since the last build grow in or shrink out
-// (beginHitMotion), unless `animate` is false. When the grid's resolution changed every cell moved: the new cells grow
-// in and the old ones shrink out at their old places (startLeavingHits), so an undo across it fades like the edit did.
+// (beginHitMotion), unless `animate` is false. When the grid's resolution changed every cell moved, but the notes did
+// not: their blocks slide to their places in the new cells (glideBlocks). Only a cell of notes the old grid did not
+// hold grows in, and only a cell of notes that are gone shrinks out at its old place (startLeavingHits).
 void DrumMachineComponent::rebuildCells(bool animate) {
     auto previous = std::move(cells_);
     const double previousStepLen = cellsStepBeats_;
@@ -32,22 +33,29 @@ void DrumMachineComponent::rebuildCells(bool animate) {
     const auto* c = clip();
     const double stepLen = getStepBeats();
     if (c != nullptr)
-        cells_ = drumgrid::buildCellIndex(*c, stepLen);
+        cells_ = drumgrid::buildCellIndex(*c, stepLen, beatsPerBar());
     const bool sameGrid = std::abs(cellsStepBeats_ - stepLen) < 1.0e-12;
     cellsStepBeats_ = stepLen;
     const bool stagger = staggerNext_ && !prefersReducedMotion();
     leavingHits_.clear();
-    if (!animate || !sameGrid) {
+    gridChanged_ = !sameGrid;
+    if (!animate || !sameGrid)
         hitMotions_.clear(); // its keys were steps of the old grid
+    if (!animate) {
         velocityTween_.clear();
-    } else {
-        glideChangedVelocities(previous);
-    }
-    if (!animate)
+        blockTween_.clear();
         return;
+    }
+    glideBlocks(previous, previousStepLen);
+    if (!sameGrid)
+        startGridFade(previous, previousStepLen);
+    const auto before = sameGrid ? std::unordered_set<std::int64_t>() : drumgrid::noteIds(previous);
+    const auto isNew = [&](drumgrid::CellKey key, const drumgrid::CellHits& hits) {
+        return sameGrid ? previous.count(key) == 0 : !drumgrid::holdsAny(hits, before);
+    };
     for (const auto& [key, hits] : cells_)
-        if ((previous.count(key) == 0 || !sameGrid) && settledKeys_.count(key) == 0)
-            beginHitMotion(key, true, hits.velocity,
+        if (isNew(key, hits) && settledKeys_.count(key) == 0)
+            beginHitMotion(key, true, hits,
                            stagger ? std::min(kMaxStaggerMs, kStaggerMsPerColumn * static_cast<double>(key % 1000000))
                                    : 0.0);
     if (!sameGrid) {
@@ -56,7 +64,7 @@ void DrumMachineComponent::rebuildCells(bool animate) {
     }
     for (const auto& [key, hits] : previous)
         if (cells_.count(key) == 0 && settledKeys_.count(key) == 0)
-            beginHitMotion(key, false, hits.velocity);
+            beginHitMotion(key, false, hits);
 }
 
 // A cell past its drum's end (a ghost repeat) takes no edits; notes stored there stay hidden until the drum is
@@ -108,23 +116,26 @@ void DrumMachineComponent::removeHits(int pitch, int step) {
     refreshFromDoc();
 }
 
+// Sets the loudest hit of the cell; the others move by the same amount, and all stop when the first reaches 1 or 127.
 void DrumMachineComponent::setCellVelocity(int pitch, int step, int velocity) {
     if (isPastRowEnd(pitch, step))
         return;
     const auto it = cells_.find(drumgrid::cellKey(pitch, step));
     if (it == cells_.end())
         return;
-    const auto ids = it->second.ids;
-    const int clamped = juce::jlimit(1, 127, velocity);
-    record([this, ids, clamped] {
-        for (const auto id : ids)
-            doc_->setNoteVelocity(id, clamped);
-    });
+    const auto hits = it->second;
+    if (drumgrid::reachableLoudest(hits, velocity) == hits.velocity) {
+        repaint();
+        return; // nothing can move, so there is no step to undo
+    }
+    record([this, hits, velocity] { applyDrumLaneValue(*doc_, DrumLaneKind::Loudness, hits, velocity); });
     refreshFromDoc();
 }
 
-// Accent is velocity >= drumgrid::kAccentThreshold: a hit with one toggles down to the normal loudness, any other up to
-// the accent.
+// Accent is velocity >= drumgrid::kAccentThreshold, read from the cell's loudest hit: with one it toggles down to the
+// normal loudness, without one up to the accent, and the cell's other hits move by the same amount. A second toggle
+// therefore gives back a cell whose loudest hit had the normal loudness. In an accented cell that also holds a very
+// quiet hit, that one can reach 1 before the loudest is below the threshold; the accent then stays.
 void DrumMachineComponent::toggleAccent(int pitch, int step) {
     const auto it = cells_.find(drumgrid::cellKey(pitch, step));
     if (it == cells_.end())
@@ -142,11 +153,12 @@ void DrumMachineComponent::toggleHit(int pitch, int step, bool accent) {
         removeHits(pitch, step);
 }
 
-void DrumMachineComponent::setStepsPerBar(int stepsPerBarValue) {
-    if (clip() == nullptr || !synth::Clip::isValidStepsPerBar(stepsPerBarValue))
+void DrumMachineComponent::setDrumStep(const juce::String& name) {
+    synth::DrumStep step;
+    if (clip() == nullptr || !synth::DrumStep::fromName(name, step))
         return;
     const auto id = clipId_;
-    record([this, id, stepsPerBarValue] { doc_->setClipStepsPerBar(id, stepsPerBarValue); });
+    record([this, id, step] { doc_->setClipDrumStep(id, step); });
     refreshFromDoc();
 }
 

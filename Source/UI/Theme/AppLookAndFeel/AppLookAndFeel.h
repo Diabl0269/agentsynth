@@ -41,12 +41,13 @@ juce::Colour iconButtonGlyphColour(const Theme& theme, const synth::ui::IconButt
 
 // Paints a synth::ui::ToolbarButton (ground, group chip, glyph, caption, focus ring) from `theme`.
 void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
+// The same for a neutral one (AppLookAndFeelNeutralButton.cpp), with its chip and its glyph's place; the functions
+// here call them for a button with that look.
+void paintNeutralButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
+juce::Rectangle<float> neutralChipBounds(const synth::ui::ToolbarButton& button);
+juce::AffineTransform neutralIconTransform(const synth::ui::ToolbarButton& button);
 // The chip a toolbar button's icon sits on, in the button's coordinates, before any press squash.
 juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button);
-// The chip of an icon-only inline toolbar button standing in `full` (its local bounds): centred both ways, the size
-// every transport-bar chip has. toolbarChipBounds uses it, and so does any other button that draws that chip itself
-// (the timeline's Follow button), so they stay the same height and in the same rows.
-juce::Rectangle<float> toolbarIconChipIn(juce::Rectangle<float> full);
 // The colour (with its alpha) the chip is filled with right now: the group colour at the rest / hover tint, easing to
 // the group's solid lit fill as the toggle lights. The menu notch derives its ink from this, over the bar it sits on.
 juce::Colour toolbarChipColour(const synth::ui::ToolbarButton& button, const Theme& theme);
@@ -353,6 +354,10 @@ public:
     // A pill holding both words draws the off one and the on one cross-faded by how lit it is, not its button text.
     static constexpr const char* kPillOffWordProperty = "pillOffWord";
     static constexpr const char* kPillOnWordProperty = "pillOnWord";
+    // A pill holding (int)Glyph draws that glyph where its word would stand; the word stays the button's text.
+    static constexpr const char* kPillGlyphProperty = "pillGlyph";
+    // A pill whose properties hold kPillChipProperty = true is a square chip among a timeline row's chips.
+    static constexpr const char* kPillChipProperty = "pillChip";
     static constexpr const char* kDimmedProperty = "dimmed";
     // role are unchanged. A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of
     // the n px at its right edge (a child icon there); the label is centred and ellipsised in what is left.
@@ -366,6 +371,10 @@ public:
     static constexpr const char* kStripSegmentProperty = "stripSegment";
     // The rectangle `button` draws its label in (its own insets taken off), for the paint and for a test.
     static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button);
+    /** The same area once the button is `width` wide. */
+    static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button, int width);
+    /** The colour a text button's label is drawn in now (its on, ring and dimmed states, mid-ease included). */
+    static juce::Colour textButtonInk(const juce::TextButton& button);
     // True when `component` paints greyed out: disabled, or it or its parent carries kDimmedProperty.
     static bool paintsDimmed(const juce::Component& component);
     static constexpr float kTogglePillFontHeight = 12.0f;

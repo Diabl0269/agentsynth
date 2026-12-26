@@ -9,7 +9,7 @@ format is in docs/development/test-mode.md (Scenarios).
 
 A scenario file is either a list of steps or a mapping with `steps:` and optional `settings:` (values, with ${FIXTURES} and ${OUT} filled in, written to the
 instance's settings file before it first starts; `settings: {audio: {rate, block, latency}}` starts the silent test device at that setup), `motion: true` (start with --automation-motion), `record: true` (<out>/<scenario>.mp4, no sound, filmed from the `screen` frame: the main window, every other window of the app and the pointer; `record_target: {id: <component id>, scale: N}` films that component instead),
-`save_project: <name>` (<out>/<name>.agsproj, saved after the last step) and `stale_pixel_check: true` (after every step
+`save_project: <name>` (<out>/<name>.agsproj, saved after the last step; `save_project_chat: true` puts the AI chat in it) and `stale_pixel_check: true` (after every step
 that can change the window, what the window shows must equal a full repaint; a mapping {ignore: [ids], settle_ms: N}
 masks components and sets how long paints may settle), `pop_check` (on by default with `motion: true`: nothing added, removed
 or swapped on screen may land in one frame; `pop_check: {off: "<reason>"}` turns it off, a bare `false` is refused; a mapping
@@ -76,9 +76,9 @@ import runner_expect, runner_generated, runner_glide, runner_load, runner_points
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
-import runner_mcp, runner_stub  # noqa: E402
+import runner_mcp, runner_signals, runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
-                             _check_mark, _check_slow_motion, _print_proof)
+                             _check_mark, _check_slow_motion, _print_proof, _project_chat, _project_name)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -107,6 +107,7 @@ class Scenario:
         self.motion = motion  # start with --automation-motion, for a check that needs a slide or fade to run
         self.record = record  # write <out>/<name>.mp4
         self.save_project = save_project  # write <out>/<save_project>.agsproj after the last step
+        self.save_chat = False
         self.stale_pixel_check = stale_pixel_check  # None, or {"ignore": [ids], "settle_ms": N}
         self.record_target = record_target  # None (the main window), or {"id": component id, "scale": N} to film one
         self.realism = realism or runner_realism.Realism()  # straight_drags, max_step_ms, click_through_windows
@@ -121,16 +122,6 @@ def _substitute(value, variables):
     if isinstance(value, list):
         return [_substitute(v, variables) for v in value]
     return value
-
-
-def _project_name(value, name):
-    """The bundle's name without its extension. It stays inside the output folder, so it cannot hold a path."""
-    text = str(value)
-    if text.endswith(".agsproj"):
-        text = text[: -len(".agsproj")]
-    if not text or text.startswith(".") or "/" in text or "\\" in text:
-        raise ScenarioError("%s: `save_project` must be a plain name, got %r" % (name, value))
-    return text
 
 
 def _stale_pixel_option(value, name):
@@ -218,6 +209,7 @@ def parse_scenario(text, name="scenario", path=None):
     settings = {}
     motion = record = test_account = False
     save_project = stale = record_target = pop_check = realism = stub = None
+    save_chat = False
     if isinstance(document, dict):
         stub = runner_stub.check(document.get("stub"), name)
         stale = _stale_pixel_option(document.get("stale_pixel_check"), name)
@@ -229,6 +221,7 @@ def parse_scenario(text, name="scenario", path=None):
         realism = _realism_options(document, name)
         if document.get("save_project") is not None:
             save_project = _project_name(document["save_project"], name)
+        save_chat = _project_chat(document, name)
         settings = document.get("settings") or {}
         document = document.get("steps")
         if not isinstance(settings, dict):
@@ -268,6 +261,7 @@ def parse_scenario(text, name="scenario", path=None):
         raise ScenarioError(str(error))
     scenario = Scenario(name, steps, settings, path, motion, record, save_project, stale, record_target, pop_check, realism)
     scenario.stub = stub
+    scenario.save_chat = save_chat  # the open AI chat goes into the saved bundle
     scenario.test_account = bool(test_account)  # launch signed in as the fixed test account
     return scenario
 
@@ -779,13 +773,14 @@ class Runner:
     def _save_project(self):
         """Saves over an earlier run's bundle. Returns an error message, or "" when it worked."""
         path = os.path.join(self.out_dir, self.scenario.save_project + ".agsproj")
+        args = dict({"path": path}, **({"chat": True} if self.scenario.save_chat else {}))
         shutil.rmtree(path, ignore_errors=True)
         try:
-            reply = self.app.call("saveProject", path=path)
+            reply = self.app.call("saveProject", **args)
         except TestModeError as error:
-            self._record(0, "saveProject", {"path": path}, None, False, str(error))
+            self._record(0, "saveProject", args, None, False, str(error))
             return str(error)
-        self._record(0, "saveProject", {"path": path}, reply, True)
+        self._record(0, "saveProject", args, reply, True)
         moved = localise_scratch_files(path, self.settings_dir)
         if moved:
             self._record(0, "localiseFiles", {"files": moved}, None, True)
@@ -996,4 +991,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    runner_signals.exit_on_signals()
     sys.exit(main())

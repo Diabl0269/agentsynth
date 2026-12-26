@@ -91,7 +91,7 @@ struct Rig {
         host.audioBlock();
         panel.updateFromTransport(transport.getPositionSnapshot(), 0.0);
     }
-    void space() { // the song's Play / Stop (Space reaches it through the transport bar's button)
+    void mousePlay() { // the transport bar's Play button by mouse (Space ends a clip loop first instead)
         panel.getTransportBar().getPlayStopButton().onClick();
         poll();
         poll();
@@ -149,7 +149,7 @@ TEST(ClipPreviewTransportGuard, EveryPlayClipToggleAgreesWithTheAudioSideAcrossT
         agrees("press loops the clip");
         EXPECT_TRUE(r.host.running);
 
-        r.space();
+        r.mousePlay();
         agrees("the song starts: the loop ends");
         EXPECT_TRUE(r.songPlaying());
         EXPECT_FALSE(r.host.running);
@@ -164,8 +164,8 @@ TEST(ClipPreviewTransportGuard, EveryPlayClipToggleAgreesWithTheAudioSideAcrossT
         EXPECT_FALSE(r.host.running);
 
         press();
-        r.space();
-        r.space();
+        r.mousePlay();
+        r.mousePlay();
         EXPECT_FALSE(r.songPlaying());
         press();
         agrees("after the song played and stopped, press loops the clip again");
@@ -196,7 +196,7 @@ TEST(ClipPreviewTransportGuard, AReboundPlayClipKeyFollowsTheSameRules) {
             r.poll();
             r.poll();
         };
-        r.space();
+        r.mousePlay();
         press();
         EXPECT_FALSE(r.songPlaying());
         EXPECT_TRUE(r.host.running);
@@ -206,7 +206,7 @@ TEST(ClipPreviewTransportGuard, AReboundPlayClipKeyFollowsTheSameRules) {
 
 TEST(ClipPreviewTransportGuard, ASecondPressBeforeTheSongHasStoppedTakesTheSwitchBack) {
     Rig r(false);
-    r.space();
+    r.mousePlay();
     r.panel.getPianoRoll().keyPressed(kShiftSpace); // the song's stop is asked, not yet applied
     EXPECT_TRUE(r.loop().isWaitingForSongStop());
     EXPECT_FALSE(r.loop().isPlaying()) << "never lit before the loop really runs";
@@ -220,7 +220,7 @@ TEST(ClipPreviewTransportGuard, ASecondPressBeforeTheSongHasStoppedTakesTheSwitc
 
 TEST(ClipPreviewTransportGuard, ClosingTheEditorWhileWaitingForTheSongToStopCancelsTheLoop) {
     Rig r(false);
-    r.space();
+    r.mousePlay();
     r.panel.getPianoRoll().keyPressed(kShiftSpace);
     ASSERT_TRUE(r.loop().isWaitingForSongStop());
     r.panel.getPianoRoll().closeRoll();

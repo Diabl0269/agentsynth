@@ -2,7 +2,9 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -19,10 +21,10 @@
 #include "SongPlanCard.h"
 #include "ThinkingDots.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
-#include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/DrawnMuted.h"
@@ -53,8 +55,7 @@ public:
 
         // The bubble itself is the list item and speaks the whole message (see
         // createAccessibilityHandler); the text view inside is a Tab stop for selecting and copying.
-        setTitle(synth::ui::describeChatMessageForAccessibility(
-            role, text, data.planOk && data.planJson.isNotEmpty() && !data.song));
+        setTitle(EditWatch::spokenName(data));
         // The text is a read-only editor (SelectableChatText): the mouse selects it, Cmd+C copies, Cmd+A selects all,
         // and a right click offers Copy. It always holds the whole text at full height; textClip shows the first six
         // lines of it while the message is folded, so nothing is ever cut with an ellipsis.
@@ -168,11 +169,12 @@ public:
     void paintOverChildren(juce::Graphics& g) override {
         // The card a reply builds on stays lit: an accent edge of its own, never studioglow (which is off in Flat depth
         // and under Reduce Motion, where this state must still show).
-        if (cardLit && card() != nullptr) {
-            g.setColour(themeColors().accent);
+        const float edge = litFade_ != nullptr ? litFade_->alpha() : (cardLit ? 1.0f : 0.0f);
+        if (edge > 0.0f && card() != nullptr) {
+            g.setColour(themeColors().accent.withMultipliedAlpha(edge));
             g.drawRoundedRectangle(card()->getBounds().toFloat().expanded(2.0f), 8.0f, 2.0f);
         }
-        if (textView.focusedByKeyboard())
+        if (textView.focusedByKeyboard() && synth::ui::focusMarksShown())
             synth::ui::paintFocusRingAlways(g, getLocalBounds().reduced(2).toFloat(), *this, 10.0f);
     }
 
@@ -299,11 +301,20 @@ public:
     // Reply on a card (CardReplyViews.h): the corner button, the quote line of a reply, the "On top of" link of an
     // answer.
     std::int64_t replyMessageId() const override { return messageId; }
-    void setCardLit(bool lit) override {
-        if (lit != cardLit) {
-            cardLit = lit;
-            repaint();
+    void setCardLit(bool lit, bool animate) override {
+        if (lit == cardLit)
+            return;
+        cardLit = lit;
+        if (animate && litFade_ == nullptr) {
+            litFade_ = std::make_unique<synth::ui::ShownFade>(*this);
+            litFade_->onFrame = [this] { repaint(); };
+            litFade_->jumpTo(lit ? 0.0f : 1.0f);
         }
+        if (animate)
+            litFade_->fadeTo(lit ? 1.0f : 0.0f, lit ? 160.0 : 320.0, synth::ui::easeOutCubic);
+        else
+            litFade_.reset();
+        repaint();
     }
     int cardHeadY() const override { return card() != nullptr ? card()->getY() : 0; }
     void focusOfChildComponentChanged(FocusChangeType) override {
@@ -398,7 +409,7 @@ private:
         const bool planning = phase == SongSession::Phase::ready || phase == SongSession::Phase::replanning ||
                               phase == SongSession::Phase::dismissed;
         if (planning) {
-            SongPlanCard::Actions actions{hooks.onBuild, hooks.onReplan, hooks.onCancelPlan};
+            SongPlanCard::Actions actions{hooks.onBuild, hooks.onReplan, hooks.onCancelPlan, hooks.onPlace};
             songPlanCard = std::make_unique<SongPlanCard>(*session, std::move(actions));
             songCard = songPlanCard.get();
         } else {
@@ -522,7 +533,8 @@ private:
     std::unique_ptr<AIChatNotice> notice;
     std::int64_t messageId = 0;
     bool cardLit = false;
-    std::unique_ptr<juce::Component> topRow; // a reply's quote line, or an answer's "On top of" row
+    std::unique_ptr<synth::ui::ShownFade> litFade_; // the accent edge fading in or out
+    std::unique_ptr<juce::Component> topRow;        // a reply's quote line, or an answer's "On top of" row
     std::unique_ptr<CardReplyCorner> corner;
     std::unique_ptr<AiCardDragSource> cardDrag;     // last: it leaves the card before the card goes
     std::unique_ptr<UserEditViews> edit;            // a user message's pencil, version switcher, editor and question
@@ -675,6 +687,8 @@ void AIChatComponent::layoutMessageList(int listWidth) {
             h = bubble->getRequiredHeight(w);
         } else if (child == followUps_.get()) {
             continue; // placed with the reply it belongs to
+        } else if (editWatch_->placeNote(child, listWidth, y)) {
+            continue;
         } else if (child == waitingSpinner) {
             continue; // sits inside the waiting label's row below
         } else if (dynamic_cast<juce::Label*>(child)) {
@@ -779,6 +793,7 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
 void AIChatComponent::updateChatDisplay() {
     dropWaitingRow();
     messageList.removeChildComponent(followUps_.get()); // kept across redraws, so it can fade out
+    editWatch_->detachNote();
     messageList.deleteAllChildren();
 
     if (firstBuiltMessage_ > messages.size())
@@ -787,7 +802,7 @@ void AIChatComponent::updateChatDisplay() {
         messageList.addAndMakeVisible(makeBubbleAt(i));
     messageList.addChildComponent(*followUps_); // after every bubble: a bubble's child index is its message index
 
-    if (isWaitingForResponse && songBuildIndex < 0) {
+    if (isWaitingForResponse && songBuildIndex < 0 && !editWatch_->cardShowsWait()) {
         // The thinking row: a pulsing dot and the elapsed-time line, in the chat itself. The first time a wait starts
         // it fades in; a rebuild during the same wait keeps it showing.
         waitingSpinner = new ThinkingDots();
@@ -808,6 +823,7 @@ void AIChatComponent::updateChatDisplay() {
             waitingRowShown_ = true;
         }
     }
+    editWatch_->attachNote();
 
     updateExportButton();
     updateEmptyState();
@@ -872,6 +888,11 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     };
     hooks.onReplan = [later, i](int length, int detail) {
         later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });
+    };
+    // At once, unlike the rest: the card stays, and a second arrow press has to start from the first one's choice.
+    hooks.onPlace = [safeThis, i](planplace::Choice choice) {
+        if (auto* self = safeThis.getComponent())
+            self->placing_->pickSong(i, choice);
     };
     return hooks;
 }

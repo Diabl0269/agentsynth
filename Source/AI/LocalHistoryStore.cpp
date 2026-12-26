@@ -1,5 +1,6 @@
 #include "LocalHistoryStore.h"
 #include "../UserSettings.h"
+#include "Project/SafeFileWrite.h"
 #include <algorithm>
 
 namespace synth {
@@ -342,7 +343,7 @@ bool LocalHistoryStore::save(const juce::File& dir, const LocalConversation& con
     if (file == juce::File())
         return false;
 
-    bool ok = file.replaceWithText(juce::JSON::toString(conversationToVar(conversation)));
+    bool ok = writeTextSafely(file, juce::JSON::toString(conversationToVar(conversation)));
     if (ok)
         pruneOldConversations(dir, retentionDays);
     return ok;
@@ -457,7 +458,7 @@ bool LocalHistoryStore::saveOverlay(const juce::File& dir, const std::map<juce::
         entry->setProperty("hidden", value.hidden);
         root->setProperty(juce::Identifier(id), juce::var(entry.get()));
     }
-    return overlayFile(dir).replaceWithText(juce::JSON::toString(juce::var(root.get())));
+    return writeTextSafely(overlayFile(dir), juce::JSON::toString(juce::var(root.get())));
 }
 
 void LocalHistoryStore::applyOverlay(std::vector<LocalConversationSummary>& list,
@@ -558,6 +559,9 @@ void LocalHistoryStore::pruneOldConversations(const juce::File& dir, int retenti
     }
 
     // Hard cap, independent of (and enforced after) the age-based rule above.
+    // The list never holds more chats than there are files, so opening every file to sort them waits for that.
+    if (dir.getNumberOfChildFiles(juce::File::findFiles, "*.json") <= kHardCapFiles)
+        return;
     auto remaining = list(dir); // re-list: age pruning above may have removed files
     if ((int)remaining.size() > kHardCapFiles) {
         // remaining is sorted updatedAt descending (most recent first) — drop from the tail

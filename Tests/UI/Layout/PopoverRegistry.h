@@ -23,6 +23,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Chrome/ColourPickerPopupShow.cpp", {"ColourPickerPopup"}},
         {"Source/UI/DrumMachine/DrumMachineIdeas.cpp", {"DrumIdeasPanel"}},
         {"Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp", {"CardLayoutControlPanel"}},
+        {"Source/UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.cpp",
+         {"CardLayoutControlPanel"}},
         {"Source/UI/Graph/ControlStyle/ControlStyleMenu.cpp", {"ControlStylePanel"}},
         {"Source/UI/Graph/GraphEditor/GraphEditorMacroPrompts.cpp", {"ColourPickerPopup"}},
         {"Source/UI/Graph/HostedOutputs/HostedOutputsStrip.h", {"HostedOutputsPanel"}},
@@ -39,6 +41,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp", {"AddControllerPopover"}},
         {"Source/UI/Mixer/MixerInsertList/MixerInsertListEdits.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelColour.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompare.cpp", {"EQComparePopover"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompare.h", {"EQComparePopover"}},
         {"Source/UI/ModuleViews/EQCurveTypeMenu.cpp", {"EQBandTypeMenu"}},
         {"Source/UI/ModuleViews/EQHintLine.cpp", {"EQKeyList"}},
         {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},
@@ -49,6 +53,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/ModuleViews/StepGrid/StepGridChordActions.cpp", {"StepGridChordPicker"}},
         {"Source/UI/ModuleViews/StepGrid/StepGridComponent.h", {"StepGridRandomizePanel"}},
         {"Source/UI/ModuleViews/StepGrid/StepGridToolActions.cpp", {"StepGridRandomizePanel"}},
+        {"Source/UI/PianoRoll/PianoRollComponent/PianoRollGroove.cpp", {"GrooveFeelPanel"}},
+        {"Source/UI/PianoRoll/PianoRollComponent/PianoRollGrooveState.h", {"GrooveFeelPanel"}},
         {"Source/UI/PianoRoll/ScaleAssistPanel.cpp", {"KeyPicker"}},
         {"Source/UI/Settings/AccountSettingsTab.cpp", {"AccountFlowPanel"}},
         {"Source/UI/Settings/AppearanceSettingsTab.cpp", {"juce::ColourSelector"}},
@@ -89,6 +95,10 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
         {"Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp", "ModChipFade"},
         // The box every drag readout draws (the morph map's value, the Draw pen's count beside the pointer).
         {"Source/UI/Layout/PointerChip/DragReadout.cpp", "ShownFade"},
+        // The live scope beside a cable: a child of the canvas, faded by its FadeVisibility.
+        {"Source/UI/Graph/CableScope/CableScopePopup.cpp", "fade_.setShown"},
+        // What a clash on the EQ window's plot is: a child of the plot, faded by its FadeVisibility.
+        {"Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp", "tipFade_.setShown"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };

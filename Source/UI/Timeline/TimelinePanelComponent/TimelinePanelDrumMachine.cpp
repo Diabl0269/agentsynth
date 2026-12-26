@@ -7,6 +7,7 @@
 #include "TimelinePanelComponent.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -100,8 +101,27 @@ void TimelinePanelComponent::wireDrumMachine() {
 // Both views of a drum clip show the same switch in the same place. The drum toolbar is the reference, so its rect is
 // handed to the roll rather than worked out twice.
 void TimelinePanelComponent::placeRollViewSwitch() {
-    if (pianoRoll_.isOpen() && isDrumKitClip(pianoRoll_.getClipId()))
-        pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
+    if (!pianoRoll_.isOpen() || !isDrumKitClip(pianoRoll_.getClipId()))
+        return;
+    const auto slot = drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()); // lays the drum toolbar out first
+    pianoRoll_.setViewSwitchSlot(slot, drum_->grid.getBackButtonBounds());
+}
+
+// What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
+// song. A loop still waiting for the song to stop is cancelled; the song was already told to stop.
+bool TimelinePanelComponent::stopClipLoopIfRunning() {
+    const bool songPlaying = transport_ != nullptr && transport_->getPositionSnapshot().playing;
+    bool stopped = false;
+    for (auto* loop : {&pianoRoll_.getClipLoop(), &drum_->grid.getClipLoop()}) {
+        if (loop->isWaitingForSongStop())
+            stopped = true;
+        else if (loop->isPlaying())
+            stopped = stopped || (!songPlaying && loop->isLoopRunning());
+        else
+            continue;
+        loop->stop();
+    }
+    return stopped;
 }
 
 // Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track

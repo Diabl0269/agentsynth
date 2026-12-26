@@ -1,9 +1,8 @@
-# A lit inline chip keeps its whole fill when the keyboard ring is on it: the timeline's Snap and Sizing (and Add Track
-# beside them) stand in buttons with room for the focus ring, so the ring stands clear of the chip and the lit fill is
-# the same box with and without the ring.
+# The keyboard ring on a chip of the timeline's bar runs inside the chip: the chip is the same box with and without it,
+# and a lit Snap's fill steps in from the ring. Add Track above the track list keeps its ring outside the chip.
 #
 # What a keyboard user does: opens the timeline, sees Snap lit, presses Cmd+Shift+Up (the ring lands on Play), then Right
-# eighteen times to Snap (ring on a lit Snap), Return twice (off, then on: the lit fade is filmed), Left twice to Clip sizing. These chips do not
+# sixteen times to Snap (ring on a lit Snap), Return twice (off, then on: the lit fade is filmed), Left to Clip sizing. These chips do not
 # take focus on a click, so the keyboard ring is the one that can sit on them. Proof marks: check 1, the ring on the lit
 # Snap; check 2, the ring on Sizing. Screenshots (the chip at 8x): snap-lit-unfocused, add-track-rest, sizing-ring,
 # snap-lit-ring, snap-off-ring, snap-lit-ring-again, plus the whole row at the two marks.
@@ -41,8 +40,6 @@ steps:
   - key: {keys: right}
   - key: {keys: right}
   - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
   - wait: {settleMs: 300}
   - key: {keys: right}
   - expect: {id: timelineTopBarRing, topBarRing: "Snap"}
@@ -59,7 +56,6 @@ steps:
   - screenshot: {id: timelineSnapToggle, name: snap-lit-ring, scale: 8}
   - screenshot: {id: timelinePanel, name: row-snap-lit-ring}
   - mark: {check: 1, name: snap-lit-ring}
-  - key: {keys: left}
   - key: {keys: left}
   - expect: {id: timelineTopBarRing, topBarRing: "Clip sizing"}
   - wait: {settleMs: 500}

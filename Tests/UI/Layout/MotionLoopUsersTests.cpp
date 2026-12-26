@@ -40,11 +40,14 @@ TEST_F(MotionLoopUsers, EveryTimeDrivenLoopFollowsTheAnimationsSetting) {
     const std::regex periodic(R"(std::sin\(|std::cos\(|std::fmod\(|\bfmod\()");
     const std::regex phaseStep(R"([A-Za-z]*[Pp]hase\s*\+=)");
     const std::regex follows(R"(loopRate\(|prefersReducedMotion\(|animationsOff\()");
+    using synth::test::source_scan::mentionsAny;
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file.rfind("Source/UI/", 0) != 0)
             continue;
-        const bool isLoop = (std::regex_search(text, clockLoop) && std::regex_search(text, periodic)) ||
-                            std::regex_search(text, phaseStep);
+        const bool isLoop =
+            (mentionsAny(text, {"getMillisecondCounter"}) && std::regex_search(text, clockLoop) &&
+             mentionsAny(text, {"std::sin(", "std::cos(", "fmod("}) && std::regex_search(text, periodic)) ||
+            (mentionsAny(text, {"hase"}) && std::regex_search(text, phaseStep));
         if (!isLoop || kNotALoop.count(file) > 0)
             continue;
         EXPECT_TRUE(std::regex_search(text, follows))

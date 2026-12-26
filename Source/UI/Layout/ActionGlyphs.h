@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -27,6 +26,10 @@
 //   shelves, cuts, notch, band pass, tilt). Unlike the others it fills a 7:5 box (not a square) in `area`. Every
 //   surface that shows a band's type draws it (the strip chip, the readout, the type pill, the type menu); the name is
 //   for tooltips and screen readers.
+namespace synth::eq {
+enum class BandType; // ParametricEQBandTypes.h
+}
+
 namespace synth::ui {
 
 enum class VoiceGlyph { mono, poly, mixed };
@@ -47,6 +50,11 @@ void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
 
 /** "Edit this" -- a pencil on the diagonal. A Knowledge note's edit button draws it. */
 void paintPencilGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
+/** "Show the takes of this track" -- three stacked lines of unequal length, filling the square exactly (the ink touches
+ *  all four edges of the largest square in `area`) so a number beside it can share its vertical centre. The track
+ *  header's takes button draws it. */
+void paintTakesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink);
 
 /** "Remove this" -- a cross. A Knowledge note's delete button draws it. */
 void paintCrossGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);

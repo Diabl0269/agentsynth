@@ -99,7 +99,7 @@ room every section gets its full shared height and the fader takes the rest.
 
 **Every fader, pan and M or S gesture is exactly one undo step.** `MixerFader` binds its slider 1:1 to
 the strip's `gain` parameter via `juce::SliderParameterAttachment` and brackets the gesture through
-`parameterGestureChanged` to `AppUndoManager::captureBeforeState`/`pushSnapshotFromCapture`.
+`parameterGestureChanged` to `AppUndoManager::beginGesture`/`endGesture`.
 
 The Mixer's tab key is its place in the tab strip (`Cmd+2` by default, `showDockTab2`): it opens the bottom dock on the
 Mixer tab if it's hidden and switches to it; a second press is a no-op — see [**The tab strip**](#the-tab-strip) below for the
@@ -273,9 +273,8 @@ stays in the strip and active, exactly what makes this "both places" rather than
 `juce::SliderParameterAttachment` bind to the SAME live `juce::AudioParameterFloat`, and JUCE
 notifies every registered listener on a parameter change regardless of which attachment wrote it. A
 drag gesture bracketed from EITHER view still produces exactly one undo step:
-`AppUndoManager::capturedBeforeState` is a single shared field guarded by `isVoid()`, so a second
-`captureBeforeState`/`pushSnapshotFromCapture` pair from the other view's own parameter listener is
-a harmless no-op (`BottomDockMixerMirrorTests.cpp` pins this with a real synthesized drag on one
+overlapping `beginGesture`/`endGesture` pairs share one capture, which the first opens and the last to end
+records, so the other view's own parameter listener adds no step (`BottomDockMixerMirrorTests.cpp` pins this with a real synthesized drag on one
 view and an edit-serial assertion). **Mute/Solo/pan-law also sync live**, through a separate,
 explicit path: `MixerColumnComponent`/`MixerMasterColumn::onLiveStateChanged` fires at the end of a
 real interactive toggle/pick (never a rebuild-driven state application), bubbles to
@@ -612,21 +611,18 @@ columns scroll, and it is shown even with no columns -- `Add Bus` is how an empt
 bus.
 
 - **Far left: the side-pane button.** Shows and hides the panel's [side pane](#side-pane-zones-and-visibility)
-  (a sidebar glyph, accent wash while the pane is open); Cmd+Shift+B does the same.
-- **Left, after it: Inserts / Sends / EQ toggles.** Compact inline `ToolbarButton`s ([inline
-  buttons](../layout/chrome.md#inline-buttons)): an accent icon chip with the name beside it, solid with a faint pill
-  while on. A captioned compact chip keeps `kChipRingRoom` (4.5 px) clear inside its button on every side (the
-  bar is 32 px tall for it), so the focus ring a click gives it stands off the lit tile and the tile is the same size
-  focused or not. On means the section is shown. A click calls `MixerSectionLayout::toggleHidden` -- the same commit and
+  (a sidebar glyph, on the accent while the pane is open); Cmd+Shift+B does the same.
+- **Left, after it: Inserts / Sends / EQ toggles.** Compact [neutral chips](../layout/chrome.md#neutral-chips), 20 px
+  high in the 32 px bar: icon and name in one chip, the accent while on, the focus ring inside the chip. On means the section is shown. A click calls `MixerSectionLayout::toggleHidden` -- the same commit and
   persist path a hidden section's strip uses. The layout stays the source of truth: the toggles are re-read
   from it after every layout change (`MixerPanelToolbar::refresh()`), so clicking a column's
   collapsed strip flips the toggle back on. Their accessible names are "Inserts", "Sends" and "EQ"
   with the toggle state; the tooltip says "Hide Sends" / "Show Sends" plus the current binding. With the
   mixer focused, **Ctrl+I / Ctrl+S / Ctrl+E** (Ctrl+Alt+letter on Windows/Linux) do the same, rebindable
   in the Mixer shortcut category ([shortcuts](../control/shortcuts.md#mixer)).
-- **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too (violet and amber chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
+- **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too, all [neutral chips](../layout/chrome.md#neutral-chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
   `resetAllMeterReadouts()`; "Add Bus" calls `createBus()` then `rebuild()`, so the new bus's column is there at once.
-- **Labels.** "Show button labels" applies here: off, each button is its icon chip alone (name in the tooltip, bar
+- **Labels.** "Show button labels" applies here: off, each chip slides to its icon alone (name in the tooltip, bar
   still 32 px, accessible names unchanged), live in a detached window too (`setToolbarLabelsShown`).
 - **Tab stops.** The three toggles, Reset Meters and Add Bus are each their own Tab stop, with a name and a tooltip;
   see [Header controls and names](#header-controls-and-names). Tab on the mixer enters them as one group and the arrows move inside it ([top bar keys](top-bar-keys.md#tab-the-top-bar-is-one-stop)).
@@ -699,8 +695,8 @@ live in one `MixerSectionLayout` (`Source/UI/Mixer/MixerSections/`) that `MixerP
 owns; every strip column and Master resolve their geometry from it with
 `MixerSectionLayout::resolve(columnHeight)`, which depends only on the layout and the column height.
 **A column never sizes a section to its own content.** A column with fewer rows leaves the rest of
-the section empty; Master (no sends, EQ or pan) leaves those rows blank so its Inserts
-row and fader still line up; Direct has none of the rows and stays as it was. A standalone column
+the section empty; Master (no sends, EQ or pan) leaves the first two blank and shows its
+[loudness readouts](loudness.md) in the pan row, so its Inserts row and fader still line up; Direct has none of the rows and stays as it was. A standalone column
 (no panel, e.g. a test) falls back to its own private layout.
 
 - **Defaults.** Inserts 4 rows plus "+ Insert" (5 x 18 = 90 px), Sends 2 rows plus "+ Send"
@@ -785,7 +781,7 @@ the bottom dock with `"timeline"`. `MixerPanelComponent` is the region's focusab
 pan, M and S) — the same focus-trap avoidance `TimelineTrackHeaderComponent` uses, one level higher, since a column hosts
 several controls. The deliberate exceptions are small icon buttons that take no key beyond Return and Space, so every
 other key still bubbles to the panel: the toolbar's buttons, the header's colour dot (Return only: Space still plays) and sources badge, and the
-bypass button on every insert and send row and beside the EQ curve (each a Tab stop with a name, a tooltip and the accent focus ring). The one other focusable element is the side pane's channel list, which has keys of its own ([side pane](#side-pane-zones-and-visibility)) and passes every other key up to the panel.
+bypass button and delete cross on every insert and send row, hidden at rest ([icons at rest](edit-on-canvas.md#icons-at-rest)), and the bypass beside the EQ curve (each a Tab stop with a name, a tooltip and the accent focus ring). The one other focusable element is the side pane's channel list, which has keys of its own ([side pane](#side-pane-zones-and-visibility)) and passes every other key up to the panel.
 
 `MixerPanelKeyboard.cpp` (`Source/UI/Mixer/MixerPanelComponent/`) owns `keyPressed()`:
 
@@ -817,7 +813,7 @@ bypass button on every insert and send row and beside the EQ curve (each a Tab s
 Row focus is panel state (`MixerPanelComponent::rowFocus_`, a `MixerRowRef` of kind and index, in
 `MixerRowFocus.h`), not real focus on a child, so the panel stays the single focusable leaf.
 `MixerPanelRowKeyboard.cpp` owns it. Rows walk in layout order -- inserts, sends, then the EQ curve (one `MixerRowKind::Eq` row while the strip has an EQ: its ring is the curve, its text the curve's title, Return selects the EQ on the canvas as a click does, B bypasses the EQ, and Delete and Alt+arrows do nothing there), then the strip's Output chip (one `MixerRowKind::Output` row in the app, never the plugin: its ring is the chip, its text "Bass output, 3/4" plus the fallback when the pair is not playing, Return opens the Output menu beside the chip; B, Delete and Alt+arrows do nothing there; [output-pairs](output-pairs.md)) -- and only for sections that are shown: hiding
-a section moves the focus to a row of another, or back to column mode when none is left. Master has insert rows only; Direct has none. A user's pick of an insert or a send puts the row focus on the row just made (the lists report it through `onModuleAdded`/`onSendAdded` while the edit applies, since the edit's own graph change can free the list; the panel applies it after the rebuild, `pendingAddedRow_`), so Alt+Up and Delete act on it at once.
+a section moves the focus to a row of another, or back to column mode when none is left. Master has its insert rows, then its two [loudness readouts](loudness.md#keyboard) (`MixerRowKind::Loudness`); Direct has none. A user's pick of an insert or a send puts the row focus on the row just made (the lists report it through `onModuleAdded`/`onSendAdded` while the edit applies, since the edit's own graph change can free the list; the panel applies it after the rebuild, `pendingAddedRow_`), so Alt+Up and Delete act on it at once.
 
 
 - **Up and Down** step rows, clamped at the bottom; Up on the first row returns to the column. **Left and Right** lower and raise the focused
@@ -830,7 +826,7 @@ a section moves the focus to a row of another, or back to column mode when none 
   [Bypassing a row](#bypassing-a-row).
 - **Return** on an insert selects its module on the canvas, the same `selectOnCanvas` the EQ thumbnail's
   click and the header's "Edit on canvas" button use; on a split row it opens or folds the paths, and on the
-  last insert row, "+ Insert", it opens the effect picker ([adding an insert](mixer.md#adding-an-insert)). **Delete** or **Backspace** removes the send or
+  last insert row, "+ Insert", it opens the effect picker ([adding an insert](mixer.md#adding-an-insert)). A mouse press (either button) on an insert or send row, or on one of its controls, puts the same ring there and the keys on the panel before any menu or picker opens; the ring stays while that pop-up holds the keys and goes when they leave for something else (a press on the canvas). The lists and row buttons never take the keys from a mouse press, so JUCE cannot hand them on to the column's first child, the colour dot; Escape from the effect picker gives the keys back to the panel. **Delete** or **Backspace** removes the send or
   insert through `MixerSendList::removeRow()` / `MixerInsertList::removeRow()` -- the paths their menus
   use, undoable -- and a branching insert chain (read-only) keeps its rows. **Esc** returns to column mode.
 - Removing a row rebuilds the mixer and destroys the list that did it, so the panel touches nothing of
@@ -878,7 +874,7 @@ shortcut (`"Hide Sends  (Ctrl+S)"`) and follow a rebind. `AppLookAndFeel::drawDr
 ring for the toggles.
 
 Every control in every strip carries a name and a tooltip: the fader and pan sliders, M and S, the meter and its
-peak readout, the EQ thumbnail, the channel name, colour dot and sources badge, the per-row bypass buttons, the chip, the send knobs and mute buttons, and the send and
+peak readout, the EQ thumbnail, the channel name, colour dot and sources badge, the per-row bypass buttons and delete crosses, the chip, the send knobs and mute buttons, and the send and
 insert lists (their tooltip follows the part of a row under the pointer). `AccessibilityCoverageTests.cpp` audits a
 mixer with two tracks, a bus, a send, an insert and all three sections shown as the **Mixer** surface of the
 accessibility ratchet ([`docs/development/accessibility.md`](../development/accessibility.md)).

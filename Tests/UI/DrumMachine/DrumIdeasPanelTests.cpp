@@ -3,6 +3,7 @@
 
 #include "../PianoRoll/PianoRollTestHelpers.h"
 #include "DrumDocFollower.h"
+#include "DrumIdeasPanelFixture.h"
 #include "DrumMachineGrooveFixture.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -15,40 +16,8 @@ using synth::ui::DrumIdeasPanel;
 using synth::ui::DrumMachineComponent;
 using synth::ui::drumideas::Style;
 
-namespace {
-
-struct IdeasFixture {
-    TimelineDoc doc;
-    AppUndoManager undo;
-    DrumMachineComponent grid;
-    synth::TrackId track;
-    ClipId clip;
-    std::unique_ptr<DrumIdeasPanel> panel;
-    std::vector<std::pair<int, int>> auditions;
-
-    IdeasFixture() {
-        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
-        track = doc.addTrack(TrackKind::Midi, "Drums");
-        clip = doc.addClip(track, 0.0, 8.0, "Beat 1");
-        grid.setTimelineDoc(&doc);
-        grid.setUndoManager(&undo);
-        grid.setSize(1000, 360);
-        grid.openClip(clip);
-        synth::ui::test_hooks::drumIdeasPanelHookForTest() = [this](auto p) { panel = std::move(p); };
-        grid.getIdeasButton().onClick();
-        panel->setSeedForTest(100);
-        panel->onAudition = [this](int pitch, int velocity) { auditions.emplace_back(pitch, velocity); };
-    }
-    ~IdeasFixture() { synth::ui::test_hooks::drumIdeasPanelHookForTest() = nullptr; }
-
-    const synth::Clip& c() { return *doc.getClip(clip); }
-    size_t pitchCount(int pitch) {
-        return (size_t)std::count_if(c().notes.begin(), c().notes.end(),
-                                     [pitch](const auto& n) { return n.pitch == pitch; });
-    }
-};
-
-} // namespace
+using drum_test::IdeasFixture;
+using synth::ui::drumideas::Side;
 
 TEST(DrumIdeasPanelTest, TheButtonOpensThePanelAndIsNamedAndTipped) {
     IdeasFixture f;
@@ -60,29 +29,12 @@ TEST(DrumIdeasPanelTest, TheButtonOpensThePanelAndIsNamedAndTipped) {
     EXPECT_EQ(f.panel->getTitle(), "Ideas");
 }
 
-TEST(DrumIdeasPanelTest, EveryControlIsATabStopWithATitleAndATooltipInsideThePanel) {
-    IdeasFixture f;
-    int controls = 0;
-    for (auto* child : f.panel->getChildren()) {
-        if (!child->getWantsKeyboardFocus())
-            continue;
-        ++controls;
-        EXPECT_TRUE(child->getTitle().isNotEmpty()) << "a control has an accessible name";
-        auto* client = dynamic_cast<juce::SettableTooltipClient*>(child);
-        ASSERT_NE(client, nullptr);
-        EXPECT_TRUE(client->getTooltip().isNotEmpty()) << child->getTitle();
-        EXPECT_TRUE(f.panel->getLocalBounds().contains(child->getBounds())) << child->getTitle();
-    }
-    EXPECT_EQ(controls, 12 + 2 + 1 + 1 + 1 + 1 + 3 + 3 + 1)
-        << "starters, snare roll, tom fill, every 4th bar, amount, make, randomize, takes, picks, keep";
-}
-
 TEST(DrumIdeasPanelTest, AStarterFillsTheClipAsOneUndoStepAndAnnouncesIt) {
     IdeasFixture f;
     f.panel->getStarterButton(Style::House).onClick();
     EXPECT_FALSE(f.c().notes.empty());
     EXPECT_EQ(f.pitchCount(36), 8u) << "four on the floor across the two bars";
-    EXPECT_EQ(f.grid.getLastAnnouncement(), "Filled with House starter");
+    EXPECT_EQ(f.grid.getLastAnnouncement(), "Filled with House");
     f.undo.undo();
     EXPECT_TRUE(f.c().notes.empty());
     EXPECT_FALSE(f.undo.canUndo());
@@ -126,45 +78,31 @@ TEST(DrumIdeasPanelTest, ChangedCellsKeepAnOutlineThatEndsWithTheMotion) {
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }
 
-TEST(DrumIdeasPanelTest, MakeThreeTakesShowsThreePicturesAndNothingIsWrittenYet) {
-    IdeasFixture f;
-    f.panel->getStarterButton(Style::Rock).onClick();
-    f.undo.clearUndoHistory();
-    const auto before = f.c().notes.size();
-    for (int i = 0; i < 3; ++i)
-        EXPECT_TRUE(f.panel->getTakeGrid(i).isEmptyTake());
-    f.panel->getMakeTakesButton().onClick();
-    for (int i = 0; i < 3; ++i)
-        EXPECT_FALSE(f.panel->getTakeGrid(i).isEmptyTake());
-    EXPECT_NE(f.panel->getTakeGrid(0).getNotes().size() * 1000 + f.panel->getTakeGrid(0).getNotes()[0].velocity,
-              f.panel->getTakeGrid(1).getNotes().size() * 1000 + f.panel->getTakeGrid(1).getNotes()[0].velocity + 1)
-        << "sanity: separate takes";
-    EXPECT_EQ(f.c().notes.size(), before);
-    EXPECT_FALSE(f.undo.canUndo());
-}
-
-TEST(DrumIdeasPanelTest, PickReplacesThisClipsPatternWithNoNewClipAndOneUndoStep) {
+TEST(DrumIdeasPanelTest, UseThisReplacesThisClipsPatternWithNoNewClipAndOneUndoStep) {
     IdeasFixture f;
     f.panel->getStarterButton(Style::Rock).onClick();
     ASSERT_TRUE(f.doc.setClipHumanise(f.clip, 0.4));
+    f.grid.refreshFromDoc();
+    f.panel->refresh();
+    f.chooseSide(Side::Change);
     f.undo.clearUndoHistory();
     const auto original = f.c().notes;
     f.panel->getMakeTakesButton().onClick();
     const auto take = f.panel->getTakeGrid(1).getNotes();
-    f.panel->getPickButton(1).onClick();
+    f.panel->getUseButton(1).onClick();
 
     EXPECT_EQ(f.doc.getTrackForClip(f.clip)->clips.size(), 1u) << "no new clip";
     EXPECT_EQ(f.grid.getClipId(), f.clip) << "the grid stays on this clip";
     EXPECT_EQ(f.c().notes.size(), take.size());
     EXPECT_DOUBLE_EQ(f.c().humanise, 0.4) << "the groove stays";
-    EXPECT_NE(f.grid.getLastAnnouncement().indexOf("Replaced this clip"), -1);
+    EXPECT_EQ(f.grid.getLastAnnouncement(), "Take 2 is in your clip");
     f.undo.undo();
     EXPECT_EQ(f.c().notes.size(), original.size());
     EXPECT_FALSE(f.undo.canUndo()) << "one undo step";
 }
 
 // Regression test for FRO1049: Pick opened a new clip, and reopening the grid stopped the looping clip.
-TEST(DrumIdeasPanelTest, PickKeepsAPlayingClipLoopRunning) {
+TEST(DrumIdeasPanelTest, UsingATakeKeepsAPlayingClipLoopRunning) {
     IdeasFixture f;
     int starts = 0;
     int stops = 0;
@@ -176,38 +114,23 @@ TEST(DrumIdeasPanelTest, PickKeepsAPlayingClipLoopRunning) {
     f.grid.startClipPreview();
     ASSERT_TRUE(f.grid.isClipPreviewing());
     f.panel->getMakeTakesButton().onClick();
-    f.panel->getPickButton(0).onClick();
+    f.panel->getUseButton(0).onClick();
     EXPECT_TRUE(f.grid.isClipPreviewing()) << "the playing flag is unchanged";
     EXPECT_EQ(starts, 1) << "the loop is not restarted";
     EXPECT_EQ(stops, 0) << "and not stopped";
     f.panel->getMakeTakesButton().onClick();
-    f.panel->getPickButton(2).onClick();
+    f.panel->getUseButton(2).onClick();
     EXPECT_TRUE(f.grid.isClipPreviewing());
     EXPECT_EQ(stops, 0);
 }
 
-TEST(DrumIdeasPanelTest, TheReplaceSwitchIsGoneAndPickSaysItReplacesTheClip) {
+TEST(DrumIdeasPanelTest, TheReplaceSwitchIsGoneAndUseThisSaysItReplacesTheClip) {
     IdeasFixture f;
     for (auto* child : f.panel->getChildren())
         EXPECT_NE(child->getTitle(), "Replace this clip");
-    EXPECT_NE(f.panel->getPickButton(0).getTooltip().indexOf("replaces"), -1);
-    EXPECT_EQ(f.panel->getPickButton(0).getTooltip().indexOf("new clip"), -1);
-}
-
-TEST(DrumIdeasPanelTest, RandomizeKeepingKickAndSnareLeavesThemAloneAsOneUndoStep) {
-    IdeasFixture f;
-    f.panel->getStarterButton(Style::Rock).onClick();
-    f.undo.clearUndoHistory();
-    const auto kicks = f.pitchCount(36);
-    const auto snares = f.pitchCount(38);
-    f.panel->getKeepToggle().setToggleState(true, juce::dontSendNotification);
-    f.panel->getAmountSlider().setValue(90.0, juce::dontSendNotification);
-    f.panel->getRandomizeButton().onClick();
-    EXPECT_EQ(f.pitchCount(36), kicks);
-    EXPECT_EQ(f.pitchCount(38), snares);
-    f.undo.undo();
-    EXPECT_FALSE(f.undo.canUndo());
-    EXPECT_EQ(f.pitchCount(42), 16u) << "Rock's eighth-note hats are back";
+    f.panel->getMakeTakesButton().onClick();
+    EXPECT_NE(f.panel->getUseButton(0).getTooltip().indexOf("replaces"), -1);
+    EXPECT_EQ(f.panel->getUseButton(0).getTooltip().indexOf("new clip"), -1);
 }
 
 TEST(DrumIdeasPanelTest, CancelClosesThePanelAndReturnsTheFocusToTheButtonOnce) {
@@ -292,7 +215,7 @@ TEST(DrumIdeasPanelTest, TheFillsControlsAreTitledTippedAndInsideThePanelInTabOr
     EXPECT_LT(at(&f.panel->getStarterButton(Style::LoFi)), at(&roll));
     EXPECT_LT(at(&roll), at(&tom));
     EXPECT_LT(at(&tom), at(&every));
-    EXPECT_LT(at(&every), at(&f.panel->getAmountSlider()));
+    EXPECT_LT(at(&every), at(&f.panel->getSideSwitch()));
 }
 
 TEST(DrumIdeasPanelTest, ASnareRollReplacesTheLastBeatAsOneUndoStepWithTheOutlineAndAnAnnouncement) {
@@ -307,7 +230,7 @@ TEST(DrumIdeasPanelTest, ASnareRollReplacesTheLastBeatAsOneUndoStepWithTheOutlin
     EXPECT_EQ(f.pitchCount(38), 4u);
     EXPECT_EQ(f.pitchCount(42), 1u) << "the hat in the last beat went, the one before stayed";
     EXPECT_EQ(f.pitchCount(36), 1u) << "kicks stay";
-    EXPECT_EQ(f.grid.getLastAnnouncement(), "Added a snare roll");
+    EXPECT_EQ(f.grid.getLastAnnouncement(), "Snare roll added");
     EXPECT_TRUE(f.grid.isChangedOutlineActive(f.grid.rowOfPitch(38), 28));
     EXPECT_TRUE(f.grid.isChangedOutlineActive(f.grid.rowOfPitch(42), 28)) << "the removed hat's cell is outlined too";
     EXPECT_FALSE(f.grid.isChangedOutlineActive(f.grid.rowOfPitch(42), 24));
@@ -328,7 +251,7 @@ TEST(DrumIdeasPanelTest, ATomFillAndTheEveryFourthBarToggleReachTheClip) {
     f.panel->getTomFillButton().onClick();
     EXPECT_EQ(f.pitchCount(50), 4u) << "two fills of 2 steps each";
     EXPECT_EQ(f.pitchCount(45), 4u);
-    EXPECT_EQ(f.grid.getLastAnnouncement(), "Added a tom fill every 4th bar");
+    EXPECT_EQ(f.grid.getLastAnnouncement(), "Tom fill added every 4th bar");
     bool atFifteen = false, atThirtyOne = false;
     for (const auto& n : f.c().notes) {
         atFifteen = atFifteen || n.startBeat == 14.0;
@@ -352,6 +275,33 @@ TEST(DrumIdeasPanelTest, AFillLiftsAnEightStepGridToSixteenInTheSameUndoStep) {
     EXPECT_FALSE(f.undo.canUndo());
 }
 
+// The roll sounds the same on every grid, and the settings of the hits it keeps stay when it changes the grid.
+TEST(DrumIdeasPanelTest, ASnareRollKeepsItsOwnStepAndTheKeptHitsKeepTheirs) {
+    for (const int steps : {8, 16, 32, 64}) {
+        SCOPED_TRACE(steps);
+        IdeasFixture f;
+        ASSERT_TRUE(f.doc.setClipStepsPerBar(f.clip, steps));
+        auto kick = makeNote(1.0, 36, 0.25);
+        kick.repeat = 2;
+        kick.nudge = 0.25;
+        ASSERT_TRUE(f.doc.addNote(f.clip, kick).isValid());
+        f.grid.refreshFromDoc();
+        f.panel->getSnareRollButton().onClick();
+        int rolls = 0;
+        for (const auto& n : f.c().notes) {
+            if (n.pitch == 38 && n.repeat > 1) {
+                ++rolls;
+                EXPECT_DOUBLE_EQ(n.repeatStep.beats(4.0), 0.25);
+            }
+            if (n.pitch == 36) {
+                EXPECT_DOUBLE_EQ(n.repeatStep.beats(4.0), 4.0 / steps);
+                EXPECT_DOUBLE_EQ(n.nudgeStep.beats(4.0), 4.0 / steps);
+            }
+        }
+        EXPECT_EQ(rolls, 2);
+    }
+}
+
 TEST(DrumIdeasPanelTest, PickingATakeKeepsTheDrumsOwnLengthAndSwingAndTheGrid) {
     IdeasFixture f;
     f.panel->getStarterButton(Style::Rock).onClick();
@@ -360,8 +310,9 @@ TEST(DrumIdeasPanelTest, PickingATakeKeepsTheDrumsOwnLengthAndSwingAndTheGrid) {
     ASSERT_TRUE(f.doc.setClipRowSwing(f.clip, 38, 0.7));
     const int steps = f.c().stepsPerBar;
     f.undo.clearUndoHistory();
+    f.chooseSide(Side::Change);
     f.panel->getMakeTakesButton().onClick();
-    f.panel->getPickButton(0).onClick();
+    f.panel->getUseButton(0).onClick();
     EXPECT_EQ(f.c().stepsPerBar, steps);
     ASSERT_EQ(f.c().drumRows.size(), 2u);
     EXPECT_EQ(f.c().drumRows[0].pitch, 38);
@@ -426,44 +377,19 @@ TEST(DrumIdeasPanelTest, UndoingAPickThatLiftedTheGridStillShrinksTheHitsItAdded
 // Keys: a panel of controls takes Up and Down
 
 // Regression test for FRO1549: the Randomize panel took Escape only, so its controls were reached by Tab alone and the
-// arrows did nothing, unlike every other panel; keyboard-reach.
-TEST(DrumIdeasPanelTest, UpAndDownStepBetweenTheControlsInOrderAndStopAtTheEnds) {
+// arrows did nothing, unlike every other panel; keyboard-reach. The walk itself is driven with real keys in
+// DrumIdeasPanelSidesTests.cpp.
+TEST(DrumIdeasPanelTest, BothSidesControlsAreOnTheWalk) {
     IdeasFixture f;
-    f.panel->setSize(synth::ui::DrumIdeasPanel::kWidth, synth::ui::DrumIdeasPanel::kHeight);
-    f.panel->resized();
-    const auto stops = synth::ui::shownFocusableDescendants(*f.panel);
-    ASSERT_GE(stops.size(), 20u) << "starters, fills, the sliders, takes, picks and Randomize";
-    const juce::KeyPress down(juce::KeyPress::downKey, juce::ModifierKeys(), 0);
-    const juce::KeyPress up(juce::KeyPress::upKey, juce::ModifierKeys(), 0);
-    for (size_t i = 0; i + 1 < stops.size(); ++i) {
-        SCOPED_TRACE(stops[i]->getTitle().toStdString());
-        ASSERT_TRUE(f.panel->pressKeyForTest(down, stops[i]));
-        EXPECT_EQ(f.panel->getLastKeyStepForTest(), stops[i + 1]) << "Down goes to the next control";
+    f.panel->getStarterButton(Style::Rock).onClick();
+    for (const auto side : {Side::Change, Side::Randomize}) {
+        f.chooseSide(side);
+        const auto stops = synth::ui::shownFocusableDescendants(*f.panel);
+        for (auto* control : {static_cast<juce::Component*>(&f.panel->getSideSwitch()),
+                              static_cast<juce::Component*>(&f.panel->getAmountSlider()),
+                              static_cast<juce::Component*>(&f.panel->getMakeTakesButton())})
+            EXPECT_NE(std::find(stops.begin(), stops.end(), control), stops.end()) << control->getTitle();
     }
-    EXPECT_TRUE(f.panel->pressKeyForTest(down, stops.back()));
-    EXPECT_EQ(f.panel->getLastKeyStepForTest(), nullptr) << "Down on the last control stays there";
-    for (size_t i = stops.size() - 1; i > 0; --i) {
-        ASSERT_TRUE(f.panel->pressKeyForTest(up, stops[i]));
-        EXPECT_EQ(f.panel->getLastKeyStepForTest(), stops[i - 1]) << "Up goes to the previous control";
-    }
-    EXPECT_TRUE(f.panel->pressKeyForTest(up, stops.front()));
-    EXPECT_EQ(f.panel->getLastKeyStepForTest(), nullptr) << "Up on the first control stays there";
-}
-
-TEST(DrumIdeasPanelTest, TheRandomizeControlsAreOnTheUpDownWalkAndEscapeIsLeftToThePopover) {
-    IdeasFixture f;
-    f.panel->resized();
-    const auto stops = synth::ui::shownFocusableDescendants(*f.panel);
-    for (auto* control : {static_cast<juce::Component*>(&f.panel->getAmountSlider()),
-                          static_cast<juce::Component*>(&f.panel->getMakeTakesButton()),
-                          static_cast<juce::Component*>(&f.panel->getKeepToggle()),
-                          static_cast<juce::Component*>(&f.panel->getRandomizeButton())})
-        EXPECT_NE(std::find(stops.begin(), stops.end(), control), stops.end()) << control->getTitle();
-    EXPECT_FALSE(f.panel->pressKeyForTest(juce::KeyPress(juce::KeyPress::escapeKey), &f.panel->getRandomizeButton()))
-        << "Escape bubbles up to the popover, which closes it";
-    EXPECT_FALSE(f.panel->pressKeyForTest(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0),
-                                          &f.panel->getRandomizeButton()))
-        << "a shifted arrow is another action's chord";
 }
 
 //==============================================================================
@@ -587,6 +513,7 @@ TEST(DrumIdeasPanelTest, ThePickedStarterChipStaysLitAfterTheSliderAndMakeThreeT
     EXPECT_EQ(chip.getTitle(), "House starter, selected");
     EXPECT_TRUE(chip.isToggleable()) << "the screen reader hears a toggle";
     EXPECT_EQ(f.c().drumStyle, static_cast<int>(Style::House));
+    f.chooseSide(Side::Change);
     f.panel->getAmountSlider().setValue(80.0, juce::sendNotificationSync);
     f.panel->getMakeTakesButton().onClick();
     EXPECT_TRUE(chip.isSelected());
@@ -633,41 +560,32 @@ TEST(DrumIdeasPanelTest, OtherIdeasLeaveTheStoredGenreAlone) {
     IdeasFixture f;
     f.panel->getStarterButton(Style::Techno).onClick();
     f.panel->getSnareRollButton().onClick();
-    f.panel->getRandomizeButton().onClick();
-    f.panel->getMakeTakesButton().onClick();
-    f.panel->getPickButton(0).onClick();
+    for (const auto side : {Side::Randomize, Side::Change}) {
+        f.chooseSide(side);
+        f.panel->getMakeTakesButton().onClick();
+        f.panel->getUseButton(0).onClick();
+    }
     EXPECT_EQ(f.c().drumStyle, static_cast<int>(Style::Techno));
     EXPECT_TRUE(f.panel->getStarterChip(Style::Techno).isSelected());
-}
-
-TEST(DrumIdeasPanelTest, RandomizeReadsTheOneAmountSliderAsItsDensity) {
-    IdeasFixture f;
-    f.panel->getStarterButton(Style::Rock).onClick();
-    double seenDensity = -1.0;
-    f.panel->onRandomize = [&](double density, bool, int) { seenDensity = density; };
-    f.panel->getAmountSlider().setValue(73.0, juce::dontSendNotification);
-    f.panel->getRandomizeButton().onClick();
-    EXPECT_DOUBLE_EQ(seenDensity, 0.73);
-    for (auto* child : f.panel->getChildren())
-        EXPECT_NE(child->getTitle(), "Density") << "no second slider";
-    EXPECT_NE(f.panel->getAmountSlider().getTooltip().indexOf("Randomize"), -1);
 }
 
 TEST(DrumIdeasPanelTest, TakesLeanTowardTheStoredStyleMoreThanTakesWithoutOne) {
     IdeasFixture f;
     f.panel->getStarterButton(Style::Rock).onClick(); // a pattern that is not Funk, so leaning has hits to add
     f.doc.setClipDrumStyle(f.clip, synth::Clip::kNoDrumStyle);
-    f.panel->getAmountSlider().setValue(60.0, juce::dontSendNotification);
+    f.panel->refresh();
+    f.chooseSide(Side::Change);
+    f.panel->getAmountSlider().setValue(60.0, juce::sendNotificationSync);
     synth::ui::drumideas::Grid grid{f.c().lengthBeats, 4.0, 0.25};
     size_t without = 0, with = 0;
     for (int seed = 0; seed < 20; ++seed) {
         f.panel->setSeedForTest(seed * 3);
-        f.panel->setSelectedStyle(-1);
         f.panel->getMakeTakesButton().onClick();
         for (int t = 0; t < 3; ++t)
             without += starterHitsIn(f.panel->getTakeGrid(t).getNotes(), Style::Funk, grid);
     }
     f.doc.setClipDrumStyle(f.clip, static_cast<int>(Style::Funk));
+    f.panel->refresh();
     for (int seed = 0; seed < 20; ++seed) {
         f.panel->setSeedForTest(seed * 3);
         f.panel->getMakeTakesButton().onClick();
@@ -675,49 +593,4 @@ TEST(DrumIdeasPanelTest, TakesLeanTowardTheStoredStyleMoreThanTakesWithoutOne) {
             with += starterHitsIn(f.panel->getTakeGrid(t).getNotes(), Style::Funk, grid);
     }
     EXPECT_GT(with, without + 20) << "with " << with << " without " << without;
-}
-
-//==============================================================================
-// The panel's layout at its real width
-
-// Regression test for FRO1560: layout-overlap guard for the reshaped Ideas panel: nothing overlaps, every gap between
-// controls is at least the panel's gap, everything keeps the padding and the hint fits its two lines.
-TEST(DrumIdeasPanelTest, NothingOverlapsEveryGapBetweenControlsKeepsTheGapAndTheHintFitsAtTheRealWidth) {
-    IdeasFixture f;
-    constexpr int kGap = 6;
-    constexpr int kPad = 10;
-    f.panel->setSize(DrumIdeasPanel::kWidth, DrumIdeasPanel::kHeight);
-    f.panel->resized();
-    const auto children = f.panel->getChildren();
-    for (auto* a : children) {
-        EXPECT_TRUE(f.panel->getLocalBounds().reduced(kPad).contains(a->getBounds())) << a->getTitle();
-        for (auto* b : children) {
-            if (a >= b)
-                continue;
-            EXPECT_FALSE(a->getBounds().intersects(b->getBounds()))
-                << a->getTitle() << " / " << b->getTitle() << " overlap";
-            if (dynamic_cast<juce::Label*>(a) != nullptr || dynamic_cast<juce::Label*>(b) != nullptr)
-                continue; // a caption sits flush on what it names
-            const auto grown = a->getBounds().expanded(kGap - 1);
-            EXPECT_FALSE(grown.intersects(b->getBounds()))
-                << a->getTitle() << " / " << b->getTitle() << " are closer than " << kGap << " px";
-        }
-    }
-    int bottom = 0;
-    for (auto* child : children)
-        bottom = std::max(bottom, child->getBottom());
-    EXPECT_LE(bottom + kPad, f.panel->getHeight());
-    for (auto* child : children)
-        if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText().length() > 80) {
-            const float width = juce::GlyphArrangement::getStringWidth(label->getFont(), label->getText());
-            EXPECT_LE(width, label->getWidth() * 1.85f) << "the hint wraps to two lines";
-            EXPECT_EQ(label->getText(), "How much changes. Make 3 takes previews three versions to pick from, leaning "
-                                        "toward the lit style; Randomize replaces the pattern right away.");
-        }
-    // Make 3 takes and Randomize are side by side with equal widths.
-    auto& make = f.panel->getMakeTakesButton();
-    auto& random = f.panel->getRandomizeButton();
-    EXPECT_EQ(make.getY(), random.getY());
-    EXPECT_LE(std::abs(make.getWidth() - random.getWidth()), 1);
-    EXPECT_LT(make.getX(), random.getX());
 }

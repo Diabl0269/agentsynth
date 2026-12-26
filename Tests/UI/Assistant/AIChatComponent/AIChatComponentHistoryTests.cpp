@@ -789,7 +789,7 @@ TEST_F(AIChatComponentTest, EditPlanCardRejectionReasonIsNotClipped) {
         if (c == nullptr || reasonLabel != nullptr)
             return;
         if (auto* label = dynamic_cast<synth::SelectableChatText*>(c);
-            label != nullptr && label->getText().startsWith("This plan was rejected")) {
+            label != nullptr && label->getText().startsWith("This plan was not applied")) {
             reasonLabel = label;
             return;
         }

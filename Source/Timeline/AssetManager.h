@@ -8,7 +8,7 @@ namespace synth {
 /**
  * @class AssetManager
  * @brief The asset-lifecycle half of the audio-clip model — import-into-bundle, collect/clean of
- *        files no clip references, and the "adopt on save" sweep that moves an unsaved project's
+ *        files the document does not reference, and the "adopt on save" sweep that moves an unsaved project's
  *        `Recordings/`-convention takes into a bundle's own `Audio/` the first time it is saved.
  *
  * Headless, message-thread-only (file I/O; never called from the audio thread), and stateless — a
@@ -24,14 +24,14 @@ namespace synth {
  * security boundary, so a cryptographic hash would be the wrong tool). The source is never moved
  * or deleted.
  *
- * `collectUnusedAssets`/`cleanUnusedAssets` walk `<bundleRoot>/Audio/` for files no clip
- * references (as its assetRef or as its stretch origin), alongside each one's `<bundleRoot>/Peaks/<stem>.agpk` sidecar.
- * A clip whose assetRef names a file that isn't actually there is simply skipped (nothing to enumerate), and the scan
- * never reaches outside `bundleRoot`.
+ * `collectUnusedAssets`/`cleanUnusedAssets` walk `<bundleRoot>/Audio/` for files the document
+ * does not reference anywhere (`TimelineDoc::forEachAssetRef`), alongside each one's `<bundleRoot>/Peaks/<stem>.agpk`
+ * sidecar. A clip whose assetRef names a file that isn't actually there is simply skipped (nothing to enumerate), and
+ * the scan never reaches outside `bundleRoot`.
  *
- * `adoptRecordingsAssets` imports every clip whose assetRef carries the reserved `Recordings/`
+ * `adoptRecordingsAssets` copies every file whose ref carries the reserved `Recordings/`
  * prefix (a take recorded before the project had ever been saved) into the SAVE TARGET bundle's
- * `Audio/`, rewriting every clip sharing that same old ref together so a duplicated take never
+ * `Audio/`, rewriting every place sharing that same old ref together so a duplicated take never
  * ends up split across two files. `MainComponent::saveToFile` calls this immediately before
  * `ProjectBundle::save`, as a plain, direct doc mutation — deliberately NOT wrapped in
  * `AppUndoManager::recordTimelineChange`, because saving must never create undo history. The
@@ -59,7 +59,7 @@ public:
     static juce::String importAudioFileToDirectory(const juce::File& source, const juce::File& destDir,
                                                    juce::String* error);
 
-    /** Every file under `<bundleRoot>/Audio/` that no clip in `doc` references, as bundle-relative
+    /** Every file under `<bundleRoot>/Audio/` that `doc` does not reference, as bundle-relative
      *  refs ("Audio/foo.wav") — regardless of which track kind the referencing clip sits on (the
      *  model is deliberately permissive about that; see `synth::Clip`'s own comment). A clip whose
      *  assetRef names a file that does not actually exist contributes nothing to this list (there
@@ -74,20 +74,24 @@ public:
      *  `Recordings/` or anything outside `bundleRoot`. */
     static int cleanUnusedAssets(const TimelineDoc& doc, const juce::File& bundleRoot);
 
-    /** Imports every clip's `Recordings/`-convention asset (see the class comment) into
+    /** Copies every `Recordings/`-convention asset (see the class comment) into
      *  `bundleRoot`'s own `Audio/`, copies its
-     *  `.agpk` peaks sidecar alongside when one exists, and rewrites `assetRef` on every clip that
-     *  shared the same old ref — as a PLAIN, direct `TimelineDoc::setClipAsset` mutation on each,
+     *  `.agpk` peaks sidecar alongside when one exists, and rewrites every ref to it
+     *  — as a PLAIN, direct `TimelineDoc::remapAssetRefs` mutation,
      *  never wrapped in `AppUndoManager::recordTimelineChange` (saving must not create undo
      *  history; see the caller, `MainComponent::saveToFile`). `recordingsRoot` is the same
      *  `<app data>/<settings folder>/Recordings` directory `MainComponent::chooseTakeFiles` writes
-     *  into. A ref whose source file is no longer on disk, or that fails to import, is left
+     *  into. A ref whose source file is no longer on disk, or that could not be copied, is left
      *  untouched (still resolvable exactly as before, or already the "missing asset" case
      *  docs/architecture/app-wiring.md#asset-management handles) — this pass never deletes the original `Recordings/`
      * file either way. Returns the number of DISTINCT old refs adopted (0 if the doc has none). */
     static int adoptRecordingsAssets(TimelineDoc& doc, const juce::File& recordingsRoot, const juce::File& bundleRoot);
 
     static int carryAssetsToBundle(TimelineDoc& doc, const juce::File& oldBundleRoot, const juce::File& newBundleRoot);
+
+    /** Copies the document's `Audio/` assets into `recordingsRoot` and points it at them; the files stay. */
+    static int carryAssetsToRecordings(TimelineDoc& doc, const juce::File& bundleRoot,
+                                       const juce::File& recordingsRoot);
 
 private:
     AssetManager() = delete;

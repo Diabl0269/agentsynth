@@ -37,7 +37,12 @@ thread (`MidiClockOut::run`, started only while a port is open) pops events, sle
 last two milliseconds) and writes it to every open port. The message thread opens and closes ports (`setPorts`,
 `reopen`); the sender reads the port list through a shared pointer swapped under a lock it holds for a copy only.
 
-## Not built
+## Clock offset
 
-A per-port "clock offset (ms)" for devices whose own latency needs cancelling: the sender already delays by the output
-latency, so an earlier-than-audio offset has room to grow, but there is no control for it yet.
+Each output has a clock offset field beside its switch: -100 to +100 ms, 0 by default, off while its clock is off. A
+positive value sends that port's clock later than the audio is heard, a negative one earlier, for hardware that lags. A
+message can never leave before the audio callback that made it, so an earlier offset is held at the device's output
+latency; the value typed is kept and the hold follows a change of device or buffer size. The offsets are saved as the
+user setting `midiClockOffsets`, apart from `midiClockOutputs`, so switching a clock off keeps its offset. The sender
+keeps one queue per port, so a late port never holds back an early one, and a port switched off gets its Stop with
+nothing queued after it.

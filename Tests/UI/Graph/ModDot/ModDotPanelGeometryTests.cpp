@@ -374,3 +374,34 @@ TEST(ModDotPanelFrameTest, ClosingShrinksThePanelFrameByFrameBackIntoItsDot) {
     EXPECT_LT(scales.back(), 0.1f) << "on the last frame it is down on the dot, not at half size";
     pumpUntil([&] { return m.closed >= 1; });
 }
+
+TEST(ModDotPanelFrameTest, APressInAQuestionTheListRaisedLeavesItOpen) {
+    juce::Component screen;
+    screen.setBounds(kScreen);
+    juce::Component anchor, elsewhere;
+    auto content = std::make_unique<juce::Component>();
+    content->setSize(280, 120);
+    ModDotPanelFrame frame(std::move(content), anchor, {100, 300, 12, 12}, kScreen);
+    screen.addAndMakeVisible(frame);
+    bool closed = false;
+    frame.onClosed = [&closed] { closed = true; };
+    const auto pressOn = [&frame](juce::Component& target) {
+        const juce::Point<float> at(4.0f, 4.0f);
+        const auto now = juce::Time::getCurrentTime();
+        static_cast<juce::Component&>(frame).mouseDown(juce::MouseEvent(
+            juce::Desktop::getInstance().getMainMouseSource(), at, kPlainMouse, juce::MouseInputSource::defaultPressure,
+            0.0f, 0.0f, 0.0f, 0.0f, &target, &target, now, at, now, 1, false));
+    };
+
+    juce::Component question, button;
+    question.addAndMakeVisible(button);
+    question.addToDesktop(0);
+    question.setVisible(true);
+    question.enterModalState(false);
+    pressOn(button);
+    EXPECT_FALSE(frame.isClosing()) << "answering the question keeps the list";
+    question.exitModalState(0);
+
+    pressOn(elsewhere);
+    EXPECT_TRUE(frame.isClosing() || closed) << "a press anywhere else still closes it";
+}

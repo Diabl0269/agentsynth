@@ -9,10 +9,12 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/EditToolStrip.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/ClipSplitAtPlayhead.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewFit.h"
@@ -58,7 +60,7 @@ std::vector<std::pair<juce::Component*, juce::String>> TimelinePanelComponent::g
     std::vector<std::pair<juce::Component*, juce::String>> targets;
     for (auto tool : kAllEditTools)
         targets.emplace_back(getToolButton(tool), toolActionIdFor(tool));
-    targets.emplace_back(penButton_, "timelineShapeMenu");
+    targets.emplace_back(&toolStrip_->getPen(), "timelineShapeMenu");
     targets.emplace_back(&snapToggleButton_, "timelineSnapToggle");
     targets.emplace_back(&followPlayheadButton_, "timelineFollowPlayheadToggle");
     targets.emplace_back(&addTrackButton_, "openAddTrackMenu");
@@ -277,6 +279,7 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         transport_->setLoop(span->first, span->second, arm || transport_->getPositionSnapshot().looping);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         return true;
     }
 

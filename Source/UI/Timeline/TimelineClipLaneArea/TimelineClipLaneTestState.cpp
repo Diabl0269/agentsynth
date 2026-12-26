@@ -1,4 +1,6 @@
 #include "TestMode/TestModeStateSource.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
+#include "Timeline/TakeComp.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
@@ -91,6 +93,22 @@ void TimelineClipLaneArea::addTestModeProbe() {
                                   (clip.sourceBpm > 0.0 ? ",bpm=" + juce::String(clip.sourceBpm, 2) : juce::String()));
                     }
                 }
+        // `clipLabels`: the text each audio clip draws (a comp clip of a soloed take reads "Take 2 (solo)");
+        // `clipPlayed`: what each audio track plays, as the snapshot builds it: `name:assetRef,startBeat,lengthBeats`.
+        juce::StringArray labels;
+        juce::StringArray played;
+        if (doc_ != nullptr)
+            for (const auto& track : doc_->getTracks()) {
+                for (const auto& clip : track.clips)
+                    if (clip.assetRef.isNotEmpty())
+                        labels.add(synth::clipLabelOf(track, clip));
+                if (track.kind == synth::TrackKind::Audio)
+                    for (const auto& clip : synth::clipsAsPlayed(track))
+                        played.add(track.name + ":" + clip.assetRef + "," + juce::String(clip.startBeat, 3) + "," +
+                                   juce::String(clip.lengthBeats, 3));
+            }
+        into.setProperty("clipLabels", labels.joinIntoString(";"));
+        into.setProperty("clipPlayed", played.joinIntoString(";"));
         into.setProperty("clipPitches", clips.joinIntoString(";"));
         into.setProperty("clipLengths", lengths.joinIntoString(";"));
         into.setProperty("clipDrawn", drawn.joinIntoString(";"));
@@ -109,6 +127,17 @@ void TimelineClipLaneArea::addTestModeProbe() {
         // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain;
         // `handleReadout`: the value a held fade or gain handle shows, empty when none.
         juce::StringArray mix;
+        // `clipEdgeRamps`, "Clip 1:in=0,out=1": which edges play the automatic ramp (AudioClipEdgeDeclick.h).
+        juce::StringArray edges;
+        if (doc_ != nullptr)
+            for (const auto& track : doc_->getTracks())
+                for (const auto& clip : track.clips)
+                    if (clip.assetRef.isNotEmpty()) {
+                        const auto ramps = const_cast<TimelineClipLaneArea*>(this)->clipEdgeRamps(track, clip);
+                        edges.add(clip.name + ":in=" + (ramps.inBeats > 0.0 ? "1" : "0") +
+                                  ",out=" + (ramps.outBeats > 0.0 ? "1" : "0"));
+                    }
+        into.setProperty("clipEdgeRamps", edges.joinIntoString(";"));
         if (doc_ != nullptr)
             for (const auto& track : doc_->getTracks())
                 for (const auto& clip : track.clips)

@@ -26,6 +26,9 @@ public:
     void setDetail(const juce::String& detail);
     /** The picture's colour in place of the control's own (Write reads in the error colour). */
     void setIconColour(std::optional<juce::Colour> colour);
+    /** 0..1: how far the picture has crossed to a hand in the warning colour (a hand has the lane's knob). */
+    void setHandAmount(float amount);
+    float getHandAmount() const noexcept { return handAmount_; }
     /** Drawn lit: the lane is muted, or the "+" row is open. */
     void setLit(bool lit);
     bool isLit() const noexcept { return lit_; }
@@ -65,6 +68,7 @@ private:
     LaneControlKind kind_;
     juce::String detail_;
     std::optional<juce::Colour> iconColour_;
+    float handAmount_ = 0.0f;
     bool lit_ = false;
     bool editing_ = false;
     bool dimmed_ = false;

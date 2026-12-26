@@ -3,7 +3,9 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -21,9 +23,10 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Layout/TextLinkButton.h"
+#include "UI/Theme/PanelEdge.h"
 #include <cmath>
 
 namespace synth {
@@ -52,6 +55,8 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     selection_ = std::make_unique<SelectionChips>(*this);
     editVersions_ = std::make_unique<EditVersions>(*this);
     planRetry_ = std::make_unique<PlanRetry>(*this);
+    editWatch_ = std::make_unique<EditWatch>(*this);
+    placing_ = std::make_unique<Placing>(*this);
     agentAsks_ = std::make_unique<AgentAsks>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
@@ -254,6 +259,7 @@ AIChatComponent::~AIChatComponent() {
     // the non-owning waitingStatusLabel pointer has to be dropped BEFORE the object behind it goes.
     dropWaitingRow();
     messageList.removeChildComponent(followUps_.get()); // owned by followUps_, not the list
+    editWatch_->detachNote();                           // and so is its note
     messageList.deleteAllChildren();
 
 #ifndef NDEBUG
@@ -329,6 +335,7 @@ void AIChatComponent::timerCallback() {
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     if (elapsed < requestTimeoutMs) {
         refreshWaitingStatusLabel();
+        editWatch_->tick();
         return;
     }
 
@@ -341,10 +348,7 @@ void AIChatComponent::timerCallback() {
     error.kind = AIProvider::AIErrorKind::Timeout;
     auto notice = noticeFor(error); // never null for a timeout, whatever the provider
     notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
-    notice->resendText = lastRequestText_;
-    notice->resendReplyId = cardReply_->anchorId();
-    notice->resendWords = wordReplies_->snapshot();
-    notice->resendSelection = selection_->snapshot();
+    editWatch_->keepRequest(*notice);
     pushNotice(std::move(notice), elapsed);
     updateChatDisplay();
     inputField.grabKeyboardFocus();
@@ -383,7 +387,7 @@ void AIChatComponent::attachPaneKeys() {
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
              &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
-             selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
+             selection_->chipRow.get(), selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to
@@ -417,6 +421,10 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
     }
     if (const int step = synth::ui::optionStepDirection(key, &owner.inputField); step != 0)
         return synth::ui::stepFocusWithin(owner, step, &owner.inputField);
+    // Shift+Tab goes to the chips while there are any; the app would otherwise take it to the next panel over.
+    if (key == juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0) &&
+        owner.selection_->chipRow->focusChip(0))
+        return true;
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     // Once the text spans several lines, Up and Down move the caret between them instead.
@@ -510,6 +518,7 @@ void AIChatComponent::cancelRequest() {
     sendButton.setEnabled(!projectLoading_);
     inputField.setReadOnly(false);
     dropWaitingRow();
+    editWatch_->waitEnded();
     setWaiting(false);
 }
 
@@ -572,7 +581,12 @@ juce::Rectangle<int> AIChatComponent::titleLineBounds() const {
 
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.
-void AIChatComponent::paintOverChildren(juce::Graphics& g) { outline_->paint(g); }
+void AIChatComponent::paintOverChildren(juce::Graphics& g) {
+    // The edge shared with the canvas and the bottom panel, over the children so no row covers it.
+    g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
+    g.fillRect(0, 0, 1, getHeight());
+    outline_->paint(g);
+}
 
 juce::String AIChatComponent::formatResponseTime(int ms) {
     if (ms < 0)
@@ -592,18 +606,8 @@ juce::String AIChatComponent::formatResponseTime(int ms) {
     return juce::String(minutes) + "m " + juce::String(seconds) + "s";
 }
 
-// Measured with a juce::GlyphArrangement (the wrapping drawFittedText()/drawLabel() use) and rounded up, so a box that
-// lands exactly on a line boundary gets the extra line rather than one short: a fixed single-line height clipped the
-// "Preview unavailable..." status line and truncated the downgrade notice.
 int AIChatComponent::computeWrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
-    if (text.isEmpty())
-        return (int)std::ceil(font.getHeight());
-
-    juce::GlyphArrangement ga;
-    ga.addJustifiedText(font, text, 0.0f, 0.0f, (float)juce::jmax(20, width), juce::Justification::left);
-    const int wrapped = (int)std::ceil(ga.getBoundingBox(0, -1, true).getHeight());
-    // +2px slack for the line-boundary rounding case described in the header doc comment.
-    return juce::jmax((int)std::ceil(font.getHeight()), wrapped) + 2;
+    return synth::ui::wrappedTextHeight(font, text, width);
 }
 
 int AIChatComponent::getLastAssistantResponseMs() const {
@@ -677,11 +681,10 @@ juce::String AIChatComponent::PlanRetry::modelText(const juce::String& text, boo
 
 std::optional<juce::String> AIChatComponent::PlanRetry::reasonToRetry(const MessageData& answer,
                                                                       const juce::var& plan) const {
-    if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan))
+    if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan) ||
+        answer.planEdits == nullptr || EditWatch::offers(answer)) // an offer to recalculate takes the retry's place
         return std::nullopt;
-    // attachPlanPreview already ran the preview: its first line carries the engine's reason after a fixed lead-in.
-    const auto line = answer.planPreviewLines.isEmpty() ? juce::String() : answer.planPreviewLines[0];
-    return line.fromFirstOccurrenceOf(": ", false, false);
+    return answer.planEdits->rejection;
 }
 
 void AIChatComponent::PlanRetry::retry(size_t turn, const juce::String& reason) {

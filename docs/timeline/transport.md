@@ -8,14 +8,12 @@ left-aligned in the transport-bar strip. The snap combo stays docked right
 
 ## Layout and glyphs
 
-Buttons are **square** — `min(26 px, the strip height after padding)`, centred in their slot — with
-`kGap = 7 px` between them and `kGap * 2` between groups; the two editable labels and the readout
-follow, in that order. `kButtonSize` (26) and `Metrics::timelineTransportBarHeight` (35) are sized
-together so the glyphs render at their intended size instead of being clamped back down by
-`min(kButtonSize, bounds.getHeight())`.
+Every playback button is a [neutral chip](../layout/chrome.md#neutral-chips), 28 x 24 px and centred in the bar, 4 px
+from the next: return to start, play/stop, record, loop, metronome and [Follow](playhead.md#follow-playhead). 12 px
+further on come the two editable labels, the song key and the readout. Follow is the panel's button, lent to the bar.
 
-**No SVG assets.** Every button is one `GlyphButton`, a thin wrapper over the shared
-`synth::ui::IconButton` (Framed style, [`theming.md`](../layout/theming.md#themed-widgets)). The
+**No SVG assets.** Every button but Follow is one `GlyphButton`, a neutral `ToolbarButton` that draws its own glyph
+(`paintOwnGlyph`). The
 glyphs are plain `juce::Path` shapes in `Source/UI/Theme/IconGlyphs.cpp` — a triangle/square for
 play-stop, a circle for record, an open arc with an arrowhead for loop, a filled ellipse notehead
 plus a `juce::Rectangle` stem for the metronome. This mirrors the `Source/UI/CLAUDE.md` rule that themes
@@ -26,29 +24,25 @@ side, inset by `kGlyphInsetRatio` (24%, in `IconGlyphs.cpp`) on each edge — ne
 both axes, which flattens all four glyphs once the strip gets short. Everything scales off that square (the
 loop arc's stroke and arrowhead, the note's head and stem), so the row stays legible at any strip
 height.
-`Tests/UI/Timeline/TimelineTransportBarTests.cpp::GlyphButtonsAreSquareAndSpaced` pins squareness
+`Tests/UI/Timeline/TimelineTransportBarTests.cpp::GlyphButtonsShareOneSizeAndGap` pins the size
 and the gaps at both the full strip height and a shorter one.
 
 ## Record red
 
-An engaged record button is `TimelineTransportBar::kRecordRedArgb` (`0xFFE53935`) — a filled red
-circle, a red border and a faint red wash behind it — **whatever the theme's accent is**, and
-themes may not override it.
+An engaged record button is a chip filled with `TimelineTransportBar::kRecordRedArgb` (`0xFFE53935`), its dot in the ink
+that reads on it, **whatever the theme's accent is**, and themes may not override it.
 
 **Why.** A hardware record LED is red on every desk; drawn in a cyan or green accent, "armed" stops
 reading as armed at all. It is the one colour on this bar that is not a theme token — every other
-lit glyph (play/stop, loop, metronome) still uses `colors.accent`. Idle record is a neutral outline
-(`colors.textMuted`, the shared icon-button rest colour), not a dim red one. Record is
-`IconButton::setOnColour(kRecordRedArgb)`; `IconButton::glyphColour()` is the single source for both
-the paint and the `getRecordGlyphColourForTest()` seam.
+lit button (play/stop, loop, metronome, Follow) is `colors.accent`. Idle record is an outlined dot on the plain ground,
+not a dim red one. The button sets it with `ToolbarButton::setLitColour`.
 
 ## The transport is the truth
 
 Every button click and every editor commit reads `TransportService::getPositionSnapshot()` **at the
 moment of the action**, rather than from a value this bar remembers between polls:
 
-- **Play/Stop** — one `GlyphButton` whose glyph flips between the two icons on `getToggleState()`
-  (`IconButton::setGlyphWhenOn`).
+- **Play/Stop** — one `GlyphButton` whose glyph flips between the two icons on `getToggleState()`.
   The click reads `getPositionSnapshot().playing` to decide `play()` vs `stop()`, so it works
   correctly even if nothing has polled `updateFromTransport()` since the last click.
 - **Loop** — the click reads the CURRENT `loopStartPpq` / `loopEndPpq` off the snapshot and
@@ -149,7 +143,7 @@ left alone and the take starts when the user presses Play. A MIDI take is armed 
 Play cannot drop notes, and the playing -> stopped edge commits it as usual. Audio takes are deferred, because their captures would
 record the stopped input: the indicator lights, a status message says to press Play, and the 10 Hz poll re-enters
 `handleRecordToggle(true)` once the transport rolls, so the take begins up to one poll (about 100 ms) after Play. The count-in
-only applies when Record itself starts the transport. Pressing Record again cancels either kind with nothing recorded. The record
+only applies when Record itself starts the transport. With punch on, only the punch range records ([punch.md](punch.md)). Pressing Record again cancels either kind with nothing recorded. The record
 button's tooltip follows the preference ("... implies Play" / "... the take starts when you press Play"). Already playing,
 the preference changes nothing.
 
@@ -278,8 +272,8 @@ or a stereo pair, Whole mix, or another track. One Record press records every ar
   (`setLiveTapBuffer`) pointing at a fixed stereo buffer of a strip slot of the same `InputTakeRecorder`
   (`startStripSlot`); `AudioEngine` pushes those buffers into their writers right after the graph renders
   (`pushStripSlots`, same block start sample as the device slots) and clears them, so a block the strip did not run
-  records silence. The source is an internal one with no round trip through the device, so the take is placed with
-  latency 0. A source track that was removed or has no mixer channel records nothing and the status bar says so
+  records silence. The source is an internal one with no round trip through the device, so the only
+  latency taken off is the delay of the source's own effects up to its strip (`synth::PathLatency`). A source track that was removed or has no mixer channel records nothing and the status bar says so
   ("Rec: its source track was removed", "Rec: its source track has no mixer channel"); one channel feeds at most one
   take per press. At commit every strip is scanned and disarmed (an undo mid-take may have rebuilt the graph).
 - **Nothing to record from.** No input, or an input that is not connected (picked on another device, or turned
@@ -431,8 +425,8 @@ order: whichever runs SECOND is what makes the persisted enabled value real, sin
 last-known value to the metronome pointer if the other has already been supplied.
 
 **Corner menu** — the metronome button carries the shared side-menu notch in its lower-right corner, like the Draw,
-Clip sizing and Snap buttons ([the notch](edit-tools.md#the-side-menu-notch)), painted on its framed chip under the
-border (`IconButton::paintUnderBorder`, `TimelineTransportBarMetronomeButton.cpp`). A plain click toggles the click; a
+Clip sizing and Snap buttons ([the notch](edit-tools.md#the-side-menu-notch)), painted on its chip
+(`ToolbarButton::paintMarkUnderBorder`, `TimelineTransportBarMetronomeButton.cpp`). A plain click toggles the click; a
 left press in the corner, or one held 400 ms (`SideMenuGesture`), opens the options popover below and is never a
 click. A right-click is the one exception to the shared gesture: it opens only the transport buttons' context menu
 (Metronome Options..., MIDI Learn, Ask), whose Metronome Options... item opens the same popover. The metronome button is
@@ -484,24 +478,41 @@ scenarios `metronome-options.yaml`, `metronome-corner-menu.yaml` and `metronome-
 ## Tempo and time signature changes
 
 A song can change tempo and time signature at any bar. Bar 1 holds the song's own tempo and signature (the transport
-bar's values in an old project); each later change says which of the two it replaces, and keeps the other. Changes are
-jumps at a bar line, not ramps, at most 64 per song. They save with the project under `transport.tempoChanges`; a
-project without them saves and plays exactly as before, and a list with anything out of range is dropped on load.
+bar's values in an old project); each later change says which of the two it replaces, and keeps the other. A tempo
+change either jumps at its bar line or ramps: it glides from the tempo before it, linearly in beats, arriving at its
+bar (Cubase's Jump and Ramp points). At most 64 changes per song. They save with the project under
+`transport.tempoChanges`, a ramp as `"ramp": true` on the change it arrives at (only a change with a bpm can ramp); a
+project without them, or one saved before ramps, saves byte-for-byte and plays exactly as before, and a list with
+anything out of range is dropped on load.
+
+**Where they live.** The pinned tempo lane under the ruler draws every tempo as a point and every ramp as a sloped line
+([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler; a ramp's flag starts with a
+small slope glyph (down when the song slows into it, up when it speeds up) that fades in and out with the ramp and
+widens the flag to make room, so a ramp reads apart from a jump without opening the lane.
 
 **Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
 it (right-click to delete). The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
-also in the command palette. In the editor an empty field keeps the value in force before that bar, Return applies and
-Escape closes. Each edit is one undo step. The BPM and time-signature labels show the values at the playhead and edit
-the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`).
+also in the command palette. In the editor an empty field keeps the value in force before that bar (inside a ramp,
+the tempo it has reached there), the Ramp switch makes the change glide in instead of jumping, Return applies and
+Escape closes. Each edit is one undo step. The BPM and time-signature labels show the values at the playhead (mid-ramp,
+the tempo playing at that moment) and edit the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`; inside a
+ramp that is the ramp's starting tempo).
 
 **What follows the changes.** Playback of notes, automation and tempo-synced modules, audio clips (an unstretched
 recording keeps its real length, a stretched one follows the new tempo), the metronome and count-in, recording, bounce,
 stems, Render to Audio, freeze, MIDI export, the ruler's and lanes' bar lines, snapping, and the bar readout.
 
 **Seam.** `TempoMapData` (`Source/Transport/TempoMap.h`) converts beats, seconds and bars through every change without
-allocating. The audio thread owns its own copy, rebuilt from a list handed over through an SPSC ring; the message
-thread reads `TransportService::getTempoMap()`. A block that crosses a change uses one average tempo, so a change lands
-within one block of its beat.
+allocating. Each segment has a start and an end tempo; inside a ramp the time is the closed-form integral of 60 / bpm
+(`log1p` / `expm1`, so a near-flat ramp keeps its precision), and `bpmAtBeat` is the tempo at any beat. Bar lines
+depend on the meter alone, so a ramp that crosses a time signature change keeps going through it. The audio thread owns
+its own copy, rebuilt from a list handed over through an SPSC ring; the message thread reads
+`TransportService::getTempoMap()`. A block that crosses a change or lies in a ramp uses the average tempo of its span,
+so consumers that step through it linearly (the metronome, notes, controller lanes, audio clips, the sequencer clock)
+start and end exactly where the transport does; inside a block the error is far below a sample. The MIDI export writes
+a ramp as a tempo step every sixteenth, each at the average of its sixteenth, so the file keeps the song's time.
+Approximations kept on purpose: the host sees the tempo at each block's start, the playhead is drawn by extrapolating
+the last block's tempo between ticks, and the UI's clip-length readers use one tempo per span.
 
 **Still one value per song.** AI chat edits set bar 1's tempo and read bar numbers in bar 1's signature; drum
 patterns, sections, swing and the export dialog's bar labels also count in bar 1's signature.

@@ -6,6 +6,7 @@
 // modes; the frames of the whole open-and-close sequence must rise once and fall once (isUnimodal), which is what a
 // close-and-reopen flicker breaks.
 #include "../../TestWait.h"
+#include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "AudioEngine/AudioEngine.h"
 #include "NativeWindowTestGuard.h"
 #include "PopoverRegistry.h"
@@ -36,6 +37,7 @@
 #include "UI/ModuleViews/ShapeEditor/ShapeStackPanel.h"
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
+#include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
@@ -141,6 +143,7 @@ std::vector<ContentEntry> contentEntries() {
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},
         {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},
+        {"EQComparePopover", [] { return synth::test::makeComparePopover(); }, nullptr},
         {"DrumIdeasPanel", [] { return std::make_unique<DrumIdeasPanel>([] { return DrumIdeasContext{}; }); }, nullptr},
         {"DrawShapeFlyout",
          [] { return std::make_unique<DrawShapeFlyout>(DrawShape::Free, DrawShapeFlyout::HintFn{}, [](DrawShape) {}); },
@@ -156,6 +159,15 @@ std::vector<ContentEntry> contentEntries() {
          [] {
              return std::make_unique<StepGridRandomizePanel>(synth::sequencer_ops::RandomizeSettings{},
                                                              synth::MusicalScale{});
+         },
+         nullptr},
+        {"GrooveFeelPanel",
+         [] {
+             return std::make_unique<synth::ui::GrooveFeelPanel>(
+                 std::vector<synth::ui::GrooveFeelPanel::Source>{
+                     {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                     {"Bass", "Notes snap to its 1/4 grid"}},
+                 0, 100);
          },
          nullptr},
         {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
@@ -225,12 +237,7 @@ struct ModeGuard {
     AnimationMode before_;
 };
 
-bool pumpUntil(const std::function<bool()>& done) {
-    const auto deadline = juce::Time::getMillisecondCounter() + 3000;
-    while (!done() && juce::Time::getMillisecondCounter() < deadline)
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
-    return done();
-}
+bool pumpUntil(const std::function<bool()>& done) { return done() || synth::test::waitUntil(done); }
 
 void drainMessageQueue() {
     for (int pass = 0; pass < 3; ++pass) {
@@ -743,4 +750,11 @@ TEST_F(PopupHostBehaviour, TheGreyedPlayTheScaleRowShowsItsReasonWhenHovered) {
     synth::ui::clearSyntheticPointer();
     slot.close();
     expectGone(slot);
+}
+
+// Regression test for FRO3099: a control squeezed to no width opened its popup on another display.
+TEST(PopupAnchorArea, AnEmptyRectangleKeepsItsPlaceAndGainsAPixel) {
+    EXPECT_EQ(synth::ui::popupAnchorArea({337, 79, 0, 24}), juce::Rectangle<int>(337, 79, 1, 24));
+    EXPECT_EQ(synth::ui::popupAnchorArea({440, 109, 0, 0}), juce::Rectangle<int>(440, 109, 1, 1));
+    EXPECT_EQ(synth::ui::popupAnchorArea({10, 20, 30, 40}), juce::Rectangle<int>(10, 20, 30, 40));
 }

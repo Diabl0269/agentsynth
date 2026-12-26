@@ -98,7 +98,8 @@ void SoundIndex::setUserFolderNames(const std::map<juce::String, juce::String>& 
 bool SoundIndex::rescanIfFoldersChanged() {
     if (worker_ == nullptr)
         return false;
-    for (const auto& place : snapshot()->places)
+    const auto snap = snapshot();
+    for (const auto& place : snap->places)
         if (!place.isPack && place.missing == place.root.isDirectory()) {
             rescan();
             return true;
@@ -209,7 +210,8 @@ void SoundIndex::runScan(const std::function<bool()>& shouldExit) {
         for (auto& e : cached)
             previous[e.path] = std::move(e);
     } else {
-        for (const auto& e : snapshot()->entries)
+        const auto snap = snapshot();
+        for (const auto& e : snap->entries)
             previous[e.path] = e;
     }
     {

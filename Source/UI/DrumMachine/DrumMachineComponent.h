@@ -1,9 +1,10 @@
 #pragma once
 
 #include "DrumCellMarks.h"
+#include "DrumFocusStepIn.h"
 #include "DrumGrid.h"
 #include "DrumHitLane.h"
-#include "DrumIdeasPanel.h"
+#include "DrumIdeas.h"
 #include "DrumLanes.h"
 #include "DrumRowLabels.h"
 #include "Timeline/GrooveMath.h"
@@ -15,9 +16,9 @@
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
+#include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
@@ -32,6 +33,10 @@
 
 class AppUndoManager;
 class ShortcutManager;
+namespace synth::ui {
+class DrumIdeasPanel;
+struct DrumIdeasContext;
+} // namespace synth::ui
 namespace synth::ui::test_hooks {
 /** A test sets this to receive the Ideas panel instead of showing it in a popover. */
 std::function<void(std::unique_ptr<DrumIdeasPanel>)>& drumIdeasPanelHookForTest();
@@ -46,17 +51,26 @@ class TransportService;
 // DrumMachineComponent: the step-grid editor for a clip on a Drum Kit track. TimelinePanelComponent swaps it in for
 // the clip lanes (the same rect the piano roll uses) when such a clip is double-clicked. It reads and writes the same
 // notes the piano roll shows; docs/timeline/drum-machine.md has the cell mapping and the gesture table.
+namespace synth::ui::drumblocks {
+struct Block;
+}
+
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
+class EdgeScrollTimer; // UI/Timeline/EdgeScrollTimer.h
+class DrumLaneScroller;
 
 class DrumMachineComponent
     : public juce::Component
     , public juce::SettableTooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
     , public KeyboardContextMenuProvider
+    , public KeyboardColourProvider
     , public ClipLoopHooks {
 public:
     static constexpr int kToolbarHeight = 20;
@@ -70,9 +84,9 @@ public:
     static constexpr double kRowMotionMs = 160.0;
     static constexpr double kReducedMotionMs = 80.0;
     static constexpr int kVelocityKeyStep = 10;
-    static constexpr int kLaneHeight = 72;
+    static constexpr int kLaneHeight = 48;
     static constexpr int kMinLaneHeight = 36; ///< a lane squeezes to this when the panel is short
-    static constexpr int kMinGridHeight = 48; ///< the rows keep at least two rows of room above the lanes
+    static constexpr int kMinGridHeight = 72; ///< the rows' room the lanes leave, down to one lane's window
     static constexpr int kBottomPad = 4;
     static constexpr double kLaneMotionMs = 160.0;
     static constexpr int kDefaultSelectedPitch = 36;
@@ -87,6 +101,8 @@ public:
     static constexpr int kRowMenuReset = 3;
     static constexpr int kRowMenuHidePad = 4;        ///< with a Drum Kit: hide the row's pad
     static constexpr int kRowMenuShowPadBase = 2000; ///< 2000 + i shows hidden pad i (0-based)
+    static constexpr int kRowMenuColour = 5;         ///< with a Drum Kit: the colour picker for the row's pad
+    static constexpr int kRowMenuDefaultColour = 6;
 
     struct Cell {
         int row = -1;
@@ -100,7 +116,7 @@ public:
 
     // ---- Wiring (all non-owning; null degrades to read-only) ----
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
-    void setUndoManager(AppUndoManager* undoManager) noexcept { undoManager_ = undoManager; }
+    void setUndoManager(AppUndoManager* undoManager);
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
         shortcuts_ = manager;
@@ -219,19 +235,23 @@ public:
     void setLaneShown(DrumLaneKind kind, bool shown);
     DrumHitLane& getLane(DrumLaneKind kind) noexcept { return *bands_[(size_t)kind].lane; }
     LaneChipRow& getLaneChips() noexcept { return chips_; }
+    DrumLaneScroller& getLaneScroller() noexcept { return *laneScroller_; }
     /** The height the lane band takes right now (it grows and folds with the lanes). */
     int bottomBandHeight() const noexcept;
     bool isLaneMotionRunning() const noexcept { return laneAnim_.isRunning(); }
+    void stepLaneMotionForTest(double ms) { laneAnim_.stepForTest(ms); }
     /** What the cell at (row, step) shows beyond its fill; nothing for an empty cell. */
     DrumCellMarks getCellMarks(int row, int step) const;
 
     // ---- Per-drum length and swing (DrumMachineRowLength.cpp, DrumMachineRowMenu.cpp, DrumMachineEdges.cpp) ----
-    /** Steps a drum plays before it repeats, as shown (a live edge drag's preview counts); 0 follows the clip. */
+    /** Steps a drum plays before it repeats, as shown (a live edge drag's preview counts; a last step it plays only
+        part of, after its length was set on another grid, counts too); 0 follows the clip. */
     int getRowLength(int pitch) const;
     /** The swing a drum plays with: its own when set, else the clip's. */
     double getRowSwing(int pitch) const;
     bool hasRowSwing(int pitch) const;
-    /** A cell past its drum's end shows a repeat of cell (step mod length); it takes no clicks. -1 when it is not one.
+    /** A cell past its drum's end repeats an earlier one, which this returns; it takes no clicks. -1 when it is not
+     * one.
      */
     int ghostSourceStep(int row, int step) const;
     /** Each is one undo step. Length 0 and swing < 0 follow the clip; resetRow clears both together. */
@@ -255,20 +275,23 @@ public:
     void applyRowMenuChoice(int pitch, int itemId);
     void showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     bool showContextMenuForKeyboardFocus() override;
+    bool openColourForKeyboardFocus() override;
+    /** The colour row `pitch` is drawn in now, and the glide an undo or redo runs it through. */
+    juce::Colour drawnRowColour(int pitch) const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
 
     // ---- Ideas: starters, variations, randomize (DrumMachineIdeas.cpp) ----
     juce::Button& getIdeasButton() noexcept { return ideasButton_; }
     void openIdeasPanel();
-    /** Fills the clip with `style`'s pattern, as one undo step (the grid becomes 16 steps per bar, 32 for Trap). */
+    /** Fills the clip with `style`'s pattern, as one undo step (a grid that cannot hold it becomes a straight one). */
     void fillWithStarter(drumideas::Style style);
-    void randomizePattern(double density, bool keepKickAndSnare, int seed);
     /** Replaces the last beat (snare roll) or two (tom fill) of the clip's last bar, or of every 4th bar, as one step.
      */
     void addFill(drumideas::Fill fill, bool everyFourthBar);
     /** Replaces this clip's pattern with a take as one undo step; the clip stays open and a playing loop keeps going.
      */
-    void pickTake(const std::vector<synth::MidiNote>& notes);
+    void pickTake(const std::vector<synth::MidiNote>& notes, int takeIndex);
     bool isChangedOutlineActive(int row, int step) const;
     /** Tests: a marked outline paints at full strength, however long ago it was marked. */
     void holdChangedOutlineForTest() noexcept { holdChangedForTest_ = true; }
@@ -282,7 +305,7 @@ public:
     CardSegmentedSwitch& getViewSwitch() noexcept { return viewSwitch_; }
     /** The view switch's rect with clip `id` shown, for the piano roll to put its own in the same place. */
     juce::Rectangle<int> viewSwitchBoundsFor(synth::ClipId id);
-    juce::ComboBox& getStepsCombo() noexcept { return stepsCombo_; }
+    NoteLengthBox& getStepsCombo() noexcept { return stepsCombo_; }
     juce::ToggleButton& getShowAllButton() noexcept { return showAllButton_; }
     DrumRowLabels& getRowLabels() noexcept { return labels_; }
     bool isHitMotionActive(int row, int step) const;
@@ -297,6 +320,15 @@ public:
      */
     float accentTickForTest(int row, int step) const;
     bool isVelocityGlideActive() const noexcept { return velocityTween_.isAnimating(); }
+    /** The blocks the cell's hits are drawn as right now (x and width as they stand in this component). */
+    std::vector<drumblocks::Block> drawnBlocksForTest(int row, int step) const;
+    /** True while the blocks of a changed grid slide to their new places. */
+    bool isBlockGlideActive() const noexcept { return blockTween_.isAnimating(); }
+    /** Tests: slide the blocks as if the grid were on screen, and step the slide's clock. */
+    void forceBlockGlideForTest(bool force) noexcept { blockTween_.forceAnimateForTest(force); }
+    void stepBlockGlideForTest(double ms) { blockTween_.stepForTest(ms); }
+    /** Tests: the easing of the focused hit in from the ring. */
+    drumcell::FocusStepIn& focusStepInForTest() noexcept { return focusStepIn_; }
     /** Tests: run the velocity glide as if the grid were on screen, and step its clock. */
     void forceVelocityGlideForTest(bool force) noexcept { velocityTween_.forceAnimateForTest(force); }
     void stepVelocityGlideForTest(double ms) { velocityTween_.stepForTest(ms); }
@@ -311,8 +343,8 @@ public:
     static void setAnimateOffScreenForTest(bool animate);
     void finishMotionsForTest();
     /** Test seams: one tick of the edge scroll a drag held at the grid's or a lane's edge runs, and its state. */
-    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0) { edgeScroll_.frameForTest(dtSeconds); }
-    bool isEdgeScrollRunningForTest() const noexcept { return edgeScroll_.isRunning(); }
+    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0);
+    bool isEdgeScrollRunningForTest() const noexcept;
     double getScrollYForTest() const noexcept { return scrollY_; }
     /** The header captions' rects, and where their words are drawn: right-justified inside the rect, one caption gap
      * (theme.metrics.captionGap) short of its right edge. textLeft/textRight are 0 for a caption the width dropped. */
@@ -324,6 +356,7 @@ public:
     };
     std::vector<HeaderCaptionForTest> headerCaptionsForTest() const;
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
+    juce::Rectangle<int> getBackButtonBounds() const { return backButton_.getBounds(); }
 
     // ---- juce::Component ----
     void paint(juce::Graphics& g) override;
@@ -363,8 +396,9 @@ private:
         int startY = 0;
         int previewVelocity = 0;
         bool shift = false;
-        int previewLength = 0; ///< an edge drag: the length it shows now, committed as is
-        int startLength = 0;
+        std::optional<int>
+            previewLength; ///< an edge drag: the length it shows now, committed as is; none until it moved
+        double startLength = 0.0;
         int startX = 0;
         bool erase = false;                           ///< a stroke: removes the hits it passes (else adds)
         int strokeVelocity = 0;                       ///< a stroke: the loudness of the hits it adds
@@ -388,7 +422,7 @@ private:
     struct HitMotion {
         double startMs = 0.0;
         bool growing = true;
-        int velocity = 0;
+        drumgrid::CellHits hits;
     };
     /** A hit of the previous grid shrinking out at its old place after the resolution changed (an undo or redo across
      *  a finer grid): it cannot live in hitMotions_, whose keys are steps of the current grid. */
@@ -396,16 +430,18 @@ private:
         int pitch = 0;
         double startBeat = 0.0; ///< from the clip's start
         double lengthBeats = 0.0;
-        int velocity = 0;
+        drumgrid::CellHits hits;
         double startMs = 0.0;
     };
 
     // DrumMachineComponent.cpp
     const synth::Clip* clip() const;
     double beatsPerBar() const;
-    int stepsPerBar() const;
+    int wholeStepsPerBar() const; ///< the cells nearest one bar, at least one
+    void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
+    void noteRowColours(const KitRows& fresh); // called by every pull, so only the sync of an undo or redo eases
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
     bool applyKitPadChoice(int pitch, int itemId);
     void refreshShowAllButton();
@@ -423,6 +459,8 @@ private:
     int stepAtX(double x) const noexcept;
     juce::Rectangle<int> columnStrip(int step) const;
     void ensureCellVisible(Cell cell);
+    double scrollPosition(int axis) const noexcept;
+    void scrollAxisBy(int axis, double deltaPx);
     void notifyViewChanged();
     void zoomHorizontalAroundX(double factor, double anchorGridX);
     void zoomVerticalAround(double factor);
@@ -435,20 +473,29 @@ private:
     void setCellVelocity(int pitch, int step, int velocity);
     void toggleAccent(int pitch, int step);
     void toggleHit(int pitch, int step, bool accent);
-    void setStepsPerBar(int stepsPerBar);
+    void setDrumStep(const juce::String& name);
     void setMuted(int pitch, bool muted);
     void setSoloed(int pitch, bool soloed);
     void audition(int pitch, int velocity);
     void hearEdit(int pitch, int velocity); ///< audition, when Hear notes while editing is on
     bool isPastRowEnd(int pitch, int step) const;
     void rebuildCells(bool animate = true);
-    // DrumMachineMotion.cpp
-    void glideChangedVelocities(const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous);
-    juce::Point<float> drawnHit(drumgrid::CellKey key, int velocity) const;
+
+    // DrumMachineBlocks.cpp
+    using CellIndex = std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>;
+    float cellRadius(double stepBeats) const;
+    std::vector<drumblocks::Block> restingBlocks(drumgrid::CellKey key, const drumgrid::CellHits& hits,
+                                                 double stepBeats) const;
+    void glideBlocks(const CellIndex& previous, double previousStepBeats);
+    void startGridFade(const CellIndex& previous, double previousStepBeats);
+    float gridFade() const;
+    void forgetVelocityGlides(drumgrid::CellKey key);
+    juce::Point<float> drawnHit(synth::NoteId id, int velocity) const;
+    float accentTick(const drumgrid::CellHits& hits) const;
 
     // DrumMachineMotion.cpp
     bool motionAllowed() const;
-    void beginHitMotion(drumgrid::CellKey key, bool growing, int velocity, double delayMs = 0.0);
+    void beginHitMotion(drumgrid::CellKey key, bool growing, const drumgrid::CellHits& hits, double delayMs = 0.0);
     void beginFlash(drumgrid::CellKey key);
     void startMotionClock();
     void tickMotion();
@@ -458,26 +505,47 @@ private:
     juce::Rectangle<int> rectForKey(drumgrid::CellKey key) const;
     /** The cell rectangle of row `row` for a span of the clip, whatever grid the span was cut on. */
     juce::Rectangle<int> cellRectForSpan(int row, double startBeatInClip, double lengthBeats) const;
-    void startLeavingHits(const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous, double stepBeats);
+    void startLeavingHits(const CellIndex& previous, double stepBeats);
     float leavingProgress(const LeavingHit& hit) const;
-    void paintLeavingHits(juce::Graphics& g, const LaneSlot& slot, int row, bool dense);
+    void paintLeavingHits(juce::Graphics& g, const LaneSlot& slot, int row);
     void finishRowMotion();
 
     // DrumMachinePainting.cpp
     void paintToolbar(juce::Graphics& g);
     void paintCells(juce::Graphics& g);
-    void paintCell(juce::Graphics& g, const LaneSlot& slot, int row, int step, juce::Rectangle<int> rect, bool dense);
-    struct CellPaint;
-    void paintCellBase(juce::Graphics& g, const CellPaint& cell, int step);
-    void paintCellHit(juce::Graphics& g, const LaneSlot& slot, const CellPaint& cell, int velocity);
-    /** DrumMachineMarks.cpp: the marks of one hit, drawn in `area` (the cell, in the hit's scaled space). */
-    void paintStackedCount(juce::Graphics& g, juce::Rectangle<float> area, int count, float alpha);
+    /** What the pieces of one cell's painting share. */
+    struct CellPaint {
+        drumgrid::CellKey key = 0;
+        drumgrid::CellKey hitKey = 0; ///< the cell whose hit is drawn: this one, or for a ghost the cell it repeats
+        int step = 0;
+        bool ghost = false;
+        float leaving = -1.0f; ///< 0..1 progress of a previous-grid hit shrinking out; -1 for a cell of this grid
+        int pitch = 0;
+        juce::Rectangle<float> area;
+        double shownShare = 1.0; ///< how much of its step the cell shows: less for one the clip's end cuts
+        float radius = 0.0f;
+        float rowAlpha = 1.0f;
+        bool dense = false; ///< plain rectangles: rounded corners and marks would eat a cell this small
+        drumgrid::CellHits hits;
+    };
+    CellPaint cellToPaint(const LaneSlot& slot, int row, int step) const;
+    drumgrid::CellHits hitsToPaint(const CellPaint& cell, int row) const;
+    void paintRowBases(juce::Graphics& g, const LaneSlot& slot, int row, const std::vector<CellPaint>& cells);
+    void paintCellBase(juce::Graphics& g, const CellPaint& cell, double stepBeats, bool empty);
+    void paintCell(juce::Graphics& g, const CellPaint& cell);
+    void paintCellHit(juce::Graphics& g, const CellPaint& cell);
+    juce::Path paintCellBlocks(juce::Graphics& g, const CellPaint& cell, const juce::AffineTransform& scaled,
+                               float alpha, float fillAlpha);
+    /** DrumMachineMarks.cpp: the marks of one hit, drawn in `area` (the cell, in the hit's scaled space) pulled in by
+     *  `inset` px. */
     void paintCellMarks(juce::Graphics& g, juce::Rectangle<float> area, const DrumCellMarks& marks, float alpha,
-                        bool dense);
+                        bool dense, float inset);
+    /** The cell key that shows the keyboard ring now, if any. */
+    std::optional<drumgrid::CellKey> focusRingKey() const;
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
-    const char* stepsCaption() const; ///< the words drawn before the Steps per bar dropdown
+    int gridBoxWidth(bool compact);
     int swingFieldWidth() const;
 
     // DrumMachineGroove.cpp
@@ -496,11 +564,15 @@ private:
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
+    void recolourRows();
+    void openRowColourPicker(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     void commitLane(DrumLaneKind kind, const std::vector<DrumHitLane::Hit>& changed);
     void layoutBottom();
     void startLaneMotion();
     int laneUnitHeight() const noexcept;
     int laneHeightOf(DrumLaneKind kind) const noexcept;
+    int laneViewportCap() const noexcept;
+    int laneViewportHeight() const noexcept;
     int gridHeight() const noexcept;
     juce::Range<int> stepXRange(int step) const;
 
@@ -512,8 +584,15 @@ private:
     void stopEdgeScroll();
 
     // DrumMachineRowLength.cpp
-    int storedRowLength(int pitch) const;
-    int rawRowLength(int pitch) const;
+    double ownStepBeats(const synth::OwnStep& own) const;
+    double swungCells(int pitch, double cells) const;
+    DrumCellMarks marksOf(int pitch, int step, const drumgrid::CellHits& hits) const;
+    double swingDelayAt(int step) const;
+    double rawRowLength(int pitch) const;
+    double storedRowLength(int pitch) const;
+    double shownRowLength(int pitch) const;
+    double shownRowEndBeats(int pitch) const;
+    int repeatedStep(int pitch, int step) const;
     double displayedEdge(int pitch) const;
     void setRowPreview(int pitch, std::optional<int> steps);
     void syncRowLengths(bool animate);
@@ -531,8 +610,8 @@ private:
     void setupIdeas();
     drumideas::Grid ideaGrid() const;
     DrumIdeasContext ideasContext() const;
-    void applyIdeaNotes(std::vector<synth::MidiNote> notes, int requiredSteps, const juce::String& announcement,
-                        int drumStyle = -1);
+    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
+                        const juce::String& announcement, int drumStyle = -1);
     void markChanged(const std::vector<drumideas::ChangedCell>& cells);
     void outlinePatternChange(const std::vector<synth::MidiNote>& now);
     float changedAmount(drumgrid::CellKey key) const;
@@ -540,6 +619,14 @@ private:
 
     // DrumMachineMouse.cpp
     void endGesture(bool commit);
+
+    // DrumMachineLink.cpp
+    /** The cell's hits as shown, with any live drag's value; the stored notes are `cells_`, which every write reads. */
+    drumgrid::CellHits shownHits(int pitch, int step) const;
+    drumgrid::CellHits shownHits(drumgrid::CellKey key) const;
+    void linkGridDragToLane();
+    void showLanePreview();
+    juce::String describeHitTooltip(Cell cell) const;
 
     // DrumMachineAccessibility.cpp
     void attachStateProbe();
@@ -582,6 +669,7 @@ private:
     double scrollY_ = 0.0;
     bool showAll_ = false;
     KitRows kitRows_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
     bool hasKit_ = false;
 
     std::vector<LaneSlot> slots_;
@@ -590,8 +678,8 @@ private:
     double cellsStepBeats_ = 0.0;
     Cell focus_{0, 0};
     Gesture gesture_;
-    EdgeScrollTimer edgeScroll_{*this};
-    DrumHitLane* edgeLane_ = nullptr; ///< the lane whose ramp is held at an edge, or null for the grid
+    std::unique_ptr<EdgeScrollTimer> edgeScroll_; // forward declared: keeps the header narrow
+    DrumHitLane* edgeLane_ = nullptr;             ///< the lane whose ramp is held at an edge, or null for the grid
 
     double swing_ = synth::Clip::kStraightSwing;
     int selectedPitch_ = kDefaultSelectedPitch;
@@ -601,8 +689,8 @@ private:
     std::vector<int> pendingSwung_; ///< swung steps the playhead entered whose hits have not reached their time yet
 
     std::map<int, int> rowPreview_;   ///< pitch -> length an edge drag is showing
-    std::map<int, int> shownLengths_; ///< pitch -> length as of the last sync (0 follows the clip)
-    std::map<int, EdgeSlide> slides_; ///< edges moving from `from` to `to`; slideT_ is their eased progress
+    std::map<int, double> shownEnds_; ///< pitch -> its end in beats as of the last sync (0 follows the clip)
+    std::map<int, EdgeSlide> slides_; ///< edges, in beats, moving from `from` to `to`; slideT_ is their eased progress
     float slideT_ = 1.0f;
     std::unordered_map<drumgrid::CellKey, double> ghostFades_; ///< ghosts a shortened drum is fading in
     int hoverEdgeRow_ = -1;
@@ -626,13 +714,20 @@ private:
     std::vector<synth::MidiNote> seenNotes_; ///< the clip's notes at the last refresh
     RestoreWatch restoreWatch_;              ///< tells a refresh inside or after an undo or redo
     bool glideRestore_ = false;              ///< true while refreshFromDoc handles an undo or redo: values glide
-    /** The drawn velocity of each hit (x) and accent tick strength (y), keyed by cell: an undo or redo that changes a
-     *  hit's velocity eases the fill and the tick to the restored value (DrumMachineMotion.cpp). */
+    /** The drawn velocity of each hit (x) and accent tick strength (y), keyed by note: an undo or redo that changes a
+     *  hit's velocity eases the fill and the tick to the restored value (DrumMachineBlocks.cpp). */
     KeyedPointTween velocityTween_{*this};
+    drumcell::FocusStepIn focusStepIn_{*this}; ///< keyed by cell (drumgrid::cellKey)
+    KeyedRectTween blockTween_{*this};         ///< each hit's block (`drumblocks::Block::shape`), keyed by note
+    bool gridChanged_ = false;                 ///< the last rebuild changed the step
+    double fadingStepBeats_ = 0.0; ///< the grid the cells under the blocks fade out from, and the ones with a hit
+    std::set<drumgrid::CellKey> fadingHits_;
     bool ownEditPending_ = false; ///< the next refresh follows this grid's own click or stroke
     double staggerTailMs_ = 0.0;
     bool staggerNext_ = false;
     int ideasFocusReturns_ = 0;
+    juce::Component::SafePointer<DrumIdeasPanel> ideasPanel_; ///< the open popover, told of every change to the clip
+    std::shared_ptr<void> ideasRestoreHook_;                  // re-reads the panel once an undo or redo has settled
     juce::String lastAnnouncement_;
     AnimationDriver changeAnim_;
     juce::VBlankAnimatorUpdater vblank_{this};
@@ -640,10 +735,11 @@ private:
     AnimationDriver rowAnim_;
     AnimationDriver laneAnim_;
     WheelScrollRouter wheel_;
+    std::optional<juce::Point<double>> flyGoal_; ///< where the keyboard's scroll will rest, in px, while wheel_ runs it
 
     ClipsBackButton backButton_{"Close the drum machine and go back to the clips (Esc)"};
     CardSegmentedSwitch viewSwitch_;
-    juce::ComboBox stepsCombo_;
+    NoteLengthBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
     juce::TextButton ideasButton_{"Ideas"};
     std::unique_ptr<ClipLoopPreview> clipLoop_;
@@ -653,10 +749,10 @@ private:
     LaneChipRow chips_;
     std::unique_ptr<EditorTabWalk> tabWalk_; // UI/Layout/EditorTabWalk.h
     std::array<LaneBand, kDrumLaneKindCount> bands_;
+    std::unique_ptr<DrumLaneScroller> laneScroller_; // the lanes' parent: declared after them, destroyed first
     DrumRowLabels labels_;
     juce::Rectangle<int> nameBounds_, stepsCaptionBounds_, swingCaptionBounds_, forBounds_;
     juce::Rectangle<int> humaniseCaptionBounds_;
-    bool shortStepsCaption_ = false; ///< the header is too narrow to say "Steps per bar"
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumMachineComponent)
 };

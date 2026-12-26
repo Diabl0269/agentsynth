@@ -43,4 +43,18 @@ constexpr double kMaxStretchWindowSeconds = 60.0;
 bool renderStretchedWindow(const juce::File& source, double startSeconds, double lengthSeconds, double tempoRatio,
                            const juce::File& dest);
 
+/** The longest window renderReversedWindow reads at once (it holds the whole window in memory). */
+constexpr double kMaxReverseWindowSeconds = 300.0;
+
+/** Writes to `dest` (replacing it) a WAV of the `lengthSeconds` of `source` from `startSeconds`, played backwards, at
+ *  the file's own rate (at most two channels). Only the part of the window the file holds is written (a window running
+ *  past the end is cut there, never padded with silence), so reversing the result again gives the same window back,
+ *  sample for sample. False, with `dest` untouched, when the window is empty or over kMaxReverseWindowSeconds, or the
+ *  file cannot be read or written. Blocking. */
+bool renderReversedWindow(const juce::File& source, double startSeconds, double lengthSeconds, const juce::File& dest);
+
+/** The loudest sample, in magnitude over every channel, of the part of the window the file holds; negative when the
+ *  file cannot be read or the window holds nothing. Reads in blocks, so any window length is fine. Blocking. */
+float windowPeak(const juce::File& source, double startSeconds, double lengthSeconds);
+
 } // namespace synth::soundbrowser

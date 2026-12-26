@@ -3,6 +3,7 @@
 // regions themselves (ControllersListComponent, ControllerSurfaceComponent, ControlInspectorComponent)
 // know nothing about RemoteEngine/MidiLearnController -- this is the one place that does.
 #include "MidiRemotePanelComponent.h"
+#include "UI/MidiRemote/Detect/DetectTypeRow.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "MidiRemote/ContinuousTarget.h"
@@ -168,6 +169,10 @@ MidiRemotePanelComponent::MidiRemotePanelComponent() {
     controllersList_.onAddControllerRequested = [this](juce::Component& anchor) { showAddControllerPopover(anchor); };
 
     toolbar_.onDetectToggled = [this](bool on) { setDetectActive(on); };
+    toolbar_.getTypeRow().onTypeChanged = [this](std::optional<synth::ControlKind> type) {
+        detect_.setType(type);
+        toolbar_.getTypeRow().setNoteHint(false);
+    };
     toolbar_.onAssignRequested = [this](juce::Component& anchor) { showAssignMenu(anchor); };
     toolbar_.onTemplatesRequested = [this](juce::Component& anchor) { showTemplatesMenu(anchor); };
     toolbar_.onPortFixRequested = [this] { switchSelectedProfileToHandshakePort(); };
@@ -306,7 +311,9 @@ void MidiRemotePanelComponent::refreshActivity() {
     bool profileChanged = false;
     std::vector<juce::String> litControlIds;
     std::vector<synth::midi::RemoteEvent> selectedEvents;
+    juce::String shownControlId; // Detect: the newest or touched control, for the view to follow
 
+    syncDetectWithHistory();
     remoteEngine_->drainActivity([&](const juce::String& sourceKey, const synth::midi::RemoteEvent& event) {
         // Every profile bound to this device hears it, not just the first one found -- two
         // profiles can share an input (an imported copy, a file carried over from another machine),
@@ -332,6 +339,8 @@ void MidiRemotePanelComponent::refreshActivity() {
             profileChanged = profileChanged || step.controlAdded;
             if (step.litControlId.isNotEmpty())
                 litControlIds.push_back(step.litControlId);
+            if (step.shownControlId.isNotEmpty())
+                shownControlId = step.shownControlId;
         }
         if (const auto* control = synth::midi::findControlForEvent(profile->controls, event)) {
             if (event.kind == synth::midi::RemoteEventKind::absolute)
@@ -340,7 +349,10 @@ void MidiRemotePanelComponent::refreshActivity() {
         }
     });
 
+    tickDetect(working, profileChanged, shownControlId, static_cast<std::uint16_t>(now & 0xffffu));
     commitDetectStep(working, profileChanged, litControlIds, selectedEvents);
+    if (shownControlId.isNotEmpty())
+        controllerSurface_.revealControl(shownControlId);
 
     for (const auto& profile : profiles) {
         const auto lastMs = profileLastActivityMs_.count(profile.id) ? profileLastActivityMs_[profile.id] : 0;
@@ -540,6 +552,9 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
         cells.push_back(cell);
     }
     controllerSurface_.setControls(profile->id, cells);
+    if (cells.empty()) // after setControls(), which restores the default text
+        controllerSurface_.setEmptyMessage(detect_.isActive() ? "Move a control to add it."
+                                                              : "No controls yet. Press Detect to add them.");
 }
 
 void MidiRemotePanelComponent::refreshInspectorForSelection() {

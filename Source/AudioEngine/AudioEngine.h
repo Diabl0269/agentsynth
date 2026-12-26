@@ -38,12 +38,17 @@ std::shared_ptr<Transports> makeTransports();
 
 namespace synth {
 class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
+class CableProbe;        // Forward declaration (Source/AudioEngine/CableProbe.h)
+struct CableTap;         // Forward declaration (Source/AudioEngine/CableProbe.h)
 class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
 class MidiClockOut;      // Forward declaration (Source/AudioEngine/MidiClockOut.h)
+class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
+class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
 struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
+class PluginScanService; // Forward declaration (Source/Plugin/Hosting/PluginScanService.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -138,7 +143,18 @@ public:
     void processHostBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages);
     void releaseFromHost();
 
-    // ---- Device-callback attachment (Standalone only) ----
+    // MESSAGE THREAD, nothing else clocking the graph. The same three for an offline render: they work while
+    // suspendDeviceCallback() holds the host off. synth::OfflineTransportDriver is the caller.
+    void prepareOffline(double sampleRate, int blockSize, int numInputChannels, int numOutputChannels);
+    void processOfflineBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages);
+    void releaseOffline();
+
+    // MESSAGE THREAD. The scan service of the plugin instance this engine belongs to; null when standalone. Borrowed:
+    // it must outlive the engine. The engine only carries it, for the editor built on this engine.
+    void setPluginScanService(synth::PluginScanService* service) noexcept { pluginScanService_ = service; }
+    synth::PluginScanService* getPluginScanService() const noexcept { return pluginScanService_; }
+
+    // ---- Taking the graph off its clock ----
     // True exactly while this engine is registered as an AudioIODeviceCallback on its own
     // AudioDeviceManager — i.e. between initialise() and shutdown() in Standalone mode, minus any
     // window a caller has explicitly suspended. Always false in Hosted mode (the host owns the
@@ -150,11 +166,12 @@ public:
     // synth::OfflineTransportDriver and synth::BounceExporter.
     bool isReceivingDeviceCallbacks() const noexcept { return deviceCallbackAttached_; }
 
-    // MESSAGE THREAD. Detaches this engine from the device callback; whoever suspends owns
-    // re-preparing the graph for whatever it renders next. See the .cpp definition.
+    // MESSAGE THREAD. Takes the graph off its clock, the device or (Hosted) the host, whose blocks are then silent;
+    // false when it was not running or is already suspended. Whoever suspends owns re-preparing the graph for
+    // whatever it renders next. See the .cpp definition.
     bool suspendDeviceCallback();
 
-    // MESSAGE THREAD. Undoes suspendDeviceCallback(); see the .cpp definition.
+    // MESSAGE THREAD. Undoes suspendDeviceCallback() and re-prepares; see the .cpp definition.
     void resumeDeviceCallback();
 
     // ---- External MIDI interlock (Standalone only) ----
@@ -215,6 +232,12 @@ public:
     std::vector<synth::OutputPair> availableOutputPairs() const;
     /** Whether `pair` plays where it says right now; false means the strip falls back to Main. */
     bool isOutputPairLive(const synth::OutputPair& pair) const;
+    /** Whether both of `pair`'s device outputs are turned on. False in the plugin or when the device lacks them. */
+    bool isDeviceOutputPairOn(const synth::OutputPair& pair) const;
+    /** False when turning `pair` off would leave the device with no output on. */
+    bool canTurnOffDeviceOutputPair(const synth::OutputPair& pair) const;
+    /** Turns `pair`'s device outputs on or off (restarts the device). False when refused or nothing changed. */
+    bool setDeviceOutputPairOn(const synth::OutputPair& pair, bool on);
     /** False in the plugin, whose host owns a fixed output layout. */
     bool canRouteOutputPairs() const noexcept { return !isHosted(); }
     /** Re-reads every strip's pair against the device and arms or disarms its direct out. */
@@ -247,6 +270,8 @@ public:
     float takeOutputMeterPeak(synth::MeterReader reader, int leg) noexcept {
         return outputMeterLatches_[leg == 1 ? 1 : 0].takePeak(reader);
     }
+    // The loudness (LUFS) of that same signal, always from this one place; see docs/mixer/loudness.md.
+    synth::MasterLoudness& getMasterLoudness() const noexcept { return *masterLoudness_; }
 
     // The feedback guard's one-shot report: true if the guard tripped since the last call, false
     // otherwise. See the .cpp definition for the consume-exactly-once contract.
@@ -375,6 +400,13 @@ public:
     // wedged device thread degrades into "carry on" rather than hanging teardown). Never call it
     // from the audio thread — it would wait on itself. See the .cpp definition.
     void drainAudioCallbacks() noexcept;
+
+    // MESSAGE THREAD. Aims the one cable probe at a cable's own output channels and keeps the module it leaves awake;
+    // call it on every UI tick while the cable is looked at (a repeat for the same cable is a few loads, a new one
+    // waits out the running block). False, and nothing watched, when the node is gone or is no ModuleBase.
+    bool watchCable(const synth::CableTap& tap);
+    void unwatchCable() noexcept;
+    synth::CableProbe& getCableProbe() noexcept { return *cableProbe_; } // its ring() is the live signal
 
     // MESSAGE THREAD. setRemoteMessageSink()'s other half for the two ScopedRemoteSinkCall sites
     // outside any render pass — see the .cpp definition for the full ordering argument. Bounded
@@ -575,10 +607,19 @@ public:
     void openMidiDevicesForRemote(const std::vector<juce::String>& deviceNames);
     // Device *identifiers* (the MIDI Remote source key), never names. Empty in Hosted mode.
     std::vector<juce::String> getOpenMidiInputIdentifiers() const;
+    // MESSAGE THREAD, test mode's midiInject only: lists `identifier` with the open inputs from now on, so MIDI
+    // Remote hears what is injected under it as it would a real device.
+    void addInjectedMidiSource(const juce::String& identifier);
     // MESSAGE THREAD. The MIDI inputs this machine has now, for pickers; empty in Hosted mode.
     juce::Array<juce::MidiDeviceInfo> getAvailableMidiInputs() const;
     // Which device each recorded note came from; lanes are handed out on the message thread.
     synth::MidiInputSources& getMidiInputSources() noexcept { return midiInputSources_; }
+    // MESSAGE THREAD. Settings > Audio's MIDI input switches: every input is on until switched off here.
+    bool isMidiInputOn(const juce::MidiDeviceInfo& info) const;
+    void setMidiInputOn(const juce::MidiDeviceInfo& info, bool on);
+    synth::MidiInputChoices& getMidiInputChoices() noexcept { return *midiInputChoices_; }
+    /** Only grows: counts the blocks with signal on 0-based device input `channel`. Any thread. */
+    std::uint32_t getInputSignalCount(int channel) const noexcept;
 
 protected:
     // TEST SEAM (message thread): devices JUCE currently sees as connected. See AudioEngineMidi.cpp.
@@ -638,6 +679,9 @@ private:
     // Pre-allocated at construction (see AutomationUiFeed::kCapacity) — never grows, never
     // allocates from the audio thread.
     synth::AutomationUiFeed automationUiFeed_;
+    std::unique_ptr<synth::CableProbe> cableProbe_; // before the graph: a module it was aimed at keeps its address
+    std::unique_ptr<synth::CableTap> watchedTap_;   // message thread, with watchedRate_: what the probe is aimed at
+    double watchedRate_ = 0.0;
     juce::AudioProcessorGraph mainProcessorGraph;
     std::unique_ptr<synth::AuditionMonitor> auditionMonitor_; // after the graph: it goes first
     std::unique_ptr<synth::TrackWorkerRender> trackWorkers_;  // after the graph: it holds node references
@@ -732,6 +776,40 @@ private:
     // back-to-back and is never observably idle — see drainAudioCallbacks(), their only consumer.
     std::atomic<std::uint64_t> renderPassesStarted_{0};
     std::atomic<std::uint64_t> renderPassesFinished_{0};
+
+    // Any thread; counts one pass in and out for drainAudioCallbacks(). No allocation, no lock. seq_cst on the way in,
+    // or the pass could read a borrowed pointer (or the host gate) before the draining thread can see it started.
+    struct ScopedRenderPass {
+        explicit ScopedRenderPass(AudioEngine& engine) noexcept
+            : finished_(engine.renderPassesFinished_) {
+            engine.renderPassesStarted_.fetch_add(1, std::memory_order_seq_cst);
+        }
+        ~ScopedRenderPass() { finished_.fetch_add(1, std::memory_order_release); }
+        ScopedRenderPass(const ScopedRenderPass&) = delete;
+        ScopedRenderPass& operator=(const ScopedRenderPass&) = delete;
+
+    private:
+        std::atomic<std::uint64_t>& finished_;
+    };
+
+    // Hosted only. While the gate is closed the host's prepare and release are kept here instead of applied; the
+    // request and the gate's writes are under the lock, which the audio thread never takes.
+    struct HostRequest {
+        enum class Kind { None, Prepare, Release };
+        Kind kind = Kind::None;
+        double sampleRate = 0.0;
+        int blockSize = 0;
+        int numInputs = 0;
+        int numOutputs = 0;
+        int serial = 0;
+    };
+    bool deferHostRequest(HostRequest request);
+    bool closeHostGate();
+    void reopenHostGate();
+    std::atomic<bool> hostGateClosed_{false};
+    std::mutex hostRequestLock_;
+    HostRequest hostRequest_;
+    synth::PluginScanService* pluginScanService_ = nullptr;
 
     void createDefaultPatch();
 
@@ -847,6 +925,7 @@ private:
     synth::InputTakeRecorder inputRecorder_;
     std::array<std::atomic<int>, synth::InputTakeRecorder::kMaxInputChannels> inputChannelToSnapshot_{};
     std::array<std::atomic<float>, synth::TransportService::kMaxDeviceInputChannels> inputPeaks_{};
+    std::array<std::atomic<std::uint32_t>, synth::TransportService::kMaxDeviceInputChannels> inputSignalCounts_{};
     std::array<const float*, synth::InputTakeRecorder::kMaxInputChannels> inputTakePointers_{};
     std::map<juce::String, int> deviceInputCountCache_; // message thread only
     synth::AudioInputLayoutStore inputLayout_;
@@ -861,6 +940,7 @@ private:
     void storeInputPeaks(int channels, int numSamples) noexcept;
     int countDeviceInputs(const juce::String& deviceName);
     juce::String applyInputEnabledSetup();
+    void replaceFallbackBluetoothInput();
     // AUDIO THREAD, once per callback, BEFORE the graph runs. Copies the caller's input channels
     // into deviceInputSnapshot_ and records how many landed there.
     void captureDeviceInput(const float* const* inputChannelData, int numInputChannels, int numSamples) noexcept;
@@ -869,6 +949,8 @@ private:
 
     // Audio thread stores once per graph pass (AudioEngineRenderPass.cpp); see takeOutputMeterPeak().
     std::array<synth::PeakMeterLatch, 2> outputMeterLatches_;
+    const std::unique_ptr<synth::MasterLoudness> masterLoudness_; // fed right beside them; never null
+    void measureMasterLoudness(const juce::AudioBuffer<float>& buffer, bool rolling) noexcept;
 
     // The feedback guard itself. Called from renderPass, post-graph and pre-master-mute
     // (beside the metronome), ungated like the monitoring flag — an input-path safety feature, not a
@@ -888,12 +970,15 @@ private:
     synth::MidiInputSources midiInputSources_;
     synth::MidiInputSources::Block midiSourcedBlock_; // this device callback's per-device notes, audio thread only
     std::vector<std::unique_ptr<juce::MidiInput>> midiInputs;
+    std::vector<juce::String> injectedMidiSources_; // test mode only: identifiers midiInject has used
     // Taken by driver threads and the message thread, never the audio thread.
     std::mutex externalMidiNodesLock_;
     std::vector<juce::AudioProcessorGraph::Node::Ptr> externalMidiNodes_;
 
     // MESSAGE THREAD, Standalone only. Returns whether the open set changed.
     bool reconcileMidiInputs();
+    void logFirstMidiMessages();                                // timer: one line per device per session
+    std::unique_ptr<synth::MidiInputChoices> midiInputChoices_; // by pointer: keeps its header out of this one
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(AudioEngine)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioEngine)

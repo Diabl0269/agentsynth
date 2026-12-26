@@ -16,6 +16,8 @@ void spliceRenderRow(std::vector<Entry>& rows) {
         return std::string_view(row.id) == "timelineClipDuplicateLinked";
     });
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
+                         Entry{"timelineClipReverse", ShortcutCategory::Timeline},
+                         Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 
@@ -73,11 +75,10 @@ void spliceFolderRows(std::vector<Entry>& rows) {
 // Take lanes: show them, move between them, swipe a bar into the composite, keep it. Filed after the folder rows.
 template <class Entry>
 void spliceTakeRows(std::vector<Entry>& rows) {
-    const std::vector<Entry> takeRows{{"timelineToggleTakeLanes", ShortcutCategory::Timeline},
-                                      {"timelineTakeLaneUp", ShortcutCategory::Timeline},
-                                      {"timelineTakeLaneDown", ShortcutCategory::Timeline},
-                                      {"timelineCompBar", ShortcutCategory::Timeline},
-                                      {"timelineKeepComposite", ShortcutCategory::Timeline}};
+    const std::vector<Entry> takeRows{
+        {"timelineToggleTakeLanes", ShortcutCategory::Timeline}, {"timelineTakeLaneUp", ShortcutCategory::Timeline},
+        {"timelineTakeLaneDown", ShortcutCategory::Timeline},    {"timelineSoloTake", ShortcutCategory::Timeline},
+        {"timelineCompBar", ShortcutCategory::Timeline},         {"timelineKeepComposite", ShortcutCategory::Timeline}};
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineUngroupFolder"; });
     rows.insert(at + 1, takeRows.begin(), takeRows.end());
@@ -132,14 +133,24 @@ void spliceDockKeyRows(std::vector<Entry>& rows) {
     rows.insert(at, dockRows.begin(), dockRows.end());
 }
 
-// Set Song Key and Metronome Options follow Return to Start, the last of the transport verbs.
+// Set Song Key, Metronome Options and the four punch rows follow Return to Start, the last of the transport verbs;
+// Show / Hide Tempo Lane follows the tempo change editor.
 template <class Entry>
 void spliceSongKeyRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "transportReturnToStart"; });
     const std::vector<Entry> added = {Entry{"setSongKey", ShortcutCategory::General},
-                                      Entry{"transportMetronomeOptions", ShortcutCategory::General}};
+                                      Entry{"transportMetronomeOptions", ShortcutCategory::General},
+                                      Entry{"transportTogglePunch", ShortcutCategory::General},
+                                      Entry{"transportPunchToLoop", ShortcutCategory::General},
+                                      Entry{"transportPunchToSelection", ShortcutCategory::General},
+                                      Entry{"transportClearPunch", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
+    rows.insert(
+        std::find_if(rows.begin(), rows.end(),
+                     [](const Entry& row) { return std::string_view(row.id) == "transportEditTempoAtPlayhead"; }) +
+            1,
+        Entry{"transportToggleTempoLane", ShortcutCategory::General});
 }
 
 // Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.
@@ -156,6 +167,15 @@ void spliceUndoHistoryRow(std::vector<Entry>& rows) {
     const auto at =
         std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "redo"; });
     rows.insert(at + 1, Entry{"toggleUndoHistory", ShortcutCategory::General});
+}
+
+// The two template actions follow New Patch, the other way a project starts.
+template <class Entry>
+void spliceTemplateRows(std::vector<Entry>& rows) {
+    const auto at =
+        std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "newPatch"; });
+    rows.insert(at + 1, {Entry{"newFromTemplate", ShortcutCategory::General},
+                         Entry{"saveProjectAsTemplate", ShortcutCategory::General}});
 }
 
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
@@ -266,8 +286,20 @@ void splicePianoRollFunctionRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, added.begin(), added.end());
 }
 
+// Layout Editor -- the card layout editor's list and the on-card nudge keys, while one is open.
+template <class Entry>
+void appendLayoutEditorRows(std::vector<Entry>& rows) {
+    for (const char* id :
+         {"layoutEditorToggleShown", "layoutEditorMoveUp", "layoutEditorMoveDown", "layoutEditorRename",
+          "layoutEditorNudgeLeft", "layoutEditorNudgeRight", "layoutEditorNudgeUp", "layoutEditorNudgeDown",
+          "layoutEditorNudgeLeftBig", "layoutEditorNudgeRightBig", "layoutEditorNudgeUpBig", "layoutEditorNudgeDownBig",
+          "layoutEditorRemoveControl"})
+        rows.push_back(Entry{id, ShortcutCategory::LayoutEditor});
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
+    appendLayoutEditorRows(rows);
     spliceCommandPaletteRow(rows);
     spliceFocusTransportRow(rows);
     spliceMixerColumnRows(rows);
@@ -284,6 +316,7 @@ void spliceRows(std::vector<Entry>& rows) {
     appendShapeEditorRows(rows);
     spliceCardEditorRow(rows);
     spliceUndoHistoryRow(rows);
+    spliceTemplateRows(rows);
 }
 
 } // namespace
@@ -304,6 +337,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"saveProjectAs", ShortcutCategory::General},
             {"exportAudio", ShortcutCategory::General},
             {"exportPatchOnly", ShortcutCategory::General},
+            {"importMidi", ShortcutCategory::General},
             {"openProject", ShortcutCategory::General},
             {"newPatch", ShortcutCategory::General},
             {"undo", ShortcutCategory::General},
@@ -313,8 +347,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"toggleAiPanel", ShortcutCategory::General},
             {"toggleLibrary", ShortcutCategory::General},
             {"toggleSoundBrowser", ShortcutCategory::General},
-            // The ONE bottom-dock open/close toggle (docs/layout/chrome.md); the rows below only SHOW or SWAP a view.
-            {"toggleBottomPanel", ShortcutCategory::General},
+            {"toggleBottomPanel", ShortcutCategory::General}, // the one bottom-dock open/close; rows below show or swap
             {"toggleTimelinePanel", ShortcutCategory::General},
             {"toggleMixerPanel", ShortcutCategory::General},
             {"toggleMidiRemotePanel", ShortcutCategory::General},
@@ -408,6 +441,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineShapeTriangle", ShortcutCategory::Timeline},
             {"timelineShapeSaw", ShortcutCategory::Timeline},
             {"timelineShapeSquare", ShortcutCategory::Timeline},
+            {"timelineShapeNoise", ShortcutCategory::Timeline},
             {"timelineShapeMenu", ShortcutCategory::Timeline},
             {"timelineJumpToLocator1", ShortcutCategory::Timeline},
             {"timelineJumpToLocator2", ShortcutCategory::Timeline},
@@ -416,7 +450,6 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineArmFocusedTrack", ShortcutCategory::Timeline},
             {"timelineMonitorFocusedTrack", ShortcutCategory::Timeline},
             {"timelineToggleTrackAutomation", ShortcutCategory::Timeline}, // folds the focused row's lanes (bare A)
-            // The focused track header's own row height (Option+= / Option+- / Option+0).
             {"timelineIncreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineDecreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineResetTrackHeight", ShortcutCategory::Timeline},
@@ -438,7 +471,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineClipMoveLater", ShortcutCategory::Timeline},
             // Linked copies of the selected clips (Shift+Cmd+D), resolved by TimelineClipLaneArea.
             {"timelineClipDuplicateLinked", ShortcutCategory::Timeline},
-            // The focused automation lane up or down within its track (Alt+Up / Down).
+            // The focused track row, or automation lane within its track, up or down (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
             // Deletes the focused track, after a question that can be turned off (Backspace or Delete).
@@ -470,26 +503,13 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"mixerToggleInserts", ShortcutCategory::Mixer},
             {"mixerToggleSends", ShortcutCategory::Mixer},
             {"mixerToggleEq", ShortcutCategory::Mixer},
+            {"mixerResetLoudness", ShortcutCategory::Mixer},
             {"mixerEnterRows", ShortcutCategory::Mixer},
             {"mixerOpenEq", ShortcutCategory::Mixer},
             {"mixerToggleRowBypass", ShortcutCategory::Mixer},
             {"mixerMoveRowUp", ShortcutCategory::Mixer},
             {"mixerMoveRowDown", ShortcutCategory::Mixer},
             {"mixerFocusTopBar", ShortcutCategory::Mixer},
-            // Layout Editor -- the card layout editor's list and the on-card nudge keys, while one is open.
-            {"layoutEditorToggleShown", ShortcutCategory::LayoutEditor},
-            {"layoutEditorMoveUp", ShortcutCategory::LayoutEditor},
-            {"layoutEditorMoveDown", ShortcutCategory::LayoutEditor},
-            {"layoutEditorRename", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeLeft", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeRight", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeUp", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeDown", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeLeftBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeRightBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeUpBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeDownBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorRemoveControl", ShortcutCategory::LayoutEditor},
         };
         spliceRows(rows);
         return rows;

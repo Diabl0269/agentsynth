@@ -21,6 +21,27 @@ public:
     juce::String getTooltip() override;
 };
 
+/** The small round cross on the top left corner of a band chip; a click deletes that chip's band. The strip owns one
+ * and moves it to the chip under the pointer or holding the keyboard focus. Never a keyboard stop: Delete on the chip
+ * is the keyboard path. */
+class EQChipDeleteCross : public juce::Button {
+public:
+    static constexpr int kSize = 14;
+
+    EQChipDeleteCross();
+    /** A click: one per press, never the second click of a double-click. */
+    std::function<void()> onDelete;
+
+    void paintButton(juce::Graphics& g, bool over, bool down) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+
+protected:
+    void clicked() override;
+
+private:
+    bool repeatClick_ = false;
+};
+
 /** One band's chip under an EQ curve (or the + chip, band -1): its number then its type's response-curve glyph,
  *  tinted by the band's kind. The selected chip opens (EQBandStrip animates its width between closedWidth() and
  *  openWidth()) to show a divider, a power icon and a headphones icon; the buttons over them are hosted with host().
@@ -34,10 +55,11 @@ public:
     std::function<juce::String()> liveTooltip;
     /** Left/Right on this chip (true for Right); the strip walks focus in the order the chips are shown. */
     std::function<void(bool)> onArrow;
-    /** Double-click and right-click on a band's chip (the + chip sets neither). */
-    std::function<void()> onDoubleClick;
+    /** Delete or Backspace, and right-click, on a band's chip (the + chip sets neither). */
     std::function<void()> onDelete;
     std::function<void()> onContextMenu;
+    /** The keyboard focus came to or left this chip or a button it hosts. */
+    std::function<void()> onFocusChanged;
     /** A press (click, Space, a screen reader's press): select the band, or add one on the + chip. Set this, never
      *  onClick. */
     std::function<void()> onPress;
@@ -96,7 +118,9 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseDown(const juce::MouseEvent& e) override;
-    void mouseDoubleClick(const juce::MouseEvent& e) override;
+    void focusGained(FocusChangeType cause) override;
+    void focusLost(FocusChangeType cause) override;
+    void focusOfChildComponentChanged(FocusChangeType cause) override;
     juce::String getTooltip() override;
 
 protected:

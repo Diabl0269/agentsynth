@@ -31,6 +31,9 @@ struct KnownGap {
 };
 
 const std::vector<Opener> kRegistered = {
+    {"Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.cpp",
+     1,
+     {"test:AutomationLanesNoiseTest.ReturnOnTheSmoothRowClosesTheShapeMenuAndKeepsSampleAndHold"}},
     {"Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp",
      2,
      {"test:DetachedPanelWindowMotion.TheWindowFadesInAndOutLikeAnyPopupAndNeverSlides"}},
@@ -95,6 +98,9 @@ const std::vector<Opener> kRegistered = {
      {"test:ShapeWindowLifecycle.EscDoneAndTheCloseButtonEachCloseItAndItDeletesItself"}},
     {"Source/UI/ModuleViews/ShapeEditor/ShapeSavePrompts.cpp",
      1,
+     {"test:PopupDismissPaths.AnAlertPromptFadesOnEscapeAndStaysOpenOnAClickOutsideOrDeactivation"}},
+    {"Source/MainComponent/MainComponentFileIO.cpp",
+     2,
      {"test:PopupDismissPaths.AnAlertPromptFadesOnEscapeAndStaysOpenOnAClickOutsideOrDeactivation"}},
     {"Source/MainComponent/MainComponentTrackPresets.cpp",
      2,

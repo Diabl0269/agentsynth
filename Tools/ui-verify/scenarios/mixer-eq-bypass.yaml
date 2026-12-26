@@ -18,7 +18,7 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "dockTab:Mixer"}
   - wait: {settleMs: 1000}
-  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window", instant: "focus moves to the EQ window, so the dock tab's focus ring goes at once"}
   - wait: {settleMs: 800}
   - click: {id: eqWindowCurve, x: 140, y: 100, clicks: 2}
   - wait: {settleMs: 300}

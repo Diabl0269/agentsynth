@@ -19,6 +19,7 @@
 #include "Modules/ModuleBase.h"
 #include "PolarityMarks.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -32,6 +33,8 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
@@ -460,6 +463,7 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     host_->bindLearnableControl(*knob, &param, item.node);
     host_->wireKnobGestures(*knob, *knob, &param, item.node);
     sliderAttachments_.add(new juce::SliderParameterAttachment(param, *knob));
+    knob->glideOnRestore(synth::ui::restoreGlideKey(*item.module, param));
     if (isFloat)
         applyAdsrTimeSkew(*knob, param);
     applyLayoutRange(*knob, param, item.range);
@@ -490,10 +494,11 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     if (item.caption.has_value()) // the caption's own spelling when it only differs from the name in case
         toggle->setTooltip(item.captionText().equalsIgnoreCase(param.getName(100)) ? item.captionText()
                                                                                    : param.getName(100));
-    if (item.sync) { // the word says "Sync"; the tooltip says to what
-        toggle->setButtonText("Sync");
-        toggle->setTitle("Sync");
-        toggle->setTooltip(synth::cardbody::kSyncTooltip);
+    if (item.sync) { // the word is not drawn (the glyph is), but it still sizes the pill and names it
+        toggle->setButtonText(synth::ui::actiontext::kSync);
+        toggle->setTitle(synth::ui::actiontext::kSync);
+        toggle->setTooltip(synth::ui::actiontext::kSyncTip);
+        synth::ui::setTogglePillGlyph(*toggle, synth::theme::kSyncGlyph);
     }
     // Master's Safety limiter says what it does, not just its name.
     if (param.paramID == MasterModule::kSafetyLimiterId && dynamic_cast<MasterModule*>(item.module) != nullptr)
@@ -564,6 +569,7 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
     host_->bindLearnableControl(*fader, &param, item.node);
     host_->wireKnobGestures(*fader, *fader, &param, item.node);
     sliderAttachments_.add(new juce::SliderParameterAttachment(param, *fader));
+    fader->glideOnRestore(synth::ui::restoreGlideKey(*item.module, param));
     if (dynamic_cast<juce::AudioParameterFloat*>(&param) != nullptr)
         applyAdsrTimeSkew(*fader, param);
     applyLayoutRange(*fader, param, item.range);

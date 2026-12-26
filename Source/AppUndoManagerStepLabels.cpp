@@ -207,6 +207,10 @@ StepLabel clipLabel(const juce::var& before, const juce::var& after, const juce:
         return {"Resize clip", track, kMove};
     if (before.getProperty("name", {}) != after.getProperty("name", {}))
         return {"Rename clip", track, kItem};
+    if (before.getProperty("assetRef", {}) != after.getProperty("assetRef", {})) // Reverse, Relink audio
+        return {"Change clip audio", track, kItem};
+    if (before.getProperty("gainDb", {}) != after.getProperty("gainDb", {})) // the gain handle, keys, Normalize
+        return {"Change clip gain", track, kValue};
     return {"Edit clip", track, kValue};
 }
 
@@ -308,6 +312,10 @@ StepLabel forTransport(const synth::TransportDoc& before, const synth::Transport
         return {after.loopEnabled ? "Turn loop on" : "Turn loop off", {}, kValue};
     if (before.loopStartBeat != after.loopStartBeat || before.loopEndBeat != after.loopEndBeat)
         return {"Move loop", {}, kMove};
+    if (before.punchEnabled != after.punchEnabled)
+        return {after.punchEnabled ? "Turn punch on" : "Turn punch off", {}, kValue};
+    if (before.punchStartBeat != after.punchStartBeat || before.punchEndBeat != after.punchEndBeat)
+        return {"Move punch range", {}, kMove};
     if (!(before.songKey == after.songKey))
         return {"Change song key", {}, kValue};
     return {"Edit tempo changes", {}, kValue};

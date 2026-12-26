@@ -17,6 +17,7 @@
 #include "../../TestSettingsHelpers.h"
 #include "KeyboardSweepShell.h"
 #include "MainComponent/ToastHost.h"
+#include "ReachSweepPress.h"
 #include "ReachSweepWalk.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
@@ -303,6 +304,48 @@ TEST_F(ReachSweepShell, RealKeysReachEveryStopOfEveryRegionAndEachLandingShowsIt
         walker.walkAll();
     }
     findings.expectOnlyKnownGaps();
+}
+
+// Regression test for FRO2151: a mouse press on a control left a focus ring on what took the keys. In every scene a
+// real press on the controls of every open region shows no ring, and the next key shows it (ReachSweepPress.h). A
+// region added to the registry that no scene opens and presses fails here, and so does one where no press puts the
+// keys on something ringed, unless a click never gives that region the keys (kClickNeverGivesKeys, which only shrinks).
+TEST_F(ReachSweepShell, APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt) {
+    const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
+    const synth::test::reach::MotionOff motionOff;
+    static const std::vector<KnownGap> kNoGaps;
+    SweepFindings findings("press", kNoGaps);
+    static const std::map<std::string, std::string> kClickNeverGivesKeys{
+        {"toolbar", "its buttons take no keyboard focus: the bar is one stop with a roving ring"},
+        {"dockTabs", "a pressed tab hands the keys to the view it opens"},
+        {"timelineRouting", "its controls leave the keys with the timeline"},
+    };
+    synth::test::reach::PressWalker::Coverage covered;
+    auto all = scenes();
+    all.push_back({"undo history", [this] {
+                       arrange({Tab::Canvas});
+                       if (const auto* region = mc_->getFocusRegionsForTest().findById("undoHistory");
+                           region != nullptr && !region->isCurrentlyOpen())
+                           region->open();
+                       mc_->resized();
+                   }});
+    for (const auto& scene : all) {
+        scene.setup();
+        synth::test::flushMessageQueue();
+        synth::test::reach::PressWalker(*mc_, helper_, findings, scene.name, scene.setup).pressAll(covered);
+    }
+    findings.expectOnlyKnownGaps();
+    for (const auto& region : mc_->getFocusRegionsForTest().getRegions()) {
+        const auto id = region.id.toStdString();
+        EXPECT_TRUE(covered.pressed.count(id) > 0) << "no scene pressed a control of region " << id;
+        const auto listed = kClickNeverGivesKeys.find(id);
+        if (listed == kClickNeverGivesKeys.end())
+            EXPECT_TRUE(covered.judged.count(id) > 0)
+                << "no press in region " << id << " put the keys on something that shows a ring";
+        else
+            EXPECT_EQ(covered.judged.count(id), 0u)
+                << "a click now gives region " << id << " the keys, take it off the list (" << listed->second << ")";
+    }
 }
 
 // A scene with an action toast showing, on both toast surfaces: real Tab from each open region's root (and Shift+Tab)

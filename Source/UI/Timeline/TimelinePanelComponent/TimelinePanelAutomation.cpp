@@ -11,6 +11,7 @@
 
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TrackSelectionModel.h"
 
@@ -42,6 +43,7 @@ void TimelinePanelComponent::initAutomationLanes() {
             setFollowPlayheadEnabled(false);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
 }
@@ -66,7 +68,8 @@ void TimelinePanelComponent::pushAutomationGeometry() {
 // than leaving the view parked past the end.
 void TimelinePanelComponent::layoutAutomationRows() {
     for (auto* header : trackHeaderList_.headers) {
-        header->setHiddenLaneCount(automationLanes_.hiddenLaneCount(header->getTrackId()));
+        header->setHiddenLaneCount(automationLanes_.hiddenLaneCount(header->getTrackId()),
+                                   automationLanes_.voiceCountOf(header->getTrackId()));
         header->setAutomationExpanded(automationLanes_.isExpanded(header->getTrackId()));
     }
     layoutTrackHeaders();
@@ -119,6 +122,7 @@ void TimelinePanelComponent::showAutomationLane(synth::LaneId id) {
     closeClipEditor();
     selectedAutomationLane_ = id;
     automationLanes_.setExpanded(track->id, true);
+    automationLanes_.openSectionOf(id);
     syncAutomationLanes();
     if (automationLanes_.isAmountLane(id))
         return; // shown as its modulator's amount band: the track is open, and there is no lane row to scroll to

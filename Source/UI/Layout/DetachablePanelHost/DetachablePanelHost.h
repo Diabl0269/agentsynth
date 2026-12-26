@@ -1,7 +1,6 @@
 #pragma once
 
 #include "DetachedPanelWindow.h"
-#include "DockBackButton.h"
 #include "DockBackSlot.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -12,6 +11,8 @@
 class ShortcutManager;
 
 namespace synth::ui {
+
+class DockBackButton;
 
 // DetachablePanelHost.h (docs/mixer/panel.md): the ONE mechanism that moves a panel
 // between its dock slot and its own top-level window, shared by the Timeline and the Mixer panel.
@@ -112,7 +113,7 @@ public:
     // Not const: juce::SettableTooltipClient::getTooltip() isn't const either.
     juce::String getButtonTooltipForTest() { return detachButton_.getTooltip(); }
     /** The "Dock back" button handed to the panel's toolbar while detached. */
-    DockBackButton& getDockBackButtonForTest() noexcept { return dockBackButton_; }
+    DockBackButton& getDockBackButtonForTest() noexcept { return *dockBackButton_; }
     juce::String getButtonTextForTest() const { return detachButton_.getButtonText(); }
     bool isDetachButtonVisibleForTest() const noexcept { return detachButton_.isVisible(); }
     /** Where the panel starts, i.e. the header strip's current height (0 when hidden, kHeaderStripHeight when shown;
@@ -156,7 +157,7 @@ private:
 
     juce::Label titleLabel_;
     juce::DrawableButton detachButton_{"detachPanel", juce::DrawableButton::ImageFitted};
-    DockBackButton dockBackButton_; // lives on the panel's toolbar while detached, owned here
+    std::unique_ptr<DockBackButton> dockBackButton_; // lives on the panel's toolbar while detached, owned here
     /// The docked header strip (title and detach button) fades when a host's header goes in or out of the tab strip;
     /// the panel's room follows its progress.
     FadeVisibility headerFade_{&titleLabel_, &detachButton_};

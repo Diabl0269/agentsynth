@@ -144,8 +144,9 @@ std::function<bool(const juce::KeyPress&)> makeAppShortcutRelay(juce::Component*
                 if (safeTarget == nullptr)
                     return;
                 safeTarget->keyPressed(key);
+                // The target queues its command, so the undo itself runs in a later message than this one.
                 if (undoRedo)
-                    onUndoRedo(true);
+                    juce::MessageManager::callAsync([onUndoRedo] { onUndoRedo(true); });
             });
         return true;
     };

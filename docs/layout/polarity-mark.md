@@ -37,6 +37,10 @@ is never over the plot: the pad grows an axis strip above the plot (Y) and below
 sits at its strip's right end, the axis's name cut short before it, so the cursor never passes under a chip. A press on a
 strip or the readout moves nothing. A pad that is not on a Macros knob has no strips and stays 120 px.
 
+A right-click on the chip is a right-click on its control: it opens the control's menu and flips nothing. The menu's first
+item, **Edit controller...**, sets the polarity too, beside the name, look and curve
+([a controller's settings](macro-controller-settings.md)).
+
 With the control focused, **U** (`cardTogglePolarity`) does the same, on a pad for the X axis; **Shift+U**
 (`cardTogglePolarityY`) flips a focused pad's Y axis. Both are rebindable and listed in the command palette. The chip is
 not a Tab stop, so the bank's Tab walk is unchanged; its tooltip says Unipolar or Bipolar and names its own key. A folded

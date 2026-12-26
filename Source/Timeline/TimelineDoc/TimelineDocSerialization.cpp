@@ -133,7 +133,8 @@ bool readPitchList(const juce::var& v, std::vector<int>& out) {
 }
 
 // A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?} with distinct pitches.
-bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
+bool readDrumRows(const juce::var& v, Clip& clip) {
+    auto& out = clip.drumRows;
     const juce::Array<juce::var>* list = nullptr;
     if (!readOptionalArray(v, list))
         return false;
@@ -152,6 +153,8 @@ bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
             return false;
         if (row.lengthSteps == 0 && row.swing < 0.0)
             return false; // a row with nothing to say is never written
+        if (!readRowSteps(*rowObj, row, clip))
+            return false;
         out.push_back(row);
     }
     std::sort(out.begin(), out.end(), [](const Clip::DrumRow& a, const Clip::DrumRow& b) { return a.pitch < b.pitch; });
@@ -160,17 +163,18 @@ bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
            }) == out.end();
 }
 
-void writeDrumRows(juce::DynamicObject& obj, const std::vector<Clip::DrumRow>& rows) {
-    if (rows.empty())
+void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
+    if (clip.drumRows.empty())
         return;
     juce::Array<juce::var> items;
-    for (const auto& row : rows) {
+    for (const auto& row : clip.drumRows) {
         juce::DynamicObject::Ptr r = new juce::DynamicObject();
         r->setProperty("pitch", row.pitch);
         if (row.lengthSteps != 0)
             r->setProperty("length", row.lengthSteps);
         if (row.swing >= 0.0)
             r->setProperty("swing", row.swing);
+        writeRowSteps(*r, row, clip);
         items.add(juce::var(r.get()));
     }
     obj.setProperty("drumRows", items);
@@ -231,14 +235,21 @@ bool clipAudioFieldsValid(const Clip& clip) {
            Clip::isValidSourceBpm(clip.sourceBpm);
 }
 
+// Absent = unset; present, the name of a step the drum grid offers ("1/16T").
+bool readDrumStep(const juce::var& v, DrumStep& out) {
+    juce::String name;
+    return v.isVoid() || (readString(v, name) && DrumStep::fromName(name, out));
+}
+
 bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalInt(obj.getProperty("stepsPerBar"), clip.stepsPerBar) ||
-        !Clip::isValidStepsPerBar(clip.stepsPerBar))
+        !Clip::isValidStepsPerBar(clip.stepsPerBar) || !readDrumStep(obj.getProperty("drumStep"), clip.drumStep))
         return false;
     if (!readOptionalDouble(obj.getProperty("swing"), clip.swing) || !Clip::isValidSwing(clip.swing))
         return false;
     if (!readOptionalDouble(obj.getProperty("humanise"), clip.humanise) || !std::isfinite(clip.humanise) ||
-        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip.drumRows))
+        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip) ||
+        !readClipSteps(obj, clip))
         return false;
     if (!readOptionalInt(obj.getProperty("drumStyle"), clip.drumStyle) || !Clip::isValidDrumStyle(clip.drumStyle))
         return false;
@@ -259,13 +270,16 @@ void writePitchList(juce::DynamicObject& obj, const char* key, const std::vector
 void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
     if (clip.stepsPerBar != Clip::kDefaultStepsPerBar)
         obj.setProperty("stepsPerBar", clip.stepsPerBar);
+    if (clip.drumStep.isSet())
+        obj.setProperty("drumStep", clip.drumStep.name());
     if (clip.swing != Clip::kStraightSwing)
         obj.setProperty("swing", clip.swing);
     if (clip.humanise > 0.0)
         obj.setProperty("humanise", clip.humanise);
     if (clip.drumStyle != Clip::kNoDrumStyle)
         obj.setProperty("drumStyle", clip.drumStyle);
-    writeDrumRows(obj, clip.drumRows);
+    writeClipSteps(obj, clip);
+    writeDrumRows(obj, clip);
     writePitchList(obj, "mutedPitches", clip.mutedPitches);
     writePitchList(obj, "soloPitches", clip.soloPitches);
 }
@@ -286,8 +300,8 @@ bool readModulatorOrder(const juce::var& v, std::vector<juce::String>& out) {
     return true;
 }
 
-double clampLaneScale(double scale) {
-    return std::clamp(scale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
+double clampRowScale(double scale) {
+    return std::clamp(scale, AutomationLane::kMinModulatorHeightScale, AutomationLane::kMaxHeightScale);
 }
 
 // A lane's modulatorHeightScales: absent -> none; present, an array of {key, scale} with a non-empty key and a finite
@@ -305,7 +319,7 @@ bool readModulatorHeights(const juce::var& v, std::map<juce::String, double>& ou
         if (obj == nullptr || !readString(obj->getProperty("key"), key) || key.isEmpty() ||
             !readDouble(obj->getProperty("scale"), scale) || !std::isfinite(scale))
             return false;
-        out[key] = clampLaneScale(scale);
+        out[key] = clampRowScale(scale);
     }
     return true;
 }
@@ -317,13 +331,13 @@ bool readLaneDisplayFields(const juce::DynamicObject& lObj, AutomationLane& lane
     if (!readModulatorOrder(lObj.getProperty("modulatorOrder"), lane.modulatorOrder) ||
         !readOptionalDouble(lObj.getProperty("heightScale"), lane.heightScale) || !std::isfinite(lane.heightScale))
         return false;
-    lane.heightScale = clampLaneScale(lane.heightScale);
+    lane.heightScale = std::clamp(lane.heightScale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
     lane.modulatorHeightScale = lane.heightScale;
     if (!readOptionalDouble(lObj.getProperty("modulatorHeightScale"), lane.modulatorHeightScale) ||
         !std::isfinite(lane.modulatorHeightScale) ||
         !readModulatorHeights(lObj.getProperty("modulatorHeightScales"), lane.modulatorHeightScales))
         return false;
-    lane.modulatorHeightScale = clampLaneScale(lane.modulatorHeightScale);
+    lane.modulatorHeightScale = clampRowScale(lane.modulatorHeightScale);
     return true;
 }
 
@@ -555,6 +569,7 @@ juce::var writeClipVar(const Clip& clip) {
         n->setProperty("channel", note.channel);
         n->setProperty("muted", note.muted); // additive; absent loads as false
         writeNoteDrumFields(*n, note);
+        writeNoteSteps(*n, note, clip);
         noteVars.add(juce::var(n.get()));
     }
     c->setProperty("notes", noteVars);
@@ -623,7 +638,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
             !readOptionalDouble(nObj->getProperty("lengthBeats"), note.lengthBeats) ||
             !readOptionalInt(nObj->getProperty("pitch"), note.pitch) ||
             !readOptionalInt(nObj->getProperty("velocity"), note.velocity) ||
-            !readOptionalInt(nObj->getProperty("channel"), note.channel) || !readNoteFlags(*nObj, note))
+            !readOptionalInt(nObj->getProperty("channel"), note.channel) || !readNoteFlags(*nObj, note) ||
+            !readNoteSteps(*nObj, note, clip))
             return false;
         if (!isValidNote(note))
             return false;

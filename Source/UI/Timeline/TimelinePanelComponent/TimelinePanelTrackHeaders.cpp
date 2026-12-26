@@ -13,6 +13,7 @@
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TrackFolderAction.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackFreezeUi.h"
@@ -82,8 +83,10 @@ void TimelinePanelComponent::timerCallback() {
     if (!isVisible())
         return;
     for (auto* header : trackHeaderList_.headers)
-        if (header != nullptr)
+        if (header != nullptr) {
             header->tickChannelMeter();
+            header->tickInputActivity();
+        }
     tickRoutingPane();
     clipLaneArea_.refreshKitRows();
     if (drum_ != nullptr && drum_->grid.isOpen())
@@ -407,7 +410,9 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     takeLanes().sync(true); // after the doc pointer is set (takeLanes() hands it the panel's)
     pushAutomationGeometry();
     syncTrackHeaders();
-    refreshRoutingPane(); // a binding, name or colour change shows in the routing pane too
+    for (auto* header : trackHeaderList_.headers)
+        header->describeRow(); // a folder moved, renamed or gone changes what its rows say
+    refreshRoutingPane();      // a binding, name or colour change shows in the routing pane too
     clipLaneArea_.refreshFromDoc();
     // The ruler's marker flags come straight off the doc, so a mutation is the ONLY thing that can
     // move them — this is the repaint that replaces polling them (see TimelineRulerComponent). The
@@ -816,10 +821,27 @@ bool TimelinePanelComponent::isAddTrackButtonFocused() const {
 
 // Entered from the top, Up goes to the panel root and Down to the first row. Entered from the last row,
 // Up goes back to it (to the panel root when there are no tracks) and Down is consumed (the button is
-// the last stop). Return presses it; Space is left alone and bubbles up to toggle playback.
+// the last stop). Return presses it; Space is left alone and bubbles up to toggle playback. The Tempo button shares
+// the row: Left from Add lands on it, Right from it comes back, and Up and Down from it go where they go from Add.
 bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) {
-    if (!isAddTrackButtonFocused() || key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
+    if (key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
         return false;
+    auto& tempo = tempoLane_->toggleButton();
+    if (tempo.hasKeyboardFocus(false)) {
+        if (key.isKeyCode(juce::KeyPress::leftKey))
+            return true; // the row's first stop
+        if (!key.isKeyCode(juce::KeyPress::rightKey) && !key.isKeyCode(juce::KeyPress::upKey) &&
+            !key.isKeyCode(juce::KeyPress::downKey))
+            return false;
+        focusAddTrackButton();
+        return key.isKeyCode(juce::KeyPress::rightKey) || handleAddTrackButtonKey(key);
+    }
+    if (!isAddTrackButtonFocused())
+        return false;
+    if (key.isKeyCode(juce::KeyPress::leftKey) && tempo.isShowing()) {
+        tempo.grabKeyboardFocus();
+        return true;
+    }
     if (key.isKeyCode(juce::KeyPress::returnKey)) {
         addTrackButton_.triggerClick();
         return true;
@@ -844,7 +866,7 @@ bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) 
         topBarKeys_->enter();
         return true;
     }
-    focusedTrackIndex_ = count - 1;
+    focusedTrackIndex_ = std::max(0, stepVisibleRow(count, -1)); // the last row not folded away
     addTrackFocusRecorded_ = false;
     trackSelection_->selectOnly(trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId());
     applyTrackSelectionToHeaders();

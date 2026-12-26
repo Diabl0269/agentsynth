@@ -26,11 +26,15 @@ struct AudioInterfaceInfo {
 struct AudioMidiDevice {
     juce::String identifier;
     juce::String name;
-    bool enabled = false; // inputs: ticked (feeds the patch); outputs: the chosen one
+    bool enabled = false;  // inputs: ticked (feeds the patch); outputs: the chosen one
+    int clockOffsetMs = 0; // clock outputs only
 };
 
 class AudioSettingsSource {
 public:
+    /** The furthest a port's clock can be moved, earlier or later. */
+    static constexpr int kMaxClockOffsetMs = 100;
+
     virtual ~AudioSettingsSource() = default;
 
     virtual AudioInterfaceInfo currentInterface() = 0;
@@ -59,6 +63,8 @@ public:
     virtual std::vector<AudioMidiDevice> midiClockOutputs() { return {}; }
     /** Sends the project's MIDI clock, Start and Stop to this output, or stops doing so. */
     virtual void setMidiClockOutput(const juce::String& /*identifier*/, bool /*enabled*/) {}
+    /** Sends this output's clock `ms` later (negative: earlier), saved even while its clock is off. */
+    virtual void setMidiClockOffset(const juce::String& /*identifier*/, int /*ms*/) {}
 
     /** The Render cores setting (0 Auto, n cores); -1 when this source cannot render on several cores. */
     virtual int renderCores() { return -1; }

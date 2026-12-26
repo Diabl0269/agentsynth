@@ -6,9 +6,36 @@
 #include <cstddef>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <memory>
 #include <thread>
 
 namespace synth {
+class CableProbe; // AudioEngine/CableProbe.h
+class ListenTap;  // AudioEngine/Listening/ListenTap.h
+
+/** Where a module can be listened to (docs/architecture/channel-listening.md): its finished output, or the point its
+    own render picks (a channel strip). One load a block until someone listens. */
+class ListenPoint {
+public:
+    ListenPoint() = default;
+    ~ListenPoint();
+    ListenPoint(const ListenPoint&) = delete;
+    ListenPoint& operator=(const ListenPoint&) = delete;
+
+    /** Message thread: the tap to listen to, made on first use. It outlives the module. */
+    std::shared_ptr<ListenTap> tap();
+    bool hasTap() const noexcept { return live_.load(std::memory_order_relaxed) != nullptr; }
+    /** Constructor of a module whose own render calls capture(); the finished output is then not captured. */
+    void captureInsideRender() noexcept { insideRender_ = true; }
+    bool capturesInsideRender() const noexcept { return insideRender_; }
+    /** Render thread: channel 0 and `rightChannel` (0 or a missing channel: the left leg on both). */
+    void capture(const juce::AudioBuffer<float>& buffer, int rightChannel, double sampleRate) const noexcept;
+
+private:
+    bool insideRender_ = false;
+    std::shared_ptr<ListenTap> owner_;
+    std::atomic<ListenTap*> live_{nullptr};
+};
 
 /** The audio legs of one module's output for one block: raw channel, the input channel bypass leaves
     on it (-1 for none: a dry path), and whether it is the right leg. */
@@ -75,6 +102,11 @@ public:
        state changes. */
     void setFrozen(bool on) noexcept { frozen_.store(on, std::memory_order_relaxed); }
     bool frozen() const noexcept { return frozen_.load(std::memory_order_relaxed); }
+    /** Message thread: the engine's cable probe, which must outlive this module; null until a cable leaving it is
+       looked at (ModuleBase::processBlock copies the finished output to it). */
+    void setCableProbe(CableProbe* probe) noexcept { cableProbe_.store(probe, std::memory_order_release); }
+    CableProbe* cableProbe() const noexcept { return cableProbe_.load(std::memory_order_acquire); }
+    ListenPoint& listenPoint() noexcept { return listenPoint_; }
     /** The Mute parameter as the render sees it: `param`, unless an audition is being heard through this module. */
     bool muteParamForRender(bool param) const noexcept { return param && !auditionAudible(); }
 
@@ -135,6 +167,8 @@ private:
     std::atomic<std::size_t> renderThread_{0};
     std::atomic<bool> auditionAudible_{false};
     std::atomic<bool> frozen_{false};
+    std::atomic<CableProbe*> cableProbe_{nullptr};
+    ListenPoint listenPoint_;
     mutable bool bypassQueried_ = false; // written by the render thread only, inside processModuleBlock
     mutable bool muteQueried_ = false;
 };

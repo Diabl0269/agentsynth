@@ -4,6 +4,7 @@
 // view move itself. The on/off flag and its persistence live in TimelinePanelLayout.cpp.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 
@@ -20,6 +21,7 @@ void TimelinePanelComponent::wireFollowPlayheadModes() {
         if (follow_.enabled && follow_.mode == FollowMode::Smooth && playhead_.isPlayheadFrameRunning())
             followViewToBeat(beat);
         clipLaneArea_.getLiveMidiTakes().refresh();
+        automationLanes_.tickHands(); // after a stop too: the poll draws the line once more
     };
 }
 
@@ -43,6 +45,7 @@ void TimelinePanelComponent::followViewToBeat(double beat) {
     viewState_.firstVisibleBeat = origin;
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint();
 }
 

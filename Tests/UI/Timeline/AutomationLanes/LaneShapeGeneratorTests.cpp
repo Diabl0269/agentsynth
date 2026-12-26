@@ -112,7 +112,8 @@ TEST(LaneShapeGeneratorTest, TheEstimateIsAnUpperBoundAndNeedsNoGeneration) {
 
 TEST(LaneShapeGeneratorTest, DrawShapeStepsWrapAndKeysAreShiftDigitsInStripOrder) {
     EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Free), DrawShape::Line);
-    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Square), DrawShape::Free);
+    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Square), DrawShape::Noise);
+    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Noise), DrawShape::Free);
     EXPECT_EQ(synth::ui::drawShapeKeyDigit(DrawShape::Sine), 3);
     EXPECT_FALSE(synth::ui::isPeriodicShape(DrawShape::Line));
     EXPECT_TRUE(synth::ui::isPeriodicShape(DrawShape::Saw));

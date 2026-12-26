@@ -7,8 +7,6 @@ namespace synth::testmode {
 
 namespace {
 
-constexpr int kAnswerDelayMs = 700; // long enough to see the thinking row
-
 // What the plan route answers: a 7-use song.
 const char* const kPlan =
     R"({"plan":{"title":"Night Shift","genre":"Dark techno","bpm":132,"key":"F minor","special":"",
@@ -72,7 +70,7 @@ private:
         auto cancelled = cancelled_;
         if (script->mode == "stall")
             return id; // the request stays open until the chat gives up on it
-        juce::Timer::callAfterDelay(kAnswerDelayMs, [script, cancelled, callback, content, id] {
+        juce::Timer::callAfterDelay(script->delayMs, [script, cancelled, callback, content, id] {
             if (cancelled->count(id.value) != 0)
                 return;
             AIResponse response;

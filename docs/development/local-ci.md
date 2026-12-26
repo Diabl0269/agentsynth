@@ -41,6 +41,9 @@ Fast checks first, so a lint failure does not wait on a full build.
    fixed time and then assert; see [`testing.md`](testing.md#waiting-for-async-work).
 5c2. `bash scripts/check-block-loops.sh` against the real tree: DSP tests that step a signal in whole
    blocks without clamping the last one; see [`testing.md`](testing.md#block-loops).
+5c3. `bash scripts/check-child-mouse-listeners.sh` against the real tree: a mouse handler that reads a
+   child's event in a class never added as its listener; see
+   [`testing.md`](testing.md#child-mouse-listeners).
 5d. `bash scripts/check-header-reach.sh` against the real tree — how many `.cpp` files reach each
    header; see [Header reach guard](#header-reach-guard) below.
 5e. The four whole-tree ratchets (file sizes, function sizes, header comments, header reach) again on a
@@ -236,6 +239,9 @@ cmake, no compiler and no real worktree needed:
   checkout's copy (`git apply --check --reverse`): a reused source dir skips FetchContent's patch step, so an
   unpatched copy would build without the patch ([`juce-patches.md`](juce-patches.md)). The other sources are
   still reused and the one-line message says JUCE was skipped.
+- A cached `CMAKE_OSX_SYSROOT` whose folder is gone (an Xcode update removes the versioned SDK) drops the
+  configure state of that build folder, keeping fetched sources (`scripts/lib/stale-sdk.sh`, tested by
+  `scripts/tests/stale-sdk.test.sh`).
 - `CI_LOCAL_NO_DEPS_REUSE=1` opts out unconditionally, forcing a normal from-scratch fetch.
 - Prints exactly one line saying what was reused, or why not (not a worktree, pins differ, nothing
   fetched yet in the main checkout, or the opt-out env is set).
@@ -286,7 +292,7 @@ audio device, which a stuck run can wedge for everyone.
   incremental build starts at once, the folder lock still applies), the count is cores / jobs (2 on 16 cores at 8 jobs) and `CI_LOCAL_BUILD_SLOTS` overrides it.
   With none free it prints `waiting for a build slot` once and polls every `CI_LOCAL_BUILD_POLL` seconds (default
   3), giving up after `CI_LOCAL_BUILD_SLOT_TIMEOUT` (default 7200). Both are advisory locks, so a crashed run
-  frees them. `--priority` (or `CI_LOCAL_PRIORITY=1`) lets one build take a single reserved slot beyond `CI_LOCAL_BUILD_SLOTS`, so an urgent run starts at once when every normal slot is busy; at most one priority build holds it at a time, and ordinary builds never use it. Every build appends a line (time, worktree, steps, seconds waited, build seconds while the slot is held, slots in use, `priority` or empty, user+sys CPU seconds of the build and its children)
+  frees them. A free slot goes to the builds that have waited longest: each waiting build keeps an entry (start time and pid) in the `queue` folder beside the slot files and tries a slot only while it is among the oldest N, N being the slot count. An entry goes when its build starts, gives up or exits; one left by a dead process is deleted, and one not touched for `BUILD_SLOT_QUEUE_STALE` seconds (default 120) does not count, so nothing left behind can block the queue. A build started from an older checkout does not queue, it only polls. `--priority` (or `CI_LOCAL_PRIORITY=1`) lets one build take a single reserved slot beyond `CI_LOCAL_BUILD_SLOTS`, so an urgent run starts at once when every normal slot is busy; at most one priority build holds it at a time, and ordinary builds never use it. Every build appends a line (time, worktree, steps, seconds waited, build seconds while the slot is held, slots in use, `priority` or empty, user+sys CPU seconds of the build and its children)
   to `ci-local-build-times.log` in the git common dir, for tuning the slot count. A build that holds a slot but writes no `.o`/`.a` file in its build folder for `BUILD_SLOT_STALL_SECS` (default 1800; 0 turns it off) gets a warning and its slot is released so queued gates can start; the build is not killed and keeps running without a slot. Without `flock` or `lockf` the gate warns and builds with no limit.
   Every run, passed or failed, also appends one JSON line to `ci-local-runs.jsonl` in the git common dir (run log for timing history): `at`, `name` (always `ci-local`), `worktree`, `branch`, `sha`, `ok`, `seconds`, `flags` (the arguments) and `steps` (seconds per step, keyed by step name).
 

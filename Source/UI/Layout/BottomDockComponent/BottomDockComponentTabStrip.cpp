@@ -8,7 +8,6 @@
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/TabStripKeys.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <algorithm>
 #include <cmath>
@@ -128,7 +127,10 @@ void BottomDockComponent::startReorderFramesIfNeeded() {
         return;
     reorderGenerationSeen_ = reorder_.getTweenGeneration();
     if (reorder_.needsFrames())
-        reorderFrames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { onReorderFrame(); });
+        reorderFrames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+            reorder_.paceTo(elapsedMs);
+            onReorderFrame();
+        });
 }
 
 void BottomDockComponent::onReorderFrame() {
@@ -442,22 +444,6 @@ std::unique_ptr<juce::AccessibilityHandler> BottomDockComponent::TabStripFocus::
             [this] { return juce::String(owner_.hasAnyVisibleTab() ? nameForTab(owner_.activeTab_) : ""); })});
 }
 
-juce::Component* BottomDockComponent::getActivePanelRoot() noexcept {
-    if (!isTabOfferedInStrip(activeTab_))
-        return nullptr;
-    switch (activeTab_) {
-    case Tab::Mixer:
-        return mixer_.get();
-    case Tab::MidiRemote:
-        return &midiRemotePanel_;
-    case Tab::Canvas:
-        return nullptr; // no canvas panel lives in the dock yet
-    case Tab::Timeline:
-        break;
-    }
-    return &timelinePanel_;
-}
-
 // Plain Left/Right/Home/End walk the tabs that are offered, in the user's tab order, and stop at the
 // ends (tabStripKeyTarget); Return hands focus to the selected tab's panel root, and Down does the same
 // then takes the panel's own first Down step (on the Timeline: "Add Track"), since the panel sits below
@@ -531,7 +517,7 @@ bool BottomDockComponent::pressActiveDetachIcon() {
 // An icon shows the keyboard focus ring while its modifier is held on the focused strip: that is when Return
 // presses it (Shift: swap, Option: detach).
 void BottomDockComponent::paintIconFocusRing(juce::Graphics& g) {
-    if (!stripFocus_.hasKeyboardFocus(false) || !isTabOfferedInStrip(activeTab_) || liftedTab_.has_value())
+    if (!synth::ui::showsFocusRing(stripFocus_) || !isTabOfferedInStrip(activeTab_) || liftedTab_.has_value())
         return;
     const auto modifiers = juce::ModifierKeys::currentModifiers;
     const juce::Component* icon = nullptr;
@@ -560,6 +546,7 @@ void BottomDockComponent::paintTabFocusRing(juce::Graphics& g) {
     const auto outer = buttonForTab(activeTab_).getBounds().toFloat();
     const float thickness = synth::ui::focusRingThickness(theme);
     const float ringRadius = theme.metrics.pillRadius;
+    stripFocus_.getProperties().set(synth::ui::kFocusRingAreaProperty, buttonForTab(activeTab_).getBounds().toString());
     // The ring's stroke is centred thickness / 2 inside the edge, the band's centre-line thickness + gap / 2 inside it:
     // the same centre for both curves, so the band's radius is the ring's less the distance between the centre-lines.
     const float bandRadius = juce::jmax(0.0f, ringRadius - (thickness + kFocusFillGap * 0.5f - thickness * 0.5f));
