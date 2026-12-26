@@ -233,17 +233,56 @@ void MainComponentRenderToAudio::commitRender(Safe safe, std::shared_ptr<Plan> p
 
 namespace {
 
-// Where a rendered clip cuts a sounding signal it gets a short fade, so a loop wrap or a cut does not click.
-void measureEdgeFades(Plan& plan) {
+// Whether an audio clip of `source` starts (or ends) exactly at `beat` and none plays across it: playback has already
+// ramped that edge, or left it as the file has it.
+bool isSourceClipEdge(const synth::TimelineDoc& doc, synth::TrackId source, double beat, bool start) {
+    constexpr double kSame = 1.0e-6;
+    const auto* track = doc.getTrack(source);
+    if (track == nullptr || track->kind != synth::TrackKind::Audio)
+        return false;
+    bool edge = false;
+    for (const auto& clip : track->clips) {
+        const double end = clip.startBeat + clip.lengthBeats;
+        if (clip.muted)
+            continue;
+        if (clip.startBeat < beat - kSame && end > beat + kSame)
+            return false;
+        edge = edge || std::abs((start ? clip.startBeat : end) - beat) <= kSame;
+    }
+    return edge;
+}
+
+// Where a rendered clip cuts a sounding signal it gets a short fade, so a loop wrap or a cut does not click. An edge
+// the source already had (nothing beyond it in the file) gets none, and the file is cut there, so the new clip neither
+// fades nor ramps a second time.
+void measureEdgeFades(Plan& plan, const synth::TimelineDoc& doc) {
     if (!synth::renderEdgeFadesEnabledForTest())
         return;
     for (auto& item : plan.items) {
         const double endSeconds =
             item.offsetSeconds + plan.tempo.secondsFromBeat(item.endBeat) - plan.tempo.secondsFromBeat(item.startBeat);
-        const auto fades = synth::measureRenderEdgeFades(item.file.wavFile, plan.tempo, item.startBeat, item.endBeat,
+        const auto& wav = item.file.wavFile;
+        const auto fades = synth::measureRenderEdgeFades(wav, plan.tempo, item.startBeat, item.endBeat,
                                                          item.offsetSeconds, endSeconds);
-        item.fadeInBeats = fades.fadeInBeats;
-        item.fadeOutBeats = fades.fadeOutBeats;
+        const double fileEnd =
+            plan.tempo.secondsFromBeat(plan.endBeat) - plan.tempo.secondsFromBeat(plan.startBeat) + kTailSeconds + 1.0;
+        const bool startKept = isSourceClipEdge(doc, item.source, item.startBeat, true) &&
+                               synth::isSilentBetween(wav, 0.0, item.offsetSeconds);
+        const bool endKept =
+            isSourceClipEdge(doc, item.source, item.endBeat, false) && synth::isSilentBetween(wav, endSeconds, fileEnd);
+        item.fadeInBeats = startKept ? 0.0 : fades.fadeInBeats;
+        item.fadeOutBeats = endKept ? 0.0 : fades.fadeOutBeats;
+        // A file several tracks share keeps its length: their clips read different spans of it.
+        const bool shared = std::count_if(plan.items.begin(), plan.items.end(),
+                                          [&wav](const auto& other) { return other.file.wavFile == wav; }) > 1;
+        const bool cutStart = startKept && item.offsetSeconds > 0.0;
+        const bool cutEnd = endKept;
+        if (!shared && (cutStart || cutEnd) &&
+            synth::trimWav(wav, cutStart ? item.offsetSeconds : 0.0, endKept ? endSeconds : fileEnd)) {
+            if (cutStart)
+                item.offsetSeconds = 0.0;
+            synth::PeaksFile::writeForAudioFile(wav, item.file.peaksFile, synth::TakeCaptureWriter::kPeakBucketSize);
+        }
     }
 }
 
@@ -261,10 +300,11 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
         return;
     }
     mc->stemRunner_.reset();
+    mc->audioEngine.getTransport().releaseDisplaySnapshot(); // the render has put the transport back by now
 
     const bool placed = result.ok && placeRenderedFiles(*mc, *plan, result);
     if (placed)
-        measureEdgeFades(*plan);
+        measureEdgeFades(*plan, mc->timelineDoc);
     plan->scratch.deleteRecursively();
     if (!placed) {
         mc->isBounceInProgress_ = false;
@@ -419,6 +459,10 @@ bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vecto
     // Publishing right before the render, as export does, makes a stale timeline binding impossible.
     mc.publishTimelineAndRebindRecorder();
     mc.isBounceInProgress_ = true;
+
+    // A flatten has no progress window over the app, so the transport readouts are frozen instead.
+    if (flattening)
+        mc.audioEngine.getTransport().holdDisplaySnapshot();
 
     Safe safe(&mc);
     auto window = std::make_shared<Window>();

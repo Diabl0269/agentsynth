@@ -502,6 +502,8 @@ void MainComponent::wireStatusBar() {
     // call is what sets it, from the same PositionSnapshot poll TimelineTransportBar uses.
     statusBar.getTransportButton().onClick = [this] {
         auto& transport = audioEngine.getTransport();
+        if (transport.isDisplayHeld())
+            return; // a flatten is driving the transport
         if (transport.getPositionSnapshot().playing)
             transport.stop();
         else

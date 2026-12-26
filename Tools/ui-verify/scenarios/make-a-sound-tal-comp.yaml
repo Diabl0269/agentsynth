@@ -25,7 +25,7 @@ steps:
   - click: {id: window, x: 212, y: 184}
   - wait: {}
   - screenshot: {name: lanes}
-  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Play as grains", enabled: true, within_ms: 30000}
   - screenshot: {name: panel-open}
@@ -33,7 +33,7 @@ steps:
   - wait: {settleMs: 1500}
   - screenshot: {name: grains-created}
   # No click in between: Create hands the keys back to the source track, so the shortcut opens the panel again.
-  - glide: {name: open-panel-again, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - glide: {name: open-panel-again, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Looped instrument", enabled: true, within_ms: 30000}
   - glide: {name: create-looped, do: {click: {id: "Create Looped instrument"}}}

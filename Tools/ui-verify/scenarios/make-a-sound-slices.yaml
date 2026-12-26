@@ -19,7 +19,7 @@ steps:
   - wait: {}
   - key: {keys: escape, instant: "the focus ring moves back in one frame"}
   - wait: {settleMs: 600}
-  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Cut into slices", enabled: true, within_ms: 20000}
   - mark: {check: 1, name: four-tiles}

@@ -88,15 +88,15 @@ TimelineCursorGlide::Host TimelinePanelComponent::makeCursorGlideHost() {
     };
     host.cursorBeat = [this] {
         return transport_ == nullptr ? 0.0
-                                     : synth::effectiveCursorBeat(*nudge_, transport_->getPositionSnapshot(),
+                                     : synth::effectiveCursorBeat(*nudge_, transport_->getDisplaySnapshot(),
                                                                   juce::Time::getMillisecondCounter());
     };
     host.beatsPerBar = [this] {
-        return transport_ == nullptr ? 4.0 : synth::beatsPerBarOf(transport_->getPositionSnapshot());
+        return transport_ == nullptr ? 4.0 : synth::beatsPerBarOf(transport_->getDisplaySnapshot());
     };
     host.gridBeats = [this] {
-        return viewState_.divisionBeats(
-            transport_ == nullptr ? 4.0 : synth::beatsPerBarOf(transport_->getPositionSnapshot()));
+        return viewState_.divisionBeats(transport_ == nullptr ? 4.0
+                                                              : synth::beatsPerBarOf(transport_->getDisplaySnapshot()));
     };
     host.moveCursor = [this](double beat) {
         if (transport_ == nullptr)
@@ -104,7 +104,7 @@ TimelineCursorGlide::Host TimelinePanelComponent::makeCursorGlideHost() {
         synth::locateTransportTracked(*transport_, *nudge_, beat);
         // The playhead otherwise repaints on the 10 Hz poll while stopped; handing it the fresh
         // position each frame is what makes the glide read as motion.
-        playhead_.updateFromTransport(transport_->getPositionSnapshot(), lastOutputLatencySeconds_);
+        playhead_.updateFromTransport(transport_->getDisplaySnapshot(), lastOutputLatencySeconds_);
     };
     host.ensureVisible = [this](double beat) {
         if (!clipEditorOpen())
