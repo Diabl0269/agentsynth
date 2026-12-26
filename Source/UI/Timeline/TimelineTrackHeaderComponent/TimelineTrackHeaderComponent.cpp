@@ -54,6 +54,7 @@ const juce::KeyPress kFreezeKey(
 using detail::kDecreaseHeightKey;
 using detail::kIncreaseHeightKey;
 using detail::kResetHeightKey;
+const juce::KeyPress kMakeSoundKey('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0);
 // Pixel distance a background mouseDrag must cross before it commits to a track-reorder
 // drag rather than staying a plain click-to-select — small enough to feel immediate, large enough
 // that an ordinary click's jitter never starts one.
@@ -819,44 +820,6 @@ void TimelineTrackHeaderComponent::showBindingMenu() {
     });
 }
 
-void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
-    if (onFolderActionRequested &&
-        (menuId == kGroupTracksMenuId || menuId == kUngroupFolderMenuId || menuId == kToggleFolderMenuId ||
-         (menuId == kDeleteTrackMenuId && isFolderHeader()))) {
-        onFolderActionRequested(menuId == kGroupTracksMenuId    ? FolderAction::Group
-                                : menuId == kToggleFolderMenuId ? FolderAction::ToggleCollapsed
-                                                                : FolderAction::Ungroup,
-                                trackId_);
-        return;
-    }
-    if (menuId == kFreezeTrackMenuId && onFreezeRequested) {
-        onFreezeRequested(trackId_);
-        return;
-    }
-    if (host_ == nullptr)
-        return;
-    if (menuId == kDeleteTrackMenuId && bulkTargets().size() > 1)
-        host_->deleteTrackAfterConfirm(trackId_); // every selected track, after one question
-    else if (menuId == kDeleteTrackMenuId)
-        host_->deleteTrackFromMenu(trackId_);
-    else if (menuId == kDuplicateTrackMenuId)
-        host_->duplicateTrack(trackId_);
-    else if (menuId == kMakeChannelMenuId && host_->canMakeChannelForTrack(trackId_))
-        host_->makeChannelForTrack(trackId_);
-    else if (menuId == kSaveTrackPresetMenuId && host_->canSaveTrackPresetForTrack(trackId_))
-        host_->saveTrackAsPreset(trackId_);
-    else if (menuId == kSetTrackPresetDefaultMenuId && host_->canSaveTrackPresetForTrack(trackId_))
-        host_->setTrackPresetAsDefault(trackId_);
-    else if (menuId == kAddAutomationMenuId && onAddAutomationRequested)
-        onAddAutomationRequested(trackId_);
-    else if (menuId == kIncreaseHeightMenuId && onHeightStepRequested)
-        onHeightStepRequested(trackId_, 1);
-    else if (menuId == kDecreaseHeightMenuId && onHeightStepRequested)
-        onHeightStepRequested(trackId_, -1);
-    else if (menuId == kResetHeightMenuId && onHeightStepRequested)
-        onHeightStepRequested(trackId_, 0);
-}
-
 juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu menu;
     const auto* self = track();
@@ -901,6 +864,7 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
             freeze.shortcutKeyDescription = bindingText("timelineFreezeTrack", kFreezeKey);
             menu.addItem(std::move(freeze));
         }
+        detail::addMakeSoundItem(menu, self, bindingText("timelineMakeSound", kMakeSoundKey), makeSoundChoice());
         menu.addSeparator();
     }
     // The keyboard path to the row height, each item naming its rebindable shortcut.

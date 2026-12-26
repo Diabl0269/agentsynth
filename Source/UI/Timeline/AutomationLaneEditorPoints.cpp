@@ -16,14 +16,6 @@ namespace synth::ui {
 
 namespace {
 constexpr double kFreeBeatStep = 0.25; // a sixteenth, when snap is off (duplicate and stretch steps)
-
-std::vector<double> beatsOf(const std::vector<LaneBreakpoint>& points) {
-    std::vector<double> beats;
-    beats.reserve(points.size());
-    for (const auto& p : points)
-        beats.push_back(p.beat);
-    return beats;
-}
 } // namespace
 
 std::optional<std::pair<double, double>> AutomationLaneEditor::pointSelectionSpan() const {
