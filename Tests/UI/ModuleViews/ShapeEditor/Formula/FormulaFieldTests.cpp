@@ -1,0 +1,136 @@
+// The field a formula is typed in: it holds the longest one whole, grows by lines and then scrolls, takes a pasted line
+// break as a space, and leaves Return to the box.
+#include "../../../../SoundBrowser/LongFormula.h"
+#include "../../../../TestWait.h"
+#include "../../../Theme/ThemeSweep/ThemeSweepSupport.h"
+#include "Modules/Shapes/ShapeFormula.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
+#include <gtest/gtest.h>
+
+using namespace synth::ui;
+using synth::shapes::ShapeFormula;
+using synth::test::longFormula;
+
+namespace {
+
+constexpr FormulaTarget kTargets[] = {FormulaTarget::Lane, FormulaTarget::Lfo, FormulaTarget::Wavetable};
+
+struct Box {
+    explicit Box(FormulaTarget target, const juce::String& text = {})
+        : panel({.target = target, .text = text, .onUse = [this](const ShapeFormula& f) { used = f.getText(); }}) {}
+    juce::String used;
+    FormulaPanel panel;
+    int fieldHeight() { return panel.getField().getHeight(); }
+};
+
+} // namespace
+
+TEST(FormulaField, TheLongestFormulaIsUsedWholeInEveryPlace) {
+    const auto text = longFormula(ShapeFormula::kMaxLength);
+    for (const auto target : kTargets) {
+        Box box(target, text);
+        EXPECT_FALSE(box.panel.showsMistake()) << box.panel.getHint();
+        box.panel.getField().onReturnKey();
+        EXPECT_EQ(box.used, text);
+    }
+}
+
+TEST(FormulaField, PastingIsTheSameAsStartingFromTheText) {
+    const auto text = synth::test::longMorphingFormula(42000);
+    Box box(FormulaTarget::Lfo);
+    box.panel.getField().insertTextAtCaret(text);
+    EXPECT_EQ(box.panel.getField().getFormula(), text);
+
+    // What the field itself puts on the clipboard has its line breaks in it, and comes back the same.
+    const auto copied = box.panel.getField().getText();
+    ASSERT_TRUE(copied.containsChar('\n'));
+    box.panel.getField().selectAll();
+    box.panel.getField().insertTextAtCaret(copied);
+    EXPECT_EQ(box.panel.getField().getFormula(), text);
+}
+
+TEST(FormulaField, APastedLineBreakIsASpace) {
+    Box box(FormulaTarget::Lane);
+    box.panel.getField().insertTextAtCaret("x\r\n*0.5\n+\t0.25");
+    EXPECT_EQ(box.panel.getField().getFormula(), "x *0.5 +0.25");
+    box.panel.use();
+    EXPECT_EQ(box.used, "x *0.5 +0.25");
+}
+
+TEST(FormulaField, ATooLongPasteStaysAndIsExplained) {
+    Box box(FormulaTarget::Lane);
+    const auto text =
+        longFormula(ShapeFormula::kMaxLength) + "+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x";
+    box.panel.setText(text);
+    EXPECT_EQ(box.panel.getHint(), "This formula is too long: use at most 50,000 characters");
+    EXPECT_EQ(box.panel.getField().getFormula(), text);
+}
+
+TEST(FormulaField, TheBoxGrowsWithTheTextAndThenTheFieldScrolls) {
+    for (const auto target : kTargets) {
+        Box box(target, "x");
+        EXPECT_EQ(box.fieldHeight(), FormulaField::kOneLineHeight);
+        EXPECT_EQ(box.panel.getHeight(), FormulaPanel::kHeight);
+        int previous = box.fieldHeight();
+        for (const int length : {120, 200}) {
+            box.panel.setText(longFormula(length));
+            EXPECT_GT(box.fieldHeight(), previous) << length;
+            previous = box.fieldHeight();
+        }
+        box.panel.setText(longFormula(2000));
+        const int most = box.fieldHeight();
+        EXPECT_GT(most, previous);
+        box.panel.setText(longFormula(20000));
+        EXPECT_EQ(box.fieldHeight(), most);
+        EXPECT_GT(box.panel.getField().getTextHeight(), most) << "the rest scrolls";
+        EXPECT_EQ(box.panel.getHeight() - FormulaPanel::kHeight, most - FormulaField::kOneLineHeight);
+        const auto inside = box.panel.getLocalBounds().reduced(10);
+        for (auto* button : {&box.panel.getExamplesButton(), &box.panel.getSaveButton(), &box.panel.getUseButton()}) {
+            EXPECT_EQ(button->getHeight(), 22);
+            EXPECT_TRUE(inside.contains(button->getBounds()));
+        }
+        box.panel.setText("x");
+        EXPECT_EQ(box.fieldHeight(), FormulaField::kOneLineHeight) << "and back";
+    }
+}
+
+TEST(FormulaField, OnScreenTheBoxGlidesToItsHeight) {
+    setReducedMotionForTest(false);
+    Box box(FormulaTarget::Wavetable, "x");
+    box.panel.setVisible(true);
+    box.panel.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    if (box.panel.isShowing()) {
+        box.panel.setText(longFormula(2000));
+        EXPECT_EQ(box.fieldHeight(), FormulaField::kOneLineHeight) << "no jump on the first frame";
+        box.panel.stepGrowthForTest(40.0);
+        const int part = box.fieldHeight();
+        EXPECT_GT(part, FormulaField::kOneLineHeight);
+        box.panel.stepGrowthForTest(1000.0);
+        const int full = box.fieldHeight();
+        EXPECT_GT(full, part);
+        box.panel.setText("x");
+        EXPECT_EQ(box.fieldHeight(), full);
+        box.panel.stepGrowthForTest(1000.0);
+        EXPECT_EQ(box.fieldHeight(), FormulaField::kOneLineHeight);
+
+        setReducedMotionForTest(true);
+        box.panel.setText(longFormula(2000));
+        EXPECT_EQ(box.fieldHeight(), full) << "at once under Reduce Motion";
+    }
+    setReducedMotionForTest(std::nullopt);
+}
+
+TEST(FormulaField, ReturnUsesTheFormulaAndNeverStartsALine) {
+    Box box(FormulaTarget::Lane, "x");
+    EXPECT_TRUE(box.panel.getField().isMultiLine());
+    box.panel.getField().keyPressed(juce::KeyPress(juce::KeyPress::returnKey));
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(box.used, "x");
+    EXPECT_EQ(box.panel.getField().getText(), "x");
+}
+
+TEST(FormulaField, AShortNameIsTheStartOfALongFormula) {
+    EXPECT_EQ(shortFormula("sin(pi*x)", 24), "sin(pi*x)");
+    EXPECT_EQ(shortFormula("0123456789abcdef", 10), "0123456...");
+}

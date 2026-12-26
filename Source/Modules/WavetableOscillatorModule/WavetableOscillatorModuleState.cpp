@@ -97,6 +97,8 @@ void WavetableOscillatorModule::setStateInformation(const void* data, int sizeIn
 juce::File WavetableOscillatorModule::getWavetableFile() const {
     if (pendingFile != juce::File())
         return pendingFile;
+    if (formulaText_.isNotEmpty())
+        return {}; // the table a long formula replaces may still be the file's
     return messageLoadedTable != nullptr ? juce::File(messageLoadedTable->sourcePath) : juce::File();
 }
 
@@ -109,6 +111,7 @@ bool WavetableOscillatorModule::loadWavetableFile(const juce::File& file) {
     if (table == nullptr)
         return false;
     missingFile = juce::File();
+    pendingFormula.cancel();
     formulaText_.clear();
     messageLoadedTable = table;
     publishLoadedTable(std::move(table));
@@ -136,6 +139,7 @@ bool WavetableOscillatorModule::deferWavetableLoad(const juce::File& file) {
             module->missingFile = table == nullptr ? file : juce::File();
             if (table == nullptr)
                 return;
+            module->pendingFormula.cancel();
             module->formulaText_.clear();
             module->messageLoadedTable = table;
             module->publishLoadedTable(table);
@@ -144,14 +148,28 @@ bool WavetableOscillatorModule::deferWavetableLoad(const juce::File& file) {
     return true;
 }
 
-// A formula replaces the file as a file replaces it: whatever was loading or missing no longer applies.
+// A formula replaces the file as a file replaces it: whatever was loading or missing no longer applies. While a long
+// one's table is being made the oscillator plays what it played: the caller picks "Loaded File" right after, so a table
+// picked in the menu becomes the loaded one for that time, and an oscillator that had nothing loaded stays silent.
 void WavetableOscillatorModule::setFormula(const synth::shapes::ShapeFormula& formula) {
     ++fileLoadSerial;
     pendingFile = missingFile = juce::File();
     folderIndex = -1;
     formulaText_ = formula.getText();
-    messageLoadedTable = buildTableFromFormula(formula);
-    publishLoadedTable(messageLoadedTable);
+    if (auto table = pendingFormula.start(formula, this,
+                                          [this](TablePtr finished) { installFormulaTable(std::move(finished)); })) {
+        installFormulaTable(std::move(table));
+        return;
+    }
+    if (const int choice = tableParam->getIndex(); choice != kLoadedTableChoice)
+        installFormulaTable(builtInTables()[(size_t)juce::jlimit(0, kNumBuiltIns - 1, choice)]);
+    else if (messageLoadedTable == nullptr)
+        installFormulaTable(TableBuilder::allocate(1, {}, {}));
+}
+
+void WavetableOscillatorModule::installFormulaTable(TablePtr table) {
+    messageLoadedTable = table;
+    publishLoadedTable(std::move(table));
 }
 
 // Text that no longer reads counts as none. The audio thread cannot be handed "no table", so it gets the one it falls
@@ -166,30 +184,10 @@ void WavetableOscillatorModule::restoreFormula(const juce::String& text) {
     }
     if (formulaText_.isEmpty())
         return;
+    pendingFormula.cancel();
     formulaText_.clear();
     messageLoadedTable.reset();
     publishLoadedTable(builtInTables()[0]);
-}
-
-// One frame when `w` is not used, else kBuiltInFrames across it, at the loudness of the built-in tables. The table is
-// named by its formula, which is what tells a display that one formula replaced another.
-WavetableOscillatorModule::TablePtr
-WavetableOscillatorModule::buildTableFromFormula(const synth::shapes::ShapeFormula& formula) {
-    const int numFrames = formula.usesW() ? kBuiltInFrames : 1;
-    TableBuilder builder;
-    std::vector<float> cycle((size_t)kFrameSize);
-    std::vector<float> cosAmp((size_t)kMaxHarmonic + 1, 0.0f), sinAmp((size_t)kMaxHarmonic + 1, 0.0f);
-    auto wt = TableBuilder::allocate(numFrames, formula.getText(), {});
-    for (int f = 0; f < numFrames; ++f) {
-        const double w = numFrames > 1 ? (double)f / (numFrames - 1) : 0.0;
-        for (int i = 0; i < kFrameSize; ++i)
-            cycle[(size_t)i] = formula.evaluate(-1.0 + 2.0 * i / kFrameSize, w);
-        builder.analyseFrame(cycle.data(), cosAmp.data(), sinAmp.data());
-        builder.renderFrame(*wt, f, cosAmp.data(), sinAmp.data(), kMaxHarmonic);
-    }
-    TableBuilder::normalise(*wt);
-    TableBuilder::normaliseLoudness(*wt, kBuiltInTargetRms, kBuiltInMaxPeak);
-    return TablePtr(std::move(wt));
 }
 
 WavetableOscillatorModule::TablePtr WavetableOscillatorModule::decodeWavetableFile(const juce::File& file,

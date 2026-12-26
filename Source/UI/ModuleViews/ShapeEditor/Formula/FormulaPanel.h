@@ -3,6 +3,7 @@
 // FormulaPanel.h -- the formula box: a live picture, the line of maths, a line that says what x is or what is wrong,
 // and Examples, Save and Use. One box for the automation lanes, the LFO and the Wavetable; what differs is
 // FormulaSetup. It changes nothing until Use, and closes itself afterwards. Open it through FormulaPopover.
+#include "FormulaField.h"
 #include "FormulaPicture.h"
 #include "Modules/Shapes/ShapeFormula.h"
 #include <functional>
@@ -30,7 +31,8 @@ const std::vector<FormulaExample>& formulaExamples(FormulaTarget target);
 class FormulaPanel : public juce::Component {
 public:
     static constexpr int kWidth = 290;
-    static constexpr int kHeight = 203;
+    static constexpr int kHeight = 203; ///< with a formula of one line; the field and the box grow with it
+    static constexpr double kGrowMs = 160.0;
 
     explicit FormulaPanel(FormulaSetup setup);
     ~FormulaPanel() override;
@@ -40,7 +42,7 @@ public:
     /** Return, or the Use button: hands the formula over and closes. Does nothing but say why on a mistake. */
     void use();
 
-    juce::TextEditor& getField() noexcept { return field_; }
+    FormulaField& getField() noexcept { return field_; }
     juce::TextButton& getExamplesButton() noexcept { return examples_; }
     juce::TextButton& getSaveButton() noexcept { return save_; }
     juce::TextButton& getUseButton() noexcept { return use_; }
@@ -48,6 +50,8 @@ public:
     juce::String getHint() const { return hint_.getText(); }
     bool showsMistake() const noexcept { return mistake_; }
     juce::PopupMenu makeExamplesMenu();
+    /** Moves a running growth to `ms` after its start. */
+    void stepGrowthForTest(double ms) { growth_.stepForTest(ms); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -60,6 +64,9 @@ private:
     void save();
     void openExamples();
     void applyColours();
+    void applyFonts();
+    void fitField();
+    void setFieldHeight(int height);
     juce::String restingHint() const;
 
     FormulaSetup setup_;
@@ -68,9 +75,13 @@ private:
 
     juce::Label title_{"title", "Formula"};
     FormulaPicture picture_;
-    juce::TextEditor field_;
+    FormulaField field_;
     juce::Label hint_;
     juce::TextButton examples_, save_{"Save..."}, use_;
+
+    int fieldHeight_ = FormulaField::kOneLineHeight, fieldHeightWanted_ = FormulaField::kOneLineHeight;
+    std::optional<juce::VBlankAnimatorUpdater> vblank_;
+    AnimationDriver growth_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FormulaPanel)
 };

@@ -13,6 +13,7 @@
 #include "AudioEngine/ConnectionIndex.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "Mixer/MasterSplice.h"
+#include "Modules/ModuleFileStateKeys.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
 #include <map>
@@ -81,6 +82,16 @@ bool producesAutoConnectedAudio(const juce::String& typeName) {
         "Phaser",        "Compressor",    "Flanger",        "Limiter",    "Bitcrusher",
         "Pitch Shifter", "Parametric EQ", "Ring Modulator", "Gate",       "Multiband Compressor"};
     return audioNodeTypes.count(typeName) > 0;
+}
+
+// A long formula would spend more of the model's context than the rest of the project, and the model cannot write one
+// back: a Wavetable ignores a model's "state". It sees the start.
+void shortenFormulaForModel(const juce::var& extraState) {
+    constexpr int kShown = 200;
+    const auto formula = extraState.getProperty(module_file_keys::kWavetableFormula, {}).toString();
+    if (formula.length() > kShown)
+        extraState.getDynamicObject()->setProperty(module_file_keys::kWavetableFormula,
+                                                   formula.substring(0, kShown) + "...");
 }
 
 } // namespace
@@ -367,6 +378,8 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
     // module has some, so every other node's JSON is byte-identical to before.
     if (auto* mb = dynamic_cast<ModuleBase*>(processor)) {
         juce::var extraState = mb->getExtraState();
+        if (forModel)
+            shortenFormulaForModel(extraState);
         if (!extraState.isVoid())
             n->setProperty("state", extraState);
         // Which card panels are open (scope / response / spectrum): presentation only, so it has

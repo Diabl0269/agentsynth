@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../FinishesInBackground.h"
 #include "../GateEdges.h"
 #include "../ModTargetList.h"
 #include "../ModuleBase.h"
@@ -7,7 +8,7 @@
 #include "../UnisonMix.h"
 #include "../UnisonVoicing.h"
 #include "../VoiceCountSource.h"
-#include "WavetableTableBuilder.h"
+#include "WavetableFormulaTable.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -36,7 +37,8 @@
 */
 class WavetableOscillatorModule
     : public ModuleBase
-    , public synth::VoiceCountSource {
+    , public synth::VoiceCountSource
+    , public synth::FinishesInBackground {
 public:
     // -------------------------------------------------------------------------
     // Channel map
@@ -160,14 +162,8 @@ public:
     using TablePtr = wavetable::TablePtr;
     using TableBuilder = wavetable::TableBuilder;
 
-    // -------------------------------------------------------------------------
-    // Construction
-    // -------------------------------------------------------------------------
     WavetableOscillatorModule();
 
-    // -------------------------------------------------------------------------
-    // ModuleBase
-    // -------------------------------------------------------------------------
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
 
     /** Import mode currently selected on the module. */
@@ -242,8 +238,10 @@ public:
     static TablePtr decodeWavetableFile(const juce::File& file, ImportMode mode);
 
     /** Plays `formula` as the loaded table (in place of a file), and saves its text; as with a file, a caller that
-       wants it heard also picks "Loaded File". Message thread only. */
+       wants it heard also picks "Loaded File". A long one keeps the old sound until its table is made. Message thread.
+     */
     void setFormula(const synth::shapes::ShapeFormula& formula);
+    void finishBackgroundWork() override { pendingFormula.finish(); }
     /** The formula the loaded table was made from; empty when it came from a file or there is none. */
     juce::String getFormulaText() const { return formulaText_; }
 
@@ -448,8 +446,8 @@ private:
     /** Publishes a freshly built table. Reclaims the slot the audio thread retired first,
         so the audio thread never has to free anything. */
     void publishLoadedTable(TablePtr table);
-    void restoreFormula(const juce::String& text); // from a saved state; empty takes the formula away
-    static TablePtr buildTableFromFormula(const synth::shapes::ShapeFormula& formula);
+    void restoreFormula(const juce::String& text);   // from a saved state; empty takes the formula away
+    void installFormulaTable(TablePtr table);        // the finished one, or what plays until it is
     bool deferWavetableLoad(const juce::File& file); // inside a project open on screen; false: load now
 
     /** Audio thread: take a published table if one is waiting. Pointer moves only — no
@@ -930,6 +928,7 @@ private:
     juce::File pendingFile, missingFile; // message thread only: a decode in flight; a restored file that would not load
     juce::String formulaText_;           // message thread only: empty unless messageLoadedTable was made from it
     int fileLoadSerial = 0;              // message thread only: bumped by every load request
+    wavetable::PendingFormulaTable pendingFormula; // formulaText_'s table while it is being made
 
     // Wavetable folder browser (message thread only)
     juce::File wavetableFolder;

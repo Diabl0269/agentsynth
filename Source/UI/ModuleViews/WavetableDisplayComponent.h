@@ -133,10 +133,8 @@ public:
         return lastFrames > 0 ? (int)std::round(shownPosition * (float)(lastFrames - 1)) + 1 : 0;
     }
 
-    juce::String getCaption() const {
-        return lastFrames > 0 ? lastName + "  " + juce::String(getShownFrame()) + "/" + juce::String(lastFrames)
-                              : juce::String();
-    }
+    /** The table's name and frame; of a formula only the start, so the frame stays readable. */
+    juce::String getCaption() const;
 
     void addTestModeState(juce::DynamicObject& into) const override {
         into.setProperty("shownPosition", shownPosition);
