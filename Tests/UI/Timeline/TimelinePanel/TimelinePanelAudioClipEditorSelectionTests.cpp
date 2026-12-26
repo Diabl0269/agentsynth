@@ -293,6 +293,46 @@ TEST(AudioClipEditorSelection, TabWalksTheStripsButtonsAndTheirKeysStayInTheEdit
     EXPECT_EQ(bed.layout(), "0-2 5-8");
 }
 
+// Arrows go round inside the strip, past greyed buttons; the back chip is not part of it, and Down goes back to the
+// waveform. The buttons never use the plain arrows, so the editor's own walk is what hears them.
+TEST(AudioClipEditorSelection, ArrowsGoRoundInsideTheStripAndDownLeavesIt) {
+    SelectBed bed;
+    select(bed.ed(), 2.0, 4.0);
+    const auto stops = bed.strip().stops();
+    ASSERT_GE(stops.size(), 3u);
+    juce::Component* now = stops.back();
+    bed.ed().getTabWalk().setFocusHooksForTest({[&] { return now; }, [&](juce::Component& target) { now = &target; }});
+    const auto arrow = [&](int code) { return bed.ed().getTabWalk().keyPressed(juce::KeyPress(code), &bed.ed()); };
+    for (auto* stop : stops)
+        stop->setEnabled(true);
+    EXPECT_TRUE(arrow(juce::KeyPress::rightKey));
+    EXPECT_EQ(now, stops.front()) << "Right on the last button goes to the first, not the back chip";
+    EXPECT_TRUE(arrow(juce::KeyPress::leftKey));
+    EXPECT_EQ(now, stops.back());
+    EXPECT_TRUE(arrow(juce::KeyPress::homeKey));
+    EXPECT_EQ(now, stops.front());
+    EXPECT_TRUE(arrow(juce::KeyPress::endKey));
+    EXPECT_EQ(now, stops.back());
+
+    stops.front()->setEnabled(false);
+    stops.back()->setEnabled(false);
+    now = stops[1];
+    EXPECT_TRUE(arrow(juce::KeyPress::leftKey));
+    EXPECT_EQ(now, stops[stops.size() - 2]);
+    EXPECT_TRUE(arrow(juce::KeyPress::rightKey));
+    EXPECT_EQ(now, stops[1]);
+    for (auto* stop : stops)
+        stop->setEnabled(stop == stops[1]);
+    EXPECT_TRUE(arrow(juce::KeyPress::rightKey));
+    EXPECT_EQ(now, stops[1]);
+
+    EXPECT_TRUE(arrow(juce::KeyPress::downKey));
+    EXPECT_EQ(now, &bed.ed()) << "Down goes back to the waveform";
+    now = stops[1];
+    EXPECT_TRUE(bed.ed().keyPressed(kEscape));
+    EXPECT_FALSE(bed.strip().isShown()) << "Escape lets the part go, and the strip with it";
+}
+
 TEST(AudioClipEditorSelection, AStripButtonDoesItsEditAndNamesItsKey) {
     SelectBed bed;
     select(bed.ed(), 2.0, 4.0);

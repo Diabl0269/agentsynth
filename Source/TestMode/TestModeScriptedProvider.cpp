@@ -1,4 +1,5 @@
 #include "TestMode/TestModeScriptedProvider.h"
+#include "TestMode/TestModeScriptedSong.h"
 #include <algorithm>
 #include <juce_events/juce_events.h>
 #include <set>
@@ -20,7 +21,8 @@ const char* const kPlan =
 class ScriptedProvider : public AIProvider {
 public:
     explicit ScriptedProvider(std::shared_ptr<ScriptedAnswers> script)
-        : script_(std::move(script)) {}
+        : script_(std::move(script))
+        , song_(script_) {}
 
     juce::String getProviderName() const override { return "Scripted server"; }
     bool isHosted() const override { return script_->hosted; }
@@ -34,12 +36,25 @@ public:
     RequestId sendCapabilityRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
         return answer(std::move(callback), nextText());
     }
-    RequestId sendRouteRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
-        return answer(std::move(callback), kPlan);
+    RequestId sendRouteRequest(const juce::String& route, const juce::var&, CompletionCallback callback) override {
+        if (route != "/v1/song/change")
+            return answer(std::move(callback),
+                          script_->songStepMs > 0 ? ScriptedSong::planAnswer() : juce::String(kPlan));
+        if (script_->songChange == "refused")
+            return refuse(std::move(callback), 502, "GENERATION_FAILED");
+        return answer(std::move(callback), song_.changeAnswer());
     }
-    // A build that works streams nothing and stays open: the card shows it building.
-    RequestId streamRouteRequest(const juce::String&, const juce::var&, StreamLineCallback,
+    // Without `songStepMs` a build that works streams nothing and stays open: the card shows it building.
+    RequestId streamRouteRequest(const juce::String& route, const juce::var&, StreamLineCallback onLine,
                                  CompletionCallback finished) override {
+        if (script_->mode == "ok" && script_->songStepMs > 0) {
+            const RequestId id{++lastId_};
+            if (route == "/v1/song/change/build")
+                song_.buildChange(id, std::move(onLine), std::move(finished));
+            else
+                song_.build(id, std::move(onLine), std::move(finished));
+            return id;
+        }
         if (script_->mode == "ok") {
             held_ = std::move(finished);
             return {++lastId_};
@@ -48,6 +63,7 @@ public:
     }
     void cancel(RequestId id) override {
         cancelled_->insert(id.value);
+        song_.cancel(id);
         held_ = nullptr;
     }
     void setModel(const juce::String&) override {}
@@ -62,6 +78,20 @@ private:
             return script_->text;
         const auto index = std::min(script_->requestsSeen++, (size_t)script_->texts.size() - 1);
         return script_->texts[(int)index];
+    }
+
+    RequestId refuse(CompletionCallback callback, int httpStatus, const juce::String& code) {
+        const RequestId id{++lastId_};
+        juce::Timer::callAfterDelay(script_->delayMs, [cancelled = cancelled_, callback, id, httpStatus, code] {
+            if (cancelled->count(id.value) != 0)
+                return;
+            AIResponse response;
+            response.error = {AIErrorKind::Server, "The server failed the request."};
+            response.error.httpStatus = httpStatus;
+            response.error.code = code;
+            callback(response);
+        });
+        return id;
     }
 
     RequestId answer(CompletionCallback callback, const juce::String& content) {
@@ -98,6 +128,7 @@ private:
     std::shared_ptr<ScriptedAnswers> script_;
     std::shared_ptr<std::set<uint64_t>> cancelled_ = std::make_shared<std::set<uint64_t>>();
     CompletionCallback held_;
+    ScriptedSong song_;
     uint64_t lastId_ = 0;
     int timeoutMs_ = 240000;
 };

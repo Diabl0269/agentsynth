@@ -1,4 +1,5 @@
 #include "AI/PatchDiff.h"
+#include "AI/QuickControls.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
@@ -7,6 +8,7 @@
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "ChatQuestion.h"
@@ -26,8 +28,8 @@ bool isEditPlan(const juce::var& root) {
     auto* object = root.getDynamicObject();
     if (object == nullptr)
         return false;
-    for (const char* key :
-         {"nodes", "connections", "remove", "modulations", "removeModulations", "timelineOps", "answer"})
+    for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations", "timelineOps",
+                            "answer", QuickControlsRequest::kKey})
         if (object->hasProperty(key))
             return true;
     return false;
@@ -78,7 +80,7 @@ bool AIChatComponent::shouldUseStructuredOutput(const juce::String& text, const 
     static const char* kEditIntentWords[] = {
         "patch",  "create",   "modify",   "sound", "preset", "add",      "remove",    "delete",  "connect", "change",
         "set",    "increase", "decrease", "swap",  "insert", "between",  "track",     "automat", "modulat", "arrang",
-        "clip",   "melod",    "chord",    "drum",  "notes",  "bassline", "bass line", "lane",    "write",
+        "clip",   "melod",    "chord",    "drum",  "notes",  "bassline", "bass line", "lane",    "write",   "knob",
         "module", // "make me a wobble bass as one module": a custom module request names no module type
     };
     for (const auto* word : kEditIntentWords)
@@ -98,6 +100,7 @@ void AIChatComponent::setProjectLoading(bool loading) {
     if (loading) {
         dropCardSnapshots();
         agentAsks_->cleared();
+        steer_->leave(); // a song still building belongs to the project that is closing
     }
     // A request in flight keeps Send disabled either way; its reply re-enables it (unless a load is running again).
     sendButton.setEnabled(!loading && !isWaitingForResponse);
@@ -106,7 +109,11 @@ void AIChatComponent::setProjectLoading(bool loading) {
 
 void AIChatComponent::sendButtonClicked() {
     if (projectLoading_)
-        return; // Enter in the input reaches here too: nothing goes out while a project loads
+        return;                   // Enter in the input reaches here too: nothing goes out while a project loads
+    if (steer_->takesMessage()) { // a song is building: the message is a change to it
+        steer_->askFromField();
+        return;
+    }
     const auto field = inputField.getText().trim();
     if (field.isEmpty() && !wordReplies_->hasChips())
         return;
@@ -187,16 +194,15 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     const int waitingPlan = quotedPlan >= 0 ? quotedPlan : pendingSongPlanIndex();
     const int pendingPlan = question ? -1 : waitingPlan;
     cardReply_->setQuestion(question, waitingPlan < 0 ? 0 : messages[(size_t)waitingPlan].id);
-    const bool songRequest = aiService.hasTimelineContext() && aiService.canPlanSongs() &&
-                             (pendingPlan >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
+    const bool songRequest =
+        aiService.hasTimelineContext() && aiService.canPlanSongs() && (pendingPlan >= 0 || wantsNewSong(text));
     beginTurn(text, songRequest   ? ChatTurn::Kind::song
                     : projectPlan ? ChatTurn::Kind::edit
                     : editRequest ? ChatTurn::Kind::patch
                                   : ChatTurn::Kind::chat);
     // A song asked of a service without the song routes (a local model) goes the edit way, but it stays a song in the
     // record, after one line saying why there are no steps.
-    if (!songRequest && aiService.hasTimelineContext() &&
-        shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames())) {
+    if (!songRequest && aiService.hasTimelineContext() && wantsNewSong(text)) {
         transcript.updateTurn(activeTurn_, [](ChatTurn& turn) { turn.kind = ChatTurn::Kind::song; });
         messages.push_back(
             {"assistant", "Song steps aren't available with this provider, so I'm building it in one go.", ""});
@@ -220,7 +226,7 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
         });
     };
 
-    aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
+    aiService.setLocalSongRequest(projectPlan && wantsNewSong(text));
     const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
     const bool marked = planRetry_->isRetry() || editWatch_->isMarked(); // it repeats an answer that could not be used
     editWatch_->dispatching(projectPlan, marked);
@@ -273,7 +279,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // Parsed once: the plan's root goes to the preview here and its JSON to the card's Apply.
         juce::String prose;
         juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
-        auto followUps = takeFollowUps(plan);
+        auto followUps = takeFollowUps(plan, aiService.projectSoundNames());
         messages.push_back({"assistant", prose.trim(), ""});
         messages.back().responseMs = elapsed;
         cardReply_->stamp(messages.back());
@@ -358,6 +364,8 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
         return false;
     }
     EditWatch::fillCard(data, preview);
+    if (data.text.isEmpty())
+        data.text = preview.intro;
     return preview.changesNothing;
 }
 

@@ -140,8 +140,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
-    // Theme switch: drops the tool-cursor cache and re-applies the active tool's cursor — see
-    // PianoRollEditTools.cpp.
+    // Theme switch: drops the tool-cursor cache and re-applies the active tool's cursor — see PianoRollEditTools.cpp.
     void lookAndFeelChanged() override;
     // Ends any note audition in flight when hidden — see onAuditionNote and PianoRollAudition.cpp.
     void visibilityChanged() override;
@@ -609,7 +608,7 @@ private:
     // ---- Alt+Left/Right note navigation (selection only — never a mutation, never an undo step)
     // ---- see PianoRollClipboardAndKeys.cpp for the full contract (canonical order, anchor edge).
     bool selectAdjacentNote(bool forward);
-    void scrollNoteIntoView(const synth::MidiNote& note);
+    void scrollNoteIntoView(const synth::MidiNote& note, bool glide = false);
 
     // ---- Rebindable surface keys ---- see PianoRollZoom.cpp for the full resolution contract
     // (strict-once-installed, the Shift-chord normalisation matchesAction routes through).

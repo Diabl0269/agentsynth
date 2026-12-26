@@ -272,7 +272,7 @@ there over `control_motion::kReducedMs` from low opacity (`KeyedTween::retarget(
   a translation on the cell; Reduce Motion lands it and fades it in). A second undo or redo mid-glide starts from the drawn
   place. A live drag stays direct: its drop rebuilds the cells where they already are, so nothing glides, and a drag that starts
   on a gliding cell ends the glide first. Guard: the `Controller surface cell move` entry in `UndoGlideSurfaces`, and
-  `ControllerSurfaceMoveGlideTests` for the group move and the drag rules.
+  `ControllerSurfaceMoveGlideTests` for the group move and the drag rules. Notes it adds or removes grow or shrink instead (`NotePresence`, [piano roll](../timeline/piano-roll.md)).
 
 ## The checklist
 

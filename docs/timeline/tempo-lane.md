@@ -35,7 +35,9 @@ removes it, the segment menu (right-click a line, or the menu key) sets its curv
   jump; the lane then reloads what the song plays.
 - **One gesture is one undo step**, recorded at once (`MainComponent::recordTransportStep`, not the transport's
   debounced poll), so Cmd+Z undoes exactly that edit and the next one is its own step. Undo, the ruler's popover and a
-  project load reach the lane through the panel's tempo-revision poll.
+  project load reach the lane through the panel's tempo-revision poll. The panel polls only while the timeline shows,
+  so its first poll can come after a load: that poll draws the lane and the flags' ramp slopes too, at once and without
+  motion.
 - **Meter changes are kept.** Removing a tempo point at a bar that also changes the time signature clears only its
   tempo.
 - **The range** is 40 to 200 bpm, widened in steps of 20 only for a tempo outside it (with 20 bpm of room;

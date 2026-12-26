@@ -1,4 +1,5 @@
 #include "MacroCardComponent.h"
+#include "MacroCardFaceGrowth.h"
 #include "MacroCardInk.h"
 #include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
@@ -27,6 +28,7 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     : owner(owner)
     , macroId(std::move(macroId)) {
     portGlide_ = std::make_unique<synth::ui::MacroCardPortGlide>(*this);
+    faceGrowth_ = std::make_unique<synth::MacroCardFaceGrowth>(*this);
     portGlide_->onFrame = [this] {
         setSize(getWidth(), portGlide_->height());
         repaint();

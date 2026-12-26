@@ -9,6 +9,8 @@
 #include "AI/PatchDiff.h"
 #include "AI/PatchEval.h"
 #include "AI/PlanRevert/PlanRevert.h"
+#include "AI/ProjectGenerate/LocalProjectPrompt.h"
+#include "AI/QuickControls.h"
 #include "AIIntegrationService.h"
 #include "AIIntegrationServiceInternal.h"
 #include "AppUndoManager.h"
@@ -152,6 +154,8 @@ int nonAutomationTrackCount(const TimelineDoc& doc) {
 // earlier snapshot of it and changes nothing else, so "fitted then, refused now" means an edit in between is the cause.
 ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root, const planplace::Request* placement,
                                                            const planrevert::PlanSnapshot* asOf) const {
+    if (QuickControlsRequest::isIn(root)) // no patch and no placement: its own read, check and apply
+        return previewQuickControls(root, asOf);
     TimelineDoc scratchDoc;
     const bool docCopied =
         timelineDoc == nullptr || scratchDoc.fromVar(asOf != nullptr ? asOf->timeline : timelineDoc->toVar());
@@ -224,6 +228,8 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
 ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root, const planplace::Request* placement) {
     if (editsRefused())
         return rejected("Still loading");
+    if (QuickControlsRequest::isIn(root))
+        return applyQuickControls(root);
     TimelineDoc* doc = timelineOpsHost != nullptr ? timelineOpsHost->editableTimelineDoc() : nullptr;
     if (doc == nullptr)
         return applyPatchOnlyPlan(root);
@@ -331,8 +337,9 @@ ProjectEditResult AIIntegrationService::applyPatchOnlyPlan(const juce::var& root
 // by clip notes OR a sequencer wired to the track's instrument, never both, and accents get a real velocity spread, 11
 // the same with the sequencer cable on the MIDI sentinel and Run on, 12 an Oscillator or Wavetable track already
 // carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions, 14 the plan
-// may carry a "module" request, 15 a question gets a root "answer" in words and changes nothing.
-static constexpr int kProjectGeneratePromptVersion = 15;
+// may carry a "module" request, 15 a question gets a root "answer" in words and changes nothing, 16 the request lists
+// the project's "sounds" and the plan may carry "quickControls" for one of them.
+static constexpr int kProjectGeneratePromptVersion = 16;
 // The vendored header carries the pinned version (and the song schema the local grammar uses); it can never lag it.
 static_assert(generated::kProjectGeneratePromptVersion == kProjectGeneratePromptVersion,
               "re-vendor Source/AI/generated/ProjectGenerate.g.h from synth-platform (codegen:project-prompt) when the "
@@ -356,6 +363,8 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     const bool hasPatch = nodes != nullptr && !nodes->isEmpty();
     if (hasPatch)
         body.getDynamicObject()->setProperty("currentPatch", patch);
+    if (const auto sounds = projectSoundsVar(text); !sounds.isVoid())
+        body.getDynamicObject()->setProperty("sounds", sounds);
     // The same "is there a patch" decision gates merge-only: a local model's plan on a patch with modules runs as a
     // merge (hosted is unchanged). Hosted song planning builds this body too, hence the provider test.
     lastRequestMergeOnly_ = hasPatch && provider != nullptr && !provider->isHosted();
@@ -380,8 +389,9 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
 
 // The local transport's user message: byte-identical to what project.generate's buildProjectUserMessage builds from
 // the same body (synth-platform project-generate/capability.ts): sections joined by exactly one blank line, no
-// trailing newline - the patch (or "Current patch is empty."), the arrangement when non-empty, the song key when set,
-// the tracks, the targets, the prompt. The system prompt (buildLocalProjectSystemPrompt) carries the output rules.
+// trailing newline - the patch (or "Current patch is empty."), the sounds when there are any, the arrangement when
+// non-empty, the song key when set, the tracks, the targets, the prompt. The system prompt
+// (buildLocalProjectSystemPrompt) carries the output rules.
 juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::String& text) const {
     const juce::var body = buildProjectRequestBody(text);
     juce::StringArray sections;
@@ -389,6 +399,8 @@ juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::Stri
         sections.add("Current patch state:\n```json\n" + juce::JSON::toString(body["currentPatch"], true) + "\n```");
     else
         sections.add("Current patch is empty.");
+    if (body.hasProperty("sounds"))
+        sections.add("Sounds in this project:\n```json\n" + juce::JSON::toString(body["sounds"], true) + "\n```");
     const juce::String arrangement = body["arrangementContext"].toString();
     if (arrangement.trim().isNotEmpty())
         sections.add("Arrangement context:\n" + arrangement);
@@ -449,8 +461,9 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
         request.insert(request.begin(), {"system", buildLocalProjectSystemPrompt(text)});
     request.back().content = buildProjectAugmentedContent(text);
     return provider->sendPrompt(request, wrapCompletionForHistory(std::move(callback)),
-                                localSongRequest ? AIStateMapper::getLocalSongSchema()
-                                                 : AIStateMapper::getProjectEditSchema());
+                                localSongRequest
+                                    ? AIStateMapper::getLocalSongSchema()
+                                    : AIStateMapper::getProjectEditSchema(projectgenerate::asksForQuickControls(text)));
 }
 
 } // namespace synth

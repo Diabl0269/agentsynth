@@ -151,11 +151,10 @@ so the toolbar is the only thing that holds focus and the ring is the only focus
 
 | Key | Action |
 |---|---|
-| Left / Right | Move the ring to the previous / next button. Hidden and disabled buttons are skipped (Undo and Redo while there is nothing to undo); it stops at the ends and never wraps |
+| Left / Right | Move the ring to the previous / next button. Hidden and disabled buttons are skipped (Undo and Redo while there is nothing to undo); Left on the first goes to the last and Right on the last to the first ([bars](../development/accessibility.md#arrows-go-round-in-a-bar)) |
 | Home / End | First / last button |
 | Space / Return | Press the ringed button (its `onClick`) |
-
-This is a focus walk. A search list's highlight is a different case and wraps (Up on the first row goes to the last); see the exception in [accessibility](../development/accessibility.md).
+| Down / Escape | Leave the toolbar: focus goes to the view in the main area (`ToolbarComponent::onLeave`). An armed MIDI Learn keeps Escape |
 
 Only plain keys are handled; any modified chord bubbles up to the app shortcuts. The ring starts on the
 first button and afterwards returns to the last one used when the region regains focus. If the ringed
@@ -227,11 +226,10 @@ toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.
   (`Inline`), or 20 px high, 6 px corners and 24 px wide (`InlineCompact`, the Mixer's bar). Icons draw at 18 px (14
   compact), which keeps their ink under 15 px. A button may be taller than its chip; the chip sits in the middle.
 - **Spacing**: 4 px between two chips of a group, 12 px between groups.
-- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for them, before it cuts a
-  playback button, the tempo or the time signature (`TimelinePanelComponent::barCaptionsFit`).
-  Narrower still, the snap value's field gives up width so the playback buttons stay (never less than its
-  longest value needs), and a control that no longer fits goes as a whole: none is ever cut.
-  A detached panel's window opens 960 px wide, room for the whole bar.
+- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for every control with
+  them (`TimelinePanelComponent::barCaptionsFit`), then narrows the snap value's field (never below what its longest
+  value needs), then [folds controls into a More button](../timeline/transport.md#a-narrow-bar-folds): none is ever cut
+  or out of reach.
 - **Colours**: the ground is the theme's text colour at 10% (9% on a light theme), hovered 19% (17%), pressed 26%
   (24%). Lit is the accent with the ink that reads best on it (`bestInkOn`), whatever the button's group; hovering a lit
   chip leans its fill towards that ink. Only Record has a lit colour of its own (`setLitColour`).
@@ -293,7 +291,8 @@ does the same (drags land on the canvas, so they already show it). The greyed-ou
 
 **Keyboard.** The strip is one Tab stop, the "canvasToolbar" focus region (right before Canvas, wherever the canvas is: the main
 area or the bottom panel's Canvas tab; open while the strip is visible), with the same roving ring as the top bar: Left/Right/Home/End move across the visible, enabled
-buttons (the greyed Minimap is skipped), Space/Return press the ringed one, modified chords bubble up. The buttons give
+buttons (the greyed Minimap is skipped; Left and Right go round at the ends), Space/Return press the ringed one, Down and
+Escape go to the canvas, modified chords bubble up. The buttons give
 up their own focus, the ring is drawn with `paintFocusRing`, and the strip's accessibility value is the ringed button's
 name.
 

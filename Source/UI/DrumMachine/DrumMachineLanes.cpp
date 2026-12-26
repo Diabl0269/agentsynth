@@ -20,6 +20,7 @@ void DrumMachineComponent::setupLanes() {
         names.add(drumLaneSpec(static_cast<DrumLaneKind>(i)).name);
     chips_.setLanes(names);
     chips_.onToggle = [this](int index, bool shown) { setLaneShown(static_cast<DrumLaneKind>(index), shown); };
+    chips_.onLeave = [this] { grabKeyboardFocus(); };
 
     laneScroller_ = std::make_unique<DrumLaneScroller>();
     laneScroller_->setGutterWidth(kLabelColumnWidth);
@@ -45,6 +46,7 @@ void DrumMachineComponent::setupLanes() {
         mapping.onDragEnd = [this] { stopEdgeScroll(); };
         band.lane->setMapping(std::move(mapping));
         band.lane->onPreviewChanged = [this] { showLanePreview(); };
+        band.lane->onHitFocused = [this](int step) { ensureCellVisible({focus_.row, step}, true, false); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };

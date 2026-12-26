@@ -66,9 +66,13 @@ void TimelineTransportBar::openMetronomeOptions() {
     if (optionsSlot_ == nullptr)
         optionsSlot_ = std::make_unique<PopoverSlot>();
     juce::Component::SafePointer<MetronomeButton> button(&metronomeButton_);
-    optionsSlot_->open(make, metronomeButton_.getScreenBounds(), &metronomeButton_,
-                       {.trigger = &metronomeButton_,
-                        .holdGestureDown = [button] { return button != nullptr && button->isHoldGestureDown(); }});
+    // Folded away, the popover grows from the More button that offered it.
+    juce::Component* anchor = &metronomeButton_;
+    if (isFolded && isFolded(metronomeButton_) && foldedAnchor)
+        anchor = foldedAnchor();
+    optionsSlot_->open(
+        make, anchor->getScreenBounds(), anchor,
+        {.trigger = anchor, .holdGestureDown = [button] { return button != nullptr && button->isHoldGestureDown(); }});
 }
 
 juce::Component* TimelineTransportBar::getOpenMetronomeOptions() const {

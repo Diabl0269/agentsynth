@@ -107,6 +107,8 @@ void TimelinePanelComponent::finishTrackListChange() {
         trackMotionMemory_.newKeys.insert(added.begin(), added.end());
     if (doc_ == nullptr || !canAnimateTrackGlide() || clipEditorOpen() || added.empty() == removed.empty())
         return; // nothing came or went, or both did (lands at once)
+    if (trackSetRestored_ && wheel_.tween().isActive())
+        return; // the view is gliding to the returned row: a picture of the list would hold it still
 
     const auto area = trackListMotionArea();
     if (area.isEmpty())

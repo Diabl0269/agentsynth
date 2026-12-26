@@ -6,6 +6,8 @@
 #include <optional>
 #include <set>
 
+class ModuleBase;
+
 namespace synth {
 
 /** The designed face of a folded macro (a custom module): a card layout whose param items name member nodes.
@@ -38,6 +40,9 @@ struct MacroFace {
         return widthStep == other.widthStep && layout == other.layout;
     }
 };
+
+/** True when a face can show `param` of `module` as a plain control (a knob, fader, switch or choice). */
+bool macroFaceDraws(const ModuleBase& module, const juce::RangedAudioParameter& param);
 
 /** Answers the paramIds of a built-in, non-port module node by uuid; nullopt for anything else. */
 using MacroFaceParamLookup = std::function<std::optional<juce::StringArray>(const juce::String& nodeUuid)>;

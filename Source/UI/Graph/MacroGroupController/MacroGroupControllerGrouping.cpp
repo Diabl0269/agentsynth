@@ -97,36 +97,17 @@ bool isDockUuid(GraphCanvasHost& host, const juce::String& uuid) {
 }
 } // namespace
 
-// Groups the selection's units into a new collapsed macro whose parent is the units' shared
-// container: loose modules become its direct members, whole macros its children. So "nest whole
-// macros" and "group modules inside an open macro" are the same operation.
-juce::String MacroGroupController::groupSelectionIntoMacro(bool autoCreatePorts) {
-    const synth::GraphRebuildScope rebuildScope{host_.graph()};
-    auto ids = host_.getSelection().getSelected();
-    ids.erase(std::remove_if(ids.begin(), ids.end(),
-                             [this](juce::AudioProcessorGraph::NodeID id) {
-                                 auto* node = host_.graph().getNodeForId(id);
-                                 return node != nullptr && synth::isOutputDockProcessor(node->getProcessor());
-                             }),
-              ids.end());
-    // A module freshly dropped onto the canvas has no "uuid" property yet — it's only ever lazily
-    // assigned on first save (synth::AIStateMapper::graphToJSON). Assign it here too, the same way, so
-    // grouping newly-placed modules doesn't drop them from the selection.
-    for (auto id : ids)
-        if (auto* node = host_.graph().getNodeForId(id))
-            synth::AIStateMapper::ensureNodeUuid(node);
-
-    auto units = macro_units::unitsFor(*this, host_.getMacros(), ids);
-    // No persistent identity to group by — shouldn't happen for a real module.
-    units.erase(
-        std::remove_if(units.begin(), units.end(), [](const Unit& u) { return !u.isMacro() && u.uuid.isEmpty(); }),
-        units.end());
-    if (const auto refusal = groupRefusal(units); refusal.isNotEmpty()) {
-        host_.reportStatusMessage(refusal);
+// The grouping itself, inside the caller's undo record: `ids`' units become a new collapsed macro whose parent is the
+// units' shared container: loose modules become its direct members, whole macros its children. So "nest whole macros"
+// and "group modules inside an open macro" are the same operation.
+juce::String MacroGroupController::groupNodes(const std::vector<juce::AudioProcessorGraph::NodeID>& ids,
+                                              const juce::String& name, synth::MacroFaceRef face,
+                                              bool autoCreatePorts) {
+    const auto units = macro_units::unitsFor(*this, host_.getMacros(), ids);
+    const auto container = macro_units::commonContainer(units);
+    if (!container)
         return {};
-    }
-
-    // The crossing plan is read off the LIVE graph, before the macro exists — resolveMemberNodeId (which
+    // The crossing plan is read off the LIVE graph, before the macro exists: resolveMemberNodeId (which
     // buildMacroPortCrossingPlan uses internally) only knows about macros already in the macro set, so this has to
     // work off the uuid list directly (see docs/macros/auto-ports.md#the-auto-port-preference). The inside set
     // holds every nested module and port of a whole child macro, so a cable leaving a child's outlet port gets a
@@ -136,35 +117,61 @@ juce::String MacroGroupController::groupSelectionIntoMacro(bool autoCreatePorts)
         portPlan = buildMacroPortCrossingPlan(macro_units::insideUuids(host_.getMacros(), units));
 
     synth::Macro macro;
-    macro.name = "Macro";
+    macro.name = name;
     macro.members = looseUuids(units);
-    macro.parentId = *macro_units::commonContainer(units);
+    macro.parentId = *container;
     macro.collapsed = true;
+    macro.face = std::move(face);
     const auto footprint = unitsFootprint(*this, host_, units);
     const auto origin = footprint.isEmpty() ? juce::Point<int>() : footprint.getTopLeft();
     macro.bounds = juce::Rectangle<int>(origin.x, origin.y, synth::LayoutUtil::kSingleWidth, kMacroCardHeight);
 
-    auto& graph = host_.graph();
+    CardGlideAnimator::Scope glide(host_.cardGlide()); // the neighbours makeRoomFor pushes glide
+    const auto newId = host_.getMacros().add(macro);
+    nestUnitsUnder(host_.getMacros(), newId, units);
+    // Splice BEFORE updateComponents(): the spliced port nodes must exist, and be macro members, before the card/hull
+    // layout that updateComponents() triggers runs against them, never group-then-add as a second pass.
+    if (!portPlan.empty())
+        spliceMacroPorts(newId, portPlan);
+    host_.updateComponents();
+    makeRoomFor("m:" + newId);
+    return newId;
+}
+
+// Groups the selection into one macro as one undo step, and selects it.
+juce::String MacroGroupController::groupSelectionIntoMacro(bool autoCreatePorts) {
+    const synth::GraphRebuildScope rebuildScope{host_.graph()};
+    auto ids = host_.getSelection().getSelected();
+    ids.erase(std::remove_if(ids.begin(), ids.end(),
+                             [this](juce::AudioProcessorGraph::NodeID id) {
+                                 auto* node = host_.graph().getNodeForId(id);
+                                 // A node that is gone has no persistent identity to group by.
+                                 return node == nullptr || synth::isOutputDockProcessor(node->getProcessor());
+                             }),
+              ids.end());
+    // A module freshly dropped onto the canvas has no "uuid" property yet: it's only ever lazily assigned on first
+    // save (synth::AIStateMapper::graphToJSON). Assign it here too, the same way, so grouping newly-placed modules
+    // doesn't drop them from the selection.
+    for (auto id : ids)
+        synth::AIStateMapper::ensureNodeUuid(host_.graph().getNodeForId(id));
+
+    if (const auto refusal = groupRefusal(macro_units::unitsFor(*this, host_.getMacros(), ids)); refusal.isNotEmpty()) {
+        host_.reportStatusMessage(refusal);
+        return {};
+    }
+
     juce::String newId;
     // The pictures and places of every card as they stand now: the new macro has no entry of its own, so its fold is
     // built from these once it exists (foldChangedMacros) and the members fly into the closed card like a collapse.
     const auto foldBefore = snapshotFoldState();
-    auto doGroup = [this, macro, units, portPlan, &newId, &foldBefore] {
-        CardGlideAnimator::Scope glide(host_.cardGlide()); // the neighbours makeRoomFor pushes glide
-        newId = host_.getMacros().add(macro);
-        nestUnitsUnder(host_.getMacros(), newId, units);
-        // Splice BEFORE updateComponents(): the spliced port nodes must exist, and be macro
-        // members, before the card/hull layout that updateComponents() triggers runs against
-        // them — never group-then-add as a second pass.
-        if (!portPlan.empty())
-            spliceMacroPorts(newId, portPlan);
-        host_.updateComponents();
-        makeRoomFor("m:" + newId);
+    auto doGroup = [this, &ids, &newId, &foldBefore, autoCreatePorts] {
+        CardGlideAnimator::Scope glide(host_.cardGlide());
+        newId = groupNodes(ids, "Macro", {}, autoCreatePorts);
         foldChangedMacros(foldBefore); // every card is final; this only animates how the members got into the card
     };
 
     if (host_.undo())
-        host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doGroup);
+        host_.undo()->recordGraphAndMacroChange(host_.graph(), host_.getMacros(), doGroup);
     else
         doGroup();
 

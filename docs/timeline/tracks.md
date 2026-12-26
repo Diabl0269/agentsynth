@@ -71,7 +71,8 @@ drawn differently, as the "Patch" section header
 button and `MidiRecorder::startRecording` live on the transport bar
 ([transport](transport.md#recording)), which records every armed audio track from
 [its own input](#the-input-row) and every armed MIDI track that has an input of its own, alongside the first armed
-MIDI track that records every input.
+MIDI track that records every input. With several tracks selected, `R` and Monitor act on
+[all of them](#selecting-several-tracks).
 
 ## Show a track's module
 
@@ -209,8 +210,9 @@ relayouts, rebuilds and reorders; a deleted track drops out of it. The **primary
 the row last clicked or moved to) is still what the single-track commands act on and what the
 [routing pane](#routing-from-the-side-pane) follows; after a Cmd-click that removes it, it is focused but not selected.
 Each row exposes the selected state to assistive tech (a list item that is selectable and, when chosen,
-selected), and its title stays the track name. The mixer does not mirror timeline track selection (its
-strips are selected only by "reveal"), so it is unchanged.
+selected), and its title stays the track name. The mixer strips share this selection, but wash only what was selected
+from a strip ([strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)); a row picked on the timeline
+washes no strip.
 
 ### What acts on the selection
 
@@ -226,6 +228,9 @@ transaction:
 | **A** on a row | The focused row's automation lanes decide for every selected track: open, so all close; closed, so all open. One layout change, so the lanes animate together. The fold arrow click still folds only its own track. |
 | **Backspace** or **Delete** (or the row menu's Delete Track; the same on a mixer strip, see [strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) | One confirmation ("Delete 3 tracks?", unless switched off in Preferences), then `deleteTrack` per track, one undo step. |
 | **M** / **S** button or key | The clicked track toggles as before and every other selected track takes the state it ended in (a linked track's channel strip included), so a mixed selection ends uniform. |
+| **R** (arm) button or key | The same: every selected track takes the clicked track's new arm state. A folder has no arm and is left out. Which armed tracks record what is [unchanged](transport.md#recording). |
+| Monitor button or **I** | The same, on the selected audio tracks only: each takes the clicked track's new monitor mode. |
+| **M** / **S** / arm on a selected mixer strip | The same three, over the strips' selection: see [strip focus](../mixer/strip-focus.md#select-delete-and-move-strips). |
 | Colour swatch | One pick colours every selected track, live preview included. Every selected track that owns its channel macro has the macro recoloured too, inside the same undo step. |
 | Dragging a selected row | Pressing a selected row keeps the selection (a plain click without a drag collapses it on release), and the drop moves the whole selection as a block, keeping its relative order, to where the dragged row lands among the unselected tracks. The grabbed row is the one that lifts; the others glide into place on the drop. |
 

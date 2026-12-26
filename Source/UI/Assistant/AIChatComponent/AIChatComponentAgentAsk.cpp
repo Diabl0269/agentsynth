@@ -2,6 +2,7 @@
 #include "AI/AccountUsage.h"
 #include "AI/PlanRejectionReasons.h"
 #include "AIChatComponentEditWatch.h"
+#include "AIChatComponentSteer.h"
 
 namespace synth {
 
@@ -34,7 +35,10 @@ mcp::AgentAskTarget& AIChatComponent::agentAskTarget() { return *agentAsks_; }
 
 // Not every replacement goes through the project load (setProjectLoading): New and a preset replace the document at
 // once, so MainComponent's unsaved-changes gate tells the chat here too.
-void AIChatComponent::documentReplacing() { agentAsks_->cleared(); }
+void AIChatComponent::documentReplacing() {
+    agentAsks_->cleared();
+    steer_->leave();
+}
 
 // The reasons a request is not sent. Busy covers a song plan waiting for Build too: the chat reads any new message as a
 // change to that plan, which would re-plan (and then build) a song the agent never asked for.
@@ -220,7 +224,7 @@ void AIChatComponent::AgentAsks::songFinished(const SongSession& session,
         finish(State::done,
                "Built the song \"" + session.reply.plan.title + "\" into the project as one undo step (" +
                    juce::String(tracks) + (tracks == 1 ? " track)." : " tracks)."),
-               session.reply.units);
+               session.steering != nullptr ? session.steering->usesSpent() : session.reply.units);
         return;
     }
     case Kind::quotaExceeded:
@@ -238,6 +242,8 @@ void AIChatComponent::AgentAsks::songFinished(const SongSession& session,
                planrejection::couldNot("The song was built but could not be applied to the project", outcome.message));
         return;
     case Kind::failed:
+    case Kind::superseded:
+    case Kind::held:
         break;
     }
     finish(State::failed, outcome.message.isNotEmpty() ? outcome.message : juce::String("The build could not finish."));
