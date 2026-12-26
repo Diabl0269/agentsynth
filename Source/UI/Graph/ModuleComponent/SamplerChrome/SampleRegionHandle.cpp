@@ -21,7 +21,7 @@ constexpr double kSettleSeconds = 0.02;
 } // namespace
 
 SampleRegionHandle::SampleRegionHandle(Edge edge, SamplerModule& sampler, juce::RangedAudioParameter& param)
-    : RestoreGlidingSlider(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
+    : FineDragSlider(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox)
     , edge_(edge)
     , sampler_(sampler)
     , param_(param)
@@ -213,6 +213,7 @@ void SampleRegionHandle::mouseDown(const juce::MouseEvent& e) {
     if (claimMouseDown(e) || e.mods.isPopupMenu() || (refusesEdit && refusesEdit()))
         return;
     dragStartValue_ = getValue();
+    fine_.begin(e.position + getPosition().toFloat());
     grabOffset_ = e.position.x + (float)getX() - lineX();
     drag_.emplace(*this);
     repaint();
@@ -221,7 +222,8 @@ void SampleRegionHandle::mouseDown(const juce::MouseEvent& e) {
 void SampleRegionHandle::mouseDrag(const juce::MouseEvent& e) {
     if (forwardClaimed(e, 1) || !drag_.has_value())
         return;
-    const float x = e.position.x + (float)getX() - grabOffset_ - (float)track_.getX();
+    const float pointer = fine_.advance(e.withNewPosition(e.position + getPosition().toFloat())).x;
+    const float x = pointer - grabOffset_ - (float)track_.getX();
     double value = clampToPartner((double)x / (double)juce::jmax(1, track_.getWidth() - 1));
     if (!e.mods.isCommandDown())
         if (auto sample = sampler_.getSample())

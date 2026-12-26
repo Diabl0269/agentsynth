@@ -5,9 +5,10 @@
 // right, End's at the bottom pointing left.
 
 #include "Modules/SamplerModule.h"
+#include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Layout/FadeVisibility.h"
-#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -18,7 +19,7 @@ namespace synth::ui {
 class NonModalLabel;
 
 class SampleRegionHandle
-    : public RestoreGlidingSlider
+    : public FineDragSlider
     , public CardControlGestures {
 public:
     enum class Edge { Start, End };
@@ -100,6 +101,7 @@ private:
     std::optional<juce::Slider::ScopedDragNotification> drag_; ///< Engaged for a whole drag.
     double dragStartValue_ = 0.0;
     float grabOffset_ = 0.0f; ///< Pointer x minus the line's x at the press, so a press never jumps the value.
+    FineDrag fine_;           ///< Shift slows a drag; fed parent coordinates, as the handle moves under the pointer.
     std::unique_ptr<NonModalLabel> editor_;
     std::unique_ptr<juce::SliderParameterAttachment> attachment_;
 

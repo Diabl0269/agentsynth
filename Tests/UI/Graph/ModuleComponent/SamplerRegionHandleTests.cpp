@@ -148,6 +148,14 @@ TEST(SamplerRegionHandle, ADragByFlagOrLineIsOneUndoStep) {
     EXPECT_FALSE(scene.canvas.undo.canUndo());
 }
 
+TEST(SamplerRegionHandle, ShiftSlowsADrag) {
+    Scene scene;
+    const juce::ModifierKeys shiftFree(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier |
+                                       juce::ModifierKeys::shiftModifier);
+    drag(scene.start(), 0.5, 30.0f, shiftFree);
+    EXPECT_NEAR(scene.value("start"), 0.5f * 0.1f, 0.01f) << "a tenth of the pointer's travel";
+}
+
 TEST(SamplerRegionHandle, HandlesNeverCross) {
     Scene scene;
     scene.set("end", 0.6f);
@@ -512,7 +520,7 @@ TEST(SamplerRegionHandle, TwoCablesIntoStartAddUpForTheNoSoundWarning) {
     Scene scene;
     scene.set("start", 0.2f);
     scene.set("end", 0.7f);
-    AudioEngine::ModulationDisplayInfo cable;
+    AudioEngine::ModulationDisplayInfo cable{};
     cable.destNodeID = scene.id;
     cable.destChannelIndex = SamplerModule::kPositionCVCh;
     cable.modSignalValue = 0.3f;
