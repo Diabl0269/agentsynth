@@ -31,10 +31,10 @@ TEST(ParametricEQModuleTest, NameTypeAndCategory) {
 
 TEST(ParametricEQModuleTest, ChannelLayoutIsStereoPlusThirteenCV) {
     ParametricEQModule eq;
-    // 17 original channels, then three knob-only CV channels for each of bands 5-24.
-    EXPECT_EQ(eq.getTotalNumInputChannels(), 17 + 20 * 3);
+    // 17 original channels, three knob-only CV channels for each of bands 5-24, then eight stereo keys.
+    EXPECT_EQ(eq.getTotalNumInputChannels(), 17 + 20 * 3 + 8 * 2);
     EXPECT_EQ(eq.getTotalNumOutputChannels(), 2);
-    EXPECT_EQ(eq.getVisibleInputPortCount(), 16);
+    EXPECT_EQ(eq.getVisibleInputPortCount(), 17) << "audio, 15 CV and Key 1";
     EXPECT_EQ(eq.getVisibleOutputPortCount(), 1);
 }
 
@@ -54,6 +54,7 @@ TEST(ParametricEQModuleTest, PortLabelsNameAllFifteenInputs) {
     EXPECT_EQ(eq.getInputPortLabel(11), "B3 Q");
     EXPECT_EQ(eq.getInputPortLabel(12), "B4 Q");
     EXPECT_EQ(eq.getInputPortLabel(13), "Output");
+    EXPECT_EQ(eq.getInputPortLabel(16), "Key 1");
     EXPECT_EQ(eq.getOutputPortLabel(0), "Audio");
 }
 

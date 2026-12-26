@@ -1,6 +1,6 @@
-// What someone listens to while they work never reaches a file: a soloed EQ band and a suggestion being tried out are
-// dropped from the first sample of a bounce, a stem export and a host's offline render, and sound again afterwards.
-// Regression test for FRO3244: a soloed band used to be printed into the bounce.
+// What someone listens to while they work never reaches a file: a soloed EQ band, what a dynamic band listens to and
+// a suggestion being tried out are dropped from the first sample of a bounce, a stem export and a host's offline
+// render, and sound again afterwards. Regression test for FRO3244: a soloed band used to be printed into the bounce.
 
 #include "../../Mixer/MasterSafetyOff.h"
 #include "../../UniqueTempDir.h"
@@ -87,13 +87,15 @@ ParametricEQModule* buildSong(juce::AudioProcessorGraph& graph) {
     return wired ? eq : nullptr;
 }
 
-enum class Listening { Nothing, ASoloedBand, ASuggestion };
+enum class Listening { Nothing, ASoloedBand, ASuggestion, WhatABandListensTo };
 
 void start(ParametricEQModule& eq, Listening what) {
     if (what == Listening::ASoloedBand)
         eq.setSoloBand(1);
     if (what == Listening::ASuggestion)
         eq.setPreview(&kOwner, kTried, 1.0f);
+    if (what == Listening::WhatABandListensTo)
+        eq.setKeyListenBand(1);
 }
 
 /** The app: an engine that already plays live, so a solo or a preview is fully up when the export starts. */
@@ -223,7 +225,7 @@ std::vector<float> hosted(Listening what, bool offline) {
 TEST(ParametricEQAuditionExport, ABounceIsTheSameWithASoloOrASuggestionSounding) {
     const auto plain = bounced(Listening::Nothing);
     ASSERT_GT(loudest(plain), 0.01f);
-    for (const auto what : {Listening::ASoloedBand, Listening::ASuggestion}) {
+    for (const auto what : {Listening::ASoloedBand, Listening::ASuggestion, Listening::WhatABandListensTo}) {
         bool soundsAfterwards = false;
         EXPECT_EQ(bounced(what, &soundsAfterwards), plain) << "from the first sample";
         EXPECT_TRUE(soundsAfterwards) << "back once the file is written";
@@ -233,14 +235,14 @@ TEST(ParametricEQAuditionExport, ABounceIsTheSameWithASoloOrASuggestionSounding)
 TEST(ParametricEQAuditionExport, AStemIsTheSameWithASoloOrASuggestionSounding) {
     const auto plain = stemOf(Listening::Nothing);
     ASSERT_GT(loudest(plain), 0.01f);
-    for (const auto what : {Listening::ASoloedBand, Listening::ASuggestion})
+    for (const auto what : {Listening::ASoloedBand, Listening::ASuggestion, Listening::WhatABandListensTo})
         EXPECT_EQ(stemOf(what), plain);
 }
 
 TEST(ParametricEQAuditionExport, AHostsOfflineRenderDropsThemFromItsFirstSample) {
     const auto plain = hosted(Listening::Nothing, true);
     ASSERT_GT(loudest(plain), 0.01f);
-    for (const auto what : {Listening::ASoloedBand, Listening::ASuggestion}) {
+    for (const auto what : {Listening::ASoloedBand, Listening::ASuggestion, Listening::WhatABandListensTo}) {
         EXPECT_EQ(hosted(what, true), plain);
         EXPECT_NE(hosted(what, false), plain) << "and they do sound while the host plays live";
     }

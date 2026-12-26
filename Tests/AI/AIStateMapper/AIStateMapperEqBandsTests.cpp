@@ -122,13 +122,14 @@ TEST(AIEqBands, TheModelViewOmitsOffDefaultBandsAndKeepsChangedOnes) {
     EXPECT_FALSE(untouchedCompact.getProperty("params", {}).getDynamicObject()->hasProperty("band1On"))
         << "an EQ with no bands on shows no band at all";
     EXPECT_LT(paramCount(untouchedCompact), 10);
-    EXPECT_EQ(paramCount(untouchedFull), paramCount(untouchedCompact) + 144) << "saving keeps every band";
+    EXPECT_EQ(paramCount(untouchedFull), paramCount(untouchedCompact) + 24 * 17) << "saving keeps every band";
 
     ASSERT_TRUE(AIStateMapper::applyJSONToGraph(steepLowCutAndNotchPatch(), graph, true, false));
     const auto compact = eqNodeJson(AIStateMapper::graphToJSON(graph, true));
     auto* params = compact.getProperty("params", {}).getDynamicObject();
     ASSERT_NE(params, nullptr);
-    for (const char* field : {"On", "Freq", "Gain", "Q", "Type", "Slope"}) {
+    for (const char* field : {"On", "Freq", "Gain", "Q", "Type", "Slope", "Dyn", "Start", "Thresh", "Ratio", "Attack",
+                              "Release", "When", "Listen", "ListenRange", "KeyFreq", "KeyQ"}) {
         EXPECT_TRUE(params->hasProperty(juce::Identifier("band1" + juce::String(field)))) << field;
         EXPECT_TRUE(params->hasProperty(juce::Identifier("band7" + juce::String(field)))) << field;
         EXPECT_FALSE(params->hasProperty(juce::Identifier("band2" + juce::String(field)))) << field;
@@ -136,7 +137,7 @@ TEST(AIEqBands, TheModelViewOmitsOffDefaultBandsAndKeepsChangedOnes) {
     }
     EXPECT_EQ(params->getProperty("band7Type").toString(), "Notch");
     EXPECT_EQ(params->getProperty("band1Slope").toString(), "48 dB/oct");
-    EXPECT_EQ(paramCount(compact), paramCount(untouchedCompact) + 12);
+    EXPECT_EQ(paramCount(compact), paramCount(untouchedCompact) + 2 * 17);
 
     // A band that is off but changed is kept whole: its values are the user's, not a default.
     auto* eq = eqOf(graph);
@@ -170,7 +171,8 @@ TEST(AIEqBands, ThePromptTellsTheModelBandsAreAddedAndNamesEveryTypeAndSlope) {
 
 TEST(AIEqBands, ThePromptListsTheBandParametersOnceNotOncePerBand) {
     const auto schema = AIStateMapper::getModuleSchema();
-    for (const char* field : {"On", "Freq", "Gain", "Q", "Type", "Slope"})
+    for (const char* field : {"On", "Freq", "Gain", "Q", "Type", "Slope", "Dyn", "Start", "Thresh", "Ratio", "Attack",
+                              "Release", "When", "Listen", "ListenRange", "KeyFreq", "KeyQ"})
         EXPECT_TRUE(schema.contains("| `bandN" + juce::String(field) + "` |")) << field;
     EXPECT_FALSE(schema.contains("| `band2Freq` |")) << "no per-band rows";
     EXPECT_FALSE(schema.contains("| `band24Gain` |"));
