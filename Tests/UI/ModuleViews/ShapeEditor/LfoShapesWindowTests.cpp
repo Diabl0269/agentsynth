@@ -464,10 +464,13 @@ TEST_F(ModuleComponentTest, FourCornersSelectsNoneOfTheDotsItAdds) {
             other.card->openShapesWindow(0);
             test_hooks::shapeEditorWindowHookForTest() = nullptr;
             ASSERT_NE(window, nullptr);
-            window->getMap().setSelected(selected);
+            // The window always has a shape selected: its own, which Four corners leaves alone.
+            const int picked = selected < 0 ? count - 1 : selected;
+            window->setSelected(picked);
             juce::PopupMenu menu;
             window->getMap().extendMenu(menu);
             ASSERT_TRUE(runFourCorners(menu));
-            EXPECT_EQ(window->getMap().getSelected(), selected) << "window";
+            EXPECT_EQ(window->getSelected(), picked) << "window";
+            EXPECT_EQ(window->getMap().getSelected(), picked) << "window map";
         }
 }
