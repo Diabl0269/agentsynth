@@ -14,6 +14,7 @@
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/SplitPreviewLine.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"

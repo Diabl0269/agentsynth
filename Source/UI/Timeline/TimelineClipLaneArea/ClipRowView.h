@@ -44,22 +44,4 @@ RowRef rowRefOf(const synth::TimelineDoc& doc, synth::ClipRow row);
 /** Makes the lanes that `rows` only promised: one new lane per track, shared by every row that named it. */
 void settleRows(synth::TimelineDoc& doc, std::vector<synth::ClipRow>& rows);
 
-/** One dragged clip's geometry before the drag. Every preview and commit reads this, never the running
- *  pointer position, so rounding never adds up from frame to frame; the row is kept for the same reason:
- *  one row step applies to every dragged clip. */
-struct ClipDragOrigin {
-    synth::ClipId id;
-    double originalStart = 0.0;
-    double lengthBeats = 0.0;
-    RowRef row;
-};
-
-/** Where a clip rested at the last sync, so a restore can glide the clips it moved. */
-struct ClipPlace {
-    double start = 0.0;
-    double length = 0.0;
-    RowRef row;
-    bool operator==(const ClipPlace&) const = default;
-};
-
 } // namespace synth::ui

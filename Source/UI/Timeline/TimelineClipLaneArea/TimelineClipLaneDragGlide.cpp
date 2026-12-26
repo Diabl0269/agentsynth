@@ -6,6 +6,7 @@
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include <cmath>
 #include <map>
 

@@ -27,6 +27,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/RangeWash.h"
 #include "UI/Timeline/SectionColours.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>

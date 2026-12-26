@@ -11,6 +11,7 @@
 #include "UI/Layout/ReorderDrag/ReorderDragAnimator.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRowShift.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include <algorithm>
 
 namespace synth::ui {

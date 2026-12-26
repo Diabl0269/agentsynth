@@ -6,6 +6,7 @@
 
 #include "TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 
 #include "AppUndoManager.h"
 #include "UI/Timeline/SectionCapMessages.h"

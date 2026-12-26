@@ -10,7 +10,7 @@
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/RangeSelectionModel.h"
 #include "UI/Timeline/RenderSpan.h"
-#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
+#include "UI/Timeline/TimelineRowLayout.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
 #include <cmath>
@@ -71,6 +71,7 @@ class KeyedTween;
 using KeyedRectTween = KeyedTween<juce::Rectangle<float>>;
 class ClipLaneEnterExit;
 class ClipRowShift;
+struct ClipRowView;
 class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
@@ -676,7 +677,6 @@ private:
         double length = 0.0;
     };
 
-    using DragOrigin = ClipDragOrigin;
     std::vector<ClipRowView> clipRows(const TimelineRowLayout& layout) const; // empty with no doc
 
     std::optional<ClipHit> hitTestClip(juce::Point<int> pos) const;
@@ -742,7 +742,7 @@ private:
     // The ghosted destinations of a copy-drag (originals stay put — see effectiveGeometryFor/effectiveRowFor).
     void paintDragGhosts(juce::Graphics& g);
     // ONE dragged clip's ghost rect — the geometry source shared with getDragGhostRectsForTest().
-    juce::Rectangle<int> dragGhostRectFor(const TimelineRowLayout& layout, const DragOrigin& origin) const;
+    juce::Rectangle<int> dragGhostRectFor(const TimelineRowLayout& layout, const ClipDragOrigin& origin) const;
     void paintDrawGhost(juce::Graphics& g);
 
     // ---- Range tool gesture + painting ----
@@ -904,7 +904,7 @@ private:
     bool pendingEmptyClick_ = false;
 
     // ---- Move preview (one or many clips, one shared snapped delta) ----
-    std::vector<DragOrigin> dragClips_;
+    std::vector<ClipDragOrigin> dragClips_;
     double previewDeltaBeats_ = 0.0;
     // The selection's shared row offset, 0 unless EVERY dragged clip's destination row accepts its payload.
     int previewRowDelta_ = 0;

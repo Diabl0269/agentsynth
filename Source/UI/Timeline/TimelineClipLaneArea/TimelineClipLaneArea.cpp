@@ -15,6 +15,7 @@
 #include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 

@@ -13,6 +13,7 @@
 #include "ClipFadeGainHandles.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "AppUndoManager.h"

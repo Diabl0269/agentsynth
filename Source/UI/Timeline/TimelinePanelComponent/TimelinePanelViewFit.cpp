@@ -7,6 +7,7 @@
 #include "TimelinePanelComponent.h"
 #include "Transport/TransportService.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewFit.h"
 #include "UI/Timeline/TimelineZoomDepth.h"

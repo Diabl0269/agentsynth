@@ -5,6 +5,7 @@
 // only says what was dropped where; its owner imports it.
 
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 namespace synth::ui {

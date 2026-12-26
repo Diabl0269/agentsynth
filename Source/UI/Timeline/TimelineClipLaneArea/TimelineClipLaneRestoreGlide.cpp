@@ -8,6 +8,7 @@
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 
 namespace synth::ui {
 

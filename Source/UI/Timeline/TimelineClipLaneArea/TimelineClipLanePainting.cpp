@@ -11,6 +11,7 @@
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SplitPreviewLine.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -50,7 +51,7 @@ using namespace detail;
 // computing them separately is how a drawn affordance drifts from the one a test pins (the same
 // reasoning GraphEditor::buildVisibleCables() states).
 juce::Rectangle<int> TimelineClipLaneArea::dragGhostRectFor(const TimelineRowLayout& layout,
-                                                            const DragOrigin& origin) const {
+                                                            const ClipDragOrigin& origin) const {
     // Drawn at the length the drop commits: the whole clip, because Option (the copy) makes the section it lands in
     // longer to hold it (TimelineDoc::growSectionsToFit); only a plain move is cut back to its section's end.
     const double start = origin.originalStart + previewDeltaBeats_;

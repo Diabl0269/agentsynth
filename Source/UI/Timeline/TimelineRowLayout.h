@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <vector>
@@ -141,6 +142,24 @@ private:
     std::vector<int> heights_;                       // per-track clip-row height
     std::vector<std::vector<LaneSlot>> laneHeights_; // per track, top lane first
     std::vector<RowRef> rows_;
+};
+
+/** One dragged clip's geometry before the drag. Every preview and commit reads this, never the running
+ *  pointer position, so rounding never adds up from frame to frame; the row is kept for the same reason:
+ *  one row step applies to every dragged clip. */
+struct ClipDragOrigin {
+    synth::ClipId id;
+    double originalStart = 0.0;
+    double lengthBeats = 0.0;
+    RowRef row;
+};
+
+/** Where a clip rested at the last sync, so a restore can glide the clips it moved. */
+struct ClipPlace {
+    double start = 0.0;
+    double length = 0.0;
+    RowRef row;
+    bool operator==(const ClipPlace&) const = default;
 };
 
 } // namespace synth::ui

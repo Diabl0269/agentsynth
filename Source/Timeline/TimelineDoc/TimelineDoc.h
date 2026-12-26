@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
-#include "Timeline/TimelineDoc/TimelineClip.h"
 #include "Timeline/TimelineDoc/TimelineTypes.h"
 
 #include <cstdint>

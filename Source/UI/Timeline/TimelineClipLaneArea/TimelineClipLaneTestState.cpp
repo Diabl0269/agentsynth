@@ -5,6 +5,7 @@
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h"
 

@@ -6,6 +6,7 @@
 // the lane can animate once when they start, run on one AnimationDriver and stop by themselves.
 
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"

@@ -42,6 +42,5 @@ target_sources(Core PRIVATE
     Source/Transport/PunchCommands.h
     Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
     Source/Timeline/TimelineDoc/TimelineDocTakeSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineClip.h
     Source/Timeline/TimelineDoc/TimelineVarReaders.h
 )
