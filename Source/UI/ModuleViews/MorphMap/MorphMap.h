@@ -98,8 +98,9 @@ public:
 
     // ---------- content (message thread) ----------
     /** Replaces the dots; the selection is clamped into the new list. With `glideMoved` (an undo or redo), a dot that
-     *  moved with the count unchanged is drawn gliding from where it was. */
-    void setDots(std::vector<Dot> dots, bool glideMoved = false);
+     *  moved with the count unchanged is drawn gliding from where it was. A dot such a change brings back is selected
+     *  unless `keepSelection`. */
+    void setDots(std::vector<Dot> dots, bool glideMoved = false, bool keepSelection = false);
     const std::vector<Dot>& getDots() const noexcept { return dots_; }
     void setCursor(float x, float y, bool glide = false);
     /** One display-rate step of a cursor following modulation: moves and repaints it but leaves its spoken names
@@ -319,8 +320,8 @@ public:
     /** Opens the colour picker for dot `index` beside it. False when there is no such dot or no owner to record it. */
     bool showDotColour(int index);
     void showStripMenu(Axis axis);
-    /** The menu of empty plot space (`extendMenu`'s items), opened at the pointer. */
-    void showBackgroundMenu();
+    /** The menu of empty plot space (`extendMenu`'s items), at the pointer, or at the cursor `fromKeyboard`. */
+    void showBackgroundMenu(bool fromKeyboard = false);
 
     // ---------- Component ----------
     void paint(juce::Graphics& g) override;

@@ -38,6 +38,7 @@ public:
     bool hasResponse() const override { return true; }
     std::vector<float> responseDb() const override;
     std::vector<ShapeStartFrom> getStartFrom() const override;
+    std::vector<ShapeStartFrom> getCornerFills() const override;
     ShapeDrawRange getDrawRange() const override;
     juce::String getWindowTitle() const override;
     bool hasPerNote() const override { return true; }

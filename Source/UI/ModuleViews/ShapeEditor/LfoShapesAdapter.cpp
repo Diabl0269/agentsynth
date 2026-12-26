@@ -78,6 +78,15 @@ std::vector<ShapeStartFrom> LfoShapesAdapter::getStartFrom() const {
     return out;
 }
 
+/** Sine, triangle, saw and square: one for each corner at most, so an unused one is always left. */
+std::vector<ShapeStartFrom> LfoShapesAdapter::getCornerFills() const {
+    using Preset = LfoCustomWave::Preset;
+    std::vector<ShapeStartFrom> out;
+    for (const auto preset : {Preset::SoftSine, Preset::Triangle, Preset::RampUp, Preset::Square})
+        out.push_back({kPresetNames[static_cast<int>(preset)], LfoCustomWave::preset(preset)});
+    return out;
+}
+
 /** The time axis is one cycle, so the grid is the LFO card's: the shared note lengths, triplets included. */
 std::optional<ShapeGridOffer> LfoShapesAdapter::getGridOffer() const {
     ShapeGridOffer offer;

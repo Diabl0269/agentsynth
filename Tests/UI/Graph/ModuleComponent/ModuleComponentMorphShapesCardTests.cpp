@@ -768,9 +768,10 @@ TEST_F(ModuleComponentTest, TheMapsRightClickMenuOffersSquareMapAndSquareMapForA
     const auto empty = rig.map().toPixels(0.97f, 0.03f);
     rig.map().mouseDown(makeCurveMouseEvent(rig.map(), empty,
                                             juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), false, empty));
-    ASSERT_EQ(menu.items.size(), 2u);
-    EXPECT_EQ(menu.items[0], "Square map (this module)");
-    EXPECT_EQ(menu.items[1], "Square map (all Filter and LFO modules)");
+    ASSERT_EQ(menu.items.size(), 3u);
+    EXPECT_EQ(menu.items[0], "Four corners");
+    EXPECT_EQ(menu.items[1], "Square map (this module)");
+    EXPECT_EQ(menu.items[2], "Square map (all Filter and LFO modules)");
     EXPECT_TRUE(menu.run("Square map (this module)"));
     EXPECT_TRUE(rig.custom().isSquareMap());
     EXPECT_TRUE(menu.run("Square map (all Filter and LFO modules)"));

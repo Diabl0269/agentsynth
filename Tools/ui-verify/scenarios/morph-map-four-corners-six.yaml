@@ -1,0 +1,81 @@
+# Four corners with more than four shapes, on a 3D map.
+#
+# What a user does: opens a project with an LFO whose six shapes sit at different depths, right-clicks empty map space
+# and picks Four corners. The first four take the corners, the other two stay, every dot keeps its depth. Deleting down
+# to three shapes moves nothing else, and undo puts everything back.
+record: true
+save_project: fro1290 four corners six
+steps:
+  - look: {motion: full}
+  # Six shapes on a 3D map.
+  - openProject: {path: "${FIXTURES}/four-corners-six-3d.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1 > 3D", toggleState: true}
+  - expect: {id: morphDot5, showing: true}
+  - click: {id: morphDot0}
+  - wait: {settleMs: 500}
+  - expect: {id: morphStripZ, contains: {title: "Rise depth, 0.15"}}
+  - screenshot: {id: "card:LFO 1", name: six-before-depth-of-dot-1}
+  - mark: {check: 1, name: depth-before}
+  - click: {id: morphCursor}
+  - wait: {settleMs: 500}
+  - remember: {id: morphDot0, field: bounds, as: sixFirst}
+  - remember: {id: morphDot4, field: bounds, as: sixFifth}
+  - remember: {id: morphDot5, field: bounds, as: sixSixth}
+  - click: {id: morphMap, button: right, x: 60, y: 150}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - glide: {name: six, frames: 16, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: morphDot0, bounds: {differsFrom: sixFirst}}
+  - expect: {id: morphDot4, bounds: {remembered: sixFifth}}
+  - expect: {id: morphDot5, bounds: {remembered: sixSixth}}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - screenshot: {id: "card:LFO 1", name: six-after}
+  - mark: {check: 2, name: six-shapes}
+  - click: {id: morphDot0}
+  - wait: {settleMs: 500}
+  - expect: {id: morphStripZ, contains: {title: "Rise depth, 0.15"}}
+  - screenshot: {id: "card:LFO 1", name: six-after-depth-of-dot-1}
+  - mark: {check: 3, name: depth-kept}
+  - remember: {id: morphDot0, field: bounds, as: corner1}
+  - remember: {id: morphDot1, field: bounds, as: corner2}
+  - remember: {id: morphDot2, field: bounds, as: corner3}
+  # Down to three shapes: nothing else moves.
+  - click: {id: morphDot5}
+  - key: {keys: delete}
+  - wait: {settleMs: 600}
+  - click: {id: morphDot4}
+  - key: {keys: delete}
+  - wait: {settleMs: 600}
+  - click: {id: morphDot3}
+  - glide: {name: remove, frames: 14, do: {key: {keys: delete}}}
+  - wait: {settleMs: 800}
+  - expect: {id: morphDot3, exists: false}
+  - expect: {id: morphDot0, bounds: {remembered: corner1}}
+  - expect: {id: morphDot1, bounds: {remembered: corner2}}
+  - expect: {id: morphDot2, bounds: {remembered: corner3}}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - mark: {check: 4, name: three-left}
+  # Three undos bring the shapes back and a fourth undoes Four corners.
+  - key: {keys: cmd+z}
+  - key: {keys: cmd+z}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - glide: {name: undo-six, frames: 16, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - click: {id: morphCursor}
+  - wait: {settleMs: 500}
+  - expect: {id: morphDot0, bounds: {remembered: sixFirst}}
+  - expect: {id: morphDot4, bounds: {remembered: sixFifth}}
+  - expect: {id: morphDot5, bounds: {remembered: sixSixth}}
+  - click: {id: morphDot0}
+  - wait: {settleMs: 500}
+  - expect: {id: morphStripZ, contains: {title: "Rise depth, 0.15"}}
+  - click: {id: morphCursor}
+  - wait: {settleMs: 500}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - mark: {check: 5, name: undo-six}

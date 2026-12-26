@@ -8,6 +8,7 @@
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <functional>
+#include <optional>
 
 namespace synth::ui {
 
@@ -25,6 +26,8 @@ public:
 
     /** Pushes the adapter's shapes and cursor into the map; what an undo or redo moved glides. */
     void refresh();
+    /** The menu item's text. */
+    static constexpr const char* kFourCornersText = "Four corners";
     /** Pushes only the cursor (a glide after an undo or redo, otherwise at once); true when it moved. */
     bool syncCursor();
     /** The owner's gated tick: pushes the cursor and, once it moves, follows it on display-rate frames until it rests
@@ -46,8 +49,14 @@ public:
     int insertShapeAfter(int index);
     bool deleteShape(int index);
     void renameShape(int index, const juce::String& name);
+    /** Puts the first four shapes in the map's corners (adding built-in ones for the empty corners) and the cursor in
+     *  the middle, all gliding there. What is selected stays selected. One undo step. */
+    void fourCorners();
 
 private:
+    void pushDots(bool glide, bool keepSelection = false);
+    bool isStale(juce::Point<float> reading, bool restored);
+    std::optional<juce::Point<float>> staleReading_;
     int addShapeAtIndex(float x, float y, int listIndex, const std::function<void(ShapeItem&)>& customise = {});
     juce::String uniqueName(const std::vector<ShapeItem>& shapes, const juce::String& wanted) const;
     void changed();
