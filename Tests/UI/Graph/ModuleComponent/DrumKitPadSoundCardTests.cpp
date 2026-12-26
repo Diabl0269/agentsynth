@@ -9,8 +9,12 @@
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/Pluck/PluckModule.h"
+#include "UI/Chrome/ColourPickerPopup.h"
+#include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 #include "UI/Library/SoundBrowser/SoundDragState.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -551,4 +555,174 @@ TEST(DrumKitPadSoundCard, WithAnimationsOffTheWaveIsFullyRevealedAtOnce) {
     ASSERT_TRUE(s.pads().setPadFileUndoably(0, s.wav));
     EXPECT_FLOAT_EQ(s.pads().grid().waveReveal(0), 1.0f);
     EXPECT_FALSE(s.pads().grid().isMarkFading());
+}
+
+using synth::ui::ColourPickerPopup;
+using synth::ui::DrumMachineComponent;
+using Choice = synth::ui::DrumPadSoundMenu::Choice;
+// ---- Pad colour: one colour on the card and the drum machine, whatever the pad plays ----
+
+namespace {
+
+const auto kPink = juce::Colour(0xffff2288);
+
+struct ColourScene {
+    cardbody_test::CardCanvas canvas;
+    cardbody_test::NodeID id;
+    synth::TimelineDoc doc;
+    DrumMachineComponent machine;
+    std::unique_ptr<juce::Component> popup; // the picker either side asked to open
+
+    ColourScene() {
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        id = canvas.add(std::make_unique<DrumKitModule>(), 0, 0);
+        canvas.editor.updateComponents();
+        pads().showPickerForTest = [this](std::unique_ptr<juce::Component> c) { popup = std::move(c); };
+        const auto track = doc.addTrack(synth::TrackKind::Midi, "Drums");
+        const auto clip = doc.addClip(track, 0.0, 8.0, "Beat 1");
+        machine.setTimelineDoc(&doc);
+        machine.setUndoManager(&canvas.undo);
+        machine.setSize(1000, 900);
+        machine.kitRowsProvider = [this](synth::ui::KitRows& rows) {
+            rows = synth::ui::kitRowsFor(kit());
+            synth::ui::addColourEdits(
+                rows, [this] { return &kit(); }, &canvas.undo, &canvas.engine.getGraph(), nullptr);
+            // Taken here: the row menu shows whatever this returns, and nothing for null.
+            rows.makeColourPicker = [this, make = rows.makeColourPicker](std::vector<int> picked) {
+                popup = make(std::move(picked));
+                return std::unique_ptr<juce::Component>();
+            };
+            return true;
+        };
+        machine.openClip(clip);
+    }
+
+    DrumKitModule& kit() { return *dynamic_cast<DrumKitModule*>(canvas.processor(id)); }
+    DrumKitPadsSection& pads() {
+        return dynamic_cast<DrumKitChrome*>(canvas.card(id)->getInstrumentChrome())->getPads();
+    }
+    void tick() {
+        canvas.card(id)->timerCallback();
+        machine.refreshKitRows();
+    }
+    ColourPickerPopup& picker() { return *dynamic_cast<ColourPickerPopup*>(popup.get()); }
+    void pickAndClose(juce::Colour c) {
+        picker().setCurrentColourForTest(c);
+        picker().commitForTest();
+        popup = nullptr;
+        tick();
+    }
+    juce::Colour gridDot(int pad) { return pads().grid().drawnColour(pad); }
+    juce::Colour row(int pad) { return machine.drawnRowColour(kit().pad(pad).note); }
+    juce::String state() { return juce::JSON::toString(kit().getExtraState()); } // what a project saves
+};
+
+void expectEveryPadAgrees(ColourScene& s, const char* when) {
+    for (const int pad : s.kit().shownPads()) {
+        ASSERT_GE(s.machine.rowOfPitch(s.kit().pad(pad).note), 0) << when << ", pad " << pad;
+        EXPECT_EQ(s.gridDot(pad), s.row(pad)) << when << ", pad " << pad;
+        s.pads().grid().pick(pad, false);
+        EXPECT_EQ(s.pads().controls().colourSwatch().colour, s.row(pad)) << when << ", swatch of pad " << pad;
+    }
+}
+
+} // namespace
+
+TEST(DrumPadColour, EveryPadHasOneColourOnBothSurfacesAcrossASoundChangeAnEditAndAReload) {
+    ColourScene s;
+    s.pads().setPadCountUndoably(32);
+    s.tick();
+    ASSERT_EQ((int)s.kit().shownPads().size(), 32);
+    expectEveryPadAgrees(s, "fresh");
+
+    std::vector<juce::Colour> before;
+    for (int pad = 0; pad < 32; ++pad)
+        before.push_back(s.gridDot(pad));
+    for (int pad = 0; pad < 32; ++pad) {
+        Choice choice{Choice::Kind::BuiltIn};
+        choice.sound = synth::drums::builtInSounds()[(size_t)(pad + 1) % synth::drums::builtInSounds().size()];
+        s.pads().applyChoice(pad, choice);
+    }
+    s.tick();
+    for (int pad = 0; pad < 32; ++pad)
+        EXPECT_EQ(s.gridDot(pad), before[(size_t)pad]) << "a sound change keeps the colour of pad " << pad;
+    expectEveryPadAgrees(s, "after a sound change");
+    // The row takes the new sound's name too, not the one its buttons were built with.
+    EXPECT_EQ(s.machine.getRowLabels().getNameButton(s.kit().pad(1).note)->getButtonText(), s.kit().pad(1).name);
+    EXPECT_EQ(s.machine.getRowLabels().getMuteButton(s.kit().pad(1).note)->getTooltip(),
+              "Mute " + s.kit().pad(1).name + ": silence this drum without deleting its hits");
+    EXPECT_EQ(s.machine.getRowLabels().getSoloButton(s.kit().pad(1).note)->getTooltip(),
+              "Solo " + s.kit().pad(1).name + ": hear only the soloed drums");
+
+    s.pads().openColourPicker(1, s.pads().grid().padCell(1));
+    s.pickAndClose(kPink);
+    EXPECT_EQ(s.gridDot(1), kPink);
+    expectEveryPadAgrees(s, "after a colour edit");
+
+    const auto saved = s.state();
+    s.kit().setPadColour(1, 0);
+    s.kit().setExtraState(juce::JSON::parse(saved));
+    s.tick();
+    EXPECT_EQ(s.gridDot(1), kPink);
+    expectEveryPadAgrees(s, "after a reload");
+}
+
+TEST(DrumPadColour, APickIsOneUndoStepFromTheCardAndFromTheDrumMachine) {
+    ColourScene s;
+    const int note = s.kit().pad(1).note;
+    const auto plain = s.gridDot(1);
+
+    s.pads().controls().colourSwatch().onClick(); // the kick's, the picked pad
+    ASSERT_NE(s.popup, nullptr);
+    const auto kickPlain = s.gridDot(0);
+    s.picker().setCurrentColourForTest(kPink);
+    s.pickAndClose(kPink);
+    ASSERT_EQ(s.gridDot(0), kPink);
+    ASSERT_TRUE(s.canvas.undo.undo());
+    s.tick();
+    EXPECT_EQ(s.kit().pad(0).colour, 0u);
+    EXPECT_EQ(s.row(0), kickPlain);
+
+    s.machine.applyRowMenuChoice(note, DrumMachineComponent::kRowMenuColour);
+    ASSERT_NE(s.popup, nullptr);
+    s.pickAndClose(kPink);
+    EXPECT_EQ(s.gridDot(1), kPink);
+    EXPECT_EQ(s.row(1), kPink);
+    ASSERT_TRUE(s.canvas.undo.undo());
+    s.tick();
+    EXPECT_EQ(s.gridDot(1), plain);
+    EXPECT_EQ(s.row(1), plain);
+    ASSERT_TRUE(s.canvas.undo.redo());
+    s.tick();
+    EXPECT_EQ(s.row(1), kPink);
+
+    s.machine.applyRowMenuChoice(note, DrumMachineComponent::kRowMenuDefaultColour);
+    s.tick();
+    EXPECT_EQ(s.kit().pad(1).colour, 0u);
+    EXPECT_EQ(s.gridDot(1), plain);
+}
+
+TEST(DrumPadColour, AnUntouchedKitAndAPickerClosedOnItsOwnColourSaveNothingNew) {
+    ColourScene s;
+    const auto fresh = s.state();
+    EXPECT_FALSE(fresh.contains("\"colour\""));
+    const bool couldUndo = s.canvas.undo.canUndo();
+
+    s.pads().openColourPicker(0, s.pads().grid().padCell(0));
+    const auto opened = s.picker().getCurrentColourForTest();
+    s.picker().setCurrentColourForTest(kPink);
+    s.pickAndClose(opened);
+
+    EXPECT_EQ(s.kit().pad(0).colour, 0u);
+    EXPECT_TRUE(s.state() == fresh);
+    EXPECT_EQ(s.canvas.undo.canUndo(), couldUndo);
+}
+
+TEST(DrumPadColour, ResetToKitSoundKeepsThePickedColourAndTheMenuOffersTheDefaultBack) {
+    ColourScene s;
+    synth::ui::setPadColoursUndoably(nullptr, nullptr, s.kit(), {2}, kPink.getARGB());
+    s.pads().applyChoice(2, Choice{Choice::Kind::Reset});
+    EXPECT_EQ(s.kit().pad(2).colour, kPink.getARGB());
+    s.pads().applyChoice(2, Choice{Choice::Kind::DefaultColour});
+    EXPECT_EQ(s.kit().pad(2).colour, 0u);
 }

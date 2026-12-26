@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
+#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -17,7 +18,7 @@ namespace synth::ui {
  * docs/layout/module-card.md#faders-switches-and-steppers.
  */
 class CardFader
-    : public juce::Slider
+    : public RestoreGlidingSlider
     , public CardControlGestures {
 public:
     enum class Orientation { Vertical, Horizontal };

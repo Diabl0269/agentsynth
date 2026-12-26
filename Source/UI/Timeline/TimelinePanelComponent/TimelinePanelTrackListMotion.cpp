@@ -5,6 +5,7 @@
 #include "AppUndoManager.h"
 #include "TimelinePanelComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include <algorithm>
 #include <cmath>
 
@@ -106,6 +107,8 @@ void TimelinePanelComponent::finishTrackListChange() {
         trackMotionMemory_.newKeys.insert(added.begin(), added.end());
     if (doc_ == nullptr || !canAnimateTrackGlide() || clipEditorOpen() || added.empty() == removed.empty())
         return; // nothing came or went, or both did (lands at once)
+    if (trackSetRestored_ && wheel_.tween().isActive())
+        return; // the view is gliding to the returned row: a picture of the list would hold it still
 
     const auto area = trackListMotionArea();
     if (area.isEmpty())
@@ -143,7 +146,9 @@ void TimelinePanelComponent::finishTrackListChange() {
             ExitEnterListPlan::moveWithSpace(job.items, trackMotionMemory_.newKeys);
         }
     }
-    trackListMotion_.start(std::move(job));
+    // The picture shows the rows that stay where they were (their indent, a folder's fold): those change after it.
+    if (trackListMotion_.start(std::move(job)))
+        foldState().holdFor(trackListMotion_.timeline().totalMs());
 }
 
 } // namespace synth::ui

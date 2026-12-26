@@ -3,23 +3,11 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
 
 namespace synth {
-
-namespace {
-
-// The same measure as AIChatComponent::computeWrappedTextHeight, so an editor wraps where the bubble's text does.
-int wrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
-    if (text.isEmpty())
-        return (int)std::ceil(font.getHeight());
-    juce::GlyphArrangement ga;
-    ga.addJustifiedText(font, text, 0.0f, 0.0f, (float)juce::jmax(20, width), juce::Justification::left);
-    return juce::jmax((int)std::ceil(font.getHeight()), (int)std::ceil(ga.getBoundingBox(0, -1, true).getHeight())) + 2;
-}
-
-} // namespace
 
 // Concern: the views of editing a sent message inside its user bubble: the pencil in the corner, the version switcher,
 // the in-place editor and the question about the work done after the message.
@@ -146,8 +134,8 @@ void EditQuestionCard::applyColours(const juce::Component& themed) {
 
 int EditQuestionCard::heightFor(int width) const {
     const int textWidth = juce::jmax(40, width - 2);
-    return 18 + rows_.height() + kVersionGap + wrappedTextHeight(versionBodyFont(), dimText_, textWidth) + kVersionGap +
-           synth::ui::cardactions::kRowHeight;
+    return 18 + rows_.height() + kVersionGap + synth::ui::wrappedTextHeight(versionBodyFont(), dimText_, textWidth) +
+           kVersionGap + synth::ui::cardactions::kRowHeight;
 }
 
 void EditQuestionCard::focusAskBelow() {
@@ -172,7 +160,7 @@ void EditQuestionCard::resized() {
     title_.setBounds(b.removeFromTop(18));
     rows_.setBounds(b.removeFromTop(rows_.height()));
     b.removeFromTop(kVersionGap);
-    dim_.setBounds(b.removeFromTop(wrappedTextHeight(versionBodyFont(), dimText_, textWidth)));
+    dim_.setBounds(b.removeFromTop(synth::ui::wrappedTextHeight(versionBodyFont(), dimText_, textWidth)));
     b.removeFromTop(kVersionGap);
     using synth::ui::cardactions::fitWidth;
     synth::ui::cardactions::Row row;
@@ -398,14 +386,14 @@ void UserEditViews::placeHeader() {
 }
 
 int UserEditViews::noteHeight(int width) const {
-    return spec_.projectNote ? wrappedTextHeight(noteFont(), note_.getText(), width) + kVersionGap : 0;
+    return spec_.projectNote ? synth::ui::wrappedTextHeight(noteFont(), note_.getText(), width) + kVersionGap : 0;
 }
 
 int UserEditViews::editorHeight(int width) const {
     if (!spec_.editing)
         return 0;
     const int inner = juce::jmax(40, width - 2 * kIndentX - 4);
-    return wrappedTextHeight(messageFont(), field_.getText(), inner) + 2 * kIndentY + 4;
+    return synth::ui::wrappedTextHeight(messageFont(), field_.getText(), inner) + 2 * kIndentY + 4;
 }
 
 int UserEditViews::questionHeight(int width) const {

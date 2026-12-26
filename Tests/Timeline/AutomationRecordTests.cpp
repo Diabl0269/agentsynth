@@ -81,7 +81,7 @@ struct Harness {
 
     Harness() {
         transport.prepare(kSampleRate, kBlock);
-        recorder.setHandLingerMs(0.0); // the hand-hold linger is tested in AutomationHandWinsTests
+        recorder.setHandLingerMs(0.0, 0.0); // the hand-hold linger is tested in AutomationHandWinsTests
         recorder.attachTo(doc, undo, transport);
         trackId = doc.addTrack(TrackKind::Midi, "Track 1");
         laneId = doc.addLane(trackId, kNodeUuid, "cutoff", cutoffRange());
@@ -684,9 +684,12 @@ TEST(AutomationApplierTest, ClaimedTouchLaneYieldsToTheHand) {
     probe.applyOneBlock(&recordState);
     EXPECT_NEAR(probe.cutoffHz(), 1234.0, 1.0);
 
-    // Released: playback resumes on the very next block, with no reset in between.
+    // Released: the lane eases back over the glide, also when every block brings a freshly published table.
     recordState.claims.params[0].store(nullptr, std::memory_order_relaxed);
     probe.applyOneBlock(&recordState);
+    EXPECT_LT(probe.cutoffHz(), 2000.0) << "no jump";
+    for (double sec = 0.0; sec < synth::AutomationApplier::kReleaseGlideSec; sec += kBlock / kSampleRate)
+        probe.applyOneBlock(&recordState);
     EXPECT_NEAR(probe.cutoffHz(), 8000.0, 1.0);
 }
 
@@ -841,7 +844,8 @@ struct EngineFixture {
 TEST(AutomationRecordTest, ApplierRespectsClaims) {
     EngineFixture f;
     ASSERT_TRUE(f.build(LaneRecordMode::Touch));
-    f.recorder.setHandLingerMs(0.0); // the linger and the glide back have their own tests (AutomationHandWinsTests)
+    f.recorder.setHandLingerMs(0.0,
+                               0.0); // the linger and the glide back have their own tests (AutomationHandWinsTests)
 
     f.recorder.setGlobalRecordEnable(true);
     ASSERT_TRUE(f.driver->getTransport().play());

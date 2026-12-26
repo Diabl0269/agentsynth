@@ -156,7 +156,7 @@ public:
                 float* data = buffer.getWritePointer(ch);
                 for (int i = 0; i < numSamples; ++i) {
                     float driveMod = cvDriveActive ? cvDrive[i] : 0.0f;
-                    float drive = juce::jlimit(1.0f, 20.0f, smoothedDrive.getNextValue() + (driveMod * 10.0f));
+                    float drive = juce::jlimit(1.0f, 20.0f, smoothedDrive.getNextValue() + (driveMod * kDrivePerCv));
                     data[i] = applyWaveshaper(data[i], drive, type);
                 }
             }
@@ -178,7 +178,8 @@ public:
                         // Advance smoother once per original-rate sample, hold for sub-samples
                         if (i % static_cast<size_t>(factor) == 0) {
                             float driveMod = cvDriveActive ? cvDrive[std::min(sampleIdx, numSamples - 1)] : 0.0f;
-                            currentDrive = juce::jlimit(1.0f, 20.0f, smoothedDrive.getNextValue() + (driveMod * 10.0f));
+                            currentDrive =
+                                juce::jlimit(1.0f, 20.0f, smoothedDrive.getNextValue() + (driveMod * kDrivePerCv));
                         }
                         data[i] = applyWaveshaper(data[i], currentDrive, type);
                     }
@@ -291,6 +292,8 @@ public:
     bool hasStereoAudioInputPair() const override { return true; }
     LogicalPort mapOutputChannel(int raw) const override { return mapStereoPairOutput(raw); }
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Drive", 2, "drive"},
                 {"Mix", 3, "mix"},
@@ -328,6 +331,7 @@ public:
     }
 
 private:
+    static constexpr float kDrivePerCv = 10.0f;
     static constexpr float kSilenceRms = 1e-4f;
     // Shorter gaps (a zero crossing in a tiny block) are not a pause.
     static constexpr double kOnsetGapSeconds = 0.02;

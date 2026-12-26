@@ -4,8 +4,8 @@
 // timeline's lane Draw tool does. Sine, Triangle, Saw and Square fill the dragged span with whole cycles (one per grid
 // cell while the grid is on; on a Notes, Harmonics or Octaves grid one peak on each line instead, so the peaks sit on
 // the chosen notes or harmonics) between the press's and the drag's levels (the default band's height, centred on the
-// press, while the drag stays level), Line ramps from press to release, and Free follows the mouse and is thinned on
-// release. Only the points inside the dragged span change; the rest of the curve stays.
+// press, while the drag stays level), Line ramps from press to release, and Free follows the mouse and on release
+// becomes a few points with bends. Only the points inside the dragged span change; the rest of the curve stays.
 //
 // How many cycles (grid Off; a grid's cell sets them otherwise): a plain drag adds cycles sideways at the REMEMBERED
 // cycle width and sets the height up and down. Holding Option freezes the box and turns up/down into the count (up =
@@ -16,10 +16,10 @@
 // The count rides beside the pointer while the stroke is held (PointerChip); the other chip messages (a refusal, a
 // grid setting the count) stay at the top of the plot.
 //
-// The drag's preview and the release's commit both read `result()`, which runs drawOnCurve over the curve as it stood
-// at the press, so what the drag shows is what the drop writes. A release writes ONE gesture bracket (one undo step);
-// Escape cancels and writes nothing. Owned by value by its CurveEditorComponent, which hands its mouse presses here
-// while a pen is chosen. Message thread only.
+// The drag's preview reads `result()`, which runs drawOnCurve over the curve as it stood at the press; the release
+// writes commitOnCurve of the same stroke, which differs for Free only (the fit is too slow for a mouse move). A
+// release writes ONE gesture bracket (one undo step); Escape cancels and writes nothing. Owned by value by its
+// CurveEditorComponent, which hands its mouse presses here while a pen is chosen. Message thread only.
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -75,7 +75,7 @@ public:
     void cancel();
     bool isActive() const noexcept { return active_; }
 
-    /** What the drag so far would make of the curve: the single source of the preview and of the commit. */
+    /** The preview: what the drag so far makes of the curve (a release writes the same, Free with fewer points). */
     ShapeDrawResult result() const;
     /** The live chip ("2 cycles", "8 peaks, one per note"), the refusal while one stands, else empty. */
     juce::String chipText() const;

@@ -1,7 +1,6 @@
 #pragma once
 
-#include "AI/SongSteps/SongSteps.h"
-#include "EnergyWords.h"
+#include "SongSectionDetailsText.h"
 
 namespace synth::songsteps {
 
@@ -13,19 +12,12 @@ inline juce::String sectionTipText(const SongPlan& plan, const PlanSection& sect
     juce::StringArray lines;
     lines.add(section.name + juce::String::fromUTF8(" \xC2\xB7 ") + juce::String(section.bars) + " bars");
     lines.add(EnergyWords::planLine(section.energy));
-    juce::StringArray players;
-    for (const auto& track : plan.tracks)
-        for (const auto& in : track.sections)
-            if (in == section.name)
-                players.add(track.name);
+    const auto players = sectionPlayers(plan, section);
     if (!players.isEmpty())
         lines.add("Plays: " + players.joinIntoString(", "));
-    if (section.description.isNotEmpty()) {
-        // The plan's text starts a line, so its first letter is a capital; the rest is left as written.
-        const auto first =
-            juce::CharacterFunctions::toUpperCase(section.description[0]); // not-ui-text: first letter only
-        lines.add(juce::String::charToString(first) + section.description.substring(1));
-    }
+    // The plan's text starts a line, so its first letter is a capital; the rest is left as written.
+    if (section.description.isNotEmpty())
+        lines.add(capitalised(section.description));
     return lines.joinIntoString("\n");
 }
 

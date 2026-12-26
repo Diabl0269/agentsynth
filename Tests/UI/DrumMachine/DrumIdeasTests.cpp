@@ -7,6 +7,8 @@
 
 namespace {
 
+const synth::DrumCellGrid kSixteenthCells(4.0, 0.25);
+
 using namespace synth::ui::drumideas;
 
 Grid fourBars() { return {16.0, 4.0, 0.25}; }
@@ -113,11 +115,11 @@ TEST(DrumIdeasVaryTest, TheSameSeedGivesTheSameTakeAndAnotherSeedAnotherOne) {
 TEST(DrumIdeasVaryTest, TheChangedCellsAreExactlyTheCellsThatDiffer) {
     const auto base = starter(Style::House, fourBars());
     const auto result = vary(base, fourBars(), 0.4, 3);
-    EXPECT_EQ(result.changed, changedCells(base, result.notes, 0.25));
-    EXPECT_TRUE(changedCells(base, base, 0.25).empty());
+    EXPECT_EQ(result.changed, changedCells(base, result.notes, kSixteenthCells));
+    EXPECT_TRUE(changedCells(base, base, kSixteenthCells).empty());
     auto moved = base;
     moved[0].startBeat += 0.25;
-    EXPECT_EQ(changedCells(base, moved, 0.25).size(), 2u) << "the cell it left and the cell it entered";
+    EXPECT_EQ(changedCells(base, moved, kSixteenthCells).size(), 2u) << "the cell it left and the cell it entered";
 }
 
 TEST(DrumIdeasRandomizeTest, KeepKickAndSnareKeepsThemExactlyAndRandomizesTheRest) {
@@ -355,7 +357,7 @@ TEST(DrumIdeasVaryTest, LeaningKeepsProtectedHitsAndChangedCellsStayCorrect) {
             EXPECT_TRUE(hasNote(result.notes, bar * 4.0 + 1.0, 38)) << "the backbeat stays";
             EXPECT_TRUE(hasNote(result.notes, bar * 4.0 + 3.0, 38)) << "the backbeat stays";
         }
-        EXPECT_EQ(result.changed, changedCells(base, result.notes, 0.25));
+        EXPECT_EQ(result.changed, changedCells(base, result.notes, kSixteenthCells));
     }
 }
 
@@ -367,5 +369,23 @@ TEST(DrumIdeasVaryTest, OnlyHitsOnTheClipsOwnStepGridAreAdded) {
             const double steps = n.startBeat / 0.5;
             if (!hasNote(base, n.startBeat, n.pitch)) // a hit the take gained
                 EXPECT_NEAR(steps, std::round(steps), 1.0e-6) << "pitch " << n.pitch << " at " << n.startBeat;
+        }
+}
+
+// A one-bar clip with no style gives the take it gave before the changes were scaled by the clip's length.
+TEST(DrumIdeasVaryTest, AOneBarClipKeepsItsTakePerSeed) {
+    const Grid oneBar{4.0, 4.0, 0.25};
+    const auto base = starter(Style::Rock, oneBar);
+    // Amounts 0, 0.4 and 1, each with seeds 1 to 3.
+    const juce::int64 expected[] = {3824516007324355798LL,  -5369196530222188163LL, -2387564366580579652LL,
+                                    3328084639800176589LL,  85822062140127161LL,    1737510207079078192LL,
+                                    -4111145797749361377LL, -7214971635681647045LL, -7416247040669929627LL};
+    size_t at = 0;
+    for (const double amount : {0.0, 0.4, 1.0})
+        for (int seed = 1; seed <= 3; ++seed) {
+            juce::String all;
+            for (const auto& n : vary(base, oneBar, amount, seed).notes)
+                all << n.pitch << ':' << juce::roundToInt(n.startBeat * 1000.0) << ':' << n.velocity << ';';
+            EXPECT_EQ(all.hashCode64(), expected[at++]) << amount << " seed " << seed;
         }
 }

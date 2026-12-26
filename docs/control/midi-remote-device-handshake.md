@@ -85,6 +85,18 @@ preselects the first free device row whose name already contains that word — e
 **Template: Launch Control XL 3** preselects `"LCXL3 1 DAW Out"` over `"LCXL3 1 MIDI Out"` — through
 the same path a manual device pick uses, so the name field re-prefills too.
 
+The preselect is only a convenience: **every apply path re-points the input itself.**
+`applyControllerTemplate(profile, tmpl, availableInputs)` ends with
+`retargetInputToHandshakePort()`, which swaps `profile.input` (identifier and name) for the available
+input named by `applyHandshakePortHint()` when the profile's handshake has a `port` its input name does
+not contain. Add controller > Template, the Templates menu on an existing controller and an
+already-saved profile all use it. When the hinted port is not plugged in, nothing changes and the
+warning row above stays. For a profile saved on the wrong port (the template used to leave
+`"LCXL3 1 MIDI Out"`), the warning row carries a **Switch port** button, offered only when the right
+input is plugged in (`findHandshakePortInput()`); it is one undoable edit ("Switch port"), opens the
+device and republishes the sources. It is a normal button in the toolbar's Tab order, titled
+"Switch to the controller's DAW port".
+
 ## `ControllerHandshakeCoordinator` (`Source/MidiRemote/ControllerHandshake.h`)
 
 Core, not app layer — it only depends on `RemoteFeedbackSink` (the same interface
@@ -151,8 +163,17 @@ The Launch Control XL 3 exposes two USB MIDI port pairs — "MIDI In/Out" (Custo
 (a connected Launch Control XL 3): in DAW mode, Play/Record and every encoder/fader all arrive on
 the **DAW Out** source with exactly Mode 16's CC numbers (Play = CC116 ch1, Record = CC118 ch1,
 fader 1 = CC5 ch16, an encoder = CC29 ch16, ...), nothing on **MIDI Out** — so the template's
-Mode-16 numbers were right, and a Custom Mode's encoders/faders DO move onto the DAW port once DAW
-mode is enabled, matching Novation's own "DAW Control Mode" (p.10) and Ableton's own script.
+encoder/fader numbers were right, and a Custom Mode's encoders/faders DO move onto the DAW port once
+DAW mode is enabled, matching Novation's own "DAW Control Mode" (p.10) and Ableton's own script.
+
+**Channels in DAW mode (guide p.9):** encoders (CC13-36) and faders (CC5-12) are on channel 16, every
+button is on **channel 1**: the two button rows (CC37-44 top, CC45-52 bottom), Play 116, Record 118,
+Page up/down 106/107, Track left/right 103/102 and the Solo/Arm and Mute/Select row toggles 65/66.
+Shift is channel 7 and is not mapped. The template previously put the button rows on channel 16
+(the standalone Mode 16 table), so those buttons never fired. Buttons 63 and 104 on the p.9 figure
+are not mapped (their role is unclear in the guide). The device also reports its DAW mode and takes
+LED colours from the same CCs; both are used by the
+[automatic jobs](midi-remote-launch-control-xl3.md#the-device).
 
 The same session found CoreMIDI naming the device's four ports asymmetrically: the **sources**
 (this app's `input` choices) are `"LCXL3 1 MIDI Out"` / `"LCXL3 1 DAW Out"`; the **destinations**
@@ -164,6 +185,9 @@ same bytes back on `"DAW Out"`. This is exactly the case `resolveHandshakeOutput
 so a user who picks `"LCXL3 1 MIDI Out"` as the input (the popover no longer preselects the wrong
 one, but a hand-edited or imported profile still could) gets a visible warning instead of a
 controller that silently never leaves standalone mode.
+
+What the controls then do by themselves, and the lights and screen, is
+[midi-remote-launch-control-xl3.md](midi-remote-launch-control-xl3.md).
 
 ## Feedback rides the handshake's output (FRO343)
 

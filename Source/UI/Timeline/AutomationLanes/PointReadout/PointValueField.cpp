@@ -144,11 +144,23 @@ void PointValueField::paintOverChildren(juce::Graphics& g) {
     paintFocusRing(g, getLocalBounds().toFloat(), *this, 3.0f);
 }
 
-void PointValueField::open(juce::Point<float> anchor, const juce::String& text, const juce::String& name) {
+int PointValueField::widthFor(const juce::String& text) const {
     const auto palette = paletteFor(owner_);
-    const int w = std::max(
-        kMinWidthPx, (int)std::ceil(juce::GlyphArrangement::getStringWidth(monoFont(palette.fontPx), text)) + kPadPx);
-    setBounds(boxFor(anchor, w, owner_.getLocalBounds()));
+    return std::max(kMinWidthPx,
+                    (int)std::ceil(juce::GlyphArrangement::getStringWidth(monoFont(palette.fontPx), text)) + kPadPx);
+}
+
+void PointValueField::open(juce::Point<float> anchor, const juce::String& text, const juce::String& name) {
+    openAt(boxFor(anchor, widthFor(text), owner_.getLocalBounds()), text, name);
+}
+
+void PointValueField::openCentred(juce::Point<int> centre, const juce::String& text, const juce::String& name) {
+    const auto box = juce::Rectangle<int>(widthFor(text), kHeightPx).withCentre(centre);
+    openAt(box.constrainedWithin(owner_.getLocalBounds()), text, name);
+}
+
+void PointValueField::openAt(juce::Rectangle<int> bounds, const juce::String& text, const juce::String& name) {
+    setBounds(bounds);
     setTitle(name);
     invalid_ = false;
     applyColours();
@@ -171,8 +183,13 @@ void PointValueField::finish(bool commit, bool refocus) {
     open_ = false;
     setInterceptsMouseClicks(false, false);
     fade(false);
-    if (refocus)
-        owner_.grabKeyboardFocus();
+    if (refocus) {
+        auto* target = returnFocus_.getComponent();
+        if (target != nullptr && target->isShowing() && target->getWantsKeyboardFocus())
+            target->grabKeyboardFocus();
+        else
+            owner_.grabKeyboardFocus();
+    }
     if (value.has_value() && onCommit)
         onCommit(*value);
 }

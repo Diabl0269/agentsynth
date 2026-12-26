@@ -6,6 +6,7 @@
 // step.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 
 namespace synth::ui {
@@ -43,6 +44,7 @@ void TimelinePanelComponent::applyWheelScroll(int axis, double amount) {
         return; // clamped at the start: nothing moved, nothing to repaint
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint(gridLanesBounds_);
 }
 

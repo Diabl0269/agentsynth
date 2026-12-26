@@ -1,11 +1,12 @@
 # The local agent server (MCP, docs/ai/mcp-server.md): an outside agent builds a patch in the open app.
 #
-# What a user does: opens Settings > Preferences on the AI category, turns on "Let AI agents on this computer edit your
-# patch" (check 1: the switch lights, the address and the Copy connect command button appear). Closes Settings. An MCP
+# What a user does: opens Settings > Preferences on the AI category, turns on "MCP server: let AI agents on this
+# computer edit your patch" (check 1: the switch lights, the address, Key lasts, New key and Copy setup appear). Closes Settings. An MCP
 # client (Tools/ui-verify/mcp_client.py, the same HTTP an agent such as Claude Code speaks) connects with the copied
 # command and applies a saw -> filter -> output patch with an LFO on the cutoff: the cards and cables appear on the
 # canvas (check 2). A patch with a reserved field is refused whole and nothing changes (check 3). Undo takes the agent's
-# patch back in one step (check 4); Redo brings it back, which is the saved project.
+# patch back in one step (check 4); Redo brings it back, which is the saved project. The key lasts across the server
+# going off and on (check 5) until New key cuts it off (check 6).
 record: true
 motion: true
 pop_check: {undo: false, ignore: [statusBarStrip]}   # the status bar's CPU readout ticks on its own; undo is filmed below
@@ -27,9 +28,26 @@ steps:
   - glide: {name: agent-switch-on, frames: 10, do: {click: {id: agentServerToggle}}}
   - wait: {settleMs: 500}
   - expect: {id: agentServerToggle, running: true}
-  - expect: {id: "Copy connect command", showing: true, within_ms: 3000}
+  - expect: {id: "Copy setup", showing: true, within_ms: 3000}
+  - expect: {id: "How long the key lasts", showing: true, within_ms: 3000}
+  - expect: {id: "New key", showing: true, within_ms: 3000}
   - mark: {check: 1, name: agent-switch-on}
-  - mcp: {tool: get_patch}   # connects while Settings shows the switch (the address and key come from its state)
+  - mcp: {tool: get_patch, remember: first}   # connects while Settings shows the switch (the address and key come from its state)
+  # The key lasts: turning the server off and on again brings the same address and key back, so the setup an agent
+  # already has still works (check 5). New key then cuts that old setup off (check 6).
+  - glide: {name: agent-switch-off, frames: 8, do: {click: {id: agentServerToggle}}}
+  - wait: {settleMs: 400}
+  - expect: {id: agentServerToggle, running: false}
+  - glide: {name: agent-switch-on-again, frames: 10, do: {click: {id: agentServerToggle}}}
+  - wait: {settleMs: 500}
+  - expect: {id: agentServerToggle, running: true}
+  - mcp: {tool: get_patch, use_remembered: first}
+  - mark: {check: 5, name: agent-switch-on-again}
+  - glide: {name: agent-new-key, frames: 8, do: {click: {id: "New key"}}}
+  - wait: {settleMs: 500}
+  - mcp: {tool: get_patch, use_remembered: first, expect_error: true}
+  - mcp: {tool: get_patch}
+  - mark: {check: 6, name: agent-new-key}
   - key: {keys: escape}
   - wait: {settleMs: 600}
   # The module list an agent reads first is short; it then asks for the parameters of the types it will use.

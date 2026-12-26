@@ -20,6 +20,22 @@ TEST(TestModeComponents, FindsByComponentIdThenNameThenTitle) {
     EXPECT_EQ(findComponent("left").component, &rig.left);
 }
 
+TEST(TestModeComponents, FindsAMenuRowByWhatAScreenReaderSays) {
+    // A real menu window lays itself out against a monitor, and a row has no accessibility handler without a native
+    // window handle: with no display JUCE segfaults in the former and returns none for the latter.
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        GTEST_SKIP() << "needs a display";
+    Rig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    juce::PopupMenu menu;
+    menu.addItem(1, "Delete Group");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(rig.button));
+    auto* row = findComponent("Delete Group").component;
+    juce::PopupMenu::dismissAllActiveMenus();
+    EXPECT_NE(row, nullptr);
+}
+
 TEST(TestModeComponents, PrefersAShowingMatch) {
     Rig rig;
     if (!rig.show())

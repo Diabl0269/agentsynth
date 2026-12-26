@@ -1,0 +1,51 @@
+# The controller's settings on the other layouts and from the other ways in: E on a focused knob of the Row card turned
+# into a button, a right press on a fader's Uni / Bi chip (the menu, no flip), and an XY pad's X | Y switch, which picks
+# the controller that Name, Polarity and the curve belong to. Checks: 1 the E key and a button, 2 the fader's chip,
+# 3 the XY pad.
+record: true
+motion: true
+pop_check: {undo: false}   # its automatic undo press on the toolbar would close the panel under test
+save_project: fro1858 settings layouts
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Macros Row > M3", x: 29, y: 12, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - expect: {id: "card:Macros Row > M3", hasFocus: true, within_ms: 2000}
+  - slow_motion: {factor: 2}
+  - glide: {name: e-key-opens, frames: 32, instant: "the keyboard focus frame around the canvas follows the keys at once", do: {key: {keys: e}}}
+  - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: e-key-opens}
+  - glide: {name: show-as-button, frames: 48, do: {click: {id: "macroControllerPanel > Button"}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: show-as-button}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}
+  - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
+  - click: {id: "card:Macros Faders > polarityChip1", button: right, instant: "the menu opens at the pointer"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Macros Faders > polarityChip1", text: "Uni", toggleState: false}
+  - mark: {check: 2, name: chip-opens-menu}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the panel grows"}
+  - expect: {id: macroControllerPanel, title: "Pan settings", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: fader-settings}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}
+  - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
+  - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, button: right, instant: "the menu opens at the pointer"}
+  - wait: {settleMs: 600}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the panel grows"}
+  - expect: {id: "macroControllerPanel > Name", text: "Cutoff", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: xy-opens-on-x}
+  - glide: {name: xy-switch-to-y, frames: 32, do: {click: {id: "macroControllerPanel > Y"}}}
+  - expect: {id: "macroControllerPanel > Name", text: "Pan", within_ms: 3000}
+  - mark: {check: 3, name: xy-switch-to-y}
+  - glide: {name: xy-y-bi, frames: 32, do: {click: {id: "macroControllerPanel > Bi"}}}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Bi", toggleState: true, within_ms: 3000}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Uni", toggleState: false}
+  - mark: {check: 3, name: xy-y-bi}

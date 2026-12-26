@@ -8,7 +8,15 @@
 // split.
 #pragma once
 
+#include "Transport/TransportService.h"
+
 namespace synth::ui::detail {
+
+// The song's tempo as the transport holds it, or the fallback 120 bpm without one.
+inline const synth::TempoMapData& songTempo(const synth::TransportService* transport) {
+    static const synth::TempoMapData fallback;
+    return transport != nullptr ? transport->getTempoMap() : fallback;
+}
 
 // Edge-drag zones (right = resize length, left = move+resize keeping the end fixed) — a clip's
 // own resize-grab width, unrelated to (and deliberately distinctly named from) the

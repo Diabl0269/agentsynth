@@ -26,7 +26,10 @@ protected:
         }
     }
 
-    static void step(float t) { FadeVisibility::stepAllForTest(t); }
+    void step(float t) {
+        FadeVisibility::stepAllForTest(t);
+        tab->flushPendingLayoutForTest(); // the message loop's turn after a frame
+    }
 
     ShortcutManager manager;
     std::unique_ptr<ShortcutsSettingsTab> tab;
@@ -128,4 +131,19 @@ TEST_F(ShortcutFoldMotionTest, TheSearchFilterFadesRowsOutAndTheyStayReachableAf
     step(1.0f);
     EXPECT_TRUE(other.isVisible());
     EXPECT_FLOAT_EQ(other.getAlpha(), 1.0f);
+}
+
+// A search fades well over a hundred rows at once. Each fade reports its own frame, so a layout per report froze the
+// window for close to half a second a frame.
+TEST_F(ShortcutFoldMotionTest, AFrameOfManyFadingRowsLaysOutOnceAndTheLastFrameOnceMore) {
+    FadeAnimateGuard guard;
+    tab->setSearchText(tab->getRowDescription(firstGeneral));
+    ASSERT_TRUE(tab->anyFadeRunningForTest());
+    int before = tab->layoutPassCountForTest();
+    step(0.5f);
+    EXPECT_EQ(tab->layoutPassCountForTest() - before, 1);
+    before = tab->layoutPassCountForTest();
+    step(1.0f);
+    EXPECT_EQ(tab->layoutPassCountForTest() - before, 1);
+    EXPECT_FALSE(tab->anyFadeRunningForTest());
 }

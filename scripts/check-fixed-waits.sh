@@ -8,7 +8,8 @@
 # from Tests/TestWait.h.
 #
 # WHAT IS FLAGGED. In every git-tracked Tests/** C/C++/ObjC file, a call that pumps for a fixed
-# time -- `runDispatchLoopUntil(<integer literal | k-constant | constant expression>)`, or a call to
+# time -- `runDispatchLoopUntil(<integer literal | k-constant | constant expression>)`, a
+# `juce::Thread::sleep(<same>)` (it blocks the message thread for a fixed time just the same), or a call to
 # a file-local (or Tests/-header) one-line wrapper around it such as `pump()` / `settle()` -- whose
 # following few lines (up to 8 non-blank code lines, within the same block) contain an
 # EXPECT_*/ASSERT_* assertion. It is NOT flagged when the call sits inside a loop whose condition
@@ -370,7 +371,7 @@ function process_file(   i, L, n, j, c, id, k, k2, arg, w, tail, hasassert, nonb
                 hdr = hdr id
                 k = j
                 while (k <= n && substr(L, k, 1) == " ") k++
-                if (substr(L, k, 1) == "(" && (id == "runDispatchLoopUntil" || (is_wrapper(id) && !defline[i]))) {
+                if (substr(L, k, 1) == "(" && (id == "runDispatchLoopUntil" || (id == "sleep" && substr(L, j - 5 - 8, 8) == "Thread::") || (is_wrapper(id) && !defline[i]))) {
                     arg = grabparen(L, k + 1)
                     if (fixed_arg(arg)) {
                         poll = stateful_loop(trim(hdr))

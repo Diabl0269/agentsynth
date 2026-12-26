@@ -89,6 +89,7 @@ ChatAtNames::ChatAtNames(juce::TextEditor& field)
         into.setProperty("query", query_);
         into.setProperty("rows", rowsText());
         into.setProperty("lit", lit());
+        into.setProperty("laidOut", laidOutText());
     });
 }
 
@@ -103,6 +104,14 @@ juce::String ChatAtNames::rowsText() const {
     for (const auto& row : rows_)
         all.add(row.name + dot() + row.kind);
     return open_ ? all.joinIntoString("|") : juce::String();
+}
+
+// How many rows the list shows with a size of their own: "2/2" reads right, "0/2" is an empty box.
+juce::String ChatAtNames::laidOutText() const {
+    int sized = 0;
+    for (const auto& view : views_)
+        sized += view->getBounds().isEmpty() ? 0 : 1;
+    return open_ ? juce::String(sized) + "/" + juce::String((int)views_.size()) : juce::String();
 }
 
 juce::String ChatAtNames::litSpoken() const {
@@ -159,11 +168,11 @@ void ChatAtNames::show(std::vector<Choice> rows) {
                         !synth::ui::prefersReducedMotion() && !synth::ui::animationsOff();
     fade_.setShown(true);
     if (slides) {
-        const auto home = home_;
+        // home_ is read per frame: typing while the list slides in can narrow it.
         slide_.start(
             updater_, synth::ui::FadeVisibility::kFadeInMs, synth::ui::easeOutCubic,
-            [this, home](float t) { setBounds(home.translated(0, juce::roundToInt((1.0f - t) * kSlidePx))); },
-            [this, home] { setBounds(home); });
+            [this](float t) { setBounds(home_.translated(0, juce::roundToInt((1.0f - t) * kSlidePx))); },
+            [this] { setBounds(home_); });
     }
 }
 
@@ -176,6 +185,9 @@ void ChatAtNames::rebuildRows() {
     }
     if (!views_.empty())
         views_[(size_t)lit_]->setLitRow(true);
+    // New rows have no bounds, and place() sets the same bounds again when the count and width hold, so JUCE would
+    // not call resized().
+    resized();
 }
 
 // Above the field, its left edge under the `@`.

@@ -8,6 +8,7 @@
 #include "UI/Layout/KeyPicker/KeyPickerParts.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/SearchMatch.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -458,14 +459,7 @@ void KeyPicker::resized() {
     layoutRowColumn();
 }
 
-void KeyPicker::paint(juce::Graphics& g) {
-    const auto p = keypicker::paletteFor(*this);
-    auto bounds = getLocalBounds().toFloat();
-    g.setColour(p.panel);
-    g.fillRoundedRectangle(bounds, p.radius);
-    g.setColour(p.border);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), p.radius, 1.0f);
-}
+void KeyPicker::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void KeyPicker::paintOverChildren(juce::Graphics& g) { paintFocusRegionOutline(*this, g); }
 

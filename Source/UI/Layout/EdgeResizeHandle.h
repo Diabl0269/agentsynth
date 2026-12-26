@@ -40,6 +40,11 @@ public:
     /** An arrow key when focused: +1 grows (Down/Right), -1 shrinks (Up/Left). */
     std::function<void(int direction)> onKeyboardStep;
 
+    /** True for a point (in this strip) that belongs to a control under it: the press then goes through to that. The
+     *  owner sets it when the strip lies over controls; null = the strip takes every press. */
+    std::function<bool(juce::Point<int> point)> yieldsTo;
+    bool hitTest(int x, int y) override;
+
     /** The tip set on the strip, except right after a drag that moved it (until the pointer leaves). */
     juce::String getTooltip() override {
         return quietAfterDrag_ ? juce::String() : juce::SettableTooltipClient::getTooltip();

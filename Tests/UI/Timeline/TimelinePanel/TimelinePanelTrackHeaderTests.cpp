@@ -13,7 +13,6 @@
 #include "TimelinePanelTestEvents.h"
 #include "Transport/TransportService.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TrackColour.h"
@@ -131,4 +130,40 @@ TEST(TimelinePanelTrackHeaderTest, HeaderListScrollsWhenTracksOverflow) {
     EXPECT_GT(viewport.getViewedComponent()->getHeight(), viewport.getMaximumVisibleHeight())
         << "12 rows must overflow a 220 px panel — that is what the Viewport is for";
     EXPECT_TRUE(viewport.isVerticalScrollBarShown());
+}
+
+// The rows are exactly as wide as the room the viewport shows: full width when they fit (also right after the viewport
+// shrank or a row left, when the old taller list briefly brought the scrollbar up), clear of the bar when they do not.
+TEST(TimelinePanelTrackHeaderTest, HeaderRowsFillTheVisibleWidthAfterTheViewShrinksOrARowLeaves) {
+    synth::TimelineDoc doc; // declared first: the panel removes its listener in its destructor
+    synth::ui::TimelinePanelComponent panel;
+    panel.setSize(1200, 600);
+    panel.setTimelineDoc(&doc);
+    const auto first = doc.addTrack(TrackKind::Midi, "One");
+
+    auto& viewport = panel.getTrackHeaderViewport();
+    auto& list = panel.getTrackHeaderListForTest();
+    const auto expectRowsFill = [&](const char* when) {
+        EXPECT_EQ(list.getWidth(), viewport.getMaximumVisibleWidth()) << when;
+        for (int i = 0; i < panel.getTrackHeaderCount(); ++i)
+            EXPECT_EQ(panel.getTrackHeaderAt(i)->getRight(), viewport.getMaximumVisibleWidth()) << when;
+    };
+    expectRowsFill("first layout");
+
+    panel.setSize(1200, 500);
+    ASSERT_FALSE(viewport.getVerticalScrollBar().isVisible());
+    expectRowsFill("after the panel got shorter");
+
+    for (int i = 0; i < 20; ++i)
+        doc.addTrack(TrackKind::Midi, "More " + juce::String(i));
+    ASSERT_TRUE(viewport.getVerticalScrollBar().isVisible());
+    expectRowsFill("overflowing");
+
+    while (doc.getTracks().size() > 1)
+        doc.removeTrack(doc.getTracks().back().id);
+    ASSERT_EQ(doc.getTracks().front().id, first);
+    ASSERT_FALSE(viewport.getVerticalScrollBar().isVisible());
+    expectRowsFill("after the extra rows left");
+
+    panel.setTimelineDoc(nullptr);
 }

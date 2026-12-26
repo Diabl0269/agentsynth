@@ -58,3 +58,60 @@ TEST(LaneChipRow, ArrowKeysMoveTheFocusedChipAndReturnTogglesItWhileSpaceIsLeftT
     EXPECT_EQ(row.getFocusedChip(), 0);
     EXPECT_FALSE(row.keyPressed(juce::KeyPress('x')));
 }
+
+namespace {
+
+bool press(LaneChipRow& row, int code) { return row.keyPressed(juce::KeyPress(code)); }
+
+} // namespace
+
+TEST(LaneChipRow, ArrowsGoRoundAtBothEndsAndHomeEndJump) {
+    LaneChipRow row;
+    row.setLanes({"Pitch", "Gate", "Velocity"});
+    EXPECT_TRUE(press(row, juce::KeyPress::leftKey));
+    EXPECT_EQ(row.getFocusedChip(), 2);
+    EXPECT_TRUE(press(row, juce::KeyPress::rightKey));
+    EXPECT_EQ(row.getFocusedChip(), 0);
+    EXPECT_TRUE(press(row, juce::KeyPress::endKey));
+    EXPECT_EQ(row.getFocusedChip(), 2);
+    EXPECT_TRUE(press(row, juce::KeyPress::homeKey));
+    EXPECT_EQ(row.getFocusedChip(), 0);
+}
+
+TEST(LaneChipRow, GreyedAndHiddenChipsAreSkippedAcrossTheEnds) {
+    LaneChipRow row;
+    row.setLanes({"Pitch", "Gate", "Velocity", "Chance"});
+    row.getChip(0)->setEnabled(false);
+    row.getChip(3)->setVisible(false);
+    EXPECT_EQ(row.getFocusedChip(), 1) << "the ring never starts on a greyed chip";
+    press(row, juce::KeyPress::leftKey);
+    EXPECT_EQ(row.getFocusedChip(), 2);
+    press(row, juce::KeyPress::rightKey);
+    EXPECT_EQ(row.getFocusedChip(), 1);
+
+    row.getChip(2)->setEnabled(false);
+    for (const int code :
+         {juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::homeKey, juce::KeyPress::endKey}) {
+        EXPECT_TRUE(press(row, code));
+        EXPECT_EQ(row.getFocusedChip(), 1);
+    }
+    row.getChip(1)->setEnabled(false);
+    int toggled = 0;
+    row.onToggle = [&](int, bool) { ++toggled; };
+    EXPECT_EQ(row.getFocusedChip(), -1);
+    EXPECT_TRUE(press(row, juce::KeyPress::rightKey));
+    EXPECT_TRUE(press(row, juce::KeyPress::returnKey));
+    EXPECT_EQ(toggled, 0);
+}
+
+TEST(LaneChipRow, DownAndEscapeGoBackToTheOwner) {
+    LaneChipRow row;
+    row.setLanes({"Pitch", "Gate"});
+    EXPECT_FALSE(press(row, juce::KeyPress::escapeKey)) << "no owner: the key bubbles on";
+    int left = 0;
+    row.onLeave = [&] { ++left; };
+    EXPECT_TRUE(press(row, juce::KeyPress::downKey));
+    EXPECT_TRUE(press(row, juce::KeyPress::escapeKey));
+    EXPECT_EQ(left, 2);
+    EXPECT_FALSE(press(row, juce::KeyPress::tabKey));
+}

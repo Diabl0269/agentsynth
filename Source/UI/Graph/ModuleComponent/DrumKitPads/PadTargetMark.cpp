@@ -1,6 +1,7 @@
 // PadTargetMark.cpp -- see PadTargetMark.h.
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetMark.h"
 
+#include "UI/Graph/AccentGlow.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -33,16 +34,12 @@ void PadTargetMark::markCard(juce::Component* card) {
     fade_.setShown(true);
 }
 
-// The accent ring of the shared card outline (CardOutline.h: it follows the card's own corners), two pixels wide, with
-// a faint accent wash just outside it so it reads at a glance on every theme, without filling the card.
+// The accent glow of the macro card's cable-drop hint (AccentGlow.h), its line on the shared card outline
+// (CardOutline.h: it follows the card's own corners) and its wash spreading outward, so the card is never covered.
 void PadTargetMark::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto body = cardBodyRect(getLocalBounds().toFloat().reduced((float)kOutset));
-    const float radius = theme.metrics.cornerRadius;
-    g.setColour(theme.colors.accent.withAlpha(0.18f));
-    g.drawRoundedRectangle(body.expanded(2.5f), radius + 2.5f, 3.0f);
-    g.setColour(theme.colors.accent);
-    g.drawRoundedRectangle(body.expanded(0.5f), radius + 0.5f, 2.0f);
+    paintAccentGlow(g, body.expanded(0.5f), theme.metrics.cornerRadius + 0.5f, theme.colors.accent, -3.0f);
 }
 
 void PadTargetMarks::markCard(juce::Component* card) {

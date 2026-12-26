@@ -283,21 +283,27 @@ juce::String AIChatComponent::WordReplies::chipTexts() const {
     return texts.joinIntoString(" | ");
 }
 
-// The card quote chip, the reply chips and the selection chips flow as one list, so together they never take more than
-// two rows of the chat.
+// The card quote chip, the reply chips and the selection chips flow as one list, so together they take at most two
+// rows of the chat, or as many as the points need.
 chipflow::Plan AIChatComponent::WordReplies::flow(int width) const {
     std::vector<int> widths;
-    if (chat.cardReply_->strip->isVisible())
+    std::vector<bool> always;
+    if (chat.cardReply_->strip->isVisible()) {
         widths.push_back(chat.cardReply_->strip->preferredWidth());
+        always.push_back(false);
+    }
     for (const auto* row : {chipRow.get(), chat.selection_->chipRow.get()})
         if (row->isVisible()) {
             const auto own = row->chipWidths();
             widths.insert(widths.end(), own.begin(), own.end());
+            const auto kept = row->chipsAlwaysShown();
+            always.insert(always.end(), kept.begin(), kept.end());
         }
-    return chipflow::plan(widths, width, ChatChipRow::kChipGap, ChatChipRow::kMinChipWidth, ChatChipRow::kMoreWidth);
+    return chipflow::plan(widths, width, ChatChipRow::kChipGap, ChatChipRow::kMinChipWidth, ChatChipRow::kMoreWidth,
+                          always);
 }
 
-// A second row arrives and leaves on an ease, so the message list never jumps; off screen it is there at once.
+// Rows past the first arrive and leave on an ease, so the message list never jumps; off screen it is there at once.
 void AIChatComponent::WordReplies::easeRows(int rows) {
     const auto target = (float)juce::jmax(0, rows - 1);
     if (target == rowsTarget_)
@@ -330,7 +336,7 @@ int AIChatComponent::WordReplies::slotHeight(int width) {
         return 0;
     }
     easeRows(flow(width).rows);
-    // The second row fades with the chips themselves: its share follows the first row's.
+    // The rows below the first fade with the chips themselves: their share follows the first row's.
     const float shown = (float)base / (float)(ChatChipRow::kHeight + ChatChipRow::kGap);
     return base + juce::roundToInt(extraRows_ * (float)(ChatChipRow::kHeight + ChatChipRow::kChipGap) * shown);
 }

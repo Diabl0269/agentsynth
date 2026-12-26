@@ -93,6 +93,23 @@ TEST_F(TimelineOpsSectionTest, MakeSectionRejectsABadFieldAndTheWholeBatchWithIt
     }
 }
 
+// A frozen track holds time and sections still (docs/timeline/freeze.md#locking): the reply says to unfreeze it.
+TEST_F(TimelineOpsSectionTest, PlaceSectionOnAFrozenSongSaysToUnfreezeTheTrack) {
+    ASSERT_TRUE(apply(juce::String("[") + kPlaceLead +
+                      R"(, {"op": "makeSection", "name": "Chorus", "startBeat": 0, "endBeat": 16}])")
+                    .ok);
+    synth::TrackFreeze freeze;
+    freeze.assetRef = "Audio/freeze-1.wav";
+    freeze.stripUuid = "strip";
+    freeze.lengthBeats = 32.0;
+    freeze.bpm = 120.0;
+    ASSERT_TRUE(doc.setTrackFreeze(lead()->id, freeze));
+    const auto result = apply(R"([{"op": "placeSection", "name": "Chorus", "beat": 32}])");
+    EXPECT_FALSE(result.ok);
+    EXPECT_TRUE(result.message.contains("Unfreeze " + lead()->name)) << result.message;
+    EXPECT_EQ(doc.getPlacements().size(), 1u);
+}
+
 TEST_F(TimelineOpsSectionTest, PlaceSectionRejectsABadFieldAnUnknownNameAndAnOccupiedSpot) {
     const juce::String made = juce::String("[") + kPlaceLead +
                               R"(, {"op": "makeSection", "name": "Chorus", "startBeat": 0, "endBeat": 16}, )";

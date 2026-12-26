@@ -3,6 +3,7 @@
 #include "MixerSectionLayout.h"
 
 #include "UI/Mixer/MixerFader.h"
+#include "UI/Mixer/MixerLoudnessReadouts.h"
 #include "UI/Mixer/MixerValueField.h"
 
 #include <algorithm>
@@ -232,6 +233,29 @@ void MixerSectionLayout::notifyAppearance() {
 void MixerSectionLayout::notifyCommitted() {
     if (onCommitted)
         onCommitted();
+}
+
+// Master's loudness readouts (declared in MixerLoudnessReadouts.h). The row keeps kMeterRingClearance at both ends,
+// so neither field touches the column's focus ring.
+MixerLoudnessBounds mixerLoudnessBounds(juce::Rectangle<int> row) {
+    using Layout = MixerSectionLayout;
+    const int withLabels = Layout::kLoudnessLabelHeight + Layout::kReadoutFieldHeight;
+    const bool labelled = row.getHeight() >= withLabels;
+    const int room = row.getHeight() - 2 * Layout::kPanRowGap;
+    auto area = row.reduced(Layout::kMeterRingClearance, 0);
+    const int cellWidth = (area.getWidth() - Layout::kLoudnessGap) / MixerLoudnessReadouts::kNumCells;
+    if (cellWidth <= 0 || (!labelled && room < Layout::kPanGroupMinHeight))
+        return {};
+    const int fieldHeight = labelled ? Layout::kReadoutFieldHeight : juce::jmin(room, Layout::kReadoutFieldHeight);
+    area = area.withSizeKeepingCentre(area.getWidth(), labelled ? withLabels : fieldHeight);
+    MixerLoudnessBounds out;
+    for (size_t cell = 0; cell < out.field.size(); ++cell) {
+        auto column = area.removeFromLeft(cellWidth);
+        area.removeFromLeft(Layout::kLoudnessGap);
+        out.field[cell] = column.removeFromBottom(fieldHeight);
+        out.label[cell] = column;
+    }
+    return out;
 }
 
 // Where the value fields sit in a strip (declared in MixerValueField.h; here because the numbers are the section

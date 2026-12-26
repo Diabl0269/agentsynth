@@ -1,0 +1,76 @@
+# Feature: how long a lane waits before it takes a knob back is yours to set, from 0 to 2 seconds, and it applies while
+# the song plays.
+#
+# What a user does: opens a project whose Filter Cutoff lane holds 2000 Hz (fixture lane-hold.agsproj) and presses Play.
+# Finds "take the knob back" in the command palette, whose row opens Preferences, and types 1 in the field. Turns the
+# Cutoff knob and lets go: the lane still waits after more than half a second, then glides back. Sets 0: now it glides
+# back as soon as the hand lets go.
+record: true
+motion: true
+pop_check: {undo: false}   # its undo and redo after a release would take longer than the wait this measures
+save_project: hand-on-lane-wait
+steps:
+  - openProject: {path: "${FIXTURES}/lane-hold.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}   # setup: room for the Filter card above the whole lane
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 640, steps: 20}
+  - wait: {settleMs: 600}
+  - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 700, fromY: 150, toX: 700, toY: -50}
+  - wait: {}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: take the knob back}
+  - wait: {}
+  - mark: {check: 1, name: palette-row}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: Filter preferences}
+  - type: {text: take the knob back}
+  - wait: {settleMs: 600}
+  - expect: {id: "Automation: take the knob back after, seconds", showing: true, text: "0.25", within_ms: 3000}
+  - click: {id: "Automation: take the knob back after, seconds", clicks: 2}
+  - key: {keys: cmd+a}
+  - type: {text: "1"}
+  - key: {keys: return}
+  - expect: {id: "Automation: take the knob back after, seconds", text: "1", within_ms: 1000}
+  - hover: {id: Filter preferences}   # the pointer and the tip off the field
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: setting-one-second}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}
+  - wait: {settleMs: 600}
+  - expect: {id: laneHandLine, phase: held, amount: 1.0, within_ms: 2000}
+  - mouseUp: {id: "card:Filter > Cutoff", y: -30}
+  - expect: {id: laneHandLine, phase: waiting, amount: 1.0, within_ms: 0}   # the step above watched the window for 600 ms: more than twice the default wait
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 4000}
+  - expect: {id: laneHandLine, phase: none, within_ms: 2000}
+  - mark: {check: 3, name: back-after-one-second}
+  - key: {keys: "cmd+,"}
+  - wait: {settleMs: 800}
+  - click: {id: Filter preferences}
+  - type: {text: take the knob back}
+  - wait: {settleMs: 600}
+  - click: {id: "Automation: take the knob back after, seconds", clicks: 2}
+  - key: {keys: cmd+a}
+  - type: {text: "0"}
+  - key: {keys: return}
+  - expect: {id: "Automation: take the knob back after, seconds", text: "0", within_ms: 1000}
+  - hover: {id: Filter preferences}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: setting-zero}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}
+  - wait: {settleMs: 600}
+  - expect: {id: laneHandLine, phase: held, amount: 1.0, within_ms: 2000}
+  - glide: {crop: {x: 0, y: 790, w: 480, h: 170}, name: zero-glides-at-once, frames: 12, do: {mouseUp: {id: "card:Filter > Cutoff", y: -30}}}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 4000}
+  - expect: {id: laneHandLine, phase: none, within_ms: 2000}
+  - mark: {check: 3, name: back-after-zero}

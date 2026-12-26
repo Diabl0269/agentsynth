@@ -35,6 +35,8 @@ bool validTakeSets(const std::vector<TakeSet>& sets) {
         if (set.id <= lastId || set.takes.size() < 2 || (int)set.takes.size() > TakeSet::kMaxTakes)
             return false;
         lastId = set.id;
+        if (set.soloTake < -1 || set.soloTake >= (int)set.takes.size())
+            return false;
         for (const auto& t : set.takes)
             if (!validTake(t))
                 return false;
@@ -78,6 +80,8 @@ juce::var writeTakeSets(const std::vector<TakeSet>& sets) {
             comp.add(juce::var(o.get()));
         }
         s->setProperty("comp", comp);
+        if (set.soloTake >= 0) // left out when the composite plays, so older files stay byte-identical
+            s->setProperty("soloTake", set.soloTake);
         out.add(juce::var(s.get()));
     }
     return out;
@@ -121,6 +125,11 @@ bool readTakeSets(const juce::var& v, std::vector<TakeSet>& out) {
                 return false;
             seg.take = (int)co->getProperty("take");
             set.comp.push_back(seg);
+        }
+        if (so->hasProperty("soloTake")) {
+            if (!so->getProperty("soloTake").isInt())
+                return false;
+            set.soloTake = (int)so->getProperty("soloTake");
         }
         out.push_back(std::move(set));
     }

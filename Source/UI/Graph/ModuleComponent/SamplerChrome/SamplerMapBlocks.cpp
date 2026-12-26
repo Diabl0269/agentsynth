@@ -336,7 +336,7 @@ void SamplerMapBlocks::paintOverChildren(juce::Graphics& g) {
         g.fillRect(juce::Rectangle<float>((float)keysArea().getX() + (float)(dropKey_ - span_.getStart()) * kw, 0.0f,
                                           kw, (float)getHeight()));
     }
-    if (!hasKeyboardFocus(false))
+    if (!showsFocusRing(*this))
         return;
     if (auto* block = getBlock(selected_))
         paintFocusRingAlways(g, block->getBounds().toFloat().expanded(2.5f), *this, theme.metrics.cornerRadiusSmall);

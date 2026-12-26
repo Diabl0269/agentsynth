@@ -253,6 +253,10 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         float baseNorm = param != nullptr ? param->getValue() : 0.5f;
         if (baseFromKnob)
             baseNorm = (float)ringKnob->valueToProportionOfLength(ringKnob->getValue());
+        else if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
+                 ranged != nullptr &&
+                 synth::ui::isValueGliding(*ringKnob)) // the ring rides the value it travels through
+            baseNorm = ranged->convertTo0to1((float)synth::ui::drawnValueOf(*ringKnob));
         // A plugin parameter's own value moves with the modulation; the ring starts from its resting value.
         if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(mod); hosted != nullptr && target != nullptr)
             baseNorm = hosted->modSlotBase(target->paramId).value_or(baseNorm);

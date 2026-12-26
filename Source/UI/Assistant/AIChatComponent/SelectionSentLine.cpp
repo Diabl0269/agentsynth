@@ -19,10 +19,10 @@ void paintMarquee(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour c
 } // namespace
 
 SelectionSentLine::SelectionSentLine(const selectionctx::Snapshot& sent)
-    : text_(selectionctx::sentLine(sent)) {
+    : text_("With: " + selectionctx::sentLine(sent)) {
     setComponentID("aiSelectionSentLine");
     setInterceptsMouseClicks(false, false);
-    setTitle("Sent with the selection: " + text_);
+    setTitle("Sent " + text_.replaceSection(0, 1, "w"));
 }
 
 void SelectionSentLine::paint(juce::Graphics& g) {

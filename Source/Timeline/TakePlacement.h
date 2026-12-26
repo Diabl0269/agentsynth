@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 
 namespace synth {
 
@@ -32,7 +33,9 @@ class TempoMapData;
  *
  *     clipStartSample = max(punchSample, S0, 0)
  *     trimFrames      = clipStartSample - S0        // frames of the take BEFORE the clip window
- *     lengthFrames    = takeLength - trimFrames
+ *     lengthFrames    = min(takeLength - trimFrames, punchOutSample - clipStartSample)
+ *
+ * The `min` is the punch-out of a punch range (docs/timeline/punch.md): the window ends there, the file keeps the rest.
  *
  * and the trim is expressed as `sourceStartSeconds` rather than by rewriting the WAV: **the file
  * keeps the pre-roll audio, the clip window merely excludes it**. Nothing is re-encoded, nothing is
@@ -56,6 +59,10 @@ struct TakePlacementInput {
 
     /** The take's punch-in beat: where the clip is allowed to start at the earliest. */
     double punchInBeat = 0.0;
+    /** The take's punch-out beat: where the clip must end at the latest (the end of a punch range; infinity = no
+     *  punch-out). Like the pre-roll, the file keeps what was captured past it and the clip's window excludes it, so a
+     *  clip dragged longer later reveals exactly what was played. A take that only began after it commits nothing. */
+    double punchOutBeat = std::numeric_limits<double>::infinity();
 
     /** `AudioEngine::getRecordingLatencySamples()` — input + graph + output. */
     int recordingLatencySamples = 0;

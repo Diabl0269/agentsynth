@@ -1,10 +1,10 @@
-# The Ideas popover keeps the genre chip lit: after House is pressed the chip stays selected while the Change amount
+# The Ideas popover keeps the genre chip lit: after House is pressed the chip stays selected while the Hits that change
 # slider moves and after Make 3 takes, the takes lean toward House, and the genre lives on the clip (not shown on it).
 #
 # What a user does (obsidian theme):
 #   1. Opens the project with a Drum Kit track and an empty "Beat 1" clip, opens the drum machine and Ideas.
 #   2. Presses House: the chip lights (accent wash, accent border, semibold).
-#   3. Moves the Change amount slider and presses Make 3 takes: House is still lit.
+#   3. Moves the Hits that change slider and presses Make 3 takes: House is still lit.
 #   4. Closes the popover and opens Ideas again: House is lit from the clip's stored genre.
 motion: true
 record: true
@@ -29,10 +29,12 @@ steps:
   - mark: {check: 1, name: house-lit-obsidian}
   - expect: {id: House, toggleState: true}
   - screenshot: {name: 2-house-lit, id: drumIdeasPanel}
-  - click: {id: Amount}
+  - click: {id: Change this pattern}
+  - wait: {settleMs: 600}
+  - click: {id: drumIdeasHits-change}
   - wait: {settleMs: 300}
   - expect: {id: House, toggleState: true}
-  - click: {id: Make 3 takes}
+  - click: {id: drumIdeasMake}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: takes-lit-obsidian}
   - expect: {id: House, toggleState: true}

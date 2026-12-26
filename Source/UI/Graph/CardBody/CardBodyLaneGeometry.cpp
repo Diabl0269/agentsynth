@@ -72,6 +72,7 @@ void growBand(LaneGridShape& grid) {
             grid.band = std::max(grid.band, stacked);
         }
         grid.titled = grid.titled || lane.titled;
+        grid.titleButton = grid.titleButton || (lane.titled && lane.titleButton);
     }
 }
 
@@ -232,7 +233,7 @@ int laneGridWidthNeeded(const LaneGridShape& grid) {
 // what the spare cannot cover.
 LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y, int roomLane, int room) {
     LaneGridPlace place;
-    place.titleBand = grid.titled ? kLaneTitleBand : 0;
+    place.titleBand = grid.titleBand();
     place.band = grid.band;
     const int count = (int)grid.lanes.size();
     auto needs = laneNeeds(grid);

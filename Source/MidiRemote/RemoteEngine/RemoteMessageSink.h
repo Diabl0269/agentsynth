@@ -1,7 +1,7 @@
 #pragma once
 
 // The one seam AudioEngine gains for MIDI Remote (docs/control/midi-remote.md#the-engine). Deliberately a
-// two-method interface in its own header so Source/AudioEngine/ depends on *this* and never on
+// small interface in its own header so Source/AudioEngine/ depends on *this* and never on
 // RemoteEngine.h — the engine, its snapshot machinery and the whole MidiRemote model stay out of
 // the audio engine's translation units.
 //
@@ -13,7 +13,18 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
+#include <cstdint>
+
 namespace synth::midi {
+
+/** What became of a message offered by a port that a surface shares with the engine. */
+enum class SinkOutcome : std::uint8_t {
+    ignored,         // not a message, or not a source, the engine routes
+    learning,        // a learn is armed and has seen it
+    mapped,          // one of the user's own assignments took it
+    mappedAndPassed, // the same, and its profile also passes mapped messages to the patch
+    unmapped         // nothing the user assigned is on this control
+};
 
 /** Consulted by AudioEngine::handleIncomingMidiMessage *before* the MidiMessageCollector push and
  *  the ExternalMidiModule fan-out. */
@@ -27,6 +38,14 @@ public:
      *  passMapped == true applies the message and still returns false. `sourceKey` is the
      *  juce::MidiInput device *identifier* (standalone) or kHostSourceKey (hosted). */
     virtual bool handleMessage(const juce::String& sourceKey, const juce::MidiMessage& message) noexcept = 0;
+
+    /** MIDI THREAD. handleMessage() for a port shared with a surface's automatic jobs, telling why. With
+     *  `skipFollowing`, a control that only follows the selection (the focus bank) counts as unmapped. */
+    virtual SinkOutcome offerMessage(const juce::String& sourceKey, const juce::MidiMessage& message,
+                                     bool skipFollowing) noexcept {
+        juce::ignoreUnused(skipFollowing);
+        return handleMessage(sourceKey, message) ? SinkOutcome::mapped : SinkOutcome::unmapped;
+    }
 };
 
 /** The single pseudo-controller source key in HostMode::Hosted

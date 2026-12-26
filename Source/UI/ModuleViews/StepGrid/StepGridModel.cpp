@@ -88,7 +88,7 @@ juce::String pageDescription(int page, int steps) {
     return "Page " + juce::String(page + 1) + ", steps " + juce::String(first) + " to " + juce::String(last);
 }
 
-juce::String noteName(int pitch) { return noteNameWithOctave(pitch, 3); }
+juce::String noteName(int pitch) { return noteNameWithOctave(std::clamp(pitch, 0, 127)); }
 
 PitchRange fitPitchRange(const std::vector<int>& pitches) {
     PitchRange range;

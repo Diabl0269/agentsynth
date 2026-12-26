@@ -1,6 +1,6 @@
-# FRO2831: on a 64-step grid (narrow cells) the focus ring still hugs the focused cell.
+# FRO2831: on a 1/64 grid (narrow cells) the focus ring still hugs the focused cell.
 #
-# What a user does: opens the drum machine, picks 64 in Steps per bar, clicks a cell (a hit) and Shift+clicks it (accent), then Right and Left: the ring fits the empty cell and the hit.
+# What a user does: opens the drum machine, picks 1/64 in the Grid box, clicks a cell (a hit) and Shift+clicks it (accent), then Right and Left: the ring fits the empty cell and the hit.
 # Proof marks (check 1): dense-empty-cell, dense-accent-hit.
 record: true
 save_project: fro2831 focus ring 64 steps
@@ -17,15 +17,13 @@ steps:
   - key: {keys: return} # opens the drum machine with the grid focused
   - wait: {}
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
-  - click: {id: Steps per bar}
+  - click: {id: drumGridStep}
   - wait: {settleMs: 400}
-  - key: {keys: return}
-  - wait: {settleMs: 400}
-  - key: {keys: down}
-  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: right}
   - key: {keys: return}
   - wait: {settleMs: 800}
-  - expect: {id: Steps per bar, text: "64", within_ms: 1500}
+  - expect: {id: drumGridStep, text: "1/64", within_ms: 1500}
   - click: {id: timelineDrumMachine, x: 251, y: 62}
   - wait: {settleMs: 400}
   - click: {id: timelineDrumMachine, x: 251, y: 62, mods: shift}

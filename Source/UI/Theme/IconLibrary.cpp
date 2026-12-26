@@ -60,11 +60,31 @@ void IconLibrary::setTintColour(Icon id, juce::Colour c) {
     drawables_[idx] = std::move(clone);
 }
 
+namespace {
+bool isWhiteOrNone(const juce::FillType& fill) {
+    return !fill.isColour() || fill.colour.isTransparent() || fill.colour == juce::Colours::white;
+}
+
+// Whether an icon is one of the white glyphs setTintColour tints, not one drawn in roles or in colours of its own.
+bool isPlainWhite(const juce::Drawable& drawable) {
+    if (const auto* shape = dynamic_cast<const juce::DrawableShape*>(&drawable))
+        return isWhiteOrNone(shape->getFill()) &&
+               (shape->getStrokeType().getStrokeThickness() <= 0.0f || isWhiteOrNone(shape->getStrokeFill()));
+    if (const auto* composite = dynamic_cast<const juce::DrawableComposite*>(&drawable))
+        for (int i = 0; i < composite->getNumChildren(); ++i)
+            if (!isPlainWhite(composite->getChild(i)))
+                return false;
+    return true;
+}
+} // namespace
+
 std::unique_ptr<juce::Drawable> IconLibrary::createRecoloured(Icon id, const IconRoleColours& roles) const {
     const auto& original = originals_[static_cast<size_t>(id)];
     if (original == nullptr)
         return nullptr;
     auto clone = original->createCopy();
+    if (isPlainWhite(*clone))
+        clone->replaceColour(juce::Colours::white, roles.hue); // a single-tint glyph is all main shape
     recolourRoles(*clone, roles);
     return clone;
 }
@@ -210,6 +230,11 @@ std::pair<const void*, int> IconLibrary::binaryDataForIcon(Icon id) {
         {BinaryData::toolbarsnapboth_svg, BinaryData::toolbarsnapboth_svgSize},
         {BinaryData::toolbarsnaptime_svg, BinaryData::toolbarsnaptime_svgSize},
         {BinaryData::toolbarsnaplevel_svg, BinaryData::toolbarsnaplevel_svgSize},
+        // The audio clip editor's Keep only this (appended after Icon::SnapModeLevel).
+        {BinaryData::clipkeeponly_svg, BinaryData::clipkeeponly_svgSize},
+        // The audio clip editor's Reverse and Normalize (appended after Icon::ClipKeepOnly).
+        {BinaryData::clipreverse_svg, BinaryData::clipreverse_svgSize},
+        {BinaryData::clipnormalize_svg, BinaryData::clipnormalize_svgSize},
     };
     static_assert(std::size(kTable) == (size_t)Icon::kCount,
                   "kTable size does not match Icon::kCount - update binaryDataForIcon lookup table");

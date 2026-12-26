@@ -239,7 +239,8 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
 }
 
 PatchValidationResult checkModulationEntries(const juce::Array<juce::var>& modList,
-                                             const std::set<juce::uint32>& knownIds, ModulationDestLookup& lookup) {
+                                             const std::set<juce::uint32>& knownIds, ModulationDestLookup& lookup,
+                                             bool appData) {
     for (const auto& mVar : modList) {
         auto* mObj = mVar.getDynamicObject();
         if (!mObj)
@@ -254,7 +255,8 @@ PatchValidationResult checkModulationEntries(const juce::Array<juce::var>& modLi
             return {false, PatchValidationError::ModulationUnknownNode,
                     "Modulation references unknown destination node id " + describeId(mObj->getProperty("dest")) +
                         ". " + describeKnownIds(knownIds)};
-        if (source == dest)
+        // A user may modulate a module from its own output, so the app's own saved data is allowed to hold it.
+        if (source == dest && !appData)
             return {false, PatchValidationError::ModulationSelfCycle,
                     "Modulation would create a self-cycle (source == dest == " + juce::String(source) + ")."};
 
@@ -651,8 +653,8 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
 
     if (modList) {
         ModulationDestLookup lookup(liveNodesById, nodesList);
-        if (const auto modulations = checkModulationEntries(*modList, knownIds, lookup); !modulations.ok)
-            return modulations;
+        if (const auto mods = checkModulationEntries(*modList, knownIds, lookup, allowInternalModuleTypes); !mods.ok)
+            return mods;
     }
 
     if (removeList) {

@@ -134,6 +134,27 @@ TEST(TimelineClipLaneRenderToAudioTest, ClipMenuOffersTheItemAndRendersTheClipsS
     EXPECT_TRUE(f.doc.getClip(clip) != nullptr);
 }
 
+TEST(TimelineClipLaneRenderToAudioTest, AnAudioClipsMenuOffersMakeASoundAndHandsOverTheClip) {
+    Fixture f;
+    const auto track = f.doc.addTrack(TrackKind::Audio, "Vox");
+    const auto clip = f.doc.addClip(track, 4.0, 4.0, "Take");
+    f.doc.setClipAsset(clip, "Audio/take-1.wav", 0.0);
+    const auto midiClip = f.doc.addClip(f.t0, 4.0, 4.0, "Riff");
+    synth::ClipId asked;
+    f.lane.onMakeSoundRequested = [&asked](synth::ClipId id, juce::Rectangle<int>) { asked = id; };
+
+    f.lane.mouseDown(rightClick(f.lane, f.at(5.0, 3)));
+    const auto* item = find(f.lane.clipMenu, "Make a sound");
+    ASSERT_NE(item, nullptr) << "an audio clip's menu lists Make a sound";
+    ASSERT_TRUE(static_cast<bool>(item->action));
+    item->action();
+    EXPECT_EQ(asked, clip);
+
+    f.lane.mouseDown(rightClick(f.lane, f.at(5.0, 0)));
+    EXPECT_EQ(find(f.lane.clipMenu, "Make a sound"), nullptr) << "a MIDI clip has no audio to make a sound from";
+    EXPECT_TRUE(f.doc.getClip(midiClip) != nullptr);
+}
+
 TEST(TimelineClipLaneRenderToAudioTest, SeveralSelectedClipsRenderTheirUnionOnEachTrack) {
     Fixture f;
     const auto a = f.doc.addClip(f.t0, 0.0, 2.0, "a");

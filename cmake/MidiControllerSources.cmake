@@ -11,4 +11,7 @@ target_sources(Core PRIVATE
 target_sources(AppUI PRIVATE
     Source/UI/PianoRoll/ControllerLane/PianoRollControllerLane.cpp
     Source/UI/PianoRoll/ControllerLane/PianoRollControllerLane.h
+    Source/UI/PianoRoll/ControllerLane/ControllerLaneSet.cpp
+    Source/UI/PianoRoll/ControllerLane/ControllerLaneSet.h
+    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLaneRows.cpp
 )

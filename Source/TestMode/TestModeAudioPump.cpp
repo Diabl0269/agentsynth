@@ -56,7 +56,7 @@ std::vector<LevelReading> measureVelocities(AudioEngine& engine, int note, const
     const int previousIn = graph.getTotalNumInputChannels();
     const int previousOut = graph.getTotalNumOutputChannels();
     const bool wasAttached = engine.suspendDeviceCallback();
-    engine.prepareForHost(kLevelSampleRate, kLevelBlockSize, 0, 2);
+    engine.prepareOffline(kLevelSampleRate, kLevelBlockSize, 0, 2);
 
     juce::AudioBuffer<float> buffer(2, kLevelBlockSize);
     auto renderNow = [&](int ms, auto onFirstBlock) {
@@ -67,7 +67,7 @@ std::vector<LevelReading> measureVelocities(AudioEngine& engine, int note, const
                 onFirstBlock();
             buffer.clear();
             juce::MidiBuffer midi;
-            engine.processHostBlock(buffer, midi);
+            engine.processOfflineBlock(buffer, midi);
             meter.add(buffer);
         }
         return meter.reading();
@@ -87,7 +87,7 @@ std::vector<LevelReading> measureVelocities(AudioEngine& engine, int note, const
     if (wasAttached)
         engine.resumeDeviceCallback(); // re-prepares at the device's rate and block size
     else if (previousRate > 0.0 && previousBlock > 0)
-        engine.prepareForHost(previousRate, previousBlock, previousIn, previousOut);
+        engine.prepareOffline(previousRate, previousBlock, previousIn, previousOut);
     return out;
 }
 

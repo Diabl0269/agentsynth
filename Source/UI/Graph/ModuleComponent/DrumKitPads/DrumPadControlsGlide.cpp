@@ -1,6 +1,6 @@
 // DrumPadControlsGlide.cpp -- how the pad panel moves when another pad is picked or an undo changes a knob: each knob
 // draws its value gliding from the one it showed to the parameter's (the parameter is final at once), the knob columns
-// slide when the pad's kind moves them, Start / Plays pitch fade in place, and the picked pad's mod ring fades in as
+// slide when the pad's kind moves them, Start / Sound's pitch fade in place, and the picked pad's mod ring fades in as
 // the old pad's fades out. The panel itself never fades.
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadControls.h"
@@ -102,7 +102,7 @@ void DrumPadControls::completeMotionForTest() {
 
 // ---- Columns ----
 
-// Level, Tune and Decay always have a column; their width follows the fourth column (Start, or Plays pitch at two
+// Level, Tune and Decay always have a column; their width follows the fourth column (Start, or Sound's pitch at two
 // fifths of the row so its stepper has room for "C3 (60)").
 DrumPadControls::ColumnRects DrumPadControls::columnRects(juce::Rectangle<int> area) const {
     const int columns = startOn_ || pitchOn_ ? 4 : 3;

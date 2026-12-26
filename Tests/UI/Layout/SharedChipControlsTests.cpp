@@ -474,9 +474,9 @@ TEST(SharedChipControlsTest, AFocusedPrimaryPillStepsItsFillInFromTheRing) {
 
 // ---- side-pane toggle ------------------------------------------------------------------------
 
-TEST(SharedChipControlsTest, TheSidePaneToggleIsABareIconButtonThatSwapsItsGlyphWithThePane) {
+TEST(SharedChipControlsTest, TheSidePaneToggleIsANeutralChipThatSwapsItsGlyphWithThePane) {
     synth::ui::SidePaneToggleButton button;
-    EXPECT_EQ(button.getStyle(), synth::ui::IconButton::Style::Bare);
+    EXPECT_TRUE(button.isNeutral());
     EXPECT_EQ(button.currentGlyph(), synth::theme::Glyph::SidePane);
 
     AppLookAndFeel lf;
@@ -487,9 +487,11 @@ TEST(SharedChipControlsTest, TheSidePaneToggleIsABareIconButtonThatSwapsItsGlyph
     EXPECT_EQ(button.currentGlyph(), synth::theme::Glyph::SidePaneOpen);
     const auto open = render(button, 28, 28);
     EXPECT_FALSE(identical(closed, open));
-    // Open: the left strip is filled in the accent colour; closed: that spot is empty.
-    EXPECT_EQ(closed.getPixelAt(10, 14).getAlpha(), 0);
-    expectColourNear(open.getPixelAt(10, 14), lf.getTheme().colors.accent, 4, "filled strip");
+    // Open: the chip is the accent and the glyph's left strip is filled in the ink that reads on it.
+    const auto accent = lf.getTheme().colors.accent;
+    expectColourNear(open.getPixelAt(3, 14), accent, 4, "lit chip");
+    expectColourNear(open.getPixelAt(10, 14), synth::ui::bestInkOn(lf.getTheme(), accent), 4, "filled strip");
+    EXPECT_NE(closed.getPixelAt(3, 14), open.getPixelAt(3, 14));
     button.setLookAndFeel(nullptr);
 }
 
@@ -503,8 +505,9 @@ TEST(SharedChipControlsTest, TheSidePaneToggleKeepsItsAccessibleTextAndFocusRing
     lf.applyTheme(synth::theme::makeObsidian());
     button.setLookAndFeel(&lf);
     const auto without = render(button, 28, 28);
-    button.forceFocusRingForTest = true;
+    synth::ui::setFocusRingsShownForTest(true);
     EXPECT_FALSE(identical(without, render(button, 28, 28)));
+    synth::ui::setFocusRingsShownForTest(false);
     button.setLookAndFeel(nullptr);
 }
 

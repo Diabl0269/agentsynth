@@ -16,6 +16,8 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeInput.h
     Source/TestMode/TestModeFeedVisual.cpp
     Source/TestMode/TestModeFeedVisual.h
+    Source/TestMode/TestModeFileDrop.cpp
+    Source/TestMode/TestModeFileDrop.h
     Source/TestMode/TestModeLevel.h
     Source/TestMode/TestModeLaunch.cpp
     Source/TestMode/TestModeLaunch.h
@@ -23,8 +25,12 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeAiAnswer.h
     Source/TestMode/TestModeScriptedProvider.cpp
     Source/TestMode/TestModeScriptedProvider.h
+    Source/TestMode/TestModeScriptedSong.cpp
+    Source/TestMode/TestModeScriptedSong.h
     Source/TestMode/TestModeMidiInject.cpp
     Source/TestMode/TestModeMidiInject.h
+    Source/TestMode/TestModeParentWatch.cpp
+    Source/TestMode/TestModeParentWatch.h
     Source/TestMode/TestModePopWatch.cpp
     Source/TestMode/TestModePopWatch.h
     Source/TestMode/TestModePresentedFrame.cpp

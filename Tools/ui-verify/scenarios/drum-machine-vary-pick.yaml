@@ -1,11 +1,11 @@
-# Vary > Pick replaces the open clip's pattern: the grid you are on shows the take, no clip is added, the clip keeps
+# Ideas > Use this replaces the open clip's pattern: the grid you are on shows the take, no clip is added, the clip keeps
 # playing, and one Cmd+Z brings the old pattern back.
 #
 # What a user does:
 #   1. Opens the project with a Drum Kit track and an empty "Beat 1" clip, opens the drum machine and picks the House
 #      starter from Ideas.
 #   2. Presses Play clip: it reads "Stop clip" while the clip loops.
-#   3. Opens Ideas, presses Make 3 takes and Pick under the second take.
+#   3. Opens Ideas, switches to Change this pattern, presses Make 3 takes and Use this under the second take.
 #   4. The grid shows another pattern, the track still has one clip, Play clip still reads "Stop clip".
 #   5. Cmd+Z puts the House pattern back in one step.
 # Test mode has no audio device, so the song transport never starts there; "playing" is the clip loop (Play clip).
@@ -32,15 +32,17 @@ steps:
   - getState: {id: timelineClipPitches}
   - click: {id: drumIdeas}
   - wait: {}
-  - click: {id: Make 3 takes}
+  - click: {id: Change this pattern}
+  - wait: {settleMs: 600}
+  - click: {id: drumIdeasMake}
   - wait: {}
   - screenshot: {name: 2-three-takes}
-  - click: {id: Pick take 2}
+  - click: {id: drumIdeasUse-2}
   - wait: {}
   - getState: {id: drumMachineState}
   - expect: {id: timelineClipPitches, clipLengths: "Beat 1:4.000"}
   - expect: {id: drumPlayClip, contains: {text: Stop clip}}
-  - screenshot: {name: 3-after-pick}
+  - screenshot: {name: 3-after-use}
   - key: {keys: escape}
   - key: {keys: cmd+z}
   - wait: {}

@@ -6,6 +6,7 @@
 // not a graph change").
 
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
 #include "Timeline/AutomationBinding.h"
 
 #include <algorithm>
@@ -253,7 +254,7 @@ void addSlot(const Assignment& assignment, juce::AudioProcessorGraph* graph, con
              const std::vector<ControllerProfile>& profiles, const ActionCommandLookup& actionLookup,
              const ContinuousParameterLookup& continuousLookup, RemoteMappingSnapshot& fresh,
              std::vector<std::pair<std::uint32_t, std::int32_t>>& lookupPending, std::vector<bool>& lookupEligible,
-             bool includeInLookup) {
+             bool includeInLookup, bool transient = false) {
     if (!assignment.enabled)
         return;
 
@@ -294,6 +295,7 @@ void addSlot(const Assignment& assignment, juce::AudioProcessorGraph* graph, con
                       controlIsButtonLike || dynamic_cast<juce::AudioParameterBool*>(slot.param) != nullptr;
 
     slot.onActivePage = includeInLookup;
+    slot.transient = transient;
     const int slotIndex = static_cast<int>(fresh.slots.size());
     fresh.slots.push_back(slot);
     lookupEligible.push_back(includeInLookup);
@@ -319,6 +321,25 @@ bool transientBlockedByExplicit(const Assignment& transientAssignment,
         for (const auto& action : profile.actions)
             if (action.enabled && action.control.controlId == transientAssignment.control.controlId)
                 return true;
+    }
+    return false;
+}
+
+bool processorHasParameter(const juce::AudioProcessor* processor, const juce::AudioProcessorParameter* param) {
+    return processor != nullptr &&
+           processor->getParameters().contains(const_cast<juce::AudioProcessorParameter*>(param));
+}
+
+// Compares addresses only: `param` may already be freed.
+bool graphHasParameter(const juce::AudioProcessorGraph& graph, const juce::AudioProcessorParameter* param) {
+    if (param == nullptr)
+        return false;
+    for (const auto* node : graph.getNodes()) {
+        auto* processor = node->getProcessor();
+        const auto* hosted = dynamic_cast<const HostedPluginModule*>(processor);
+        if (processorHasParameter(processor, param) ||
+            (hosted != nullptr && processorHasParameter(hosted->getActiveInstanceForEditor(), param)))
+            return true;
     }
     return false;
 }
@@ -396,7 +417,8 @@ void RemoteEngine::rebuildAndPublish(juce::AudioProcessorGraph* graph) {
         if (transientBlockedByExplicit(assignment, assignments_, profiles_, activePage))
             continue;
         addSlot(assignment, graph, processorByUuid, nodeIdByUuid, previousResolution, profiles_, actionLookup_,
-                continuousLookup_, *fresh, lookupPending, lookupEligible, /*includeInLookup=*/true);
+                continuousLookup_, *fresh, lookupPending, lookupEligible, /*includeInLookup=*/true,
+                /*transient=*/true);
     }
 
     addPairedAliasEntries(profiles_, fresh->sources, *fresh, lookupEligible, lookupPending);
@@ -416,19 +438,23 @@ void RemoteEngine::rebuildAndPublish(juce::AudioProcessorGraph* graph) {
         haveLast = true;
     }
 
-    // A republished table that no longer carries an assignment with an active gesture must end
-    // that gesture -- the mouse-equivalent of releasing a knob that just vanished.
+    // An open gesture whose assignment is gone, or now resolves to another parameter, ends -- the mouse-equivalent
+    // of releasing a knob that just vanished. Its parameter may be freed by now, so it is only told so when the graph
+    // still has it; otherwise the gesture is dropped. A setter has no graph to ask, so its open gestures wait for the
+    // next reconcile or the idle end.
     for (auto it = gestures_.begin(); it != gestures_.end();) {
-        const bool stillPresent =
-            std::any_of(fresh->slots.begin(), fresh->slots.end(),
-                        [&](const RemoteMappingSnapshot::Slot& slot) { return slot.assignmentId == it->first; });
-        if (!stillPresent) {
-            if (it->second.gestureActive && it->second.param != nullptr)
-                it->second.param->endChangeGesture();
-            it = gestures_.erase(it);
-        } else {
+        const auto slot =
+            std::find_if(fresh->slots.begin(), fresh->slots.end(),
+                         [&](const RemoteMappingSnapshot::Slot& s) { return s.assignmentId == it->first; });
+        const auto& state = it->second;
+        const bool slotStands = slot != fresh->slots.end() && (!state.gestureActive || slot->param == state.param);
+        if (slotStands || (graph == nullptr && state.gestureActive)) {
             ++it;
+            continue;
         }
+        if (state.gestureActive && graphHasParameter(*graph, state.param))
+            state.param->endChangeGesture();
+        it = gestures_.erase(it);
     }
 
     // Same cleanup for feedback_: an assignment that no longer exists needs no cooldown

@@ -307,7 +307,7 @@ TEST(MorphMap, StopsAreNamedWithTheirValuesAndTooltipped) {
     }
 }
 
-TEST(MorphMap, SlidersHugTheBottomAndLeftEdgesAndTheRightEdgeStaysFree) {
+TEST(MorphMap, SlidersHugTheBottomAndLeftEdgesAndThePlotRunsToTheRight) {
     MapRig rig;
     const auto x = rig.map.getStripBounds(MorphMap::Axis::X);
     const auto y = rig.map.getStripBounds(MorphMap::Axis::Y);
@@ -316,8 +316,8 @@ TEST(MorphMap, SlidersHugTheBottomAndLeftEdgesAndTheRightEdgeStaysFree) {
     EXPECT_LE(x.getHeight(), 10.0f);
     EXPECT_LE(y.getRight(), plot.getX());
     EXPECT_LE(y.getWidth(), 10.0f);
-    // Symmetric about the middle, so a future right-hand slider fits without moving the map.
-    EXPECT_NEAR(plot.getX(), (float)rig.map.getWidth() - plot.getRight(), 0.01f);
+    // The plot runs to the right edge less a small margin: no empty band stands there.
+    EXPECT_NEAR((float)rig.map.getWidth() - plot.getRight(), MorphMap::kPlotMargin, 0.01f);
     EXPECT_EQ(rig.map.stripAt(x.getCentre()), MorphMap::Axis::X);
     EXPECT_EQ(rig.map.stripAt(y.getCentre()), MorphMap::Axis::Y);
     EXPECT_EQ(rig.map.stripAt({(float)rig.map.getWidth() - 4.0f, (float)rig.map.getHeight() * 0.5f}),

@@ -9,4 +9,5 @@ list(APPEND APPUI_SOURCES
 list(APPEND APPUI_SOURCES
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFace.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerCustomModule.cpp
+    Source/UI/Graph/MacroGroupController/MacroGroupControllerQuickControls.cpp
 )

@@ -113,3 +113,16 @@ overlay, and timed by the pure `MacroFoldTimeline.h` (like `ExitEnterTimeline.h`
   borders), then open Macro, open Macro2 and undo the open, rendering every 20 ms frame under Full motion, Reduce
   Motion and Off. They fail on a card or cable that is missing or drawn twice, and on a gliding card drawn dimmer than
   it is at rest.
+
+## A face that gets a row
+
+A folded card on screen whose front gets controls at its end, or a section under it, and one that loses them again on
+undo (`MacroCardFaceGrowth`, `Source/UI/Macros/MacroCardComponent/`):
+
+- the card has its final size at once, so the neighbours are given their room once and glide in the
+  [restore glide](animation.md#undo-and-redo-glide); its drawn height eases to that size over 160 ms (`CardHeightGlide`);
+- the new controls and their section's title grow in with it, and removed ones shrink away as pictures (`SwapMotion`, the
+  motion of [controls swapping in place](animation.md#controls-swapping-in-place));
+- the card is left out of the restore glide for that change: its stretched picture would cover the growing controls;
+- any other change of a front, another width, an open layout editor, Reduce Motion, Animations Off or a card off screen
+  shows the new face at once.

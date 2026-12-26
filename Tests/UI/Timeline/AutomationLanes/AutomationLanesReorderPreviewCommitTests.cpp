@@ -6,6 +6,7 @@
 
 #include "../../../TestSettingsHelpers.h"
 #include "../../Layout/ReorderDragPreviewCommit.h"
+#include "AutomationLanesMenuFixture.h"
 #include "AutomationLanesModulatorHost.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"

@@ -63,6 +63,14 @@ private:
 
 } // namespace
 
+DrumPadColourParts drumPadColourParts(ModuleComponent& card, bool swatch) {
+    auto& pads = dynamic_cast<synth::ui::DrumKitChrome*>(card.getInstrumentChrome())->getPads();
+    if (swatch)
+        return {&pads.controls().colourGlide(), &pads.controls().colourSwatch(),
+                [&pads] { return pads.controls().colourSwatch().colour; }};
+    return {&pads.grid().colourGlide(), &pads.grid(), [&pads] { return pads.grid().drawnColour(0); }};
+}
+
 std::unique_ptr<Surface> makeDrumPadKnob() { return std::make_unique<DrumPadKnobSurface>(); }
 
 } // namespace undo_glide_test

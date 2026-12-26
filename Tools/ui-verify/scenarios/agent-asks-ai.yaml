@@ -1,0 +1,52 @@
+# An outside agent asks Agent Synth's own AI (docs/ai/mcp-server.md#asking-agent-synths-ai).
+#
+# What a user does: opens Settings > Preferences on the AI category and turns on the MCP server. An agent's
+# ask_agent_synth is refused while the second switch is off. They turn on "Let agents use Agent Synth's AI" (check 1:
+# the switch lights under the key rows). Closes Settings. The agent (Tools/ui-verify/mcp_client.py, the HTTP an agent
+# such as Claude Code speaks) asks for a pad track with a reverb, gets a job number at once and polls get_ask_result
+# until Done. The scripted server answers with a small edit plan; the chat shows the request with its "From your agent"
+# badge and the card reads Applied with Undo (check 2). Cmd+Z takes the whole plan back in one step (check 3).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the bubble and the applied card are built whole by the chat redraw; the proof is the badge, the card and the undo"}
+save_project: agent-asks-ai
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  preferencesCategory: AI
+steps:
+  - click: {id: "No thanks"}
+  - click: {id: "New empty project"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiServer: {text: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Agent Pad","instrument":"Oscillator","instrumentId":1,"instrumentParams":{"waveform":"Saw","level":0.3},"inserts":[{"type":"Reverb","id":2,"params":{"mix":0.3}}]}]}'}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - expect: {id: agentServerToggle, showing: true, within_ms: 3000}
+  - click: {id: agentServerToggle}
+  - wait: {settleMs: 500}
+  - expect: {id: agentServerToggle, running: true, agentAi: false}
+  - expect: {id: agentAiToggle, showing: true, within_ms: 3000}
+  # The second switch is still off: the ask is refused and nothing goes to the AI.
+  - mcp: {tool: ask_agent_synth, arguments: {request: "add a pad track with a reverb"}, expect_error: true}
+  - glide: {name: agent-ai-switch-on, frames: 10, do: {click: {id: agentAiToggle}}}
+  - wait: {settleMs: 500}
+  - expect: {id: agentServerToggle, agentAi: true}
+  - mark: {check: 1, name: agent-ai-switch-on}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mcp: {tool: ask_agent_synth, arguments: {request: "add a pad track with a reverb"}, expect_contains: "(job 1)"}
+  - mcp: {tool: get_ask_result, arguments: {job: 1}, until_contains: "Done:", within_s: 60, expect_contains: "one undo step"}
+  - expect: {id: chatAgentBadge, showing: true, within_ms: 5000}
+  - expect: {id: planUndo, showing: true, within_ms: 5000}
+  - mcp: {tool: get_patch, expect_contains: "\"Reverb\""}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: agent-request-applied}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 800}
+  - mcp: {tool: get_patch, expect_absent: "\"Reverb\""}
+  - mark: {check: 3, name: agent-request-undone}

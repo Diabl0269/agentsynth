@@ -4,6 +4,7 @@
 #include "../Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "EQChipTestSupport.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/Layout/CentredLabel.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
@@ -11,7 +12,6 @@
 #include "UI/ModuleViews/EQBandKinds.h"
 #include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/ModuleViews/EQBandTypeMenu.h"
-#include "UI/ModuleViews/EQBandTypePill.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -418,7 +418,7 @@ TEST(EQBandStrip, TheTooltipFollowsTheBandWithoutBeingRebuiltOnEveryStep) {
 
 TEST(EQBandStrip, PressingAChipSelectsItsBandAndTheCurveSelectionMovesTheChip) {
     StripRig rig;
-    rig.strip->getChip(10)->onClick();
+    synth::test::pressEqChip(*rig.strip, 10);
     EXPECT_EQ(rig.curve->getSelectedBand(), 10);
     EXPECT_TRUE(rig.strip->getChip(10)->getToggleState());
     rig.curve->setSelectedBand(6);
@@ -426,24 +426,30 @@ TEST(EQBandStrip, PressingAChipSelectsItsBandAndTheCurveSelectionMovesTheChip) {
     EXPECT_TRUE(rig.strip->getChip(6)->getToggleState());
 }
 
-TEST(EQBandStrip, ReturnOnAFocusedChipSelectsItAndTheOffBandShowsOnlyWhileSelected) {
+TEST(EQBandStrip, ReturnOnAFocusedChipSwitchesItsBandOffAndTheChipStaysDimmed) {
     StripRig rig;
-    EXPECT_EQ(rig.strip->getChip(3), nullptr) << "an off band has no chip";
+    EXPECT_EQ(rig.strip->getChip(3), nullptr) << "a band that was never on has no chip";
     rig.curve->setSelectedBand(3);
-    ASSERT_NE(rig.strip->getChip(3), nullptr) << "unless it is selected (drawn at 35%)";
+    ASSERT_NE(rig.strip->getChip(3), nullptr) << "unless it is selected (drawn dimmed)";
     rig.curve->setSelectedBand(-1);
     EXPECT_EQ(rig.strip->getChip(3), nullptr);
 
     juce::Component* chip = rig.strip->getChip(0);
     EXPECT_TRUE(chip->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_EQ(rig.curve->getSelectedBand(), 0);
+    EXPECT_FALSE(rig.eq.isBandEnabled(0)) << "Return switches the band off";
+    EXPECT_TRUE(rig.eq.isBandShown(0)) << "and keeps it";
+    ASSERT_NE(rig.strip->getChip(0), nullptr);
+    EXPECT_FALSE(synth::test::eqChipOf(*rig.strip, 0)->isOn());
+    EXPECT_TRUE(chip->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_TRUE(rig.eq.isBandEnabled(0)) << "a second Return switches it back on";
 }
 
 TEST(EQBandStrip, ThePlusChipAddsABandAndSelectsIt) {
     StripRig rig;
     ASSERT_NE(rig.strip->getAddChip(), nullptr);
     EXPECT_EQ(rig.strip->getAddChip()->getTitle(), "Add band");
-    rig.strip->getAddChip()->onClick();
+    synth::test::pressEqChip(*rig.strip, -1);
     EXPECT_EQ(rig.eq.getEnabledBandCount(), 4);
     EXPECT_GE(rig.curve->getSelectedBand(), 0);
     EXPECT_EQ(rig.strip->getChipBands().size(), (size_t)4);
@@ -531,19 +537,6 @@ TEST(EQBandStrip, ArrowsOnTheChipsAlsoSelectThatBandAndLandingOnThePlusLeavesThe
     EXPECT_EQ(rig.curve->getSelectedBand(), 6);
 }
 
-// A mouse delete path on the chips; each is one undo step, like the dot's double-click.
-TEST(EQBandStrip, DoubleClickingAChipDeletesItsBandAsOneUndoStep) {
-    StripRig rig;
-    const auto e = mouse(*rig.strip->getChip(10), {5.0f, 5.0f});
-    rig.strip->getChip(10)->mouseDoubleClick(e);
-    synth::test::waitUntil([&] { return !rig.eq.isBandEnabled(10); });
-    EXPECT_FALSE(rig.eq.isBandEnabled(10));
-    EXPECT_TRUE(rig.eq.isBandEnabled(0));
-    EXPECT_TRUE(rig.eq.isBandEnabled(6));
-    EXPECT_EQ(rig.starts, 1) << "one undo step";
-    EXPECT_EQ(rig.ends, 1);
-}
-
 TEST(EQBandStrip, RightClickingAChipOpensItsMenuAndThePlusChipHasNone) {
     StripRig rig;
     std::vector<int> asked;
@@ -563,7 +556,7 @@ TEST(EQBandStrip, ThePlusChipStaysAtTheRightEdgeAsBandsAreAdded) {
     synth::ui::EQBandStrip strip(*rig.curve);
     strip.setBounds(0, 0, 600, 24);
     const auto home = strip.getAddChip()->getBounds();
-    EXPECT_EQ(home.getRight(), 600);
+    EXPECT_EQ(home.getRight(), 600); // the strip's own edge: the rows start kCrossOverhang in
     for (int b = 2; b < 8; ++b) {
         rig.eq.setBandFreq(b, 40.0f * std::pow(1.3f, (float)b));
         rig.eq.setBandEnabled(b, true);
@@ -586,18 +579,6 @@ TEST(EQBandStrip, ChipsWrapToMoreRowsWhenTheWidthAsksForIt) {
     EXPECT_EQ(small.heightForWidth(400), 22) << "a few chips fit one row";
 }
 
-TEST(EQBandStrip, TheTypePillShowsTheSelectedBandsTypeAndOpensTheMenu) {
-    Rig rig(2);
-    synth::ui::EQBandTypePill pill(*rig.curve);
-    EXPECT_EQ(pill.getPillText(), "");
-    rig.curve->setSelectedBand(1);
-    EXPECT_EQ(pill.getPillText(), "Bell");
-    EXPECT_EQ(pill.getTitle(), "Band 2 type, Bell");
-    PopoverCapture capture;
-    pill.onClick();
-    EXPECT_NE(capture.typeMenu(), nullptr);
-}
-
 TEST(EQBandStrip, TheWindowHostsTheStripAndKeepsARoomForCompareAndSuggest) {
     ParametricEQModule eq;
     EQWindow window(eq);
@@ -607,11 +588,11 @@ TEST(EQBandStrip, TheWindowHostsTheStripAndKeepsARoomForCompareAndSuggest) {
     EXPECT_GE(window.getStrip().getY(), window.getCurve().getBottom());
 }
 
-// The EQ band strip's chips and type pill in every built-in theme: the label of a resting or hovered chip reaches 4.5:1
-// against its kind tint over the surface it sits on, and the label of a selected chip or the pill against the solid
+// The EQ band strip's chips in every built-in theme: the label of a resting or hovered chip reaches 4.5:1
+// against its kind tint over the surface it sits on, and the label of a selected chip against the solid
 // kind colour. The text sweep cannot read these (they are painted, not Labels), so the maths here follows
-// EQBandStrip::Chip::paintButton and EQBandTypePill::paintButton.
-TEST(EQBandStrip, TheChipAndPillLabelsReadInEveryThemeForEveryKind) {
+// EQBandChip::paintButton.
+TEST(EQBandStrip, TheChipLabelsReadInEveryThemeForEveryKind) {
     constexpr EqBandKind kinds[] = {EqBandKind::Bell,  EqBandKind::Shelf, EqBandKind::Cut,
                                     EqBandKind::Notch, EqBandKind::Tilt,  EqBandKind::BandPass};
     for (const auto& theme : synth::theme::builtInThemes()) {
@@ -631,7 +612,7 @@ TEST(EQBandStrip, TheChipAndPillLabelsReadInEveryThemeForEveryKind) {
                 << theme.id << ": selected chip (kind " << (int)kind << ")";
             EXPECT_GE(synth::test::theme_sweep::contrastRatio(ink, tint.brighter(0.15f)),
                       synth::test::theme_sweep::kMinTextContrast)
-                << theme.id << ": hovered pill (kind " << (int)kind << ")";
+                << theme.id << ": hovered chip (kind " << (int)kind << ")";
         }
     }
 }

@@ -181,3 +181,142 @@ TEST(TrackOwnership, ABusStripSinkNeverConfersOwnershipOnAFeeder) {
     const auto owners = synth::resolveTrackOwners(g, {{kTrack1, "in1"}});
     EXPECT_EQ(owners.count("feeder"), 0u);
 }
+
+// ---- resolveLaneHomes: track groups first, then cables, then the headings for what no track plays ------------------
+
+namespace {
+
+using synth::LaneHome;
+using synth::NodeHome;
+
+std::map<juce::String, NodeHome> homesOf(const OwnershipGraph& g) { return synth::resolveLaneHomes(g, kTwoTracks); }
+
+LaneHome onTrack(TrackId id) { return {LaneHome::Kind::Track, id, {}}; }
+LaneHome inVoice(const char* start) { return {LaneHome::Kind::Voice, {}, start}; }
+LaneHome inShared() { return {LaneHome::Kind::Shared, {}, {}}; }
+LaneHome onBus(const char* node) { return {LaneHome::Kind::Bus, {}, node}; }
+
+// in1 -> bass -> delay <- acid <- seq, delay -> master; bass in track 1's group.
+OwnershipGraph bassGroupSharingADelayWithASequencer() {
+    auto g = graphOf({"in1", "bass", "delay", "seq", "acid", "master"},
+                     {{"in1", "bass"}, {"bass", "delay"}, {"seq", "acid"}, {"acid", "delay"}, {"delay", "master"}});
+    g.sinkNodes = {"master"};
+    g.noteSources = {"seq"};
+    g.groups = {{"bassGroup", {}, {"bass", "delay"}, kTrack1}};
+    return g;
+}
+
+} // namespace
+
+TEST(LaneHomes, AModuleInATrackGroupBelongsToThatTrackWhateverTheCablesSay) {
+    const auto homes = homesOf(bassGroupSharingADelayWithASequencer());
+    EXPECT_EQ(homes.at("delay").home, onTrack(kTrack1));
+    EXPECT_EQ(homes.at("bass").home, onTrack(kTrack1));
+}
+
+TEST(LaneHomes, AGroupedSharedDelayDoesNotPullTheSequencerVoiceIntoTheTrack) {
+    const auto homes = homesOf(bassGroupSharingADelayWithASequencer());
+    EXPECT_EQ(homes.at("acid").home, inVoice("seq"));
+    EXPECT_EQ(homes.at("seq").home, inVoice("seq"));
+}
+
+TEST(LaneHomes, ANestedGroupBelongsToItsNearestTrackGroup) {
+    auto g = graphOf({"in1", "a", "in2", "b"}, {{"in1", "a"}, {"in2", "b"}});
+    g.groups = {{"outer", {}, {}, kTrack2}, {"inner", "outer", {"a"}, {}}};
+    EXPECT_EQ(homesOf(g).at("a").home, onTrack(kTrack2));
+    g.groups[1].track = kTrack1;
+    EXPECT_EQ(homesOf(g).at("a").home, onTrack(kTrack1));
+}
+
+TEST(LaneHomes, AGroupNoTrackOwnsLeavesTheCablesInCharge) {
+    auto g = graphOf({"in1", "a", "seq", "b"}, {{"in1", "a"}, {"seq", "b"}});
+    g.noteSources = {"seq"};
+    g.groups = {{"loose", {}, {"a", "seq", "b"}, {}}};
+    const auto homes = homesOf(g);
+    EXPECT_EQ(homes.at("a").home, onTrack(kTrack1));
+    EXPECT_EQ(homes.at("b").home, inVoice("seq"));
+}
+
+TEST(LaneHomes, AModuleTwoTracksPlayIsSharedAndNamesBoth) {
+    const auto g =
+        graphOf({"in1", "a", "in2", "b", "delay"}, {{"in1", "a"}, {"a", "delay"}, {"in2", "b"}, {"b", "delay"}});
+    const auto delay = homesOf(g).at("delay");
+    EXPECT_EQ(delay.home, inShared());
+    EXPECT_EQ(delay.trackStartIndices, (std::set<int>{0, 1}));
+}
+
+TEST(LaneHomes, AGroupedModuleRemembersTheOtherTracksThatUseIt) {
+    auto g = graphOf({"in1", "a", "in2", "b", "delay"}, {{"in1", "a"}, {"a", "delay"}, {"in2", "b"}, {"b", "delay"}});
+    g.groups = {{"g", {}, {"delay"}, kTrack1}};
+    const auto delay = homesOf(g).at("delay");
+    EXPECT_EQ(delay.home, onTrack(kTrack1));
+    EXPECT_EQ(delay.trackStartIndices, (std::set<int>{0, 1}));
+}
+
+TEST(LaneHomes, AModuleTwoVoicesShareIsSharedAndSinksJoinNoVoice) {
+    auto g =
+        graphOf({"seq1", "a", "seq2", "b", "delay", "master", "out"},
+                {{"seq1", "a"}, {"a", "delay"}, {"seq2", "b"}, {"b", "delay"}, {"delay", "master"}, {"master", "out"}});
+    g.noteSources = {"seq1", "seq2"};
+    g.sinkNodes = {"master", "out"};
+    const auto homes = homesOf(g);
+    EXPECT_EQ(homes.at("a").home, inVoice("seq1"));
+    EXPECT_EQ(homes.at("b").home, inVoice("seq2"));
+    EXPECT_EQ(homes.at("delay").home, inShared());
+    EXPECT_EQ(homes.at("delay").voices, (std::set<juce::String>{"seq1", "seq2"}));
+    EXPECT_EQ(homes.at("master").home, onBus("master"));
+}
+
+TEST(LaneHomes, ASinkOneTrackAloneReachesStillHasItsOwnHeading) {
+    auto g = graphOf({"in1", "master"}, {{"in1", "master"}});
+    g.sinkNodes = {"master"};
+    EXPECT_EQ(homesOf(g).at("master").home, onBus("master"));
+}
+
+TEST(LaneHomes, ModulatorsFollowTheirTargetAndAHiddenOneIgnoresGroups) {
+    auto g =
+        graphOf({"seq", "filter", "env", "amount"}, {{"seq", "filter"}}, {{"env", "amount"}, {"amount", "filter"}});
+    g.noteSources = {"seq"};
+    g.controlNodes = {"amount"};
+    g.hiddenNodes = {"amount"};
+    g.groups = {{"g", {}, {"amount"}, kTrack1}};
+    const auto homes = homesOf(g);
+    EXPECT_EQ(homes.at("amount").home, inVoice("seq"));
+    EXPECT_EQ(homes.at("env").home, inVoice("seq"));
+}
+
+TEST(LaneHomes, AModulatorInATrackGroupStaysWithThatTrack) {
+    auto g = graphOf({"seq", "filter", "lfo"}, {{"seq", "filter"}}, {{"lfo", "filter"}});
+    g.noteSources = {"seq"};
+    g.groups = {{"g", {}, {"lfo"}, kTrack1}};
+    EXPECT_EQ(homesOf(g).at("lfo").home, onTrack(kTrack1));
+}
+
+TEST(LaneHomes, ModulesNoStartReachesAreGroupedByTheirCables) {
+    auto g = graphOf({"osc", "vcf", "lone", "feed", "seq", "amp"}, {{"osc", "vcf"}, {"seq", "amp"}, {"feed", "amp"}});
+    g.noteSources = {"seq"};
+    const auto homes = homesOf(g);
+    EXPECT_EQ(homes.at("osc").home, inVoice("osc"));
+    EXPECT_EQ(homes.at("vcf").home, inVoice("osc"));
+    EXPECT_EQ(homes.at("lone").home, inVoice("lone"));
+    EXPECT_EQ(homes.at("feed").home, inVoice("seq"));
+}
+
+TEST(LaneHomes, ANodeTheGraphDoesNotHoldHasNoHome) { EXPECT_EQ(homesOf(graphOf({"in1"}, {})).count("gone"), 0u); }
+
+TEST(LaneHomes, ASequencerPlayingATracksOwnOscillatorStaysWithThatTrack) {
+    const auto g = [] {
+        auto out = graphOf({"in1", "osc", "seq"}, {{"in1", "osc"}, {"seq", "osc"}});
+        out.noteSources = {"seq"};
+        return out;
+    }();
+    EXPECT_EQ(homesOf(g).at("seq").home, onTrack(kTrack1));
+}
+
+TEST(LaneHomes, AVoiceModuleThatAlsoModulatesATracksModuleStaysInItsVoice) {
+    auto g = graphOf({"in1", "bass", "delay", "seq", "acid"},
+                     {{"in1", "bass"}, {"bass", "delay"}, {"seq", "acid"}, {"acid", "delay"}});
+    g.noteSources = {"seq"};
+    g.modEdges = {{"acid", "bass"}};
+    EXPECT_EQ(homesOf(g).at("acid").home, inVoice("seq"));
+}

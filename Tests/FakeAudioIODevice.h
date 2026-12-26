@@ -48,7 +48,21 @@ public:
             activeOutputs.setRange(0, numOutputChannels, true);
     }
 
-    juce::StringArray getOutputChannelNames() override { return channelNames("Out", activeOutputs); }
+    /** A device with more outputs than are open: names `totalOutputs` outputs, opens only `active` (the output pairs
+     *  tests: "a 4-output device with 1, 2, 5 and 6 open"). Inputs stay as the constructor set them. */
+    void setOutputs(int totalOutputs, const juce::BigInteger& active) {
+        totalOutputs_ = totalOutputs;
+        activeOutputs = active;
+    }
+
+    juce::StringArray getOutputChannelNames() override {
+        if (totalOutputs_ < 0)
+            return channelNames("Out", activeOutputs);
+        juce::StringArray names;
+        for (int i = 0; i < totalOutputs_; ++i)
+            names.add("Out " + juce::String(i + 1));
+        return names;
+    }
     juce::StringArray getInputChannelNames() override { return channelNames("In", activeInputs); }
 
     juce::Array<double> getAvailableSampleRates() override { return {sampleRate_}; }
@@ -85,6 +99,7 @@ private:
     const int outputLatency_;
     const double sampleRate_;
     const int blockSize_;
+    int totalOutputs_ = -1; // -1: names only the open outputs
     juce::BigInteger activeInputs, activeOutputs;
 };
 

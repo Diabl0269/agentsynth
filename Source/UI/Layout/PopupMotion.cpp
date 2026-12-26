@@ -212,6 +212,8 @@ namespace {
 using popup_motion::Phase;
 
 constexpr const char* kAttachedProperty = "synthPopupMotion";
+// The watchdog ends a motion whose frames stopped coming, so each frame arms it again: a busy app, or a slowed motion
+// being filmed, plays to its end instead of jumping there.
 constexpr int kWatchdogSlackMs = 250;
 
 bool& offscreenForTestFlag() {
@@ -276,9 +278,13 @@ public:
 
         driver_.start(
             updater_, popup_motion::durationMs(Phase::Out, reduce_, look_),
-            [](float t) { return popup_motion::ease(Phase::Out, t); }, [this](float e) { applyFrame(e); },
+            [](float t) { return popup_motion::ease(Phase::Out, t); },
+            [this](float e) {
+                applyFrame(e);
+                armWatchdog();
+            },
             [this] { finish(); });
-        startTimer((int)popup_motion::durationMs(Phase::Out, reduce_, look_) + kWatchdogSlackMs);
+        armWatchdog();
     }
 
     ~Ghost() override { std::erase(liveGhosts(), this); }
@@ -291,6 +297,11 @@ public:
     }
 
 private:
+    void armWatchdog() {
+        if (!finished_)
+            startTimer((int)popup_motion::durationMs(Phase::Out, reduce_, look_) + kWatchdogSlackMs);
+    }
+
     void applyFrame(float eased) {
         const auto f = popup_motion::frameAt(Phase::Out, eased, dir_, reduce_, look_);
         setAlpha(startAlpha_ * f.alpha);
@@ -407,9 +418,10 @@ public:
                 applyBodyScale(startScale * f.scale);
                 window_->setTopLeftPosition(restPos_ +
                                             juce::Point<int>(roundToInt(f.offset.x), roundToInt(f.offset.y)));
+                armWatchdog(Phase::Out);
             },
             [this] { finishOut(); });
-        startTimer((int)popup_motion::durationMs(Phase::Out, reduce_, style_) + kWatchdogSlackMs);
+        armWatchdog(Phase::Out);
     }
 
     /** Whether the live window is above `other` on screen right now (always-on-top counts on every platform). */
@@ -516,15 +528,22 @@ private:
         driver_.start(
             updater_, popup_motion::durationMs(Phase::In, reduce_, style_), [](float t) { return t; },
             [this](float t) {
-                if (animating_)
-                    applyFrame(Phase::In, popup_motion::ease(Phase::In, t, style_), t);
+                if (!animating_)
+                    return;
+                applyFrame(Phase::In, popup_motion::ease(Phase::In, t, style_), t);
+                armWatchdog(Phase::In);
             },
             [this] { finishIn(); });
         // If no VBlank ever arrives the window must not stay invisible.
-        startTimer((int)popup_motion::durationMs(Phase::In, reduce_, style_) + kWatchdogSlackMs);
+        armWatchdog(Phase::In);
 
         if (!hasNativeTitleBar())
             snapshotTask_.triggerAsyncUpdate(); // a picture to leave with, even if dismissed at once
+    }
+
+    void armWatchdog(Phase phase) {
+        if (!closeScheduled_)
+            startTimer((int)popup_motion::durationMs(phase, reduce_, style_) + kWatchdogSlackMs);
     }
 
     void finishIn() {

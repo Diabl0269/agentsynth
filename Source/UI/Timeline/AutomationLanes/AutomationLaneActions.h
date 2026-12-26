@@ -74,8 +74,10 @@ LaneLabels laneLabelsFor(const synth::AutomationLane& lane, TrackHeaderHost* hos
 /** The lane's curve value at `beat`, from the same kernel playback uses. */
 double laneValueAt(const synth::AutomationLane& lane, double beat);
 
-/** The owning track's colour; `unassigned` for a lane on the Automation track (or a lane that is gone). */
-juce::Colour laneColourFor(const synth::TimelineDoc& doc, synth::LaneId lane, juce::Colour unassigned);
+/** The owning track's colour, dimmed when it is drawn muted; `unassigned` for a lane on the Automation track (or a lane
+ *  that is gone). `host` (may be null) answers a linked track's channel mute. */
+juce::Colour laneColourFor(const synth::TimelineDoc& doc, synth::LaneId lane, juce::Colour unassigned,
+                           TrackHeaderHost* host = nullptr);
 
 /** `value` as the parameter shows it when `host` can say, else as a number. `host` may be null. */
 juce::String laneValueText(const synth::AutomationLane& lane, double value, TrackHeaderHost* host);

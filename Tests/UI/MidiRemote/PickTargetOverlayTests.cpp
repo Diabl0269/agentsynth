@@ -97,7 +97,7 @@ TEST_F(MidiRemotePickTargetTest, OutlinesAppearOnRegisteredControlsOnlyAcrossCan
     std::vector<synth::ui::PickCandidate> expected;
     synth::ui::collectGraphPickCandidates(*graphEditor_, expected);
     bar_.collectPickCandidates(expected);
-    ASSERT_GT(expected.size(), 4u) << "the Filter card's controls plus the four transport buttons";
+    ASSERT_GT(expected.size(), 4u) << "the Filter card's controls plus the five transport buttons";
     // A control its card hides in the current mode (the Filter's Custom knobs) is registered but gets no
     // outline: the overlay outlines only what is on screen.
     expected.erase(std::remove_if(expected.begin(), expected.end(),
@@ -121,7 +121,7 @@ TEST_F(MidiRemotePickTargetTest, OutlinesAppearOnRegisteredControlsOnlyAcrossCan
         actions += c->target.kind == PickTarget::Kind::action ? 1 : 0;
     }
     EXPECT_TRUE(sawCutoff);
-    EXPECT_EQ(actions, 4);
+    EXPECT_EQ(actions, 5);
 
     // Empty canvas, and the card's own body outside any control, are not candidates.
     EXPECT_EQ(overlay().findCandidateAt({1195, 1095}), nullptr);

@@ -1,0 +1,99 @@
+# A project saved with its chat opens on that chat (docs/ai/history.md#a-chat-inside-a-project). Check 1: a new start
+# with the AI panel closed, opening the project shows the panel open with the answer, the song card and the edit card
+# as they were, and the keys in the message field. Check 2: Undo on the reopened edit card takes its change back and
+# Apply again puts it in. Check 3: one more message continues the chat in a History entry of its own: the
+# second entry is still the chat as it was, without that message. The project is opened again at the end, so the saved
+# one carries the chat with its cards ready to try.
+#
+# `aiServer` and `songCard` stand in for the hosted service. A launch without --automation is proved by hand: `open -a`
+# the same app with the saved project (docs/development/test-mode.md#a-project-with-its-chat).
+record: true
+motion: true
+test_account: true
+save_project: FRO3102 test
+save_project_chat: true
+pop_check: {off: "the chat is there when the project opens, on purpose; the proofs are the panel, the cards and the caret"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  aiProvider: remote
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - accountUsage: {state: free, used: 7}
+  - aiServer: {mode: ok, texts: ['{"answer":"This patch has two Oscillators. Three envelopes shape them.","mode":"merge","nodes":[],"connections":[]}', '{"mode":"merge","nodes":[{"id":24,"type":"Oscillator","params":{"waveform":"Saw","level":0.5}}],"connections":[],"suggestions":["Add a short reverb"]}']}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Explain what this patch does"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: "Assistant: This patch has two Oscillators. Three envelopes shape them. > chatMessageText", showing: true, within_ms: 8000}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Song Bass","instrument":"Oscillator"}]}'
+  - expect: {id: songApplyAgain, showing: true, within_ms: 3000}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Set Oscillator 2 to a saw"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planStatus, contains: {text: "Applied"}, within_ms: 3000}
+  - expect: {id: "card:Oscillator 2 > Saw", toggleState: true}
+  - wait: {settleMs: 1200}
+  - screenshot: {name: before-save}
+  # The panel is closed before the restart, so it is the project that opens it.
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - saveProject: {path: "${OUT}/review chat.agsproj", chat: true}
+  - restart: {}
+  - wait: {}
+  - expect: {id: "Message to the AI assistant", showing: false}
+  - openProject: {path: "${OUT}/review chat.agsproj"}
+  - expect: {id: "Message to the AI assistant", showing: true, within_ms: 3000}
+  - expect: {id: "Message to the AI assistant", hasFocus: true, within_ms: 4000}
+  - expect: {id: "Assistant: This patch has two Oscillators. Three envelopes shape them. > chatMessageText", exists: true}
+  - expect: {id: songApplyAgain, exists: true}
+  - expect: {id: planStatus, contains: {text: "Applied"}}
+  - expect: {id: followUpChip0, contains: {text: "Add a short reverb"}}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: chat-open-with-project, before_s: 3}
+  - click: {id: planUndo}
+  - expect: {id: planStatus, contains: {text: "Undone"}, within_ms: 3000}
+  - expect: {id: "card:Oscillator 2 > Sine", toggleState: true}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: reopened-card-undone, before_s: 3}
+  - click: {id: planApplyAgain}
+  - expect: {id: planStatus, contains: {text: "Applied"}, within_ms: 3000}
+  - expect: {id: "card:Oscillator 2 > Saw", toggleState: true}
+  - accountUsage: {state: free, used: 8}
+  - aiServer: {mode: ok, text: '{"answer":"The saw has more high tones than the sine.","mode":"merge","nodes":[],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "What does that change"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: "Assistant: The saw has more high tones than the sine. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 900}
+  - click: {id: aiHistoryButton}
+  - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: chat-continued-beside-the-old-one, before_s: 3}
+  # Newest first: the second entry is the chat from before the restart. With one entry, down stays on the continued chat
+  # and its last answer would still be there.
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiHistoryList, exists: false, within_ms: 3000}
+  - expect: {id: "Assistant: The saw has more high tones than the sine.", exists: false, within_ms: 3000}
+  - expect: {id: "You: Explain what this patch does", exists: true}
+  # A fresh start: opening over the changed project would ask about saving first.
+  - restart: {}
+  - wait: {}
+  - openProject: {path: "${OUT}/review chat.agsproj"}
+  - expect: {id: planUndo, exists: true, within_ms: 4000}
+  - expect: {id: "Message to the AI assistant", hasFocus: true, within_ms: 4000}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Oscillator 2 > Saw", toggleState: true}
+  - expect: {id: planStatus, contains: {text: "Applied"}}

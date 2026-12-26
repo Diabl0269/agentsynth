@@ -12,6 +12,7 @@
 #include "ModDotPanelGeometry.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -33,7 +34,10 @@ public:
     static constexpr double kInMs = popup_motion::kGrowInMs;
     static constexpr double kOutMs = popup_motion::kGrowOutMs;
     static constexpr float kFadeInFraction = popup_motion::kGrowFadeInFraction; // 120 ms of the 200
-    static constexpr int kShadow = 10; // transparent margin around the panel: the arrow and the shadow live in it
+    /** The window's transparent margin around the panel, which the shadow lives in. */
+    static constexpr int kShadow = synth::theme::kPopoverShadowReach;
+    /** On the arrow's side the margin ends at the dot, so the dot or jack still takes its own presses and drags. */
+    static constexpr int kArrowSideMargin = modDotPanel::kArrowLength + modDotPanel::kGap;
 
     /** `content` is the panel; `anchor` the dot it points at, `dot` its bounds and `area` the room the panel may use
      *  (a display's usable area), both in the space the frame's bounds are in (the screen, for a window). */
@@ -85,6 +89,7 @@ public:
 private:
     class Body;
     void reposition();
+    static juce::BorderSize<int> marginsFor(bool arrowOnLeft);
     void componentMovedOrResized(juce::Component& component, bool wasMoved, bool wasResized) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;

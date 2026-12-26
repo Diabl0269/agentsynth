@@ -413,6 +413,19 @@ TEST_F(PopupDismissPaths, AnAlertPromptFadesOnEscapeAndStaysOpenOnAClickOutsideO
     EXPECT_TRUE(pumpUntil([&] { return *rig.answered; }));
 }
 
+TEST_F(PopupDismissPaths, APromptThatAsksForTextOpensInItsFieldThenTabsToTheButtons) {
+    juce::AlertWindow alert("Prompt", "Name this:", juce::AlertWindow::NoIcon);
+    alert.addTextEditor("name", "Suggested", "Name:");
+    alert.addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    alert.addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    PopupMotion::attach(alert);
+    juce::KeyboardFocusTraverser order;
+    auto* field = alert.getTextEditor("name");
+    EXPECT_EQ(order.getDefaultComponent(&alert), field);
+    EXPECT_EQ(order.getNextComponent(field), alert.getButton(0));
+    EXPECT_EQ(order.getNextComponent(alert.getButton(0)), alert.getButton(1));
+}
+
 // A window deleted while it is still shown leaves a picture of itself. That picture is a native window of its own, and
 // opening one inside the dying window's destructor makes Windows send messages to its half-destroyed peer (an access
 // violation that hit the alert test now and then), so the picture must open only after the deletion has returned.

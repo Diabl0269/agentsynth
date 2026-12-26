@@ -24,7 +24,7 @@ snapshots (`ProjectEditResult::patchBefore`/`patchAfter`):
 
 The panel shows only this list, never the plan's JSON: it is filled when first opened and capped at
 20,000 characters ("... N KB more not shown"), since laying out a full song's plan froze the UI. A patch the scratch
-apply rejects never reaches a diff: the card says "This plan was rejected and was not applied:
+apply rejects never reaches a diff: the card says "This plan was not applied:
 <reason>" and offers no Apply.
 
 ## The diff comes from two graph snapshots, never the raw patch JSON

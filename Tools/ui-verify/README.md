@@ -16,6 +16,13 @@ python3 Tools/ui-verify/examples/edge_scroll_drags.py  # each canvas drag held a
 Both take `--app <path to Agent Synth.app>`, `--out <dir>` and `--visible`. Each run starts its own app with `--automation 0`
 (a free port) and a fresh temporary settings directory, so it runs next to your own Agent Synth and next to other runs.
 
+## Loaded machines
+
+Many scenarios at once (`run-all.sh --jobs 8`, a nightly beside builds) answer slowly and show the pop watch too few frames.
+`runner_load.py` reads how contended the machine is (1 when idle) only when a check is about to fail: stall limits and
+`expect` waits grow by it, and a scenario that failed while the machine was loaded is run again, up to three runs. Nothing
+changes on an idle machine. Details: [`docs/development/test-mode.md`](../../docs/development/test-mode.md#a-loaded-machine).
+
 ## Idle CPU
 
 `idle_cpu.py` measures the % CPU Activity Monitor shows for an idle app (CPU seconds over a fixed window, repeated).
@@ -72,7 +79,7 @@ python3 Tools/ui-verify/run.py Tools/ui-verify/scenarios/poly-switch-chain.yaml 
 ```
 
 Screenshots and a `run.log` land in the output folder (one per scenario when a directory runs), plus an MP4 with
-`record: true` and a saved project with `save_project: <name>`. `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
+`record: true` and a saved project with `save_project: <name>` (`save_project_chat: true` puts the open AI chat in it, and the project opens on that chat). `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
 `proof/<name>.png` and cuts a short clip around it ([Proof marks](../../docs/development/test-mode.md#proof-marks)); a
 recorded video is made of the same frames. A `mark` after a `glide` cuts its clip from the glide's first frame, cropped to the glide's `crop` and scaled up, and fails when that crop holds fewer than three distinct in-between frames. `stale_pixel_check: true` fails a step that leaves
 pixels on screen that a full repaint would not draw, with the pictures in `stale-step-NN/`
@@ -85,7 +92,7 @@ a recorded drag trembles and overshoots (`straight_drags: "<reason>"` turns it o
 to answer fails (`max_step_ms: {ms, reason}`), `feedVisual` cannot sit with a Mute, Bypass or note check, the audio is
 re-attached at the end and a click under another window of the app fails (`click_through_windows: "<reason>"`). A scenario with `save_project` reopens the saved project in a fresh app and repeats its last `expect`s there (`skip_reopen_check: "<reason>"`); a user's own project is copied first with `copyFixture: {name, from}`.
 
-The app's local agent server is driven by a real MCP client with `mcp: {tool, patch?, mode?, arguments?, expect_error?, expect_contains?, max_chars?}` (`runner_mcp.py`, `mcp_client.py`, patches in `fixtures/mcp/`): turn the server on first with `click: {id: agentServerToggle}`; the step reads the address and key from that switch's state and talks HTTP to it ([mcp-server](../../docs/ai/mcp-server.md)). `python3 mcp_client.py --command '<copied command>' tools` does the same by hand.
+The app's local agent server is driven by a real MCP client with `mcp: {tool, patch?, mode?, arguments?, expect_error?, expect_contains?, expect_absent?, max_chars?, until_contains?, within_s?}` (`runner_mcp.py`, `mcp_client.py`, patches in `fixtures/mcp/`): turn the server on first with `click: {id: agentServerToggle}`; the step reads the address and key from that switch's state and talks HTTP to it ([mcp-server](../../docs/ai/mcp-server.md)). `until_contains` repeats the call every 2 s until its reply holds that text (a tool error, or `within_s`, default 120, ends it): how a scenario waits for `get_ask_result` to say Done. The server may also list the two ask tools after the four patch tools. `python3 mcp_client.py --command '<copied command>' tools` does the same by hand.
 
 A few checks need a real, visible window (focus, CPU, keys the OS delivers). A scenario with `real_window: true` starts the
 app visible with motion on and sends its `key` and `type` steps to the app's pid through System Events. It runs only with
@@ -121,6 +128,12 @@ and a Reverb, a folded track macro below it, and a loose Reverb between them, wi
 open) with a Compressor lane on each track and an LFO on Audio 1's Ratio lane;
 `UiVerifyCrossTrackLanesFixture.DISABLED_WritesCrossTrackLanesProject` regenerates it and
 `scenarios/mod-row-cross-track-drag.yaml` and `scenarios/mod-row-key-move-across-lanes.yaml` drive it.
+
+`fixtures/eq-compare-band.agsproj` is a ten-track song of looped audio clips (a Drums folder, a Synths bus, an EQ on
+every track) whose tracks overlap in frequency, and `eq-compare-alone.agsproj` its Guitar track by itself;
+`fixtures/make_eq_compare_band.py` writes both. The `eq-compare-*` scenarios use them, and `eq-suggest-*` the first.
+`fixtures/eq-suggest-held.agsproj` (two held notes: nothing to suggest) and `eq-suggest-full.agsproj` (all 24 EQ bands in
+use) are written by `fixtures/make_eq_suggest.py`.
 
 `fixtures/macro-card-drops.agsproj` holds an open track macro (a Channel Strip) beside folded macros, and
 `scenarios/macro-card-drops.yaml` drops the strip's Left and Right cables on a folded card and on its input jack;

@@ -233,14 +233,14 @@ bool TimelineDoc::setLaneHeightScale(LaneId id, double scale) {
 }
 
 // One modulator row's height, stored under its modulatorOrder key (the Attenuverter's uuid), like modulatorOrder; the
-// keys move with the routings through rekeyModulatorHeights. Clamped like the lane's own. False for an unknown lane, an
-// empty key or a non-finite scale; true without a revision bump when the row already has that height. A user gesture:
-// wrap in AppUndoManager::recordTimelineChange.
+// keys move with the routings through rekeyModulatorHeights. Clamped to [kMinModulatorHeightScale, kMaxHeightScale].
+// False for an unknown lane, an empty key or a non-finite scale; true without a revision bump when the row already has
+// that height. A user gesture: wrap in AppUndoManager::recordTimelineChange.
 bool TimelineDoc::setModulatorHeightScale(LaneId id, const juce::String& key, double scale) {
     auto* lane = findLane(id);
     if (lane == nullptr || key.isEmpty() || !std::isfinite(scale))
         return false;
-    const double clamped = std::clamp(scale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
+    const double clamped = std::clamp(scale, AutomationLane::kMinModulatorHeightScale, AutomationLane::kMaxHeightScale);
     if (lane->modulatorRowScale(key) == clamped)
         return true;
     return applyMutation([&] {
@@ -260,7 +260,7 @@ bool TimelineDoc::setModulatorHeightScales(LaneId id, std::map<juce::String, dou
             it = scales.erase(it);
             continue;
         }
-        it->second = std::clamp(it->second, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
+        it->second = std::clamp(it->second, AutomationLane::kMinModulatorHeightScale, AutomationLane::kMaxHeightScale);
         ++it;
     }
     if (lane->modulatorHeightScales == scales)

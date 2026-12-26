@@ -1,7 +1,8 @@
 #pragma once
 
 // The on-card layout editor's bar: Preset and Apply to (each opens a menu the editor builds), then Cancel and Done,
-// drawn as a chip floating above the card's top edge (CardLayoutEditTab), which fades in with a small rise.
+// drawn as a chip floating above the card's top edge (CardLayoutEditTab), which grows out of that edge and shrinks back
+// into it (the shared grow of PopupMotion).
 // docs/layout/module-card-layout.md#editing-a-layout.
 
 #include <functional>
@@ -59,17 +60,17 @@ public:
     static constexpr int kGlow = 16;
     /** Between the bar's foot and the card's top edge. */
     static constexpr int kCardGap = 4;
-    /** How far the bar rises while it fades in: never more than the gap, so it never overlaps the card. */
-    static constexpr int kRise = kCardGap;
     /** From the top of this component to the card's top edge, which is its height. */
     static constexpr int kRoom = kGlow + CardLayoutEditBar::kHeight + kCardGap;
     static constexpr float kGlowAlpha = 0.45f;
 
     explicit CardLayoutEditTab(CardLayoutEditBar& bar);
 
-    /** 0: the bar stands kRise below its place; 1: at rest. The fade itself is the owner's. */
-    void setShown(float shown);
-    float getShown() const noexcept { return shown_; }
+    /** The bar's size as a fraction of its resting size (1 = at rest, a little over 1 at the end of the grow's
+     *  overshoot): the bar and its glow scale about the bottom centre of the card's top edge, so it grows out of that
+     *  edge and shrinks back into it. The fade itself is the owner's. */
+    void setGrow(float scale);
+    float getGrow() const noexcept { return grow_; }
     /** Where the bar stands once it is fully in (this component's pixels). */
     juce::Rectangle<int> restingBarBounds() const;
 
@@ -78,7 +79,7 @@ public:
 
 private:
     CardLayoutEditBar& bar_;
-    float shown_ = 1.0f;
+    float grow_ = 1.0f;
 };
 
 } // namespace synth::ui

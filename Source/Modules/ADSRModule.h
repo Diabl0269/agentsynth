@@ -130,6 +130,7 @@ public:
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
         juce::ignoreUnused(samplesPerBlock);
+        preparedSampleRate_ = sampleRate;
         for (int v = 0; v < MAX_VOICES; ++v) {
             envelopes[v].setSampleRate(sampleRate);
             envelopes[v].reset();
@@ -359,7 +360,7 @@ public:
 
         // Lock-free UI playhead for the most recently (re)triggered voice, written once per
         // block -- not per sample -- for a future graph-editor overlay.
-        publishPlayhead();
+        publishPlayhead(numSamples);
     }
 
     // processBlock consumes note-on/off to drive heldNotes (a MIDI fallback for the Gate
@@ -499,6 +500,8 @@ public:
     // (re)triggered voice, refreshed once per block. Not yet consumed by any UI.
     synth::EnvelopeStage getPlayheadStage() const noexcept { return playheadStage.load(std::memory_order_relaxed); }
     float getPlayheadProgress() const noexcept { return playheadProgress.load(std::memory_order_relaxed); }
+    /** Stage and progress together, with what the card needs to move its marker between blocks. */
+    synth::PlayheadSnapshot getPlayheadForUI() const noexcept { return uiPlayhead_.load(); }
     float getPlayheadLevel() const noexcept { return playheadLevel.load(std::memory_order_relaxed); }
 
     // The tempo (BPM) resolveStageTimes last read off the playhead, refreshed every block whether
@@ -734,17 +737,35 @@ private:
         meterLevel.store(0.0f, std::memory_order_relaxed);
         effectiveThreshold.store(lastThreshold, std::memory_order_relaxed);
         overThreshold.store(false, std::memory_order_relaxed);
-        publishPlayhead();
+        publishPlayhead(numSamples);
         restedLastBlock_.store(true, std::memory_order_relaxed);
         return true;
     }
 
     /** Writes the playhead atomics from the most recently triggered voice. */
-    void publishPlayhead() {
+    void publishPlayhead(int numSamples) {
         const int voice = juce::jlimit(0, MAX_VOICES - 1, lastTriggeredVoice);
         playheadStage.store(envelopes[voice].getStage(), std::memory_order_relaxed);
         playheadProgress.store(envelopes[voice].getProgress(), std::memory_order_relaxed);
         playheadLevel.store(envelopes[voice].getLevel(), std::memory_order_relaxed);
+        publishPlayheadSnapshot(voice, numSamples);
+    }
+
+    // The same stage and progress in one word, with how fast the stage is moving (from the block just rendered) and a
+    // count of the jumps (another voice, another stage, a retrigger) so the card never glides across one.
+    void publishPlayheadSnapshot(int voice, int numSamples) {
+        const auto stage = envelopes[voice].getStage();
+        const float progress = envelopes[voice].getProgress();
+        const bool jumped = voice != publishedVoice_ || stage != publishedStage_ || progress < publishedProgress_;
+        const float rate = jumped || numSamples <= 0
+                               ? 0.0f
+                               : (progress - publishedProgress_) * (float)(preparedSampleRate_ / numSamples);
+        if (jumped)
+            ++restartCount_;
+        publishedVoice_ = voice;
+        publishedStage_ = stage;
+        publishedProgress_ = progress;
+        uiPlayhead_.store({progress, rate, ++publishCount_, restartCount_, (std::uint8_t)stage});
     }
 
     void resetMeters() {
@@ -793,6 +814,13 @@ private:
     std::atomic<int> triggerCount{0};
     std::atomic<synth::EnvelopeStage> playheadStage{synth::EnvelopeStage::Idle};
     std::atomic<float> playheadProgress{0.0f};
+    synth::AtomicPlayhead uiPlayhead_;
+    double preparedSampleRate_ = 44100.0;
+    int publishedVoice_ = 0; // these five: audio thread only
+    synth::EnvelopeStage publishedStage_ = synth::EnvelopeStage::Idle;
+    float publishedProgress_ = 0.0f;
+    std::uint8_t publishCount_ = 0;
+    std::uint8_t restartCount_ = 0;
     std::atomic<float> playheadLevel{0.0f};
     std::atomic<double> lastSeenBpm{120.0};
     static constexpr float kNoModulated = -1.0f;

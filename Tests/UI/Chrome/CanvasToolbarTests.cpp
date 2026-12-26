@@ -63,7 +63,7 @@ TEST_F(CanvasToolbarKeysTest, AFocusedStripShowsOneRingOnTheButtonAndNoOutlineRo
                 << "the region outline paints at " << x << "," << y << " beside the button's ring";
 }
 
-TEST_F(CanvasToolbarKeysTest, TheRingStartsOnTheFirstButtonAndArrowsMoveItWithoutWrapping) {
+TEST_F(CanvasToolbarKeysTest, TheRingStartsOnTheFirstButtonAndArrowsGoRoundAtTheEnds) {
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Add);
     EXPECT_TRUE(press(toolbar_, juce::KeyPress::rightKey));
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::AutoArrange);
@@ -72,13 +72,43 @@ TEST_F(CanvasToolbarKeysTest, TheRingStartsOnTheFirstButtonAndArrowsMoveItWithou
     EXPECT_TRUE(press(toolbar_, juce::KeyPress::rightKey));
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Matrix);
     EXPECT_TRUE(press(toolbar_, juce::KeyPress::rightKey));
-    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Matrix) << "no wrap at the right end";
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Add) << "past the right end";
     EXPECT_TRUE(press(toolbar_, juce::KeyPress::homeKey));
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Add);
     EXPECT_TRUE(press(toolbar_, juce::KeyPress::leftKey));
-    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Add) << "no wrap at the left end";
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Matrix) << "past the left end";
     EXPECT_TRUE(press(toolbar_, juce::KeyPress::endKey));
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Matrix);
+}
+
+TEST_F(CanvasToolbarKeysTest, GoingRoundSkipsAGreyedButtonAtEachEndAndTheOnlyUsableOneKeepsTheRing) {
+    toolbar_.addButton().setEnabled(false);
+    toolbar_.matrixButton().setEnabled(false);
+    press(toolbar_, juce::KeyPress::homeKey);
+    press(toolbar_, juce::KeyPress::leftKey);
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::Minimap);
+    press(toolbar_, juce::KeyPress::rightKey);
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::AutoArrange);
+
+    toolbar_.minimapButton().setEnabled(false);
+    press(toolbar_, juce::KeyPress::rightKey);
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)CanvasToolbar::AutoArrange);
+    toolbar_.autoArrangeButton().setEnabled(false);
+    EXPECT_EQ(toolbar_.getFocusedSlot(), -1);
+    EXPECT_FALSE(press(toolbar_, juce::KeyPress::rightKey));
+}
+
+TEST_F(CanvasToolbarKeysTest, DownAndEscapeLeaveThroughTheOwner) {
+    EXPECT_FALSE(press(toolbar_, juce::KeyPress::escapeKey));
+    int left = 0;
+    toolbar_.onLeave = [&] {
+        ++left;
+        return true;
+    };
+    EXPECT_TRUE(press(toolbar_, juce::KeyPress::downKey));
+    EXPECT_TRUE(press(toolbar_, juce::KeyPress::escapeKey));
+    EXPECT_EQ(left, 2);
+    EXPECT_FALSE(press(toolbar_, juce::KeyPress::tabKey));
 }
 
 TEST_F(CanvasToolbarKeysTest, SpaceAndReturnPressTheRingedButton) {
@@ -347,4 +377,16 @@ TEST_F(CanvasToolbarWindowTest, TheToolbarIsOneTabStopBetweenTheLibraryAndTheCan
     region = regions.findById("canvasToolbar");
     ASSERT_NE(region, nullptr);
     EXPECT_FALSE(region->isCurrentlyOpen()) << "no stop while the canvas is hidden";
+}
+
+// The owner's wiring: both toolbars hand the keyboard to what lies under them.
+TEST_F(CanvasToolbarWindowTest, DownAndEscapeLeaveEitherToolbarForTheViewUnderIt) {
+    juce::StringArray focused;
+    mc_->getFocusRegionsForTest().onRegionFocused = [&](const juce::String& id) { focused.add(id); };
+    for (const int key : {juce::KeyPress::downKey, juce::KeyPress::escapeKey}) {
+        EXPECT_TRUE(mc_->getToolbar().keyPressed(juce::KeyPress(key)));
+        EXPECT_TRUE(mc_->getCanvasToolbar().keyPressed(juce::KeyPress(key)));
+    }
+    EXPECT_EQ(focused.joinIntoString(","), "canvas,canvas,canvas,canvas");
+    mc_->getFocusRegionsForTest().onRegionFocused = nullptr;
 }

@@ -4,31 +4,31 @@
 # The menu is walked by keys (Modulate, Automate, MIDI Learn, Bipolar); the expect after each pick checks the right
 # item was taken.
 motion: true
-pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+pop_check: {ignore: ["card:LFO", statusBarStrip], undo: false}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own; undo is off because the check's own Redo click parks the pointer on Redo, and its tooltip then goes away in one frame at a random later step
 record: true
 save_project: fro1856 macros bipolar row
 steps:
   - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
   - wait: {}
   - expect: {id: "card:Macros Row > M1", title: "Cutoff", bipolarMark: 0.0, text: "60 %"}
-  - slow_motion: {factor: 3}
+  - slow_motion: {factor: 8}
   - click: {id: "card:Macros Row > M1", button: right, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
   - wait: {settleMs: 500}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
   - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
   - wait: {settleMs: 300}
   - glide: {name: row-uni-to-bi, frames: 32, do: {key: {keys: return}}}
   - expect: {id: "card:Macros Row > M1", title: "Cutoff, bipolar", bipolarMark: 1.0, text: "20 %", within_ms: 3000}
   - mark: {check: 1, name: row-uni-to-bi}
-  - click: {id: "card:Macros Row > M1", button: right}
+  - click: {id: "card:Macros Row > M1", button: right, instant: "the menu opens and the polarity tooltip under the pointer appears"}
   - wait: {settleMs: 500}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
+  - key: {keys: down, instant: "the menu highlight moves and the polarity tooltip under the resting pointer appears at a timing-dependent step"}
   - hover: {id: window, x: 1000, y: 40}   # the pointer off the control, so no tooltip or hover ring covers the mark
   - wait: {settleMs: 300}
   - glide: {name: row-bi-to-uni, frames: 32, do: {key: {keys: return}}}

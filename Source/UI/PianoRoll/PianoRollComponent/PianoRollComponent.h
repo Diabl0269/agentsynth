@@ -26,6 +26,9 @@
 #include <utility>
 #include <vector>
 
+namespace synth::ui {
+struct GrooveState;
+}
 class AppUndoManager;  // Forward declaration (Source/AppUndoManager.h)
 class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutManager.h)
 namespace synth {
@@ -45,11 +48,10 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // The roll owns its OWN horizontal (beatToX/xToBeat) and vertical (yForPitch/pitchForY) mapping,
 // independent of the panel-wide TimelineViewState (consulted only for the shared snap division) and
 // of the panel-wide TimelinePlayheadOverlay (this class implements
-// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead) — see
-// PianoRollComponent.cpp for the full coordinate-system contract every unit in this directory
-// shares. Notes are clip-relative in the doc (MidiNote::startBeat); every doc read/write here
-// converts to absolute beats via clip->startBeat and back.
-// Gesture table: docs/timeline/piano-roll.md#select-tool-gestures.
+// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead); the full
+// coordinate-system contract is in PianoRollComponent.cpp. Notes are clip-relative in the doc (MidiNote::startBeat);
+// every doc read/write here converts to absolute beats via clip->startBeat and back. Gesture table:
+// docs/timeline/piano-roll.md#select-tool-gestures.
 namespace synth::ui {
 
 class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
@@ -138,8 +140,7 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
-    // Theme switch: drops the tool-cursor cache and re-applies the active tool's cursor — see
-    // PianoRollEditTools.cpp.
+    // Theme switch: drops the tool-cursor cache and re-applies the active tool's cursor — see PianoRollEditTools.cpp.
     void lookAndFeelChanged() override;
     // Ends any note audition in flight when hidden — see onAuditionNote and PianoRollAudition.cpp.
     void visibilityChanged() override;
@@ -153,6 +154,7 @@ public:
     // The focused note: the one the selection holds (Alt+Left/Right land on it); invalid otherwise; ringed in focus.
     synth::NoteId getFocusedNote() const noexcept;
     int getSelectedNoteCount() const noexcept { return selection_.size(); }
+    decltype(auto) getSelectedNoteIds() const { return selection_.getSelected(); }
     // What a screen reader says for the grid: the focused note ("C4, bar 2 beat 1, length 1/8,
     // velocity 100"), else the clip's name and note count. Empty while no clip is open.
     juce::String getAccessibilityValueText() const;
@@ -307,7 +309,7 @@ public:
     // "Drum machine" was picked on the view switch, shown while the open clip is on a Drum Kit track.
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
-    void setViewSwitchSlot(juce::Rectangle<int> slot); // the drum view's switch rect, so both views match
+    void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip); // the drum view's, so both match
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
@@ -399,37 +401,31 @@ public:
     std::vector<pianoroll::NoteGeometry> getCopyGhostsForTest() const;
     pianoroll::NoteGeometry getShownGeometryForTest(synth::NoteId id) const;
     bool isAutoScrollTimerRunningForTest() const noexcept;
-
     const std::vector<int>& getVisiblePitchesForTest() const noexcept;
     int blackKeyInsetForTest() const noexcept;
-
     synth::ui::NotePaint notePaintFor(const synth::MidiNote& note) const;
-
     double getGridDivisionForTest() const noexcept;
     double getDrawnGridDivisionForTest() const noexcept;
     int getGridLineCountForTest(double spacingBeats) const noexcept;
-
     bool isQuantiseFlashingForTest() const noexcept;
     bool isQuantiseEnabled() const;
     juce::String getNoteStartsText() const;
     /** Snap, then swing / drift (percent) or copy a clip's feel; selected notes or all; one undo step. */
-    bool performGroove(double swingPercent, double driftPercent, synth::ClipId feelFrom = {});
+    bool performGroove(double swing, double drift, synth::ClipId feelFrom = {}, double amountPercent = 100.0);
+    bool showFeelPanel(); // the Feel panel under the Groove chip; false when there is nothing to copy from
+    synth::ui::GrooveState* getGrooveStateForTest() const noexcept { return groove_.get(); }
     /** A Functions-menu verb on the selected notes, or every note when none is selected; one undo step, the notes
      *  glide. False when no note changes. */
     bool performMidiFunction(const synth::midifn::Request& request);
     pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
-
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
-
     int yForPitch(int pitch) const noexcept;
     int pitchForY(int y) const noexcept;
-
     bool hasSplitPreviewForTest() const noexcept;
     double getSplitPreviewBeatForTest() const noexcept;
     synth::NoteId getSplitPreviewNoteForTest() const noexcept;
     int getClipboardSizeForTest() const noexcept;
     double getDrawPreviewLengthForTest() const noexcept;
-
     void setScalePanelOpenProgressForTest(float progress);
     float getScalePanelOpenProgressForTest() const noexcept;
     float getScalePanelAnimFromForTest() const noexcept;
@@ -437,7 +433,6 @@ public:
     bool isScalePanelTargetVisibleForTest() const noexcept;
     synth::ui::VelocityLaneSlide& velocityLaneSlideForTest() noexcept;
     void setVelocityLaneSlideProgressForTest(float progress);
-
     int getAuditionPitchForTest() const noexcept;
     bool isAuditionActiveForTest() const noexcept;
     int getPressedKeyForTest() const noexcept;
@@ -613,7 +608,7 @@ private:
     // ---- Alt+Left/Right note navigation (selection only — never a mutation, never an undo step)
     // ---- see PianoRollClipboardAndKeys.cpp for the full contract (canonical order, anchor edge).
     bool selectAdjacentNote(bool forward);
-    void scrollNoteIntoView(const synth::MidiNote& note);
+    void scrollNoteIntoView(const synth::MidiNote& note, bool glide = false);
 
     // ---- Rebindable surface keys ---- see PianoRollZoom.cpp for the full resolution contract
     // (strict-once-installed, the Shift-chord normalisation matchesAction routes through).
@@ -646,6 +641,9 @@ private:
     void performQuantise();
     void performQuantiseLength();
     void showGrooveMenu();
+    std::vector<std::pair<synth::NoteId, double>> grooveMoves(double sw, double dr, synth::ClipId from, double a,
+                                                              bool x);
+    void paintGrooveGhosts(juce::Graphics& g);
     void showFunctionsMenu(); // PianoRollMidiFunctions.cpp
     juce::String functionsTooltipText() const;
     std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
@@ -899,7 +897,6 @@ private:
     bool quantiseLengthFlash_ = false;
 
     // ---- Scale assist panel ----
-    //
     // A child component, always present (addChildComponent — so it starts invisible), toggled by
     // the header's "Scale" button and restored from PropertiesFile in setPropertiesFile. Owned by
     // value: it outlives openClip/closeRoll exactly like the note clipboard, so switching clips
@@ -955,6 +952,7 @@ private:
 
     juce::Rectangle<int> backButtonBounds_;
     juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
+    juce::Rectangle<int> drumBackChip_;   // the drum view's Clips chip, handed over with the slot
     bool drumKitTrack_ = false;
     juce::Rectangle<int> quantiseButtonBounds_;       // note STARTS to the grid; an action
     juce::Rectangle<int> quantiseLengthButtonBounds_; // note LENGTHS to the grid; Alt+Q's twin
@@ -981,6 +979,7 @@ private:
     juce::Rectangle<int> velocityGroupBounds_, velocityCaptionBounds_;
     synth::ui::VelocityLaneSlide velocityLaneSlide_; // the strip's open fraction + tween
     juce::Random humanizeRandom_;
+    std::unique_ptr<synth::ui::GrooveState> groove_; // the Feel panel and its ghosts (PianoRollGroove.cpp)
 
     // Which header chip (if any) the pointer is currently over — see updateHeaderButtonHover.
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;

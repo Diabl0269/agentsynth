@@ -27,6 +27,8 @@ struct PlanSnapshot {
 struct Conflict {
     juce::String part, setting;
 };
+/** The `setting` of a conflict about a part the plan added and the user then edited. */
+inline constexpr const char* kWholePart = "the part itself";
 
 /** Undoes the change `before -> after` inside `current`, leaving what the plan never touched as it is.
  *  Wherever `current` still holds the plan's value the old value returns; where the user moved a setting the plan

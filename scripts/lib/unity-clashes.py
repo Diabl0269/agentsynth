@@ -6,6 +6,8 @@ Prints one "<key>\t<fileA>\t<fileB>\t<group>" line per clashing pair (files sort
 A second kind of line has a header as fileB: a source's anonymous-namespace name that a header another
 source of the group #includes (directly, one level) declares at named-namespace scope, a using-declaration
 (`using synth::cardbody::kRowHeight;`) included: it brings the name into that namespace.
+A third kind has a .cpp as fileB: a source's anonymous-namespace name that another source of the group
+declares at named-namespace scope, with a namespace-scope `using namespace <that namespace>;` in some source.
 
 Grouping mirrors synth_enable_unity in cmake/Pch.cmake: per target (Core, AppUI, Tests), the .cpp
 files not in SYNTH_UNITY_SKIP are counted per folder; a folder splits into count/SIZE+1 groups and a
@@ -176,6 +178,19 @@ def param_key(params):
     return ",".join(out)
 
 
+def top_level_assign(stmt):
+    """The first `=` (not ==, !=, <=, >=) outside parentheses, so a default argument is not an initializer."""
+    depth = 0
+    for m in re.finditer(r"[()]|(?<![=!<>])=(?!=)", stmt):
+        if m.group(0) == "(":
+            depth += 1
+        elif m.group(0) == ")":
+            depth -= 1
+        elif depth == 0:
+            return m
+    return None
+
+
 def declared_name(stmt, ended_by, named=False):
     """Classifies one namespace-scope statement. Returns (kind, name, params) or None.
     With named=True (a header) a using-declaration `using a::b::name;` declares `name` too."""
@@ -203,7 +218,7 @@ def declared_name(stmt, ended_by, named=False):
         return ("type", td.group(1) + re.sub(r"\s+", "", td.group(2) or ""), None)
     if re.match(r"(?:struct|class|union|enum)\b", stmt) and ended_by == ";" and "=" not in stmt and "(" not in stmt:
         return None  # forward declaration, or `struct S x;`
-    assign = re.search(r"(?<![=!<>])=(?!=)", stmt)
+    assign = top_level_assign(stmt)
     head = stmt[:assign.start()] if assign else stmt
     if ended_by == "{" and not assign and "(" in head:
         depth, start = 0, None
@@ -400,6 +415,51 @@ def header_clashes(root, paths, anon_decls, header_cache):
                         yield key, rel, header
 
 
+def source_clashes(root, paths, anon_decls, directives):
+    """Yields (anonymous key, source A, source B) where source B declares the same name at named-namespace
+    scope in a namespace below the anonymous one's and some source of the group opens that namespace with a
+    namespace-scope `using namespace` (the directive puts B's name beside A's anonymous one, ambiguous)."""
+    named = {}
+    for rel in paths:
+        source = read(os.path.join(root, rel))
+        named[rel] = [split_key(k) + (alias,) for k, alias in declarations(source, named=True).items()] \
+            if re.search(r"namespace\s+[\w:]+\s*\{", source) else []
+    for rel_a in paths:
+        for key, alias_a in anon_decls[rel_a].items():
+            ns_a, name_a = split_key(key)
+            for rel_b in paths:
+                for ns_b, name_b, alias_b in named[rel_b]:
+                    if rel_b == rel_a or name_a != name_b or ns_b[:len(ns_a)] != ns_a or not ns_b:
+                        continue
+                    if alias_a is not None and alias_a == alias_b:
+                        continue
+                    joined = "::".join(ns_b)
+                    if any(joined == t or joined.endswith("::" + t) for t in directives):
+                        yield key, rel_a, rel_b
+
+
+def scope_directives(text):
+    """Namespaces opened by a `using namespace` at namespace scope (not inside a function or class body)."""
+    found, stack = set(), []
+    for m in re.finditer(r"\bnamespace\b[^{};=]*\{|\{|\}|\busing\s+namespace\s+(?:::)?([\w:]+)\s*;", blank_out(text)):
+        token = m.group(0)
+        if token == "}":
+            if stack:
+                stack.pop()
+        elif token.endswith("{"):
+            stack.append(token != "{")
+        elif all(stack):
+            found.add(m.group(1))
+    return found
+
+
+def group_directives(root, paths):
+    directives = set()
+    for rel in paths:
+        directives.update(scope_directives(read(os.path.join(root, rel))))
+    return directives
+
+
 def main():
     root = os.path.abspath(sys.argv[1])
     cache = {}
@@ -422,6 +482,10 @@ def main():
                     print("%s\t%s\t%s\t%s" % (key, owners[a], owners[b], group))
         for key, rel, header in sorted(set(header_clashes(root, sorted(paths), cache, header_cache))):
             print("%s\t%s\t%s\t%s" % (key, rel, header, group))
+        directives = group_directives(root, paths)
+        if directives:
+            for key, rel_a, rel_b in sorted(set(source_clashes(root, sorted(paths), cache, directives))):
+                print("%s\t%s\t%s\t%s" % (key, rel_a, rel_b, group))
 
 
 if __name__ == "__main__":

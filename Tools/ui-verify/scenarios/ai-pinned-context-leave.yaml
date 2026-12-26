@@ -1,0 +1,57 @@
+# Added things with "Keep added context after sending" off (Settings, AI): Check 3: the pinned chip leaves with the
+# message, which still says what it was sent with; then the switch is shown in Preferences.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the chip leaving and the sent line; the chat redraws whole on a reply"}
+save_project: fro3015 pins leave after send
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  keepAddedContextAfterSending: false
+steps:
+  - openProject: {path: "${FIXTURES}/fro3015-two-clips.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1100}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'The bass repeats two notes.'}
+  - click: {id: timelineClipLaneArea, x: 60, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Bass"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "what is in this?"}
+  - glide: {name: send-takes-the-pin, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionSentLine, showing: true, within_ms: 8000}
+  - expect: {id: aiSelectionChips, contains: {chips: "0"}, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 3, name: sent-pin-left, before_s: 4}
+  - screenshot: {id: window, name: sent-pin-left}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - key: {keys: down, target: "Preferences category"}
+  - wait: {}
+  - expect: {id: "Keep added context after sending", showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: preference-switch-off}
+  - screenshot: {id: window, name: preference-switch}

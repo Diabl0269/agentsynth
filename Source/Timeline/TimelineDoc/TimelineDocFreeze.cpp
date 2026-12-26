@@ -31,6 +31,25 @@ bool TimelineDoc::hasFrozenTrack() const noexcept {
     return std::any_of(tracks.begin(), tracks.end(), [](const Track& t) { return t.freeze.active(); });
 }
 
+juce::String TimelineDoc::timeEditRefusal() const {
+    for (const auto& track : tracks)
+        if (track.freeze.active())
+            return "Unfreeze " + track.name + " to move sections or change time";
+    return {};
+}
+
+juce::String TimelineDoc::takeRefusal() { return std::exchange(pendingRefusal, {}); }
+
+// Every refused time or section edit keeps its reason here, so one reader (AppUndoManager::recordTimelineChange) can
+// say it once however many steps of the edit were refused.
+bool TimelineDoc::refuseTimeEdit() {
+    const auto reason = timeEditRefusal();
+    if (reason.isEmpty())
+        return false;
+    pendingRefusal = reason;
+    return true;
+}
+
 namespace detail {
 
 // "freeze" is written only for a frozen track, so a project that never froze anything is byte-identical to one saved

@@ -1,0 +1,83 @@
+# The ADSR card's Sync button on the Time lane's title and the graph icon over the graph: Sync off, on and off again,
+# then the graph folded and back, with nothing under the pointer moving. One still per theme.
+record: true
+save_project: adsr sync on title
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "adsr"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - expect: {id: "card:ADSR", exists: true, within_ms: 3000}
+  - drag: {from: "card:ADSR", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -600, toY: 40}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: sync-off}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: sync-on}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:ADSR > Show Envelope Graph"}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: graph-folded}
+  - click: {id: "card:ADSR > Show Envelope Graph"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: sync-on-neon}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: sync-off-warm}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 1200}
+  - hover: {id: "card:ADSR", x: 60, y: 10}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: sync-on-daylight}

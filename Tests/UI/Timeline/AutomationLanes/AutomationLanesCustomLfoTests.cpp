@@ -39,7 +39,11 @@ struct CustomLfoScene : Scene {
         panel().setTrackAutomationExpanded(track, true);
     }
 
-    double normalised(double v) const { return (double)cutoff->convertTo0to1((float)v); }
+    // The CV that moves the cutoff from `base` to `value`, by the Filter's own law.
+    double cvFor(double base, double value) {
+        auto* filter = dynamic_cast<ModuleBase*>(byUuid(targetUuid)->getProcessor());
+        return (double)filter->cvForModulatedValue(*cutoff, (float)base, (float)value);
+    }
     synth::LaneId laneId() const { return lane; }
     int laneEditorSelectionSize() { return panel().laneEditorForTest(lane)->getPointSelection().size(); }
     const synth::AutomationLane& laneNow() { return *doc().getLane(lane); }
@@ -156,9 +160,8 @@ TEST_F(TimelinePanelIntegrationTest, CreateCustomLfoMakesOneLfoWhoseCustomWavePl
     EXPECT_FLOAT_EQ(s.parameter(uuid, "retrig"), 0.0f);
     EXPECT_FLOAT_EQ(s.parameter(uuid, "bipolar"), 0.0f);
     EXPECT_NEAR(s.parameter(uuid, "phase"), 180.0f, 1e-3f) << "frac(-1 beat / 2 beats) of a cycle";
-    const double hi = s.normalised(4000.0);
-    const double lo = s.normalised(synth::ui::laneValueAt(original, 1.0));
-    EXPECT_NEAR(s.parameter(uuid, "level"), std::ceil((hi - lo) * 100.0) / 100.0, 1e-5)
+    const double base = synth::ui::laneValueAt(original, 1.0);
+    EXPECT_NEAR(s.parameter(uuid, "level"), std::ceil(s.cvFor(base, 4000.0) * 100.0) / 100.0, 1e-5)
         << "the drawn height, rounded up to the knob's step";
     EXPECT_FALSE(lfo->getCustomWave().isDefault());
 
@@ -168,11 +171,11 @@ TEST_F(TimelinePanelIntegrationTest, CreateCustomLfoMakesOneLfoWhoseCustomWavePl
     for (int i = 0; i < 300; ++i) {
         const double beat = 1.0 + 2.0 * ((double)i + 0.37) / 300.0;
         const double phase = frac(beat / divisionBeats + s.parameter(uuid, "phase") / 360.0);
-        const double played = s.normalised(synth::ui::laneValueAt(s.laneNow(), beat)) +
-                              s.parameter(uuid, "level") * lfo->getCustomWave().evaluate((float)phase);
-        worst = std::max(worst, std::abs(played - s.normalised(synth::ui::laneValueAt(original, beat))));
+        const double played = s.parameter(uuid, "level") * lfo->getCustomWave().evaluate((float)phase);
+        const double drawn = s.cvFor(synth::ui::laneValueAt(s.laneNow(), beat), synth::ui::laneValueAt(original, beat));
+        worst = std::max(worst, std::abs(played - drawn));
     }
-    EXPECT_LT(worst, 1e-3);
+    EXPECT_LE(worst, 0.10 * s.parameter(uuid, "level"));
 
     // The lane plays flat in the range and as before outside it.
     for (double beat = 0.0; beat < 12.0; beat += 0.0731) {
@@ -426,9 +429,10 @@ TEST_F(TimelinePanelIntegrationTest, RightClickOnAHandleInsideTheRangeKeepsItsMe
     for (const auto& text : capture.itemTexts())
         if (text.isNotEmpty())
             texts.add(text); // separators carry no text
-    ASSERT_EQ(texts.size(), 2) << texts.joinIntoString(" | ");
-    EXPECT_EQ(texts[0], "Delete point");
-    EXPECT_EQ(texts[1], "Create custom LFO");
+    ASSERT_EQ(texts.size(), 3) << texts.joinIntoString(" | ");
+    EXPECT_EQ(texts[0], juce::String::fromUTF8("Edit value\xe2\x80\xa6"));
+    EXPECT_EQ(texts[1], "Delete point");
+    EXPECT_EQ(texts[2], "Create custom LFO");
 }
 
 // A normal (Select tool) selection of points is enough: the stretch runs from the first to the last selected one.

@@ -132,18 +132,11 @@ TEST(SectionGroupDropPlanTest, MakeRoomTakesTheWholeSpanOutAndOpensItOnceAtTheLa
 }
 
 TEST(SectionGroupDropPlanTest, TheLandingIsChosenWithTheSpanNotTheSummedLengths) {
-    // Members 1 (0..4) and 3 (16..20) with an empty gap span 20 beats (the summed lengths are 8). Closed up, block 2
-    // (20..32) is 0..12. With the group's left edge at 1 (over block 2), its centre is at 11: short of block 2's drawn
-    // centre (26), so it lands before block 2.
-    const std::vector<PlacedSpan> song{{1, 0.0, 4.0}, {3, 16.0, 4.0}, {2, 20.0, 12.0}};
-    EXPECT_DOUBLE_EQ(planGroupDrop(song, {1, 3}, 1.0, false, true, 4.0, 40.0).landing, 0.0);
-    // Members 1 (0..4) and 3 (8..12) span 12; block 2 (12..44) closes up to 0..32, drawn centre 28. A left edge at 17
-    // puts the span's centre at 23, short of 28: before it; at 23 the centre is 29: after it. With the summed 8 beats
-    // the centre would be 27 and the group would land before it.
-    const std::vector<PlacedSpan> wide{{1, 0.0, 4.0}, {3, 8.0, 4.0}, {2, 12.0, 32.0}};
-    EXPECT_DOUBLE_EQ(planGroupDrop(wide, {1, 3}, 17.0, false, true, 4.0, 40.0).landing, 0.0);
-    EXPECT_DOUBLE_EQ(planGroupDrop(wide, {1, 3}, 23.0, false, true, 4.0, 40.0).landing, 32.0)
-        << "after the block it was over";
+    // Members 1 (0..4) and 3 (8..12) span 12 beats (the summed lengths are 8), so block 2 (12..44) closes up to 0..32
+    // and the group passes it when its left edge passes 16. With the summed 8 beats that would be at 20.
+    const std::vector<PlacedSpan> song{{1, 0.0, 4.0}, {3, 8.0, 4.0}, {2, 12.0, 32.0}};
+    EXPECT_DOUBLE_EQ(planGroupDrop(song, {1, 3}, 15.0, false, true, 4.0, 40.0).landing, 0.0);
+    EXPECT_DOUBLE_EQ(planGroupDrop(song, {1, 3}, 17.0, false, true, 4.0, 40.0).landing, 32.0);
 }
 
 TEST(SectionGroupDropPlanTest, ACopyOfAGappedGroupKeepsTheGapAndPushesByTheSpan) {

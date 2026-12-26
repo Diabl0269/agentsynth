@@ -1,0 +1,157 @@
+# The track's Input menu has an on/off switch on every input: flipping one turns the jack on or off on the interface
+# without closing the menu, and Settings > Audio shows the same state.
+#
+# What a user does: starts a new project with every input off, adds an audio track and opens its Input menu. Clicks the
+# In 1 switch (it glides on, the menu stays open), walks Down to In 2 and presses Space (on too, and the In 1 + 2 pair
+# follows), then picks In 1 with Return. Opens Settings, Audio: the two Use switches are on.
+motion: true
+record: true
+save_project: input-menu-switches
+settings:
+  audio:
+    inputs:
+      - {name: Test interface, transport: wired}
+# The runner's undo/redo check clicks the toolbar, which closes the menu this scenario is checking.
+pop_check: {undo: false}
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Audio Track, Track"}
+  - wait: {}
+  - click: {id: window, x: 213, y: 61}                       # the side-pane button
+  - wait: {}
+  - click: {id: window, x: 440, y: 147}                      # the track's header: the pane follows it
+  - wait: {settleMs: 600}
+  # From the keys: Tab moves from the timeline to the routing pane, Down walks to the Input button, Return opens its
+  # menu and Down lands on the first row.
+  - key: {keys: tab}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 700}
+  - expect: {id: "menuRow:In 1", showing: true, within_ms: 2000}
+  - key: {keys: down}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: input-menu-from-keys}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - click: {id: "Audio input, No input"}
+  - wait: {settleMs: 600}
+  - expect: {id: "menuRow:In 1", showing: true, within_ms: 2000}
+  - expect: {id: "menuSwitch:In 1", contains: {switchOn: false}}
+  # Slowed so the recording holds the knob part of the way across.
+  - slow_motion: {factor: 4}
+  - glide: {name: flip-in-1-by-mouse, frames: 40, crop: {x: 210, y: 325, w: 250, h: 110}, do: {click: {id: "menuSwitch:In 1"}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "menuSwitch:In 1", contains: {switchOn: true}, within_ms: 3000}
+  - expect: {id: "menuRow:In 2", showing: true}
+  - key: {keys: down}
+  - glide: {name: flip-in-2-by-space, frames: 40, crop: {x: 210, y: 325, w: 250, h: 110}, do: {key: {keys: space}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "menuSwitch:In 2", contains: {switchOn: true}, within_ms: 3000}
+  - expect: {id: "menuSwitch:In 1 + 2", contains: {switchOn: true}, within_ms: 3000}
+  - mark: {check: 1, name: input-menu-switches-on, before_s: 11}
+  - slow_motion: {factor: 1}
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio input, In 1 (mono)", showing: true, within_ms: 2000}
+  # The menu in every theme, with one input off.
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 600}
+  - click: {id: "menuSwitch:In 2"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: input-menu-obsidian}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: input-menu-neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: input-menu-warm}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: input-menu-daylight}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  # Closing fades, by Esc and by a click elsewhere.
+  - slow_motion: {factor: 6}
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 2500}
+  - glide: {name: input-menu-esc-closes, frames: 70, crop: {x: 205, y: 240, w: 260, h: 295}, do: {key: {keys: escape}}}
+  - wait: {settleMs: 800}
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 2500}
+  - glide: {name: input-menu-click-away, frames: 70, crop: {x: 205, y: 240, w: 260, h: 295}, do: {click: {id: window, x: 900, y: 400}}}
+  - wait: {settleMs: 800}
+  # The trigger clicked again closes the menu; it does not reopen.
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 2500}
+  - glide: {name: input-menu-trigger-closes, frames: 70, crop: {x: 205, y: 240, w: 260, h: 295}, do: {click: {id: "Audio input, In 1 (mono)"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "menuRow:In 1", exists: false}
+  - slow_motion: {factor: 1}
+  # Turning the last one on greys the turn-on row, which says why.
+  - click: {id: "Audio input, In 1 (mono)"}
+  - wait: {settleMs: 700}
+  - click: {id: "menuSwitch:In 2"}
+  - wait: {settleMs: 600}
+  - hover: {id: "menuRow:Turn on all its inputs"}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: input-menu-turn-on-greyed}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  # Flipping an input while the song plays reopens the device; playback carries on and the switch shows the new state.
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - click: {id: "Audio input, In 1 (mono)", instant: "a setup step for the playing check; the menu's own motion is filmed above"}
+  - wait: {settleMs: 800}
+  - click: {id: "menuSwitch:In 2", instant: "a setup step for the playing check; the flip is filmed above"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "menuSwitch:In 2", contains: {switchOn: false}, within_ms: 3000}
+  - expect: {id: timelineTransportPlayStop, toggleState: true}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 3000}
+  - click: {id: "menuSwitch:In 2", instant: "a setup step for the playing check; the flip is filmed above"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "menuSwitch:In 2", contains: {switchOn: true}, within_ms: 3000}
+  - expect: {id: timelineTransportPlayStop, toggleState: true}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 3000}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 3000}
+  - expect: {id: timelinePlayhead, frameRunning: false, within_ms: 3000}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Audio"}
+  - wait: {}
+  - expect: {id: "Use In 1", contains: {toggleState: true}, within_ms: 2000}
+  - expect: {id: "Use In 2", contains: {toggleState: true}}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: settings-audio-input-switches}

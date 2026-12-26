@@ -3,6 +3,7 @@
 
 #include "AudioEngine/AudioBluetooth.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/RenderCores.h"
 
 namespace synth::maincomponent {
@@ -61,6 +62,31 @@ void EngineSettingsSource::setRenderCores(int renderCores) {
     if (auto* settings = props_.getUserSettings())
         settings->setValue(kRenderCoresKey, std::max(0, renderCores));
     engine_.setTrackWorkerCount(synth::trackWorkersFor(renderCores, machineCores()));
+}
+
+// A plugin opens no hardware MIDI, so it keeps the device manager's own list.
+std::vector<AudioMidiDevice> EngineSettingsSource::midiInputs() {
+    if (engine_.isHosted())
+        return ::DeviceManagerSettingsSource::midiInputs();
+    std::vector<AudioMidiDevice> devices;
+    for (const auto& info : engine_.getAvailableMidiInputs())
+        devices.push_back({info.identifier, info.name, engine_.isMidiInputOn(info)});
+    return devices;
+}
+
+void EngineSettingsSource::setMidiInputEnabled(const juce::String& identifier, bool enabled) {
+    if (engine_.isHosted())
+        return ::DeviceManagerSettingsSource::setMidiInputEnabled(identifier, enabled);
+    for (const auto& info : engine_.getAvailableMidiInputs())
+        if (info.identifier == identifier)
+            engine_.setMidiInputOn(info, enabled);
+    if (auto* settings = props_.getUserSettings())
+        settings->setValue(kMidiInputsOffKey, engine_.getMidiInputChoices().toJson());
+}
+
+void EngineSettingsSource::applySavedMidiInputs() {
+    if (auto* settings = props_.getUserSettings())
+        engine_.getMidiInputChoices().loadJson(settings->getValue(kMidiInputsOffKey));
 }
 
 void EngineSettingsSource::applySavedRenderCores() {

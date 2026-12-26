@@ -7,6 +7,8 @@
 #include "AutomationLanesModulatorHost.h"
 #include "UI/Graph/CardBody/CardBodySwapMotion.h"
 #include "UI/Layout/ControlMotion.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 
 using namespace modulator_rows_test;
 using synth::TrackKind;
@@ -79,15 +81,12 @@ TEST(AutomationLanesRowIdentityTest, AReallyRemovedOrAddedRoutingIsNeverPaired) 
         << "one went and two came: not a replacement";
 }
 
-TEST(AutomationLanesRowIdentityTest, ASourceChangeKeepsTheRowItsSlotAndItsFold) {
+TEST(AutomationLanesRowIdentityTest, ASourceChangeKeepsTheRowAndItsSlot) {
     IdentityScene s;
     auto* first = s.row(0);
     auto* second = s.row(1);
     ASSERT_NE(first, nullptr);
     ASSERT_NE(second, nullptr);
-    clickButton(first->getFoldArrow());
-    ASSERT_TRUE(first->isCollapsed());
-    const int foldedHeight = s.panel().modulatorRowBoundsForTest(s.cutoff, 0).getHeight();
 
     auto lfo9 = lfoInfo("9"); // a new source through a new Attenuverter: a new key
     s.replace(0, lfo9);
@@ -97,10 +96,6 @@ TEST(AutomationLanesRowIdentityTest, ASourceChangeKeepsTheRowItsSlotAndItsFold) 
     EXPECT_EQ(first->getInfo().key(), lfo9.key());
     EXPECT_EQ(first->getNameButton().getTitle(), "Change source of LFO 9 on Cutoff");
     EXPECT_EQ(first->getTitle(), "LFO 9 mod lane on Cutoff");
-    EXPECT_TRUE(first->isCollapsed()) << "the fold goes with the slot";
-    EXPECT_TRUE(s.panel().getAutomationLanes().isModulatorCollapsed(lfo9.key()));
-    EXPECT_FALSE(s.panel().getAutomationLanes().isModulatorCollapsed(lfoInfo("1").key())) << "no stale fold left";
-    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.cutoff, 0).getHeight(), foldedHeight);
 }
 
 TEST(AutomationLanesRowIdentityTest, TheOldNameShrinksAwayThenTheNewOneGrowsInPlace) {
@@ -182,17 +177,13 @@ TEST(AutomationLanesRowIdentityTest, AnLfoRowBecomingAnEnvelopeHidesItsLfoContro
     s.replace(0, envelopeInfo("1"));
     ASSERT_EQ(s.row(0), first);
     EXPECT_FALSE(first->getShapeCombo().isVisible());
-    EXPECT_FALSE(first->getSyncToggle().isVisible());
-    EXPECT_FALSE(first->getShapeIcon().isVisible());
-    EXPECT_FALSE(first->getRateSlider().isVisible());
-    EXPECT_FALSE(first->getSyncRateCombo().isVisible());
+    EXPECT_FALSE(first->getRateLine().isVisible()) << "Sync and the rate";
     EXPECT_EQ(first->getNameButton().getTitle(), "Change source of Envelope 1 on Cutoff");
 
     s.replace(0, lfoInfo("1")); // what an undo does
     ASSERT_EQ(s.row(0), first);
     EXPECT_TRUE(first->getShapeCombo().isVisible());
-    EXPECT_TRUE(first->getSyncToggle().isVisible());
-    EXPECT_TRUE(first->getShapeIcon().isVisible());
+    EXPECT_TRUE(first->getRateLine().isVisible());
     EXPECT_EQ(first->getNameButton().getTitle(), "Change source of LFO 1 on Cutoff");
 }
 

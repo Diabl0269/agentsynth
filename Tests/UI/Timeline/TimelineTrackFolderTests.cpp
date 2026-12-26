@@ -9,6 +9,7 @@
 #include "MainComponent/MainComponent.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackFolderFold.h"
@@ -179,13 +180,17 @@ TEST(TimelineTrackFolderTests, MAndSOnTheFolderRowMuteAndSoloItsMembersAndTheMem
     EXPECT_TRUE(r.track(folder)->muted);
     EXPECT_FALSE(r.track(r.ids[0])->muted) << "the members' own M is untouched";
     EXPECT_TRUE(synth::isMutedWithFolder(r.doc(), *r.track(r.ids[0])));
-    EXPECT_TRUE(r.row(1)->getMuteButton().getToggleState()) << "a member shows muted by its folder";
+    // Regression test for FRO2911: a folder-muted member showed its M lit, the same as its own mute.
+    EXPECT_FALSE(r.row(1)->getMuteButton().getToggleState()) << "the member's own M stays off";
+    EXPECT_TRUE((bool)r.row(1)->getMuteButton().getProperties()[synth::ui::ButtonStateEase::kRingProperty])
+        << "a member shows the ringed M: muted by its folder";
     EXPECT_TRUE(r.row(1)->getMuteButton().getTooltip().contains(r.track(folder)->name))
         << r.row(1)->getMuteButton().getTooltip();
     EXPECT_FALSE(r.row(3)->getMuteButton().getToggleState()) << "a track outside the folder is unaffected";
 
     r.row(0)->getMuteButton().onClick();
     EXPECT_FALSE(r.row(1)->getMuteButton().getToggleState());
+    EXPECT_FALSE((bool)r.row(1)->getMuteButton().getProperties()[synth::ui::ButtonStateEase::kRingProperty]);
     r.row(0)->getSoloButton().onClick();
     EXPECT_TRUE(r.track(folder)->soloed);
     EXPECT_TRUE(synth::isSoloedWithFolder(r.doc(), *r.track(r.ids[1])));

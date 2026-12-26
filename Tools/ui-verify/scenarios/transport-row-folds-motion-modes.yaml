@@ -1,0 +1,31 @@
+# The bar folds and unfolds under Animations Off and Reduce Motion: it lands without anything moving over anything else.
+record: true
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 900}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - look: {motion: "off"}
+  - key: {keys: "alt+cmd+z", instant: "Animations are Off: the panel and the row land at once"}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportMore, showing: true}
+  - screenshot: {name: off-folded}
+  - key: {keys: "alt+cmd+z", instant: "Animations are Off: the panel and the row land at once"}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportMore, showing: false}
+  - screenshot: {name: off-unfolded}
+  - look: {motion: reduced}
+  - glide: {name: reduced-fold, frames: 16, do: {key: {keys: "alt+cmd+z"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportMore, showing: true}
+  - screenshot: {name: reduced-folded}
+  - glide: {name: reduced-unfold, frames: 16, do: {key: {keys: "alt+cmd+z"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportMore, showing: false}

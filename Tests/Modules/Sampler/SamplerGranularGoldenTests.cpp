@@ -141,7 +141,7 @@ TEST(SamplerGranularGolden, FreeRunStereoPitchedCloud) {
     expectGolden("kFreeRun", renderBlocks(*module, {}), kFreeRun);
 }
 
-// A trigger cable gates the cloud (open for three blocks, then closed: the 64-sample fade out), grains read
+// A trigger cable gates the cloud (open for three blocks, then closed: the release fade), grains read
 // backwards, Start 0.3 and End pulled in to 0.6 (grains wrap at the region end), pitched down with Fine.
 TEST(SamplerGranularGolden, TriggeredReversedRegion) {
     auto module = granularModule();

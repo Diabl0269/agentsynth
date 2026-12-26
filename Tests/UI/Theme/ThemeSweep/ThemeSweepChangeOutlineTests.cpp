@@ -4,7 +4,8 @@
 // lane colour. The outer band of a changed cell (its rounded corners included) is the same whatever lane colour the hit
 // has, at render scales 1 to 3: the fill never peeks out past the outline. The keyboard focus ring (on a cell and on a
 // velocity-lane bar) is solid accent over its whole band, corners included, and an accented hit's white tick spans the
-// cell's full width from its top edge, with and without the changed outline. Bug kind theme-sweep (a colour fixed in
+// cell's full width from its top edge, with and without the changed outline. A focused hit stands clear of the ring
+// (3:1 against what the ring touches, every row colour). Bug kinds control-contrast, theme-sweep (a colour fixed in
 // code that only suits some themes) and painted-ignores-own-shape (a border drawn on a different shape than the fill).
 #include "../../DrumMachine/DrumMachineGrooveFixture.h"
 #include "../../Layout/NativeWindowTestGuard.h"
@@ -339,6 +340,203 @@ TEST_F(ThemeSweepChangeOutline, TheAccentTickSpansTheCellsFullWidthFromItsTopEdg
                                          << band.firstWrong;
                 if (scale > 1) // at 1x a 2 px tick holds no pixel whose whole footprint is inside it
                     EXPECT_GT(band.counted, 10) << theme.id << ": the tick band holds too few pixels to prove it";
+            }
+        }
+    }
+}
+
+//==============================================================================
+// The focused hit stands clear of the ring: what the ring touches is never the hit, whatever colour the hit has.
+
+namespace {
+
+constexpr double kMinRingContrast = 3.0;
+constexpr float kStepIn = 2.5f; // the focused hit stands in this far from the cell's edge
+constexpr int kContrastScale = 2;
+
+std::vector<juce::Colour> rowColoursToTry(const synth::theme::Theme& theme) {
+    std::vector<juce::Colour> colours{juce::Colours::white, juce::Colours::black, theme.colors.accent};
+    for (int pad = 0; pad < 16; ++pad) {
+        const auto colour = synth::ui::defaultPadColour(pad);
+        if (std::find(colours.begin(), colours.end(), colour) == colours.end())
+            colours.push_back(colour);
+    }
+    return colours;
+}
+
+// The worst contrast with `ring` among the pixels lying wholly within [from, to] of the rounded rectangle's edge.
+struct WorstContrast {
+    double ratio = 21.0;
+    int counted = 0;
+};
+
+WorstContrast worstContrastInBand(const juce::Image& image, juce::Rectangle<float> rect, float radius, int scale,
+                                  float from, float to, juce::Colour ring, juce::Range<float> skipX) {
+    WorstContrast result;
+    const float margin = 0.72f / (float)scale;
+    const auto box = rect.expanded(4.0f);
+    for (int y = std::max(0, (int)(box.getY() * (float)scale));
+         y < std::min(image.getHeight(), (int)(box.getBottom() * (float)scale) + 1); ++y) {
+        for (int x = std::max(0, (int)(box.getX() * (float)scale));
+             x < std::min(image.getWidth(), (int)(box.getRight() * (float)scale) + 1); ++x) {
+            const juce::Point<float> centre(((float)x + 0.5f) / (float)scale, ((float)y + 0.5f) / (float)scale);
+            const float d = signedDistanceToRoundedRect(centre, rect, radius);
+            if (d < from + margin || d > to - margin || skipX.contains(centre.x))
+                continue;
+            ++result.counted;
+            result.ratio = std::min(result.ratio, contrastRatio(ring, image.getPixelAt(x, y).withAlpha(1.0f)));
+        }
+    }
+    return result;
+}
+
+// The ring is solid accent where it should stand, the gap inside it and (for a ring on the cell's own edge) the pixels
+// just outside it read against it.
+void expectRingStandsClear(const juce::Image& image, juce::Rectangle<float> cell, const synth::theme::Theme& theme,
+                           bool gapOutside, const juce::String& what, juce::Range<float> playhead = {},
+                           juce::Rectangle<float> within = {}) {
+    const float thickness = synth::ui::focusRingThickness(theme);
+    const float overlap = synth::ui::drumcell::kFocusRingOverlap;
+    auto anchor = gapOutside ? cell.expanded(kStepIn) : cell;
+    if (gapOutside && !within.isEmpty()) // the ring never leaves the lane, so a bar near its edge has less gap there
+        anchor = anchor.getIntersection(within.reduced(thickness - overlap));
+    const float radius = std::min(theme.metrics.cornerRadiusSmall + (gapOutside ? kStepIn : 0.0f),
+                                  std::min(anchor.getWidth(), anchor.getHeight()) * 0.5f);
+    const auto band =
+        checkBand(image, anchor, radius, kContrastScale, -overlap, thickness - overlap, theme.colors.accent);
+    EXPECT_EQ(band.wrong, 0) << what << ": " << band.firstWrong;
+    const auto inside =
+        worstContrastInBand(image, anchor, radius, kContrastScale, -kStepIn, -overlap, theme.colors.accent, playhead);
+    ASSERT_GT(inside.counted, 0) << what;
+    EXPECT_GE(inside.ratio, kMinRingContrast) << what << ": the ring touches the hit";
+    if (!gapOutside) {
+        const auto outside = worstContrastInBand(image, anchor, radius, kContrastScale, thickness - overlap,
+                                                 thickness + 1.0f, theme.colors.accent, playhead);
+        EXPECT_GE(outside.ratio, kMinRingContrast) << what << ": outside the ring";
+    }
+}
+
+struct RingCase {
+    const char* name;
+    std::vector<double> hitBeats; ///< one hit per entry, all the same drum
+    int velocity = 100;
+    int focusStep = 0;
+    bool playing = false;
+    bool narrow = false;
+};
+
+} // namespace
+
+// Regression test for FRO2990: the ring ran along the hit's edge, so a hit of the ring's colour swallowed it.
+TEST_F(ThemeSweepChangeOutline, TheFocusRingStandsClearOfAHitOfAnyRowColour) {
+    ShownFocusRings shown;
+    const RingCase cases[] = {
+        {"plain", {0.0}},
+        {"accented", {0.0}, 127},
+        {"stacked", {0.0, 0.125}},
+        {"playing", {0.0}, 100, 0, true},
+        {"narrow", {0.0}, 100, 0, false, true},
+        {"narrow-between-hits", {0.0, 0.25, 0.5}, 127, 1, false, true},
+    };
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        for (const auto colour : rowColoursToTry(theme)) {
+            for (const auto& test : cases) {
+                synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+                TimelineDoc doc;
+                AppUndoManager undo;
+                synth::ui::DrumMachineComponent grid;
+                const auto track = doc.addTrack(TrackKind::Midi, "Drums");
+                const auto clip = doc.addClip(track, 0.0, 8.0, "Beat 1");
+                grid.setLookAndFeel(&env.lookAndFeel());
+                grid.kitRowsProvider = [colour](synth::ui::KitRows& rows) {
+                    rows.lanes = {{kKickPitch, "Kick", colour}};
+                    rows.total = 1;
+                    return true;
+                };
+                grid.setTimelineDoc(&doc);
+                grid.setUndoManager(&undo);
+                grid.setSize(600, 200);
+                for (const double beat : test.hitBeats) {
+                    auto note = makeNote(beat, kKickPitch, 0.1);
+                    note.velocity = test.velocity;
+                    doc.addNote(clip, note);
+                }
+                grid.openClip(clip);
+                if (test.narrow)
+                    for (int i = 0; i < 20 && grid.cellBounds(0, 0).getWidth() >= 8; ++i)
+                        grid.zoomHorizontal(0.8);
+                grid.finishMotionsForTest();
+                if (test.playing)
+                    grid.setPlayheadBeat(0.05);
+                grid.setFocusCell({0, test.focusStep});
+                const auto cell = grid.cellBounds(0, test.focusStep);
+                const bool narrow = std::min(cell.getWidth(), cell.getHeight()) < 8;
+                ASSERT_EQ(narrow, test.narrow) << cell.toString();
+                const auto image = renderScaled(grid, kContrastScale);
+                juce::Range<float> playhead; // its accent line crosses the gap for as long as it passes
+                if (test.playing) {
+                    const auto x = static_cast<float>(grid.beatToX(0.05));
+                    playhead = {x - 2.0f, x + 3.0f};
+                }
+                expectRingStandsClear(image, cell.toFloat(), theme, narrow,
+                                      juce::String(theme.id) + " " + colour.toDisplayString(false) + " " + test.name,
+                                      playhead);
+                grid.setLookAndFeel(nullptr);
+                if (::testing::Test::HasFailure())
+                    return;
+            }
+        }
+    }
+}
+
+TEST_F(ThemeSweepChangeOutline, TheFocusRingStandsClearOfAVelocityLaneBar) {
+    ShownFocusRings shown;
+    struct LaneCase {
+        const char* name;
+        std::vector<int> velocities; ///< the hits of the focused step
+        int stepWidth;
+        bool gapOutside;
+    };
+    const LaneCase cases[] = {
+        {"tall", {127}, 24, false},
+        {"split", {127, 90}, 48, false},
+        {"short", {1}, 24, true},
+    };
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        for (const auto colour : rowColoursToTry(theme)) {
+            for (const auto& test : cases) {
+                synth::ui::DrumHitLane lane(synth::ui::DrumLaneKind::Loudness);
+                lane.setLookAndFeel(&env.lookAndFeel());
+                synth::ui::DrumHitLane::Mapping mapping;
+                mapping.gutterWidth = 40;
+                const int width = test.stepWidth;
+                mapping.stepRange = [width](int step) {
+                    return juce::Range<int>(40 + step * width, 40 + (step + 1) * width);
+                };
+                mapping.stepAt = [width](int x) { return x < 40 ? -1 : (x - 40) / width; };
+                lane.setMapping(mapping);
+                lane.setSize(400, 80);
+                if (test.velocities.size() == 1) {
+                    lane.setHits({{0, test.velocities[0]}}, "Kick", colour);
+                } else {
+                    synth::ui::DrumHitLane::Hit hit{0, test.velocities[0]};
+                    for (size_t i = 0; i < test.velocities.size(); ++i) {
+                        const synth::NoteId id{static_cast<juce::int64>(i + 1)};
+                        hit.cell.ids.push_back(id);
+                        hit.cell.blocks.push_back({id, (double)i * 0.5, test.velocities[i]});
+                    }
+                    lane.setHits({hit}, "Kick", colour);
+                }
+                lane.setFocusedHit(0);
+                const auto image = renderScaled(lane, kContrastScale);
+                expectRingStandsClear(image, lane.drawnBarBounds(0).toFloat(), theme, test.gapOutside,
+                                      juce::String(theme.id) + " " + colour.toDisplayString(false) + " " + test.name,
+                                      {}, lane.getLocalBounds().toFloat());
+                lane.setLookAndFeel(nullptr);
+                if (::testing::Test::HasFailure())
+                    return;
             }
         }
     }

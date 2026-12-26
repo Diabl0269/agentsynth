@@ -65,7 +65,7 @@ TEST(AskSynthyTimeline, AClipMenuOffersItAndPickingSelectsAClipThatWasNotSelecte
     item->action();
     EXPECT_EQ(rig.selection.getSelected(), std::vector<ClipId>{rig.first}) << "the clicked clip is the selection";
     ASSERT_EQ(guard.asks.size(), 1u);
-    EXPECT_FALSE(guard.asks[0].pinned.has_value());
+    EXPECT_FALSE(guard.asks[0].control.has_value());
 }
 
 TEST(AskSynthyTimeline, AClipInAMultiSelectionKeepsTheWholeSelection) {

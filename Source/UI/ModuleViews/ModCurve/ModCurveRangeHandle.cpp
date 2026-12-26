@@ -1,5 +1,6 @@
 #include "ModCurveRangeHandle.h"
 
+#include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/ModDot/ModDotPalette.h"
 #include "UI/Layout/FocusRing.h"
 
@@ -11,12 +12,15 @@ constexpr float kMarkerHeight = 8.0f;
 } // namespace
 
 ModCurveRangeHandle::ModCurveRangeHandle(const juce::String& name)
-    : name_(name) {
+    : name_(name)
+    , fine_(std::make_unique<FineDrag>()) {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
     setTooltip(name + ": drag, or press Up and Down");
     setValue(0.0f);
 }
+
+ModCurveRangeHandle::~ModCurveRangeHandle() = default;
 
 void ModCurveRangeHandle::setValue(float value) {
     value_ = juce::jlimit(0.0f, 1.0f, value);
@@ -53,7 +57,7 @@ void ModCurveRangeHandle::paint(juce::Graphics& g) {
 
 void ModCurveRangeHandle::mouseDown(const juce::MouseEvent& e) {
     dragging_ = true;
-    fine_.begin(e.position);
+    fine_->begin(e.position);
     if (onBegin)
         onBegin();
     changeTo(valueForY(e.position.y));
@@ -61,7 +65,7 @@ void ModCurveRangeHandle::mouseDown(const juce::MouseEvent& e) {
 
 void ModCurveRangeHandle::mouseDrag(const juce::MouseEvent& e) {
     if (dragging_)
-        changeTo(valueForY(fine_.advance(e).y));
+        changeTo(valueForY(fine_->advance(e).y));
 }
 
 void ModCurveRangeHandle::mouseUp(const juce::MouseEvent&) {

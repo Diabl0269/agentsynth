@@ -4,6 +4,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -17,7 +18,7 @@ constexpr float kLabelFont = 10.5f;
 } // namespace
 
 StepGridRandomizePanel::StepGridRandomizePanel(const sequencer_ops::RandomizeSettings& initial,
-                                               const MusicalScale& scale, int middleCOctave)
+                                               const MusicalScale& scale)
     : settings_(initial) {
     setTitle("Randomize in scale");
     for (auto* label : {&title_, &rangeLabel_, &densityLabel_, &densityValue_}) {
@@ -30,7 +31,6 @@ StepGridRandomizePanel::StepGridRandomizePanel(const sequencer_ops::RandomizeSet
         label->setFont(theme::AppLookAndFeel::uiFont(kLabelFont));
     densityValue_.setJustificationType(juce::Justification::centredRight);
 
-    range_.setMiddleCOctave(middleCOctave);
     range_.setScale(&scale);
     range_.setRange(settings_.minPitch, settings_.maxPitch);
     range_.onChange = [this](int lo, int hi) {
@@ -107,7 +107,7 @@ void StepGridRandomizePanel::applyColours() {
 
 void StepGridRandomizePanel::lookAndFeelChanged() { applyColours(); }
 
-void StepGridRandomizePanel::paint(juce::Graphics& g) { g.fillAll(theme::themeOf(*this).colors.surfaceHi); }
+void StepGridRandomizePanel::paint(juce::Graphics& g) { theme::fillPopoverContent(g, *this); }
 
 void StepGridRandomizePanel::resized() {
     auto area = getLocalBounds().reduced(kPad);

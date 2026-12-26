@@ -330,3 +330,86 @@ TEST_F(BulkTrackActionsTest, MuteOnALinkedTrackMutesEverySelectedChannelInOneUnd
     for (int i = 0; i < 4; ++i)
         EXPECT_FALSE(row(i).getMuteButton().getToggleState()) << "one Cmd+Z unmutes the lot";
 }
+
+// ---- Arm and Monitor follow the selection too (the mixer strips' M, S and Arm: MixerTrackDeleteStripTests.cpp). ----
+
+class BulkTrackSwitchesTest : public BulkTrackActionsTest {
+protected:
+    std::vector<bool> armed() {
+        std::vector<bool> out;
+        for (const auto& t : doc().getTracks())
+            out.push_back(t.armed);
+        return out;
+    }
+    std::vector<synth::MonitorMode> monitors() {
+        std::vector<synth::MonitorMode> out;
+        for (const auto& t : doc().getTracks())
+            out.push_back(t.monitorMode);
+        return out;
+    }
+    void clickArm(int trackNumber) {
+        auto& button = row(trackNumber - 1).getArmButton();
+        ASSERT_TRUE(button.onClick);
+        button.onClick();
+    }
+    bool rowKey(int trackNumber, juce::juce_wchar letter) {
+        return row(trackNumber - 1).keyPressed(juce::KeyPress(letter, juce::ModifierKeys(), letter));
+    }
+};
+
+TEST_F(BulkTrackSwitchesTest, ArmOnOneOfTheSelectedRowsGivesEverySelectedRowItsNewStateInOneUndo) {
+    addTracks(4);
+    doc().setTrackArmed(ids()[0], true); // mixed: a toggle of each would disarm this one
+    select({1, 2, 3});
+
+    clickArm(2);
+    EXPECT_EQ(armed(), std::vector<bool>({true, true, true, false})) << "every selected track takes row 2's new state";
+    for (int i = 0; i < 3; ++i)
+        EXPECT_TRUE(row(i).getArmButton().getToggleState()) << "and its light shows it";
+    ASSERT_TRUE(mc->getUndoManager().undo());
+    EXPECT_EQ(armed(), std::vector<bool>({true, false, false, false})) << "one Cmd+Z puts them all back";
+
+    ASSERT_TRUE(rowKey(1, 'r'));
+    EXPECT_EQ(armed(), std::vector<bool>({false, false, false, false})) << "R on an armed row disarms them all";
+}
+
+TEST_F(BulkTrackSwitchesTest, ArmAndMonitorOnARowOutsideTheSelectionActOnItAlone) {
+    addTracks(4);
+    select({1, 2, 3});
+    clickArm(4);
+    EXPECT_EQ(armed(), std::vector<bool>({false, false, false, true}));
+    const auto before = monitors();
+    ASSERT_TRUE(rowKey(4, 'i'));
+    auto after = before;
+    after[3] = monitors()[3];
+    EXPECT_NE(after[3], before[3]);
+    EXPECT_EQ(monitors(), after);
+}
+
+TEST_F(BulkTrackSwitchesTest, ArmSkipsASelectedFolder) {
+    addTracks(2);
+    const auto tracks = ids();
+    const auto folder = doc().groupTracks(tracks, "Group", juce::Colours::orange.getARGB());
+    ASSERT_TRUE(folder.isValid());
+    panel().selectTracks(ids(), tracks[0]); // the folder and its two tracks
+    ASSERT_EQ(panel().selectedTracks().size(), 3u);
+    ASSERT_TRUE(rowKey(2, 'r'));
+    EXPECT_FALSE(doc().getTrack(folder)->armed);
+    EXPECT_TRUE(doc().getTrack(tracks[0])->armed && doc().getTrack(tracks[1])->armed);
+}
+
+TEST_F(BulkTrackSwitchesTest, MonitorSetsEverySelectedAudioTrackToTheActedRowsNewModeInOneUndo) {
+    addTracks(3);
+    addTracks(1, /*midi=*/true);
+    doc().setTrackMonitorMode(ids()[2], synth::MonitorMode::On); // mixed
+    const auto before = monitors();
+    select({1, 2, 3, 4});
+
+    ASSERT_TRUE(rowKey(1, 'i'));
+    const auto mode = monitors()[0];
+    EXPECT_NE(mode, before[0]);
+    EXPECT_EQ(monitors(), std::vector<synth::MonitorMode>({mode, mode, mode, before[3]}))
+        << "the audio tracks take row 1's new mode, the MIDI track has no monitor";
+    ASSERT_TRUE(mc->getUndoManager().undo());
+    EXPECT_EQ(monitors(), before);
+}

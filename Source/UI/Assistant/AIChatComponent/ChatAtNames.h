@@ -24,6 +24,7 @@ public:
      *  chip carries (empty for most). */
     struct Choice {
         juce::String name, kind, detail;
+        juce::String id = {}; ///< the card's, track's or clip's id (namelinks::PartRef)
     };
     static constexpr int kMaxRows = 8;
     static constexpr int kRowHeight = 24; ///< the chips' own height
@@ -56,6 +57,11 @@ public:
     juce::String litSpoken() const;
     /** A row component, for tests (null past the end). */
     juce::Component* rowComponent(int index) const;
+    /** Rows with a size of their own out of all rows, "2/2", for test mode; empty when closed. */
+    juce::String laidOutText() const;
+    /** Test seam: ends the opening slide where it is heading. */
+    void completeSlideForTest() { slide_.completeForTest(); }
+    bool isSlideRunningForTest() const { return slide_.isRunning(); }
 
     void paint(juce::Graphics& g) override;
     void resized() override;

@@ -67,6 +67,40 @@ TEST(TimelineClipLaneRestoreGlide, UndoAndRedoOfALeftTrimGlideTheClipEdge) {
     EXPECT_EQ(r.drawnX(), trimmed);
 }
 
+// Regression test for FRO3191: a note the trim cuts off vanished in one frame while the edge was still gliding over it.
+TEST(TimelineClipLaneRestoreGlide, ARedoneTrimKeepsItsCutNoteUntilTheEdgeLands) {
+    TrimRig r;
+    r.trimLeftEdge();
+    ASSERT_TRUE(r.undo.undo());
+    r.lane.refreshFromDoc();
+    r.lane.getClipGlideForTest().stepForTest(400.0);
+    ASSERT_TRUE(r.undo.redo());
+    r.lane.refreshFromDoc();
+    r.lane.getClipGlideForTest().stepForTest(40.0);
+    ASSERT_EQ(r.doc.getClip(r.clip)->notes.size(), 1u);
+    EXPECT_NE(r.lane.getDrawnNoteXForTest(r.clip, 1), 0.0) << "both notes are still drawn";
+    EXPECT_GT(r.lane.getDrawnNoteXForTest(r.clip, 0), r.lane.getDrawnNoteXForTest(r.clip, 1))
+        << "the cut one, left of it";
+    r.lane.getClipGlideForTest().stepForTest(400.0);
+    EXPECT_EQ(r.lane.getDrawnNoteXForTest(r.clip, 1), 0.0) << "only the clip's own note is left";
+}
+
+TEST(TimelineClipLaneRestoreGlide, ALaterGlideDoesNotBringBackACutNote) {
+    TrimRig r;
+    r.trimLeftEdge();
+    ASSERT_TRUE(r.undo.undo());
+    r.lane.refreshFromDoc();
+    r.lane.getClipGlideForTest().stepForTest(400.0);
+    ASSERT_TRUE(r.undo.redo());
+    r.lane.refreshFromDoc();
+    r.lane.getClipGlideForTest().stepForTest(400.0);
+    ASSERT_TRUE(r.doc.removeNote(r.doc.getClip(r.clip)->notes.front().id));
+    r.lane.refreshFromDoc();
+    r.lane.getClipGlideForTest().retarget(999, {0.0f, 0.0f, 40.0f, 20.0f}, {80.0f, 0.0f, 40.0f, 20.0f}, true, 160.0);
+    ASSERT_TRUE(r.lane.getClipGlideForTest().isAnimating());
+    EXPECT_EQ(r.lane.getDrawnNoteXForTest(r.clip, 0), 0.0) << "the clip has no notes left";
+}
+
 TEST(TimelineClipLaneRestoreGlide, UnderReduceMotionAnUndoneTrimLandsAtOnceAndFadesIn) {
     TrimRig r;
     const int home = r.drawnX();

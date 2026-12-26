@@ -8,6 +8,7 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
+#include "MainComponentUndoHistory.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
@@ -16,9 +17,11 @@
 #include "UI/AddList/AddList.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/EQCompare/EqCompareSource.h"
 #include "UI/Settings/SettingsWindow.h"
 // Generated at CMake CONFIGURE time from local git history -- see the root CMakeLists.txt's
 // "What's New" block. ${CMAKE_BINARY_DIR}/generated is on AppUI's private include path.
@@ -83,8 +86,13 @@ void MainComponent::addCanvasAndPanels() {
         return !GraphEditor::isSingletonIOModule(name) ||
                !GraphEditor::graphHasModuleNamed(audioEngine.getGraph(), name);
     };
+    graphEditor.getCardKeyboard().setEqCompareSource(
+        synth::ui::makeEqCompareProjectSource(audioEngine, timelineDoc, graphEditor.getMacros()));
     graphEditor.onGraphStructureChanged = [this] {
         moduleLibrary.repaint();
+        // An open EQ window looks its compared channels up again, also when a full reconcile follows: an undo that
+        // restores a track makes a new module for it.
+        graphEditor.getCardKeyboard().getEqCompareSource()->sendChangeMessage();
         // Close-on-node-delete. A pure NodeID -> graph lookup — see
         // HostedPluginWindowManager::pruneClosedNodes for why it must never dereference the module a
         // removed node used to carry.
@@ -462,6 +470,8 @@ void MainComponent::assembleToolbar() {
                          {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
                          {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
                          {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
+    if (auto* undoHistoryClose = MainComponentUndoHistory::hintTarget(*this))
+        hintParts.buttons.push_back({undoHistoryClose, "toggleUndoHistory"});
     for (const auto& target : timelinePanel.getShortcutHintTargets())
         hintParts.buttons.push_back(target);
     hintParts.dock = &bottomDock;

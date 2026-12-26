@@ -4,6 +4,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
+#include "MacroCardFaceGrowth.h"
 #include "MacroFaceBodyHost.h"
 #include "MacroFaceGeometry.h"
 #include "MacroFaceMeasure.h"
@@ -81,8 +82,12 @@ void MacroCardComponent::syncFace() {
             faceRebuilt();
         return;
     }
-    if (faceBody_ != nullptr)
-        dropFaceBody(allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph()));
+    if (faceBody_ != nullptr) {
+        const bool alive = allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph());
+        if (alive && builtFace_.has_value())
+            faceGrowth_->faceWillChange(*faceBody_, builtFace_->layout, face.layout);
+        dropFaceBody(alive);
+    }
 
     auto host = std::make_unique<synth::MacroFaceBodyHost>(*this, owner);
     faceHost_ = host.get();
@@ -98,6 +103,7 @@ void MacroCardComponent::syncFace() {
     syncPolyPill();
     faceHost_->tickRings();
     layoutFace();
+    faceGrowth_->faceChanged(*faceBody_);
     repaint();
     faceRebuilt();
 }
@@ -133,6 +139,7 @@ void MacroCardComponent::FaceBodyDeleter::operator()(synth::CardBody* body) cons
 void MacroCardComponent::dropFaceBody(bool processorsAlive) {
     if (faceBody_ == nullptr)
         return;
+    faceGrowth_->releaseControls();
     faceBody_->releaseViews(processorsAlive);
     if (!processorsAlive) // one member went: the marks still let go of the others
         faceBody_->releasePolarityMarks([&graph = owner.getAudioEngine().getGraph()](const juce::AudioProcessor* p) {
@@ -221,12 +228,22 @@ void MacroCardComponent::faceContentChanged() {
     if (faceBody_ == nullptr)
         return;
     const auto size = getFaceSize();
+    if (faceGrowth_->isGliding()) { // its neighbours have their room already
+        setSize(getWidth(), faceGrowth_->heightFor(size.y));
+        layoutFace();
+        return;
+    }
     if (size.y != getHeight() && !portGlide_->isLive()) {
         setSize(getWidth(), size.y);
         faceResized();
         return;
     }
     layoutFace();
+}
+
+void MacroCardComponent::settleFaceGrowth(bool animate) {
+    faceGrowth_->settle(owner.getCardGlide(), CardGlideAnimator::macroKey(macroId), animate && isShowingFace(),
+                        [this] { owner.notifyModuleContentChanged(); });
 }
 
 void MacroCardComponent::faceResized() {
@@ -262,6 +279,17 @@ MacroCardComponent::faceMemberBoxes(const std::vector<std::set<juce::String>>& m
     return macro_preview::faceBoxes(controls, getLocalBounds());
 }
 
+// A face shows no module names, so the tooltip says whose control it is: "Cutoff, in Filter". One that already explains
+// the control keeps its words after that, unless the line would then be longer than a card's tooltip may be.
+static juce::String faceTooltip(const juce::String& name, const juce::String& module, const juce::String& existing) {
+    constexpr int kLongest = 90;
+    const auto lead = module.isNotEmpty() ? name + ", in " + module : name;
+    if (existing.isEmpty() || existing == name)
+        return lead;
+    const auto whole = existing.startsWith(name + ".") ? lead + existing.substring(name.length()) : existing;
+    return whole.length() <= kLongest ? whole : existing;
+}
+
 // Each face control's name and what it is and whose it is, for a screen reader: "Cutoff, knob, Filter".
 void MacroCardComponent::nameFaceControls() {
     if (faceHost_ == nullptr)
@@ -278,9 +306,8 @@ void MacroCardComponent::nameFaceControls() {
             control.widget->setTitle(name);
         control.widget->setDescription(name + ", " + control.kind +
                                        (module.isNotEmpty() ? ", " + module : juce::String()));
-        if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(control.widget);
-            tip != nullptr && tip->getTooltip().isEmpty())
-            tip->setTooltip(name);
+        if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(control.widget))
+            tip->setTooltip(faceTooltip(name, module, tip->getTooltip()));
     }
 }
 

@@ -18,6 +18,8 @@ import re
 import time
 import zlib
 
+import runner_load
+
 STALL_MS = 400  # the default limit of one input command, from sending it to the app's answer
 STALL_COMMANDS = {"click", "wheel", "hover", "mouseDown", "mouseMoveHeld", "mouseUp", "key", "keyDown", "keyUp", "holdModifiers", "drag"}
 DRAG_MS_PER_MOVE = 40  # the `drag` command is many moves in one call: it may take this much more for each
@@ -141,11 +143,9 @@ class TimedApp:
 
 def load_factor():
     """How many times busier than its cores the machine is (1 when idle): a run beside builds and other runs answers
-    slowly for reasons that are not the app's, so the stall limit grows with it."""
-    try:
-        return max(1.0, os.getloadavg()[0] / (os.cpu_count() or 1))
-    except (OSError, AttributeError):
-        return 1.0
+    slowly for reasons that are not the app's, so the stall limit grows with it. Read when a limit is about to fail,
+    from the load average and a live spin of this process (the average lags a burst by a minute)."""
+    return runner_load.machine_slowdown()
 
 
 def stall_message(timed, limit_ms):
@@ -170,6 +170,8 @@ def restore_ratio_message(undo_ms, redo_ms):
     the failure naming both. The allowance grows with the machine's load, like the stall limit. The app answers once the
     restore is done (the call), so this catches a redo whose restore does more than its undo (a card it rebuilds, a pass
     it runs again); the slide that waits on a phase of its own is a count the glide tests hold (`CardGlideMacroTakeOutUndo`)."""
+    if redo_ms <= undo_ms * REDO_RATIO:
+        return ""
     allowed = max(undo_ms * REDO_RATIO, undo_ms + REDO_EXTRA_MS * load_factor())
     if redo_ms <= allowed:
         return ""

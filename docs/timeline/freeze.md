@@ -23,6 +23,10 @@ after the frozen copy and the mono duplication, before the isBypassed/isMuted br
 end of the track's clips that play. When the render finishes, ONE undo step (`recordTimelineChange`) sets `Track::freeze`.
 Cancel or a failure leaves no file and no change. A freeze is refused while recording or while an export or another render runs.
 
+The render pre-rolls like Render to audio does ([what is rendered](render-to-audio.md#what-is-rendered)), so the first notes of the
+copy match live playback. A freeze has no edge fades: the copy is played over its own length with the 2 second tail, so its end is
+silent, and its start is the start of the first clip that plays.
+
 ## Which tracks can freeze
 
 `MainComponentRenderToAudio::freezeProblem` answers in a plain sentence for the status bar; the control stays enabled and a click
@@ -62,6 +66,13 @@ The doc refuses every edit of a frozen track's music, whoever asks (keys, drags,
 frozen track, `addClip`, `addLane` and `moveClipToTrack` into it refuse, and time insert/delete and section moves refuse while any
 track is frozen (they would leave the copy behind). Reading is not locked, and neither are mute, solo, name, colour, fader or
 pan. The UI says why ("Unfreeze <track> to edit it"). Duplicating a frozen track copies the music, unfrozen.
+
+A refused time or section edit (move, place again, option-drag copy, delete with bars, variation switch, or a paste or
+Option copy-drag that would grow a section) changes nothing, adds no undo step and shows one warning toast over the
+timeline, "Unfreeze <track> to move sections or change time", naming the first frozen track. The doc keeps the reason
+(`TimelineDoc::takeRefusal`) and `AppUndoManager::recordTimelineChange`, which every such gesture goes through, reports it
+once (`onTimelineEditRefused`), so a new gesture needs no message of its own. An AI `placeSection` plan is refused before
+it applies and says the same in the reply.
 
 ## Unfreeze
 

@@ -159,6 +159,28 @@ TEST(AutomationLanesBlockMotionTest, UndoOfADuplicateShrinksTheCopyAwayAndRedoGr
     EXPECT_EQ(f.extra(f.track), 2 * one);
 }
 
+// The origin rule (docs/layout/animation.md "Origin"): a lane block grows down from its top edge and shrinks back up
+// into it, so the lane above never moves and the block's top is where it always was.
+TEST(AutomationLanesBlockMotionTest, ALaneBlockGrowsFromAndShrinksToItsTopEdge) {
+    BlockScene f;
+    FadeAnimateGuard animate;
+    const int above = f.header(f.lane)->getY();
+    const int leadY = f.headerY(f.lead);
+    f.duplicate();
+    const auto copy = f.doc.getTrack(f.track)->lanes[1].id;
+    f.lanes().stepBlockMotionForTest(0.5f);
+    const int growingTop = f.header(copy)->getY();
+    EXPECT_EQ(f.header(f.lane)->getY(), above);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(f.header(copy)->getY(), growingTop) << "it grew down from the top it rests at";
+    const int grownLeadY = f.headerY(f.lead);
+
+    ASSERT_TRUE(f.undo.undo());
+    f.lanes().stepBlockMotionForTest(0.5f);
+    EXPECT_EQ(f.header(f.lane)->getY(), above) << "the block closes up into its own top";
+    expectBetween(f.headerY(f.lead), leadY, grownLeadY, "only what is below it moves, upwards");
+}
+
 TEST(AutomationLanesBlockMotionTest, UnderReduceMotionALaneArrivesAndLeavesAtOnce) {
     BlockScene f;
     FadeAnimateGuard reduced(synth::ui::AnimationMode::reduced);

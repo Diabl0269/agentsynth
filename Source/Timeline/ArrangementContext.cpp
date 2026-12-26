@@ -1,5 +1,6 @@
 #include "ArrangementContext.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "Transport/BarSpan.h"
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -141,6 +142,26 @@ juce::String buildTrackBlock(const Track& track, const std::unordered_map<juce::
     return lines.joinIntoString("\n");
 }
 
+// Which beat each bar starts at, only for a song that is not plain 4/4, so "bars 5 to 8" becomes the right beats:
+// `Bars: 3/4 from bar 1 (beat 0, 3 beats a bar); 4/4 from bar 9 (beat 24, 4 beats a bar)`.
+juce::String buildBarsLine(const TempoMapData* meter) {
+    if (meter == nullptr || (!meter->hasMeterChanges() && meter->segment(0).beatsPerBar() == 4.0))
+        return {};
+    juce::StringArray runs;
+    int numerator = 0, denominator = 0;
+    for (int i = 0; i < meter->segmentCount(); ++i) {
+        const auto& s = meter->segment(i);
+        if (s.numerator == numerator && s.denominator == denominator)
+            continue; // a tempo change only
+        numerator = s.numerator;
+        denominator = s.denominator;
+        runs.add(juce::String(numerator) + "/" + juce::String(denominator) + " from bar " +
+                 juce::String(s.startBar + 1) + " (beat " + formatNumber(s.startBeat) + ", " +
+                 formatNumber(s.beatsPerBar()) + " beats a bar)");
+    }
+    return "Bars: " + runs.joinIntoString("; ");
+}
+
 juce::String buildHeader(std::size_t trackCount, const TransportService::PositionSnapshot& transport) {
     juce::String loopPart =
         transport.looping ? "[" + formatNumber(transport.loopStartPpq) + ", " + formatNumber(transport.loopEndPpq) + ")"
@@ -179,7 +200,7 @@ juce::String buildMarkersLine(const std::vector<Marker>& markers, int maxChars) 
 // "(k of n)" when the section plays more than once. Whole entries only, up to a quarter of the budget, with a "+K
 // more" tail. A beat counts in quarter notes; a bar is the time signature's numerator over its denominator.
 juce::String buildSectionsLine(const TimelineDoc& doc, const TransportService::PositionSnapshot& transport,
-                               int maxChars) {
+                               const TempoMapData* meter, int maxChars) {
     const auto& placements = doc.getPlacements();
     if (placements.empty())
         return {};
@@ -193,9 +214,11 @@ juce::String buildSectionsLine(const TimelineDoc& doc, const TransportService::P
         const auto* section = doc.getSection(placement.section);
         if (section == nullptr)
             continue;
-        const int first = static_cast<int>(std::floor(placement.startBeat / barBeats + 1e-9)) + 1;
-        const int last = std::max(
-            first, static_cast<int>(std::ceil((placement.startBeat + section->lengthBeats) / barBeats - 1e-9)));
+        const double end = placement.startBeat + section->lengthBeats;
+        const int first = meter != nullptr ? static_cast<int>(bars::numberAt(meter, placement.startBeat))
+                                           : static_cast<int>(std::floor(placement.startBeat / barBeats + 1e-9)) + 1;
+        const int last = meter != nullptr ? static_cast<int>(bars::lastNumber(meter, placement.startBeat, end))
+                                          : std::max(first, static_cast<int>(std::ceil(end / barBeats - 1e-9)));
         const int total = static_cast<int>(doc.placementsOf(section->id).size());
         juce::String item = "\"" + section->name.replaceCharacters("\r\n", "  ") + "\" " + juce::String(first) + "-" +
                             juce::String(last);
@@ -216,7 +239,8 @@ juce::String buildSectionsLine(const TimelineDoc& doc, const TransportService::P
 } // namespace
 
 juce::String ArrangementContext::summarize(const TimelineDoc& doc, const juce::AudioProcessorGraph& graph,
-                                           const TransportService::PositionSnapshot& transport, int maxChars) {
+                                           const TransportService::PositionSnapshot& transport, int maxChars,
+                                           const TempoMapData* meter) {
     if (doc.isEmpty() && doc.getMarkers().empty() && doc.getPlacements().empty())
         return {};
 
@@ -224,9 +248,11 @@ juce::String ArrangementContext::summarize(const TimelineDoc& doc, const juce::A
     const auto byUuid = buildDisplayNameByUuid(graph);
 
     juce::String result = buildHeader(tracks.size(), transport);
+    if (const auto barsLine = buildBarsLine(meter); barsLine.isNotEmpty())
+        result += "\n" + barsLine;
     if (const auto markers = buildMarkersLine(doc.getMarkers(), maxChars); markers.isNotEmpty())
         result += "\n" + markers;
-    if (const auto sections = buildSectionsLine(doc, transport, maxChars); sections.isNotEmpty())
+    if (const auto sections = buildSectionsLine(doc, transport, meter, maxChars); sections.isNotEmpty())
         result += "\n" + sections;
 
     int includedTracks = 0;

@@ -133,14 +133,13 @@ bool EQCurveComponent::selectAllBands() {
     return true;
 }
 
-// Delete: every selected band that is on goes off in one undo step, and the selection moves to the band after them in
-// chip order (else the last one left), like the other editors. Backspace keeps the selection on the switched-off bands,
-// so Return can bring one back.
-// After a delete the keys keep a band: the next chip along (chip order), else the last one left.
+// Delete: every selected band (on, or switched off and kept) is deleted in one undo step, and the selection moves to
+// the band after them in chip order (else the last one left), like the other editors. After a delete the keys keep a
+// band: the next chip along (chip order), else the last one left.
 void EQCurveComponent::selectNextAfterRemoval(int removedBand) {
     int next = -1;
-    for (int band = 0; band < Module::kMaxBands; ++band) { // the bands that are on, in chip order
-        if (!lastBands[(size_t)band].enabled)
+    for (int band = 0; band < Module::kMaxBands; ++band) { // the bands that have a chip, in chip order
+        if (!lastBands[(size_t)band].shown)
             continue;
         next = band;
         if (band > removedBand)
@@ -152,7 +151,7 @@ void EQCurveComponent::selectNextAfterRemoval(int removedBand) {
 bool EQCurveComponent::removeSelectedBands(bool selectNext) {
     std::vector<int> doomed;
     for (const int band : hold_->selection.selected())
-        if (eqModule.isBandEnabled(band))
+        if (eqModule.isBandShown(band))
             doomed.push_back(band);
     if (doomed.empty())
         return false;

@@ -14,7 +14,7 @@ TEST(AskSynthyMenu, NoItemWithoutAHandler) {
     ask::setHandler(nullptr);
     juce::PopupMenu menu;
     menu.addItem("Other", [] {});
-    ask::appendItem(menu, {});
+    ask::appendItem(menu, sc::Kind::cards, {});
     ask::appendControlItem(menu, "Cutoff", "Filter");
     EXPECT_FALSE(asktest::findAskItem(menu).has_value());
     EXPECT_EQ(menu.getNumItems(), 1);
@@ -25,13 +25,13 @@ TEST(AskSynthyMenu, ItemShowsTheCurrentKeyAndPicksRunSelectBeforeTheAsk) {
     std::vector<juce::String> order;
     juce::PopupMenu menu;
     menu.addItem("Other", [] {});
-    ask::appendItem(menu, [&] { order.push_back("select"); });
+    ask::appendItem(menu, sc::Kind::cards, [&] { order.push_back("select"); });
     const auto item = asktest::findAskItem(menu);
     ASSERT_TRUE(item.has_value());
     EXPECT_EQ(item->shortcutKeyDescription, "Opt+Cmd+A");
     ASSERT_TRUE(item->action != nullptr);
 
-    ask::setHandler([&](const ask::Request& request) { order.push_back(request.pinned ? "pinned" : "selection"); });
+    ask::setHandler([&](const ask::Request& request) { order.push_back(request.control ? "pinned" : "selection"); });
     item->action();
     ASSERT_EQ(order.size(), 2u);
     EXPECT_EQ(order[0], "select");
@@ -43,10 +43,10 @@ TEST(AskSynthyMenu, TheKeyIsReadWhenTheMenuIsBuiltSoARebindShowsAtOnce) {
     juce::String key = "Opt+Cmd+A";
     ask::setKeyTextProvider([&key] { return key; });
     juce::PopupMenu first;
-    ask::appendItem(first, {});
+    ask::appendItem(first, sc::Kind::cards, {});
     key = "Ctrl+K";
     juce::PopupMenu second;
-    ask::appendItem(second, {});
+    ask::appendItem(second, sc::Kind::cards, {});
     EXPECT_EQ(asktest::findAskItem(first)->shortcutKeyDescription, "Opt+Cmd+A");
     EXPECT_EQ(asktest::findAskItem(second)->shortcutKeyDescription, "Ctrl+K");
 }
@@ -59,20 +59,20 @@ TEST(AskSynthyMenu, AControlItemPinsTheControlOnItsOwner) {
     ASSERT_TRUE(item.has_value());
     item->action();
     ASSERT_EQ(guard.asks.size(), 1u);
-    ASSERT_TRUE(guard.asks[0].pinned.has_value());
-    EXPECT_EQ(guard.asks[0].pinned->kind, sc::Kind::pinned);
-    EXPECT_EQ(guard.asks[0].pinned->full, "Cutoff on Filter");
+    ASSERT_TRUE(guard.asks[0].control.has_value());
+    EXPECT_EQ(guard.asks[0].control->kind, sc::Kind::pinned);
+    EXPECT_EQ(guard.asks[0].control->full, "Cutoff on Filter");
 
     juce::PopupMenu bare;
     ask::appendControlItem(bare, "Play/Stop", {});
     asktest::findAskItem(bare)->action();
-    EXPECT_EQ(guard.asks[1].pinned->full, "Play/Stop");
+    EXPECT_EQ(guard.asks[1].control->full, "Play/Stop");
 }
 
 TEST(AskSynthyMenu, ALeadingSeparatorIsDroppedSoAMenuOfOneItemShowsNoStrayLine) {
     asktest::HandlerGuard guard;
     juce::PopupMenu menu;
-    ask::appendItem(menu, {});
+    ask::appendItem(menu, sc::Kind::cards, {});
     juce::PopupMenu::MenuItemIterator it(menu);
     ASSERT_TRUE(it.next());
     EXPECT_FALSE(it.getItem().isSeparator);

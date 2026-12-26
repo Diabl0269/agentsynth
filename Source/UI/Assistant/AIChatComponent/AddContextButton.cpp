@@ -48,11 +48,13 @@ juce::PopupMenu menuOf(const std::vector<AddContextButton::Item>& items) {
             menu.addSubMenu(item.label, menuOf(item.children()), item.enabled);
             continue;
         }
-        juce::PopupMenu::Item entry(item.label);
+        const auto reason = item.unavailable ? item.unavailable() : juce::String();
+        juce::PopupMenu::Item entry(reason.isEmpty() ? item.label : item.label + " (" + reason + ")");
         if (item.keyText)
             entry.shortcutKeyDescription = item.keyText();
         entry.action = item.run;
-        entry.isEnabled = item.enabled;
+        entry.isEnabled = item.enabled && reason.isEmpty();
+        entry.isTicked = item.ticked && item.ticked();
         menu.addItem(std::move(entry));
     }
     return menu;

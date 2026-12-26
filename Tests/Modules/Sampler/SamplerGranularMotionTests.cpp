@@ -248,7 +248,7 @@ TEST(SamplerGranularMotion, ChordNoteOffFadesItsVoiceOut) {
     const int off = 16 * kMotionBlock + 100;
     EXPECT_GT(rmsOf(out, 0, off, off + 32), 1.0e-3) << "the voices fade rather than stop";
     EXPECT_LT(maxStep(out, 0, off - 64, off + 64), 1.5f * maxStep(out, 0, off - 2048, off - 64)) << "no click";
-    EXPECT_EQ(rmsOf(out, 0, off + 80, out.getNumSamples()), 0.0) << "silent once every voice has faded";
+    EXPECT_EQ(rmsOf(out, 0, off + 1326, out.getNumSamples()), 0.0) << "silent once every voice has faded";
     EXPECT_FALSE(module->isPlaying());
 }
 

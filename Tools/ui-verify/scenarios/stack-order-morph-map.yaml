@@ -31,7 +31,7 @@ steps:
   # Press where the two overlap (the lower dot's own centre) and drag up: only the dot on top may move.
   - drag: {from: morphDot0, to: morphDot0, toY: -20}
   - wait: {settleMs: 900}
-  - expect: {id: morphDot0, title: "Dot 1 of 3, shape Rise, position X 90%, Y 55%"}
-  - expect: {id: morphDot1, title: "Dot 2 of 3, shape Pulse, position X 85%, Y 26%"}
+  - expect: {id: morphDot0, title: "Dot 1 of 3, shape Rise, position X 89%, Y 55%"}
+  - expect: {id: morphDot1, title: "Dot 2 of 3, shape Pulse, position X 85%, Y 27%"}
   - expect: {id: morphMapState, topDot: 1}
   - mark: {check: 1, name: press-on-overlap-grabs-top}

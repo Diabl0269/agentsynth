@@ -1,0 +1,22 @@
+# Gap: with many tracks the tempo had no home that stays in view.
+#
+# What a user does: opens a song with 30 tracks, shows the timeline in the main area, opens the tempo lane with the
+# Tempo button, then scrolls the track list all the way down: the lane stays pinned under the ruler, above the last
+# tracks, and the Tempo button stays beside Add.
+record: true
+motion: true
+save_project: tempo lane many tracks
+steps:
+  - openProject: {path: "${FIXTURES}/many-tracks.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTempoLaneButton}
+  - expect: {id: timelineTempoCurve, showing: true, within_ms: 2000}
+  - glide: {name: scroll-to-the-bottom, do: {wheel: {id: timelineTrackHeaderViewport, dy: -0.6, count: 40, everyMs: 12}}}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineTempoCurve, showing: true}
+  - expect: {id: timelineTempoLaneButton, showing: true}
+  - mark: {check: 3, name: lane-in-view-at-the-bottom}

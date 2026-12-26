@@ -24,7 +24,6 @@ using namespace detail;
 using synth::LfoCustomWave;
 using synth::ui::CurveHitKind;
 using synth::ui::CurveHitResult;
-using synth::ui::CurvePlayhead;
 
 namespace {
 
@@ -43,8 +42,8 @@ LFOModule* asLfo(juce::AudioProcessor* module) { return dynamic_cast<LFOModule*>
 
 /** The shape the morph cursor is on: the one the small curve editor shows and edits (shape 0 with one shape). */
 int nearestLfoShape(const LFOModule& lfo) {
-    return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(),
-                                           lfo.getCurrentMorphY());
+    return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(), lfo.getCurrentMorphY(),
+                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt);
 }
 
 /** The curve editor's accessible name says which shape it edits once there is a choice. */
@@ -93,8 +92,8 @@ void ModuleComponent::createLfoCardControls() {
         morphCard_->openEditor(lfoEditedShape_);
         return true;
     };
-    lfoCurveEditor->onContextMenu = [this](const juce::MouseEvent& e, CurveHitResult hit) {
-        showLfoWaveContextMenu(e, hit);
+    lfoCurveEditor->onContextMenu = [this](const juce::MouseEvent&, CurveHitResult hit) {
+        showLfoWaveContextMenu(hit);
     };
 
     lfoGridCombo = std::make_unique<synth::ui::NoteLengthBox>();
@@ -248,7 +247,7 @@ void ModuleComponent::setLfoGridDivisions(int n) {
         synth::ui::curvegrid::applyDivisions(*lfoCurveEditor, n, synth::ui::CurveEditorComponent::CurveGrid{4, 2});
 }
 
-void ModuleComponent::showLfoWaveContextMenu(const juce::MouseEvent&, CurveHitResult hit) {
+void ModuleComponent::showLfoWaveContextMenu(CurveHitResult hit) {
     if (lfoCurveEditor == nullptr)
         return;
 
@@ -288,6 +287,9 @@ void ModuleComponent::showLfoWaveContextMenu(const juce::MouseEvent&, CurveHitRe
         });
     }
     menu.addSubMenu("Grid", gridMenu);
+    juce::PopupMenu markerMenu;
+    synth::ui::addCurveMarkerStyleItems(markerMenu, markerStyleSettings());
+    menu.addSubMenu("Marker", markerMenu);
 
     showContextMenuHook_(menu);
 }
@@ -299,21 +301,7 @@ void ModuleComponent::updateLfoWavePlayhead() {
     // The cursor moved onto another shape (its knobs, the map, a cable, undo): the editor follows it.
     if (!lfoCurveGestureActive && nearestLfoShape(*lfo) != lfoEditedShape_)
         syncLfoCurveFromModule();
-    if (!lfoCurveEditor->isVisible())
-        return;
-
-    const double phase = (double)lfo->getPhaseForUI();
-    CurvePlayhead playhead = lfoCurveEditor->getModel().playheadForX(phase);
-    // Quantise to whole editor pixels so setPlayhead's unchanged-value early return skips
-    // redundant repaints (spec section 1 "Playhead").
-    const auto geometry =
-        synth::ui::CurveEditorGeometry(lfoCurveEditor->getModel(), lfoCurveEditor->getLocalBounds().toFloat());
-    const float segmentPx = std::abs(
-        geometry.nodePosition(juce::jmin(playhead.segment + 1, lfoCurveEditor->getModel().getNumNodes() - 1)).x -
-        geometry.nodePosition(playhead.segment).x);
-    if (segmentPx > 0.0f)
-        playhead.progress = std::round(playhead.progress * segmentPx) / segmentPx;
-    lfoCurveEditor->setPlayhead(playhead);
+    pollCurveMarker();
 }
 
 int ModuleComponent::layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply) {

@@ -261,8 +261,10 @@ void RemoteEngine::expireIdleGestures() {
     const double now = clock_();
     for (auto it = gestures_.begin(); it != gestures_.end();) {
         if (it->second.gestureActive && now - it->second.lastEventMs >= kGestureIdleMs) {
-            if (it->second.param != nullptr)
+            if (it->second.param != nullptr) {
+                reportStillGesture(it->second.param, now - it->second.lastEventMs);
                 it->second.param->endChangeGesture();
+            }
             it = gestures_.erase(it);
         } else {
             ++it;

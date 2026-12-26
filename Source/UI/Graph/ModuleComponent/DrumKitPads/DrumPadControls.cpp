@@ -6,6 +6,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/TuneScaleSnap.h"
 #include "UI/Layout/FollowKeyField.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -17,8 +18,7 @@ using synth::drums::PadKind;
 namespace {
 
 constexpr std::array<const char*, 4> kFieldWords = {"Level", "Tune", "Decay", "Start"};
-constexpr float kDot = 8.0f;
-constexpr int kDotSpace = 14;
+constexpr int kSwatchSpace = DrumPadControls::kSwatchSize + 6;
 
 bool showsStart(const synth::drums::Pad& pad) { return pad.kind == PadKind::File; }
 bool isInstrument(const synth::drums::Pad& pad) { return pad.kind == PadKind::Instrument; }
@@ -67,6 +67,14 @@ bool DrumPadControls::ShownSwitch::keyPressed(const juce::KeyPress& key) {
     return juce::ToggleButton::keyPressed(key);
 }
 
+bool DrumPadControls::Swatch::keyPressed(const juce::KeyPress& key) {
+    if (key.isKeyCode(juce::KeyPress::escapeKey) && !key.getModifiers().isAnyModifierKeyDown() && onEscape) {
+        onEscape();
+        return true;
+    }
+    return ColourSwatchButton::keyPressed(key);
+}
+
 // The parameter's own change (a pick, an undo, automation) tells the panel what was shown before it, so the panel can
 // glide; a change the user makes tells it to stop gliding that knob. Which is which: a change that comes from the
 // parameter finds the parameter already at the new value, one from the knob finds it still at the old one.
@@ -101,6 +109,19 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
     noteCaption_.setFont(synth::theme::AppLookAndFeel::uiFont(12.0f));
     noteCaption_.setJustificationType(juce::Justification::centredRight);
     noteCaption_.setMinimumHorizontalScale(1.0f);
+    swatch_.setComponentID("drumPadColour");
+    swatch_.setWantsKeyboardFocus(true);
+    swatch_.onClick = [this] { openColourForKeyboardFocus(); };
+    swatch_.onEscape = [this] {
+        if (onEscape)
+            onEscape();
+    };
+    colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
+    colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
+        swatch_.colour = colourGlide_->drawn(colourPad_, colour_);
+        swatch_.repaint();
+    });
+    addAndMakeVisible(swatch_);
     addAndMakeVisible(name_);
     addAndMakeVisible(noteCaption_);
     note_.setComponentID("drumPadNote");
@@ -147,7 +168,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
     };
     addChildComponent(open_);
     pitch_.setComponentID("drumPadPitch");
-    pitch_.setTooltip("The note this pad sends to its instrument, before Tune");
+    pitch_.setTooltip("Sound's pitch: the note this pad's instrument plays, before Tune.");
     pitch_.setTypable(true);
     pitch_.onStep = [this](int delta) {
         if (onPitchStep)
@@ -171,6 +192,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
             onShownChanged(bound_, shown_.getToggleState());
     };
     addAndMakeVisible(shown_);
+    setUpFollowControls();
     valueGlide_.onDirty = [this](juce::Rectangle<int>) {
         applyDrawnValues();
         repaintCardAroundKnobs();
@@ -201,6 +223,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
 DrumPadControls::~DrumPadControls() {
     columnDriver_.stop(updater_);
     ringDriver_.stop(updater_);
+    dimDriver_.stop(updater_);
 }
 
 // ---- Binding ----
@@ -256,7 +279,9 @@ void DrumPadControls::refresh() {
     setTitle(pad.name + " controls");
     name_.setText(pad.name, juce::dontSendNotification);
     refreshNote(pad);
-    dot_ = drumLaneForPitch(pad.sound >= 0 ? pad.sound : pad.note).colour;
+    refreshColour();
+    swatch_.setTitle("Colour for " + pad.name);
+    swatch_.setTooltip("Choose " + pad.name + "'s colour (" + juce::String::fromUTF8("\xe2\x8c\xa5") + "C)");
     refreshShownSwitch();
     refreshTuneKey();
     for (size_t f = 0; f < knobs_.size(); ++f) {
@@ -268,6 +293,8 @@ void DrumPadControls::refresh() {
             onKnobBound(knobs_[f], kit_.padParameter(bound_, (PadParam)f));
     }
     refreshSoundRow(pad);
+    refreshRoot(pad);
+    refreshFollow();
     // A recording plays out at its own length and an instrument shapes its own notes, so the Decay has nothing to
     // shape (it stays operable, like every dimmed control).
     const bool moot = kit_.padPlaysRecording(bound_) || isInstrument(pad);
@@ -276,7 +303,7 @@ void DrumPadControls::refresh() {
         decay.getProperties().set(synth::theme::AppLookAndFeel::kDimmedProperty, moot);
         decay.repaint();
     }
-    // Start, Plays pitch and Open fade in and out with the pad's kind; the layout follows the kind, not the fades.
+    // Start, Sound's pitch and Open fade in and out with the pad's kind; the layout follows the kind, not the fades.
     startOn_ = showsStart(pad);
     pitchOn_ = isInstrument(pad);
     openOn_ = pitchOn_;
@@ -287,14 +314,40 @@ void DrumPadControls::refresh() {
     repaint();
 }
 
+// A pick shows the new pad's colour at once, like the rest of the header; only an undo or redo eases it.
+void DrumPadControls::refreshColour() {
+    if (bound_ < 0)
+        return;
+    const auto now = padColour(bound_, kit_.pad(bound_));
+    const bool restored = colourGlide_->takeRestore();
+    if (colourPad_ == bound_)
+        colourGlide_->note(bound_, colour_, now, restored);
+    else
+        colourGlide_->forget(bound_);
+    colourPad_ = bound_;
+    colour_ = now;
+    // Only when it moved: this runs every tick, and a playing kit must not repaint anything but its LED.
+    if (const auto drawn = colourGlide_->drawn(bound_, now); drawn != swatch_.colour) {
+        swatch_.colour = drawn;
+        swatch_.repaint();
+    }
+}
+
+bool DrumPadControls::openColourForKeyboardFocus() {
+    if (bound_ < 0 || !onPickColour)
+        return false;
+    onPickColour(bound_);
+    return true;
+}
+
 // The note field says which key plays the pad (a drum map's input note), apart from the pitch Tune gives the drum.
 void DrumPadControls::refreshNote(const synth::drums::Pad& pad) {
     note_.setRange(0, 127, synth::drums::defaultPad(bound_).note);
     note_.setValue(pad.note);
     note_.setValueText(synth::drums::noteName(pad.note) + " (" + juce::String(pad.note) + ")");
-    note_.setTitle("Plays on key for " + pad.name);
-    note_.setTooltip(pad.name + " plays when this note arrives (" + synth::drums::noteName(pad.note) +
-                     "), not the drum's pitch (Tune does)");
+    note_.setTitle("Trigger key for " + pad.name);
+    note_.setTooltip("Trigger key: " + pad.name + " plays when this key arrives (" + synth::drums::noteName(pad.note) +
+                     "). It is not the pitch you hear.");
     note_.setDescription("A key, a clip or a controller sending this note triggers the pad. Type a note such as C1 or "
                          "a number; Cmd-click resets");
     noteCaption_.setTooltip({});
@@ -344,7 +397,8 @@ void DrumPadControls::showPad(int index, bool animate) {
 void DrumPadControls::resized() {
     auto area = getLocalBounds();
     auto header = area.removeFromTop(kHeaderHeight);
-    header.removeFromLeft(kDotSpace);
+    swatch_.setBounds(
+        header.removeFromLeft(kSwatchSpace).withSizeKeepingCentre(kSwatchSpace, kSwatchSize).withWidth(kSwatchSize));
     note_.setBounds(header.removeFromRight(note_.getIdealWidth(kHeaderHeight)));
     noteCaption_.setBounds(header.removeFromRight(kNoteCaptionWidth));
     name_.setBounds(header);
@@ -355,22 +409,23 @@ void DrumPadControls::resized() {
         open_.setBounds(row.removeFromRight(TrackShowModuleButton::kSize)
                             .withSizeKeepingCentre(TrackShowModuleButton::kSize, TrackShowModuleButton::kSize));
     row.removeFromRight(openOn_ ? kRowGap : 0);
+    if (rootOn_) {
+        root_.setBounds(row.removeFromRight(root_.getIdealWidth(synth::cardbody::kRowHeight)));
+        rootCaption_.setBounds(row.removeFromRight(kRootCaptionWidth));
+        row.removeFromRight(kRowGap);
+    }
     sound_.setBounds(row);
     area.removeFromTop(kRowGap);
     auto tuneRow = area.removeFromBottom(kShownHeight);
     tuneKeyLabel_.setBounds(tuneRow.removeFromLeft(kTuneKeyLabelWidth));
     tuneKey_->setBounds(tuneRow);
     area.removeFromBottom(kTuneKeyGap);
-    shown_.setBounds(area.removeFromBottom(kShownHeight).withWidth(juce::jmin(area.getWidth(), 118)));
+    auto shownRow = area.removeFromBottom(kShownHeight);
+    shown_.setBounds(shownRow.removeFromLeft(juce::jmin(shownRow.getWidth(), kShownWidth)));
+    followTick_.setBounds(shownRow.withWidth(juce::jmin(shownRow.getWidth(), kFollowTickWidth)));
+    readout_.setBounds(shownRow.withTrimmedLeft(tickOn_ ? kFollowTickWidth : 0));
     area.removeFromBottom(kShownGap);
     layoutColumns(area);
-}
-
-void DrumPadControls::paint(juce::Graphics& g) {
-    if (bound_ < 0)
-        return;
-    g.setColour(dot_);
-    g.fillEllipse(0.0f, ((float)kHeaderHeight - kDot) * 0.5f, kDot, kDot);
 }
 
 // The captions read in the theme's muted text, a step toward the primary text so it stays above 4.5:1 on a light card,
@@ -380,10 +435,13 @@ void DrumPadControls::lookAndFeelChanged() {
     const auto muted = colors.textMuted.interpolatedWith(colors.textPrimary, 0.2f);
     noteCaption_.setColour(juce::Label::textColourId, muted);
     tuneKeyLabel_.setColour(juce::Label::textColourId, muted);
+    rootCaption_.setColour(juce::Label::textColourId, muted);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> DrumPadControls::createAccessibilityHandler() {
     return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
 }
+
+void DrumPadControls::setUndoManager(AppUndoManager* undo) { colourGlide_->setUndoManager(undo); }
 
 } // namespace synth::ui

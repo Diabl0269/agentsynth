@@ -1,0 +1,49 @@
+# Bug: a mixer bus's inserts never processed what was sent to it, right-click Remove on the bus's first insert (the Gate)
+# did nothing, and a bus emptied of inserts lost its "+ Insert" row. The empty list also read "(no inserts)".
+#
+# What a user does:
+#   1. Starts a new project, opens the Mixer and presses Add Bus: the bus column lists Gate, Parametric EQ, Compressor.
+#   2. Right-clicks the first insert (the Gate) and picks Remove: it goes (proof 1).
+#   3. Removes the other two the same way: the list is empty and still shows "+ Insert" (proof 2).
+#   4. Presses "+ Insert" and picks Reverb: the Reverb is the bus's one insert and "+ Insert" is still there (proof 3).
+record: true
+save_project: fro2859 bus inserts
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: Mixer}
+  - wait: {}
+  - click: {id: Add Bus}
+  - wait: {settleMs: 800}
+  - expect: {id: "Gate, bypassed", showing: true, within_ms: 3000}
+  - click: {id: mixerInsertList, x: 20, y: 9, button: right}      # the bus's first insert, the Gate
+  - wait: {settleMs: 400}
+  - key: {keys: down}                                              # Move Up and Move Down are off on a bus's first row: Remove
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - hover: {id: statusBarStrip}                                    # no tooltip over the rows
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: gate-removed}
+  - click: {id: mixerInsertList, x: 20, y: 9, button: right}      # now the EQ
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: mixerInsertList, x: 20, y: 9, button: right}      # the Compressor, alone
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: empty-bus-keeps-insert}
+  - click: {id: mixerInsertList, x: 20, y: 9}                      # "+ Insert"
+  - wait: {settleMs: 600}
+  - type: {text: reverb}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "Reverb", showing: true, within_ms: 3000}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: reverb-added}

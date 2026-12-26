@@ -7,6 +7,7 @@ target_sources(Core PRIVATE
     Source/UI/Theme/DepthLevel.cpp
     Source/UI/Theme/CardDepth.h
     Source/UI/Theme/CardDepth.cpp
+    Source/UI/Theme/PopoverTheme.cpp
     Source/UI/Theme/IconTileDepth.h
     Source/UI/Theme/IconTileDepth.cpp
     Source/UI/Theme/ControlDepth.h

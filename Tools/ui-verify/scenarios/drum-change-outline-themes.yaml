@@ -45,7 +45,7 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 600}
   - key: {keys: escape}
-  - wait: {}
+  - wait: {settleMs: 600} # the main window takes the keys back a moment after Settings closes
   # neon
   - key: {keys: cmd+z}
   - mark: {check: 1, name: undo-neon}
@@ -66,7 +66,7 @@ steps:
   - click: {id: "Theme gallery", x: 200, y: 120}
   - wait: {settleMs: 600}
   - key: {keys: escape}
-  - wait: {}
+  - wait: {settleMs: 600} # the main window takes the keys back a moment after Settings closes
   # warm
   - key: {keys: cmd+z}
   - mark: {check: 1, name: undo-warm}
@@ -89,7 +89,7 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 600}
   - key: {keys: escape}
-  - wait: {}
+  - wait: {settleMs: 600} # the main window takes the keys back a moment after Settings closes
   # daylight
   - key: {keys: cmd+z}
   - mark: {check: 1, name: undo-daylight}

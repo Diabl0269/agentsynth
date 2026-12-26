@@ -4,6 +4,7 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MasterSplice.h"
 #include "Mixer/MixerModel/MixerModel.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "MixerModelTestFixture.h"
 
@@ -222,10 +223,10 @@ TEST(MixerModelBusColumnTests, ANewlyCreatedBusListsItsBypassedEqAndCompressorIn
     EXPECT_EQ(busColumn.sourceNodeId, NodeID{}) << "a bus's own chain has no external source";
 }
 
-// A send lands on the SAME strip input channels (ch0/kRightBase) an insert's own output would
-// (docs/mixer/sends-and-buses.md D2) -- so without the ChannelStripModule-predecessor exclusion, a wired send
-// would either misclassify the bus's own chain as "branching" (losing add/reorder/remove) or have
-// the walk wander into the SENDING strip's own chain and list its inserts as this bus's.
+// A send lands on the head of the bus's own chain, whose input channels are the ones an insert's own output
+// would land on (docs/mixer/sends-and-buses.md D2) -- so without the ChannelStripModule-predecessor exclusion, a wired
+// send would either misclassify the bus's own chain as "branching" (losing add/reorder/remove) or have the walk wander
+// into the SENDING strip's own chain and list its inserts as this bus's.
 TEST(MixerModelBusColumnTests, ASendWiredIntoABusIsNeverListedAsAnInsertAndStaysLinear) {
     AudioEngine engine;
     auto& graph = engine.getGraph();
@@ -242,7 +243,10 @@ TEST(MixerModelBusColumnTests, ASendWiredIntoABusIsNeverListedAsAnInsertAndStays
     ASSERT_NE(channel.strip, nullptr);
 
     ASSERT_EQ(synth::addSend(graph, rig.strip->nodeID, channel.strip->nodeID), 0)
-        << "the source strip's send lands on the bus's own strip ch0/kRightBase";
+        << "the source strip's send lands on the head of the bus's own chain";
+    EXPECT_NE(synth::busChainHead(graph, channel.strip->nodeID), channel.strip->nodeID);
+    EXPECT_TRUE(graph.isConnected({{rig.strip->nodeID, ChannelStripModule::sendLeftChannel(0)},
+                                   {synth::busChainHead(graph, channel.strip->nodeID), 0}}));
 
     const auto snapshot = synth::buildMixerSnapshot(graph, doc, macros);
     const auto* busColumn = columnFor(snapshot, channel.strip->nodeID);

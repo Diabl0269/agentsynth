@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Layout/FocusVisible.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -55,7 +56,9 @@ private:
         SettingsTabs& owner_;
     };
 
-    bool isStripFocused() const { return shownFocusedForTest_ || stripFocus_.hasKeyboardFocus(false); }
+    bool isStripRingShown() const {
+        return shownFocusedForTest_ || (stripFocus_.hasKeyboardFocus(false) && synth::ui::focusMarksShown());
+    }
 
     StripFocus stripFocus_{*this};
     bool shownFocusedForTest_ = false;

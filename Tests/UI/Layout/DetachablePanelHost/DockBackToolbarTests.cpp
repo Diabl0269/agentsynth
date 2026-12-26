@@ -103,21 +103,21 @@ void exerciseHost(synth::ui::DetachablePanelHost& host, juce::Component& panel, 
 } // namespace
 
 TEST(DockBackToolbarTest, MixerToolbarCarriesTheButtonOnlyWhileDetached) {
-    PersistedKeysGuard keysGuard({"mixerWindowBounds"});
+    PersistedKeysGuard keysGuard({"mixerWindowBounds", "bottomDockActiveTab"});
     MainComponent mc(std::make_unique<MockProviderDBT>());
     mc.setSize(1400, 900);
     exerciseHost(mc.getBottomDock().getMixerHost(), mc.getBottomDock().getMixerPanel(), kMinimumWindowWidth);
 }
 
 TEST(DockBackToolbarTest, TimelineTransportRowCarriesTheButtonOnlyWhileDetached) {
-    PersistedKeysGuard keysGuard({"timelineWindowBounds"});
+    PersistedKeysGuard keysGuard({"timelineWindowBounds", "bottomDockActiveTab"});
     MainComponent mc(std::make_unique<MockProviderDBT>());
     mc.setSize(1400, 900);
     exerciseHost(mc.getBottomDock().getTimelineHost(), mc.getTimelinePanel(), kMinimumWindowWidth);
 }
 
 TEST(DockBackToolbarTest, ControllersToolbarCarriesTheButtonOnlyWhileDetached) {
-    PersistedKeysGuard keysGuard({"midiRemoteWindowBounds"});
+    PersistedKeysGuard keysGuard({"midiRemoteWindowBounds", "bottomDockActiveTab"});
     MainComponent mc(std::make_unique<MockProviderDBT>());
     mc.setSize(1400, 900);
     exerciseHost(mc.getBottomDock().getMidiRemoteHost(), mc.getBottomDock().getMidiRemotePanel(),

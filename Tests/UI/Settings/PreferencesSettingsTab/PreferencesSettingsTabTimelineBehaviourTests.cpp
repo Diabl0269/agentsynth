@@ -376,6 +376,49 @@ TEST_F(PreferencesSettingsTabTest, FollowPlayheadPointFieldClampsCommitsAndPersi
     EXPECT_EQ(appProperties.getUserSettings()->getIntValue("timelineFollowPointPercent"), 90);
 }
 
+// "Automation: take the knob back after": seconds with the unit beside it, 0 to 2, 0.25 to start with. An empty field
+// is no answer and shows the stored wait again; a decimal comma counts.
+TEST_F(PreferencesSettingsTabTest, TheHandWaitFieldClampsCommitsAndPersists) {
+    PreferencesSettingsTab tab(appProperties);
+    tab.setSize(500, 1200);
+    juce::TextEditor* field = nullptr;
+    juce::Label* unit = nullptr;
+    for (auto* child : descendantsOf(tab))
+        if (auto* te = dynamic_cast<juce::TextEditor*>(child);
+            te != nullptr && te->getTitle().startsWith("Automation: take the knob back after"))
+            field = te;
+    ASSERT_NE(field, nullptr);
+    EXPECT_EQ(field->getText(), "0.25");
+    EXPECT_FALSE(field->getTooltip().isEmpty());
+    for (auto* child : descendantsOf(tab))
+        if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText() == "seconds")
+            unit = label;
+    ASSERT_NE(unit, nullptr);
+    EXPECT_EQ(unit->getY(), field->getY());
+    EXPECT_GE(unit->getX(), field->getRight());
+
+    const auto type = [&](const char* text) {
+        field->setText(text, juce::dontSendNotification);
+        field->onReturnKey();
+        return field->getText();
+    };
+    auto* settings = appProperties.getUserSettings();
+    EXPECT_EQ(type("1"), "1");
+    EXPECT_DOUBLE_EQ(settings->getDoubleValue("automationHandWaitSeconds"), 1.0);
+    EXPECT_EQ(type(""), "1") << "an empty field goes back to the stored wait";
+    EXPECT_EQ(type("9"), "2");
+    EXPECT_EQ(type("0"), "0");
+    EXPECT_DOUBLE_EQ(settings->getDoubleValue("automationHandWaitSeconds", 7.0), 0.0);
+    EXPECT_EQ(type("0,5"), "0.5");
+
+    PreferencesSettingsTab again(appProperties);
+    bool shown = false;
+    for (auto* child : descendantsOf(again))
+        if (auto* te = dynamic_cast<juce::TextEditor*>(child); te != nullptr && te->getTitle() == field->getTitle())
+            shown = te->getText() == "0.5";
+    EXPECT_TRUE(shown) << "a fresh tab shows the saved wait";
+}
+
 // The "Duplicate points" combo: default "Right after the last point", a choice persists and applies app-wide at once,
 // and a fresh tab shows the saved choice.
 namespace {

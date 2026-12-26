@@ -225,7 +225,8 @@ int layoutRun(const CardBodyPlan& plan, juce::AudioProcessor* module, const std:
     if (isGridKind(kind)) {
         std::vector<cardbody::GridCell> grid;
         for (size_t i = 0; i < run.size(); ++i)
-            grid.push_back({captioned[i], gridCellHeight(run[i].runKind), gridWidgetWidth(run[i].runKind)});
+            grid.push_back({captioned[i], gridCellHeight(run[i].runKind), gridWidgetWidth(run[i].runKind),
+                            cardBodyFeelRoom(plan, run[i].group, run[i].item)});
         y = cardbody::layoutMixedGridRun(grid, columns, y, g, apply);
     } else if (kind == Kind::XYPad) {
         std::vector<cardbody::GridCell> pads;
@@ -270,7 +271,9 @@ struct FreeCell {
 juce::Point<int> cellSizeOf(const CardBodyPlan& plan, const Cell& cell, int columns, const cardbody::BodyGeometry& g) {
     if (cell.runKind == Kind::XYPad && cell.item >= 0)
         return cardBodyCellSize(plan.items[(size_t)cell.item], columns, g);
-    return cardBodyCellSize(cell.runKind, columns, g);
+    auto size = cardBodyCellSize(cell.runKind, columns, g);
+    size.y += cardBodyFeelRoom(plan, cell.group, cell.item); // the S | T | D picker under a length knob
+    return size;
 }
 
 // The cell's natural size: a view's by its factory, any other kind's by cardBodyCellSize.

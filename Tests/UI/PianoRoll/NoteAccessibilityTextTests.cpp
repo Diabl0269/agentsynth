@@ -9,12 +9,12 @@ using synth::ui::describeNotePitch;
 using synth::ui::describeNotePosition;
 using synth::ui::describeRollForAccessibility;
 
-TEST(NoteAccessibilityTextTest, PitchNamesUseTheKeysColumnOctaveNumbering) {
-    EXPECT_EQ(describeNotePitch(60), "C4");
-    EXPECT_EQ(describeNotePitch(61), "C#4");
-    EXPECT_EQ(describeNotePitch(69), "A4");
-    EXPECT_EQ(describeNotePitch(0), "C-1");
-    EXPECT_EQ(describeNotePitch(127), "G9");
+TEST(NoteAccessibilityTextTest, PitchNamesUseTheAppsOctaveNumbering) {
+    EXPECT_EQ(describeNotePitch(60), "C3");
+    EXPECT_EQ(describeNotePitch(61), "C#3");
+    EXPECT_EQ(describeNotePitch(69), "A3");
+    EXPECT_EQ(describeNotePitch(0), "C-2");
+    EXPECT_EQ(describeNotePitch(127), "G8");
 }
 
 TEST(NoteAccessibilityTextTest, PositionIsOneBasedBarAndBeat) {
@@ -46,7 +46,7 @@ TEST(NoteAccessibilityTextTest, NoteDescriptionReadsPitchPositionLengthVelocity)
     note.pitch = 60;
     note.lengthBeats = 0.5;
     note.velocity = 100;
-    EXPECT_EQ(describeNoteForAccessibility(note, 4.0, 4.0), "C4, bar 2 beat 1, length 1/8, velocity 100");
+    EXPECT_EQ(describeNoteForAccessibility(note, 4.0, 4.0), "C3, bar 2 beat 1, length 1/8, velocity 100");
 }
 
 TEST(NoteAccessibilityTextTest, RollWithoutAFocusedNoteReadsClipNameAndCount) {

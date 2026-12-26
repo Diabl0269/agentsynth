@@ -12,6 +12,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <set>
@@ -45,11 +46,11 @@ struct TopBarFixture {
                                           &bar.getRecordButton(),
                                           &bar.getLoopButton(),
                                           &bar.getMetronomeButton(),
-                                          &bar.getMetronomeOptionsButton(),
-                                          &bar.getCountInCombo(),
                                           &bar.getBpmLabel(),
+                                          &bar.getTapButton(),
                                           &bar.getTimeSigLabel(),
-                                          &bar.getSongKeyField()};
+                                          &bar.getSongKeyField(),
+                                          &bar.getReadout()};
         for (auto tool : synth::ui::kAllEditTools)
             all.push_back(panel.getToolButton(tool));
         return all;
@@ -76,8 +77,10 @@ TEST(TimelineTopBarRingTest, UpFromTheRootThenRightReachesEveryControlLeftToRigh
         ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::rightKey)));
         EXPECT_EQ(f.keys().getRingedStop(), stops[i]) << "stop " << i;
     }
-    EXPECT_TRUE(f.panel.keyPressed(key(juce::KeyPress::rightKey))) << "no wrap: the last stop keeps the key";
-    EXPECT_EQ(f.keys().getRingedStop(), stops.back());
+    ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.keys().getRingedStop(), stops.front()) << "Right on the last goes to the first";
+    ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::leftKey)));
+    EXPECT_EQ(f.keys().getRingedStop(), stops.back()) << "Left on the first goes to the last";
     for (size_t i = stops.size() - 1; i-- > 0;) {
         ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::leftKey)));
         EXPECT_EQ(f.keys().getRingedStop(), stops[i]);
@@ -86,6 +89,31 @@ TEST(TimelineTopBarRingTest, UpFromTheRootThenRightReachesEveryControlLeftToRigh
     EXPECT_EQ(f.keys().getRingedStop(), stops.back());
     ASSERT_TRUE(f.panel.keyPressed(key(juce::KeyPress::homeKey)));
     EXPECT_EQ(f.keys().getRingedStop(), stops.front());
+}
+
+TEST(TimelineTopBarRingTest, GoingRoundSkipsAGreyedStopAtEachEndAndAnOnlyStopKeepsTheRing) {
+    TopBarFixture f;
+    ASSERT_TRUE(f.panel.handleRootFocusKey(key(juce::KeyPress::upKey)));
+    const auto all = f.keys().getStops();
+    all.front()->setEnabled(false);
+    all.back()->setEnabled(false);
+    f.keys().handleKey(key(juce::KeyPress::homeKey));
+    ASSERT_EQ(f.keys().getRingedStop(), all[1]);
+    f.keys().handleKey(key(juce::KeyPress::leftKey));
+    EXPECT_EQ(f.keys().getRingedStop(), all[all.size() - 2]);
+    f.keys().handleKey(key(juce::KeyPress::rightKey));
+    EXPECT_EQ(f.keys().getRingedStop(), all[1]);
+
+    for (auto* stop : all)
+        stop->setEnabled(stop == all[1]);
+    for (const int code :
+         {juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::homeKey, juce::KeyPress::endKey}) {
+        EXPECT_TRUE(f.keys().handleKey(key(code)));
+        EXPECT_EQ(f.keys().getRingedStop(), all[1]);
+    }
+    all[1]->setEnabled(false);
+    EXPECT_FALSE(f.keys().handleKey(key(juce::KeyPress::rightKey))) << "nothing left to ring";
+    EXPECT_FALSE(f.keys().isActive());
 }
 
 TEST(TimelineTopBarRingTest, TheStopsAreInOnScreenOrder) {
@@ -158,9 +186,13 @@ TEST(TimelineTopBarRingTest, ReturnAndSpacePressTheRingedControl) {
     synth::test::waitUntil([&] { return (f.panel.getActiveTool()) == (EditTool::Split); });
     EXPECT_EQ(f.panel.getActiveTool(), EditTool::Split);
 
-    ringTo(&f.panel.getTransportBar().getBpmLabel());
+    auto& bar = f.panel.getTransportBar();
+    ringTo(&bar.getBpmLabel());
     EXPECT_TRUE(f.panel.keyPressed(key(juce::KeyPress::returnKey)));
-    EXPECT_TRUE(f.panel.getTransportBar().getBpmLabel().isBeingEdited()) << "Return starts typing the tempo";
+    EXPECT_TRUE(bar.isTapSeriesActive()) << "Return taps the tempo";
+    EXPECT_FALSE(bar.getBpmLabel().isBeingEdited());
+    EXPECT_TRUE(f.panel.keyPressed(key(juce::KeyPress::spaceKey)));
+    EXPECT_TRUE(bar.getBpmLabel().isBeingEdited()) << "Space starts typing the tempo";
 }
 
 // A menu on the ring opens with Return only; Space is left to the app's play/stop.
@@ -275,23 +307,4 @@ TEST(ToolbarBarsUseToolbarButton, TheMixerToolbarHasNoPlainTextButton) {
     for (auto* button : found)
         EXPECT_TRUE(isAllowed(*button)) << "a plain TextButton in the Mixer toolbar, use ToolbarButton: "
                                         << describe(*button);
-}
-
-// Regression test for FRO2753: the count-in box is narrow; its longest value ("2 bars") must fit the text area the
-// app's look-and-feel leaves beside the chevron.
-TEST(TimelineTopBarRingTest, CountInComboShowsItsLongestValueUnclipped) {
-    synth::theme::AppLookAndFeel look;
-    juce::LookAndFeel::setDefaultLookAndFeel(&look);
-    {
-        TopBarFixture f;
-        auto& combo = f.panel.getTransportBar().getCountInCombo();
-        const auto font = look.getComboBoxFont(combo);
-        int widest = 0;
-        for (int i = 0; i < combo.getNumItems(); ++i)
-            widest = juce::jmax(widest, juce::GlyphArrangement::getStringWidthInt(font, combo.getItemText(i)));
-        EXPECT_TRUE(combo.getProperties().getWithDefault(synth::theme::AppLookAndFeel::kCompactComboProperty, false));
-        EXPECT_LE(widest, combo.getWidth() - 2)
-            << "the count-in box is " << combo.getWidth() << " px, its items need " << widest;
-    }
-    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }

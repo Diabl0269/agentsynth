@@ -8,7 +8,8 @@
 # back to the ramps. Shift+F10 opens the same menu from the keyboard.
 record: true
 motion: true
-pop_check: {undo: false}   # undo off: the scenario holds a point selection the undo probe's toolbar click would move
+pop_check: {undo: false, ignore: [statusBarStrip]}   # undo off: the scenario holds a point selection the undo probe's toolbar click would move; the status bar's CPU readout changes on its own
+skip_reopen_check: "a fresh app holds the lane in its closed bottom panel: its probe is hidden and reads 0 hold segments until the dock opens"
 save_project: lane-curve-of-selection
 steps:
   - openProject: {path: "${FIXTURES}/lane-with-lfo.agsproj"}
@@ -44,6 +45,7 @@ steps:
   - expect: {id: automationLaneState, holdSegments: 0}
   - screenshot: {name: after-undo}
   # the keyboard path: Shift+F10 with the stretch still selected opens the same menu, and Return on Hold steps it again
+  - hover: {id: window, x: 1000, y: 250}   # the keyboard menu opens beside the selection; a pointer left over one of its rows would start Down from that row
   - key: {keys: shift+f10}
   - wait: {settleMs: 500}
   - screenshot: {id: menu, name: menu-from-keyboard}

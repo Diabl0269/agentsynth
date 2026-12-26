@@ -16,7 +16,6 @@
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/UsageWidget.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Settings/AccountSettingsTab.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"

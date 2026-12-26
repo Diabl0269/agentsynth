@@ -17,9 +17,11 @@ public:
     static constexpr const char* kTypeName = "Silent";
     static constexpr const char* kDeviceName = "Silent test output";
     static constexpr int kMaxOutputLatency = 96000;
+    static constexpr int kMaxOutputs = 32;
 
-    /** `outputLatencySamples` is what getOutputLatencyInSamples() reports (clamped to 0..kMaxOutputLatency). */
-    explicit SilentAudioIODevice(int outputLatencySamples = 0);
+    /** `outputLatencySamples` is what getOutputLatencyInSamples() reports (clamped to 0..kMaxOutputLatency);
+     *  `numOutputs` is how many outputs the device has (clamped to 1..kMaxOutputs). */
+    explicit SilentAudioIODevice(int outputLatencySamples = 0, int numOutputs = 2);
     ~SilentAudioIODevice() override;
 
     juce::StringArray getOutputChannelNames() override;
@@ -59,6 +61,8 @@ private:
 
     double sampleRate_ = 44100.0;
     int blockSize_ = 512;
+    const int numOutputs_;
+    juce::BigInteger activeOutputs_;
     std::atomic<int> outputLatency_{0};
     std::atomic<bool> open_{false};
     std::atomic<bool> playing_{false};
@@ -73,6 +77,9 @@ public:
 
     /** Any thread. The output latency devices created from now on report. */
     void setOutputLatency(int samples) noexcept;
+    /** Any thread. How many outputs devices created from now on have (clamped to 1..kMaxOutputs). */
+    void setOutputCount(int outputs) noexcept;
+    int getOutputCount() const noexcept { return outputCount_.load(std::memory_order_relaxed); }
 
     void scanForDevices() override;
     juce::StringArray getDeviceNames(bool wantInputNames = false) const override;
@@ -84,6 +91,7 @@ public:
 
 private:
     std::atomic<int> outputLatency_{0};
+    std::atomic<int> outputCount_{2};
 };
 
 } // namespace synth

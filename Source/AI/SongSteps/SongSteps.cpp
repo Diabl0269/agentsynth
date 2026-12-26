@@ -1,4 +1,5 @@
 #include "SongSteps.h"
+#include "LineSplitter.h"
 
 #include "SoundPacks/CoreSounds.h"
 #include <algorithm>
@@ -204,6 +205,7 @@ std::optional<StreamEvent> parseStreamLine(const juce::String& line) {
         event.type = EventType::ping;
     } else if (type == "steps") {
         event.type = EventType::steps;
+        event.buildId = stringOf(json, "buildId");
         auto* steps = json.getProperty("steps", {}).getArray();
         if (steps == nullptr)
             return std::nullopt;
@@ -217,6 +219,7 @@ std::optional<StreamEvent> parseStreamLine(const juce::String& line) {
         if (event.stepId.isEmpty() || !known)
             return std::nullopt;
         event.ms = intOf(json, "ms", -1);
+        event.reused = (bool)json.getProperty("reused", false);
         event.stepSummary = stringOf(json, "summary");
     } else if (type == "done") {
         event.type = EventType::done;
@@ -235,6 +238,8 @@ std::optional<StreamEvent> parseStreamLine(const juce::String& line) {
         event.type = EventType::error;
         event.message = stringOf(json, "message");
         event.refunded = (bool)json.getProperty("refunded", false);
+    } else if (type == "superseded") {
+        event.type = EventType::superseded;
     } else {
         return std::nullopt;
     }
@@ -278,9 +283,10 @@ bool BuildModel::apply(const StreamEvent& event) {
                                [&](const StepState& s) { return s.info.id == event.stepId; });
         if (it == stepStates.end())
             return false;
-        // A step never goes back: a late `running` after `done` (reordered lines) is ignored.
+        // A step never goes back: a late `running` after `done` (reordered lines) is ignored. Only a build with a
+        // change under way may make a step again.
         const bool over = it->status == StepStatus::done || it->status == StepStatus::skipped;
-        if (over && event.status != StepStatus::done && event.status != StepStatus::skipped)
+        if (over && !mayRunAgain && event.status != StepStatus::done && event.status != StepStatus::skipped)
             return false;
         it->status = event.status;
         if (event.ms >= 0)
@@ -296,6 +302,7 @@ bool BuildModel::apply(const StreamEvent& event) {
         markFailed(event.message, event.refunded);
         return true;
     case EventType::ping:
+    case EventType::superseded:
         return false;
     }
     return false;

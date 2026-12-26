@@ -148,6 +148,7 @@ public:
     // Where Smooth follow pins the playhead, 10-90 percent of the visible width (a digits-only field), applied live.
     int getFollowPointPercent() const;
     void setFollowPointPercent(int percent);
+    void setHandWaitSeconds(double seconds); // "Automation: take the knob back after", 0-2 s, applied live
     bool isNaturalScrollingEnabled() const;
     void setNaturalScrollingEnabled(bool enabled);
     bool isZoomScrollUpZoomsInEnabled() const;
@@ -226,11 +227,21 @@ public:
     // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
     bool isShowFollowUpSuggestionsEnabled() const;
     void setShowFollowUpSuggestionsEnabled(bool enabled);
+    juce::ToggleButton& applyPlansToggleForTesting() { return applyPlansToggle; }
     bool isAgentServerEnabled() const;
     void setAgentServerEnabled(bool enabled); // as a click on the switch: starts or stops the server, saves the choice
     juce::ToggleButton& agentServerToggleForTest();
     juce::TextButton& agentServerCopyButtonForTest() { return agentServerCopyButton; }
+    juce::ComboBox& agentKeyLifetimeComboForTest() { return agentKeyLifetimeCombo; }
+    juce::TextEditor& agentKeyDaysEditorForTest() { return agentKeyDaysEditor; }
+    juce::TextButton& agentKeyNewButtonForTest() { return agentKeyNewButton; }
+    juce::ComboBox& agentSetupComboForTest() { return agentSetupCombo; }
     const juce::Label& agentServerStatusForTest() const { return agentServerStatusLabel; }
+    // "Let agents use Agent Synth's AI": shown only while the server switch is on; off by default.
+    bool isAgentAiEnabled() const { return agentAiToggle.getToggleState(); }
+    void setAgentAiEnabled(bool enabled); // as a click on the switch: saves the choice and tells the server
+    juce::ToggleButton& agentAiToggleForTest() { return agentAiToggle; }
+    const juce::Label& agentAiPlainLineForTest() const { return agentAiPlainLine; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
@@ -438,6 +449,7 @@ private:
     void initTimelineEditingToggles();
     void setupDuplicatePointsControls();
     void setupToolHintDurationControls(); // ...ToolHint.cpp
+    void setupHandWaitControls();
     void persistDuplicatePlacement(synth::ui::DuplicatePlacement placement);
     void persistNaturalScrolling(bool enabled);
     void persistZoomScrollUpZoomsIn(bool enabled);
@@ -462,6 +474,7 @@ private:
     void persistShareUsageStats(bool enabled);
     void persistShowFollowUpSuggestions(bool enabled);
     void syncFollowUpSuggestionsFromSettings();
+    void syncKeepAddedContextFromSettings();
     void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
     void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
     // The agent server rows (...AgentServer.cpp), chained from setupAiControls() and layoutAiGroup().
@@ -469,7 +482,23 @@ private:
     void layoutAgentServerGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches,
                                 const SetVisibleFn& setGroupVisible);
     void applyAgentServerSwitch(bool on);
+    // The key rows (...AgentServerKey.cpp): how long the key lasts, New key, and the agent menu with Copy setup.
+    void setupAgentKeyControls();
+    struct AgentKeyRowFades {
+        bool lifetime = false, custom = false, buttons = false;
+    };
+    AgentKeyRowFades fadeAgentKeyRows(bool on);
+    void layoutAgentKeyRows(int& y, int contentWidth, int left, const AgentKeyRowFades& rows);
+    void syncAgentKeyControls();
+    void applyAgentKeyLifetime(int days);
+    void commitAgentKeyDays();
+    void pressAgentNewKey();
+    void pressAgentCopySetup();
     void refreshAgentServerStatus(const juce::String& error);
+    // The second switch (...AgentAi.cpp), under the key rows: an agent may ask Agent Synth's own AI.
+    void setupAgentAiControls();
+    void layoutAgentAiRows(int& y, int contentWidth, int left, bool rowsShown);
+    void applyAgentAiSwitch(bool on);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -681,6 +710,7 @@ private:
     juce::ToggleButton showShapedOutputsToggle{"Show shaped outputs"};
     juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
+    juce::ToggleButton padTargetCableToggle; // named by kPadTargetCableName
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
     // button below shares this row (see resized()) rather than stacking under it — the two are one
@@ -702,8 +732,7 @@ private:
     juce::ToggleButton macroAutoDeletePortsOnLastCableToggle{"Auto-delete macro ports when their last cable is "
                                                              "removed"};
     // OFF by default, unlike the macro auto-port pair above — see its getter/setter declarations for why.
-    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"When deleting a macro port by hand, splice the cable "
-                                                          "back together instead of dropping it"};
+    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"Deleting a macro port by hand reconnects its cable"};
     juce::ToggleButton macroDragWithoutCmdToggle{"Drag modules into and out of macros without Cmd"};
     juce::ToggleButton moveMacroOnHullDragToggle{"Drag inside a macro's outline to move the macro instead of panning"};
     juce::ToggleButton packMacrosOnCollapseToggle{"Collapsing also packs macros together"};
@@ -732,6 +761,9 @@ private:
     juce::Label followPointLabel;
     juce::TextEditor followPointEditor;
     juce::Label followPointUnitLabel;
+    juce::Label handWaitLabel;
+    juce::TextEditor handWaitEditor;
+    juce::Label handWaitUnitLabel;
     juce::ToggleButton naturalScrollingToggle{"Natural scrolling"};
     // The one preference whose label needs a second line to explain WHICH surfaces it touches — a
     // bare "Natural scrolling" toggle in an app that also has a pannable canvas would read as
@@ -809,9 +841,17 @@ private:
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
+    juce::ToggleButton applyPlansToggle{"Apply plans by themselves"};
+    juce::ToggleButton keepAddedContextToggle{"Keep added context after sending"};
     std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
     juce::Label agentServerPlainLine, agentServerStatusLabel;
-    juce::TextButton agentServerCopyButton{"Copy connect command"};
+    juce::TextButton agentServerCopyButton{"Copy setup"};
+    juce::Label agentKeyLabel{{}, "Key lasts"}, agentKeyDaysUnit{{}, "days"};
+    juce::ComboBox agentKeyLifetimeCombo, agentSetupCombo;
+    juce::TextEditor agentKeyDaysEditor;
+    juce::TextButton agentKeyNewButton{"New key"};
+    juce::ToggleButton agentAiToggle{"Let agents use Agent Synth's AI (counts against your AI uses)"};
+    juce::Label agentAiPlainLine;
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;

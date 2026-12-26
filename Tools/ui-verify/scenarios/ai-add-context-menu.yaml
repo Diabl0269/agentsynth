@@ -29,7 +29,6 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: down}
   - key: {keys: right}
   - wait: {settleMs: 500}
   - mark: {check: 1, name: preset-menu-open}

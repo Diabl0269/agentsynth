@@ -35,10 +35,6 @@ juce::Rectangle<int> OnCardSurface::freePlaceArea() const {
     return module_ != nullptr ? module_->freePlaceArea() : juce::Rectangle<int>();
 }
 
-std::vector<juce::ToggleButton*> OnCardSurface::footerChromeToggles(bool visibleOnly) const {
-    return module_ != nullptr ? module_->footerChromeToggles(visibleOnly) : std::vector<juce::ToggleButton*>();
-}
-
 void OnCardSurface::setLayoutHeld(bool held) const noexcept {
     if (module_ != nullptr)
         module_->setLayoutHeld(held);

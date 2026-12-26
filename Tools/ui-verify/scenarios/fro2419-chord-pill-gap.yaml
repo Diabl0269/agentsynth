@@ -17,7 +17,7 @@ steps:
   - openProject: {path: "${FIXTURES}/fro2419-poly-chords.agsproj"}
   - wait: {settleMs: 600}
   - expect: {id: stepGrid, showing: true, within_ms: 3000}
-  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#m|C#°|DM7|D#m|B|G#|C|G#ø|F#m|C#°|DM7|D#m|B|G#2|A+"}
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#m|C#°|DM7|D#-|B|G#|C|G#ø|F#m|C#°|DM7|D#-|B|G#2|A+"}
   - slow_motion: {factor: 8}
   - hover: {id: stepGrid, x: 10, y: 140}
   - wait: {settleMs: 300}
@@ -37,7 +37,7 @@ steps:
   - hover: {id: stepGrid, x: 10, y: 140}
   - look: {theme: daylight}
   - wait: {settleMs: 800}
-  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#-|C#°|D|D#-|B|G#|C|G#ø|F#-|C#°|D|D#-|B|G#2|A+"}
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#-|C#°|D|D#-|B|G#|C|G#ø|F#-|C#°|D|D#-|B|G#|A+"}
   - mark: {check: 1, name: minor-chord-minus}  # Daylight's narrow room: the minor chords F#m and D#m show F#- and D#-
   - glide: {name: pill-in-daylight, do: {hover: {id: stepGrid, x: 59, y: 93}}, frames: 14}
   - mark: {check: 1, name: pill-gap-daylight}

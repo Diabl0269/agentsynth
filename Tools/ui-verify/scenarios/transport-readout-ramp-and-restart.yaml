@@ -1,0 +1,48 @@
+# Gap: minutes:seconds must follow the tempo map, ramps included, and the chosen display must still be there after a
+# restart.
+#
+# What a user does: in a new project writes a ramp from 120 at bar 1 down to 60 at bar 5, switches the readout to
+# minutes:seconds, clicks bar 5 (11.09 s, not the 8 s of a flat 120), then quits and starts again: the readout is still
+# in minutes:seconds.
+record: true
+skip_reopen_check: "the display choice is a setting, not part of the project; the restart step proves it"
+motion: true
+save_project: transport readout through a ramp
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineRuler, x: 390, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "60", target: "Tempo from this bar, in beats per minute"}
+  - click: {id: "Ramp into this tempo"}
+  - wait: {}
+  - key: {keys: return, target: "Tempo from this bar, in beats per minute"}
+  - wait: {settleMs: 800}
+  - click: {id: timelineTransportReadout}
+  - wait: {settleMs: 600}
+  - click: {id: timelineRuler, x: 390, y: 23}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineTransportReadout, contains: {title: "Minutes and seconds"}, within_ms: 2000}
+  - screenshot: {id: timelinePanel, name: 1-bar-5-through-the-ramp, scale: 3}
+  - mark: {check: 1, name: bar-5-is-at-eleven-seconds}
+  - saveProject: {path: "${SCRATCH}/ramp.agsproj"}
+  - restart: {}
+  - openProject: {path: "${SCRATCH}/ramp.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineTransportReadout, contains: {title: "Minutes and seconds"}, within_ms: 2000}
+  - screenshot: {id: window, name: 2-after-restart}
+  - mark: {check: 2, name: still-time-after-restart}

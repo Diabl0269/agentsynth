@@ -2,6 +2,7 @@
 // key ring entered with Cmd+Up from the panel, which keeps real focus. Drives a real, off-screen MainComponent through
 // MixerPanelComponent::keyPressed, like MixerPanelKeyboardFocusTests.cpp.
 #include "../../TestWait.h"
+#include "../Layout/PaintedBounds.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestEvents.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
@@ -117,6 +118,34 @@ TEST(MixerTopBarRingTest, CmdUpEntersAndTheStopsRunInReadingOrder) {
     EXPECT_EQ(f.ring().getRingedStop(), expected.back());
 }
 
+TEST(MixerTopBarRingTest, ArrowsGoRoundAtBothEndsPastGreyedStops) {
+    RingFixture f;
+    ASSERT_TRUE(f.panel->keyPressed(cmdUp()));
+    const auto all = f.ring().getStops();
+    ASSERT_GT(all.size(), 3u);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::leftKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.back());
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.front());
+
+    all.front()->setEnabled(false);
+    all.back()->setEnabled(false);
+    f.panel->keyPressed(plain(juce::KeyPress::homeKey));
+    f.panel->keyPressed(plain(juce::KeyPress::leftKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[all.size() - 2]);
+    f.panel->keyPressed(plain(juce::KeyPress::rightKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+
+    for (auto* stop : all)
+        stop->setEnabled(stop == all[1]);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+    all[1]->setEnabled(false);
+    EXPECT_TRUE(f.ring().getStops().empty());
+    f.ring().handleKey(plain(juce::KeyPress::rightKey));
+    EXPECT_FALSE(f.ring().isActive()) << "nothing left to ring";
+}
+
 TEST(MixerTopBarRingTest, ClosingTheSidePaneDropsTheZonesStops) {
     RingFixture f;
     f.panel->toggleSidePane();
@@ -166,7 +195,7 @@ TEST(MixerTopBarRingTest, DownFromTheBarLandsOnTheFirstStripInOnePress) {
     EXPECT_FALSE(f.ring().isActive());
     EXPECT_EQ(f.panel->getFocusedColumnIndexForTest(), 0);
     EXPECT_TRUE(f.panel->isFocusedColumnOutlineShownForTest());
-    EXPECT_TRUE(f.panel->getStripColumnForTest(0)->isKeyboardFocusedForTest());
+    EXPECT_TRUE(f.panel->getStripColumnForTest(0)->isKeyboardFocusRingShown());
 }
 
 TEST(MixerTopBarRingTest, EscapeAndLosingFocusLeaveTheRing) {
@@ -209,6 +238,31 @@ TEST(MixerTopBarRingTest, TheScreenReaderValueNamesTheRingedControlAndChangesWit
     EXPECT_EQ(value(), "Sends");
     f.panel->keyPressed(plain(juce::KeyPress::escapeKey));
     EXPECT_TRUE(value().isEmpty());
+}
+
+// Regression test for FRO2989: the ring stood outside a toolbar button, whose box fills the bar, so it was cut off.
+TEST(MixerTopBarRingTest, EveryToolbarButtonAndItsRingStayInsideTheBar) {
+    RingFixture f;
+    auto& toolbar = f.panel->getToolbarForTest();
+    const auto bar = f.panel->getLocalArea(&toolbar, toolbar.getLocalBounds());
+    for (const bool captions : {true, false}) {
+        f.panel->setToolbarLabelsShown(captions);
+        int measured = 0;
+        for (auto* stop : f.ring().getStops()) {
+            auto* chip = dynamic_cast<synth::ui::ToolbarButton*>(stop);
+            if (chip == nullptr)
+                continue;
+            const auto painted = synth::test::paintedBounds(*f.panel, *chip, bar.getBottom() + 4, [&](bool ringed) {
+                ringed ? (void)f.ring().enterAt(*chip) : f.ring().leave();
+            });
+            const auto what = chip->getTitle() + (captions ? " captioned " : " icon only ") + painted.toString();
+            EXPECT_FALSE(painted.isEmpty()) << what;
+            EXPECT_TRUE(bar.reduced(1).contains(painted)) << what << " in " << bar.toString();
+            EXPECT_TRUE(f.panel->getLocalArea(chip, chip->getLocalBounds()).contains(painted)) << what;
+            ++measured;
+        }
+        EXPECT_EQ(measured, 6);
+    }
 }
 
 // ---- MixerMouseDragUndoTests ----

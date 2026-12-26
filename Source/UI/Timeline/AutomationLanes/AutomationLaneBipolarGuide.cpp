@@ -12,6 +12,8 @@ constexpr float kLabelFontSize = 8.5f;
 constexpr int kLabelWidth = 40;
 constexpr int kLabelHeight = 11;
 constexpr int kLabelInset = 3;
+constexpr int kLabelsGone = 3 * kLabelHeight; // shorter than this the three labels would overlap
+constexpr int kLabelsWhole = 40;              // the default lane row
 const float kDash[] = {4.0f, 3.0f};
 
 bool isUnitRange(float minValue, float maxValue) noexcept {
@@ -20,6 +22,10 @@ bool isUnitRange(float minValue, float maxValue) noexcept {
 } // namespace
 
 bool isBipolarRange(float minValue, float maxValue) noexcept { return minValue < 0.0f && maxValue > 0.0f; }
+
+float bipolarLabelStrength(int laneHeight) noexcept {
+    return juce::jlimit(0.0f, 1.0f, (float)(laneHeight - kLabelsGone) / (float)(kLabelsWhole - kLabelsGone));
+}
 
 void paintBipolarGuide(juce::Graphics& g, const juce::Component& lane, float minValue, float maxValue, float zeroY) {
     if (!isBipolarRange(minValue, maxValue))
@@ -30,10 +36,11 @@ void paintBipolarGuide(juce::Graphics& g, const juce::Component& lane, float min
     g.setColour(muted.withAlpha(0.7f));
     g.drawDashedLine(juce::Line<float>(0.0f, zeroY, width, zeroY), kDash, 2, 1.0f);
 
-    if (!isUnitRange(minValue, maxValue) || lane.getHeight() < 3 * kLabelHeight)
+    const float strength = bipolarLabelStrength(lane.getHeight());
+    if (!isUnitRange(minValue, maxValue) || strength <= 0.0f)
         return;
     g.setFont(juce::Font(juce::FontOptions(kLabelFontSize)));
-    g.setColour(muted);
+    g.setColour(muted.withMultipliedAlpha(strength));
     const int height = lane.getHeight();
     const auto label = [&g](const juce::String& text, int y) {
         g.drawText(text, kLabelInset, y, kLabelWidth, kLabelHeight, juce::Justification::centredLeft, false);

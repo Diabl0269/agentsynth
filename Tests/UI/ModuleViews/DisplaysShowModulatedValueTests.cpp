@@ -57,6 +57,9 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/ModCurve/ModCurveRangeHandle.cpp", {Shows::EditorData, "a route's range"}},
         {"Source/UI/ModuleViews/ModCurve/ModCurveWindow.cpp", {Shows::EditorData, "a route's response curve"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapInternal.h", {Shows::EditorData, "a stop's focus ring"}},
+        {"Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.cpp", {Shows::EditorData, "the formula being typed"}},
+        {"Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPicture.cpp",
+         {Shows::EditorData, "the typed formula's curve"}},
         {"Source/UI/ModuleViews/ShapeEditor/NoteKeyStrip.cpp", {Shows::EditorData, "the per-note keys"}},
         {"Source/UI/ModuleViews/ShapeEditor/PerNoteBar.cpp", {Shows::EditorData, "the per-note switch"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditor.cpp", {Shows::EditorData, "the shape list"}},
@@ -76,6 +79,18 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/EQBandTypeMenu.cpp", {Shows::EditorData, "the band type menu"}},
         {"Source/UI/ModuleViews/EQHintLine.cpp", {Shows::EditorData, "the words for the selection"}},
         {"Source/UI/ModuleViews/EQKeyList.cpp", {Shows::EditorData, "the key bindings"}},
+        {"Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp", {Shows::EditorData, "a clash's name and tip"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompareLayer.cpp",
+         {Shows::LiveFed, "the compared channels and their clashes, fed from ChannelListener frames"}},
+        {"Source/UI/ModuleViews/EQCompare/EQCompareLook.cpp",
+         {Shows::LiveFed, "the compared channels' spectra, fed from ChannelListener frames"}},
+        {"Source/UI/ModuleViews/EQCompare/EQComparePopover.cpp", {Shows::EditorData, "the list of tracks"}},
+        {"Source/UI/ModuleViews/EQSuggest/EQSuggest.cpp",
+         {Shows::EditorData, "the clock of the listening and of what eases; it draws nothing itself"}},
+        {"Source/UI/ModuleViews/EQSuggest/EQSuggestBar.cpp",
+         {Shows::EditorData, "how much of the suggestion to use; no parameter of the module"}},
+        {"Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.cpp",
+         {Shows::LiveFed, "the suggestion over the user's curve, which is fed from getBandSnapshots"}},
         {"Source/UI/ModuleViews/EQCurveGlide.cpp", {Shows::LiveFed, "the curve glide, fed from getBandSnapshots"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp",
          {Shows::LiveFed, "the cursor, fed by ShapeMapController from the adapter"}},
@@ -149,6 +164,8 @@ const std::regex& modulatedRead() {
 // The text of every display body in `text` (brace-matched from each body start).
 std::string displayBodies(const std::string& text) {
     std::string bodies;
+    if (!scan::mentionsAny(text, {"paint", "timerCallback", "tick"}))
+        return bodies;
     for (auto it = std::sregex_iterator(text.begin(), text.end(), displayBodyStart()); it != std::sregex_iterator();
          ++it) {
         size_t i = (size_t)(it->position() + it->length());
@@ -206,7 +223,7 @@ TEST(DisplaysShowModulatedValue, EveryLiveValueDisplayReadsTheModulatedGetter) {
 }
 
 TEST(DisplaysShowModulatedValue, EveryLiveFedDisplayIsFedFromTheModulatedGetterOfFilterAndLfo) {
-    const auto texts = scan::sourceTexts();
+    const auto& texts = scan::sourceTexts();
     const std::string feeder = "Source/UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.cpp";
     ASSERT_TRUE(texts.count(feeder)) << feeder << " is gone: update the guard to the new feeder";
     const auto& text = texts.at(feeder);
@@ -228,7 +245,8 @@ TEST(DisplaysShowModulatedValue, EveryModulatedDisplayNamesItsAxisRule) {
     const std::regex reads(R"(\bgetModulated\w*\s*\()");
     std::set<std::string> readers;
     for (const auto& [file, text] : scan::sourceTexts())
-        if (file.rfind("Source/UI/", 0) == 0 && std::regex_search(text, reads))
+        if (file.rfind("Source/UI/", 0) == 0 && scan::mentionsAny(text, {"getModulated"}) &&
+            std::regex_search(text, reads))
             readers.insert(file);
     ASSERT_FALSE(readers.empty());
     for (const auto& file : readers)
@@ -251,7 +269,7 @@ TEST(DisplaysShowModulatedValue, EveryKnobFittedAxisHasAFrameTestThatHoldsItsGri
         EXPECT_NE(testText.find(std::string(", ") + rule.frameTest + ")"), std::string::npos)
             << file << " fits its axis to the knobs but its frame test " << rule.frameTest << " is gone";
     }
-    const auto texts = scan::sourceTexts();
+    const auto& texts = scan::sourceTexts();
     const std::string envelope = "Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp";
     ASSERT_TRUE(texts.count(envelope));
     EXPECT_NE(texts.at(envelope).find("setVisibleRangeOverride("), std::string::npos)
@@ -265,7 +283,7 @@ TEST(DisplaysShowModulatedValue, TheKnownBaseValueListOnlyShrinks) {
     EXPECT_LE(known, kKnownBaseValueDisplaysWhenBuilt)
         << "a display was added to the known base-value list; make it show the modulated value instead";
 
-    const auto texts = scan::sourceTexts();
+    const auto& texts = scan::sourceTexts();
     for (const auto& [file, why] : knownCardLevelBaseDisplays())
         EXPECT_TRUE(texts.count(file)) << "stale: " << file << " is gone; remove it from the known list";
 }

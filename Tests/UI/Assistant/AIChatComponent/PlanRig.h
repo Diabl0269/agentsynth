@@ -30,10 +30,11 @@ public:
         respond(callback);
         return {};
     }
-    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var&,
+    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var& body,
                                     CompletionCallback callback) override {
         ++capabilityCalls;
         lastCapability = capability;
+        lastCapabilityBody = juce::JSON::toString(body);
         respond(callback);
         return {};
     }
@@ -47,7 +48,7 @@ public:
     bool hosted = true;
     juce::String answer = "plain answer";
     int sendPromptCalls = 0, capabilityCalls = 0;
-    juce::String lastCapability;
+    juce::String lastCapability, lastCapabilityBody;
     juce::var lastSchema;
     std::vector<Message> lastConversation;
 

@@ -3,7 +3,9 @@
 // the same function inside TimelineDoc::resizeClipEdge, so the two can never disagree.
 #include "ClipEdgeSizing.h"
 #include "Timeline/ControllerLanes.h"
+#include "Timeline/TimelineSnapshot.h"
 #include "TimelineDocInternal.h"
+#include "Transport/TempoMap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,18 +41,51 @@ std::vector<MidiNote> stretched(const std::vector<MidiNote>& notes, double facto
     }
     return out;
 }
+
+// The earliest beat an audio clip's left edge can take: where it would read its asset from 0 s. The inverse of the
+// playback mapping (sourcePositionForClipBeat), which is the song's tempo map unless the clip follows the tempo.
+double audioStartFloorBeat(const Clip& clip, const TempoMapData& tempo) {
+    if (!(clip.sourceStartSeconds > 0.0))
+        return clip.startBeat;
+    if (!(clip.sourceBpm > 0.0) && tempo.hasTempoChanges())
+        return std::max(0.0, tempo.beatFromSeconds(tempo.secondsFromBeat(clip.startBeat) - clip.sourceStartSeconds));
+    const double secondsPerBeat = clipSecondsPerBeat(clip, 60.0 / tempo.bpmAtBeat(0.0));
+    return std::max(0.0, clip.startBeat - clip.sourceStartSeconds / secondsPerBeat);
+}
+
+// An audio clip's left Trim: the sound stays where it is in the song, so the read position moves with the edge, by the
+// same mapping playback uses (at a sample rate of 1 it answers in seconds). The end stays put.
+void trimAudioLeft(ClipEdgeResult& result, const Clip& clip, const TempoMapData& tempo) {
+    const double end = result.startBeat + result.lengthBeats;
+    const double floorBeat = audioStartFloorBeat(clip, tempo);
+    const bool atAssetStart = result.startBeat <= floorBeat;
+    result.startBeat = std::max(result.startBeat, floorBeat);
+    result.lengthBeats = end - result.startBeat;
+    result.sourceStartSeconds = atAssetStart && floorBeat > 0.0
+                                    ? 0.0
+                                    : sourcePositionForClipBeat(clip.startBeat, clip.sourceStartSeconds, clip.sourceBpm,
+                                                                result.startBeat, tempo.bpmAtBeat(0.0), 1.0, &tempo);
+    result.fadeInBeats = std::min(clip.fadeInBeats, result.lengthBeats);
+    result.fadeOutBeats = std::min(clip.fadeOutBeats, result.lengthBeats);
+}
 } // namespace
 
 // Right edge: the start stays, Trim and Carry contents both leave the notes alone (a note past the new end
 // is kept, unheard, exactly as resizeClip always did). Left edge: Trim re-bases the notes so they stay on
 // their beat, Carry contents leaves them clip-relative so they travel with the edge. Stretch scales either.
 ClipEdgeResult clipEdgeResult(const Clip& clip, ClipEdge edge, ClipSizingMode mode, double newStartBeat,
-                              double newLengthBeats) {
+                              double newLengthBeats, const TempoMapData* tempo) {
     ClipEdgeResult result;
     result.startBeat = edge == ClipEdge::Left ? newStartBeat : clip.startBeat;
     result.lengthBeats = newLengthBeats;
-    if (!clip.assetRef.isEmpty())
-        return result; // an audio clip has no notes to place
+    result.sourceStartSeconds = clip.sourceStartSeconds;
+    result.fadeInBeats = clip.fadeInBeats;
+    result.fadeOutBeats = clip.fadeOutBeats;
+    if (!clip.assetRef.isEmpty()) { // an audio clip has no notes to place
+        if (edge == ClipEdge::Left && mode == ClipSizingMode::Trim && tempo != nullptr)
+            trimAudioLeft(result, clip, *tempo);
+        return result;
+    }
 
     switch (mode) {
     case ClipSizingMode::Trim:

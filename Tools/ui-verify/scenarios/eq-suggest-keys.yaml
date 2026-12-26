@@ -1,0 +1,70 @@
+# Suggest in the EQ window with the keyboard alone, on the song of eq-suggest-mouse.
+#
+# What a user does: plays with Space, presses Suggest with Return, stops it with Escape (the window stays) and starts it
+# again. Tab goes through Amount, Before and After, Dismiss and Apply; the arrows move Amount, Return turns Before and
+# After over. Escape drops the suggestion; the next one is applied with Return and moved with the arrows.
+motion: true
+record: true
+save_project: eq-suggest-keys
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - key: {keys: space, target: eqWindowCurve}
+  - wait: {settleMs: 1000}
+  - key: {keys: return, target: eqSuggest}
+  - expect: {id: eqSuggest, state: listening, within_ms: 3000}
+  - expect: {id: eqSuggest, text: "Listening, 2 s", within_ms: 6000}
+  - key: {keys: escape, target: eqSuggest}
+  - expect: {id: eqSuggest, state: idle, within_ms: 1500}
+  - expect: {id: eqWindowCurve, exists: true}
+  - mark: {check: 1, name: escape-stops-listening-only}
+  - key: {keys: return, target: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - expect: {id: eqSuggest, hasFocus: true}
+  - mark: {check: 2, name: shown-with-the-button-focused}
+  - key: {keys: tab}
+  - expect: {id: eqSuggestAmount, hasFocus: true, within_ms: 1500}
+  - key: {keys: left}
+  - key: {keys: left}
+  - key: {keys: shift+left}
+  - expect: {id: eqSuggest, amount: 89, within_ms: 1500}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: amount-by-arrows}
+  - key: {keys: tab}
+  - expect: {id: eqSuggestHear, hasFocus: true, within_ms: 1500}
+  - key: {keys: return}
+  - expect: {id: eqSuggest, after: false, within_ms: 1500}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: return-turns-before-and-after-over}
+  - key: {keys: return}
+  - expect: {id: eqSuggest, after: true, within_ms: 1500}
+  - key: {keys: tab}
+  - expect: {id: eqSuggestDismiss, hasFocus: true, within_ms: 1500}
+  - wait: {settleMs: 300}
+  - mark: {check: 5, name: dismiss-focused}
+  - key: {keys: escape}
+  - expect: {id: eqSuggest, state: idle, barShown: false, hasFocus: true, within_ms: 1500}
+  - expect: {id: eqWindowCurve, exists: true}
+  - mark: {check: 6, name: escape-drops-it-only}
+  - key: {keys: return, target: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - expect: {id: eqSuggestApply, hasFocus: true, within_ms: 1500}
+  - key: {keys: return}
+  - expect: {id: eqSuggest, state: idle, within_ms: 1500}
+  - expect: {id: eqWindowCurve, hasFocus: true, within_ms: 1500}
+  - key: {keys: up}
+  - wait: {settleMs: 500}
+  - mark: {check: 7, name: applied-and-moved-together}
+  - key: {keys: escape, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - mark: {check: 8, name: escape-closes-the-window}

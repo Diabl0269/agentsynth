@@ -193,3 +193,38 @@ TEST(TimelineAddTrackPicker, ClosingAKeyboardOpenedPickerHandsFocusBackOnce) {
     EXPECT_TRUE(f.panel.isAddTrackButtonFocused());
     EXPECT_EQ(f.host.midiTracks + f.host.audioTracks, 0) << "closing without a pick adds nothing";
 }
+
+// Regression test for FRO2865: a folder could be made only from a track row's menu or Cmd+G, never from the Add list.
+TEST(TimelineAddTrackPicker, GroupTracksIntoFolderIsGreyedWithAReasonUntilTracksArePicked) {
+    PickerFixture f;
+    auto picker = f.openFromButton();
+    ASSERT_NE(picker, nullptr);
+    const auto texts = picker->getVisibleItemTextsForTest();
+    const auto at = std::find(texts.begin(), texts.end(), juce::String("Group Tracks into Folder")) - texts.begin();
+    ASSERT_LT((size_t)at, texts.size());
+    EXPECT_FALSE(picker->isVisibleItemPickableForTest((int)at));
+    EXPECT_EQ(picker->getVisibleItemDetailsForTest()[(size_t)at], "Select the tracks to put in the folder first");
+
+    picker->setSearchTextForTest("stack");
+    EXPECT_TRUE(contains(picker->getVisibleItemTextsForTest(), "Group Tracks into Folder"))
+        << "found by the word other apps use";
+}
+
+TEST(TimelineAddTrackPicker, GroupTracksIntoFolderGroupsThePickedTracks) {
+    PickerFixture f;
+    const auto a = f.doc.addTrack(synth::TrackKind::Midi, "Drums");
+    const auto b = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
+    f.panel.selectTracks({a, b}, a);
+    auto picker = f.openFromButton();
+    ASSERT_NE(picker, nullptr);
+    picker->setSearchTextForTest("folder");
+    const auto texts = picker->getVisibleItemTextsForTest();
+    const auto at = std::find(texts.begin(), texts.end(), juce::String("Group Tracks into Folder")) - texts.begin();
+    ASSERT_LT((size_t)at, texts.size());
+    ASSERT_TRUE(picker->isVisibleItemPickableForTest((int)at));
+    picker->chooseVisibleItemForTest((int)at);
+    ASSERT_NE(f.doc.getTrack(a), nullptr);
+    const auto folder = f.doc.getTrack(a)->folder;
+    ASSERT_TRUE(folder.isValid());
+    EXPECT_EQ(f.doc.getTrack(b)->folder, folder);
+}

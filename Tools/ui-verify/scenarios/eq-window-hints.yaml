@@ -1,7 +1,7 @@
 # The EQ window's hint line under the curve follows the selection (cross-fading), its "All keys" link opens the key list
 # and Esc closes only the list; a dot's hover tip is one short line.
 #
-# What a user does: adds a band on the card, opens the EQ window, clicks the band, clicks empty space, rests on the dot,
+# What a user does: adds a band on the card, opens the EQ window, clicks the band, clicks empty space, removes the band and undoes, rests on the dot,
 # opens "All keys" with the mouse and closes it with Esc, then reaches the link with Tab and opens it with Return.
 # Proof marks: 2 hint-band-gestures, 2 hint-back-to-add, 2 dot-short-tip, 3 all-keys-open, 3 all-keys-closed,
 # 3 all-keys-by-keyboard. The shrink step shows the line on the smallest window.
@@ -24,10 +24,16 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: eqWindowHint, contains: {title: "Band 2: Drag moves. Scroll changes width. Right-click for type"}}
   - mark: {check: 2, name: hint-band-gestures}
+  # An empty click keeps the band picked; removing it brings the first line back, and Cmd+Z restores the band.
   - click: {id: eqWindowCurve, x: 150, y: 300}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowHint, contains: {title: "Band 2: Drag moves"}}
+  - key: {keys: backspace, target: eqWindowCurve}
   - wait: {settleMs: 600}
   - expect: {id: eqWindowHint, contains: {title: "Double-click adds or removes"}}
   - mark: {check: 2, name: hint-back-to-add}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - wait: {settleMs: 600}
   - hover: {id: eqWindowStrip, x: 300, y: 10}
   - wait: {settleMs: 800}
   - hover: {id: eqWindowCurve, x: 401, y: 146}

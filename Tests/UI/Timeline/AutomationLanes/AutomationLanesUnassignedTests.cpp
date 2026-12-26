@@ -1,5 +1,5 @@
 // AutomationLanesUnassignedTests.cpp -- the Automation track (lanes no single track owns) is always
-// last and draws as the "Unassigned automation" section: the doc keeps it last on every path, the
+// last and draws as the "Patch" section: the doc keeps it last on every path, the
 // panel draws it as a 26 px section row, a reorder drag can neither move it nor drop below it, and
 // taking its last lane away removes it in the same undo step.
 
@@ -57,12 +57,12 @@ TEST(AutomationLanesUnassignedTest, TheAutomationTrackIsALastShortSectionRowThat
     EXPECT_EQ(section->getTrackId(), automation);
     EXPECT_TRUE(section->isSectionHeader());
     EXPECT_EQ(section->getHeight(), synth::ui::TimelineAutomationLanes::kSectionRowHeight);
-    EXPECT_EQ(section->getNameLabel().getText(), "Unassigned automation");
+    EXPECT_EQ(section->getNameLabel().getText(), "Patch");
     EXPECT_FALSE(section->getMuteButton().isVisible());
     EXPECT_FALSE(section->getColourSwatch().isVisible());
     EXPECT_FALSE(section->getBindingChip().isVisible());
     EXPECT_FALSE(section->getChannelChip().isVisible());
-    EXPECT_TRUE(f.panel.isTrackAutomationExpandedForTest(automation)) << "Unassigned starts open";
+    EXPECT_TRUE(f.panel.isTrackAutomationExpandedForTest(automation)) << "Patch starts open";
     EXPECT_NE(f.panel.laneEditorForTest(lane), nullptr);
 
     const auto layout = f.panel.getClipLaneArea().getRowLayout();
@@ -125,7 +125,7 @@ TEST(AutomationLanesUnassignedTest, DeletingItsLastLaneRemovesTheSectionInTheSam
     auto menu = header->buildMenu();
     header->applyMenuChoice(findMenuItem(menu, "Delete lane")->itemID);
 
-    EXPECT_EQ(f.doc.getTrack(automation), nullptr) << "an empty Unassigned section goes";
+    EXPECT_EQ(f.doc.getTrack(automation), nullptr) << "an empty Patch section goes";
     EXPECT_EQ(f.panel.getTrackHeaderCount(), 1);
     f.undo.undo();
     ASSERT_NE(f.doc.getTrack(automation), nullptr) << "one undo brings the track and its lane back";

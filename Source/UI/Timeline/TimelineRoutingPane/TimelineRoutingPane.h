@@ -5,7 +5,6 @@
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/SidePane/SidePane.h"
-#include "UI/Layout/TextLinkButton.h"
 #include "UI/Timeline/ChannelChipComponent.h"
 #include "UI/Timeline/TimelineRoutingPane/AudioInputMenu.h"
 #include "UI/Timeline/TimelineRoutingPane/InputLevelMeter.h"
@@ -29,6 +28,7 @@ class AppUndoManager;
 namespace synth::ui {
 
 class BluetoothMicNote;
+class TextLinkButton;
 class RestoredColourGlide;
 
 class TimelineRoutingPane
@@ -112,8 +112,8 @@ public:
     PaneKeys& getPaneKeysForTest() noexcept { return paneKeys_; }
     juce::Button& getCanvasNodeButtonForTest() noexcept { return canvasNode_; }
     juce::Button& getMidiDestinationsButtonForTest() noexcept { return midiDestinations_; }
-    juce::Button& getShowOnCanvasLinkForTest() noexcept { return showOnCanvas_; }
-    juce::Button& getShowInMixerLinkForTest() noexcept { return showInMixer_; }
+    juce::Button& getShowOnCanvasLinkForTest() noexcept;
+    juce::Button& getShowInMixerLinkForTest() noexcept;
     ChannelChipComponent& getChannelChipForTest() noexcept { return channelChip_; }
     /** What the pane shows right now, as text; empty when the row is not showing. */
     juce::String getEmptyLineForTest() const { return view_.emptyLine; }
@@ -174,6 +174,7 @@ private:
     void openMidiInputChannelMenu();
     void computeAudioInput(const synth::Track& track);
     std::vector<AudioInputTrackSource> audioInputTrackSources() const;
+    AudioInputSwitches audioInputSwitches();
     void applyAudioInputToChildren();
     void openAudioInputMenu();
     int layoutAudioInput(int y, int contentWidth);
@@ -219,7 +220,7 @@ private:
     bool fitting_ = false;
 
     RoutingComboButton canvasNode_{"Canvas node"};
-    TextLinkButton showOnCanvas_;
+    std::unique_ptr<TextLinkButton> showOnCanvas_;
     RoutingComboButton midiInputDevice_{"MIDI input"};
     RoutingComboButton midiInputChannel_{"Input channel"};
     RoutingComboButton midiDestinations_{"MIDI destinations"};
@@ -228,15 +229,15 @@ private:
     std::unique_ptr<BluetoothMicNote> bluetoothMicNote_;
     CardSegmentedSwitch monitorSwitch_{"Monitor", {"Auto", "On", "Off"}};
     ChannelChipComponent channelChip_;
-    TextLinkButton showInMixer_;
+    std::unique_ptr<TextLinkButton> showInMixer_;
     // One fade per control (the chip and its Show in mixer link go together).
     synth::ui::FadeVisibility canvasNodeFade_{&canvasNode_};
-    synth::ui::FadeVisibility showOnCanvasFade_{&showOnCanvas_};
+    synth::ui::FadeVisibility showOnCanvasFade_;
     synth::ui::FadeVisibility midiInputFade_{&midiInputDevice_, &midiInputChannel_};
     synth::ui::FadeVisibility midiDestinationsFade_{&midiDestinations_};
     synth::ui::FadeVisibility audioInputFade_{&audioInput_, &monitorSwitch_};
     synth::ui::FadeVisibility inputMeterFade_{&inputMeter_};
-    synth::ui::FadeVisibility channelFade_{&channelChip_, &showInMixer_};
+    synth::ui::FadeVisibility channelFade_;
     PaneKeys paneKeys_{*this};
 
     std::function<void(juce::PopupMenu&)> showBindingMenuHook_;

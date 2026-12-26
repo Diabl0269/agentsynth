@@ -19,8 +19,11 @@
 // drive a callback method directly rather than pumping a message loop.
 
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/MidiInputChoices.h"
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_events/juce_events.h>
 
 namespace {
 
@@ -87,7 +90,7 @@ TEST(MidiInputReconcileTest, WrongBroadcasterIsIgnored) {
 }
 
 // ============================================================================
-// Open is additive: only a ticked device is ever a candidate
+// With the launch rule off (TestMain's process-wide seam), only an enabled device is a candidate
 // ============================================================================
 
 TEST(MidiInputReconcileTest, UntickedDeviceIsNeverOpened) {
@@ -141,4 +144,246 @@ TEST(MidiInputReconcileTest, HostedModeNeverFiresOnMidiDevicesChanged) {
     engine.changeListenerCallback(&engine.getDeviceManager());
 
     EXPECT_FALSE(fired);
+}
+
+// ============================================================================
+// Hotplug: an input plugged in after launch, the user's switches, replugs, and what arrived
+// ============================================================================
+// The rules are tested on synth::planMidiInputs with made-up devices. The engine tests open a real in-process virtual
+// source and skip where the machine has no OS MIDI service.
+
+namespace {
+
+using Devices = juce::Array<juce::MidiDeviceInfo>;
+
+const juce::MidiDeviceInfo kKeys{"Keys", "keys-1"};
+const juce::MidiDeviceInfo kSynth{"Synth", "synth-1"};
+const juce::MidiDeviceInfo kSynthReplugged{"Synth", "synth-2"};
+
+bool all(const juce::String&) { return true; }
+
+synth::MidiInputPlan plan(const Devices& available, const Devices& open, const synth::MidiInputChoices& choices) {
+    return synth::planMidiInputs(available, open, choices, all, true);
+}
+
+/** The launch rule, on for one test. */
+struct OpenAllInputs {
+    OpenAllInputs() { AudioEngine::setOpenAllMidiInputsForTest(true); }
+    ~OpenAllInputs() { AudioEngine::setOpenAllMidiInputsForTest(false); }
+};
+
+/** An engine that sees only the test's own virtual source, never the machine's real inputs. */
+class PluggableEngine : public AudioEngine {
+public:
+    using AudioEngine::AudioEngine;
+    juce::String sourceName;
+
+protected:
+    Devices availableMidiInputs() const override {
+        Devices result;
+        for (const auto& info : juce::MidiInput::getAvailableDevices())
+            if (info.name == sourceName)
+                result.add(info);
+        return result;
+    }
+};
+
+struct VirtualSource {
+    juce::String name = "Hotplug Test Source " + juce::Uuid().toString().substring(0, 8);
+    std::unique_ptr<juce::MidiOutput> output;
+    juce::MidiDeviceInfo info;
+
+    bool plugIn() {
+#if !JUCE_WINDOWS
+        output = juce::MidiOutput::createNewDevice(name);
+#endif
+        if (output == nullptr)
+            return false;
+        const auto deadline = juce::Time::getMillisecondCounter() + 5000;
+        while (juce::Time::getMillisecondCounter() < deadline) {
+            for (const auto& device : juce::MidiInput::getAvailableDevices())
+                if (device.name == name) {
+                    info = device;
+                    return true;
+                }
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+        return false;
+    }
+};
+
+long openCount(const AudioEngine& engine, const juce::String& identifier) {
+    const auto open = engine.getOpenMidiInputIdentifiers();
+    return std::count(open.begin(), open.end(), identifier);
+}
+
+} // namespace
+
+// ---- What to open and close ----
+
+TEST(MidiInputPlanTest, ADeviceThatAppearsAfterLaunchIsOpened) {
+    const auto result = plan({kKeys, kSynth}, {kKeys}, {});
+    ASSERT_EQ(result.open.size(), 1);
+    EXPECT_EQ(result.open[0].identifier, "synth-1");
+    EXPECT_TRUE(result.close.isEmpty());
+}
+
+TEST(MidiInputPlanTest, AnUnpluggedDeviceIsClosed) {
+    const auto result = plan({kKeys}, {kKeys, kSynth}, {});
+    EXPECT_TRUE(result.open.isEmpty());
+    EXPECT_EQ(result.close, juce::StringArray{"synth-1"});
+}
+
+TEST(MidiInputPlanTest, AReplugUnderANewIdentifierSwapsTheOpenInput) {
+    const auto result = plan({kSynthReplugged}, {kSynth}, {});
+    ASSERT_EQ(result.open.size(), 1);
+    EXPECT_EQ(result.open[0].identifier, "synth-2");
+    EXPECT_EQ(result.close, juce::StringArray{"synth-1"});
+}
+
+TEST(MidiInputPlanTest, ASwitchedOffDeviceStaysClosedAndIsClosedIfOpen) {
+    synth::MidiInputChoices choices;
+    choices.setOff(kSynth, true, {kSynth});
+    EXPECT_TRUE(plan({kSynth}, {}, choices).open.isEmpty());
+    EXPECT_EQ(plan({kSynth}, {kSynth}, choices).close, juce::StringArray{"synth-1"});
+    // Still off when it comes back under a new identifier.
+    EXPECT_TRUE(plan({kSynthReplugged}, {}, choices).open.isEmpty());
+}
+
+TEST(MidiInputPlanTest, AnOpenOrTwiceListedDeviceIsNeverOpenedAgain) {
+    EXPECT_TRUE(plan({kSynth}, {kSynth}, {}).open.isEmpty());
+    EXPECT_EQ(plan({kSynth, kSynth}, {}, {}).open.size(), 1);
+}
+
+TEST(MidiInputChoicesTest, SwitchingBackOnUnlistsAndTheListSurvivesASave) {
+    synth::MidiInputChoices saved;
+    EXPECT_TRUE(saved.setOff(kSynth, true, {kSynth}));
+    synth::MidiInputChoices loaded;
+    loaded.loadJson(saved.toJson());
+    EXPECT_TRUE(loaded.isOff(kSynth, {kSynth}));
+    EXPECT_FALSE(loaded.isOff(kKeys, {kSynth, kKeys}));
+    EXPECT_TRUE(loaded.setOff(kSynth, false, {kSynth}));
+    EXPECT_FALSE(loaded.isOff(kSynth, {kSynth}));
+    loaded.loadJson("not json");
+    EXPECT_FALSE(loaded.isOff(kSynth, {kSynth}));
+}
+
+TEST(MidiInputChoicesTest, ASecondDeviceWithTheSameNameIsNotSwitchedOffWithIt) {
+    synth::MidiInputChoices choices;
+    choices.setOff(kSynth, true, {kSynth, kSynthReplugged});
+    EXPECT_FALSE(choices.isOff(kSynthReplugged, {kSynth, kSynthReplugged}));
+}
+
+TEST(MidiInputResolveTest, ATracksInputIsFoundAgainByAUniqueName) {
+    EXPECT_EQ(synth::resolveMidiInputId("synth-1", "Synth", {kSynth}), "synth-1");
+    EXPECT_EQ(synth::resolveMidiInputId("synth-1", "Synth", {kKeys, kSynthReplugged}), "synth-2");
+    EXPECT_EQ(synth::resolveMidiInputId("synth-1", "Synth", {kKeys}), "synth-1");
+    EXPECT_EQ(synth::resolveMidiInputId("gone", "Synth", {kSynth, kSynthReplugged}), "gone");
+    EXPECT_EQ(synth::resolveMidiInputId({}, {}, {kSynth}), juce::String());
+}
+
+// ---- The engine, against a real virtual source ----
+
+// The engine reacts to the device manager's broadcast, so it needs JUCE to send one when an input appears.
+TEST(MidiInputHotplugTest, TheDeviceManagerBroadcastsWhenAnInputAppears) {
+    struct Listener : juce::ChangeListener {
+        int calls = 0;
+        void changeListenerCallback(juce::ChangeBroadcaster*) override { ++calls; }
+    } listener;
+    juce::AudioDeviceManager manager;
+    manager.addChangeListener(&listener);
+
+    VirtualSource source;
+    if (!source.plugIn())
+        GTEST_SKIP() << "no OS MIDI service";
+    for (int i = 0; i < 300 && listener.calls == 0; ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+
+    EXPECT_GT(listener.calls, 0);
+    manager.removeChangeListener(&listener);
+}
+
+TEST(MidiInputHotplugTest, AnInputPluggedInAfterLaunchIsOpenedOnce) {
+    const OpenAllInputs launchRule;
+    PluggableEngine engine(AudioEngine::HostMode::Standalone);
+    VirtualSource source;
+    engine.sourceName = source.name;
+    engine.changeListenerCallback(&engine.getDeviceManager()); // nothing plugged in yet
+    ASSERT_TRUE(engine.getOpenMidiInputIdentifiers().empty());
+
+    if (!source.plugIn())
+        GTEST_SKIP() << "no OS MIDI service";
+    engine.changeListenerCallback(&engine.getDeviceManager()); // never ticked in Settings
+    engine.changeListenerCallback(&engine.getDeviceManager());
+
+    EXPECT_EQ(openCount(engine, source.info.identifier), 1);
+}
+
+TEST(MidiInputHotplugTest, SwitchingAnInputOffClosesItAndAReplugDoesNotReopenIt) {
+    const OpenAllInputs launchRule;
+    PluggableEngine engine(AudioEngine::HostMode::Standalone);
+    VirtualSource source;
+    engine.sourceName = source.name;
+    if (!source.plugIn())
+        GTEST_SKIP() << "no OS MIDI service";
+    engine.changeListenerCallback(&engine.getDeviceManager());
+    ASSERT_EQ(openCount(engine, source.info.identifier), 1);
+    EXPECT_TRUE(engine.isMidiInputOn(source.info));
+
+    engine.setMidiInputOn(source.info, false);
+    engine.changeListenerCallback(&engine.getDeviceManager());
+    engine.openMidiDevicesForRemote({source.name});
+    EXPECT_EQ(openCount(engine, source.info.identifier), 0);
+    EXPECT_FALSE(engine.isMidiInputOn(source.info));
+
+    engine.setMidiInputOn(source.info, true);
+    EXPECT_EQ(openCount(engine, source.info.identifier), 1);
+}
+
+TEST(MidiInputHotplugTest, APluginNeverOpensAPluggedInInput) {
+    const OpenAllInputs launchRule;
+    PluggableEngine engine(AudioEngine::HostMode::Hosted);
+    VirtualSource source;
+    engine.sourceName = source.name;
+    if (!source.plugIn())
+        GTEST_SKIP() << "no OS MIDI service";
+    engine.changeListenerCallback(&engine.getDeviceManager());
+    engine.setMidiInputOn(source.info, true);
+    EXPECT_TRUE(engine.getOpenMidiInputIdentifiers().empty());
+}
+
+// ---- What arrived, for the headers and the log ----
+
+TEST(MidiInputActivityTest, NotesAreCountedPerDeviceAndChannel) {
+    AudioEngine engine(AudioEngine::HostMode::Standalone);
+    auto& sources = engine.getMidiInputSources();
+    const int synth = sources.sourceFor("synth-1");
+    const int keys = sources.sourceFor("keys-1");
+
+    engine.handleIncomingMidiMessageFromSource("synth-1", juce::MidiMessage::noteOn(3, 60, 1.0f));
+    engine.handleIncomingMidiMessageFromSource("synth-1", juce::MidiMessage::noteOff(3, 60));
+    engine.handleIncomingMidiMessageFromSource("synth-1", juce::MidiMessage::controllerEvent(3, 1, 10));
+
+    EXPECT_EQ(sources.getNoteCount(synth, 3), 1u);
+    EXPECT_EQ(sources.getNoteCount(synth, 1), 0u);
+    EXPECT_EQ(sources.getNoteCount(keys, 3), 0u);
+    EXPECT_EQ(sources.getNoteCount(synth::MidiInputSources::kNoSource, 3), 1u);
+    const auto first = sources.getNoteStamp(synth, 3);
+    engine.handleIncomingMidiMessageFromSource("keys-1", juce::MidiMessage::noteOn(1, 60, 1.0f));
+    EXPECT_GT(sources.getNoteStamp(keys, 1), first);
+}
+
+TEST(MidiInputActivityTest, ADevicesFirstMessageIsReportedOnce) {
+    AudioEngine engine(AudioEngine::HostMode::Standalone);
+    auto& sources = engine.getMidiInputSources();
+    sources.sourceFor("synth-1");
+
+    engine.handleIncomingMidiMessageFromSource("synth-1", juce::MidiMessage::controllerEvent(1, 1, 10));
+    engine.handleIncomingMidiMessageFromSource("synth-1", juce::MidiMessage::noteOn(1, 60, 1.0f));
+    const auto first = sources.takeFirstMessages();
+    ASSERT_EQ(first.size(), 1u);
+    EXPECT_EQ(first[0].identifier, "synth-1");
+    EXPECT_EQ(first[0].status, 0xb0);
+    engine.handleIncomingMidiMessageFromSource("synth-1", juce::MidiMessage::noteOn(1, 61, 1.0f));
+    EXPECT_TRUE(sources.takeFirstMessages().empty());
 }

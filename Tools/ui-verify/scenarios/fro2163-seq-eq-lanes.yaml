@@ -151,10 +151,9 @@ steps:
   - key: {keys: tab}
   - expect: {id: "eqChip12", hasFocus: true}
   - key: {keys: tab}
-  - expect: {id: "12 Peak", hasFocus: true}
+  - expect: {id: "eqChipPower", hasFocus: true}   # the open chip's power and headphones follow their chip
   - key: {keys: tab}
-  - expect: {id: "eqCardSolo", hasFocus: true}
-  - key: {keys: tab}
+  - expect: {id: "eqChipSolo", hasFocus: true}
   - key: {keys: tab}
   - expect: {id: "B12 Freq", hasFocus: true}
   - key: {keys: tab}

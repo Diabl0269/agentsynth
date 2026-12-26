@@ -111,7 +111,7 @@ each takes on the Load test project at 200 tracks (a duplicate is about 105 ms, 
 - the reconcile's timeline passes: linked tracks and macro colours, every header's `refreshFromDoc`, the modulator rows'
   `deriveRoutings` (once per knob undo; twice for a duplicate and for its undo, the doc change's own sync and the
   reconcile), the republish;
-- for a duplicate, the ownership rule (`resolveAutomationOwners`) and the undo capture; for its undo and redo, the
+- for a duplicate, the ownership rule (`resolveTrackOwners`) and the undo capture; for its undo and redo, the
   timeline and macro documents' own `toVar` / `fromVar`.
 
 Two constant costs are still kept to once: a step keeps the size it was first given (`AppUndoManagerSnapshotSize.h`) and

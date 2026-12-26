@@ -29,7 +29,10 @@ public:
     }
     void poll() override;
     void refreshLoaded() override { row_.refresh(); }
-    void releaseBindings() override { pads_.controls().releaseBindings(); }
+    void releaseBindings() override {
+        pads_.controls().releaseBindings();
+        pads_.keyRow().releaseBindings();
+    }
     float padRingAlpha() const override { return pads_.controls().arrivingRingAlpha(); }
     std::optional<LeavingRing> leavingPadRing(const juce::String& paramId) const override {
         if (const auto ring = pads_.controls().leavingRing(paramId))

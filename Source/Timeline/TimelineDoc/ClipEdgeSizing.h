@@ -7,6 +7,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 // What dragging a clip's edge does to the notes inside it. The order is the menu's and the cycle's order.
 enum class ClipSizingMode {
     Trim,          // notes keep their beat on the timeline; the edge crops them
@@ -16,19 +18,25 @@ enum class ClipSizingMode {
 
 enum class ClipEdge { Left, Right };
 
-// One edge drag's outcome for a MIDI clip: where the clip lands and its notes, clip-relative and sorted.
+// One edge drag's outcome: where the clip lands, its notes (clip-relative and sorted) and, for an audio clip, where it
+// reads its asset from and its fades.
 struct ClipEdgeResult {
     double startBeat = 0.0;
     double lengthBeats = 0.0;
     std::vector<MidiNote> notes;
     std::vector<CcLane> ccLanes;
+    double sourceStartSeconds = 0.0;
+    double fadeInBeats = 0.0;
+    double fadeOutBeats = 0.0;
 };
 
 // The single rule for an edge drag to [newStartBeat, newStartBeat + newLengthBeats). The clip-lane preview
 // and TimelineDoc::resizeClipEdge both call it, so what a drag shows is what the drop does. The span must be
-// finite with a positive length; a Right edge keeps clip.startBeat whatever `newStartBeat` says.
+// finite with a positive length; a Right edge keeps clip.startBeat whatever `newStartBeat` says. A left Trim of an
+// audio clip needs `tempo`: its sound then keeps its song time, and the edge stops where the asset begins (so the
+// returned start can be later than the one asked for, the end unchanged).
 ClipEdgeResult clipEdgeResult(const Clip& clip, ClipEdge edge, ClipSizingMode mode, double newStartBeat,
-                              double newLengthBeats);
+                              double newLengthBeats, const TempoMapData* tempo = nullptr);
 
 // How the notes inside a clip move on screen while an undo or redo glides the clip from its old place to its restored
 // one. The doc holds the restored notes at once; this says how to draw them back at their old place and bring them

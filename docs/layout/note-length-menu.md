@@ -1,9 +1,13 @@
 # Note-length menu
 
-Every box that picks a musical length (the LFO's sync rate, the ADSR stage divisions, the Delay's time division, the
-custom-wave grid (the LFO card's and the LFO shape window's), the modulator row's rate) is one shared control, `NoteLengthBox`
+Every box that picks a musical length (the custom-wave grid on the LFO card and in the LFO shape window, the modulator
+row's rate, the timeline's Snap, the drum machine's grid) is one shared control, `NoteLengthBox`
 (`Source/UI/Layout/NoteLengthMenu/`), never a plain `juce::ComboBox`. It offers straight, triplet and dotted values in
 one small popup.
+
+The default card layouts draw the LFO's sync rate and the Delay's time division as a
+[length knob](module-card.md#faders-switches-and-steppers) and the ADSR stage divisions as a length fader instead; a
+layout that places one of those choices as a menu gets this box.
 
 ## What the user sees
 
@@ -87,6 +91,13 @@ full name centred in the cell's width in the plain label size. The cell is as wi
 row tall and sits in the middle of the fader's height, its caption on the cell's top edge. The default layout therefore
 no longer promotes a division beside a fader to a stepped fader (a 24-step fader would run straight, then triplet, then
 dotted, which is not monotonic in time).
+
+## The drum machine Grid
+
+The drum machine's Grid box (`DrumMachineComponent::getStepsCombo`) offers 1/8, 1/16, 1/32 and 1/64 in all three kinds,
+under the names the timeline's Snap uses. A pick stores the note length on the clip; a clip whose older, bar-divided grid equals no note
+length selects nothing and shows `16/bar`. See [cell mapping](../timeline/drum-machine.md#cell-mapping).
+`DrumMachineGridStepTest.TheDrumMachineAndTheTimelineSnapOfferTheSameKinds` keeps the two boxes' kinds equal.
 
 ## The timeline Snap
 

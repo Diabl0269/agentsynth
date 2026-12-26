@@ -5,6 +5,7 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
 
 // ControllerSurfaceCell.h (docs/control/midi-remote-ui.md#surface-centre): one grid cell
 // -- a DISPLAY-ONLY widget (real juce::Slider/juce::Button, setInterceptsMouseClicks(false, false)
@@ -17,6 +18,20 @@
 // dedicated wheel painter in AppLookAndFeel (confirmed: only rotary/linear/button) -- a
 // LinearHorizontal juce::Slider is the honest fallback for ControlKind::wheel.
 namespace synth::ui {
+
+/** How a control with a job of its own is drawn (a Launch Control XL 3's,
+ *  docs/control/midi-remote-launch-control-xl3.md#one-job-table). */
+struct ControllerCellLook {
+    enum class State { automatic, idle, own };
+    State state = State::automatic;
+    juce::Colour labelColour;  // the name under an automatic control
+    juce::Colour valueColour;  // the arc, the fader's fill or the lit button
+    bool centred = false;      // the value starts from the middle (pan)
+    bool followsTarget = true; // shows where what it drives stands; false: where the hardware was last seen
+    juce::String spoken;       // "Kick, Pan": what a screen reader and the tooltip say
+
+    bool operator==(const ControllerCellLook&) const = default;
+};
 
 class ControllerSurfaceCell
     : public juce::Component
@@ -31,6 +46,22 @@ public:
     void configure(const synth::Control& control, const juce::String& assignmentLabel, bool isWarningLabel,
                    bool isMapped, float initialValue = 0.0f);
 
+    /** The same control, a new job (or none): its label and colours change in place. With `animate` the old label
+     *  fades into the new one as stepLabelFade() runs. True when something shown changed. */
+    bool setJob(const juce::String& assignmentLabel, bool isWarningLabel, bool isMapped,
+                std::optional<ControllerCellLook> look, bool animate);
+    /** An automatic control's value or lit state, from what it drives rather than from the hardware. With `animate` a
+     *  jump glides as stepValueGlide() runs; true when a glide is wanted. */
+    bool setJobValue(float value, const juce::String& valueText, bool animate);
+    /** The owner's two animations: begin (from what is drawn now), then steps of 0..1, where 1 lands. */
+    void beginLabelFade();
+    void stepLabelFade(float t);
+    void beginValueGlide() noexcept { glideFrom_ = shownValue_; }
+    void stepValueGlide(float t);
+    /** "Knob 3: Kick, Pan, L20". */
+    juce::String describeForScreenReader() const { return spokenText_; }
+    const std::optional<ControllerCellLook>& getLook() const noexcept { return look_; }
+
     const juce::String& getControlId() const noexcept { return controlId_; }
     const synth::Control& getControl() const noexcept { return control_; }
 
@@ -38,6 +69,13 @@ public:
      *  initialValue seeded and/or noteActivity() has since driven. */
     float getDisplayedValueForTest() const noexcept { return lastValue_; }
     const juce::String& getAssignmentLabelForTest() const noexcept { return assignmentLabel_; }
+    /** What is drawn now, part way through a glide or a fade. */
+    float getShownValueForTest() const noexcept { return shownValue_; }
+    float getLabelMixForTest() const noexcept { return labelMix_; }
+    juce::Colour getShownColourForTest() const noexcept { return shownLook_.colour; }
+    float getPresenceForTest() const noexcept { return shownLook_.presence; }
+    bool isLitForTest() const noexcept { return button_ != nullptr && button_->getToggleState(); }
+    juce::Component* getWidgetForTest() const noexcept;
     bool isAssignmentWarningForTest() const noexcept { return assignmentIsWarning_; }
 
     void setSelected(bool selected);
@@ -102,6 +140,24 @@ public:
 
 private:
     void buildWidgetForKind();
+    void showValue(float value);
+    /** How the widget is dressed now; part way through a fade it stands between two of these. */
+    struct WidgetLook {
+        juce::Colour colour;   // the value's colour; the theme's own when the control has no job
+        float presence = 1.0f; // 0 = at rest (nothing to do), 1 = in use
+        float centred = 0.0f;
+    };
+    WidgetLook targetLook() const;
+    void showLook(const WidgetLook& look);
+    void describe();
+    void paintLabel(juce::Graphics& g, juce::Rectangle<int> area) const;
+
+    struct Label {
+        juce::String text;
+        bool warning = false;
+        std::optional<ControllerCellLook> look;
+    };
+    void paintLabel(juce::Graphics& g, juce::Rectangle<int> area, const Label& label, float alpha) const;
 
     juce::String controlId_;
     synth::Control control_;
@@ -109,6 +165,16 @@ private:
     bool assignmentIsWarning_ = false;
     bool mapped_ = false;
     bool selected_ = false;
+    std::optional<ControllerCellLook> look_;
+    juce::String valueText_;
+    juce::String spokenText_;
+    Label leaving_;         // the label fading out while labelMix_ < 1
+    float labelMix_ = 1.0f; // how far the current label has faded in
+    float labelMixFrom_ = 1.0f;
+    WidgetLook shownLook_;
+    WidgetLook lookFrom_;    // the widget's own fade runs from here, beside the label's
+    float glideFrom_ = 0.0f; // the value glide runs from here to lastValue_
+    float shownValue_ = 0.0f;
     float lastValue_ = 0.0f;
     bool lastPressed_ = false;
     double pulseSinceMs_ = 0.0; // 0 = not pulsing

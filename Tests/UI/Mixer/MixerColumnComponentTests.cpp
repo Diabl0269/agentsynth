@@ -21,6 +21,7 @@
 #include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/ReadableText.h"
 #include "UI/Theme/Theme.h"
 #include <gtest/gtest.h>
 #include <string_view>

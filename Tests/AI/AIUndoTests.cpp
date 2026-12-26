@@ -315,7 +315,8 @@ TEST(AIUndoWiringTest, MainComponentRoutesAiPatchesThroughUndoManager) {
     ASSERT_TRUE(svc.applyPatch(kReplacePatch));
 
     EXPECT_TRUE(appUndo.canUndo()) << "MainComponent must route AI patches through its undo manager";
-    EXPECT_EQ(appUndo.getUndoManager().getUndoDescription(), juce::String("AI patch"))
+    ASSERT_FALSE(appUndo.getHistory().done.empty());
+    EXPECT_EQ(appUndo.getHistory().done.back().label, juce::String("AI patch"))
         << "the transaction should carry a human-readable name";
 }
 

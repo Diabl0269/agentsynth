@@ -54,7 +54,7 @@ void expectSame(const MetronomeOptions& a, const MetronomeOptions& b) {
 
 // Opens the options through the bar with a test launcher that keeps the content, as PopoverRelayTests does.
 struct OpenedOptions {
-    explicit OpenedOptions(TimelineTransportBar& bar, bool viaButton = false, bool openNow = true) {
+    explicit OpenedOptions(TimelineTransportBar& bar, bool openNow = true) {
         synth::ui::test_hooks::popoverLauncherForTest() = [this](std::unique_ptr<juce::Component> content,
                                                                  juce::Rectangle<int>) -> juce::CallOutBox* {
             panel = dynamic_cast<MetronomeOptionsPanel*>(content.get());
@@ -63,10 +63,7 @@ struct OpenedOptions {
         };
         if (!openNow)
             return;
-        if (viaButton)
-            bar.getMetronomeOptionsButton().onClick();
-        else
-            bar.openMetronomeOptions();
+        bar.openMetronomeOptions();
     }
     ~OpenedOptions() { synth::ui::test_hooks::popoverLauncherForTest() = nullptr; }
     std::unique_ptr<juce::Component> owned;
@@ -165,19 +162,19 @@ TEST(MetronomeOptionsUiTest, ASecondRequestClosesThePopoverAndEveryControlHasANa
     OpenedOptions open(bar);
     ASSERT_NE(open.panel, nullptr);
     for (juce::Component* control : std::initializer_list<juce::Component*>{
-             &open.panel->getVolumeSlider(), &open.panel->getSoundSwitch(), &open.panel->getAccentToggle(),
-             &open.panel->getOnlyRecordingToggle(), &open.panel->getHalfBeatToggle()}) {
+             &open.panel->getVolumeSlider(), &open.panel->getSoundSwitch(), &open.panel->getCountInSwitch(),
+             &open.panel->getAccentToggle(), &open.panel->getOnlyRecordingToggle(), &open.panel->getHalfBeatToggle()}) {
         EXPECT_TRUE(control->getTitle().isNotEmpty()) << control->getComponentID();
         EXPECT_TRUE(control->getWantsKeyboardFocus()) << control->getComponentID() << " is a Tab stop";
         auto* tip = dynamic_cast<juce::SettableTooltipClient*>(control);
         ASSERT_NE(tip, nullptr) << control->getComponentID();
         EXPECT_TRUE(tip->getTooltip().isNotEmpty()) << control->getComponentID();
     }
-    EXPECT_EQ(bar.getMetronomeOptionsButton().getTitle(), "Metronome Options");
-    EXPECT_TRUE(bar.getMetronomeOptionsButton().getWantsKeyboardFocus());
-    EXPECT_TRUE(bar.getMetronomeOptionsButton().getTooltip().isNotEmpty());
+    EXPECT_EQ(bar.getMetronomeButton().getTitle(), "Metronome");
+    EXPECT_TRUE(bar.getMetronomeButton().getWantsKeyboardFocus());
+    EXPECT_TRUE(bar.getMetronomeButton().getTooltip().contains("Options: press the corner or hold"));
 
-    bar.getMetronomeOptionsButton().onClick(); // opens again: the slot sees it open and closes it
+    bar.openMetronomeOptions(); // opens again: the slot sees it open and closes it
     juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
 }
 
@@ -186,7 +183,7 @@ TEST_F(MainComponentTest, TheMetronomeOptionsActionOpensThePopoverFromTheTranspo
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     auto& bar = mc.getTimelinePanel().getTransportBar();
-    OpenedOptions open(bar, false, false);
+    OpenedOptions open(bar, false);
     ASSERT_TRUE(mc.getCommandManager().invokeDirectly(AppCommands::transportMetronomeOptions, false));
     ASSERT_NE(open.panel, nullptr);
     EXPECT_EQ(AppCommands::getCommandForAction("transportMetronomeOptions"), AppCommands::transportMetronomeOptions);
@@ -198,4 +195,9 @@ TEST_F(MainComponentTest, TheMetronomeOptionsActionOpensThePopoverFromTheTranspo
     // The toggle keeps its own key.
     EXPECT_EQ(mc.getShortcutManager().getBinding("transportToggleMetronome"),
               juce::KeyPress('m', juce::ModifierKeys::ctrlModifier, 0));
+    // With the dots button gone, the metronome button's tooltip is where the options key is shown.
+    const auto optionsKey =
+        ShortcutManager::keyPressToDisplayString(mc.getShortcutManager().getBinding("transportMetronomeOptions"));
+    EXPECT_TRUE(bar.getMetronomeButton().getTooltip().contains(optionsKey))
+        << bar.getMetronomeButton().getTooltip() << " / " << optionsKey;
 }

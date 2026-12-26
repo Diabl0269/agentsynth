@@ -1,0 +1,64 @@
+# A Macros controller's settings open in one step: right-click a knob on the card, pick "Edit controller..." (the first
+# item), and a small panel grows beside it with the name selected. Name, polarity, look and curve change the card and
+# its output jack at once; Cmd+Z takes back one change at a time while the panel stays open; Esc shrinks it back.
+# Checks: 1 the panel opens, 2 the four changes, 3 the undo steps, 4 it closes.
+record: true
+motion: true
+pop_check: {undo: false}   # its automatic undo press on the toolbar would close the panel under test
+save_project: fro1858 controller settings
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Macros Grid > M3", button: right, instant: "the menu opens at the pointer"}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: menu-first-item}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - slow_motion: {factor: 2}
+  - glide: {name: panel-opens, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: macroControllerPanel, title: "Drive settings", within_ms: 3000}
+  - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: panel-opens}
+  - type: {text: Growl, target: "macroControllerPanel > Name"}
+  - key: {keys: return, target: "macroControllerPanel > Name"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Macros Grid > M3", title: "Growl", within_ms: 3000}
+  - mark: {check: 2, name: renamed}
+  - glide: {name: polarity-bi, frames: 32, do: {click: {id: "macroControllerPanel > Bi"}}}
+  - expect: {id: "card:Macros Grid > M3", title: "Growl, bipolar", bipolarMark: 1.0, within_ms: 3000}
+  - mark: {check: 2, name: polarity-bi}
+  - glide: {name: curve-exp, frames: 32, do: {click: {id: "macroControllerPanel > Exp curve"}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: curve-exp}
+  - glide: {name: show-as-fader, frames: 32, do: {click: {id: "macroControllerPanel > Fader"}}}
+  - wait: {settleMs: 800}
+  - expect: {id: macroControllerPanel, showing: true}
+  - mark: {check: 2, name: show-as-fader}
+  - glide: {name: undo-look, frames: 32, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - expect: {id: macroControllerPanel, showing: true}
+  - expect: {id: "card:Macros Grid > M3", title: "Growl, bipolar"}
+  - expect: {id: "macroControllerPanel > Knob", toggleState: true}
+  - mark: {check: 3, name: undo-look}
+  - glide: {name: undo-curve, frames: 32, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Macros Grid > M3", title: "Growl, bipolar"}
+  - expect: {id: "macroControllerPanel > Linear curve", toggleState: true}
+  - mark: {check: 3, name: undo-curve}
+  - glide: {name: undo-polarity, frames: 32, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Macros Grid > M3", title: "Growl", bipolarMark: 0.0, within_ms: 3000}
+  - expect: {id: "macroControllerPanel > Uni", toggleState: true, within_ms: 3000}
+  - mark: {check: 3, name: undo-polarity}
+  - key: {keys: cmd+z, instant: "a caption's text changes at once"}
+  - expect: {id: "card:Macros Grid > M3", title: "Drive", within_ms: 3000}
+  - expect: {id: macroControllerPanel, title: "Drive settings", within_ms: 3000}
+  - expect: {id: "macroControllerPanel > Name", text: "Drive"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: undo-name}
+  - glide: {name: panel-closes, frames: 32, instant: "the keyboard focus frame around the canvas follows the keys at once", do: {key: {keys: escape}}}
+  - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
+  - expect: {id: "card:Macros Grid > M3", hasFocus: true, within_ms: 3000}
+  - mark: {check: 4, name: panel-closes}

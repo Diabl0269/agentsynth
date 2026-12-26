@@ -4,8 +4,11 @@
 // plus the toolbar's own contract and DetectModeController's decisions. Suite names contain
 // "MidiRemote" per the ship-task --gtest_filter convention.
 #include "MidiRemotePanelTestFixture.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/MidiRemote/ControllerSurface/ControllerSurfaceComponent.h"
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h"
 #include "UI/MidiRemote/Detect/DetectModeController.h"
+#include "UI/MidiRemote/Detect/DetectTypeRow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 #include "../../TestWait.h"
@@ -54,6 +57,7 @@ TEST_F(MidiRemoteDetectTest, UnknownMessagesAddCellsInTouchOrderWithGuessedKindA
     touch(juce::MidiMessage::controllerEvent(1, 22, 40));
     touch(juce::MidiMessage::controllerEvent(1, 21, 90));
     touch(juce::MidiMessage::noteOn(10, 60, (juce::uint8)100));
+    touch(juce::MidiMessage::noteOff(10, 60)); // let go with no movement: a tap, so the pad lands now
     panel_.refreshActivity();
 
     ASSERT_EQ(profile().controls.size(), 3u);
@@ -62,11 +66,12 @@ TEST_F(MidiRemoteDetectTest, UnknownMessagesAddCellsInTouchOrderWithGuessedKindA
     EXPECT_EQ(profile().controls[2].name, "C3");
     EXPECT_EQ(profile().controls[0].kind, synth::ControlKind::knob);
     EXPECT_EQ(profile().controls[2].kind, synth::ControlKind::pad);
-    for (int i = 0; i < 3; ++i) {
-        EXPECT_EQ(profile().controls[static_cast<std::size_t>(i)].layout.col, i);
-        EXPECT_EQ(profile().controls[static_cast<std::size_t>(i)].layout.row, 0);
-        EXPECT_GE(panel_.getSurfaceCellValueForTest(profile().controls[static_cast<std::size_t>(i)].id), 0.0f)
-            << "each has a cell on the surface";
+    const int cols[] = {0, 1, 0};
+    const int rows[] = {0, 0, 1}; // each kind its own row
+    for (std::size_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(profile().controls[i].layout.col, cols[i]);
+        EXPECT_EQ(profile().controls[i].layout.row, rows[i]);
+        EXPECT_GE(panel_.getSurfaceCellValueForTest(profile().controls[i].id), 0.0f) << "each has a cell";
     }
 }
 
@@ -191,6 +196,7 @@ TEST(MidiRemoteDetectModeControllerTest, InactiveDoesNothing) {
     event.specType = static_cast<std::uint8_t>(synth::MessageType::cc);
     event.specChannel = 1;
     event.specNumber = 21;
+    event.rawValue = 64;
     const auto step = detect.handleEvent(profile, event);
     EXPECT_FALSE(step.controlAdded);
     EXPECT_TRUE(profile.controls.empty());
@@ -204,6 +210,7 @@ TEST(MidiRemoteDetectModeControllerTest, AddThenLightAndThePulseFollowsTheNewest
     event.specType = static_cast<std::uint8_t>(synth::MessageType::cc);
     event.specChannel = 1;
     event.specNumber = 21;
+    event.rawValue = 64;
 
     auto step = detect.handleEvent(profile, event);
     ASSERT_TRUE(step.controlAdded);
@@ -225,6 +232,7 @@ synth::midi::RemoteEvent ccEvent(int number, int timeMs, int channel = 1) {
     event.specChannel = static_cast<std::uint8_t>(channel);
     event.specNumber = static_cast<std::uint16_t>(number);
     event.timeMs = static_cast<std::uint16_t>(timeMs);
+    event.rawValue = 64; // a middle value: a CC that only says 0 or 127 is a button
     return event;
 }
 } // namespace
@@ -319,14 +327,16 @@ TEST(MidiRemoteSurfaceToolbarTest, HintRowAppearsOnlyInDetectWithTheDocsExactTex
     toolbar.setProfileSelected(true);
     auto* hint = dynamic_cast<juce::Label*>(findById(toolbar, "detectHintLabel"));
     ASSERT_NE(hint, nullptr);
-    EXPECT_FALSE(hint->isVisible());
+    auto* row = findById(toolbar, "detectTypeRow");
+    ASSERT_NE(row, nullptr);
+    EXPECT_FALSE(row->isVisible());
     const int idleHeight = toolbar.getPreferredHeight();
 
     toolbar.setDetectOn(true);
+    EXPECT_TRUE(row->isVisible());
     EXPECT_TRUE(hint->isVisible());
     EXPECT_GT(toolbar.getPreferredHeight(), idleHeight);
-    EXPECT_EQ(hint->getText(), "Touch each knob, fader and button once. Rename or retype them afterwards. "
-                               "Turn an encoder left then right to detect its encoding.");
+    EXPECT_EQ(hint->getText(), "Touch each knob, fader and button once. Rename or retype them afterwards.");
 }
 
 TEST(MidiRemoteSurfaceToolbarTest, DetectButtonTogglesAndReportsAndNeedsASelectedController) {
@@ -382,4 +392,267 @@ TEST_F(MidiRemoteDetectTest, PanelRendersToPngWhileDetecting) {
     ASSERT_TRUE(stream.openedOk());
     juce::PNGImageFormat png;
     ASSERT_TRUE(png.writeImageToStream(img, stream));
+}
+
+// ---- Types, rows, held notes and the session's one undo step --------------------------------------------
+
+using synth::ControlKind;
+using synth::ui::DetectModeController;
+
+namespace {
+
+synth::midi::RemoteEvent midi(synth::MessageType type, int number, int value, int timeMs,
+                              synth::midi::RemoteEventKind kind = synth::midi::RemoteEventKind::absolute) {
+    synth::midi::RemoteEvent e;
+    e.specType = static_cast<std::uint8_t>(type);
+    e.specChannel = 1;
+    e.specNumber = static_cast<std::uint16_t>(number);
+    e.rawValue = static_cast<std::uint8_t>(value);
+    e.timeMs = static_cast<std::uint16_t>(timeMs);
+    e.kind = kind;
+    return e;
+}
+synth::midi::RemoteEvent cc(int number, int value, int timeMs = 0) {
+    return midi(synth::MessageType::cc, number, value, timeMs);
+}
+synth::midi::RemoteEvent noteOn(int number, int timeMs) {
+    return midi(synth::MessageType::note, number, 100, timeMs, synth::midi::RemoteEventKind::buttonPress);
+}
+synth::midi::RemoteEvent noteOff(int number, int timeMs) {
+    return midi(synth::MessageType::note, number, 0, timeMs, synth::midi::RemoteEventKind::buttonRelease);
+}
+
+struct Session {
+    DetectModeController detect;
+    synth::ControllerProfile profile;
+    explicit Session(std::optional<ControlKind> type = {}) {
+        detect.setActive(true);
+        detect.setType(type);
+    }
+    DetectModeController::Step operator()(const synth::midi::RemoteEvent& e) { return detect.handleEvent(profile, e); }
+};
+
+} // namespace
+
+TEST(MidiRemoteDetectByTypeTest, AutoButtonTurnsIntoAKnobAtItsFirstMiddleValueAndMovesToTheKnobRow) {
+    Session s;
+    s(cc(20, 64));  // a knob, row 0
+    s(cc(21, 127)); // looks like a button, row 1
+    s(cc(21, 0));   // still a button
+    ASSERT_EQ(s.profile.controls.size(), 2u);
+    EXPECT_EQ(s.profile.controls[1].kind, ControlKind::button);
+    EXPECT_EQ(s.profile.controls[1].layout.row, 1);
+
+    const auto step = s(cc(21, 63));
+    EXPECT_TRUE(step.controlAdded) << "the profile changed";
+    EXPECT_EQ(s.profile.controls[1].kind, ControlKind::knob);
+    EXPECT_EQ(s.profile.controls[1].name, "CC 21");
+    EXPECT_EQ(s.profile.controls[1].layout.row, 0);
+    EXPECT_EQ(s.profile.controls[1].layout.col, 1);
+    EXPECT_FALSE(s(cc(21, 127)).controlAdded) << "a knob stays a knob";
+}
+
+TEST(MidiRemoteDetectByTypeTest, AChosenButtonNeverTurnsIntoAKnob) {
+    Session s(ControlKind::button);
+    s(cc(21, 127));
+    s(cc(21, 63));
+    EXPECT_EQ(s.profile.controls[0].kind, ControlKind::button);
+    EXPECT_EQ(s.profile.controls[0].name, "Button 1");
+}
+
+TEST(MidiRemoteDetectByTypeTest, AHandRetypedOrRenamedButtonNeverTurnsIntoAKnob) {
+    Session s;
+    s(cc(21, 127));
+    s.profile.controls[0].name = "Mute";
+    s(cc(21, 63));
+    EXPECT_EQ(s.profile.controls[0].kind, ControlKind::button);
+    EXPECT_EQ(s.profile.controls[0].name, "Mute");
+}
+
+TEST(MidiRemoteDetectByTypeTest, AButtonKnownBeforeTheSessionNeverChanges) {
+    Session first;
+    first(cc(21, 127));
+    Session second;
+    second.profile = first.profile;
+    second(cc(21, 63));
+    EXPECT_EQ(second.profile.controls[0].kind, ControlKind::button);
+}
+
+TEST(MidiRemoteDetectByTypeTest, A14BitPairStartingAt0IsAKnobNotAButton) {
+    Session s;
+    s(cc(21, 0, 100));
+    s(cc(53, 0, 102));
+    ASSERT_EQ(s.profile.controls.size(), 1u);
+    EXPECT_EQ(s.profile.controls[0].kind, ControlKind::knob);
+}
+
+TEST(MidiRemoteDetectByTypeTest, AFadersTouchNoteIsDroppedByTheMovementThatFollows) {
+    Session s(ControlKind::fader);
+    s(noteOn(104, 100));
+    s(cc(7, 40, 130));
+    EXPECT_EQ(s.detect.tick(s.profile, 2000).controlAdded, false);
+    s(noteOn(104, 3000)); // the same sensor later: ignored for the session
+    s.detect.tick(s.profile, 5000);
+    ASSERT_EQ(s.profile.controls.size(), 1u);
+    EXPECT_EQ(s.profile.controls[0].name, "Fader 1");
+    EXPECT_FALSE(s.detect.isNoteHintShown());
+}
+
+TEST(MidiRemoteDetectByTypeTest, AHeldPadBecomesAControlAfterTheHoldAndATapAtItsRelease) {
+    Session s(ControlKind::pad);
+    s(noteOn(36, 100));
+    EXPECT_TRUE(s.profile.controls.empty()) << "held until it is clear no movement follows";
+    EXPECT_FALSE(s.detect.tick(s.profile, 100 + DetectModeController::kTouchNoteHoldMs - 1).controlAdded);
+    EXPECT_TRUE(s.detect.tick(s.profile, 100 + DetectModeController::kTouchNoteHoldMs).controlAdded);
+    s(noteOn(37, 2000));
+    EXPECT_TRUE(s(noteOff(37, 2020)).controlAdded);
+    ASSERT_EQ(s.profile.controls.size(), 2u);
+    EXPECT_EQ(s.profile.controls[1].name, "Pad 2");
+}
+
+TEST(MidiRemoteDetectByTypeTest, UnderATypeThatTakesNoNotesANoteShowsTheHint) {
+    Session s(ControlKind::knob);
+    s(noteOn(36, 100));
+    s.detect.tick(s.profile, 900);
+    EXPECT_TRUE(s.profile.controls.empty());
+    EXPECT_TRUE(s.detect.isNoteHintShown());
+    s.detect.setType(ControlKind::pad);
+    EXPECT_FALSE(s.detect.isNoteHintShown());
+}
+
+TEST(MidiRemoteDetectByTypeTest, UnderFadersPitchBendIsAFaderAndMmcIsNothing) {
+    Session s(ControlKind::fader);
+    s(midi(synth::MessageType::pitchBend, 0, 0, 100));
+    s(midi(synth::MessageType::mmc, 2, 0, 200, synth::midi::RemoteEventKind::buttonPress));
+    ASSERT_EQ(s.profile.controls.size(), 1u);
+    EXPECT_EQ(s.profile.controls[0].kind, ControlKind::fader);
+}
+
+TEST(MidiRemoteDetectByTypeTest, AResetStartsTheNextControlCleanAndKeepsTheType) {
+    Session s;
+    s(cc(21, 127));
+    s(noteOn(36, 100));
+    s.detect.resetSession();
+    EXPECT_FALSE(s.detect.hasHeldNotes());
+    EXPECT_TRUE(s.detect.getPulsingControlId().isEmpty());
+    s(cc(21, 63));
+    EXPECT_EQ(s.profile.controls[0].kind, ControlKind::button) << "no longer provisional";
+    EXPECT_TRUE(s.detect.isActive());
+}
+
+// ---- Through the panel --------------------------------------------------------------------------------
+
+namespace {
+
+class MidiRemoteDetectSessionTest : public MidiRemotePanelLiveRefreshTest {
+protected:
+    void SetUp() override {
+        MidiRemotePanelLiveRefreshTest::SetUp();
+        synth::ui::AddControllerPopover::Choice choice;
+        choice.deviceIdentifier = synth::midi::hostSourceKey();
+        choice.deviceName = "Host MIDI";
+        choice.profileName = "Test pad";
+        choice.startWith = synth::ui::AddControllerPopover::StartWith::detect;
+        panel_.createControllerFromChoice(choice);
+    }
+    void move(int number, int value) {
+        send(juce::MidiMessage::controllerEvent(1, number, value));
+        panel_.refreshActivity();
+    }
+    std::size_t count() { return controller_->getProfiles().front().controls.size(); }
+};
+
+} // namespace
+
+TEST_F(MidiRemoteDetectSessionTest, OneUndoRemovesTheWholeSessionAndOneRedoBringsItBack) {
+    move(20, 64);
+    move(21, 127);
+    move(22, 64);
+    move(21, 63); // the button turns into a knob inside the same step
+    ASSERT_EQ(count(), 3u);
+    EXPECT_EQ(controller_->getProfiles().front().controls[1].kind, ControlKind::knob);
+
+    ASSERT_TRUE(controller_->undoProfileEdit());
+    EXPECT_EQ(count(), 0u);
+    EXPECT_TRUE(panel_.isDetectActive()) << "undo leaves Detect on";
+    ASSERT_TRUE(controller_->redoProfileEdit());
+    EXPECT_EQ(count(), 3u);
+}
+
+TEST_F(MidiRemoteDetectSessionTest, ControlsAfterAnUndoAreTheirOwnStep) {
+    move(20, 64);
+    ASSERT_TRUE(controller_->undoProfileEdit());
+    panel_.refreshActivity();
+    move(21, 64);
+    move(22, 64);
+    ASSERT_EQ(count(), 2u);
+    ASSERT_TRUE(controller_->undoProfileEdit());
+    EXPECT_EQ(count(), 0u);
+}
+
+TEST_F(MidiRemoteDetectSessionTest, TheEmptyMessageSaysWhatToDoWithDetectOnAndOff) {
+    auto& surface = panel_.getSurfaceForTest();
+    EXPECT_EQ(surface.getEmptyMessage(), "Move a control to add it.");
+    move(20, 64);
+    ASSERT_TRUE(controller_->undoProfileEdit());
+    // An undo's refresh is deferred.
+    EXPECT_TRUE(synth::test::waitUntil([&] { return surface.getEmptyMessage() == "Move a control to add it."; }));
+    panel_.setDetectActive(false);
+    EXPECT_EQ(surface.getEmptyMessage(), "No controls yet. Press Detect to add them.");
+}
+
+TEST_F(MidiRemoteDetectSessionTest, ASecondSessionIsASecondStep) {
+    move(20, 64);
+    panel_.setDetectActive(false);
+    panel_.setDetectActive(true);
+    move(21, 64);
+    ASSERT_TRUE(controller_->undoProfileEdit());
+    EXPECT_EQ(count(), 1u);
+}
+
+// ---- Toolbar ------------------------------------------------------------------------------------------
+
+TEST(MidiRemoteDetectTypeRowTest, FoldsIntoAMenuButtonWhenNarrowAndEverySessionStartsOnAuto) {
+    synth::ui::ControllerSurfaceToolbar toolbar;
+    toolbar.setSize(700, 70);
+    toolbar.setProfileSelected(true);
+    toolbar.setDetectOn(true);
+    auto& row = toolbar.getTypeRow();
+    EXPECT_FALSE(row.isFolded());
+    row.setType(ControlKind::fader);
+    auto* hint = findById(toolbar, "detectHintLabel");
+    ASSERT_NE(hint, nullptr);
+    for (int width : {460, 500, synth::ui::DetectTypeRow::kFoldWidth - 1, synth::ui::DetectTypeRow::kFoldWidth}) {
+        toolbar.setSize(width, 70);
+        EXPECT_TRUE(hint->isVisible()) << width;
+        EXPECT_GE(hint->getWidth(), synth::ui::DetectTypeRow::kMinTextWidth) << width;
+    }
+    toolbar.setSize(320, 70);
+    EXPECT_TRUE(row.isFolded());
+    EXPECT_TRUE(row.getMenuButtonForTest().getButtonText().startsWith("Faders"));
+    toolbar.setDetectOn(false);
+    toolbar.setDetectOn(true);
+    EXPECT_FALSE(row.getType().has_value());
+}
+
+TEST(MidiRemoteDetectTypeRowTest, ArrowKeysChangeTheTypeAndUpDownPassThrough) {
+    synth::ui::DetectTypeRow row;
+    row.setSize(700, 34);
+    std::optional<ControlKind> chosen;
+    row.onTypeChanged = [&](std::optional<ControlKind> type) { chosen = type; };
+    EXPECT_FALSE(row.getStripForTest().keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    EXPECT_TRUE(row.getStripForTest().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_EQ(chosen, ControlKind::knob);
+}
+
+// Test mode's way in: an injected source counts as an open input, so MIDI Remote routes it to Detect.
+TEST(MidiRemoteDetectInjectTest, AnInjectedSourceIsListedAsAnOpenInputOnceAndAnnounced) {
+    AudioEngine engine;
+    int changes = 0;
+    engine.onMidiDevicesChanged = [&] { ++changes; };
+    engine.addInjectedMidiSource("test-detect");
+    engine.addInjectedMidiSource("test-detect");
+    const auto open = engine.getOpenMidiInputIdentifiers();
+    EXPECT_EQ(std::count(open.begin(), open.end(), juce::String("test-detect")), 1);
+    EXPECT_EQ(changes, 1);
 }

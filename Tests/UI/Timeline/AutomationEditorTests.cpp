@@ -199,6 +199,24 @@ TEST(AutomationLaneEditorTest, CurveToggleViaMenuHookIsOneStepEach) {
     EXPECT_EQ(f.doc.getRevision(), revBefore + 2);
 }
 
+// Regression test for FRO2779: a Pencil or Line stroke left of beat 0 was drawn and then thrown away whole.
+TEST(AutomationLaneEditorTest, AStrokeRunningPastTheStartIsWrittenFromBeatZero) {
+    for (const auto tool : {AutomationLaneEditor::Tool::Pencil, AutomationLaneEditor::Tool::Line}) {
+        AutomationEditorFixture f;
+        f.editor.setTool(tool);
+        const juce::Point<float> start((float)f.state.beatToX(2.0), (float)f.editor.valueToY(40.0));
+        const juce::Point<float> past((float)f.state.beatToX(0.0) - 80.0f, (float)f.editor.valueToY(70.0));
+        f.editor.mouseDown(leftClick(f.editor, start));
+        f.editor.mouseDrag(leftDrag(f.editor, past, start));
+        f.editor.mouseUp(leftDrag(f.editor, past, start));
+
+        const auto& points = f.doc.getLane(f.laneId)->points;
+        ASSERT_FALSE(points.empty()) << "the stroke was thrown away";
+        EXPECT_DOUBLE_EQ(points.front().beat, 0.0);
+        EXPECT_NEAR(points.front().value, 70.0, kPixelValueSlack);
+    }
+}
+
 TEST(AutomationLaneEditorTest, PencilThinsAndReplacesSpanOneStep) {
     AutomationEditorFixture f;
     ASSERT_TRUE(f.doc.addBreakpoint(f.laneId, 1.0, 20.0)); // outside the dragged span — untouched

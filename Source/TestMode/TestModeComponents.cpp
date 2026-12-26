@@ -177,6 +177,11 @@ juce::Component* findOne(const juce::String& id, juce::Component* within) {
         },
         [&](const juce::Component& c) { return c.getName() == id; },
         [&](const juce::Component& c) { return c.getTitle() == id; },
+        // Last: what a screen reader says, the only name a pop-up menu row has.
+        [&](const juce::Component& c) {
+            auto* handler = c.isShowing() ? const_cast<juce::Component&>(c).getAccessibilityHandler() : nullptr;
+            return handler != nullptr && handler->getTitle() == id;
+        },
     };
     for (const auto& matcher : matchers)
         if (auto* found = firstMatch(scan, matcher))

@@ -97,6 +97,25 @@ TEST(PlanRevertTests, CablesAreASetAndACableToAGoneNodeIsDropped) {
     EXPECT_TRUE(sameVar(revert(before, after, current, false), before));
 }
 
+TEST(PlanRevertTests, AModulationToAGoneNodeIsDropped) {
+    const auto withMods = [](const juce::String& extraNodes, const juce::String& mods) {
+        auto value = parse(graph("2000", "0.2", extraNodes));
+        value.getDynamicObject()->setProperty("modulations", parse("[" + mods + "]"));
+        return value;
+    };
+    const juce::String added = R"(,{"id":3,"uuid":"l3","type":"LFO","params":{"rate":2}})";
+    const juce::String kept = R"({"source":2,"dest":1,"destPort":1,"amount":0.5})";
+    const juce::String mine = R"(,{"source":3,"dest":1,"destPort":2,"amount":0.3})";
+    const juce::String nudged = R"(,{"source":3,"dest":1,"destPort":2,"amount":0.30000001})";
+    const auto before = withMods({}, kept);
+
+    // The user modulated from the module the plan added; undoing the plan takes that modulation with it.
+    EXPECT_TRUE(sameVar(revert(before, withMods(added, kept), withMods(added, kept + mine), false), before));
+
+    // The carry a reopened chat does: a load nudged the amount, and the state is from before the module was there.
+    EXPECT_TRUE(sameVar(revert(withMods(added, kept + nudged), withMods(added, kept + mine), before, false), before));
+}
+
 TEST(PlanRevertTests, TimelineTracksAreKeyedAndALaterClipStays) {
     const auto before = parse(R"({"nextTrackId":2,"tracks":[{"id":1,"name":"Drums","clips":[]}]})");
     const auto after =

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Tests scripts/lib/build-slots.sh: one build per folder (the second run fails at once and names the
-# holder), the slot count, and a build that waits for a held machine-wide slot and then runs.
+# holder), the slot count, a build that waits for a held machine-wide slot and then runs, and the order of waiting builds.
 
 set -uo pipefail
 # `ci-local.sh --priority` exports this into every step; the tests below set it themselves where they mean it, so a
@@ -174,6 +174,70 @@ if [ "$(bash -c "source '$REPO_ROOT/scripts/lib/test-shards.sh'; test_slot_pick_
     wait "$holder"
     wait "$normal"
     check "the normal build runs once its slot is free" grep -q '^normal-built$' "$TMP/normal.out"
+fi
+
+# --- a free slot goes to the build that has waited longest -------------------------------------------
+if [ "$(bash -c "source '$REPO_ROOT/scripts/lib/test-shards.sh'; test_slot_pick_tool")" != none ]; then
+    mkdir -p "$TMP/queue-repo"
+    git -C "$TMP/queue-repo" init -q
+    qdir="$(build_slots_dir_for "$TMP/queue-repo")"
+    hold_slot() { # hold_slot <name>: holds slot 0 until <name>.free exists
+        bash -c "source '$REPO_ROOT/scripts/lib/build-slots.sh'; test_slot_run '$qdir' 1 60 bash -c 'touch \"$TMP/$1.held\"; while [ ! -e \"$TMP/$1.free\" ]; do sleep 0.1; done'" &
+        qholder=$!
+        for _ in $(seq 1 100); do [ -e "$TMP/$1.held" ] && break; sleep 0.1; done
+    }
+    queue_build() { # queue_build <name> <poll seconds> [timeout]: appends <name> to the order file when it builds
+        CI_LOCAL_BUILD_SLOTS=1 CI_LOCAL_BUILD_POLL="$2" CI_LOCAL_BUILD_SLOT_TIMEOUT="${3:-60}" exec bash -c \
+            "source '$REPO_ROOT/scripts/lib/build-slots.sh'; build_slot_run '$TMP/queue-repo' 8 500 bash -c 'echo $1 >>\"$TMP/order\"; sleep 0.5'" >"$TMP/$1.out" 2>&1
+    }
+    await_notice() { for _ in $(seq 1 200); do grep -q 'waiting for a build slot' "$TMP/$1.out" 2>/dev/null && break; sleep 0.1; done; }
+
+    # The later a build came, the more often it looks: without the queue the last one wins.
+    hold_slot order
+    queue_build one 3 & q1=$!
+    await_notice one; sleep 1.1
+    queue_build two 1 & q2=$!
+    await_notice two; sleep 1.1
+    queue_build three 0.1 & q3=$!
+    await_notice three
+    touch "$TMP/order.free"
+    wait "$qholder" "$q1" "$q2" "$q3"
+    check "three waiting builds start in the order they came" test "$(tr '\n' ' ' <"$TMP/order")" = "one two three "
+    check "nothing is left in the queue" test -z "$(ls "$qdir/queue" 2>/dev/null)"
+
+    # Entries nobody stands behind: a dead process, an unreadable one, junk, and a live process that stopped polling.
+    mkdir -p "$qdir/queue"
+    bash -c 'exit 0' & gone=$!
+    wait "$gone"
+    touch "$qdir/queue/1000-$gone" "$qdir/queue/junk" "$qdir/queue/1001-"
+    touch -t 202001010000 "$qdir/queue/1002-$$"
+    mkdir -p "$qdir/queue/1003-$gone"
+    (queue_build after-dead 0.1 15)
+    check "a build passes a dead, a silent and an unreadable entry" grep -q '^after-dead$' "$TMP/order"
+    check "the dead waiter's entry is deleted, the others are left alone" \
+        test "$(ls "$qdir/queue" | tr '\n' ' ')" = "1001- 1002-$$ 1003-$gone junk "
+
+    # A live older waiter does hold a newcomer back, even with the slot free; a priority build passes it.
+    touch "$qdir/queue/1004-$$"
+    (queue_build newcomer 0.1 2)
+    check "a newcomer leaves a free slot to an older live waiter" test "$(grep -c '^newcomer$' "$TMP/order")" = 0
+    check "a build that gave up leaves the queue" test "$(ls "$qdir/queue" | grep -cvE '^(junk|1001-|100[234]-[0-9]+)$')" = 0
+    touch "$qdir/queue/1004-$$"
+    (export CI_LOCAL_PRIORITY=1; queue_build urgent 0.1 5)
+    check "a priority build takes the slot a normal newcomer had to leave" \
+        test "$(grep -E '^(newcomer|urgent)$' "$TMP/order" | tr '\n' ' ')" = "urgent "
+    rm -f "$qdir/queue/1004-$$"
+
+    # A signalled waiter takes its entry with it.
+    hold_slot signal
+    queue_build stopped 0.2 & q1=$!
+    await_notice stopped
+    check "a waiting build has an entry" test -n "$(ls "$qdir/queue" | grep -E -- "-$q1\$")"
+    kill -TERM "$q1"
+    wait "$q1" 2>/dev/null
+    check "a stopped build leaves the queue" test -z "$(ls "$qdir/queue" | grep -E -- "-$q1\$")"
+    touch "$TMP/signal.free"
+    wait "$qholder"
 fi
 
 # --- the step count -------------------------------------------------------------------------------

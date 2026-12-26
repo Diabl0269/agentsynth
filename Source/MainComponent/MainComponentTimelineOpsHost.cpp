@@ -3,12 +3,23 @@
 // MainComponentSetup.cpp; TimelineOps::apply calls recordBatch around the whole batch and
 // addInstrumentTrack from inside it.
 #include "MainComponentTimelineOpsHost.h"
+#include "LaneHomeModel.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "Mixer/ChannelGainStaging/ChannelStagingController.h"
+#include "Timeline/TimelineOpsClear.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/NewModulePlacement/NewModulePlacement.h"
+#include <map>
+
+MainComponentTimelineOpsHost::MainComponentTimelineOpsHost(MainComponent& owner) noexcept
+    : owner_(owner) {}
+
+MainComponentTimelineOpsHost::~MainComponentTimelineOpsHost() = default;
+
+void MainComponentTimelineOpsHost::stopGainStaging() { staging_.reset(); }
 
 // The same build "Add Track -> Instrument" runs (MainComponent::buildInstrumentTrackBody), with the
 // exact name the op asked for and WITHOUT the user's default-preset lookup: the preview the user
@@ -34,14 +45,63 @@ MainComponentTimelineOpsHost::addInstrumentTrack(const juce::String& name, const
 // transport step; the group folds that step and the batch's into one Cmd+Z.
 bool MainComponentTimelineOpsHost::recordBatch(const std::function<void()>& mutation) {
     transportRecorded_ = false;
+    copiedStrips_.clear();
     bool pushed = false;
+    auto stripsBefore = synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph());
     {
         const AppUndoManager::ScopedUndoGroup group(owner_.undoManager);
         pushed = owner_.undoManager.recordGraphTimelineAndMacroChange(owner_.audioEngine.getGraph(), owner_.timelineDoc,
                                                                       owner_.graphEditor.getMacros(), mutation);
+        owner_.reconcileTimelineAfterGraphChange();
+        stripsBefore.insert(copiedStrips_.begin(), copiedStrips_.end()); // a copy keeps its source's level
+        if (pushed)
+            stageNewChannels(stripsBefore);
     }
-    owner_.reconcileTimelineAfterGraphChange();
     return pushed || transportRecorded_;
+}
+
+// After a batch that added channels: their levels are measured on a copy of the engine while the app stays usable, and
+// a fader over the target comes down as part of this batch's undo step (docs/ai/gain-staging.md). Nothing renders when
+// no clip has notes.
+void MainComponentTimelineOpsHost::stageNewChannels(const std::set<juce::AudioProcessorGraph::NodeID>& before) {
+    std::set<juce::AudioProcessorGraph::NodeID> added;
+    for (const auto id : synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph()))
+        if (before.count(id) == 0)
+            added.insert(id);
+    if (staging_ == nullptr && added.empty())
+        return;
+    if (staging_ == nullptr)
+        staging_ = std::make_unique<synth::gainstaging::ChannelStagingController>(
+            owner_.audioEngine, owner_.undoManager,
+            [this](const juce::String& line) { owner_.statusBar.showMessage(line); });
+    staging_->stage(owner_.timelineDoc, added);
+}
+
+void MainComponentTimelineOpsHost::noteAppliedGraph(const juce::var& graph) {
+    if (staging_ != nullptr)
+        staging_->noteBuildSnapshot(graph);
+}
+
+void MainComponentTimelineOpsHost::finishGainStaging() {
+    if (staging_ != nullptr)
+        staging_->finishNow();
+}
+
+// Inside recordBatch, before a plan runs: the app's own Duplicate Track, then the copy gives up its clips. The cards
+// are detached while the batch runs (aiPatchAboutToApply), so the copies are collected and never shown from here.
+bool MainComponentTimelineOpsHost::duplicateTrackSound(synth::TrackId source, const juce::String& name) {
+    auto& graph = owner_.audioEngine.getGraph();
+    if (static_cast<int>(owner_.timelineDoc.getTracks().size()) >= synth::TimelineDoc::kMaxTracks)
+        return false; // before any module is copied: a full timeline would leave them without a track
+    const auto before = synth::gainstaging::channelStripIds(graph);
+    std::map<int, juce::AudioProcessorGraph::NodeID> copies;
+    const auto copy = owner_.duplicateTrackBody(source, name, &copies);
+    if (!copy.isValid())
+        return false;
+    for (const auto id : synth::gainstaging::channelStripIds(graph))
+        if (before.count(id) == 0)
+            copiedStrips_.insert(id);
+    return synth::emptyCopiedTrack(owner_.timelineDoc, copy);
 }
 
 // Inside recordBatch: applies the tempo and records it as a transport undo step (joined to the batch's by the
@@ -52,6 +112,10 @@ bool MainComponentTimelineOpsHost::setTempo(double bpm) {
         return false;
     transportRecorded_ = transportRecorded_ || changed;
     return true;
+}
+
+const synth::TempoMapData* MainComponentTimelineOpsHost::tempoMap() const {
+    return &owner_.audioEngine.getTransport().getTempoMap();
 }
 
 // Same for the song key.
@@ -83,10 +147,10 @@ void MainComponentTimelineOpsHost::placeNewModules(const std::vector<juce::Audio
     synth::placeNewModulesBesideConnections(owner_.graphEditor, created);
 }
 
-// Inside recordBatch: lanes a writeLane op created on the shared Automation track move to the track that plays their
-// module, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
+// Inside recordBatch: lanes a writeLane op created on the shared Automation track move to where their module
+// sits, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
 // move is part of the batch's one undo step.
-void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.moveLanesToOwningTracks(); }
+void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.laneHomes_->moveUnassignedLanesHome(); }
 
 // Inside recordBatch, after placeNewModules: the plan's custom module, grouped and folded with its face by the
 // canvas' own grouping (docs/ai/patch-format.md#the-module-request), so it is part of the batch's one undo step.
@@ -94,4 +158,11 @@ bool MainComponentTimelineOpsHost::buildCustomModule(const juce::String& name,
                                                      const std::vector<juce::String>& memberUuids,
                                                      const synth::MacroFace& face) {
     return owner_.graphEditor.getMacroController().addCustomModule(name, memberUuids, face).isNotEmpty();
+}
+
+// Inside recordBatch: knobs for a sound that is there already, on its own card (docs/ai/quick-controls.md).
+bool MainComponentTimelineOpsHost::applyQuickControls(const juce::String& macroId, const juce::String& name,
+                                                      const std::vector<juce::String>& memberUuids,
+                                                      const synth::MacroFace& face) {
+    return owner_.graphEditor.getMacroController().applyQuickControls(macroId, name, memberUuids, face);
 }

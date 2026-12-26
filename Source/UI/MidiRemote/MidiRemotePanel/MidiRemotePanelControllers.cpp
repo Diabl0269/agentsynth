@@ -82,13 +82,13 @@ juce::String MidiRemotePanelComponent::createControllerFromChoice(const AddContr
     if (choice.startWith == AddControllerPopover::StartWith::templateLayout) {
         synth::ControllerProfile tmpl;
         if (synth::midi::loadControllerTemplate(choice.templateId, tmpl))
-            synth::midi::applyControllerTemplate(profile, tmpl);
+            synth::midi::applyControllerTemplate(profile, tmpl, getAvailableInputs());
     }
 
     if (!learnController_->addProfile(profile))
         return {};
     if (!profile.isVirtual())
-        audioEngine_->ensureMidiDeviceOpen(choice.deviceName);
+        audioEngine_->ensureMidiDeviceOpen(profile.input.name); // the template may have moved it to the DAW port
     learnController_->refreshSources();
 
     rebuildFromProfiles();
@@ -109,12 +109,16 @@ int MidiRemotePanelComponent::applyTemplateToSelectedProfile(const juce::String&
         return -1;
 
     auto updated = *profile;
-    const auto result = synth::midi::applyControllerTemplate(updated, tmpl);
+    const auto result = synth::midi::applyControllerTemplate(updated, tmpl, getAvailableInputs());
     // A template can add actions (e.g. BeatStep's Play/Stop) without adding any new
     // control -- re-applying the same template after its controls already exist should still wire
     // up an action it did not have yet, so persist on either count.
-    if (result.added > 0 || result.actionsAdded > 0) {
+    if (result.added > 0 || result.actionsAdded > 0 || result.inputRetargeted) {
         learnController_->updateProfile(updated, "Apply template");
+        if (result.inputRetargeted && audioEngine_ != nullptr) {
+            audioEngine_->ensureMidiDeviceOpen(updated.input.name);
+            learnController_->refreshSources();
+        }
         refreshSurfaceForSelectedProfile();
         controllerSurface_.setSelectedControlId(selectedControlId_);
     }

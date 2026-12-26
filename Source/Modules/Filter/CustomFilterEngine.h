@@ -13,6 +13,7 @@
 #include <array>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth {
@@ -25,6 +26,8 @@ public:
     struct Controls {
         float morphX = 0.5f; // [0, 1]
         float morphY = 0.5f; // [0, 1]
+        float morphZ = 0.5f; // [0, 1]; counts only while morph3d
+        bool morph3d = false;
         float shiftSemitones = 0.0f;
         float depth = 1.0f;      // multiplier on every shape's dB
         float cutoffHz = 440.0f; // moves the response by 12 * log2(cutoffHz / 440) semitones, on top of shift
@@ -43,7 +46,7 @@ public:
         std::vector<float> db;      // count * kGridSize
         std::vector<int> peakCount; // per shape, at most kMaxPeaks
         std::vector<float> peaks;   // count * kMaxPeaks grid positions, ascending within a shape
-        std::vector<float> x, y;
+        std::vector<float> x, y, z;
         std::vector<int> orderByX; // shape indices, left to right on the map (ties by index)
     };
 
@@ -101,8 +104,10 @@ public:
     /** Audio thread / tests only: the blended dB grid (kGridSize) the last kernel was designed from. */
     const std::vector<float>& getBlendedDb() const noexcept { return blendedDb_; }
 
-    /** Blend weights at (x, y) for `table`, written to `out` (table.count values summing to 1). */
-    static void blendWeights(const ShapeTable& table, float x, float y, float* out) noexcept;
+    /** Blend weights at (x, y), and at depth `z` when given, for `table`, written to `out` (table.count values
+     *  summing to 1). */
+    static void blendWeights(const ShapeTable& table, float x, float y, float* out,
+                             std::optional<float> z = {}) noexcept;
     /** Renders one shape list into a table. Allocates; message thread. */
     static std::unique_ptr<ShapeTable> renderTable(const CustomFilterShapes& shapes);
 

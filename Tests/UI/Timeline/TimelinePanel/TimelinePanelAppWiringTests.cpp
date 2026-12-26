@@ -19,7 +19,6 @@
 #include "Transport/TransportService.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TrackColour.h"
@@ -316,6 +315,11 @@ TEST_F(TimelineAppWiringTest, NewPatchClearsTheTimeline) {
     prepareCanvas(mc, 1);
     mc.simulateAddMidiTrackClick();
     ASSERT_EQ(mc.getTimelineDoc().getTracks().size(), 1u);
+
+    // The track just added is unsaved work, so New Patch asks first.
+    mc.unsavedChangesPrompt = [](const juce::String&, std::function<void(MainComponent::UnsavedChangesChoice)> done) {
+        done(MainComponent::UnsavedChangesChoice::Discard);
+    };
 
     // invokeDirectly(..., false) runs the command synchronously — the toolbar button posts it
     // asynchronously, which a headless test has no message loop to deliver.

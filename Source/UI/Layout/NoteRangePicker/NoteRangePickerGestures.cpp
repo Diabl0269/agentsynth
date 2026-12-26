@@ -2,6 +2,7 @@
 // middle moves the range note by note (Shift: octaves), a click on empty keys moves it there, the overview bar and the
 // ends of the strip scroll, a click on a note name types one. The maths of each is NoteRangeGeometry.h.
 // docs/layout/note-range-picker.md.
+#include "Music/NoteNames.h"
 #include "NoteRangeGeometry.h"
 #include "NoteRangePicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -275,7 +276,7 @@ void NoteRangePicker::finishNoteEdit(bool accept) {
         return;
     const Part edge = editing_;
     if (accept) {
-        const auto pitch = parseNoteName(noteEditor_->getText().toStdString(), middleCOctave_);
+        const auto pitch = synth::parseNoteName(noteEditor_->getText().toStdString());
         if (!pitch.has_value()) {
             noteEditor_->applyColourToAllText(theme::themeOf(*this).colors.error);
             return;

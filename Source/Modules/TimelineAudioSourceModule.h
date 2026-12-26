@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Timeline/AudioClipEdgeDeclick.h"
 #include "../Timeline/AudioClipStreamer.h"
 #include "../Timeline/FadeCurve.h"
 #include "../Timeline/TimelineSnapshot.h"
@@ -9,6 +10,7 @@
 #include "Transport/TempoMap.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -40,9 +42,9 @@
  * Loop wrap: a block crossing the loop end is TWO beat ranges (same decomposition as Track In,
  * same multi-wrap bound); each range renders independently and the results SUM.
  *
- * Hard cuts: a stop/locate/wrap renders exactly what the new position says, so a clip cut
- * mid-waveform clicks — no hidden declick ramp there. A position the ring cannot serve is silence,
- * never a mix of two file positions.
+ * Hard cuts: a stop/locate/wrap renders exactly what the new position says, with no declick ramp. A clip EDGE that cuts
+ * into its file does get a few-ms ramp (synth::clipEdgeRamps). A position the ring cannot serve is silence, never
+ * a mix of two file positions.
  *
  * Summing and fades: overlapping clips SUM. Each clip is scaled by its own `gainLinear` and a
  * per-sample fade from `fadeInBeats`/`fadeOutBeats` measured from the clip's own edges, bent by
@@ -83,6 +85,24 @@ public:
     }
 
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override {
+        renderTrackBlock(buffer, midiMessages);
+        // Every exit path of the render leaves the block in `buffer` (silence included), so the tap never goes stale.
+        if (auto* tap = outputTap_.load(std::memory_order_acquire); tap != nullptr && tap->getNumChannels() >= 2) {
+            const int frames = juce::jmin(buffer.getNumSamples(), tap->getNumSamples());
+            for (int channel = 0; channel < 2; ++channel)
+                tap->copyFrom(channel, 0, buffer, juce::jmin(channel, buffer.getNumChannels() - 1), 0, frames);
+        }
+    }
+
+    /** Message thread arms, audio thread writes: the track's own clip mix of every block (comp crossfades, clip gains
+     *  and fades, before anything downstream) is copied into `buffer`, a stereo buffer that outlives every block
+     *  rendered while armed. "Make a sound" renders a track with no mixer channel from this. nullptr disarms. */
+    void setOutputTapBuffer(juce::AudioBuffer<float>* buffer) noexcept {
+        outputTap_.store(buffer, std::memory_order_release);
+    }
+    juce::AudioBuffer<float>* getOutputTapBuffer() const noexcept { return outputTap_.load(std::memory_order_acquire); }
+
+    void renderTrackBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
         midiMessages.clear(); // a pure audio source: whatever the graph handed us is not ours to pass on
 
         const int numSamples = buffer.getNumSamples();
@@ -259,6 +279,9 @@ private:
         const bool warped = std::abs(warpRatio - 1.0) > kWarpRatioEpsilon;
 
         const auto* handle = streamer.acquire(clip.clipId);
+        const auto ramps = synth::clipEdgeRamps(
+            clip, bpm, info.sampleRate, info.tempoMap,
+            handle != nullptr ? (double)handle->playbackLengthFrames.load(std::memory_order_acquire) : 0.0);
 
         if (buffer.getNumChannels() <= 0)
             return;
@@ -301,10 +324,12 @@ private:
             // across this block's frames.
             double beat = overlapStart + (double)done * beatsPerSample;
             for (int i = 0; i < chunk; ++i, beat += beatsPerSample) {
-                float envelope = envelopeAt(now, clip.startBeat, clipEnd, beat);
+                const float edges = edgeGainAt(clip, ramps, beat);
+                float envelope = envelopeAt(now, clip.startBeat, clipEnd, beat) * edges;
                 if (glide) {
                     const float along = (float)(done + i + 1) / (float)frames;
-                    envelope = envelopeAt(was, clip.startBeat, clipEnd, beat) * (1.0f - along) + envelope * along;
+                    envelope =
+                        envelopeAt(was, clip.startBeat, clipEnd, beat) * edges * (1.0f - along) + envelope * along;
                 }
                 const int index = startOffset + done + i;
                 destLeft[index] += left[i] * envelope;
@@ -371,6 +396,17 @@ private:
         return true;
     }
 
+    // The automatic edge ramp, on top of the fades (it is only ever set on an edge with no fade).
+    static float edgeGainAt(const synth::TimelineSnapshot::AudioClipInfo& clip, const synth::ClipEdgeRamps& ramps,
+                            double beat) noexcept {
+        float gain = 1.0f;
+        if (ramps.inBeats > 0.0)
+            gain *= (float)juce::jlimit(0.0, 1.0, (beat - clip.startBeat) / ramps.inBeats);
+        if (ramps.outBeats > 0.0)
+            gain *= (float)juce::jlimit(0.0, 1.0, (clip.startBeat + clip.lengthBeats - beat) / ramps.outBeats);
+        return gain;
+    }
+
     // Beat -> block-relative sample offset, clamped into [baseOffset, blockSamples]. The
     // intermediate clamp on the beat distance keeps llround away from an out-of-range double (a
     // locate plus a tempo change can make the raw difference astronomically large). Unlike Track
@@ -418,6 +454,8 @@ private:
     void forgetEnvelopes() noexcept { envelopes_.fill({}); }
 
     // A silenced block: no clips, no input, and the input guard's run starts again afterwards.
+    std::atomic<juce::AudioBuffer<float>*> outputTap_{nullptr};
+
     void silent(int numSamples) {
         forgetEnvelopes();
         monitor_.resetRun();

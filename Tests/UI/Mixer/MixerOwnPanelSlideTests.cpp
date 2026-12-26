@@ -3,7 +3,10 @@
 // Headless there is no VBlank, so the slide's frames are stood in for by the controller's test seams.
 
 #include "../../TestWait.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MixerOwnPanelTestFixture.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponent.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 TEST_F(MixerOwnPanelTest, HeadlessToggleLandsSynchronouslyBothWays) {
@@ -154,4 +157,64 @@ TEST_F(MixerOwnPanelTest, SwitchingPlacementSnapsWithNoAnimation) {
     EXPECT_FALSE(own.isOwnPanelShowing());
     EXPECT_EQ(own.getCarveHeight(), 0);
     EXPECT_FALSE(own.getResizeHandle().isVisible());
+}
+
+// ---- the right-hand column runs beside the bottom strips ----
+
+namespace {
+
+// With the AI panel and the Undo History open: the column runs down to the status bar and no bottom strip reaches
+// under it.
+void expectColumnBesideTheStrips(MainComponent& mc, const juce::String& step) {
+    SCOPED_TRACE(step.toStdString());
+    auto& ai = mc.getAiChatComponent();
+    auto* history = MainComponentUndoHistory::panelOf(mc);
+    ASSERT_NE(history, nullptr);
+    const int statusTop = mc.getStatusBar().getBounds().getY();
+    EXPECT_EQ(ai.getBottom(), statusTop);
+    EXPECT_EQ(ai.getRight(), mc.getWidth());
+    EXPECT_EQ(history->getBottom(), statusTop);
+    EXPECT_EQ(history->getRight(), ai.getX());
+    auto& dock = mc.getBottomDock();
+    if (dock.isVisible())
+        EXPECT_LE(dock.getRight(), history->getX()) << "the bottom panel stops at the column";
+    auto& own = mc.getMixerPlacementControllerForTest();
+    if (own.isOwnPanelShowing())
+        EXPECT_LE(own.getRight(), history->getX()) << "the mixer's own panel stops at the column";
+}
+
+void openRightColumn(MainComponent& mc) {
+    mc.simulateToggleAiPanelClick();
+    MainComponentUndoHistory::toggle(mc);
+}
+
+} // namespace
+
+TEST_F(MixerOwnPanelTest, TheRightColumnRunsFullHeightBesideTheBottomPanel) {
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    mc.setSize(1600, 900);
+    openRightColumn(mc);
+    expectColumnBesideTheStrips(mc, "no bottom strip");
+
+    mc.simulateToggleBottomPanelClick();
+    ASSERT_TRUE(mc.getBottomDock().isVisible());
+    expectColumnBesideTheStrips(mc, "timeline");
+    mc.showBottomDockTab(synth::ui::BottomDockComponent::Tab::Mixer);
+    expectColumnBesideTheStrips(mc, "mixer tab");
+
+    mc.setSize(480, 400); // the smallest window: the strip has no width left, and nothing may reach under the column
+    EXPECT_GE(mc.getBottomDock().getWidth(), 0);
+    EXPECT_EQ(mc.getAiChatComponent().getBottom(), mc.getStatusBar().getBounds().getY());
+}
+
+TEST_F(MixerOwnPanelTest, TheRightColumnRunsFullHeightBesideTheMixersOwnPanel) {
+    useOwnPanelPlacement();
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    showOwnPanel(mc);
+    openRightColumn(mc);
+    ASSERT_TRUE(mc.getMixerPlacementControllerForTest().isOwnPanelShowing());
+    expectColumnBesideTheStrips(mc, "own panel");
+    mc.simulateToggleBottomPanelClick();
+    ASSERT_TRUE(mc.getBottomDock().isVisible());
+    expectColumnBesideTheStrips(mc, "own panel and timeline");
 }

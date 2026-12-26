@@ -1,7 +1,7 @@
 // PolarityMenuItem.cpp -- a Macros control's right-click "Bipolar" item.
 #include "PolarityMenuItem.h"
 #include "AudioEngine/AudioEngine.h"
-#include "CardBodyPlan.h"
+#include "MacroIndex.h"
 #include "Modules/MacroControlModule.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

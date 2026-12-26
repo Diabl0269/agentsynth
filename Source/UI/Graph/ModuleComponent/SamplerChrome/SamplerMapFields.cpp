@@ -2,6 +2,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapFields.h"
 #include "Modules/Sampler/SamplerNoteNames.h"
 #include "Modules/Sampler/SamplerRegionEdit.h"
+#include "Music/NoteNames.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -22,7 +23,6 @@ constexpr float kCaptionFontSize = 11.0f;
 constexpr double kMaxTuneCents = 1200.0;
 constexpr double kMinVolumeDb = -48.0;
 constexpr double kMaxVolumeDb = 24.0;
-constexpr int kMiddleCOctave = 3;
 
 struct FieldInfo {
     const char* name;
@@ -97,7 +97,7 @@ void SamplerMapFields::styleField(Field field, const juce::String& name, const j
     if (isKeyField(field)) {
         s.textFromValueFunction = [](double v) { return synth::sampler::keyName((int)v); };
         s.valueFromTextFunction = [&s](const juce::String& text) {
-            return (double)synth::sampler::parseNoteName(text, kMiddleCOctave).value_or((int)s.getValue());
+            return (double)synth::sampler::parseNoteName(text, synth::kMiddleCOctave).value_or((int)s.getValue());
         };
     }
     s.onValueChange = [this, field] { fieldChanged(field); };

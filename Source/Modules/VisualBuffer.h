@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <juce_core/juce_core.h>
 
 /**
@@ -141,3 +143,49 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VisualBuffer)
 };
+
+// The position of a module's moving marker (an LFO's phase, an envelope stage's progress), published once per audio
+// block for the editor to follow between blocks. One lock-free word, so a reader never sees the stage of one block
+// with the progress of another. See UI/ModuleViews/CurveEditor/PlayheadFollower.h.
+
+namespace synth {
+
+struct PlayheadSnapshot {
+    float position = 0.0f;      // 0..1: LFO phase, or progress inside the envelope stage
+    float ratePerSecond = 0.0f; // how fast `position` is advancing (cycles, or stages, per second)
+    std::uint8_t publish = 0;   // bumped every block (wraps at 64): unchanged means nothing is being published
+    std::uint8_t restart = 0;   // bumped on a retrigger or a new stage (wraps at 64): the position jumped
+    std::uint8_t stage = 0;     // envelope stage; 0 for an LFO
+};
+
+/** Single writer (the audio thread), any number of readers. Lock-free. */
+class AtomicPlayhead {
+public:
+    void store(const PlayheadSnapshot& s) noexcept { bits_.store(pack(s), std::memory_order_relaxed); }
+    PlayheadSnapshot load() const noexcept { return unpack(bits_.load(std::memory_order_relaxed)); }
+
+private:
+    static std::uint64_t pack(const PlayheadSnapshot& s) noexcept {
+        const auto position = (std::uint64_t)std::lround(std::clamp(s.position, 0.0f, 1.0f) * 65535.0f);
+        std::uint32_t rate = 0;
+        static_assert(sizeof(rate) == sizeof(s.ratePerSecond));
+        std::memcpy(&rate, &s.ratePerSecond, sizeof(rate));
+        return ((std::uint64_t)rate << 32) | (position << 16) | ((std::uint64_t)(s.publish & 0x3f) << 10) |
+               ((std::uint64_t)(s.restart & 0x3f) << 4) | (std::uint64_t)(s.stage & 0x0f);
+    }
+
+    static PlayheadSnapshot unpack(std::uint64_t bits) noexcept {
+        PlayheadSnapshot s;
+        const auto rate = (std::uint32_t)(bits >> 32);
+        std::memcpy(&s.ratePerSecond, &rate, sizeof(rate));
+        s.position = (float)((bits >> 16) & 0xffff) / 65535.0f;
+        s.publish = (std::uint8_t)((bits >> 10) & 0x3f);
+        s.restart = (std::uint8_t)((bits >> 4) & 0x3f);
+        s.stage = (std::uint8_t)(bits & 0x0f);
+        return s;
+    }
+
+    std::atomic<std::uint64_t> bits_{0};
+};
+
+} // namespace synth

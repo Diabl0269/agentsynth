@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <juce_events/juce_events.h>
 #include <memory>
@@ -24,6 +25,9 @@ public:
     /** The port actually bound, or 0 before start(). */
     int getPort() const noexcept { return boundPort_; }
 
+    /** When the key stops working (ms since 1970; 0 = never). Any thread; checked on every request. */
+    void setExpiresAtMs(juce::int64 expiresAtMs) noexcept { expiresAtMs_.store(expiresAtMs); }
+
 private:
     void run() override;
     void serveConnection(juce::StreamingSocket& client);
@@ -33,6 +37,7 @@ private:
     BodyHandler handleBody_;
     std::unique_ptr<juce::StreamingSocket> listener_;
     int boundPort_ = 0;
+    std::atomic<juce::int64> expiresAtMs_{0};
 };
 
 } // namespace synth::mcp

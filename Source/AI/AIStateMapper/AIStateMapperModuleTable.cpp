@@ -5,9 +5,38 @@
 
 #include "AIStateMapper.h"
 
+#include "../../Modules/FX/ParametricEQModule.h"
 #include "AIStateMapperInternal.h"
 
 namespace synth {
+
+namespace detail {
+
+std::unique_ptr<juce::AudioProcessor> makeParametricEq() { return std::make_unique<ParametricEQModule>(); }
+
+bool isDisabledDefaultEqBandParam(juce::AudioProcessor& processor, const juce::String& paramId) {
+    if (dynamic_cast<ParametricEQModule*>(&processor) == nullptr || !paramId.startsWith("band"))
+        return false;
+    const int band = paramId.substring(4).getIntValue();
+    if (band < 1 || band > ParametricEQModule::kMaxBands)
+        return false;
+    const juce::String prefix = "band" + juce::String(band);
+    if (!paramId.startsWith(prefix) || paramId.substring(prefix.length()).containsAnyOf("0123456789"))
+        return false;
+    int found = 0;
+    for (auto* param : processor.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param); r != nullptr && r->paramID.startsWith(prefix)) {
+            const auto rest = r->paramID.substring(prefix.length());
+            if (rest != "On" && rest != "Freq" && rest != "Gain" && rest != "Q" && rest != "Type" && rest != "Slope")
+                continue;
+            ++found;
+            if (r->getValue() != r->getDefaultValue())
+                return false;
+        }
+    return found == 6;
+}
+
+} // namespace detail
 
 namespace {
 

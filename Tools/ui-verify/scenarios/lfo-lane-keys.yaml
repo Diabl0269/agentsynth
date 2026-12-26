@@ -1,0 +1,46 @@
+# The mod row by keyboard alone: Left and Right change its height, Tab walks its controls, Return presses them.
+#
+# What a user does:
+#   1. Opens the lane-rows project (a Cutoff lane with two LFO mod rows), shows the timeline and opens the automation.
+#   2. With the LFO 1 row focused presses Left (the row shrinks to its top line) and Right (it comes back).
+#   3. Tabs from the row through the name and the chips to the wave button, then Sync; Return presses Sync.
+record: true
+motion: true
+pop_check: {undo: false} # its Undo click would take the focus the keys need
+save_project: lfo-lane-keys
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - glide: {name: left, frames: 14, crop: {x: 200, y: 230, w: 300, h: 90}, do: {key: {keys: left, target: LFO 1 mod lane on Cutoff}}}
+  - wait: {settleMs: 400}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 22}, hasFocus: true}
+  - mark: {check: 1, name: left-goes-to-one-line}
+  - glide: {name: right, frames: 14, crop: {x: 200, y: 230, w: 300, h: 90}, do: {key: {keys: right}}}
+  - wait: {settleMs: 400}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}, hasFocus: true}
+  - mark: {check: 2, name: right-brings-both-lines-back}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - expect: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape", hasFocus: true}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: tab-on-wave}
+  - key: {keys: tab}
+  - expect: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO sync", hasFocus: true}
+  - mark: {check: 3, name: tab-reaches-sync}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: return-pressed-sync}
+  - mark: {check: 4, name: return-presses-sync}
+  - key: {keys: tab}
+  - expect: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO rate", hasFocus: true}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: tab-on-rate}
+  - key: {keys: shift+tab}
+  - expect: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO sync", hasFocus: true}
+  - mark: {check: 5, name: shift-tab-goes-back}

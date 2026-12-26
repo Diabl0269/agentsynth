@@ -7,11 +7,15 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace synth::ui {
 
-// The pen's shape flyout: a vertical list of the six Draw shapes (icon, name, shortcut hint; optionally a Select row
-// above them, see setSelectRow) in a juce::CallOutBox
+class SmoothRow;
+
+// The pen's shape flyout: a vertical list of Draw shapes (icon, name, shortcut hint; optionally a Select row above
+// them, see setSelectRow, and a Smooth row below them while Noise is current, see setSmoothControl; Formula, where a
+// host lists it last, sits under a rule and reads "Formula...", since picking it opens a box) in a juce::CallOutBox
 // under the Draw button, on an opaque themed panel (the window colour and the theme's border). The current shape's row
 // is lit. Click, Enter or Space picks a row; Up/Down (wrapping), Home/End move; Escape closes (the box that hosts it,
 // see launchPopover). A shape's own chord (Shift+<n>, or its rebinding) picks it; any other Shift+digit closes the
@@ -24,7 +28,8 @@ public:
     using HintFn = std::function<juce::String(DrawShape)>;
 
     /** `hintFor` gives a row's shortcut text ("Shift+3", or empty); `onPick` runs after the flyout has closed. */
-    DrawShapeFlyout(DrawShape current, HintFn hintFor, std::function<void(DrawShape)> onPick);
+    DrawShapeFlyout(DrawShape current, HintFn hintFor, std::function<void(DrawShape)> onPick,
+                    std::vector<DrawShape> shapes = {kAllDrawShapes.begin(), kAllDrawShapes.end()});
     ~DrawShapeFlyout() override;
 
     /** Which shape a key chord picks (the panel's own shape-key bindings), or none. Optional. */
@@ -41,6 +46,10 @@ public:
     };
     /** Call once, before the flyout is shown: it grows by one row. */
     void setSelectRow(SelectRow row);
+    /** The Smooth row under the list (0 to 1), there only while the current shape is Noise. Down from the last row
+     *  reaches it, Left/Right change it. Call once, before the flyout is shown. */
+    void setSmoothControl(double value, std::function<void(double)> onChange);
+    SmoothRow* getSmoothRow() const noexcept { return smooth_.get(); }
     /** Closes the flyout, then reports Select. Does nothing without a Select row. */
     void pickSelect();
     /** The Select row, or null without one. */
@@ -67,6 +76,8 @@ private:
     class Row;
     void moveFocus(int index);
     int numRows() const noexcept;
+    int listHeight() const noexcept;
+    int numStops() const noexcept;
     int focusedIndex() const noexcept;
     Row* rowAt(int index) const noexcept;
     void pickFocused();
@@ -75,10 +86,13 @@ private:
     DrawShape focused_;
     std::function<void(DrawShape)> onPick_;
     ShapeForKeyFn shapeForKey_;
-    std::array<std::unique_ptr<Row>, kAllDrawShapes.size()> rows_;
+    std::array<std::unique_ptr<Row>, kDrawShapeCount> rows_;
     SelectRow select_;
     std::unique_ptr<Row> selectRow_;
     bool selectFocused_ = false;
+    std::vector<DrawShape> shapes_;
+    std::unique_ptr<SmoothRow> smooth_;
+    bool smoothFocused_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrawShapeFlyout)
 };

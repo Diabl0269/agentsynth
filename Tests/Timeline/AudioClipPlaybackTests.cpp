@@ -44,6 +44,15 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <memory>
 
+using synth::AudioClipStreamer;
+using synth::TimelineDoc;
+using synth::TimelineSnapshot;
+using synth::TrackKind;
+
+#include "AudioClipPlaybackRig.h"
+
+using namespace audio_clip_rig;
+
 // ============================================================================
 // 1. The snapshot's audio half
 // ============================================================================
@@ -294,6 +303,12 @@ TEST(AudioClipStreamerTest, MonoFileIsUpmixedToStereo) {
 // 3. Playback through a real graph
 // ============================================================================
 
+// The automatic edge ramp (AudioClipEdgeDeclick.h) on an edge that cuts into the file: 4 ms.
+constexpr int kEdgeRampSamples = 192;
+static float endRampAt(int sample, int clipEnd) {
+    return juce::jmin(1.0f, (float)(clipEnd - sample) / (float)kEdgeRampSamples);
+}
+
 TEST(AudioClipPlaybackTest, ClipPlaysWhereItSits) {
     Fixture f;
     // Clip on beats [2, 4) of an 8-beat render: samples [48000, 96000).
@@ -309,8 +324,11 @@ TEST(AudioClipPlaybackTest, ClipPlaysWhereItSits) {
 
     int firstBad = -1;
     const int bad = countMismatches(
-        rendered, 0, [&](int i) { return (i >= clipStart && i < clipEnd) ? sourceSample(i - clipStart, 0) : 0.0f; },
-        0.0f, &firstBad);
+        rendered, 0,
+        [&](int i) {
+            return (i >= clipStart && i < clipEnd) ? sourceSample(i - clipStart, 0) * endRampAt(i, clipEnd) : 0.0f;
+        },
+        1.0e-6f, &firstBad);
     EXPECT_EQ(bad, 0) << "first mismatch at sample " << firstBad;
 
     // Silence OUTSIDE the clip is exact, not merely quiet.
@@ -335,7 +353,12 @@ TEST(AudioClipPlaybackTest, SourceOffsetHonoured) {
 
     int firstBad = -1;
     const int bad = countMismatches(
-        rendered, 0, [&](int i) { return i < clipEnd ? sourceSample(i + kOffsetFrames, 0) : 0.0f; }, 0.0f, &firstBad);
+        rendered, 0,
+        [&](int i) {
+            const float startRamp = juce::jmin(1.0f, (float)i / (float)kEdgeRampSamples);
+            return i < clipEnd ? sourceSample(i + kOffsetFrames, 0) * startRamp * endRampAt(i, clipEnd) : 0.0f;
+        },
+        1.0e-6f, &firstBad);
     EXPECT_EQ(bad, 0) << "first mismatch at sample " << firstBad;
 }
 

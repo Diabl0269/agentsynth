@@ -1,9 +1,9 @@
-# Bug: a click on a mixer strip showed no focus, the outline stayed after a click elsewhere, Duplicate stopped acting
+# Bug: a click on a mixer strip did not give it the keys, the outline stayed after a click elsewhere, Duplicate stopped acting
 # on the chosen strip after the first use, and Cmd+Up from a clicked strip did not reach the top bar ring.
 #
 # What a user does:
 #   1. Starts a new project, opens the bottom panel, adds an Oscillator track and opens the Mixer tab.
-#   2. Clicks empty space in the strip (its header, beside the name): the strip shows the focus outline.
+#   2. Clicks empty space in the strip (its header, beside the name): the keys act on it (the outline waits for a key).
 #   3. Presses Cmd+D three times: three copies of the track, the outline stays on the strip.
 #   4. Clicks the canvas: the outline goes.
 #   5. Clicks the strip again and presses Cmd+Up: the top bar ring lands on the side pane button.
@@ -24,8 +24,10 @@ steps:
   - click: {id: mixerPanel, x: 294, y: 38}                    # empty space in the strip's header, beside its name
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1"}
+  - expect: {id: mixerFocusedColumn, focusRingShown: false}
   - screenshot: {name: strip-clicked}
   - key: {keys: cmd+d}
+  - expect: {id: mixerFocusedColumn, focusRingShown: true}
   - expect: {count: {prefix: mixerColumnHeaderName, equals: 4}, within_ms: 3000}
   - key: {keys: cmd+d}
   - expect: {count: {prefix: mixerColumnHeaderName, equals: 5}, within_ms: 3000}

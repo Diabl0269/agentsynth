@@ -1,6 +1,7 @@
 #include "MidiRemote/ControllerTemplates.h"
 
 #include "BinaryData.h"
+#include "MidiRemote/ControllerHandshake.h"
 #include "MidiRemote/MidiRemoteMapping.h"
 
 #include <algorithm>
@@ -139,7 +140,8 @@ bool loadControllerTemplate(const juce::String& id, ControllerProfile& out) {
     return false;
 }
 
-TemplateApplyResult applyControllerTemplate(ControllerProfile& profile, const ControllerProfile& tmpl) {
+TemplateApplyResult applyControllerTemplate(ControllerProfile& profile, const ControllerProfile& tmpl,
+                                            const std::vector<ControllerProfile::Input>& availableInputs) {
     TemplateApplyResult result;
 
     // A profile that doesn't already declare a handshake picks up the template's -- there is only
@@ -185,6 +187,7 @@ TemplateApplyResult applyControllerTemplate(ControllerProfile& profile, const Co
         ++result.actionsAdded;
     }
 
+    result.inputRetargeted = retargetInputToHandshakePort(profile, availableInputs);
     return result;
 }
 

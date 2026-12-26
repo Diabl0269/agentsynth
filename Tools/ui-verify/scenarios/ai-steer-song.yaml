@@ -1,0 +1,87 @@
+# A song is changed while it builds, and the price is said before anything is spent. Checks 1 to 5.
+#
+# What a user does: starts a song and types "no keys, darker drop" while it builds; the build goes on and the card answers
+# with the offer and its price. Says no once ("Keep as is"), asks again and presses "Change it". The song that lands has
+# three tracks and no Keys; Play plays it. Starts a second song, types a few letters and presses Escape: the letters stay
+# and the build goes on. Escape once more, with the keys out of the field, cancels it.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat draws its cards again when a build starts and ends; the proof is the offer and the song"}
+save_project: ai steer song
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, songStepMs: 20000, songChange: keys}   # slow steps: a filmed gesture on a busy machine must not outlast the build
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make me a dark techno song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: planBuildButton, showing: true, within_ms: 8000}
+  - click: {id: planBuildButton}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 5000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: song-building}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "no keys, darker drop"}
+  - glide: {name: working-it-out, do: {key: {keys: return}}}
+  - expect: {id: songChangeConfirm, contains: {text: "2 more uses"}, within_ms: 6000}
+  - expect: {id: "Cancel song build", showing: true}
+  - expect: {id: "Message to the AI assistant", hasFocus: true}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: offer-while-building, before_s: 3}
+  - glide: {name: offer-closes, do: {click: {id: songChangeKeepSong}}}
+  - expect: {id: songChangeConfirm, showing: false, within_ms: 3000}
+  - expect: {id: "Cancel song build", showing: true}
+  - mark: {check: 3, name: said-no-nothing-spent}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "no keys, darker drop"}
+  - key: {keys: return}
+  - expect: {id: songChangeConfirm, contains: {text: "2 more uses"}, within_ms: 6000}
+  - wait: {settleMs: 800}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}   # back past +, Cancel and Keep as is
+  - expect: {id: songChangeConfirm, hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: price-before-press}
+  - glide: {name: change-starts, do: {key: {keys: return}}}
+  - expect: {id: songChangeConfirm, showing: false, within_ms: 3000}
+  - expect: {id: "Cancel song build", showing: true}
+  - wait: {settleMs: 2500}
+  - mark: {check: 3, name: change-being-made}
+  - aiServer: {songStepMs: 3000}
+  - expect: {id: songPlay, showing: true, within_ms: 60000}
+  - expect: {id: songSummaryDot2, exists: true, within_ms: 3000}
+  - expect: {id: songSummaryDot3, exists: false, within_ms: 3000}
+  - click: {id: songPlay}
+  - wait: {settleMs: 6000, timeoutMs: 12000}
+  - mark: {check: 4, name: changed-song-plays, before_s: 6}
+  - click: {id: songPlay}
+  - click: {id: "Message to the AI assistant"}
+  - aiServer: {songStepMs: 20000}
+  - type: {text: "make me a bright house song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: planBuildButton, showing: true, within_ms: 8000}
+  - click: {id: planBuildButton}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 5000}
+  - wait: {settleMs: 800}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "dar"}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - expect: {id: "Message to the AI assistant", contains: {text: "dar"}}
+  - expect: {id: "Message to the AI assistant", hasFocus: false}
+  - expect: {id: "Cancel song build", showing: true}
+  - mark: {check: 5, name: escape-kept-the-build, before_s: 3}
+  - key: {keys: escape}
+  - expect: {id: "Cancel song build", showing: false, within_ms: 3000}
+  - wait: {settleMs: 800}

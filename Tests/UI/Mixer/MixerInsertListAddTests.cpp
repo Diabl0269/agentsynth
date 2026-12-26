@@ -1,9 +1,13 @@
 // MixerInsertListAddTests.cpp (docs/mixer/mixer.md#adding-an-insert): adding an effect from the mixer -- the
 // "+ Insert" row, the "+" on the line between two rows, "Add after" and a split's "Add to path", the effect picker with
-// recent picks first, and the module landing cabled in, on the canvas, as one undo step.
+// recent picks first, and the module landing cabled in, on the canvas, as one undo step; and a bus's list, whose
+// sends land on its chain head so removing the first insert and adding into an emptied bus both work.
 #include "../Graph/ModMatrixPickerFirstRow.h"
 #include "MixerInsertListSplitFixture.h"
 
+#include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 
@@ -187,4 +191,137 @@ TEST(MixerInsertListAddTests, EveryEffectThePickerOffersResolvesThroughTheFactor
         EXPECT_TRUE(types.contains(expected)) << expected;
     for (const auto& name : types)
         EXPECT_NE(synth::AIStateMapper::createModule(name), nullptr) << name;
+}
+
+// ---- A mixer bus's list ----
+
+namespace bus_list_test {
+
+// The list of a fresh "Add bus" bus (Gate -> EQ -> Compressor -> strip), with a second strip that can send into it.
+struct BusListRig : SplitListRig {
+    NodeID sender;
+
+    BusListRig(bool withSend) {
+        const auto channel = synth::buildBusChannel(graph, {{-100, 0}, {0, 0}, {100, 0}, {200, 0}, {300, 0}});
+        strip = channel.strip->nodeID;
+        sender = add("Channel Strip", 0, 800);
+        if (withSend)
+            EXPECT_EQ(synth::addSend(graph, sender, strip), 0);
+        refresh();
+    }
+
+    int inserts() { return (int)column().inserts.size(); }
+
+    // The node and channel the sender's send 0 left leg lands on.
+    juce::AudioProcessorGraph::NodeAndChannel sendLanding() const {
+        for (const auto& c : graph.getConnections())
+            if (c.source.nodeID == sender && c.source.channelIndex == ChannelStripModule::sendLeftChannel(0))
+                return c.destination;
+        return {};
+    }
+
+    bool rightLegLandsOn(NodeID node, int channel) const {
+        return graph.isConnected({{sender, ChannelStripModule::sendRightChannel(0)}, {node, channel}});
+    }
+};
+
+} // namespace bus_list_test
+
+using namespace bus_list_test;
+
+// Regression test for FRO2859: a bus's first insert had no signal predecessor, so its Remove did nothing, and an
+// emptied bus lost its "+ Insert" row.
+TEST(MixerInsertListBusTests, EveryBusInsertCanBeRemovedFromTheFirstAndTheAddRowStays) {
+    BusListRig r(/*withSend=*/false);
+    ASSERT_EQ(r.inserts(), 3);
+    for (int removed = 1; removed <= 3; ++removed) {
+        EXPECT_TRUE(r.list.hasAddRow());
+        r.list.removeRow(0);
+        EXPECT_EQ(r.mutations, removed) << "Remove on the first insert takes effect";
+        EXPECT_EQ(r.inserts(), 3 - removed);
+    }
+    EXPECT_TRUE(r.list.hasAddRow()) << "an emptied bus keeps its + Insert row";
+    EXPECT_EQ(r.list.getAddRowIndex(), 0);
+}
+
+TEST(MixerInsertListBusTests, RemovingEveryInsertWhileASendIsActiveKeepsItWiredToTheStrip) {
+    BusListRig r(/*withSend=*/true);
+    ASSERT_EQ(r.sendLanding().channelIndex, 0);
+    for (int removed = 1; removed <= 3; ++removed) {
+        r.list.removeRow(0);
+        EXPECT_EQ(r.inserts(), 3 - removed);
+        EXPECT_EQ(synth::findSendTarget(r.graph, r.sender, 0), r.strip) << "the send still reaches the bus strip";
+    }
+    EXPECT_EQ(r.sendLanding().nodeID, r.strip);
+    EXPECT_EQ(r.sendLanding().channelIndex, 0);
+    EXPECT_TRUE(r.rightLegLandsOn(r.strip, ChannelStripModule::kRightBase));
+    EXPECT_TRUE(r.list.hasAddRow());
+}
+
+// Regression test for FRO2859: an add into an emptied bus (the "+ Insert row disappears after Reverb" report)
+// lands as the chain head, takes over the sends, and the row stays for a second add.
+TEST(MixerInsertListBusTests, AddingReverbToAnEmptiedBusTakesOverTheSendAndKeepsThePlusInsertRow) {
+    BusListRig r(/*withSend=*/true);
+    for (int i = 0; i < 3; ++i)
+        r.list.removeRow(0);
+    ASSERT_EQ(r.inserts(), 0);
+    const int mutationsBefore = r.mutations;
+
+    PickerCapture capture;
+    ASSERT_TRUE(r.list.hasAddRow());
+    r.list.activateAddRow();
+    capture.pick("Reverb");
+    EXPECT_EQ(r.mutations, mutationsBefore + 1);
+    ASSERT_EQ(r.inserts(), 1);
+    EXPECT_EQ(r.column().inserts[0].name, "Reverb");
+    const auto head = synth::busChainHead(r.graph, r.strip);
+    ASSERT_NE(head, r.strip);
+    EXPECT_EQ(r.sendLanding().nodeID, head) << "the send now goes through the Reverb";
+    EXPECT_EQ(synth::findSendTarget(r.graph, r.sender, 0), r.strip);
+    EXPECT_TRUE(r.graph.isConnected({{head, 0}, {r.strip, 0}}));
+    EXPECT_TRUE(r.list.hasAddRow()) << "the + Insert row stays after the add";
+
+    r.list.activateAddRow();
+    capture.pick("Compressor");
+    EXPECT_EQ(r.inserts(), 2) << "a second add works";
+    EXPECT_TRUE(r.list.hasAddRow());
+    EXPECT_EQ(r.column().inserts[0].name, "Reverb");
+    EXPECT_EQ(r.column().inserts[1].name, "Compressor");
+    EXPECT_EQ(r.sendLanding().nodeID, head) << "the send still lands on the first insert";
+}
+
+TEST(MixerInsertListBusTests, UndoAndRedoOfTheAddKeepTheBusConsistent) {
+    BusListRig r(/*withSend=*/true);
+    for (int i = 0; i < 3; ++i)
+        r.list.removeRow(0);
+    PickerCapture capture;
+    r.list.activateAddRow();
+    capture.pick("Reverb");
+    ASSERT_EQ(r.inserts(), 1);
+
+    ASSERT_TRUE(r.undo.undo());
+    r.refresh();
+    EXPECT_EQ(r.inserts(), 0);
+    EXPECT_EQ(synth::busChainHead(r.graph, r.strip), r.strip);
+    EXPECT_EQ(r.sendLanding().nodeID, r.strip) << "the send is back on the strip";
+    EXPECT_TRUE(r.list.hasAddRow());
+
+    ASSERT_TRUE(r.undo.redo());
+    r.refresh();
+    ASSERT_EQ(r.inserts(), 1);
+    EXPECT_EQ(r.sendLanding().nodeID, synth::busChainHead(r.graph, r.strip));
+    EXPECT_NE(synth::busChainHead(r.graph, r.strip), r.strip);
+
+    ASSERT_TRUE(r.undo.undo()); // the add
+    ASSERT_TRUE(r.undo.undo()); // the last remove: the Compressor is back
+    r.refresh();
+    EXPECT_EQ(r.inserts(), 1);
+    EXPECT_EQ(r.column().inserts[0].name, "Compressor");
+    EXPECT_EQ(r.sendLanding().nodeID, synth::busChainHead(r.graph, r.strip));
+}
+
+TEST(MixerInsertListBusTests, ANonBusStripWithNoSourceShowsNoAddRow) {
+    SplitListRig r; // the strip has a Track Audio source in the fixture; drop it to leave a plain, unfed strip
+    r.list.setEntries({}, true, {}, r.strip, {});
+    EXPECT_FALSE(r.list.hasAddRow()) << "only a bus adds into an empty chain with no source";
 }

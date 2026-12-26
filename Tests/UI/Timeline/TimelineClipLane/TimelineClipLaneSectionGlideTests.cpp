@@ -301,3 +301,29 @@ TEST(TimelineClipLaneSectionGlide, AnUndoneCopysClipsShrinkIntoTheOriginalsEdgeA
     EXPECT_NEAR(r.drawn(back.front()).getWidth(), rest.getWidth() * shrunk, 1.5)
         << "the redo grows from the size the shrink had reached, no jump";
 }
+
+// A split's two halves look unlike the one selected clip they replace, so the old picture fades off them.
+TEST(TimelineClipLaneSectionGlide, ASplitFadesTheOldClipsPictureOffItsTwoHalves) {
+    ModeGuard full(AnimationMode::full);
+    SectionRig r;
+    const auto whole = r.resting(r.tail);
+    ASSERT_TRUE(r.doc.splitClipAtTempo(r.tail, 2.0, kSpb).second.isValid());
+    ASSERT_TRUE(r.exits().isExitingForTest());
+    ASSERT_EQ(r.exits().ghosts().size(), 1u);
+    EXPECT_EQ(r.exits().ghosts().front().rect, whole) << "the whole clip as it was";
+    r.lane.refreshFromDoc();
+    EXPECT_EQ(r.exits().ghosts().size(), 1u) << "a second refresh does not cut the fade short";
+    r.exits().stepForTest(90.0);
+    EXPECT_FLOAT_EQ(r.exits().scale(), 1.0f) << "it fades where it stands";
+    EXPECT_LT(r.exits().alpha(), 1.0f);
+    r.paintFrame();
+    r.exits().stepForTest(400.0);
+    EXPECT_TRUE(r.exits().ghosts().empty());
+}
+
+TEST(TimelineClipLaneSectionGlide, ATrimAloneIsNoSplitAndLeavesNoPicture) {
+    ModeGuard full(AnimationMode::full);
+    SectionRig r;
+    ASSERT_TRUE(r.doc.resizeClip(r.tail, 2.0));
+    EXPECT_TRUE(r.exits().ghosts().empty());
+}

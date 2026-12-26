@@ -17,6 +17,7 @@
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowMap.h"
 #include <functional>
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
@@ -48,12 +49,14 @@ public:
         std::function<juce::ApplicationProperties*()> appProperties;
         /** The user's key bindings, for the map's Tab walk; unset walks with Tab and Shift+Tab. */
         std::function<const ShortcutManager*()> shortcuts;
+        /** Offers MIDI Learn on a card control bound to `param`. */
+        std::function<void(juce::Component&, juce::RangedAudioParameter*)> learnable;
         bool curveView = false; ///< offers the small curve view of the shape under the cursor and its pill
     };
 
     /** The card, module and adapter must outlive this (detach() first). Message thread only for every member. */
     MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<ModuleShapesAdapter> adapter, int morphXChannel,
-                    int morphYChannel);
+                    int morphYChannel, int morphZChannel);
     ~MorphShapesCard() override;
 
     /** Re-reads the type, the shape count and the remembered choice and shows or hides the parts. */
@@ -72,7 +75,7 @@ public:
     /** Paints the full drop highlight and the label saying what the drop does, over the card's `bounds`. */
     void paintShapeDropHint(juce::Graphics& g, juce::Rectangle<float> bounds) const;
     /** Closes the editor window and drops everything that references the module. */
-    void detach();
+    void detach(bool processorAlive = true);
 
     /** One window per card; asking again raises it and selects the shape. Null when a test hook took the window. */
     juce::DialogWindow* openEditor(int shapeIndex);
@@ -83,6 +86,26 @@ public:
     /** The shape Pick shape and Edit shapes act on: the selected dot, else the one nearest the cursor (also when the
      *  cursor itself is the selection). */
     int targetShapeIndex() const;
+
+    /** Whether a map is square: this module's own choice when it has one, else the app-wide default. */
+    static constexpr bool effectiveSquare(std::optional<bool> own, bool appDefault) noexcept {
+        return own.value_or(appDefault);
+    }
+    /** The widest a square map grows, px: a wider card keeps the map this wide, centred. */
+    static constexpr int kMaxSquareSide = 400;
+    /** The map's bounds in a content area `width` wide at `y`, at its full height (the fade scales it): its whole
+     *  width, or a square of at most kMaxSquareSide when `square`. */
+    static juce::Rectangle<int> mapBoundsFor(int x, int y, int width, bool square, bool depth = false);
+    /** The default (not square) map's height, px. */
+    static int defaultMapHeight() noexcept;
+    /** The app-wide square-map default (all Filter and LFO morph maps); false before the user sets it. */
+    bool appSquareDefault() const;
+    /** This map is drawn square now: the module's choice, else the app default. */
+    bool isSquareMap() const;
+    /** Sets this module's choice, as one view-state write (undo-free, like the other card views). */
+    void setSquareMap(bool square);
+    /** Sets the app-wide default and clears this module's own choice, so every map without one follows it. */
+    void setSquareMapForAll(bool square);
 
     /** The map is on the card (shown or fading in). Its sliders are cursor handles only: the Morph X / Y knobs take
      *  the cables, mod dots and their gestures. */
@@ -107,6 +130,8 @@ public:
     /** Applies a library shape picked from the picker: the target shape takes its curve, as one undo step. */
     void applyPickedShape(const synth::shapes::LibraryShape& shape);
     juce::ToggleButton& getToggle() noexcept { return toggle_; }
+    /** The 3D pill: turns the map's depth on and off; greyed under two shapes while off. */
+    juce::ToggleButton& get3DToggle() noexcept { return depthToggle_; }
     ShapeMapController& getController() noexcept { return *controller_; }
     ModuleShapesAdapter& getAdapter() noexcept { return *adapter_; }
 
@@ -117,7 +142,11 @@ private:
     /** A library shape dropped on the map: over a dot it stamps that dot, over empty space it adds a dot there. */
     void dropOnMap(const synth::shapes::LibraryShape& shape, int dot, juce::Point<float> at);
     void openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> screenArea);
+    void extendMapMenu(juce::PopupMenu& menu);
+    int mapFullHeight(bool settling) const;
     void pushStripModulation();
+    void setUpDepthToggle();
+    void syncDepthToggle();
     // MorphShapesCardCurve.cpp
     void setUpCurveView();
     bool curveWanted() const;
@@ -131,16 +160,25 @@ private:
     std::shared_ptr<ModuleShapesAdapter> adapter_;
     int morphXChannel_;
     int morphYChannel_;
+    int morphZChannel_;
     ShapeWindowMap map_; ///< the map, which also takes a dragged library shape
 
     std::unique_ptr<juce::TextButton> editButtonOwned_; // a CardEditorKeyButton, made in the .cpp
     juce::TextButton& editButton_;
     juce::TextButton pickButton_{actiontext::kPickShape};
     juce::ToggleButton toggle_{"Show Morph Map"};
+    juce::ToggleButton depthToggle_{"3D"};
+    std::unique_ptr<juce::ButtonParameterAttachment> depthAttachment_;
+    bool last3D_ = false;
     std::unique_ptr<ShapeMapController> controller_;
     synth::CardBlockFade editFade_;
     synth::CardBlockFade mapFade_;
     synth::CardBlockFade curveFade_;
+    /** The extra height of a square map over the default one: fades in and out with the choice, so the card glides. */
+    synth::CardBlockFade squareFade_;
+    juce::Component squareAnchor_; ///< what squareFade_ fades: invisible, no size, no part of the card's look
+    bool lastSquare_ = false;
+    int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
     ShapeDropCurveEditor curveView_;
     juce::ToggleButton curveToggle_{"Show Curve"};
     int curveShape_ = -1; ///< the shape the view edits; -1 while it shows the blend
@@ -149,6 +187,7 @@ private:
     juce::Point<float> lastCurveCursor_{-1.0f, -1.0f};
     bool curveGestureOpen_ = false;
     RestoreWatch curveWatch_;
+    std::optional<float> lastCurveDepth_;
     juce::Component::SafePointer<juce::DialogWindow> window_;
     int lastGeneration_ = -1;
     bool lastCustom_ = false; // the type as of the last sync

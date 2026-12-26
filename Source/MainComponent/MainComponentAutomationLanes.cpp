@@ -1,9 +1,10 @@
 // MainComponentAutomationLanes.cpp -- creating an automation lane on a chosen track, and listing what a
 // track's "Add automation..." picker offers. The ownership rule (which track plays which module) is in
-// MainComponentAutomationOwner.cpp; the knob's "Automate" and the lane choices reach addLaneUndoable() from
+// LaneHomeModel.cpp; the knob's "Automate" and the lane choices reach addLaneUndoable() from
 // MainComponentTimeline.cpp and MainComponentTrackHeaderHost.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h" // isMacroPortNode
@@ -67,7 +68,7 @@ synth::LaneId MainComponent::addLaneUndoable(const juce::String& uuid, const juc
                                              std::optional<synth::TrackId> target) {
     synth::LaneId laneId;
     undoManager.recordTimelineChange(timelineDoc, [&] {
-        const synth::TrackId trackId = target.has_value() ? *target : trackForNewLane(uuid);
+        const synth::TrackId trackId = target.has_value() ? *target : laneHomes_->trackForNewLane(uuid);
         if (!trackId.isValid())
             return; // kMaxTracks reached -- nothing to bind onto
         laneId = timelineDoc.addLane(trackId, uuid, paramId, range, paramIndex);
@@ -95,7 +96,7 @@ synth::LaneId MainComponent::addLaneForOption(const synth::ui::TrackHeaderHost::
     const auto bounds = synth::laneValueBoundsFor(resolved);
     range.minValue = static_cast<float>(bounds.minValue);
     range.maxValue = static_cast<float>(bounds.maxValue);
-    range.defaultValue = static_cast<float>(synth::laneDefaultValueFor(resolved));
+    range.defaultValue = static_cast<float>(synth::laneCurrentValueFor(resolved));
     return addLaneUndoable(option.nodeUuid, option.paramId, option.paramIndex, range, target);
 }
 
@@ -109,7 +110,7 @@ MainComponent::getAutomatableParameters(synth::TrackId track) {
     if (trackInfo == nullptr)
         return result;
 
-    const auto owners = resolveAutomationOwners();
+    const auto owners = laneHomes_->trackHomes();
     const bool unassigned = trackInfo->kind == synth::TrackKind::Automation;
     const auto belongs = [&](const juce::String& key) {
         const auto owner = owners.find(key);
@@ -186,7 +187,7 @@ MainComponent::prepareLaneTarget(const synth::ui::TrackHeaderHost::AutomatablePa
     const auto bounds = synth::laneValueBoundsFor(resolved);
     target.range.minValue = static_cast<float>(bounds.minValue);
     target.range.maxValue = static_cast<float>(bounds.maxValue);
-    target.range.defaultValue = static_cast<float>(synth::laneDefaultValueFor(resolved));
+    target.range.defaultValue = static_cast<float>(synth::laneCurrentValueFor(resolved));
     return target;
 }
 

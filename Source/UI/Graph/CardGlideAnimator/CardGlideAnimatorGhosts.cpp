@@ -258,7 +258,7 @@ bool CardGlideAnimator::armGhosts(const std::vector<Captured>& before, const std
 }
 
 double CardGlideAnimator::msUntilEntersGrown() const noexcept {
-    if (!phased_ || !timeline_.hasEnter || timeline_.hasExit || items_.empty())
+    if (!phased_ || !timeline_.hasEnter || timeline_.exitWithGap || items_.empty())
         return 0.0;
     return std::max(0.0, timeline_.grownAtMs() - elapsedMs_);
 }
@@ -274,7 +274,8 @@ std::optional<synth::ui::ExitEnterTimeline::BorderSpan> CardGlideAnimator::borde
 // CardGlideMacroTakeOutUndo) still do. The driver restarts with the longer total, so the VBlank and the test seams
 // read the same timeline.
 bool CardGlideAnimator::leadExitsBy(double ms) {
-    if (!phased_ || !timeline_.hasExit || timeline_.hasEnter || elapsedMs_ > 0.0 || ms <= 0.0 || items_.empty())
+    if (!phased_ || !timeline_.hasExit || (timeline_.hasEnter && timeline_.exitWithGap) || elapsedMs_ > 0.0 ||
+        ms <= 0.0 || items_.empty())
         return false;
     timeline_.leadMs = ms;
     startDriver();

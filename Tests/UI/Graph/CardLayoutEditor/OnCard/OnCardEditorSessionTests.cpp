@@ -1,9 +1,9 @@
 // OnCardEditorSessionTests.cpp -- how an on-card editing session ends: Done keeps the result (every change
 // was already its own undo step), Cancel and Esc put the layout back as it opened as one more undo step.
-// And the edit bar's tab (OnCardEditTab.*): it stands on the card's top edge, slides out from behind it and back on
-// every way of closing (a fade under Reduce Motion, nothing under Animations Off), is the first Tab stop, lets clicks
-// through beside it, is shown by a pan when the card is at the top of the view, and the mini map gives way to it.
-// Bug kinds: motion-over-time, click-area-mismatch, layout-overlap.
+// And the edit bar's tab (OnCardEditTab.*): it stands on the card's top edge, grows out of it and shrinks back into it
+// on every way of closing (a fade under Reduce Motion, nothing under Animations Off), is the first Tab stop, lets
+// clicks through beside it, is shown by a pan when the card is at the top of the view, and the mini map gives way to
+// it. Bug kinds: motion-over-time, motion-origin, click-area-mismatch, layout-overlap.
 
 #include "../../../../TestWait.h"
 #include "../../../Theme/ThemeSweep/ThemeSweepSupport.h"
@@ -145,6 +145,23 @@ juce::Rectangle<int> barIn(CardLayoutOnCardEditor& editor) {
     return editor.getEditBarForTest().getBounds() + editor.getEditTabForTest().getPosition();
 }
 
+/** The bar as it is drawn right now (the tab's grow applied), in overlay pixels. */
+juce::Rectangle<float> shownBar(CardLayoutOnCardEditor& editor) {
+    auto& tab = editor.getEditTabForTest();
+    return tab.restingBarBounds().toFloat().transformedBy(tab.getTransform()) + tab.getPosition().toFloat();
+}
+
+/** The bar's foot stands on the card's top edge (at most 2 px short of it) and the bar is at most 40% of its size. */
+void expectBarAtTheCardEdge(CardLayoutOnCardEditor& editor, const juce::String& where) {
+    const auto rest = editor.getEditTabForTest().restingBarBounds().toFloat();
+    const auto now = shownBar(editor);
+    EXPECT_LE(now.getWidth(), rest.getWidth() * 0.4f + 0.5f) << where;
+    EXPECT_LE(now.getHeight(), rest.getHeight() * 0.4f + 0.5f) << where;
+    EXPECT_LE(now.getBottom(), (float)CardLayoutOnCardEditor::kTabRoom + 0.01f) << where;
+    EXPECT_GE(now.getBottom(), (float)CardLayoutOnCardEditor::kTabRoom - 2.0f) << where;
+    EXPECT_NEAR(now.getCentreX(), rest.getCentreX(), 0.6f) << where;
+}
+
 /** Where `local` (overlay pixels) is in the GraphEditor, and what a press there reaches. */
 juce::Component* pressedAt(OnCardRig& rig, CardLayoutOnCardEditor& editor, juce::Point<int> local) {
     return rig.canvas.editor.getComponentAt(rig.canvas.editor.getLocalPoint(&editor, local));
@@ -224,7 +241,7 @@ TEST(OnCardEditTab, TheBarFloatsFourPixelsAboveTheCardAndTheAddStripStaysBelow) 
         EXPECT_EQ(button->getY(), edit.getHeight() - button->getBottom()) << button->getButtonText() << " centred";
     }
     EXPECT_GE(open.editor->getAddButtonForTest().getY(), cardTop + card.getHeight());
-    EXPECT_FLOAT_EQ(open.editor->getEditTabForTest().getShown(), 1.0f);
+    EXPECT_FLOAT_EQ(open.editor->getEditTabForTest().getGrow(), 1.0f);
 }
 
 TEST(OnCardEditTab, TheBarIsFilledLikeTheCardsHeaderAndOutlinedAllRoundInEveryTheme) {
@@ -291,40 +308,60 @@ TEST(OnCardEditTab, DoneIsFilledWithTheAccent) {
     EXPECT_EQ(done.findColour(juce::TextButton::buttonColourId), synth::theme::themeOf(done).colors.accent);
 }
 
-TEST(OnCardEditTab, TheBarFadesInWithASmallRiseNeverOverlappingTheCard) {
+TEST(OnCardEditTab, TheBarGrowsOutOfTheCardsTopEdgeAndLandsAtRest) {
     Open open;
     ASSERT_NE(open.editor, nullptr);
-    const int rest = barIn(*open.editor).getY();
+    const auto rest = shownBar(*open.editor);
     animate(*open.editor, false);
     open.editor->playEntranceForTest();
-    EXPECT_EQ(barIn(*open.editor).getY(), rest + CardLayoutEditTab::kRise);
     EXPECT_FLOAT_EQ(open.editor->getAlpha(), 0.0f);
-    open.editor->stepFadeForTest(40.0);
-    EXPECT_GT(barIn(*open.editor).getY(), rest);
-    EXPECT_LT(barIn(*open.editor).getY(), rest + CardLayoutEditTab::kRise);
-    EXPECT_LE(barIn(*open.editor).getBottom(), CardLayoutOnCardEditor::kTabRoom);
+    expectBarAtTheCardEdge(*open.editor, "first opening frame"); // the guard: a grow starts at the edge, small
+    open.editor->stepFadeForTest(60.0);
+    const auto early = shownBar(*open.editor);
+    EXPECT_GT(early.getWidth(), rest.getWidth() * 0.4f);
+    EXPECT_LT(early.getWidth(), rest.getWidth());
+    EXPECT_LE(early.getBottom(), (float)CardLayoutOnCardEditor::kTabRoom + 0.01f);
     EXPECT_GT(open.editor->getAlpha(), 0.0f);
     EXPECT_LT(open.editor->getAlpha(), 1.0f);
-    open.editor->stepFadeForTest(160.0);
-    EXPECT_EQ(barIn(*open.editor).getY(), rest);
+    open.editor->stepFadeForTest(115.0); // halfway: the grow is well on, not done
+    EXPECT_LT(shownBar(*open.editor).getWidth(), rest.getWidth() * 1.04f);
+    open.editor->stepFadeForTest(230.0);
+    EXPECT_NEAR(shownBar(*open.editor).getWidth(), rest.getWidth(), 0.01f);
+    EXPECT_NEAR(shownBar(*open.editor).getY(), rest.getY(), 0.01f);
     EXPECT_FLOAT_EQ(open.editor->getAlpha(), 1.0f);
+    EXPECT_FLOAT_EQ(open.editor->getEditTabForTest().getGrow(), 1.0f);
 }
 
-TEST(OnCardEditTab, EveryCloseFadesTheBarOutDownTowardsTheCard) {
+TEST(OnCardEditTab, TheGlowGrowsWithTheBar) {
+    Open open;
+    ASSERT_NE(open.editor, nullptr);
+    animate(*open.editor, false);
+    open.editor->playEntranceForTest();
+    // The glow is the tab's own picture: scaling the tab scales it with the bar, about the same edge.
+    auto& tab = open.editor->getEditTabForTest();
+    const auto glow = tab.getLocalBounds().toFloat().transformedBy(tab.getTransform()) + tab.getPosition().toFloat();
+    EXPECT_LE(glow.getWidth(), (float)tab.getWidth() * 0.4f + 0.5f);
+    EXPECT_NEAR(glow.getBottom(), (float)CardLayoutOnCardEditor::kTabRoom, 0.01f);
+}
+
+TEST(OnCardEditTab, EveryCloseShrinksTheBarBackIntoTheCardsTopEdge) {
     for (const auto& [name, close] : kClosePaths) {
         Open open;
         ASSERT_NE(open.editor, nullptr);
-        const int rest = barIn(*open.editor).getY();
+        const auto rest = shownBar(*open.editor);
         animate(*open.editor, false);
         close(*open.editor);
         ASSERT_TRUE(open.editor->isClosed()) << name;
-        open.editor->stepFadeForTest(80.0);
-        EXPECT_GT(barIn(*open.editor).getY(), rest) << name;
-        EXPECT_LE(barIn(*open.editor).getBottom(), CardLayoutOnCardEditor::kTabRoom) << name;
+        open.editor->stepFadeForTest(85.0);
+        const auto mid = shownBar(*open.editor);
+        EXPECT_LT(mid.getWidth(), rest.getWidth()) << name;
+        EXPECT_GT(mid.getWidth(), rest.getWidth() * 0.1f) << name;
+        EXPECT_LE(mid.getBottom(), (float)CardLayoutOnCardEditor::kTabRoom + 0.01f) << name;
         EXPECT_GT(open.editor->getAlpha(), 0.0f) << name;
         EXPECT_LT(open.editor->getAlpha(), 1.0f) << name;
-        open.editor->stepFadeForTest(110.0);
+        open.editor->stepFadeForTest(170.0);
         EXPECT_FLOAT_EQ(open.editor->getAlpha(), 0.0f) << name;
+        expectBarAtTheCardEdge(*open.editor, juce::String("last closing frame, ") + name); // the guard
     }
 }
 

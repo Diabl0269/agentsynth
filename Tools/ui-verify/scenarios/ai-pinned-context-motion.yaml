@@ -1,0 +1,60 @@
+# No context chip comes or goes in one frame (docs/ai/chat-pins.md): the first pin and the second arrive, a clicked card
+# adds the dashed chip, "Ask Synthy about this" on that card fills it, Backspace takes a chip and the rest close the
+# gap, and a timeline clip dragged onto the message field pins it again. Each step runs under the no-pop check and its
+# strip shows the frames.
+# Check 1: two pinned chips. Check 2: the dashed chip. Check 5: Backspace removes only that chip.
+record: true
+motion: true
+test_account: true
+save_project: fro3015 chips in motion
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro3015-two-clips.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1100}
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 60, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - glide: {name: first-chip-arrives, frames: 30, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Bass"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 60, y: 90, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - glide: {name: second-chip-arrives, frames: 30, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Lead"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: two-chips}
+  - glide: {name: selected-chip-arrives, frames: 30, do: {click: {id: "card:Sequencer", x: 60, y: 12}}}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: Sequencer"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: dashed-chip}
+  - click: {id: "card:Sequencer", x: 60, y: 12, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - glide: {name: selected-becomes-pinned, frames: 30, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionChips, contains: {pins: "Card: Sequencer", chips: "3"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: three-pinned}
+  - click: {id: "Message to the AI assistant"}
+  - key: {keys: "shift+tab"}
+  - wait: {settleMs: 600}
+  - glide: {name: chip-leaves-gap-closes, frames: 40, do: {key: {keys: backspace}}}
+  - expect: {id: aiSelectionChips, contains: {chips: "2"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: one-chip-gone}
+  - screenshot: {id: window, name: gap-closed}
+  - glide: {name: clip-dropped-on-chat, frames: 30, do: {drag: {from: timelineClipLaneArea, to: "Message to the AI assistant", fromX: 60, fromY: 30}}}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Bass", chips: "3"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: dropped-clip-pinned}
+  - screenshot: {id: window, name: dropped-clip}

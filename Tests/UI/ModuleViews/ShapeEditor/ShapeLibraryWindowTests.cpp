@@ -5,6 +5,7 @@
 #include "../../Accessibility/TabOrderHelpers.h"
 #include "../../Graph/CardBody/CardCanvas.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/Chrome/Badge/Badge.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"

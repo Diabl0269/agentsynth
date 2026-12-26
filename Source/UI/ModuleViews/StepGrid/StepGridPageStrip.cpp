@@ -113,7 +113,7 @@ void StepGridPageStrip::paint(juce::Graphics& g) {
 }
 
 void StepGridPageStrip::paintOverChildren(juce::Graphics& g) {
-    if (hasKeyboardFocus(false))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, pageBounds(focused_).toFloat(), *this, 4.0f);
 }
 

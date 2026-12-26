@@ -19,7 +19,7 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "dockTab:Mixer"}
   - wait: {settleMs: 800}
-  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window", instant: "the Mixer tab's focus ring leaves at once when the keys move to the EQ window, like every focus ring (a ring is never eased)"}
   - wait: {settleMs: 800}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
   - click: {id: eqWindowCurve, x: 60, y: 200, clicks: 2}

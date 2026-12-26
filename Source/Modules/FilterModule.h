@@ -44,11 +44,12 @@ public:
     static constexpr int kLevelCVChannel = kDepthCVChannel + 1; // 32
     static constexpr int kMixCVChannel = kLevelCVChannel + 1;   // 33
     static constexpr int kPanCVChannel = kMixCVChannel + 1;     // 34
-    static constexpr int kNumChannels = kPanCVChannel + 1;      // 35, in and out
+    static constexpr int kMorphZCVChannel = kPanCVChannel + 1;  // 35
+    static constexpr int kNumChannels = kMorphZCVChannel + 1;   // 36, in and out
     static constexpr float kKeyTrackRefHz = 261.63f;            // middle C: no shift at any Key Track
     static constexpr int kLegCount = 2;                         // 0 = Audio L, 1 = Audio R
     static constexpr int kNumVisibleInputs = 2 + kNumCVInputs;  // Audio L, Audio R, then CV
-    static constexpr int kExtraJacks = 9;      // Pitch, Key Track, Morph X, Morph Y, Shift, Depth, Level, Mix, Pan
+    static constexpr int kExtraJacks = 10;     // Pitch, Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan, Morph Z
     static constexpr int kCustomTypeIndex = 7; // "Custom", appended last
     static constexpr int kLegacyFilterTypeCount = 7; // choices before Custom existed
 
@@ -60,11 +61,11 @@ public:
     static constexpr int legBaseChannel(int leg) { return leg == 0 ? 0 : kRightBase; }
 
     FilterModule()
-        // 35 in / 35 out: Audio L on 0-7, shared CV on 8-10, Audio R on 11-18, Pitch on 19-26, Key
+        // 36 in / 36 out: Audio L on 0-7, shared CV on 8-10, Audio R on 11-18, Pitch on 19-26, Key
         // Track CV on 27, Morph X/Y, Shift, Depth CV on 28-31 and Level, Mix, Pan CV on 32-34. Declaring the
         // outputs above every CV input channel also makes JUCE hand this node private copies of
         // shared CV buffers, so the end-of-block CV clear can only ever zero our own copy.
-        // StereoAudio::Declared: 35 outputs, so the Auto shape test cannot see this module's stereo
+        // StereoAudio::Declared: 36 outputs, so the Auto shape test cannot see this module's stereo
         // pair — its right leg is the kRightBase block, and it ships SPLIT.
         : ModuleBase("Filter", kNumChannels, kNumChannels, StereoAudio::Declared) {
         // Equal knob travel moves equal octaves. Projects, automation and the Cutoff CV all work in hertz, so
@@ -113,6 +114,11 @@ public:
         addMuteParameter();
         addMixParameter(kMixCVChannel); // shared output stage: added after Mute so no existing index moves
         addPanParameter(kPanCVChannel);
+        // The morph map's third direction (Custom type): the depth cursor and the switch that makes it count.
+        addParameter(morphZParam =
+                         new juce::AudioParameterFloat("morphZ", "Morph Z", juce::NormalisableRange<float>(0.0f, 1.0f),
+                                                       0.5f, synth::fractionPercentAttributes()));
+        addParameter(morph3dParam = new juce::AudioParameterBool("morph3d", "3D", false));
         enableVisualBuffer(true);
     }
 
@@ -235,7 +241,10 @@ public:
     /** Sleeps a block of exact silence at a ladder fixpoint (FilterModuleSleep.cpp); false runs processModuleBlock. */
     bool renderSilentBlock(juce::AudioBuffer<float>& buffer) noexcept override;
 
-    /** The Custom type's four targets are knob-only: no gutter row, a cable lands on the knob's ring. */
+    /** Cutoff sweeps by its own law (sweepCutoff); every other knob follows the default. */
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
+    /** The Custom type's targets are knob-only: no gutter row, a cable lands on the knob's ring. */
     std::vector<ModulationTarget> getModulationTargets() const override {
         if (polyParam->get())
             return {{"Cutoff", 8, "cutoff"},
@@ -248,7 +257,8 @@ public:
                     {"Depth", kDepthCVChannel, "depth", true},
                     {"Level", kLevelCVChannel, "outputLevel", true},
                     {"Mix", kMixCVChannel, "mix", true},
-                    {"Pan", kPanCVChannel, "pan", true}};
+                    {"Pan", kPanCVChannel, "pan", true},
+                    {"Morph Z", kMorphZCVChannel, "morphZ", true}};
         return {{"Cutoff", 1, "cutoff"},
                 {"Resonance", 2, "resonance"},
                 {"Drive", 3, "drive"},
@@ -259,7 +269,8 @@ public:
                 {"Depth", kDepthCVChannel, "depth", true},
                 {"Level", kLevelCVChannel, "outputLevel", true},
                 {"Mix", kMixCVChannel, "mix", true},
-                {"Pan", kPanCVChannel, "pan", true}};
+                {"Pan", kPanCVChannel, "pan", true},
+                {"Morph Z", kMorphZCVChannel, "morphZ", true}};
     }
     /** Audio R sits next to Audio L rather than after Drive, so the two legs read as a pair. Visible
         jack order is presentation only — connections persist by raw channel index, so the CV jacks
@@ -268,8 +279,8 @@ public:
         const int audioJacks = splitAudioJackCount();
         if (i >= 0 && i < audioJacks)
             return splitAudioLabel(i);
-        const juce::String cvLabels[] = {"Cutoff",  "Resonance", "Drive", "Pitch", "Key Track", "Morph X",
-                                         "Morph Y", "Shift",     "Depth", "Level", "Mix",       "Pan"};
+        const juce::String cvLabels[] = {"Cutoff", "Resonance", "Drive", "Pitch", "Key Track", "Morph X", "Morph Y",
+                                         "Shift",  "Depth",     "Level", "Mix",   "Pan",       "Morph Z"};
         const int cv = i - audioJacks;
         return (cv >= 0 && cv < kNumCVInputs + kExtraJacks) ? cvLabels[cv] : ModuleBase::getInputPortLabel(i);
     }
@@ -317,7 +328,8 @@ public:
             p.polyVoiceSpan = (raw == kPitchBase) ? pitchSpan : 1;
             return p;
         }
-        if (raw >= kKeyTrackCVChannel && raw < kNumChannels) { // Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan
+        if (raw >= kKeyTrackCVChannel &&
+            raw < kNumChannels) { // Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan, Morph Z
             LogicalPort p;
             p.visibleJackIndex = pitchJack + 1 + (raw - kKeyTrackCVChannel);
             p.role = PortRole::ModCV;
@@ -390,6 +402,9 @@ public:
     /** The Custom controls as set on their knobs (no CV): morph cursor, shift in semitones, depth. */
     float getCurrentMorphX() const { return morphXParam->get(); }
     float getCurrentMorphY() const { return morphYParam->get(); }
+    /** Whether the morph map's third direction counts. */
+    bool isMorph3D() const { return morph3dParam->get(); }
+    float getCurrentMorphZ() const { return morphZParam->get(); }
     float getCurrentShift() const { return shiftParam->get(); }
     float getCurrentDepth() const { return depthParam->get(); }
     /** Message thread: each knob plus what the last processed block's CV added to it (Shift: and Key Track), so a
@@ -405,6 +420,13 @@ public:
     }
     float getModulatedMorphY() const {
         return modulateNormalised(*morphYParam, morphYParam->get(), morphYCV.load(std::memory_order_relaxed));
+    }
+    float getModulatedMorphZ() const {
+        return modulateNormalised(*morphZParam, morphZParam->get(), morphZCV.load(std::memory_order_relaxed));
+    }
+    /** The depth a display blends with: empty while 3D is off, else the modulated cursor depth. */
+    std::optional<float> getDisplayMorphZ() const {
+        return isMorph3D() ? std::optional<float>(getModulatedMorphZ()) : std::nullopt;
     }
     float getModulatedShift() const {
         return modulateNormalised(*shiftParam, shiftParam->get(), shiftCV.load(std::memory_order_relaxed)) +
@@ -525,12 +547,7 @@ private:
             float totalCutoffMod = cvCutoffCh ? cvCutoffCh[i] : 0.0f;
             totalCutoffMod = juce::jlimit(-1.0f, 1.0f, totalCutoffMod);
 
-            float f = baseCutoff;
-            if (totalCutoffMod > 0.0f)
-                f = baseCutoff * std::pow(20000.0f / baseCutoff, totalCutoffMod);
-            else if (totalCutoffMod < 0.0f)
-                f = baseCutoff * std::pow(20.0f / baseCutoff, -totalCutoffMod);
-            f = juce::jlimit(20.0f, 20000.0f, f);
+            float f = juce::jlimit(20.0f, 20000.0f, sweepCutoff(baseCutoff, totalCutoffMod));
             // Key Track: after the cutoff CV, per sample (the smoother is advanced even while the
             // Pitch jack is empty so it never lags a later patch-in).
             const float keyTracked = keyTrackedCutoff(f, smoothedKeyTrack.getNextValue(), pitchCh ? pitchCh[i] : 0.0f);
@@ -643,12 +660,7 @@ private:
         float cvRes = juce::jlimit(-1.0f, 1.0f, resCVCache[midSample]);
 
         float baseCutoff = baseCutoffPoly;
-        float f = baseCutoff;
-        if (cvCut > 0.0f)
-            f = baseCutoff * std::pow(20000.0f / baseCutoff, cvCut);
-        else if (cvCut < 0.0f)
-            f = baseCutoff * std::pow(20.0f / baseCutoff, -cvCut);
-        f = juce::jlimit(20.0f, 20000.0f, f);
+        const float f = juce::jlimit(20.0f, 20000.0f, sweepCutoff(baseCutoff, cvCut));
         float res = juce::jlimit(0.0f, 1.0f, baseRes + cvRes);
 
         modulatedCutoff.store(keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, 0)), std::memory_order_relaxed);
@@ -714,6 +726,8 @@ private:
         synth::CustomFilterEngine::Controls c;
         c.morphX = modulateNormalised(*morphXParam, morphXParam->get(), blockCV(buffer, kMorphXCVChannel));
         c.morphY = modulateNormalised(*morphYParam, morphYParam->get(), blockCV(buffer, kMorphYCVChannel));
+        c.morphZ = modulateNormalised(*morphZParam, morphZParam->get(), blockCV(buffer, kMorphZCVChannel));
+        c.morph3d = morph3dParam->get();
         c.shiftSemitones = modulateNormalised(*shiftParam, shiftParam->get(), blockCV(buffer, kShiftCVChannel));
         c.depth = modulateNormalised(*depthParam, depthParam->get(), blockCV(buffer, kDepthCVChannel));
         const float cutoffCV = juce::jlimit(-1.0f, 1.0f, blockCV(buffer, cvChannelFor(0, poly)));
@@ -755,6 +769,7 @@ private:
         driveCV.store(driveCVValue, std::memory_order_relaxed);
         morphXCV.store(blockCV(buffer, kMorphXCVChannel), std::memory_order_relaxed);
         morphYCV.store(blockCV(buffer, kMorphYCVChannel), std::memory_order_relaxed);
+        morphZCV.store(blockCV(buffer, kMorphZCVChannel), std::memory_order_relaxed);
         shiftCV.store(blockCV(buffer, kShiftCVChannel), std::memory_order_relaxed);
         depthCV.store(blockCV(buffer, kDepthCVChannel), std::memory_order_relaxed);
         keyTrackShift.store(keyTrackSemitones, std::memory_order_relaxed);
@@ -778,14 +793,7 @@ private:
     }
 
     /** `base` swept by a Cutoff CV in -1..1: +1 reaches 20 kHz, -1 reaches 20 Hz, exponentially. */
-    static float sweepCutoff(float base, float cv) {
-        base = juce::jlimit(20.0f, 20000.0f, base);
-        if (cv > 0.0f)
-            return base * std::pow(20000.0f / base, cv);
-        if (cv < 0.0f)
-            return base * std::pow(20.0f / base, -cv);
-        return base;
-    }
+    static float sweepCutoff(float base, float cv) noexcept;
 
     /** Cutoff after Key Track: `f` times (pitch / middle C) ^ keyTrack, i.e. `keyTrack` octaves of
         cutoff movement per octave of pitch around middle C, clamped to the filter's range. Returns `f`
@@ -901,6 +909,8 @@ private:
     juce::AudioParameterChoice* resonanceModeParam = nullptr;
     juce::AudioParameterFloat* morphXParam = nullptr;
     juce::AudioParameterFloat* morphYParam = nullptr;
+    juce::AudioParameterFloat* morphZParam = nullptr;
+    juce::AudioParameterBool* morph3dParam = nullptr;
     juce::AudioParameterFloat* shiftParam = nullptr;
     juce::AudioParameterFloat* depthParam = nullptr;
     synth::CustomFilterEngine customEngine;
@@ -917,6 +927,7 @@ private:
     std::atomic<float> driveCV{0.0f};
     std::atomic<float> morphXCV{0.0f};
     std::atomic<float> morphYCV{0.0f};
+    std::atomic<float> morphZCV{0.0f};
     std::atomic<float> shiftCV{0.0f};
     std::atomic<float> depthCV{0.0f};
     std::atomic<float> keyTrackShift{0.0f};

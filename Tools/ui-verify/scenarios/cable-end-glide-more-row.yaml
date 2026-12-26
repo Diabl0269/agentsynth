@@ -10,7 +10,7 @@
 # frame by frame. The scenario checks both resting places and records the toggle for the pictures.
 # Needs the app to be the active application (the library search field must have keyboard focus).
 motion: true
-pop_check: {ignore: ["card:LFO"]}   # the LFO card's activity light follows its output on its own
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light follows its output on its own; so does the status bar's message
 record: true
 save_project: cable-end-glide
 steps:
@@ -43,7 +43,8 @@ steps:
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: down}                                          # "Hide from card" (after Modulate, Automate, MIDI Learn)
+  - key: {keys: down}
+  - key: {keys: down}                                          # "Hide from card" (after Modulate, Automate, MIDI Learn, Make bipolar)
   - key: {keys: return}
   - wait: {settleMs: 500}
   - click: {id: "card:Delay > cardMoreRow"}

@@ -5,6 +5,7 @@
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "Mixer/MasterSplice.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/TrackChannelLink.h"
 #include "MixerModelInternal.h"
@@ -34,6 +35,16 @@ juce::String stripColumnName(const MixerGraphView& view, const TimelineDoc& doc,
     if (view.isBus(stripId))
         return view.busName(stripId); // a bus has no feeding track to name it
     return view.links.displayName(stripId, doc, "Channel");
+}
+
+juce::String mixerStripName(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const MacroSet& macros,
+                            NodeID node) {
+    if (const auto* master = findMasterNode(graph); master != nullptr && master->nodeID == node)
+        return "Master";
+    const auto* found = graph.getNodeForId(node);
+    if (found == nullptr || dynamic_cast<const ChannelStripModule*>(found->getProcessor()) == nullptr)
+        return {};
+    return stripColumnName(MixerGraphView(graph, macros), doc, node);
 }
 
 void buildBusSourcesForColumn(const MixerGraphView& view, const TimelineDoc& doc, MixerColumn& column) {

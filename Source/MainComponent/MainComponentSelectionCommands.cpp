@@ -49,8 +49,9 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildSelectionStepCommand
          {},
          [](MainComponent& m) { return stepModule(m, -1); }},
         {AppCommands::openCardEditor, "Open Card Editor",
-         "Open the editor window of the selected card: EQ, instrument map, shapes, drum machine or plugin", "Edit",
-         "cardOpenEditor",
+         "Open the settings of the focused Macros controller, or the editor of the selected card: EQ, instrument map, "
+         "shapes, drum machine or plugin",
+         "Edit", "cardOpenEditor",
          [](const MainComponent& m) {
              return m.graphEditor.getCardKeyboard().canOpenCardEditor(m.getFocusedComponentForMenu());
          },

@@ -1,0 +1,52 @@
+# A refused section move on a frozen song says why (docs/timeline/freeze.md#locking): it used to do nothing.
+#
+# What a user does: opens a project with two Oscillator tracks, makes sections over bars 1 and 2, freezes "Oscillator 1",
+# then tries to move the section: the first with Alt+Right, then by dragging its block. Each time one warning toast says to
+# unfreeze the track, and the block stays (the dragged ghost settles back).
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: frozen-section-refusal
+steps:
+  - copyFixture: {name: fro830-test.agsproj}
+  - openProject: {path: "${SCRATCH}/fro830-test.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - mouseDown: {id: timelineSectionStrip, x: 101, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 186, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 186, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: "timelineTrackHeader > trackFreezeButton"}
+  - expect: {id: statusBar, contains: {message: "Froze Oscillator 1"}, within_ms: 20000}
+  - wait: {}
+  - click: {id: timelineSectionStrip, x: 40, y: 12}
+  - wait: {}
+  - key: {keys: alt+right, target: timelineSectionStrip}
+  - expect: {id: toastState, severity: warning, shown: true, message: "Unfreeze Oscillator 1 to move sections or change time", within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: move-key-refused-with-a-toast}
+  - waitForIdle: {settleMs: 5000}
+  - mouseDown: {id: timelineSectionStrip, x: 40, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 110, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 200, y: 12}
+  - slow_motion: {factor: 4}
+  - glide: {name: refused-drop, frames: 50, crop: {x: 240, y: 726, w: 360, h: 22}, do: {mouseUp: {id: timelineSectionStrip, x: 200, y: 12}}}
+  - slow_motion: {factor: 1}
+  # The slowed film outlasts the toast, so the same drag is made again at full speed for the still.
+  - waitForIdle: {settleMs: 600}
+  - mouseDown: {id: timelineSectionStrip, x: 40, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 110, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 200, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 200, y: 12}
+  - expect: {id: toastState, severity: warning, shown: true, message: "Unfreeze Oscillator 1 to move sections or change time", within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: dragged-block-settles-back-with-the-toast}

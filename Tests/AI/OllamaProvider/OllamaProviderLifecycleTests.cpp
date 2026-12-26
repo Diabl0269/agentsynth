@@ -2,6 +2,65 @@
 // slow-stream timeout path.
 #include "OllamaProviderTestFixture.h"
 
+namespace {
+
+// Like a real web stream, it never looks at its thread's exit flag: only cancelRead() ends the read early. It opens
+// by itself after a second, inside the destructor's stop timeout, so the worker is never force-killed.
+struct SelfOpeningGate {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool cancelRequested = false;
+    std::atomic<bool> openedByCancel{false};
+    std::atomic<bool> openedByTimeout{false};
+    CallbackLatch entered;
+
+    void cancel() {
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            cancelRequested = true;
+        }
+        cv.notify_all();
+    }
+
+    void awaitOpening() {
+        std::unique_lock<std::mutex> lock(mutex);
+        if (cv.wait_for(lock, std::chrono::seconds(1), [this] { return cancelRequested; }))
+            openedByCancel = true;
+        else
+            openedByTimeout = true;
+    }
+};
+
+class SelfOpeningStream
+    : public juce::InputStream
+    , public synth::CancellableStream {
+public:
+    explicit SelfOpeningStream(std::shared_ptr<SelfOpeningGate> gateToUse)
+        : gate(std::move(gateToUse)) {}
+
+    juce::int64 getTotalLength() override { return 1; }
+    juce::int64 getPosition() override { return readCalled ? 1 : 0; }
+    bool setPosition(juce::int64) override { return false; }
+    bool isExhausted() override { return readCalled; }
+
+    int read(void*, int) override {
+        if (!readCalled) {
+            readCalled = true;
+            gate->entered.fire();
+            gate->awaitOpening();
+        }
+        return 0;
+    }
+
+    void cancelRead() override { gate->cancel(); }
+
+private:
+    std::shared_ptr<SelfOpeningGate> gate;
+    bool readCalled = false;
+};
+
+} // namespace
+
 // REGRESSION LOCK (request-loss race): a request that is enqueued while the worker
 // thread is winding down must still get a callback. The old run() left its loop the
 // moment the queue drained or an exit was signalled, while sendPrompt() only started a
@@ -138,4 +197,35 @@ TEST_F(OllamaProviderTest, SendPromptTimeoutFails) {
     mockProviderSlowStream.stopThread(5000);
     ASSERT_FALSE(result.success);
     ASSERT_TRUE(result.content.isEmpty());
+}
+
+// Regression test for FRO3283: destroying the provider left the request in flight reading, then killed its thread.
+TEST_F(OllamaProviderTest, DestructionCancelsTheStreamOfTheRequestInFlight) {
+    auto gate = std::make_shared<SelfOpeningGate>();
+    auto answered = std::make_shared<CallbackLatch>();
+    auto kind = std::make_shared<std::atomic<synth::AIProvider::AIErrorKind>>(synth::AIProvider::AIErrorKind::None);
+
+    {
+        synth::OllamaProvider provider{
+            "http://mock-host:11434",
+            [gate](const juce::URL&, const juce::URL::InputStreamOptions&,
+                   const synth::OllamaProvider::StreamPublisher& publish) -> std::unique_ptr<juce::InputStream> {
+                auto stream = std::make_unique<SelfOpeningStream>(gate);
+                publish(stream.get());
+                return stream;
+            }};
+        provider.setTestMode(true);
+        provider.setModel("mock-model:latest");
+        const std::vector<synth::AIProvider::Message> conversation = {{"user", "Hello AI"}};
+        provider.sendPrompt(conversation, [answered, kind](const synth::AIProvider::AIResponse& response) {
+            kind->store(response.error.kind);
+            answered->fire();
+        });
+        ASSERT_TRUE(gate->entered.waitFor(kCallbackTimeout)) << "the worker never started the request";
+    }
+
+    EXPECT_TRUE(gate->openedByCancel.load()) << "destruction never cancelled the stream";
+    EXPECT_FALSE(gate->openedByTimeout.load()) << "the read ran on until it opened by itself";
+    ASSERT_TRUE(answered->hasFired());
+    EXPECT_EQ(kind->load(), synth::AIProvider::AIErrorKind::Cancelled);
 }

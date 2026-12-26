@@ -37,8 +37,11 @@ struct HttpParse {
 /** Parses one request from the start of `buffer`. Needs a Content-Length; refuses chunked bodies and oversize input. */
 HttpParse parseHttpRequest(const std::string& buffer);
 
-/** The refusal for a request that may not reach the server, or nullopt when it may. `token` must be non-empty. */
-std::optional<HttpResponse> gateRequest(const HttpRequest& request, const juce::String& token);
+/** The refusal for a request that may not reach the server, or nullopt when it may. `token` must be non-empty.
+ *  A right key is still refused (401, "key expired") once `nowMs` reaches `expiresAtMs`; 0 means it never expires. */
+std::optional<HttpResponse> gateRequest(const HttpRequest& request, const juce::String& token,
+                                        juce::int64 expiresAtMs = 0,
+                                        juce::int64 nowMs = juce::Time::currentTimeMillis());
 
 /** True when both strings are equal; the time taken does not depend on where they differ. */
 bool constantTimeEquals(const juce::String& a, const juce::String& b);

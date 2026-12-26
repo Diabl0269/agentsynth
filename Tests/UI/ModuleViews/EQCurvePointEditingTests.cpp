@@ -211,8 +211,8 @@ TEST(EQCurvePointEditing, ADotsHaloAndAccentRingLightAndClearInsteadOfPopping) {
     EXPECT_LT(rig.curve->getHaloLook(1), 0.5f) << "selecting starts the halo faint";
     ease.stepForTest(1000.0);
     EXPECT_FLOAT_EQ(rig.curve->getHaloLook(1), 1.0f) << "and lands it lit";
-    rig.click({(rig.dot(0).x + rig.dot(1).x) * 0.5f, 2.0f});
-    EXPECT_GT(rig.curve->getHaloLook(1), 0.5f) << "clearing the selection fades the halo out, not at once";
+    rig.click(rig.dot(0)); // picking another band leaves band 2 unselected
+    EXPECT_GT(rig.curve->getHaloLook(1), 0.5f) << "leaving the selection fades the halo out, not at once";
     ease.stepForTest(1000.0);
     EXPECT_FLOAT_EQ(rig.curve->getHaloLook(1), 0.0f);
 }
@@ -227,13 +227,16 @@ TEST(EQCurvePointEditing, ABoxReplacesTheSelectionAndAShiftBoxAddsToIt) {
     EXPECT_EQ(rig.selected(), (std::set<int>{0, 1}));
 }
 
-TEST(EQCurvePointEditing, ABareClickOnEmptySpaceClearsTheSelection) {
+TEST(EQCurvePointEditing, ABareClickOnEmptySpaceEndsTheGroupButKeepsTheSelectedBand) {
     Rig rig;
     rig.box(0, 2);
     ASSERT_EQ(rig.selected().size(), 3u);
+    const int kept = rig.curve->getSelectedBand();
+    ASSERT_GE(kept, 0);
     rig.click({(rig.dot(0).x + rig.dot(1).x) * 0.5f, 2.0f});
-    EXPECT_TRUE(rig.selected().empty());
-    EXPECT_EQ(rig.curve->getSelectedBand(), -1);
+    EXPECT_EQ(rig.selected(), (std::set<int>{kept})) << "a click never leaves no band selected";
+    rig.click({(rig.dot(0).x + rig.dot(1).x) * 0.5f, 2.0f});
+    EXPECT_EQ(rig.curve->getSelectedBand(), kept) << "and a second one keeps it too";
 }
 
 TEST(EQCurvePointEditing, ShiftClickAddsABandToTheSelectionAndAgainTakesItOut) {
@@ -551,34 +554,36 @@ private:
 
 } // namespace
 
-TEST_F(EqWindowNative, AClickOnTheWindowsEmptyAreaOutsideTheCurveClearsTheSelection) {
+TEST_F(EqWindowNative, AClickOnTheWindowsEmptyAreaOutsideTheCurveEndsTheGroupButKeepsTheSelectedBand) {
     boxAll();
     ASSERT_EQ(selected(), (std::set<int>{0, 1, 2}));
+    const int kept = curve().getSelectedBand();
     click(*window, {3, 3}); // the window's own margin
-    EXPECT_TRUE(selected().empty());
-    EXPECT_EQ(curve().getSelectedBand(), -1);
+    EXPECT_EQ(selected(), (std::set<int>{kept}));
 }
 
-TEST_F(EqWindowNative, AClickOnTheBandStripsEmptyAreaClearsTheSelectionAndOneOnAControlKeepsIt) {
+TEST_F(EqWindowNative, AClickOnTheBandStripsEmptyAreaEndsTheGroupAndOneOnAControlKeepsIt) {
     boxAll();
     ASSERT_EQ(selected().size(), 3u);
     auto& toggle = window->getSpectrumToggle();
     click(toggle, toggle.getLocalBounds().getCentre());
     EXPECT_EQ(selected().size(), 3u) << "a press on a button is that button's own";
-    auto& solo = window->getSoloButton();
+    window->getStrip().completeGlideForTest(); // the selected chip has opened round its buttons
+    auto& solo = window->getStrip().getSoloButton();
+    ASSERT_TRUE(solo.isShowing()) << "a band is selected, so the chip hosts the solo button";
     juce::String error;
     ASSERT_TRUE(synth::testmode::sendMouse({&solo, solo.getLocalBounds().getCentre(), {}, true}, error)) << error;
     ASSERT_TRUE(synth::testmode::sendMouse({&solo, solo.getLocalBounds().getCentre(), {}, false}, error)) << error;
     EXPECT_FALSE(selected().empty()) << "so is a press on the solo button";
     auto& strip = window->getStrip();
     click(strip, {strip.getWidth() / 2, strip.getHeight() - 2}); // between the last chip and the pinned + chip
-    EXPECT_TRUE(selected().empty()) << "empty strip space ends the selection";
+    EXPECT_EQ(selected().size(), 1u) << "empty strip space ends the group, keeping the selected band";
 }
 
 TEST_F(EqWindowNative, AClickInsideTheCurveStillWorksAsBefore) {
     boxAll();
     click(curve(), {(dot(0).x + dot(1).x) / 2, 2});
-    EXPECT_TRUE(selected().empty());
+    EXPECT_EQ(selected().size(), 1u) << "an empty click ends the group, keeping the selected band";
     boxAll();
     click(curve(), dot(1));
     EXPECT_EQ(selected(), (std::set<int>{1}));

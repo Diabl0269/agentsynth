@@ -18,6 +18,8 @@ struct ProfileEditStep {
     juce::String profileId;
     std::optional<ControllerProfile> before;
     std::optional<ControllerProfile> after;
+    /** Steps with the same non-empty key, recorded one after another, become ONE step (a Detect session). */
+    juce::String mergeKey;
 };
 
 class ProfileEditHistory final {
@@ -26,6 +28,9 @@ public:
 
     /** Appends `step`, dropping any redo tail and the oldest step past kMaxSteps. */
     void record(ProfileEditStep step);
+    /** The step a record with `mergeKey` for `profileId` would join, or nullptr: only the newest step, with
+     *  nothing undone or redone since it was recorded. */
+    const ProfileEditStep* getMergeTarget(const juce::String& mergeKey, const juce::String& profileId) const noexcept;
 
     bool canUndo() const noexcept { return cursor_ > 0; }
     bool canRedo() const noexcept { return cursor_ < static_cast<int>(steps_.size()); }
@@ -45,7 +50,8 @@ public:
 
 private:
     std::vector<ProfileEditStep> steps_;
-    int cursor_ = 0; // steps_[0, cursor_) are undoable, steps_[cursor_, size) redoable
+    int cursor_ = 0;      // steps_[0, cursor_) are undoable, steps_[cursor_, size) redoable
+    bool sealed_ = false; // an undo or redo happened since the newest record: nothing joins it any more
 };
 
 } // namespace synth::midi

@@ -41,6 +41,19 @@ TEST(McpHttp, ReadsAWholeRequestOnlyOnceTheBodyHasArrived) {
 
 TEST(McpHttp, AGoodRequestPassesTheGate) { EXPECT_EQ(gateStatus(post("{}")), 0); }
 
+TEST(McpHttp, ARightKeyIsRefusedOnceItsLifetimeEnds) {
+    const auto request = parsed(post("{}"));
+    EXPECT_FALSE(gateRequest(request, kToken, 0, 5000).has_value());    // never expires
+    EXPECT_FALSE(gateRequest(request, kToken, 6000, 5000).has_value()); // not yet
+    const auto refusal = gateRequest(request, kToken, 5000, 5000);      // exactly then
+    ASSERT_TRUE(refusal.has_value());
+    EXPECT_EQ(refusal->status, 401);
+    // A wrong key still reads as a wrong key, so an expired key's answer never confirms a guess.
+    const auto wrong = parsed(post("{}", {}, "Authorization: Bearer nope\r\n"));
+    ASSERT_TRUE(gateRequest(wrong, kToken, 5000, 9000).has_value());
+    EXPECT_NE(gateRequest(wrong, kToken, 5000, 9000)->body.find("wrong token"), std::string::npos);
+}
+
 TEST(McpHttp, ARequestFromAWebPageIsRefusedEvenWithTheRightToken) {
     EXPECT_EQ(gateStatus(post("{}", "Origin: https://example.com\r\n")), 403);
     EXPECT_EQ(gateStatus(post("{}", "Origin: null\r\n")), 403);

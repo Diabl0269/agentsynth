@@ -30,6 +30,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponentInternal.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
@@ -400,7 +401,7 @@ TEST(CardBodyOverlap, NoCardPartsOverlapAndBlocksUnderTheControlsKeepTheGap) {
                 ModuleComponent card(processor.get(), juce::AudioProcessorGraph::NodeID(1), editor);
                 for (auto* child : card.getChildren())
                     if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child);
-                        toggle != nullptr && toggle->getButtonText() == synth::cardbody::kShowEnvelopeText)
+                        toggle != nullptr && toggle->getTitle() == synth::ui::actiontext::kShowEnvelope)
                         toggle->setToggleState(state.envelopeGraph, juce::sendNotificationSync);
                 checkCard(card, type + ": " + state.describe() + (free ? " free" : ""), state.custom);
             }

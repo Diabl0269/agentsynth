@@ -7,6 +7,7 @@
 // (endGesture, DrumHitLane::endGesture). docs/timeline/drum-machine.md.
 
 #include "DrumMachineComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include <cmath>
@@ -14,21 +15,23 @@
 namespace synth::ui {
 
 bool DrumMachineComponent::gridDragFollows() const noexcept {
-    return gesture_.kind == Gesture::Kind::EdgeDrag || gesture_.kind == Gesture::Kind::Stroke;
+    const bool selecting = gesture_.kind == Gesture::Kind::BoxSelect || gesture_.kind == Gesture::Kind::CopyDrag;
+    return gesture_.kind == Gesture::Kind::EdgeDrag || gesture_.kind == Gesture::Kind::Stroke ||
+           (selecting && gesture_.moved);
 }
 
 // The raw pointer, not the stroke's (which is clamped inside the grid), so a pointer past the edge scrolls at full
 // speed.
 void DrumMachineComponent::trackGridDrag(juce::Point<int> pointer) {
     edgeLane_ = nullptr;
-    edgeScroll_.track(gridDragFollows(), pointer, gridRegion(), gesture_.kind == Gesture::Kind::Stroke);
+    edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind != Gesture::Kind::EdgeDrag);
 }
 
 void DrumMachineComponent::trackLaneDrag(DrumHitLane& lane, juce::Point<int> pointer, juce::Point<int> press) {
     edgeLane_ = &lane;
-    edgeScroll_.press(press + lane.getPosition());
-    const auto bars = lane.getBounds().withTrimmedLeft(kLabelColumnWidth);
-    edgeScroll_.track(lane.isDragging(), pointer + lane.getPosition(), bars);
+    edgeScroll_->press(getLocalPoint(&lane, press));
+    const auto bars = getLocalArea(&lane, lane.getLocalBounds()).withTrimmedLeft(kLabelColumnWidth);
+    edgeScroll_->track(lane.isDragging(), getLocalPoint(&lane, pointer), bars);
 }
 
 void DrumMachineComponent::edgeScrollTick() {
@@ -37,25 +40,29 @@ void DrumMachineComponent::edgeScrollTick() {
         stopEdgeScroll();
         return;
     }
-    const double rowsPx = laneDrag ? 0.0 : edgeScroll_.verticalStep();
-    if (edgeScroll_.horizontalStepPx() == 0.0 && rowsPx == 0.0)
+    const double rowsPx = laneDrag ? 0.0 : edgeScroll_->verticalStep();
+    if (edgeScroll_->horizontalStepPx() == 0.0 && rowsPx == 0.0)
         return; // easing below a pixel: nothing moves this frame
-    const double movedX = edgeScroll_.scrollView(view_);
+    const double movedX = edgeScroll_->scrollView(view_);
     const double scrollYBefore = scrollY_;
     if (rowsPx != 0.0)
         setScrollY(scrollY_ + rowsPx);
     const double movedY = scrollY_ - scrollYBefore;
     if (rowsPx != 0.0 && movedY == 0.0)
-        edgeScroll_.haltVertical(); // at the top or bottom row: a later move starts from rest
+        edgeScroll_->haltVertical(); // at the top or bottom row: a later move starts from rest
     if (movedX == 0.0 && movedY == 0.0)
         return; // pinned at beat 0 and at the top or bottom row: nothing moved, nothing to re-derive
     if (movedX != 0.0)
         notifyViewChanged();
-    const auto pointer = edgeScroll_.pointer();
+    const auto pointer = edgeScroll_->pointer();
     if (laneDrag) {
-        edgeLane_->followScroll(static_cast<int>(std::lround(movedX)), pointer - edgeLane_->getPosition());
+        edgeLane_->followScroll(static_cast<int>(std::lround(movedX)), edgeLane_->getLocalPoint(this, pointer));
     } else if (gesture_.kind == Gesture::Kind::EdgeDrag) {
         dragEdgeTo(static_cast<double>(pointer.x));
+    } else if (gesture_.kind == Gesture::Kind::BoxSelect) {
+        updateBoxSelect(pointer);
+    } else if (gesture_.kind == Gesture::Kind::CopyDrag) {
+        updateCopyDrag(pointer);
     } else {
         gesture_.lastPos -= juce::Point<float>(static_cast<float>(movedX), static_cast<float>(movedY));
         extendStroke(pointer.toFloat());
@@ -63,8 +70,12 @@ void DrumMachineComponent::edgeScrollTick() {
     repaint();
 }
 
+void DrumMachineComponent::tickEdgeScrollForTest(double dtSeconds) { edgeScroll_->frameForTest(dtSeconds); }
+
+bool DrumMachineComponent::isEdgeScrollRunningForTest() const noexcept { return edgeScroll_->isRunning(); }
+
 void DrumMachineComponent::stopEdgeScroll() {
-    edgeScroll_.stop();
+    edgeScroll_->stop();
     edgeLane_ = nullptr;
 }
 

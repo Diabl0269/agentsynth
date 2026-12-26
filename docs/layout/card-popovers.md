@@ -8,9 +8,17 @@ shape flyout, the library's help popover)
 is a `juce::CallOutBox`, its own top-level window, so a key it does not use never reaches the main window: Cmd+Z and
 Space would die there.
 
-## Opening one
+## How it stands out from the card
 
-A popover's content paints an opaque themed panel of its own (`windowBackgroundFor(themeOf(*this))`, the theme's `border` outline and corner radius), because the call-out's bubble behind it is JUCE's translucent dark scheme: dark rows on that bubble were unreadable in the light theme. `ThemeSweepPopovers` lists every content class in `PopoverRegistry.h` and renders the ones that have a fixture in every theme (`ThemeSweepPopoverTests.cpp`); a new content that is in neither the swept nor the exempt list fails the test.
+A popover opens over a card, so it has colours of its own: the theme's `popoverGround`, `popoverHover` and `popoverEdge` ([theming](theming.md)), a 1 px neutral line and a soft shadow that reaches 24 px. In the dark themes the ground is lighter than the card; Daylight's card is already white, so there the line and the shadow do the work. The accent never draws a popover's line: it means picked or selected.
+
+The window draws all three, not the content: the call-out (`AppLookAndFeel::drawCallOutBoxBackground`), the dot panel frame (`ModDotPanelFrame`) and the note-length popup, all through `paintPopoverPanel` and `drawPopoverShadow` (`Source/UI/Theme/PopoverTheme.h`). A content fills its ground with `fillPopoverContent(g, *this)`, or nothing, and draws no border.
+
+Whatever hosts a popover marks itself with `markPopoverSurface`; `themeOf(component)` then answers everything inside with `popoverThemeOf(theme)`, where `surface`, `surfaceHi` and `border` are the popover's and the quieter text colours are lifted until they read there. So a shared control (a picker row, a curve chip) needs no second palette, and one that is not in a popover keeps the card's colours. A component that copies theme colours does it in `lookAndFeelChanged()`, since the mark arrives after it is built. Menus and dialogs are not popovers and keep their own look.
+
+`ThemeSweepPopoverTests.cpp` holds the floors in every theme and Depth level (line on card 3:1, ground on card 1.25:1 in the dark themes, text 4.5:1 on ground and hover) and renders each content of `PopoverRegistry.h` that has a fixture; a new content in neither its swept nor its exempt list fails.
+
+## How it is launched
 
 Open it with `launchPopover(content, screenArea, anchor, options)` (`Source/UI/Layout/PopupHost.{h,cpp}`), never
 `CallOutBox::launchAsynchronously`. A popover a button toggles lives in a `PopoverSlot`: `open` returns `Opened`,
@@ -81,7 +89,9 @@ window put on the desktop with `showOnDesktop()` must go through `launchInFrame`
 ## After an undo
 
 A popover that lists or shows project state built when it opened can go stale under an undo. Its content implements
-`AppUndoAware` (`Layout/PopupHost.h`), which the relay calls before the app runs undo or redo and after. The pickers
+`AppUndoAware` (`Layout/PopupHost.h`), which the relay calls before the app runs undo or redo and after. The main window queues the
+command, so the "after" call goes out one message later still: content that stays open and re-reads the project (the
+Macros controller's settings, the drum ideas, a hosted plugin's outputs) sees the undone state, not the step before it. The pickers
 that list modules, tracks or destinations (`ModMatrixPicker`, `KeyPicker`, `MidiDestinationPicker`, which the launch asks to close with `closeOnUndo`) close without picking.
 `ColourPickerPopup` puts its live preview back first (as Escape does, so the undo works on the project as it was), then
 closes without applying or restoring anything. Content that shows nothing from the project (the MIDI Remote popovers,
@@ -90,8 +100,12 @@ the shape flyout, the help popover) stays open; the Randomize panel re-syncs as 
 ## Escape gives the keyboard back
 
 Escape closes the popover through the live fade and then gives keyboard focus back to `PopoverOptions::trigger` when
-it takes focus. A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
-wins. `ColourPickerEscapeTests` sends Escape from every control of the colour picker and records the alpha frames: one
+it takes focus, else to `PopoverOptions::escapeFocus` (a panel that keeps the keys but is no opening button: the
+mixer's "+ Insert" picker). `PopoverOptions::findEscapeFocus` is asked for that control once the box has gone, for a
+panel whose edits can rebuild it (the Macros controller's settings, whose look change replaces the control). A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
+wins. A panel that closes itself after doing its job calls `PopoverSlot::closeReturningFocus`
+for the same hand-back (Make a sound, after Create): a focus grab made while the leaving box still holds the keys is
+lost with its window. `ColourPickerEscapeTests` sends Escape from every control of the colour picker and records the alpha frames: one
 fall, no leaving picture on top of the live fade, the colour put back, focus on the opener.
 
 ## Randomize panel

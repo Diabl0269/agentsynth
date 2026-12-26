@@ -1,0 +1,84 @@
+# Feature FRO3021: "Make a sound" turns a comp into a Sampler track you can play (grains or a looped instrument).
+#
+# What a user does:
+#   1. Opens a project whose Vocal track holds three loop-recording passes and opens the take lanes: the lane headers
+#      carry only the take's name and its S.
+#   2. Right-clicks the Vocal track header and picks Make a sound: a panel grows out of the header. Esc closes it.
+#   3. Right-clicks the clip: the same item opens the same panel out of the clip. Esc closes it.
+#   4. With the track focused presses Cmd+Alt+M, then Create on Play as grains: a new "Vocal grains" track with a
+#      Sampler in Granular mode appears below.
+# Never run take-comping-swipe.yaml for this: it overwrites a folder a project was saved in.
+record: true
+motion: true
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: make-a-sound
+steps:
+  - copyFixture: {name: take-comping-3-bound.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3-bound.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  # The bottom panel goes away: the canvas's cable dots move on their own and nothing here is about the canvas.
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 800}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - click: {id: "Show takes of Vocal, 3 takes"}
+  - wait: {settleMs: 600}
+  - expect: {count: {prefix: "takeSparkButton", equals: 0}}
+  - mark: {check: 1, name: lanes-without-icon}
+  - screenshot: {name: lanes-without-icon}
+  - click: {id: window, x: 212, y: 184, button: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: header-menu}
+  - screenshot: {id: screen, name: header-menu}
+  # Down past Make Channel, Duplicate, Group and Freeze to Make a sound.
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - glide: {name: open-from-header, do: {key: {keys: return}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Play as grains", enabled: true, within_ms: 20000}
+  - mark: {check: 3, name: panel-from-header}
+  - screenshot: {id: screen, name: panel-from-header}
+  - key: {keys: escape, instant: "the focus ring comes back to the timeline in one frame, as after every popup"}
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 90, y: 30, button: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: clip-menu}
+  - screenshot: {id: screen, name: clip-menu}
+  # Down to Make a sound, past the greyed items.
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - glide: {name: open-from-clip, do: {key: {keys: return}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Play as grains", enabled: true, within_ms: 20000}
+  - mark: {check: 5, name: panel-from-clip}
+  - screenshot: {id: screen, name: panel-from-clip}
+  - key: {keys: escape, instant: "the focus ring comes back to the timeline in one frame, as after every popup"}
+  - wait: {settleMs: 800}
+  - click: {id: trackColourSwatch, instant: "the focus ring moves with the click"}
+  - wait: {}
+  - key: {keys: escape, instant: "the focus ring moves back in one frame"}
+  - wait: {settleMs: 600}
+  - glide: {name: open-from-key, do: {key: {keys: cmd+alt+m}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Play as grains", enabled: true, within_ms: 20000}
+  - screenshot: {id: screen, name: panel-from-key}
+  - glide: {name: create-grains, do: {click: {id: "Create Play as grains"}}}
+  - wait: {settleMs: 1000}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 3000}
+  - mark: {check: 6, name: grains-created}
+  - screenshot: {name: grains-created}

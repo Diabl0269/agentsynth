@@ -25,14 +25,7 @@ void MainComponent::promptExportMidi() {
 
     auto request = std::make_shared<MidiExportRequest>();
     const auto& tempoMap = audioEngine.getTransport().getTempoMap();
-    const auto& first = tempoMap.segment(0);
-    request->options.bpm = first.bpm;
-    request->options.timeSigNumerator = first.numerator;
-    request->options.timeSigDenominator = first.denominator;
-    for (int i = 1; i < tempoMap.segmentCount(); ++i) {
-        const auto& s = tempoMap.segment(i);
-        request->options.tempoEvents.push_back({s.startBeat, s.bpm, s.numerator, s.denominator});
-    }
+    synth::MidiClipFile::setTempoFromMap(request->options, tempoMap);
     request->suggested = detail::resolveExportSubdirectory(currentBundleDir_, detail::kExportsFolderName)
                              .getChildFile(currentPatchName_ + ".mid");
 

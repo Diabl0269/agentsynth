@@ -116,7 +116,7 @@ bool MidiLearnableRegistry::refreshBadges(const std::function<juce::String(const
     for (auto& e : entries_) {
         const juce::String label = mappingLabelFor(e.paramId);
         const bool mapped = label.isNotEmpty();
-        const juce::String tooltip = mapped ? "MIDI: " + label : juce::String();
+        const juce::String tooltip = mapped ? midilearn::midiMappingTooltipLine(label) : juce::String();
         if (mapped == e.mapped && tooltip == e.tooltip)
             continue;
         e.mapped = mapped;

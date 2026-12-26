@@ -5,6 +5,7 @@
 // Regression test for FRO1728: the display read the Position knob, so an LFO on Position swept the sound while the
 // drawn frame stood still.
 
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/WavetableDisplayComponent.h"
 #include "WavetableOscillatorModuleTestFixture.h"
@@ -233,11 +234,13 @@ TEST_F(WavetableOscillatorModuleTest, FullAnimationsGlideTheDrawnPositionToTheLi
     const float first = rig.display.getShownPosition();
     EXPECT_GT(first, 0.05f) << "starts moving on the first tick";
     EXPECT_LT(first, 0.9f) << "but glides rather than jumps";
-    EXPECT_EQ(rig.display.getTimerInterval(), 1000 / WavetableDisplayComponent::kMovingHz) << "30 Hz while moving";
+    EXPECT_TRUE(rig.display.tick(rig.now += 33.0)) << "still moving: the picture follows on frames";
     for (int i = 0; i < 20; ++i)
         rig.step(1.0f, 33.0);
     EXPECT_FLOAT_EQ(rig.display.getShownPosition(), 1.0f) << "and lands exactly";
-    EXPECT_EQ(rig.display.getTimerInterval(), 1000 / WavetableDisplayComponent::kRestHz) << "15 Hz once still";
+    EXPECT_EQ(rig.display.getTimerInterval(), 1000 / WavetableDisplayComponent::kRestHz)
+        << "the 15 Hz tick never speeds up";
+    EXPECT_FALSE(rig.display.tick(rig.now += 33.0)) << "once still, nothing moves";
 }
 
 TEST_F(WavetableOscillatorModuleTest, ReduceMotionJumpsTheDrawnPositionToTheLiveOne) {
@@ -265,4 +268,20 @@ TEST_F(WavetableOscillatorModuleTest, AStillLiveValueKeepsTheRestRate) {
     rig.step(0.2f, 66.0);
     EXPECT_EQ(rig.display.getCaption(), caption);
     EXPECT_EQ(rig.display.getTimerInterval(), 1000 / WavetableDisplayComponent::kRestHz);
+}
+
+// Regression test for FRO3028: the Wavetable view stepped at its own 15/30 Hz tick while an LFO moved Position.
+TEST_F(WavetableOscillatorModuleTest, AMovingPositionIsDrawnOnPumpFramesThatStopOnceItRests) {
+    MotionMode motion(synth::ui::AnimationMode::off);
+    setFloat(*module, "position", 0.0f);
+    GlideRig rig(*module);
+    EXPECT_FALSE(rig.display.framesRunning()) << "an idle view runs no frames";
+    Rig{*module}.renderCV(WT::kJackPosition, 0.8f, 1);
+    rig.display.startFrames();
+    rig.display.frameForTest();
+    EXPECT_NEAR(rig.display.getShownPosition(), 0.8f, 1.0e-4f) << "the frame draws the live position";
+    EXPECT_EQ(rig.display.movedFramesPerSecond(), 1);
+    for (int i = 0; i < synth::ui::MotionFramePump::kQuietFrames; ++i)
+        rig.display.frameForTest();
+    EXPECT_FALSE(rig.display.framesRunning()) << "frames stop after the position rests";
 }

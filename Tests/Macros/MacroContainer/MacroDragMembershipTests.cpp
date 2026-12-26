@@ -686,8 +686,8 @@ TEST(MacroDragMembership, CmdReleasedMidDragRevertsToAPlainMove) {
 // ---------------------------------------------------------------------------------------------
 // 7. The platform matrix (docs/macros/menu-and-membership.md#cmd-drag-across-a-hull-border): reparenting is gated on
 // `reparentArmed`
-//    (== e.mods.isCommandDown() at press), NOT on which of ctrlTogglePending/cmdReparentPending
-//    armed the press. On macOS Ctrl and Cmd are distinct keys, so a PLAIN Ctrl-drag must NEVER
+//    (== e.mods.isCommandDown() at press), NOT on a Ctrl or Cmd press being pending
+//    (togglePressSelection). On macOS Ctrl and Cmd are distinct keys, so a PLAIN Ctrl-drag must NEVER
 //    reparent even when it crosses a hull — that is the shipped insert-between gesture and this
 //    feature must not silently compound it. On Windows/Linux commandModifier IS ctrlModifier, so
 //    a Ctrl-drag there IS reparent-armed and is arbitrated at mouseUp by whether it crosses a hull
@@ -748,7 +748,7 @@ TEST(MacroDragMembership, WindowsLinuxCtrlDragNotCrossingAHullKeepsThePlainInser
 // THE REGRESSION this coordinator review caught: a PLAIN macOS Ctrl-drag (ctrlModifier alone,
 // commandModifier genuinely NOT set — the two keys are distinct there) must stay the shipped
 // insert-between gesture ONLY, even when it crosses a real expanded macro's hull. The first cut of
-// the arbitration gated reparent on `ctrlTogglePending || cmdReparentPending`, which is true for
+// the arbitration gated reparent on "a Ctrl or Cmd press is pending", which is true for
 // this exact gesture too, and would have silently joined the macro as well. reparentArmed
 // (== isCommandDown() alone) is the fix; this pins it.
 //

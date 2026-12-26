@@ -197,11 +197,43 @@ int drumLaneValueOf(DrumLaneKind kind, const drumgrid::CellHits& hits) {
     return 0;
 }
 
-void applyDrumLaneValue(synth::TimelineDoc& doc, DrumLaneKind kind, const std::vector<synth::NoteId>& ids, int value) {
-    for (const auto id : ids) {
+void setDrumLaneValue(DrumLaneKind kind, drumgrid::CellHits& hits, int value) {
+    switch (kind) {
+    case DrumLaneKind::Loudness:
+        drumgrid::shiftLoudness(hits, value);
+        break;
+    case DrumLaneKind::Chance:
+        hits.chance = value;
+        break;
+    case DrumLaneKind::Repeat:
+        hits.repeat = value / 2;
+        for (auto& block : hits.blocks)
+            block.repeat = hits.repeat;
+        hits.flam = (value & 1) != 0;
+        break;
+    case DrumLaneKind::Nudge:
+        hits.nudge = value / 100.0;
+        for (auto& block : hits.blocks)
+            block.nudged = hits.nudge * hits.nudgeCells;
+        break;
+    case DrumLaneKind::Condition:
+        hits.condHit = value % 16;
+        hits.condOf = value / 16;
+        break;
+    }
+}
+
+void applyDrumLaneValue(synth::TimelineDoc& doc, DrumLaneKind kind, const drumgrid::CellHits& hits, int value) {
+    if (kind == DrumLaneKind::Loudness) {
+        auto shifted = hits;
+        drumgrid::shiftLoudness(shifted, value);
+        for (const auto& block : shifted.blocks)
+            doc.setNoteVelocity(block.id, block.velocity);
+        return;
+    }
+    for (const auto id : hits.ids) {
         switch (kind) {
         case DrumLaneKind::Loudness:
-            doc.setNoteVelocity(id, juce::jlimit(1, 127, value));
             break;
         case DrumLaneKind::Chance:
             doc.setNoteChance(id, juce::jlimit(0, 100, value));

@@ -28,6 +28,10 @@ public:
         std::function<std::vector<Item>()> children;
         bool enabled = true;
         bool separator = false;
+        /** Read when the menu opens, in this order: why the line cannot be picked now (greyed, with the reason after
+         *  its words, since a menu line has no tooltip; empty: it can), then whether it carries a tick. */
+        std::function<juce::String()> unavailable = {};
+        std::function<bool()> ticked = {};
     };
 
     AddContextButton();

@@ -1,9 +1,10 @@
-// OnCardLaneSyncTravelTests.cpp -- a lane control that carries a Sync button (Delay Time, ADSR Atk, LFO Rate) is one
+// OnCardLaneSyncTravelTests.cpp -- a lane control that carries a Sync button (Delay Time, LFO Rate) is one
 // piece in Edit Layout: every component of its cell moves by the same delta while it is dragged, nudged and moved by
 // keys, and comes back with it on Esc (bug kind preview-vs-commit).
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyLaneTitle.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
 #include <algorithm>
 #include <map>
@@ -30,9 +31,10 @@ std::vector<juce::Component*> partsOf(ModuleComponent& card, const juce::String&
         const auto hosts = [&](int host) {
             return host == i || (item.swapGroup >= 0 && plan.items[(size_t)host].swapGroup == item.swapGroup);
         };
+        const int onTitle = synth::cardbody::laneTitleSyncOf(plan, item.section); // no control's own
         for (const auto& sync : plan.items)
-            if (sync.isLaneSync(plan) && sync.widget != nullptr && sync.widget->isVisible() &&
-                std::any_of(sync.syncHosts.begin(), sync.syncHosts.end(), hosts))
+            if (&sync - plan.items.data() != onTitle && sync.isLaneSync(plan) && sync.widget != nullptr &&
+                sync.widget->isVisible() && std::any_of(sync.syncHosts.begin(), sync.syncHosts.end(), hosts))
                 parts.push_back(sync.widget);
         break;
     }
@@ -137,7 +139,7 @@ TEST(OnCardLaneSyncTravel, EveryPartOfEveryLaneCellTravelsByOneDeltaThroughHover
         }
     }
     EXPECT_GT(cells, 40) << "the sweep reaches the lane cells";
-    for (const char* type : {"Delay ", "ADSR ", "LFO "})
+    for (const char* type : {"Delay ", "LFO "})
         EXPECT_TRUE(hosts.joinIntoString(",").contains(type))
             << type << "has a Sync host the sweep covers; hosts: " << hosts.joinIntoString(", ");
 }

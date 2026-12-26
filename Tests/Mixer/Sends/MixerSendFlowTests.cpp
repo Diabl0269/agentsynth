@@ -170,7 +170,8 @@ TEST(MixerSendFlowTest, FindSendTargetWalksThroughAModuleOnTheSendPath) {
 
     // And a send whose cable was cut entirely resolves to nothing, rather than to a stale id.
     ASSERT_EQ(synth::addSend(rig.graph, rig.sourceB, rig.bus), 0);
-    rig.graph.removeConnection({{rig.sourceB, ChannelStripModule::sendLeftChannel(0)}, {rig.bus, 0}});
+    // The Reverb now sits in front of the bus, so the second send lands on it, not on the strip.
+    rig.graph.removeConnection({{rig.sourceB, ChannelStripModule::sendLeftChannel(0)}, {reverb, 0}});
     EXPECT_EQ(synth::findSendTarget(rig.graph, rig.sourceB, 0), NodeID{});
 }
 

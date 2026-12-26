@@ -74,6 +74,39 @@ TEST(CardSegmentedSwitch, AClickPicksTheSegmentUnderItAndARightClickPicksNothing
     EXPECT_EQ(s.picks, (std::vector<int>{2}));
 }
 
+TEST(CardSegmentedSwitch, AGreyedSegmentIsSkippedByAPressAndByTheKeys) {
+    LoneSwitch s;
+    s.control.setSegmentEnabled(2, false);
+    EXPECT_FALSE(s.control.isSegmentEnabled(2));
+    const auto saw = s.control.getSegment(2)->getBounds().getCentre().toFloat();
+    s.control.mouseDown(mouseAt(s.control, saw, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1);
+    // A screen reader's press: the greyed one is pressed first, so it has been handled once the live one has.
+    for (const int i : {2, 3}) {
+        auto handler = static_cast<juce::Component*>(s.control.getSegment(i))->createAccessibilityHandler();
+        handler->getActions().invoke(juce::AccessibilityActionType::press);
+    }
+    ASSERT_TRUE(synth::test::waitUntil([&] { return !s.picks.empty(); }, 1000, 10));
+    EXPECT_EQ(s.picks, (std::vector<int>{3}));
+    s.control.setSelectedIndex(1, juce::dontSendNotification);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 3) << "Right steps over the greyed one";
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1);
+    s.control.setSegmentEnabled(3, false);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1) << "End stops at the last live segment";
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::homeKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 0);
+    s.control.setSelectedIndex(2, juce::dontSendNotification);
+    EXPECT_EQ(s.control.getSelectedIndex(), 2) << "code still selects a greyed one";
+
+    s.control.setArrowsSelect(false); // Return steps round the live segments
+    s.control.setSelectedIndex(1, juce::dontSendNotification);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 0) << "2 and 3 are greyed, so it wraps";
+}
+
 TEST(CardSegmentedSwitch, ScreenReaderSeesAGroupOfTitledRadioButtons) {
     LoneSwitch s;
     // Built directly: getAccessibilityHandler() needs a native window, which a headless test has not.
@@ -374,7 +407,7 @@ TEST(CardSegmentedSwitchLabels, AWideStripKeepsItsPaddingAndATightOneGivesItToTh
     CardSegmentedSwitch wide("Waveform", {"Sine", "Saw"});
     wide.setSize(200, 24);
     EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24));
-    wide.setLabelClearLeft(23);
+    wide.setLabelClearRight(23);
     EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24)) << "no dot parked: the room is not reserved";
     wide.setSegmentDotParked(0, true);
     EXPECT_EQ(areaOf(wide), juce::Rectangle<int>(12, 0, 76, 24)) << "a segment wide enough keeps its word centred";
@@ -462,23 +495,23 @@ TEST(CardSegmentedSwitchLabels, ATitleRestsCentredAndMovesAsideOnlyWhileADotIsPa
     const int clear = 23;
     CardSegmentedSwitch strip("Control tabs", {"String", "Pick", "Tune"});
     strip.setSize(180, 24); // 60 px tabs: String's centred word is 14 px in, short of the dot's 23
-    strip.setLabelClearLeft(clear);
+    strip.setLabelClearRight(clear);
     const auto centreOffset = [&](int i) {
         auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(i));
         const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
         return area.getCentreX() - segment->getWidth() * 0.5f;
     };
-    const auto wordLeft = [&](int i) {
+    const auto roomRight = [&](int i) { // from the word's right edge to the tab's
         auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(i));
         const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
         const float word = (float)synth::theme::AppLookAndFeel::uiTextWidth(segment->getButtonText(), 13.0f);
-        return area.getX() + (area.getWidth() - word) * 0.5f;
+        return segment->getWidth() - (area.getX() + (area.getWidth() + word) * 0.5f);
     };
     for (int i = 0; i < 3; ++i)
         EXPECT_LE(std::abs(centreOffset(i)), 1.0f) << "no dot: segment " << i << " is centred";
 
     strip.setSegmentDotParked(0, true);
-    EXPECT_GE(wordLeft(0), (float)clear - 1.0f) << "the word on the dot's tab stands clear of the dot";
+    EXPECT_GE(roomRight(0), (float)clear - 1.0f) << "the word on the dot's tab stands clear of the dot";
     EXPECT_LE(std::abs(centreOffset(1)), 1.0f) << "the other tabs stay centred";
     EXPECT_LE(std::abs(centreOffset(2)), 1.0f);
 
@@ -493,35 +526,35 @@ TEST(CardSegmentedSwitchLabels, ATitleGlidesAsideForADotAndBackWithNoJump) {
     synth::ui::setReducedMotionForTest(false);
     CardSegmentedSwitch strip("Control tabs", {"String", "Pick", "Tune"});
     strip.setSize(180, 24); // 60 px tabs: String's centred word is 14 px in, short of the dot's 23
-    strip.setLabelClearLeft(23);
+    strip.setLabelClearRight(23);
     strip.setDotGlideOffScreenForTest(true);
-    const auto wordLeft = [&] {
+    const auto roomRight = [&] { // from the word's right edge to the tab's
         auto* segment = dynamic_cast<juce::TextButton*>(strip.getSegment(0));
         const auto area = synth::theme::AppLookAndFeel::textButtonLabelArea(*segment);
         const float word = (float)synth::theme::AppLookAndFeel::uiTextWidth(segment->getButtonText(), 13.0f);
-        return area.getX() + (area.getWidth() - word) * 0.5f;
+        return segment->getWidth() - (area.getX() + (area.getWidth() + word) * 0.5f);
     };
-    const float centred = wordLeft();
+    const float centred = roomRight();
     strip.setSegmentDotParked(0, true);
-    EXPECT_EQ(wordLeft(), centred) << "the glide starts from where the word is: no jump on the first frame";
+    EXPECT_EQ(roomRight(), centred) << "the glide starts from where the word is: no jump on the first frame";
     strip.stepDotGlideForTest(0.0);
     strip.stepDotGlideForTest(60.0);
-    const float mid = wordLeft();
+    const float mid = roomRight();
     EXPECT_GT(mid, centred) << "an in-between frame: the word is on its way";
     EXPECT_GT(strip.getSegmentDotShift(0), 0.0f);
     EXPECT_LT(strip.getSegmentDotShift(0), 1.0f);
     strip.completeDotGlideForTest();
-    const float aside = wordLeft();
+    const float aside = roomRight();
     EXPECT_GT(aside, mid);
     EXPECT_GE(aside, 22.0f) << "it lands clear of the dot";
 
     strip.setSegmentDotParked(0, false);
-    EXPECT_EQ(wordLeft(), aside) << "and leaves from where it stands";
+    EXPECT_EQ(roomRight(), aside) << "and leaves from where it stands";
     strip.stepDotGlideForTest(0.0);
     strip.stepDotGlideForTest(60.0);
-    EXPECT_LT(wordLeft(), aside);
-    EXPECT_GT(wordLeft(), centred);
+    EXPECT_LT(roomRight(), aside);
+    EXPECT_GT(roomRight(), centred);
     strip.completeDotGlideForTest();
-    EXPECT_LE(std::abs(wordLeft() - centred), 0.5f) << "back in the middle";
+    EXPECT_LE(std::abs(roomRight() - centred), 0.5f) << "back in the middle";
     synth::ui::setReducedMotionForTest(std::nullopt);
 }

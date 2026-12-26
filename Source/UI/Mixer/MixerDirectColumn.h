@@ -28,7 +28,8 @@ public:
      *  like any other column, so it needs the same visual as MixerColumnComponent/
      *  MixerMasterColumn (setKeyboardFocused), painted in paintOverChildren. */
     void setKeyboardFocused(bool focused);
-    bool isKeyboardFocusedForTest() const noexcept { return keyboardFocused_; }
+    /** Whether the ring is drawn: the keys act here and the last input was a key, not a press. */
+    bool isKeyboardFocusRingShown() const;
 
     /** Same contract as MixerColumnComponent::grabAccessibilityFocus() --
      *  Direct has no fader of its own, so this targets the column itself (setTitle("Direct") in

@@ -3,7 +3,9 @@
 #include "OnCardCells.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyLaneTitle.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include <algorithm>
 #include <map>
 #include <utility>
@@ -53,6 +55,9 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     const int widgetWidth = rect.getWidth();
     if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
+    // A length knob's cell holds the room its S | T | D picker takes, shown or not, as the card's layout does.
+    const int feelRoom = cardBodyFeelRoom(plan, plan.items[(size_t)members.front()].swapGroup, members.front());
+    rect.setHeight(rect.getHeight() + feelRoom);
     cell.key = shown->key();
     cell.caption = shown->captionText();
     cell.section = sectionIndex;
@@ -61,9 +66,11 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     cell.widgetRel = shown->widget->getBounds().translated(-rect.getX(), -rect.getY());
     cell.widgetInk = widgetInkRect(*shown->widget).translated((float)-rect.getX(), (float)-rect.getY());
     // A lane's Sync button sits at the end of its host's caption and takes no cell of its own: its pill belongs in the
-    // host's outline, so the outline holds it with the same gap as the rest.
-    for (const auto& item : plan.items) {
-        if (!item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
+    // host's outline, so the outline holds it with the same gap as the rest. One on the lane's title is no cell's.
+    const int onTitle = cardbody::laneTitleSyncOf(plan, sectionIndex);
+    for (int index = 0; index < (int)plan.items.size(); ++index) {
+        const auto& item = plan.items[(size_t)index];
+        if (index == onTitle || !item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
             continue;
         const bool hosted = std::any_of(item.syncHosts.begin(), item.syncHosts.end(), [&](int host) {
             return std::find(members.begin(), members.end(), host) != members.end();
@@ -72,6 +79,13 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
             continue;
         cell.riders.push_back({item.widget, item.widget->getBounds().translated(-rect.getX(), -rect.getY())});
         const auto ink = widgetInkRect(*item.widget).translated((float)-rect.getX(), (float)-rect.getY());
+        if (!ink.isEmpty())
+            cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
+    }
+    if (auto* knob = dynamic_cast<NoteLengthKnob*>(shown->widget); knob != nullptr && knob->getPicker().isVisible()) {
+        auto& picker = knob->getPicker();
+        cell.riders.push_back({&picker, picker.getBounds().translated(-rect.getX(), -rect.getY())});
+        const auto ink = widgetInkRect(picker).translated((float)-rect.getX(), (float)-rect.getY());
         if (!ink.isEmpty())
             cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
     }
@@ -247,6 +261,37 @@ CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& c
             }
     }
     return layout;
+}
+
+std::optional<CardLayout> repackedAfterResize(const OnCardSurface& card, const std::vector<OnCardCell>& cells,
+                                              CardLayout layout, const juce::String& key, juce::Rectangle<int> before) {
+    const auto* body = card.getCardBody();
+    const auto resized = std::find_if(cells.begin(), cells.end(), [&key](const OnCardCell& c) { return c.key == key; });
+    if (body == nullptr || resized == cells.end() ||
+        (resized->rect.getWidth() == before.getWidth() && resized->rect.getHeight() == before.getHeight()))
+        return std::nullopt;
+    const int section = resized->section;
+    const auto& planSection = body->getPlan().sections[(size_t)section];
+    if (!planSection.freeform)
+        return std::nullopt;
+    std::vector<OnCardCell> row;
+    std::vector<juce::Rectangle<int>> rects;
+    size_t changed = 0;
+    for (const auto& c : cells) {
+        if (c.section != section)
+            continue;
+        if (c.key == key)
+            changed = row.size();
+        row.push_back(c);
+        rects.push_back(c.rect);
+    }
+    const auto g = card.bodyGeometry();
+    const auto packed = oncard::repackRow(rects, changed, before, limitsFor(*body, section, g));
+    if (packed == rects)
+        return std::nullopt;
+    for (size_t k = 0; k < row.size(); ++k)
+        row[k].rect = packed[k];
+    return withCellPositions(std::move(layout), row, collectViews(card, section), g.contentX, planSection.cellTop);
 }
 
 } // namespace synth::ui

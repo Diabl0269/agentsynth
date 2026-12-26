@@ -11,6 +11,7 @@ The module outgrew one file and is split by concern:
 
 - `WavetableOscillatorModule.h`/`.cpp` — the module class: parameters, channel map, mode processing.
 - `WavetableOscillatorModuleRender.cpp` — the per-voice render loop and one sample of a stack.
+- `WavetableOscillatorModuleState.cpp` — saved state, file loading, the folder browser and the formula table.
 - `WavetableOscillatorModuleNotes.cpp` — MIDI note-ons, Gate edges and the restart hand-over.
 - `WavetableOscillatorModuleLiveDisplay.cpp` — the Position and Warp the display draws ([The display](#the-display)).
 - `WavetableOscillatorModuleVoicing.cpp` — the per-block unison ratios and gain mix.
@@ -25,7 +26,7 @@ The module outgrew one file and is split by concern:
 
 - **Tables**: six built-ins — `Basic Shapes` (sine → triangle → saw → square), `Harmonic Sweep`,
   `Pulse` (duty-cycle morph), `Formant`, `Bell`, `Digital` — plus `Loaded File` for a table read from
-  disk. Each built-in has 32 frames.
+  disk or made from a [formula](#a-formula-as-the-table). Each built-in has 32 frames.
 - **Position (the "3D" scan)**: `Position` (0–1) scans continuously through the frame stack. Reads
   are **bilinear** — linear within the frame (phase) and linear between the two adjacent frames — so
   morphing is click-free. `Interp` switches the within-frame read to 4-point Catmull-Rom (see
@@ -315,6 +316,21 @@ Frame-to-frame (scan) interpolation stays linear in both modes.
 - The call does **not** touch any parameter. The UI's "Load Wavetable..." button selects the
   `Loaded File` choice itself after a successful load.
 
+## A formula as the table
+
+`setFormula(const ShapeFormula&)` (message thread) makes a [formula](../layout/shape-formula.md) the loaded table: 32
+frames with `w` going 0 to 1 when the formula uses `w`, one frame when it does not. Each frame is normalised like the
+built-ins, and goes through the same mip pyramid and hand-over as a file.
+
+- A formula and a file are the same slot: setting one takes the other away, and both play as the `Loaded File` choice.
+  While a formula plays the card names that choice **Formula** and shows the text under the display.
+- **State**: `wavetableFormula`, the text, beside `wavetableFile` in the extra state, the binary state and a snippet's
+  sounds. The table is built again from the text on load, so a project needs no file for it. Untrusted patches cannot set
+  it, like every node state. A state without a formula takes the formula away, which is how undo returns to a built-in.
+- **Card**: the Table menu's last row, **Formula...**, is not a choice of the parameter (`WavetableTableBox`), so the
+  parameter's choices and saved indices are unchanged. Use is one undo step: the formula and the Table choice together.
+- A constant formula is silent, since a table has no DC.
+
 ## Wavetable folder browser
 
 Rather than reopening a file chooser per table, point the module at a directory once and step through
@@ -343,7 +359,8 @@ it:
   model-authored JSON must never name a file for the app to open (the same guard as the Sampler).
 - `getStateInformation`/`setStateInformation` also carry the path, for the plain
   `juce::AudioProcessor` contract; `setStateInformation` reloads the file first so the restored
-  `table` choice stays authoritative, and silently skips a file that no longer exists.
+  `table` choice stays authoritative. A restored file that cannot be read (an unplugged drive) leaves the
+  current table playing, and its path stays in the state until another file loads, so a save keeps it.
 
 ## Thread-safe table handoff
 

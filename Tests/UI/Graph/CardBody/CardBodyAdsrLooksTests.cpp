@@ -359,7 +359,7 @@ TEST(AdsrLooksMotion, NoLeavingPictureCoversTheSyncButton) {
     }
 }
 
-// The LFO's Rate caption carries a Sync button the same way.
+// The LFO's Rate caption carries a Sync button too, and its dial stays through a flip: nothing shrinks over it.
 TEST(AdsrLooksMotion, NoLeavingPictureCoversTheLfosSyncButton) {
     synth::ui::setReducedMotionForTest(false);
     CardCanvas canvas;
@@ -371,11 +371,7 @@ TEST(AdsrLooksMotion, NoLeavingPictureCoversTheLfosSyncButton) {
     for (int flip = 0; flip < 2; ++flip) {
         mode->setValueNotifyingHost(mode->getValue() > 0.5f ? 0.0f : 1.0f);
         body->flushPendingConditionUpdate();
-        const auto sync = widgetOf(canvas, id, "mode")->getBounds().toFloat();
-        const auto ghosts = body->swapGhostRectsForTest();
-        EXPECT_FALSE(ghosts.empty()) << flip;
-        for (const auto& ghost : ghosts)
-            EXPECT_FALSE(ghost.intersects(sync)) << flip << ": " << ghost.toString() << " over " << sync.toString();
+        EXPECT_TRUE(body->swapGhostRectsForTest().empty()) << flip;
         body->stepSwapMotionForTest(500.0);
     }
     synth::ui::setReducedMotionForTest(std::nullopt);

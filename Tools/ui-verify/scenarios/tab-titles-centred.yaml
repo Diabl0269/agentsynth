@@ -4,7 +4,7 @@
 #
 # What a user does: opens a project with a Pluck whose card layout has three tabs and an LFO. With no cable, each word
 # has equal space left and right (check 1). Drops the LFO on Decay (String tab) and moves to the Tune tab: the String
-# tab's dot stands at its left and the word moves clear of it (check 2). The Pick tab never holds a cable here, so its
+# tab's dot stands at its right and the word moves clear of it only if they would touch (check 2). The Pick tab never holds a cable here, so its
 # word stays centred throughout. The way back (the dot goes, the word glides to the middle) is stepped in the unit test.
 motion: true
 record: true

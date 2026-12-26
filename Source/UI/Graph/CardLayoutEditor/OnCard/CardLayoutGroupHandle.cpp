@@ -83,7 +83,7 @@ void CardLayoutGroupHandle::paintButton(juce::Graphics& g, bool, bool) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto accent = theme.colors.accent;
     const auto area = getGroupArea();
-    const bool focused = hasKeyboardFocus(false);
+    const bool focused = showsFocusRing(*this);
     const float solid = (focused || lifted_) ? 1.0f : hover_;
     if (solid <= 0.0f)
         return;

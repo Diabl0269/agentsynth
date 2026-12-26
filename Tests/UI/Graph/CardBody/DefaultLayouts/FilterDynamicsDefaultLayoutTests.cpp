@@ -4,8 +4,8 @@
 // of Filter, Compressor, Multiband Compressor, Limiter and Gate, built from the code defaults the way the app builds
 // them. Each card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
 // Compressor and Limiter; Key Track never dims; every control is a Tab stop with a title and tooltip; the
-// size estimate equals the real card. The Filter has its response picture on top with two icon toggles on its
-// top-right corner, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
+// size estimate equals the real card. The Filter has a row of two icon toggles on top, its response picture under
+// the row, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
 // header.
 
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
@@ -89,10 +89,11 @@ TEST(FilterDynamicsDefaultLayout, EveryTypeHasADesignedDefaultWithNoDimRules) {
         ASSERT_NE(entry, nullptr) << type;
         // The Filter was at revision 7: the lane grid with the picture on top replaced its sections, then Resonance
         // Mode joined the Custom-only items, then the first lane took the title Cutoff (8), then Morph X and Y joined
-        // the Motion lane and Resonance Mode went under the Shape columns (9); the others are at 3 (their first lane is
-        // titled Threshold, not "Hero").
-        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 9 : 3) << type;
-        EXPECT_TRUE(entry->dimRules.empty()) << type << ": nothing in this family dims";
+        // the Motion lane and Resonance Mode went under the Shape columns (9), then Morph Z
+        // came in with 3D (10); the others are at 3 (their first lane is titled Threshold, not "Hero").
+        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 10 : 3) << type;
+        // The Filter's one rule hides Morph Z outside the Custom type's 3D.
+        EXPECT_EQ(entry->dimRules.size(), juce::String(type) == "Filter" ? 1u : 0u) << type;
         for (const auto& section : entry->layout.sections)
             if (section.title.has_value())
                 EXPECT_FALSE(section.title->containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZ ")) << "sentence case";
@@ -198,14 +199,14 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_TRUE(response->getWantsKeyboardFocus());
     EXPECT_TRUE(spectrum->getWantsKeyboardFocus());
 
-    // Both sit inside the picture's top-right corner, the Response icon in the corner itself.
+    // Both stand in a row above the picture, flush with its right edge, the Response icon last, and cover none of it
     // (the painted chip, which stands in the middle of its larger component).
     const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
-    EXPECT_TRUE(picture->getBounds().contains(chipOf(response)));
-    EXPECT_TRUE(picture->getBounds().contains(chipOf(spectrum)));
-    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3);
-    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
+    EXPECT_LT(chipOf(response).getBottom(), picture->getY());
+    EXPECT_LT(chipOf(spectrum).getBottom(), picture->getY());
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight());
     EXPECT_LT(chipOf(spectrum).getRight(), chipOf(response).getX());
+    EXPECT_GE(chipOf(response).getX() - chipOf(spectrum).getRight(), 4) << "the two chips stand clear of each other";
     EXPECT_EQ(spectrum->getY(), response->getY());
 
     // The tooltips name the action first and never echo it twice; the title is what a screen reader hears.
@@ -228,10 +229,8 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_FALSE(spectrum->isVisible());
     EXPECT_FALSE(spectrum->getToggleState()) << "hiding the picture clears the spectrum backdrop";
     EXPECT_TRUE(response->isVisible());
-    EXPECT_EQ(built.card->getHeight(),
-              shownHeight - (synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight));
-    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3) << "the icon stays where it was";
-    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
+    EXPECT_EQ(built.card->getHeight(), shownHeight - synth::cardbody::kFilterPictureHeight);
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight()) << "the icon stays where it was";
     EXPECT_EQ(synth::cardBodyModeRowBand(*built.body)->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
         << "the gap stays one block gap";
     response->setToggleState(true, juce::sendNotificationSync);
@@ -255,8 +254,7 @@ TEST(FilterDynamicsDefaultLayout, ACardThatHidTheResponseKeepsItHiddenAndANewOne
     EXPECT_FALSE(childOfType<FrequencyResponseComponent>(*hidden)->isVisible());
     EXPECT_FALSE(iconToggle(*hidden, synth::cardbody::kShowResponseText)->getToggleState());
     EXPECT_TRUE(childOfType<FrequencyResponseComponent>(*shown)->isVisible());
-    EXPECT_EQ(shown->getHeight() - hidden->getHeight(),
-              synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight);
+    EXPECT_EQ(shown->getHeight() - hidden->getHeight(), synth::cardbody::kFilterPictureHeight);
 }
 
 TEST(FilterDynamicsDefaultLayout, TheCustomTypeAddsShiftAndDepthToTheShapeLaneAndKeepsTheCardReachable) {
@@ -458,7 +456,7 @@ TEST(FilterDynamicsDefaultLayout, TheFilterMotionLaneIsSmallKnobsWithTheMorphKno
     ASSERT_NE(motion, nullptr);
     EXPECT_TRUE(motion->smallKnobs) << "packed small against the whole band, so three knobs fit";
     EXPECT_FALSE(motion->visibleWhen.has_value());
-    ASSERT_EQ(motion->items.size(), 3u);
+    ASSERT_EQ(motion->items.size(), 4u);
     const auto param = [&](size_t i) -> const synth::CardParamItem& {
         return std::get<synth::CardParamItem>(motion->items[i]);
     };
@@ -471,6 +469,9 @@ TEST(FilterDynamicsDefaultLayout, TheFilterMotionLaneIsSmallKnobsWithTheMorphKno
         EXPECT_EQ(param(i).when->is, juce::StringArray({"Custom"}));
         EXPECT_EQ(param(i).when->effect, synth::CardConditionEffect::Show);
     }
+    EXPECT_EQ(param(3).paramId, "morphZ");
+    ASSERT_TRUE(param(3).when.has_value());
+    EXPECT_EQ(param(3).when->param, "morph3d");
 }
 
 // Regression test for FRO964: Custom uses Cutoff and Resonance, so they no longer swap out for Shift and Depth.

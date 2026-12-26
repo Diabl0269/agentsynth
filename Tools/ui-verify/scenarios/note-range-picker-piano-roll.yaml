@@ -22,7 +22,7 @@ steps:
   - click: {id: pianoRollScaleChip}
   - wait: {}
   - expect: {id: scaleAssistRangePicker, showing: true, within_ms: 2000}
-  - expect: {id: scaleAssistRangePicker, title: "Note range, C2 to C5"}
+  - expect: {id: scaleAssistRangePicker, title: "Note range, C1 to C4"}
   - screenshot: {id: scaleAssistRangePicker, name: 1-start}
   - screenshot: {id: scaleAssistRangePicker, name: 1-start-zoom, scale: 4}
   - mouseDown: {id: scaleAssistRangePicker, x: 124, y: 28}

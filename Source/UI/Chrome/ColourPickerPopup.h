@@ -204,6 +204,8 @@ public:
      *  whatever colour was current at that point. */
     static void show(juce::Rectangle<int> screenArea, juce::Colour initial, juce::PropertiesFile* props,
                      std::function<void(juce::Colour)> onPreview, std::function<void(juce::Colour)> onCommit);
+    /** Opens an already built picker the same way, keys relayed to the window holding `anchor`; nothing when null. */
+    static void show(std::unique_ptr<juce::Component> popup, juce::Rectangle<int> screenArea, juce::Component& anchor);
 
 private:
     static constexpr int kSwatchSize = 28;

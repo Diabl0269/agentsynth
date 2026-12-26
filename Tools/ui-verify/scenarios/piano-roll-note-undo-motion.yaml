@@ -1,0 +1,49 @@
+# A note that undo or redo takes away or brings back shrinks and grows about its own middle.
+#
+# What a user does (fixture clip-and-sequencer.agsproj): opens the clip in the piano roll, adds a note by double-clicking
+# an empty cell, presses Cmd+Z (the note and its velocity stick shrink away), then Cmd+Shift+Z (they grow back).
+record: true
+motion: true
+save_project: piano-roll-note-undo-motion
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 120, y: 30, clicks: 2}
+  - wait: {settleMs: 800}
+  - click: {id: timelinePianoRoll, x: 400, y: 200, clicks: 2, instant: "a directly added note appears at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 1-note-added}
+  - slow_motion: {factor: 4}
+  - glide: {name: note-undo, frames: 40, crop: {x: 700, y: 230, w: 260, h: 450}, do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: note-undone}
+  - slow_motion: {factor: 4}
+  - glide: {name: note-redo, frames: 40, crop: {x: 700, y: 230, w: 260, h: 450}, do: {key: {keys: "cmd+shift+z", target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: note-redone}
+  # Out of view: delete the note, zoom in and scroll past it, then Cmd+Z. The roll glides back to the returned note.
+  - click: {id: timelinePianoRoll, x: 400, y: 200}
+  - key: {keys: delete, target: timelinePianoRoll, instant: "a directly deleted note goes at once"}
+  - wait: {settleMs: 600}
+  - wheel: {id: timelinePianoRoll, x: 45, y: 200, dy: 1.0, mods: cmd, instant: "a zoom lands at once"}
+  - wait: {settleMs: 600}
+  - wheel: {id: timelinePianoRoll, x: 400, y: 200, dx: -1.0, count: 14, instant: "a scroll is direct"}
+  - wait: {settleMs: 1000}
+  - screenshot: {name: 2-scrolled-away}
+  - slow_motion: {factor: 4}
+  - glide: {name: note-glide-back, frames: 40, crop: {x: 440, y: 85, w: 720, h: 260}, do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: note-glided-back}
+  - screenshot: {name: 3-back-in-view}
+  # The returned note is at the grid's left edge: a click there selects it (after clearing the undo's own selection).
+  - click: {id: timelinePianoRoll, x: 600, y: 300, instant: "a selection clears at once"}
+  - expect: {id: pianoRollZoomState, selectedNotes: 0, within_ms: 2000}
+  - click: {id: timelinePianoRoll, x: 60, y: 200, instant: "a clicked note is highlighted at once"}
+  - expect: {id: pianoRollZoomState, selectedNotes: 1, within_ms: 2000}

@@ -290,3 +290,38 @@ TEST(DrumMachineEdgeScroll, EscapeInALaneStopsItsRampWithoutClosingTheDrumMachin
         EXPECT_EQ(v, 50);
     EXPECT_FALSE(f.undo.canUndo());
 }
+
+TEST(DrumMachineEdgeScroll, ASelectionBoxHeldAtTheRightEdgeScrollsAndSelectsTheStepsThatScrollIn) {
+    EdgeFixture f;
+    const int cmd = juce::ModifierKeys::commandModifier;
+    const auto press = centreOf(f.grid.cellBounds(f.grid.rowOfPitch(42), 0));
+    const auto edge = f.rightEdgeOfRow(42);
+    f.grid.mouseDown(leftClick(f.grid, press, cmd));
+    f.grid.mouseDrag(leftDrag(f.grid, edge, press, cmd));
+    ASSERT_TRUE(f.grid.isEdgeScrollRunningForTest());
+    f.ticks(60);
+    EXPECT_GT(f.grid.getViewState().firstVisibleBeat, 0.0) << "the grid scrolled right";
+    f.grid.mouseUp(leftDrag(f.grid, edge, press, cmd));
+    EXPECT_FALSE(f.grid.isEdgeScrollRunningForTest()) << "release stops it";
+    EXPECT_EQ(f.grid.getSelectedCellCount(), 32) << "the box reaches the clip's last step";
+}
+
+TEST(DrumMachineEdgeScroll, ACopyDragHeldAtTheRightEdgeScrollsAndDropsWhereThePointerEndedUp) {
+    EdgeFixture f;
+    f.addHits(42, {0}, 90);
+    const int alt = juce::ModifierKeys::altModifier;
+    const auto press = centreOf(f.grid.cellBounds(f.grid.rowOfPitch(42), 0));
+    const auto edge = f.rightEdgeOfRow(42);
+    f.grid.mouseDown(leftClick(f.grid, press, alt));
+    f.grid.mouseDrag(leftDrag(f.grid, edge, press, alt));
+    ASSERT_TRUE(f.grid.isEdgeScrollRunningForTest());
+    f.ticks(60);
+    EXPECT_GT(f.grid.getViewState().firstVisibleBeat, 0.0) << "the grid scrolled right";
+    EXPECT_EQ(f.countAt(42), 1) << "nothing is written while the drag is live";
+    f.grid.mouseUp(leftDrag(f.grid, edge, press, alt));
+    EXPECT_FALSE(f.grid.isEdgeScrollRunningForTest());
+    EXPECT_EQ(f.countAt(42), 2);
+    EXPECT_GT(f.grid.getCellVelocity(f.grid.rowOfPitch(42), 31), 0) << "the copy landed in the scrolled-in last step";
+    f.undo.undo();
+    EXPECT_EQ(f.countAt(42), 1);
+}

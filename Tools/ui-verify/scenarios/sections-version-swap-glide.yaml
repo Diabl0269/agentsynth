@@ -1,0 +1,58 @@
+# Section blocks shrink and grow when a step swaps the whole arrangement. The assistant makes three sections, "Go back
+# and redo" makes three others, and the version arrows and Cmd+Z switch between them.
+# Check 1: the < arrow shrinks version 2's blocks away and grows version 1's. Check 2: Cmd+Z does the same back.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the glides, filmed frame by frame; the chat's own swap is ai-edit-versions.yaml's"}
+save_project: fro3191 section version swap
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  # Version 1: Intro, Verse, Chorus.
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"makeSection","name":"Intro","startBeat":0,"endBeat":8},{"op":"makeSection","name":"Verse","startBeat":8,"endBeat":16},{"op":"makeSection","name":"Chorus","startBeat":16,"endBeat":24}]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Lay out three parts"}
+  - key: {keys: return}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: timelineSections, sections: "Intro:0.000:8.000:1/1;Verse:8.000:8.000:1/1;Chorus:16.000:8.000:1/1", within_ms: 3000}
+  - wait: {settleMs: 1500}
+  # Version 2: the message is sent again with other words, from where the project was before it.
+  - hover: {id: aiEditPencil}
+  - wait: {settleMs: 600}
+  - click: {id: aiEditPencil}
+  - expect: {id: aiEditField, showing: true, within_ms: 3000}
+  - key: {keys: cmd+a, target: aiEditField}
+  - type: {text: "Lay out a build and a drop", target: aiEditField}
+  - key: {keys: return, target: aiEditField}
+  - expect: {id: aiEditQuestion, showing: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"makeSection","name":"Build","startBeat":0,"endBeat":4},{"op":"makeSection","name":"Drop","startBeat":4,"endBeat":20},{"op":"makeSection","name":"Outro","startBeat":20,"endBeat":28}]}'}
+  - glide: {name: go-back, frames: 30, do: {click: {id: aiEditGoBack}}}
+  - expect: {id: aiVersionLabel, contains: {text: "2 / 2"}, within_ms: 5000}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: timelineSections, sections: "Build:0.000:4.000:1/1;Drop:4.000:16.000:1/1;Outro:20.000:8.000:1/1", within_ms: 3000}
+  - wait: {settleMs: 2500}
+  - glide: {name: version-one, frames: 30, do: {click: {id: aiVersionPrev}}}
+  - expect: {id: aiVersionLabel, contains: {text: "1 / 2"}, within_ms: 5000}
+  - expect: {id: timelineSections, sections: "Intro:0.000:8.000:1/1;Verse:8.000:8.000:1/1;Chorus:16.000:8.000:1/1", within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: version-one, before_s: 4}
+  - wait: {settleMs: 2500}
+  - glide: {name: undo-version, frames: 30, do: {key: {keys: cmd+z}}}
+  - expect: {id: timelineSections, sections: "Build:0.000:4.000:1/1;Drop:4.000:16.000:1/1;Outro:20.000:8.000:1/1", within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: undo-version, before_s: 4}

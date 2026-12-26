@@ -5,7 +5,7 @@
 #include <memory>
 #include <vector>
 
-// The Outputs section: which of the interface's output channels the app plays on, one tick per channel (at least
+// The Outputs section: which of the interface's output channels the app plays on, one switch per channel (at least
 // one stays on).
 class AudioOutputsSection : public AudioSettingsSection {
 public:
@@ -16,11 +16,12 @@ public:
     void refresh() override;
     void resized() override;
 
-    int getNumChannelsForTest() const { return (int)ticks_.size(); }
+    int getNumChannelsForTest() const { return (int)switches_.size(); }
     // Lays out the section for the given channels without a device, so a test can use 0, 1 and 2 outputs.
     void setChannelsForTest(const juce::StringArray& names, const juce::BigInteger& active) { rebuild(names, active); }
-    juce::Rectangle<int> getTickBoundsForTest(int index) const { return ticks_[(size_t)index]->getBounds(); }
+    juce::Rectangle<int> getSwitchBoundsForTest(int index) const { return switches_[(size_t)index]->getBounds(); }
     juce::Rectangle<int> getNoneBoundsForTest() const { return none_.getBounds(); }
+    juce::ToggleButton& getSwitchForTest(int index) { return *switches_[(size_t)index]; }
     bool isNoneVisibleForTest() const { return none_.isVisible(); }
 
 private:
@@ -28,6 +29,6 @@ private:
     void rebuild(const juce::StringArray& names, const juce::BigInteger& active);
 
     juce::AudioDeviceManager& deviceManager_;
-    std::vector<std::unique_ptr<juce::ToggleButton>> ticks_;
+    std::vector<std::unique_ptr<juce::ToggleButton>> switches_;
     juce::Label none_;
 };

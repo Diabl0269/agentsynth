@@ -5,7 +5,8 @@
 # ignored, legal repeats (identical aliases, overloads, named-namespace names) pass, and the baseline
 # ratchets (never adds, stale entries fail, --update drops them). Also: an anonymous-namespace name
 # that a header included by another source of the group declares in a named namespace (FRO1043 kGap), a
-# using-declaration there included.
+# using-declaration there included; and one declared in a named namespace of another source that a
+# using-directive opens (the Windows C2872 'kRight' miss).
 
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -44,6 +45,10 @@ add_library(Core STATIC
     Source/UI/Grid/GridPolyHint.cpp
     Source/UI/Grid/UseDeclUser.cpp
     Source/UI/Grid/UseDeclAnon.cpp
+    Source/UI/Dir/DirAnon.cpp
+    Source/UI/Dir/DirNamed.cpp
+    Source/UI/Plain/PlainAnon.cpp
+    Source/UI/Plain/PlainNamed.cpp
 )
 include(cmake/Extra.cmake)
 synth_enable_unity(Core)
@@ -84,11 +89,21 @@ printf 'namespace synth::ui::detail {\nusing synth::other::kRowH;\n}\n' >"$ROOT/
 printf '#include "UI/Grid/UseDecl.h"\nnamespace synth::ui {\nusing namespace detail;\n}\n' >"$ROOT/Source/UI/Grid/UseDeclUser.cpp"
 printf 'namespace synth::ui {\nnamespace {\nconstexpr float kRowH = 16.0f;\n}\n}\n' >"$ROOT/Source/UI/Grid/UseDeclAnon.cpp"
 
+# A named-namespace name in a source plus a file-scope using-directive, against an anonymous name of another
+# source (the Windows C2872 'kRight' miss); without the using-directive (Plain/) there is no clash.
+mkdir -p "$ROOT/Source/UI/Dir" "$ROOT/Source/UI/Plain"
+printf 'namespace {\nconstexpr int kRight = 1;\n}\n' >"$ROOT/Source/UI/Dir/DirAnon.cpp"
+printf 'namespace dir_test {\nconstexpr int kRight = 2;\n}\nusing namespace dir_test;\nint f() { return kRight; }\n' >"$ROOT/Source/UI/Dir/DirNamed.cpp"
+printf 'namespace {\nconstexpr int kLeft = 1;\n}\n' >"$ROOT/Source/UI/Plain/PlainAnon.cpp"
+printf 'namespace plain_test {\nconstexpr int kLeft = 2;\n}\n' >"$ROOT/Source/UI/Plain/PlainNamed.cpp"
+
 out="$(guard 2>&1)"
 check "a clash fails" test $? -ne 0
 check "an anonymous name against a header name under a using-directive is found (FRO1043 kGap)" grep -q "'synth::ui::(anon)::kGap' in an anonymous namespace in Source/UI/Grid/GridPolyHint.cpp is also declared in the header Source/UI/Grid/GridModel.h" <<<"$out"
 check "the same namespace needs no using-directive" grep -q "synth::ui::grid::(anon)::kSame' in an anonymous namespace in Source/UI/Grid/GridSame.cpp is also declared in the header" <<<"$out"
 check "an anonymous name against a header's using-declaration under a using-directive is found" grep -q "synth::ui::(anon)::kRowH' in an anonymous namespace in Source/UI/Grid/UseDeclAnon.cpp is also declared in the header Source/UI/Grid/UseDecl.h" <<<"$out"
+check "an anonymous name against a source's named-namespace name under a using-directive is found" grep -q "'(anon)::kRight' is declared in both Source/UI/Dir/DirAnon.cpp and Source/UI/Dir/DirNamed.cpp" <<<"$out"
+check "the same names without a using-directive are not a clash" lacks 'kLeft' "$out"
 check "a header name in an unrelated namespace is not a clash" lacks kUnrelated "$out"
 check "an identical alias against the header alias is not a clash" lacks "::Id" "$out"
 check "the failure names the constant" grep -q "synth::ui::(anon)::kGlyphSize" <<<"$out"
@@ -100,7 +115,7 @@ check "identical aliases, overloads and named-namespace names pass" lacks 'Ok.cp
 check "a nested namespace a::b { namespace { k } } clash is found" grep -q "a::b::(anon)::k" <<<"$out"
 check "sources from an included cmake file resolve against --root, not the cwd" grep -q "(anon)::kViaInclude" <<<"$out"
 check "sources reached through list variables join their groups" grep -q "(anon)::kViaVariable" <<<"$out"
-check "--list prints the clashes" test "$(guard --list | wc -l | tr -d ' ')" = 8
+check "--list prints the clashes" test "$(guard --list | wc -l | tr -d ' ')" = 9
 
 printf '%s\n' \
     'synth::ui::(anon)::kGlyphSize | Source/UI/A.cpp | Source/UI/B.cpp | old' \
@@ -110,7 +125,8 @@ printf '%s\n' \
     'a::b::(anon)::k | Source/UI/C.cpp | Source/UI/D.cpp | old' \
     'synth::ui::(anon)::kGap | Source/UI/Grid/GridPolyHint.cpp | Source/UI/Grid/GridModel.h | old' \
     'synth::ui::grid::(anon)::kSame | Source/UI/Grid/GridSame.cpp | Source/UI/Grid/GridModel.h | old' \
-    'synth::ui::(anon)::kRowH | Source/UI/Grid/UseDeclAnon.cpp | Source/UI/Grid/UseDecl.h | old' >"$TMP/baseline.txt"
+    'synth::ui::(anon)::kRowH | Source/UI/Grid/UseDeclAnon.cpp | Source/UI/Grid/UseDecl.h | old' \
+    '(anon)::kRight | Source/UI/Dir/DirAnon.cpp | Source/UI/Dir/DirNamed.cpp | old' >"$TMP/baseline.txt"
 guard >/dev/null 2>&1
 check "baselined clashes pass" test $? -eq 0
 

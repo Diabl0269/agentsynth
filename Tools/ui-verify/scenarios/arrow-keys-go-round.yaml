@@ -1,0 +1,120 @@
+# Arrow keys go round at the ends of every button bar: Left on the first button goes to the last one, Right on the last
+# goes to the first, and Down or Escape still leaves
+# the bar (the AI panel's title bar keeps the panel's own Up and Down walk).
+#
+# What a keyboard user does, on each bar: puts the ring on the first button, presses Left, then Right from the last one.
+# Bars: the top toolbar, the canvas toolbar, the timeline's top bar, the mixer's top bar, the drum machine's lane chips,
+# the audio clip editor's selection strip and the AI panel's title bar.
+record: true
+save_project: arrow keys go round
+pop_check: {off: "the ring moves at once by design; the proofs are where it lands"}
+skip_reopen_check: "the ring and the focus are not saved in a project"
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - key: {keys: home, target: Toolbar}
+  - expect: {id: Toolbar, ringed: "Hide Library"}
+  - key: {keys: left}
+  - expect: {id: Toolbar, ringed: "Light Mode"}
+  - wait: {settleMs: 200}
+  - mark: {check: 1, name: toolbar-left-to-last}
+  - key: {keys: right}
+  - expect: {id: Toolbar, ringed: "Hide Library"}
+  - mark: {check: 1, name: toolbar-right-to-first}
+  - key: {keys: down}
+  - expect: {id: Toolbar, hasFocus: false}
+  - key: {keys: home, target: Canvas toolbar}
+  - key: {keys: left}
+  - expect: {id: Canvas toolbar, ringed: Show Matrix}
+  - wait: {settleMs: 200}
+  - mark: {check: 2, name: canvas-toolbar-left-to-last}
+  - key: {keys: right}
+  - expect: {id: Canvas toolbar, ringed: Add}
+  - key: {keys: escape}
+  - expect: {id: Canvas toolbar, hasFocus: false}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: up}
+  - key: {keys: up}
+  - expect: {id: timelineTopBarRing, topBarRing: Side pane}
+  - key: {keys: home}
+  - key: {keys: left}
+  - expect: {id: timelineTopBarRing, topBarRing: Snap grid}
+  - wait: {settleMs: 200}
+  - mark: {check: 3, name: timeline-left-to-last}
+  - key: {keys: right}
+  - expect: {id: timelineTopBarRing, topBarRing: Side pane}
+  - key: {keys: down}
+  - expect: {id: timelineTopBarRing, topBarRing: ""}
+  - click: {id: Mixer}
+  - wait: {}
+  - key: {keys: cmd+up, target: mixerPanel}
+  - expect: {id: mixerTopBarRing, topBarRing: Side pane}
+  - key: {keys: left, target: mixerPanel}
+  - expect: {id: mixerTopBarRing, topBarRing: Buses channels}
+  - wait: {settleMs: 200}
+  - mark: {check: 4, name: mixer-left-to-last}
+  - key: {keys: right, target: mixerPanel}
+  - expect: {id: mixerTopBarRing, topBarRing: Side pane}
+  - key: {keys: down, target: mixerPanel}
+  - expect: {id: mixerTopBarRing, topBarRing: ""}
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 600}
+  - key: {keys: home, target: drumLaneChips}
+  - expect: {id: drumLaneChips, ringed: Loudness lane}
+  - key: {keys: left}
+  - expect: {id: drumLaneChips, ringed: Condition lane}
+  - wait: {settleMs: 200}
+  - hover: {id: statusBar}                                   # no tooltip over the proof
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: lane-chips-left-to-last}
+  - key: {keys: right}
+  - expect: {id: drumLaneChips, ringed: Loudness lane}
+  - key: {keys: down}
+  - expect: {id: drumLaneChips, hasFocus: false}
+  - restart: {}                                             # a fresh window: the dock at its own size
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - key: {keys: "shift+right", target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - key: {keys: tab}
+  - key: {keys: home}
+  - expect: {id: audioClipEditorState, focused: Delete}
+  - key: {keys: left}
+  - expect: {id: audioClipEditorState, focused: Normalize}
+  - wait: {settleMs: 200}
+  - hover: {id: statusBar}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: audio-strip-left-to-last}
+  - key: {keys: right}
+  - expect: {id: audioClipEditorState, focused: Delete}
+  - key: {keys: down}
+  - expect: {id: audioClipEditorState, focused: editor, strip: true}
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - key: {keys: right, target: aiKnowledgeButton}            # Knowledge is the last stop: Export is greyed with no chat
+  - expect: {id: aiUsageWidget, hasFocus: true}
+  - key: {keys: left}                                        # back and round again, so the key reaches a focused stop
+  - expect: {id: aiKnowledgeButton, hasFocus: true}
+  - key: {keys: right}
+  - expect: {id: aiUsageWidget, hasFocus: true}
+  - hover: {id: statusBar}                                   # no tooltip over the proof
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: ai-title-bar-right-to-first}
+  - key: {keys: left}
+  - expect: {id: aiKnowledgeButton, hasFocus: true}

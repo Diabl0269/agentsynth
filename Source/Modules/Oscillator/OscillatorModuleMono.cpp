@@ -1,6 +1,7 @@
 // OscillatorModuleMono.cpp -- mono voice rendering, stereo placement and the global-parameter CV read.
 // The class, channel map and poly rendering: OscillatorModule.h, OscillatorModulePoly.cpp.
 
+#include "Modules/ModulationLaws.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/RenderShortcuts.h"
 
@@ -30,7 +31,8 @@ OscillatorModule::GlobalParamCV OscillatorModule::readGlobalParamCV(const juce::
     GlobalParamCV result;
     result.unisonCount = juce::jlimit(
         1, 8, (int)std::round(modulateNormalised(*unisonParam, (float)unisonParam->get(), first(kUnisonCVChannel))));
-    result.detuneCents = juce::jlimit(0.0f, 100.0f, detuneParam->get() + first(kDetuneCVChannel) * 100.0f);
+    result.detuneCents =
+        juce::jlimit(0.0f, 100.0f, detuneParam->get() + first(kDetuneCVChannel) * synth::modlaw::kCentsPerCv);
     result.pulseWidthPercent =
         modulateNormalised(*pulseWidthParam, pulseWidthParam->get(), first(kPulseWidthCVChannel));
     result.glideSeconds = 0.001f * modulateNormalised(*glideParam, glideParam->get(), first(kGlideCVChannel));
@@ -152,15 +154,15 @@ void OscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer, juce::M
         float extraPitchShift = 0.0f;
 
         if (cvOctaveCh) {
-            int octShift = static_cast<int>(std::round(cvOctaveCh[i] * 4.0f));
+            int octShift = static_cast<int>(std::round(cvOctaveCh[i] * synth::modlaw::kOctavesPerCv));
             extraPitchShift += octShift * 12.0f;
         }
         if (cvCoarseCh) {
-            int coarseShift = static_cast<int>(std::round(cvCoarseCh[i] * 12.0f));
+            int coarseShift = static_cast<int>(std::round(cvCoarseCh[i] * synth::modlaw::kSemitonesPerCv));
             extraPitchShift += coarseShift;
         }
         if (cvFineCh) {
-            float fineShift = cvFineCh[i] * 100.0f;
+            float fineShift = cvFineCh[i] * synth::modlaw::kCentsPerCv;
             extraPitchShift += fineShift / 100.0f;
         }
 

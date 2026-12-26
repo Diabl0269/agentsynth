@@ -3,6 +3,7 @@
 #include "UI/Layout/ColourSwatchButton.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TextLinkButton.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 
 namespace synth::theme {
@@ -14,8 +15,9 @@ namespace synth::theme {
 const Theme& themeOf(const juce::Component& comp) {
     static const Theme defaultTheme;
     if (const auto* lf = dynamic_cast<const AppLookAndFeel*>(&comp.getLookAndFeel()))
-        return lf->getTheme();
-    return defaultTheme;
+        return isInPopover(comp) ? lf->getPopoverTheme() : lf->getTheme();
+    static const Theme defaultPopoverTheme = popoverThemeOf(defaultTheme);
+    return isInPopover(comp) ? defaultPopoverTheme : defaultTheme;
 }
 
 // Laid over the opaque page colour (bg0): a "glass" theme's surface is translucent

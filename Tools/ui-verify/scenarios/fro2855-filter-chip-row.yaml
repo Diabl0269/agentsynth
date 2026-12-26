@@ -1,0 +1,34 @@
+# FRO2855, FRO2856: the Filter card's Show Spectrum and Show Response chips stand in a row above the response picture,
+# outside it, so they cover none of its curve or its labels; a focused chip's ring touches neither the other chip nor the
+# picture, and a lit chip steps its fill in from the ring.
+#
+# What a user does: looks at the Filter card, clicks Show Spectrum (it lights and takes the key focus) and Tabs to Show
+# Response. Obsidian, Warm and Daylight.
+# Proof marks: check 1, the chip row above the picture; check 2, the focused chips in each theme.
+pop_check: {off: "the chips only gain a ring and a fill"}
+record: true
+save_project: fro2855 filter chip row
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 1200}
+  - look: {theme: obsidian}
+  - mark: {check: 1, name: obsidian-filter-chip-row-above-the-picture}
+  - screenshot: {id: "card:Filter", name: zoom-obsidian-filter-chip-row-above-the-picture, scale: 4}
+  - click: {id: "card:Filter > Show Spectrum"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: obsidian-spectrum-chip-focused-lit}
+  - screenshot: {id: "card:Filter", name: zoom-obsidian-spectrum-chip-focused-lit, scale: 4}
+  - key: {keys: tab}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: obsidian-response-chip-focused-lit}
+  - screenshot: {id: "card:Filter", name: zoom-obsidian-response-chip-focused-lit, scale: 4}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: warm-response-chip-focused-lit}
+  - screenshot: {id: "card:Filter", name: zoom-warm-response-chip-focused-lit, scale: 4}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: daylight-response-chip-focused-lit}
+  - screenshot: {id: "card:Filter", name: zoom-daylight-response-chip-focused-lit, scale: 4}
+  - click: {id: "card:Filter > Show Spectrum", instant: "teardown"}

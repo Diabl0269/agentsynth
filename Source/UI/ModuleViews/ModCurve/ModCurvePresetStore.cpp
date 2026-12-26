@@ -1,5 +1,6 @@
 #include "ModCurvePresetStore.h"
 
+#include "Project/SafeFileWrite.h"
 #include "UserSettings.h"
 #include <algorithm>
 
@@ -59,7 +60,7 @@ bool ModCurvePresetStore::write(const std::vector<Entry>& user) const {
     root->setProperty("presets", items);
     if (!file_.getParentDirectory().createDirectory())
         return false;
-    return file_.replaceWithText(juce::JSON::toString(juce::var(root)));
+    return synth::writeTextSafely(file_, juce::JSON::toString(juce::var(root)));
 }
 
 bool ModCurvePresetStore::save(const juce::String& rawName, const synth::ModCurve& curve) const {

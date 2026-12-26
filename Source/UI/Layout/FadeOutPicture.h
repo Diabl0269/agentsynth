@@ -35,6 +35,20 @@ public:
         pending_ = source.createComponentSnapshot(source.getLocalBounds(), true, scale);
     }
 
+    /** Like capture(source), but pictures only `area` of it (source coordinates): one lane of a strip of several. */
+    void capture(juce::Component& source, juce::Rectangle<int> area) {
+        pending_ = {};
+        pendingBounds_ = area;
+        area = area.getIntersection(source.getLocalBounds());
+        if (area.isEmpty() || !source.isVisible() || !FadeVisibility::canAnimateIn(getParentComponent()))
+            return;
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        const float scale = displays.getPrimaryDisplay() != nullptr
+                                ? std::clamp(static_cast<float>(displays.getPrimaryDisplay()->scale), 1.0f, 2.0f)
+                                : 1.0f;
+        pending_ = source.createComponentSnapshot(area, true, scale);
+    }
+
     /** Puts the captured picture over where the source stood (parent coordinates) and fades it out. Returns false, and
      * shows nothing, when nothing was captured or the parent is not animating. */
     bool play(double fadeOutMs = FadeVisibility::kFadeOutMs) { return playAt(pendingBounds_, fadeOutMs); }

@@ -72,6 +72,11 @@ void StepGridComponent::updateChordHover(juce::Point<int> p) {
         return;
     hoverChordStep_ = step;
     if (step >= 0) {
+        // One fade serves every label: a jump from pill A to pill B (or onto B while A is still fading out) must
+        // clear A's outline and repaint A's area, then ease B's in from nothing. snapTo repaints the label still
+        // named by hoverDrawnStep_, so it runs before that moves.
+        if (step != hoverDrawnStep_ && chordHover_.value() > 0.0f)
+            chordHover_.snapTo(false);
         hoverDrawnStep_ = step;
         chordHover_.setShown(true);
     } else {

@@ -43,6 +43,14 @@ public:
 
     juce::String getTooltip() override;
 
+    /** The control it sits on. */
+    juce::Component& control() const noexcept { return control_; }
+
+    // A right press is the control's own (its menu, through the mouse listeners): it never clicks the chip.
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+
 private:
     void componentMovedOrResized(juce::Component& component, bool wasMoved, bool wasResized) override;
     void place();

@@ -416,6 +416,7 @@ TEST_F(TimelineDocTest, SameClipContentSeesEveryField) {
     differs("sourceStartSeconds", [](Clip& c) { c.sourceStartSeconds = 1.0; });
     differs("muted", [](Clip& c) { c.muted = true; });
     differs("stepsPerBar", [](Clip& c) { c.stepsPerBar = 32; });
+    differs("drumStep", [](Clip& c) { c.drumStep.denominator = 16; });
     differs("swing", [](Clip& c) { c.swing = 0.6; });
     differs("humanise", [](Clip& c) { c.humanise = 0.5; });
     differs("drumStyle", [](Clip& c) { c.drumStyle = 3; });

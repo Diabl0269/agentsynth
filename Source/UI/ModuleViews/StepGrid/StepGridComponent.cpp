@@ -49,6 +49,7 @@ StepGridComponent::StepGridComponent(SequencerModuleBase& module)
     const auto available = availableLanes(module.isPoly());
     for (int i = 0; i < (int)available.size(); ++i)
         chips_.setShown(i, (lanes_ & sequencerLaneBit(available[(size_t)i])) != 0);
+    chips_.onLeave = [this] { grabKeyboardFocus(); };
     chips_.onToggle = [this](int index, bool shown) {
         const auto lane = availableLanes(module_.isPoly())[(size_t)index];
         setLanes((std::uint16_t)(shown ? (lanes_ | sequencerLaneBit(lane)) : (lanes_ & ~sequencerLaneBit(lane))));
@@ -334,8 +335,10 @@ juce::String StepGridComponent::describeFocus() const {
     const int step = focusStep_;
     const auto& entry = module_.getPattern().steps[(size_t)step];
     auto text = "Step " + juce::String(step + 1) + " of " + juce::String(steps) + ", " + noteName(playedPitchOf(step));
-    if (module_.isPoly() && entry.chord != SequencerChord::Unison)
-        text << ", chord " << labelOf(entry.chord, playedPitchOf(step), step).spoken();
+    if (module_.isPoly() && entry.chord != SequencerChord::Unison) {
+        const auto label = labelOf(entry.chord, playedPitchOf(step), step);
+        text << (label.numeral.isEmpty() ? ", chord " : ", ") << label.spoken();
+    }
     text << (entry.on ? ", on" : ", off");
     if (focusLane_ != SequencerLane::Pitch)
         text << ", " << laneValueText(focusLane_, entry);

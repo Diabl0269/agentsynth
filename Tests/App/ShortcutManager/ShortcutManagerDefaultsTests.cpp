@@ -5,78 +5,22 @@
 
 namespace {
 
-// The clip lane's, the lanes' and the track headers' own keys, the second half of the list below.
-const juce::StringArray& laneAndTrackActionIds() {
-    static const juce::StringArray ids{
-        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
-        "timelineClipPrevious",
-        "timelineClipNext",
-        "timelineClipAbove",
-        "timelineClipBelow",
-        "timelineClipOpen",
-        "timelineClipMoveEarlier",
-        "timelineClipMoveLater",
-        "timelineClipFadeInShorter",
-        "timelineClipFadeInLonger",
-        "timelineClipFadeOutLonger",
-        "timelineClipFadeOutShorter",
-        "timelineClipGainUp",
-        "timelineClipGainDown",
-        "timelineClipFadeInCurveUp",
-        "timelineClipFadeInCurveDown",
-        "timelineClipFadeOutCurveUp",
-        "timelineClipFadeOutCurveDown",
-        "timelineClipDuplicateLinked",
-        "timelineSplitAtPlayhead",
-        "timelineRenderToAudioTrack",
-        "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
-        "timelineMoveLaneUp",
-        "timelineMoveLaneDown",
-        // TimelineTrackHeaderComponent::keyPressed
-        "timelineMuteFocusedTrack",
-        "timelineSoloFocusedTrack",
-        "timelineArmFocusedTrack",
-        "timelineMonitorFocusedTrack",
-        "timelineToggleTrackAutomation",
-        "timelineDeleteFocusedTrack",
-        "timelineIncreaseTrackHeight",
-        "timelineDecreaseTrackHeight",
-        "timelineResetTrackHeight",
-        "timelineDuplicateFocusedTrack",
-        "timelineCopyFocusedTracks",
-        "timelineSelectAllTracks",
-        "timelinePasteTracks",
-        "timelineShowFocusedTrackModule",
-        "timelineToggleFocusedTrackPluginWindow",
-        "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
-        "timelineGroupTracks",
-        "timelineUngroupFolder",
-        "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
-        "timelineToggleTakeLanes",
-        "timelineTakeLaneUp",
-        "timelineTakeLaneDown",
-        "timelineCompBar",
-        "timelineKeepComposite",
+juce::StringArray layoutEditorActionIds() {
+    return {
+        // CardLayoutEditorComponent's row keys (CardLayoutEditorComponentKeyboard.cpp) and the on-card nudge keys
+        "layoutEditorToggleShown",    "layoutEditorMoveUp",       "layoutEditorMoveDown",
+        "layoutEditorRename",         "layoutEditorNudgeLeft",    "layoutEditorNudgeRight",
+        "layoutEditorNudgeUp",        "layoutEditorNudgeDown",    "layoutEditorNudgeLeftBig",
+        "layoutEditorNudgeRightBig",  "layoutEditorNudgeUpBig",   "layoutEditorNudgeDownBig",
+        "layoutEditorRemoveControl",  "layoutEditorLanePrevSlot", "layoutEditorLaneNextSlot",
+        "layoutEditorLaneSlotUp",     "layoutEditorLaneSlotDown", "layoutEditorLaneNudgeLeft",
+        "layoutEditorLaneNudgeRight", "layoutEditorLaneNudgeUp",  "layoutEditorLaneNudgeDown",
+        "layoutEditorLaneNudgeReset",
     };
-    return ids;
 }
 
-// Every action id a COMPONENT resolves for itself, written out literally rather than derived from
-// the manager. That is the whole point: this list is a transcription of what
-// PianoRollComponent::keyPressed, TimelinePanelComponent::keyPressed,
-// TimelineClipLaneArea::keyPressed, MixerPanelComponent::keyPressed, EQCurveComponent::keyPressed and
-// CanvasCardKeyboard::keyPressed
-// actually ask for, so if one of them is missing from
-// ShortcutManager::resetToDefaults() the test fails instead of the KEY silently going dead.
-//
-// The failure mode it guards is specific and invisible: with a manager installed, resolution is
-// STRICT — getBinding() answers an unknown id with a default-constructed KeyPress, and every
-// matchesAction() treats that as "this action has no key" rather than falling back to the hardcoded
-// default. So a typo'd or unregistered id doesn't throw, doesn't warn, and doesn't fall back; the
-// key just stops working.
-const juce::StringArray& surfaceResolvedActionIds() {
-    static const juce::StringArray ids{
+juce::StringArray panelActionIds() {
+    return {
         // PianoRollComponent::keyPressed
         "pianoRollQuantise",
         "pianoRollQuantiseLength",
@@ -125,6 +69,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "drumMachineSofter",
         "drumMachineCarryRight",
         "drumMachineCarryLeft",
+        "drumMachineSelectLeft",
+        "drumMachineSelectRight",
+        "drumMachineSelectUp",
+        "drumMachineSelectDown",
         "drumMachinePlayClip",
         "drumMachineRowShorter",
         "drumMachineRowLonger",
@@ -134,12 +82,14 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerToggleInserts",
         "mixerToggleSends",
         "mixerToggleEq",
+        "mixerResetLoudness",
         "mixerEnterRows",
         "mixerOpenEq",
         "mixerOpenColour",
         "mixerPanLeft",
         "mixerPanRight",
         "mixerToggleChannelHidden",
+        "mixerToggleChannelLink",
         "mixerToggleRowBypass",
         "mixerToggleEqBypass",
         "mixerMoveRowUp",
@@ -149,29 +99,6 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerNudgeFaderDown",
         // SoundBrowserComponent::handlePreviewKey (Shift+Space; plain Space stays the transport)
         "soundPreviewToggle",
-        // CardLayoutEditorComponent's row keys (CardLayoutEditorComponentKeyboard.cpp) and the on-card nudge keys
-        "layoutEditorToggleShown",
-        "layoutEditorMoveUp",
-        "layoutEditorMoveDown",
-        "layoutEditorRename",
-        "layoutEditorNudgeLeft",
-        "layoutEditorNudgeRight",
-        "layoutEditorNudgeUp",
-        "layoutEditorNudgeDown",
-        "layoutEditorNudgeLeftBig",
-        "layoutEditorNudgeRightBig",
-        "layoutEditorNudgeUpBig",
-        "layoutEditorNudgeDownBig",
-        "layoutEditorRemoveControl",
-        "layoutEditorLanePrevSlot",
-        "layoutEditorLaneNextSlot",
-        "layoutEditorLaneSlotUp",
-        "layoutEditorLaneSlotDown",
-        "layoutEditorLaneNudgeLeft",
-        "layoutEditorLaneNudgeRight",
-        "layoutEditorLaneNudgeUp",
-        "layoutEditorLaneNudgeDown",
-        "layoutEditorLaneNudgeReset",
         // EQCurveComponent::keyPressed
         "eqSelectPrev",
         "eqSelectNext",
@@ -216,6 +143,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShapeTriangle",
         "timelineShapeSaw",
         "timelineShapeSquare",
+        "timelineShapeNoise",
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
@@ -223,13 +151,82 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineZoomToSong",
         "timelineZoomToLoop",
         "timelineZoomPrevious",
+        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
+        "timelineClipPrevious",
+        "timelineClipNext",
+        "timelineClipAbove",
+        "timelineClipBelow",
+        "timelineClipOpen",
+        "timelineClipMoveEarlier",
+        "timelineClipMoveLater",
+        "timelineClipFadeInShorter",
+        "timelineClipFadeInLonger",
+        "timelineClipFadeOutLonger",
+        "timelineClipFadeOutShorter",
+        "timelineClipGainUp",
+        "timelineClipGainDown",
+        "timelineClipFadeInCurveUp",
+        "timelineClipFadeInCurveDown",
+        "timelineClipFadeOutCurveUp",
+        "timelineClipFadeOutCurveDown",
+        "timelineClipDuplicateLinked",
+        "timelineSplitAtPlayhead",
+        "timelineRenderToAudioTrack",
+        "timelineClipReverse",
+        "timelineClipNormalize",
+        "timelineClipKeepSelection", // AudioClipEditorComponent::keyPressed, with a selected part
+        "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
+        "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
+        "timelineMoveLaneDown",
+        "timelineMuteFocusedTrack",
+        "timelineSoloFocusedTrack",
+        "timelineArmFocusedTrack",
+        "timelineMonitorFocusedTrack",
+        "timelineToggleTrackAutomation",
+        "timelineDeleteFocusedTrack",
+        "timelineIncreaseTrackHeight",
+        "timelineDecreaseTrackHeight",
+        "timelineResetTrackHeight",
+        "timelineDuplicateFocusedTrack",
+        "timelineCopyFocusedTracks",
+        "timelineSelectAllTracks",
+        "timelinePasteTracks",
+        "timelineShowFocusedTrackModule",
+        "timelineToggleFocusedTrackPluginWindow",
+        "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
+        "timelineGroupTracks",
+        "timelineUngroupFolder",
+        "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
+        "timelineToggleTakeLanes",
+        "timelineTakeLaneUp",
+        "timelineTakeLaneDown",
+        "timelineSoloTake",
+        "timelineMakeSound",
+        "timelineCompBar",
+        "timelineKeepComposite",
     };
-    static const juce::StringArray all = [] {
-        juce::StringArray joined(ids);
-        joined.addArray(laneAndTrackActionIds());
-        return joined;
+}
+
+// Every action id a COMPONENT resolves for itself, written out literally rather than derived from
+// the manager. That is the whole point: this list is a transcription of what
+// PianoRollComponent::keyPressed, TimelinePanelComponent::keyPressed,
+// TimelineClipLaneArea::keyPressed, MixerPanelComponent::keyPressed, EQCurveComponent::keyPressed and
+// CanvasCardKeyboard::keyPressed
+// actually ask for, so if one of them is missing from
+// ShortcutManager::resetToDefaults() the test fails instead of the KEY silently going dead.
+//
+// The failure mode it guards is specific and invisible: with a manager installed, resolution is
+// STRICT — getBinding() answers an unknown id with a default-constructed KeyPress, and every
+// matchesAction() treats that as "this action has no key" rather than falling back to the hardcoded
+// default. So a typo'd or unregistered id doesn't throw, doesn't warn, and doesn't fall back; the
+// key just stops working.
+const juce::StringArray& surfaceResolvedActionIds() {
+    static const juce::StringArray ids = [] {
+        auto all = panelActionIds();
+        all.addArray(layoutEditorActionIds());
+        return all;
     }();
-    return all;
+    return ids;
 }
 
 // The transport family is deliberately shipped with NO default keybinding (see
@@ -240,6 +237,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
         // The Functions chip's verbs: rebindable, with no key until the user binds one.
+        "newFromTemplate",
+        "saveProjectAsTemplate",
         "pianoRollLegato",
         "pianoRollFixedLength",
         "pianoRollDeleteOverlaps",
@@ -260,6 +259,10 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportStop",
         "transportToggleLoop",
         "transportReturnToStart",
+        // Punch In/Out: only the toggle has a key; the range-setting verbs wait for the user to bind one.
+        "transportPunchToLoop",
+        "transportPunchToSelection",
+        "transportClearPunch",
         // Cursor moves and loop-locator jumps.
         "transportNudgeBackBeat",
         "transportNudgeForwardBeat",
@@ -271,6 +274,12 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportJumpToNextMarker",
         // The tempo change editor, also on the ruler and in the command palette.
         "transportEditTempoAtPlayhead",
+        "transportToggleTempoLane",
+        // Import MIDI: File menu and command palette.
+        "importMidi",
+        // Tap Tempo and the time display cycle: rebindable, no key until the user binds one.
+        "transportTapTempo",
+        "transportCycleTimeDisplay",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

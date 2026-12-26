@@ -1,0 +1,139 @@
+# Import a MIDI file (FRO2749): export the arrangement, drop the .mid back onto an empty MIDI track, undo and redo it,
+# drop it again at bar 5 and play it, then drop a two-part file under the last track (two new tracks) and onto the first track (one part per track), import from the command bar, and drop a broken file.
+# The last part pastes a clip, which arrives the same way. A file drag from outside the app goes through dropFiles (the window peer's own drag entry); the file dialogs are
+# answered by midiFilePick. The dock is taller than usual so the empty strip under the tracks is on screen.
+settings:
+  timelinePanelHeight: 330
+record: true
+motion: true
+save_project: import-midi
+steps:
+  - copyFixture: {name: macros-osc-track.agsproj}
+  - openProject: {path: "${SCRATCH}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > MIDI Track, Track"}
+  - wait: {}
+  - midiFilePick: {path: "${OUT}/round-trip.mid"}
+  - menuCommand: {title: "Export MIDI..."}
+  - wait: {}
+  - screenshot: {name: 1-exported}
+  - expect: {id: statusBar, message: "Exported MIDI to round-trip.mid"}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - glide:
+      name: hover-highlights-the-midi-row
+      frames: 12
+      do: {dropFiles: {id: timelineClipLaneArea, x: 6, y: 84, files: ["${OUT}/round-trip.mid"], phase: move}}
+  - wait: {}
+  - mark: {check: 1, name: midi-row-highlighted}
+  - glide:
+      name: clip-grows-in
+      frames: 20
+      do: {dropFiles: {id: timelineClipLaneArea, x: 6, y: 84, files: ["${OUT}/round-trip.mid"]}}
+  - wait: {}
+  - screenshot: {name: 2-dropped}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55;Oscillator 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - mark: {check: 2, name: same-notes-on-the-new-track}
+  - glide: {name: undo-the-import, frames: 12, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - screenshot: {name: 3-undone}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - glide: {name: redo-the-import, frames: 12, do: {key: {keys: cmd+shift+z}}}
+  - wait: {}
+  - mark: {check: 3, name: undo-and-redo}
+  - key: {keys: cmd+z}
+  - wait: {}
+  # Dropped at bar 5 onto the track that feeds an instrument: it lands there, sounds there (nothing else is at bar 5,
+  # and the loop is off) and shows its notes in the piano roll.
+  - click: {id: timelineRuler, x: 385, y: 20}
+  - wait: {}
+  - dropFiles: {id: timelineClipLaneArea, x: 385, y: 28, files: ["${OUT}/round-trip.mid"]}
+  - wait: {}
+  - getState: {id: timelineClipPitches}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55;Oscillator 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - key: {keys: l}
+  - key: {keys: space}
+  - expect: {id: statusBar, voices: 1, within_ms: 4000}
+  - mark: {check: 4, name: dropped-clip-plays}
+  - key: {keys: space}
+  - key: {keys: l}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 420, y: 28, clicks: 2}
+  - wait: {}
+  - mark: {check: 5, name: notes-in-piano-roll}
+  - key: {keys: escape}
+  - wait: {}
+  # Taken back: the two loop switches are undo steps too, so the drop is the third.
+  - key: {keys: cmd+z}
+  - key: {keys: cmd+z}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - click: {id: timelineRuler, x: 2, y: 20}
+  - wait: {}
+  - glide:
+      name: strip-offers-a-midi-track
+      frames: 12
+      do: {dropFiles: {id: timelineClipLaneArea, x: 6, y: 140, files: ["${FIXTURES}/two-parts.mid"], phase: move}}
+  - wait: {}
+  - mark: {check: 6, name: new-midi-track-strip}
+  - glide:
+      name: two-parts-two-tracks
+      frames: 20
+      do: {dropFiles: {id: timelineClipLaneArea, x: 6, y: 140, files: ["${FIXTURES}/two-parts.mid"]}}
+  - wait: {}
+  - screenshot: {name: 4-two-new-tracks}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55;Lead:60,64,67,72,71,67,64,62;Bass:36,43,41,38"}
+  - mark: {check: 7, name: one-track-per-part}
+  - glide: {name: undo-the-two-parts, frames: 12, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  # Onto a track instead: each part takes the next MIDI track down, so both rows light and no track is added.
+  - glide:
+      name: both-rows-light
+      frames: 12
+      do: {dropFiles: {id: timelineClipLaneArea, x: 385, y: 28, files: ["${FIXTURES}/two-parts.mid"], phase: move}}
+  - wait: {}
+  - screenshot: {name: 6-both-rows-lit}
+  - glide:
+      name: parts-fill-the-tracks
+      frames: 20
+      do: {dropFiles: {id: timelineClipLaneArea, x: 385, y: 28, files: ["${FIXTURES}/two-parts.mid"]}}
+  - wait: {}
+  - screenshot: {name: 7-one-part-per-track}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55;Lead:60,64,67,72,71,67,64,62;Bass:36,43,41,38"}
+  - mark: {check: 12, name: parts-fill-the-tracks-below}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - dropFiles: {id: timelineClipLaneArea, x: 6, y: 84, files: ["${FIXTURES}/broken.mid"]}
+  - wait: {}
+  - expect: {id: statusBar, message: "Could not import broken.mid: Not a readable Standard MIDI File"}
+  - mark: {check: 8, name: broken-file-says-why}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - midiFilePick: {path: "${FIXTURES}/two-parts.mid"}
+  - key: {keys: cmd+k}
+  - type: {text: import midi}
+  - wait: {}
+  - mark: {check: 9, name: command-bar-lists-import-midi}
+  - glide: {name: import-from-the-command-bar, frames: 20, do: {key: {keys: return}}}
+  - wait: {}
+  - screenshot: {name: 5-imported-from-the-command-bar}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55;Lead:60,64,67,72,71,67,64,62;Bass:36,43,41,38"}
+  - mark: {check: 10, name: imported-from-the-command-bar}
+  # Taken back, so the saved project starts before any import.
+  - key: {keys: cmd+z}
+  - wait: {}
+  # A pasted clip arrives the same way an imported one does: copy the first clip, put the playhead at bar 5, paste.
+  - click: {id: timelineRuler, x: 385, y: 20}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28}
+  - key: {keys: cmd+c}
+  - wait: {}
+  - glide: {name: pasted-clip-grows-in, frames: 16, do: {key: {keys: cmd+v}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55;Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
+  - mark: {check: 11, name: pasted-clip-grows-in}
+  - key: {keys: cmd+z}
+  - wait: {}

@@ -28,11 +28,17 @@ enum class ThemeStyle {
 // at call sites. Defaults below match the Obsidian theme so a half-populated theme
 // still renders sanely.
 struct Colors {
-    juce::Colour bg0{0xff0B0D10};              // deepest page / window background
-    juce::Colour bg1{0xff13161B};              // canvas / graph editor background
-    juce::Colour surface{0xff1B1F26};          // module cards / panels
-    juce::Colour surfaceHi{0xff232833};        // raised surface / card top gradient stop
-    juce::Colour border{0xff2A2F38};           // hairline borders
+    juce::Colour bg0{0xff0B0D10};       // deepest page / window background
+    juce::Colour bg1{0xff13161B};       // canvas / graph editor background
+    juce::Colour surface{0xff1B1F26};   // module cards / panels
+    juce::Colour surfaceHi{0xff232833}; // raised surface / card top gradient stop
+    juce::Colour border{0xff2A2F38};    // hairline borders
+    // A popover's own ground, its hovered row and the line round it, always opaque. The ground is lighter than a card
+    // where the theme is dark; the line reads 3:1 or more on a card. A theme file without them takes them from its own
+    // surface and text (derivePopoverColours).
+    juce::Colour popoverGround{0xff303743};
+    juce::Colour popoverHover{0xff3F4857};
+    juce::Colour popoverEdge{0xff717B8B};
     juce::Colour accent{0xff00D1FF};           // primary accent (selection, value arc)
     juce::Colour accent2{0xff00D1FF};          // secondary accent (Neon cyan vs magenta etc.)
     juce::Colour audioWire{0xffE8EDF2};        // audio signal wires
@@ -157,6 +163,8 @@ inline constexpr const char* kKnobFamilyProperty = "knobFamily";
 // Component properties a ModuleComponent sets on itself (value: int KnobStyle) when its module, or its
 // module type, has its own knob or fader style; absent means the app-wide Settings choice.
 inline constexpr const char* kKnobStyleProperty = "knobStyleOverride";
+// An opaque ARGB colour (int) a knob or fader draws its value in, whatever the theme or the family switch say.
+inline constexpr const char* kKnobValueColourProperty = "knobValueColour";
 inline constexpr const char* kFaderStyleProperty = "faderStyleOverride";
 
 // Geometry / spacing. Pixel units at zoom 1.0.

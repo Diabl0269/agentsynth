@@ -9,7 +9,6 @@
 
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
-#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 namespace {
 ModuleComponent* compOf(GraphEditor& editor, NodeID id) {

@@ -73,13 +73,15 @@ void PreferencesSettingsTab::setupKnowledgeControls() {
 
     contentHost.addAndMakeVisible(knowledgeDeleteLearnedButton);
     knowledgeDeleteLearnedButton.setTitle("Delete learned notes");
-    knowledgeDeleteLearnedButton.setTooltip("Removes the notes the assistant learned. Notes you wrote are kept. Asks "
-                                            "first.");
+    knowledgeDeleteLearnedButton.setTooltip(
+        "Removes the notes the assistant learned. Notes you wrote or imported stay. Asks "
+        "first.");
     knowledgeDeleteLearnedButton.onClick = [this] { askKnowledgeDelete(false); };
     contentHost.addAndMakeVisible(knowledgeDeleteAllButton);
     knowledgeDeleteAllButton.setTitle("Delete all Knowledge");
-    knowledgeDeleteAllButton.setTooltip("Removes every note that applies to all songs, yours and learned. Asks first. "
-                                        "Undo brings them back for a few seconds.");
+    knowledgeDeleteAllButton.setTooltip(
+        "Removes every note that applies to all songs, wherever it came from. Asks first. "
+        "Undo brings them back for a few seconds.");
     knowledgeDeleteAllButton.onClick = [this] { askKnowledgeDelete(true); };
 
     contentHost.addAndMakeVisible(knowledgeFooter);

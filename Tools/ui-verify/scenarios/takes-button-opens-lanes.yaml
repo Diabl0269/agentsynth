@@ -1,0 +1,59 @@
+# Feature FRO2914: take lanes open from a Takes button in the track header (stacked lines and the take count) and by
+# Ctrl+L, with no "N takes" row under the track.
+#
+# What a user does:
+#   1. Opens a project whose Vocal track holds three loop-recording passes. The header's bottom row shows the Takes
+#      button beside the source chip, icon and count on one centre line.
+#   2. Presses the button: three 30 px lanes unfold directly under the track row and the button lights up.
+#   3. Presses Ctrl+L with the track row focused: the lanes fold away and the button fades back.
+#   4. Presses Ctrl+L again: they open again.
+#   5. Drags the track's bottom strip up to the smallest height: the number is dropped, the icon stays, and the
+#      tooltip carries the count. The button still opens and closes the lanes there.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: takes-button-opens-lanes
+steps:
+  - copyFixture: {name: take-comping-3.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - screenshot: {name: header-default-closed}
+  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-default-closed-zoom}
+  - mark: {check: 1, name: takes-button-default-height-closed}
+  - click: {id: "Show takes of Vocal, 3 takes"}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Hide takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - screenshot: {name: header-default-open}
+  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-default-open-zoom}
+  - mark: {check: 2, name: three-lanes-open-under-the-row-button-lit}
+  - click: {id: timelineTrackHeader, x: 40, y: 8, instant: "the row takes the selection and focus wash at once, like any row click"}
+  - key: {keys: ctrl+l}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - mark: {check: 3, name: ctrl-l-closes-the-lanes}
+  - key: {keys: ctrl+l}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Hide takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - mark: {check: 4, name: ctrl-l-opens-them-again}
+  - click: {id: "Hide takes of Vocal, 3 takes"}
+  - wait: {}
+  - wait: {}
+  - drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: -60}
+  - wait: {}
+  - screenshot: {name: header-smallest-closed}
+  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-smallest-closed-zoom}
+  - mark: {check: 5, name: takes-button-smallest-height-icon-only}
+  - click: {id: "Show takes of Vocal, 3 takes"}
+  - wait: {}
+  - wait: {}
+  - screenshot: {name: header-smallest-open}
+  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-smallest-open-zoom}
+  - mark: {check: 6, name: smallest-height-lanes-open}

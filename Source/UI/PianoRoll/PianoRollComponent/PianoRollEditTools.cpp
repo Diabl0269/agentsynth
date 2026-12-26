@@ -348,6 +348,8 @@ void PianoRollComponent::performSplit(synth::NoteId id, juce::Point<int> pos) {
         right.nudge = original.nudge;
         right.condHit = original.condHit;
         right.condOf = original.condOf;
+        right.repeatStep = original.repeatStep;
+        right.nudgeStep = original.nudgeStep;
         doc_->addNote(clipId_, right);
     };
     if (undoManager_)

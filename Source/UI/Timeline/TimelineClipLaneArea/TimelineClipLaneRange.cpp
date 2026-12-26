@@ -21,9 +21,11 @@
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Transport/TransportService.h"
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/RangeWash.h"
 #include "UI/Timeline/SectionColours.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackFreezeUi.h"
@@ -45,6 +47,18 @@ juce::Rectangle<int> unionOf(juce::Rectangle<int> a, juce::Rectangle<int> b) {
     if (b.isEmpty())
         return a;
     return a.getUnion(b);
+}
+
+// Every clip of the range's tracks, cut at both edges. The ids are taken first: a cut re-seats a track's clips.
+void splitRangeEdges(synth::TimelineDoc& doc, const TimelineClipLaneArea::RangeSpan& span,
+                     const synth::SongTempo& song) {
+    std::vector<synth::ClipId> ids;
+    for (const auto& track : doc.getTracks())
+        if (std::find(span.tracks.begin(), span.tracks.end(), track.id) != span.tracks.end())
+            for (const auto& clip : track.clips)
+                ids.push_back(clip.id);
+    for (const auto id : ids)
+        synth::splitClipAtSongEdges(doc, id, span.startBeat, span.endBeat, song);
 }
 } // namespace
 
@@ -103,6 +117,10 @@ double TimelineClipLaneArea::secondsPerBeat() const {
             bpm = live;
     }
     return 60.0 / bpm;
+}
+
+synth::SongTempo TimelineClipLaneArea::songTempo() const {
+    return {secondsPerBeat(), transport_ != nullptr ? &transport_->getTempoMap() : nullptr};
 }
 
 //==============================================================================
@@ -191,16 +209,7 @@ void TimelineClipLaneArea::paintRange(juce::Graphics& g) {
     const auto rect = rangeRect();
     if (rect.isEmpty())
         return;
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
-    const juce::Colour wash = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
-    const juce::Colour edge = synth::theme::themeOf(*this).colors.accent;
-
-    const auto rectF = paintableRect(rect, g.getClipBounds()).toFloat();
-    g.setColour(wash.withAlpha(0.16f));
-    g.fillRect(rectF);
-    g.setColour(edge.withAlpha(0.9f));
-    g.drawLine(rectF.getX(), rectF.getY(), rectF.getX(), rectF.getBottom(), 1.5f);
-    g.drawLine(rectF.getRight(), rectF.getY(), rectF.getRight(), rectF.getBottom(), 1.5f);
+    rangewash::paint(g, paintableRect(rect, g.getClipBounds()).toFloat(), synth::theme::themeOf(*this));
 }
 
 //==============================================================================
@@ -225,12 +234,13 @@ bool TimelineClipLaneArea::applyRangeChoice(RangeChoice choice) {
                     return false;
     }
     const double spb = secondsPerBeat();
+    const auto song = songTempo();
     const auto revisionBefore = doc_->getRevision();
 
-    auto mutate = [this, &span, choice, spb] {
+    auto mutate = [this, &span, &song, choice, spb] {
         switch (choice) {
         case RangeChoice::SplitAtEdges:
-            doc_->splitClipsAtRangeEdges(span->tracks, span->startBeat, span->endBeat, spb);
+            splitRangeEdges(*doc_, *span, song);
             break;
         case RangeChoice::Delete:
             doc_->deleteRange(span->tracks, span->startBeat, span->endBeat, false, spb);
@@ -261,15 +271,15 @@ juce::PopupMenu TimelineClipLaneArea::buildRangeContextMenu() {
     juce::PopupMenu menu;
     if (!getRangeSpan())
         return menu;
-    menu.addItem("Split at range edges", [this] { applyRangeChoice(RangeChoice::SplitAtEdges); });
-    menu.addItem("Delete range", [this] { applyRangeChoice(RangeChoice::Delete); });
-    menu.addItem("Delete range and close gap", [this] { applyRangeChoice(RangeChoice::DeleteCloseGap); });
+    menu.addItem("Split at edges", [this] { applyRangeChoice(RangeChoice::SplitAtEdges); });
+    menu.addItem("Delete", [this] { applyRangeChoice(RangeChoice::Delete); });
+    menu.addItem("Delete and close gap", [this] { applyRangeChoice(RangeChoice::DeleteCloseGap); });
     juce::PopupMenu::Item makeSection("Make section");
     makeSection.setAction([this] { applyRangeChoice(RangeChoice::MakeSection); });
     makeSection.shortcutKeyDescription = shortcutHintFor(shortcuts_, "timelineMakeSection", sectionKey());
     menu.addItem(makeSection);
     addRenderToAudioItem(menu, renderSpansForRange());
-    synth::ui::asksynthy::appendItem(menu, {}); // the range is the selection already
+    synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::bars, {}); // the range is the selection already
     return menu;
 }
 

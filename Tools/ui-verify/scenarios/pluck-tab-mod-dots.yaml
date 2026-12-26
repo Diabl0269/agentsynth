@@ -4,7 +4,7 @@
 # since FRO2160, so the tab strip comes from a card layout with tab sections; fixture pluck-tabbed-layout.agsproj) and
 # three LFOs, and drops one LFO on Decay (String tab), one on Pick Position (Pick
 # tab) and one on Tune (Tune tab). Each cable ends on its own knob with a mod dot while that knob's tab is shown; the
-# cables of the other tabs wait apart, each on the left edge of the tab button holding its knob, with a dot. Switching
+# cables of the other tabs wait apart, each on the right edge of the tab button holding its knob, with a dot. Switching
 # tabs glides the ends.
 # The glide is stepped frame by frame in CableEndGlideTests (TabbedKnobCables); here the strips film it.
 motion: true

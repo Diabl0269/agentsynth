@@ -12,7 +12,6 @@
 #include "SweepPlatform.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ThemeManager.h"
 #if defined(__GNUG__)
 #include <cxxabi.h>
@@ -133,22 +132,13 @@ protected:
         // velocity strip and dragged heights, the Mixer's section toggles, the metronome) to the one settings file
         // every test in the process, and a shard's re-run, opens: put the values back, or a later test opens a mixer
         // with its sections hidden, or a roll whose short scale panel scrolls its controls.
-        const juce::StringArray sweptKeys{"pianoRollScalePanelVisible",
-                                          "pianoRollVelocityLaneVisible",
-                                          "timelinePanelHeight",
-                                          "pianoRollVelocityLaneHeight",
-                                          "mixerSectionInsertsHidden",
-                                          "mixerSectionSendsHidden",
-                                          "mixerSectionEqHidden",
-                                          "mixerSectionInsertsHeight",
-                                          "mixerSectionSendsHeight",
-                                          "timelineMetronomeEnabled",
-                                          "timelineSnap",
-                                          "timelineSnapEnabled",
-                                          "timelineFollowPlayhead",
-                                          "timelineFollowMode",
-                                          "timelineFollowPointPercent",
-                                          "timelineTrackHeaderWidth"};
+        const juce::StringArray sweptKeys{
+            "pianoRollScalePanelVisible",  "pianoRollVelocityLaneVisible", "timelinePanelHeight",
+            "pianoRollVelocityLaneHeight", "pianoRollControllerLanes",     "mixerSectionInsertsHidden",
+            "mixerSectionSendsHidden",     "mixerSectionEqHidden",         "mixerSectionInsertsHeight",
+            "mixerSectionSendsHeight",     "timelineMetronomeEnabled",     "timelineSnap",
+            "timelineSnapEnabled",         "timelineFollowPlayhead",       "timelineFollowMode",
+            "timelineFollowPointPercent",  "timelineTrackHeaderWidth"};
         sweptPrefs_.emplace(sweptKeys);
         {
             // Every sweep starts from the defaults (scale panel closed, velocity strip shown, every mixer section
@@ -165,7 +155,7 @@ protected:
         popupMotionWas_ = synth::ui::PopupMotion::isEnabled();
         synth::ui::PopupMotion::setEnabled(false);
         previousDefault_ = &juce::LookAndFeel::getDefaultLookAndFeel();
-        lookAndFeel_.applyTheme(synth::theme::builtInThemes().front());
+        lookAndFeel_.applyTheme(themeManager_.getThemes().front());
         juce::LookAndFeel::setDefaultLookAndFeel(&lookAndFeel_);
         mc_ = std::make_unique<MainComponent>(themeManager_, lookAndFeel_, std::make_unique<MockProvider>());
         mc_->setSize(1400, 900);

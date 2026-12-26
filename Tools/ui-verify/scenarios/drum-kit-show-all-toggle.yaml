@@ -67,10 +67,10 @@ steps:
   - expect: {id: "card:Drum Kit > Show all hidden pads", toggleState: false}
   - key: {keys: cmd+shift+t}                                        # focus the timeline
   - wait: {}
-  - key: {keys: tab}                                                # the Sections lane
-  - key: {keys: tab}                                                # the header column divider
-  - key: {keys: tab}                                                # the Drum Kit track's row
-  - key: {keys: tab}                                                # its "Beat 1" clip
+  - key: {keys: tab, instant: "the focus ring lands on the Sections lane"}   # the Sections lane
+  - key: {keys: tab, instant: "the focus ring moves to the header column divider"}   # the header column divider
+  - key: {keys: tab, instant: "the focus ring moves to the Drum Kit track's row"}   # the Drum Kit track's row
+  - key: {keys: tab, instant: "the focus ring moves to the Beat 1 clip"}   # its "Beat 1" clip
   - wait: {}
   - key: {keys: return}                                             # the drum machine opens on the clip
   - wait: {}
@@ -79,7 +79,11 @@ steps:
   - click: {id: drumRowName38, button: right}                       # the Snare row
   - wait: {settleMs: 500}                                           # the menu fades in before it takes keys
   - screenshot: {id: menu, name: row-menu}
-  # Arrow keys reach the popup: Length, Swing (Reset is greyed with nothing set), then Hide pad.
+  - hover: {id: "macroCard:Drum Kit 1", x: 140, y: 6}                # off the menu, or the row under the pointer takes the highlight back
+  - wait: {}
+  # Arrow keys reach the popup: Length, Swing, Change colour... (Reset and Use the default
+  # colour are greyed with nothing set), then Hide pad.
+  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}

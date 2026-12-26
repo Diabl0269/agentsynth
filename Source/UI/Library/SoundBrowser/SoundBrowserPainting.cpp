@@ -2,6 +2,7 @@
 // footer. Every colour comes from the theme's tokens.
 #include "UI/Layout/ChevronTurn.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
@@ -214,7 +215,7 @@ void SoundBrowserComponent::paintRow(juce::Graphics& g, const Row& row, int inde
     } else {
         paintPlaceRow(g, row, area);
     }
-    if (index == selected_ && hasKeyboardFocus(false)) {
+    if (index == selected_ && hasKeyboardFocus(false) && focusMarksShown()) {
         g.setColour(c.accent.withAlpha(0.9f));
         g.drawRect(area, 1);
     }

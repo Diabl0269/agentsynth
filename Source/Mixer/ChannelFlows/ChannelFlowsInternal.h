@@ -3,6 +3,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "ChannelFlows.h"
 #include "Mixer/MasterSplice.h"
+#include "Mixer/MixerGraphLookup.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
@@ -14,7 +15,6 @@ namespace synth {
 // ChannelFlowsTrackPreset.cpp's outside-modulator walk can reuse them too), same "extern
 // declaration in the shared internal header, one definition in one .cpp" pattern
 // PreferencesSettingsTabInternal.h uses for comboIdFromMode/modeFromComboId.
-extern juce::AudioProcessor* processorFor(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID id);
 extern bool isAttenuverter(const juce::AudioProcessor* p);
 extern bool isStrip(const juce::AudioProcessor* p);
 

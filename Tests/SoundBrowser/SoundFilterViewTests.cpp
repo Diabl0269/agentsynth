@@ -1,6 +1,5 @@
 // The Filters button, panel and chip row of the Sounds view on the real components: Space and Esc, the panel pushing
 // the list down, chips staying in step with the panel in both directions, Clear all, and the list narrowing.
-#include "../App/MainComponent/MainComponentTestFixture.h"
 #include "../UI/Layout/NativeWindowTestGuard.h"
 #include "SoundBrowserTestKit.h"
 #include "UI/Layout/KeyField.h"

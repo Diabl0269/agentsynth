@@ -1,0 +1,27 @@
+# Bug: a send into a mixer bus landed on the bus strip, past every insert on the bus, so the bus's inserts never
+# processed it. A send now lands on the first insert of the bus's own chain.
+#
+# What a user does:
+#   1. Opens a project whose track plays notes through an Oscillator (fixture macros-osc-track.agsproj) and opens the Mixer.
+#   2. Clicks the track's "+ Send" row and picks "New bus...": Bus 1 appears with its Gate, EQ and Compressor.
+#   3. Presses Play: the sound goes through the bus's chain, so Bus 1's peak readout rises above its floor (proof 1).
+record: true
+save_project: fro2859 bus send is heard
+steps:
+  - openProject: {path: "${FIXTURES}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - key: {keys: cmd+2}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                  # the track's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                         # "New bus..."
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "Bus 1 meterReadout", exists: true, within_ms: 3000}
+  - key: {keys: escape}
+  - key: {keys: space}
+  - expect: {id: "Bus 1 meterReadout", above: {peakDb: -59}, within_ms: 8000}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: bus-peak-moves}

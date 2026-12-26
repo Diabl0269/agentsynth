@@ -10,8 +10,10 @@
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/ModuleViews/EQBandChip.h"
 #include <algorithm>
 #include <tuple>
 
@@ -23,7 +25,8 @@ bool isKeyboardStop(const juce::Component& c) {
 }
 
 // A stock control is one stop: its own parts (a slider's value box, a combo's label) are not. The note-division
-// fader's S | T | D picker is a control of its own inside it, so it is a stop too.
+// fader's S | T | D picker is a control of its own inside it, so it is a stop too, and so are the open EQ band chip's
+// power and headphones buttons.
 void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
     for (auto* child : parent.getChildren()) {
         if (!child->isVisible() || !child->isEnabled() || child->getBounds().isEmpty())
@@ -31,6 +34,9 @@ void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
         if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(child)) {
             out.push_back(lengths);
             out.push_back(&lengths->getPicker());
+        } else if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(child)) {
+            out.push_back(chip);
+            collectStops(*chip, out);
         } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
@@ -60,6 +66,16 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             c = lengths;
             afterOwner = 1;
         }
+        // A length knob's picker is the knob's neighbour, not its child: it sorts as the knob, just after it.
+        if (auto* picker = dynamic_cast<synth::ui::NoteLengthKnob::Picker*>(c)) {
+            c = &picker->owner;
+            afterOwner = 1;
+        }
+        // The open chip's power and headphones buttons sort as their chip, power then headphones.
+        if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(c->getParentComponent())) {
+            afterOwner = c->getX() < chip->getWidth() / 2 ? 1 : 2;
+            c = chip;
+        }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
         // The lane grid is read lane by lane, column by column, top to bottom: all its stops share the grid's own
         // top-left place (so the grid as a whole sits at its place in reading order) and then rank by that order.
@@ -71,8 +87,8 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
                 y = spot->gridY;
                 x = spot->gridX;
                 laneRank = 1 + (spot->lane * 100 + spot->column) * 100 + spot->row;
-                if (spot->sync)
-                    afterOwner = 2; // the Sync button shares its control's place: it follows the control and its dot
+                if (spot->sync) // the button shares its control's place: after the control and its dot, but before a
+                    afterOwner = spot->feelCell ? -1 : 2; // length knob (Sync, the knob, S T D)
             }
         // The Parametric EQ's two lanes read like a lane grid: Main column first, then Out.
         if (const auto spot = eqLaneStop(c)) {

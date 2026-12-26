@@ -20,7 +20,7 @@ bool isWindowForwardableShortcut(const ShortcutManager& shortcuts, const juce::K
  *  window): hands a forwardable key to the main window's command target, one message-loop turn later, and
  *  returns true for it; false for any other key and when the anchor, its canvas or the target is gone.
  *  `onUndoRedo`, when given, is called with false at once for a key bound to undo or redo (before the app sees it), and
- *  with true after the target has handled it. */
+ *  with true once the undo or redo has run. */
 std::function<bool(const juce::KeyPress&)> makeAppShortcutRelay(juce::Component* anchor,
                                                                 std::function<void(bool afterwards)> onUndoRedo = {});
 

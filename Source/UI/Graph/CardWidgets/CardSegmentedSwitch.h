@@ -31,20 +31,40 @@ public:
     int getSelectedIndex() const noexcept { return selected_; }
     /** Out-of-range indices are ignored. */
     void setSelectedIndex(int index, juce::NotificationType notification);
+    /** No segment chosen (a mode this switch does not list). onChange is not fired. */
+    void clearSelection();
+    /** Default false. True slides the chosen segment's fill to its new place, and fades it when the choice comes or
+     *  goes; unseen, or with animations off, it lands at once. */
+    void setGlidesSelection(bool glides) noexcept { glidesSelection_ = glides; }
+    /** Where the fill is drawn, in segments from the left edge, and how solid it is. */
+    float getFillPosition() const noexcept { return fillNow_.position; }
+    float getFillAlpha() const noexcept { return fillNow_.alpha; }
+    /** Test seams: let an off-screen strip slide its fill, and step the slide to `ms` after its first frame. */
+    void setFillGlideOffScreenForTest(bool on) noexcept { fillGlideOffScreen_ = on; }
+    void stepFillGlideForTest(double ms) { fillGlide_.stepForTest(ms); }
     /** Default true: arrows and Home/End move the selection. False for a switch that changes the view (a mode,
      *  not a value): the arrows are left to the bar of controls it sits in, and Return picks the next
      *  segment (the last wraps to the first). */
     void setArrowsSelect(bool arrowsSelect) noexcept { arrowsSelect_ = arrowsSelect; }
     bool getArrowsSelect() const noexcept { return arrowsSelect_; }
+    /** A greyed segment (default: all are live) cannot be picked by a press, a key or a screen reader; keys step
+     *  over it. setSelectedIndex still selects it. */
+    void setSegmentEnabled(int index, bool enabled);
+    bool isSegmentEnabled(int index) const noexcept {
+        return index >= 0 && index < segments_.size() && segments_[index]->isEnabled();
+    }
+    /** Default true. False leaves Up/Down to the parent (a row that steps focus with them); Left/Right and
+     *  Home/End still select. */
+    void setUpDownSelects(bool upDownSelects) noexcept { upDownSelects_ = upDownSelects; }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
-    /** Room (px) a label keeps from its segment's left edge while a parked cable's dot stands on that segment
+    /** Room (px) a label keeps from its segment's right edge while a parked cable's dot stands on that segment
      *  (setSegmentDotParked). Words rest centred in their segments; only a segment too narrow to centre its word
      *  clear of the dot moves it, and only while the dot is there. A label that still does not fit is cut with an
      *  ellipsis. 0 (the default) reserves nothing. */
-    void setLabelClearLeft(int px);
-    int getLabelClearLeft() const noexcept { return labelClearLeft_; }
+    void setLabelClearRight(int px);
+    int getLabelClearRight() const noexcept { return labelClearRight_; }
 
     /** Tells the switch a parked cable's dot stands (or no longer stands) on a segment. The word glides aside to
      *  clear it, and back, under the motion settings; unseen, or with animations off, it lands at once. */
@@ -73,17 +93,31 @@ public:
 
 private:
     int segmentAt(juce::Point<int> local) const;
+    /** The first live segment from `from` going by `step`; the chosen one when there is none. */
+    int liveSegment(int from, int step) const;
     void fitLabelPadding();
+    void choose(int index);
+    void moveFill();
+
+    struct Fill {
+        float position = 0.0f;
+        float alpha = 0.0f;
+    };
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
-    int labelClearLeft_ = 0;
+    int labelClearRight_ = 0;
     std::vector<float> dotNow_, dotFrom_, dotTo_; ///< per segment: word moved aside for a parked dot, 0..1
     juce::VBlankAnimatorUpdater vblank_{this};
     AnimationDriver dotGlide_;
     bool dotGlideOffScreen_ = false; ///< test seam
-    bool tight_ = false;             ///< Too narrow to pad its words: the focus ring moves out over the border.
+    Fill fillNow_;
+    AnimationDriver fillGlide_;
+    bool glidesSelection_ = false;
+    bool fillGlideOffScreen_ = false; ///< test seam
+    bool tight_ = false;              ///< Too narrow to pad its words: the focus ring moves out over the border.
     bool arrowsSelect_ = true;
+    bool upDownSelects_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };

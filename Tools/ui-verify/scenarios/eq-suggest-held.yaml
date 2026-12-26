@@ -1,0 +1,21 @@
+# A track that holds two notes: Suggest in the EQ window finds nothing to change and says so.
+#
+# What a user does: plays the Pad and presses Suggest. After 8 seconds the hint line says the curve already sits well.
+motion: true
+record: true
+save_project: eq-suggest-held
+steps:
+  - copyFixture: {name: eq-suggest-held.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-suggest-held.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - key: {keys: space, target: eqWindowCurve}
+  - wait: {settleMs: 1200}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: listening, within_ms: 3000}
+  - expect: {id: eqSuggest, state: idle, hint: "Your curve already sits well here.", within_ms: 15000}
+  - expect: {id: eqSuggest, preview: false, barShown: false}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: nothing-to-suggest}

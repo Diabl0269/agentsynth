@@ -6,6 +6,7 @@
 #include "AI/RemoteProvider.h"
 #include "Auth/InMemoryTokenStore.h"
 #include "Branding.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -54,10 +55,12 @@ struct FakeTokenServer {
     int delayMs = 0;       // makes parallel callers overlap
     juce::String failWith; // a token error code to answer with, or empty
     bool offline = false;
-    std::vector<juce::String> redeemed; // refresh tokens presented, in order
+    juce::String expiredBearer;             // account calls carrying this access token are answered 401
+    std::vector<juce::String> accountCalls; // "<method> <path> <token>"
+    std::vector<juce::String> redeemed;     // refresh tokens presented, in order
 
     AuthClient::HttpPerformer performer() {
-        return [this](const juce::String&, const juce::String& url, const juce::StringPairArray&,
+        return [this](const juce::String& method, const juce::String& url, const juce::StringPairArray& headers,
                       const juce::String& body, int, const std::atomic<bool>&) -> AuthClient::HttpResult {
             if (url.endsWith("/v1/auth/token")) {
                 if (delayMs > 0)
@@ -76,8 +79,24 @@ struct FakeTokenServer {
             }
             if (url.endsWith("/v1/auth/me"))
                 return authStatus(200, R"({"id":"u","email":"a@b.com","display_name":"A","created_at":"x"})");
-            return authStatus(404, "{}");
+            const bool entitlement = url.endsWith("/v1/entitlement");
+            if (!entitlement && !url.endsWith("/v1/prompt-learning"))
+                return authStatus(404, "{}");
+            const auto token = headers.getValue("Authorization", "").fromFirstOccurrenceOf("Bearer ", false, false);
+            const std::lock_guard<std::mutex> lock(mutex);
+            accountCalls.push_back(method + (entitlement ? " entitlement " : " prompt-learning ") + token);
+            if (token == expiredBearer)
+                return authStatus(401, "{}");
+            // The limit names the token it was answered to, so a test can tell a fresh answer from the sign-in's.
+            const juce::String limit = token == "at1" ? "100" : "500";
+            return entitlement ? authStatus(200, R"({"plan":"pro","limits":{"monthly_requests":)" + limit + "}}")
+                               : authStatus(200, R"({"opted_in":true})");
         };
+    }
+
+    int callsMatching(const juce::String& call) {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return static_cast<int>(std::count(accountCalls.begin(), accountCalls.end(), call));
     }
 
     int calls() {
@@ -251,6 +270,34 @@ TEST(SessionExpiryTest, OfflineRefreshKeepsTheSession) {
     EXPECT_EQ(f.service->getAccessToken(), juce::String("at1"));
     EXPECT_EQ(f.service->getSnapshot().state, AccountState::SignedIn);
     EXPECT_EQ(f.store->load(), juce::String("rt1")) << "the stored token is untouched when nothing was redeemed";
+}
+
+// The account's own calls: each one answered 401 refreshes once and is sent again with the new token.
+TEST(SessionExpiryTest, AnEntitlementCheckAnswered401IsRetriedWithTheRefreshedToken) {
+    SignedInFixture f;
+    f.server.expiredBearer = "at1";
+    f.service->refreshEntitlement();
+    EXPECT_TRUE(pumpUntil([&] { return f.service->getSnapshot().monthlyRequestLimit == 500; }));
+    EXPECT_EQ(f.server.callsMatching("GET entitlement at2"), 1);
+    EXPECT_EQ(f.server.calls(), 2);
+}
+
+TEST(SessionExpiryTest, APromptLearningReadAnswered401IsRetriedWithTheRefreshedToken) {
+    SignedInFixture f;
+    f.server.expiredBearer = "at1";
+    f.service->refreshPromptLearningOptIn();
+    EXPECT_TRUE(pumpUntil([&] { return f.service->getSnapshot().promptLearningOptIn; }));
+    EXPECT_EQ(f.server.callsMatching("GET prompt-learning at2"), 1);
+    EXPECT_EQ(f.server.calls(), 2);
+}
+
+TEST(SessionExpiryTest, APromptLearningChangeAnswered401IsNotLost) {
+    SignedInFixture f;
+    f.server.expiredBearer = "at1";
+    f.service->setPromptLearningOptIn(true);
+    EXPECT_TRUE(pumpUntil([&] { return f.service->getSnapshot().promptLearningOptIn; }));
+    EXPECT_EQ(f.server.callsMatching("PUT prompt-learning at2"), 1);
+    EXPECT_EQ(f.server.calls(), 2);
 }
 
 // The provider half: a request answered 401 asks for a new token and is sent once more with it.

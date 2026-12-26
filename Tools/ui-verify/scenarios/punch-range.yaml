@@ -1,0 +1,36 @@
+# Punch in/out: one key makes the bar at the playhead the punch range, its flags glide in, and a MIDI take records only
+# inside it.
+#
+# What a user does: adds an Oscillator track, presses Ctrl+P (punch takes bar 1, the In and Out flags light red), arms the track and records: a note played inside the range lands in a
+# clip that is exactly the range. Ctrl+P again greys the flags (the range stays).
+record: true
+motion: true
+save_project: punch-range
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - wait: {settleMs: 1000}
+  - glide: {name: flags-appear, frames: 20, do: {key: {keys: ctrl+p}}}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: flags-appear}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  - click: {id: timelineTransportRecord}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 600}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
+  - wait: {settleMs: 300}
+  - midiInject: {source: test-keys, bytes: [0x80, 60, 0]}
+  - key: {keys: space}
+  - wait: {settleMs: 600}
+  - getState: {id: timelineClipPitches}
+  - mark: {check: 2, name: clip-is-the-range}
+  - glide: {name: flags-grey, frames: 20, do: {key: {keys: ctrl+p}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: flags-grey-when-off}

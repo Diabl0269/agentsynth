@@ -8,6 +8,13 @@ class ExternalMidiModuleTest : public ::testing::Test {
 protected:
     void SetUp() override { module = std::make_unique<ExternalMidiModule>(); }
 
+    // Pushed as a MIDI driver does, stamped with the current time. A message stamped 0 is dropped when more than a
+    // block passes before the next processBlock, which a slow machine does by itself.
+    void pushNow(juce::MidiMessage message) {
+        message.setTimeStamp(juce::Time::getMillisecondCounterHiRes() * 0.001);
+        module->pushMidiMessage(message);
+    }
+
     std::unique_ptr<ExternalMidiModule> module;
 };
 
@@ -18,7 +25,7 @@ TEST_F(ExternalMidiModuleTest, AcceptsAndProducesMidi) {
 
 TEST_F(ExternalMidiModuleTest, ProcessesIncomingMidi) {
     auto noteOn = juce::MidiMessage::noteOn(1, 60, (juce::uint8)100);
-    module->pushMidiMessage(noteOn);
+    pushNow(noteOn);
 
     juce::AudioBuffer<float> buffer(2, 512);
     juce::MidiBuffer midiMessages;
@@ -40,9 +47,9 @@ TEST_F(ExternalMidiModuleTest, FiltersByChannel) {
     auto msg2 = juce::MidiMessage::noteOn(2, 60, (juce::uint8)100);
     auto msg3 = juce::MidiMessage::noteOn(3, 60, (juce::uint8)100);
 
-    module->pushMidiMessage(msg1);
-    module->pushMidiMessage(msg2);
-    module->pushMidiMessage(msg3);
+    pushNow(msg1);
+    pushNow(msg2);
+    pushNow(msg3);
 
     juce::AudioBuffer<float> buffer(2, 512);
     juce::MidiBuffer midiMessages;
@@ -63,13 +70,12 @@ TEST_F(ExternalMidiModuleTest, FiltersByChannel) {
 // ===========================================================================
 
 TEST_F(ExternalMidiModuleTest, UntimestampedMessagesLandAtSampleZero) {
-    // Synthetic/test messages with no explicit timestamp (timestamp == 0) must still land at
-    // sample 0 of the very next block, preserving backward compatibility with existing callers
-    // (e.g. Tests/Engine/AudioRendering/) that never call setTimeStamp().
+    // A message with no timestamp (0) lands at sample 0 of the next block, as long as that block covers the time
+    // since the last one. The block is 10 s long so a slow machine stays inside it.
     auto noteOn = juce::MidiMessage::noteOn(1, 60, 0.8f);
     module->pushMidiMessage(noteOn);
 
-    juce::AudioBuffer<float> buffer(2, 512);
+    juce::AudioBuffer<float> buffer(2, 441000);
     juce::MidiBuffer midiMessages;
     module->processBlock(buffer, midiMessages);
 
@@ -219,10 +225,8 @@ TEST_F(ExternalMidiModuleTest, BypassedModuleDiscardsQueuedMessages) {
     ASSERT_NE(bypassParam, nullptr);
     *bypassParam = true;
 
-    // Timestamp 0 lands at sample 0 regardless of real wall-clock time (see
-    // UntimestampedMessagesLandAtSampleZero), so it's queued and available immediately.
     auto noteOn = juce::MidiMessage::noteOn(1, 60, (juce::uint8)100);
-    module->pushMidiMessage(noteOn);
+    pushNow(noteOn);
 
     juce::AudioBuffer<float> buffer(2, 512);
     buffer.setSample(0, 0, 1.0f);

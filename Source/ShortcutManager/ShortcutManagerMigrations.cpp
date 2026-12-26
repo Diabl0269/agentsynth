@@ -238,6 +238,28 @@ struct ShortcutManager::Migrations {
             manager.bindings["timelineDeleteFocusedTrack"] = backspace;
     }
 
+    /** One-shot: Shift+arrows now select cells in the drum grid, so loudness and carry moved to Cmd+arrows. A saved
+     *  install holds the old Shift chords (saveToProperties() persists every action), so each moves across only
+     *  while it still holds exactly its old default and no other drum action holds the new chord; a user's own
+     *  rebind stays. The flag stops it re-firing. */
+    static void migrateDrumLoudnessCarryCmdArrows(ShortcutManager& manager, juce::PropertiesFile& settings) {
+        constexpr auto flag = "shortcutMigration_drumCmdArrows";
+        if (settings.getBoolValue(flag, false))
+            return;
+        settings.setValue(flag, true);
+        const juce::ModifierKeys shift{juce::ModifierKeys::shiftModifier};
+        const juce::ModifierKeys command{juce::ModifierKeys::commandModifier};
+        for (const auto& [action, code] : {std::pair<const char*, int>{"drumMachineLouder", juce::KeyPress::upKey},
+                                           {"drumMachineSofter", juce::KeyPress::downKey},
+                                           {"drumMachineCarryRight", juce::KeyPress::rightKey},
+                                           {"drumMachineCarryLeft", juce::KeyPress::leftKey}}) {
+            const juce::KeyPress moved(code, command, 0);
+            if (manager.bindings[action] == juce::KeyPress(code, shift, 0) &&
+                manager.getConflictingAction(action, moved).isEmpty())
+                manager.bindings[action] = moved;
+        }
+    }
+
     static void migrateMinimapOptCmdK(ShortcutManager& manager, juce::PropertiesFile& settings) {
         constexpr auto flag = "shortcutMigration_minimapOptCmdK";
         if (settings.getBoolValue(flag, false))
@@ -274,6 +296,7 @@ void ShortcutManager::loadFromProperties(juce::ApplicationProperties& props) {
     Migrations::migrateMixerEnterRowsDown(*this, *settings);
     Migrations::migrateLoopKeyToTransport(*this, *settings);
     Migrations::migrateDeleteTrackPlainBackspace(*this, *settings);
+    Migrations::migrateDrumLoudnessCarryCmdArrows(*this, *settings);
     Migrations::persistMigratedBindings(*this, *settings, loaded);
 }
 

@@ -57,6 +57,9 @@ public:
         bool enabled = true;
         // The row the list is about right now (the current source): a tick before the text.
         bool ticked = false;
+        // Drawn in the muted colour but still picked like any row (an undone step of the Undo History); a change of it
+        // while the list stays open fades.
+        bool dimmed = false;
         // A row that creates something ("New LFO"): a green plus before the text and a "New" tag at the right. It
         // stays in the list whatever the search says, so a query that finds nothing can still create.
         bool isNew = false;
@@ -116,6 +119,8 @@ public:
     void parentHierarchyChanged() override;
     // Repaints the focus outline: a call-out is its own window, so nothing else will when focus moves.
     void focusOfChildComponentChanged(FocusChangeType) override { repaint(); }
+    /** Off for a picker inside a panel that draws the focus outline itself, so focus shows one ring, not two. */
+    void setPaintsFocusOutline(bool paints) noexcept { paintsFocusOutline_ = paints; }
 
     /** Re-words what a screen reader announces for the box and its search field, for a caller that reuses the
      *  picker for something other than modulation. The search field's placeholder follows `what`. */
@@ -141,6 +146,8 @@ public:
     void refreshRows(int highlightId);
     /** What the search field holds now. */
     juce::String getSearchText() const;
+    /** Keyboard focus to the search field, where Up, Down and Return act (a picker hosted in a panel). */
+    void focusSearch();
 
     /** Replaces the rows (the list can fill after a download); the new rows fade in and the search text stays. */
     void setItems(std::vector<Item> items);
@@ -188,6 +195,8 @@ public:
     std::optional<float> getVisibleItemSwitchAmountForTest(int index) const;
     /** The row's tick as eased right now (0 none .. 1 shown); empty for a row with no component. */
     std::optional<float> getVisibleItemTickAmountForTest(int index) const;
+    /** The row's dimming as eased right now (0 plain .. 1 muted); empty for a row with no component. */
+    std::optional<float> getVisibleItemDimAmountForTest(int index) const;
     /** The nth visible item's action button component, while its row has one in view (else null). */
     juce::Component* getVisibleItemActionButtonForTest(int index) const;
     int getHeightForTest() const noexcept { return getHeight(); }
@@ -235,6 +244,7 @@ private:
 
     void rebuildRows();
     void applyFilter();
+    void keepLeavingRows(const std::vector<Item>& before);
     void steerRows();
     void layoutEntries();
     void syncRows();
@@ -291,6 +301,7 @@ private:
     int rowsSteered_ = 0;
     std::function<QueryRows(const juce::String&)> rowSource_;
     juce::String sourceHighlight_;
+    bool paintsFocusOutline_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModMatrixPicker)
 };

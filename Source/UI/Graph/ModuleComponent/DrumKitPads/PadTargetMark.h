@@ -13,8 +13,8 @@ namespace synth::ui {
 
 class PadTargetMark : public juce::Component {
 public:
-    /** How far the ring stands outside the card's body. */
-    static constexpr int kOutset = 4;
+    /** The room round the card's body: the glow spreads about 4 px out, and the rest keeps its edge unclipped. */
+    static constexpr int kOutset = 5;
 
     PadTargetMark();
     ~PadTargetMark() override;

@@ -211,7 +211,7 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
     if (matchesAction(key, "pianoRollNextLane", nextLaneKey())) {
         if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
             return false;
-        if (auto* controller = velocityLane_->controllerLane()) {
+        if (auto* controller = velocityLane_->laneAt(velocityLane_->keyLane())) { // the lane the keys are in
             setVelocityLaneVisible(true); // a lane picked on a hidden strip would be picked unseen
             controller->cycleLane();
         }

@@ -10,6 +10,7 @@
 #include "UI/Settings/AudioSettingsTab/AudioSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include <gtest/gtest.h>
 
@@ -273,21 +274,50 @@ TEST_F(AudioSettingsTabTest, ANameTypedInTheFieldIsStoredOnReturnAndShownWhenThe
     EXPECT_EQ(again->getInputsTableForTest().getNameEditorForTest(1)->getText(), juce::String());
 }
 
-TEST_F(AudioSettingsTabTest, TheUseTickTurnsTheJackOnAndOffThroughTheSource) {
+TEST_F(AudioSettingsTabTest, TheUseControlsAndTheMidiInputsAreSwitches) {
+    auto tab = makeTab();
+    const auto isSwitch = [](juce::ToggleButton& button) {
+        return (bool)button.getProperties()[synth::ui::kSwitchToggleProperty];
+    };
+    EXPECT_TRUE(isSwitch(*tab->getInputsTableForTest().getUseSwitchForTest(0)));
+    auto& midi = tab->getMidiForTest();
+    ASSERT_EQ(midi.getNumInputSwitchesForTest(), 2);
+    auto* first = &midi.getInputSwitchForTest(0);
+    EXPECT_TRUE(isSwitch(*first));
+    midi.refresh();
+    EXPECT_EQ(&midi.getInputSwitchForTest(0), first) << "a refresh keeps the switch, so it glides and keeps the keys";
+
+    midi.setSize(400, midi.preferredHeight(400));
+    for (auto* child : midi.getChildren())
+        if (auto* picker = dynamic_cast<juce::ComboBox*>(child))
+            EXPECT_GT(picker->getHeight(), 0) << "the MIDI output picker keeps its row under the inputs";
+
+    juce::AudioDeviceManager manager;
+    manager.addAudioDeviceType(std::make_unique<synth::SilentAudioDeviceType>()); // so no platform type is created
+    AudioOutputsSection outputs(manager);
+    outputs.setChannelsForTest({"Left", "Right"}, juce::BigInteger(3));
+    auto* left = &outputs.getSwitchForTest(0);
+    EXPECT_TRUE(isSwitch(*left));
+    outputs.setChannelsForTest({"Left", "Right"}, juce::BigInteger(1));
+    EXPECT_EQ(&outputs.getSwitchForTest(0), left);
+    EXPECT_FALSE(outputs.getSwitchForTest(1).getToggleState());
+}
+
+TEST_F(AudioSettingsTabTest, TheUseSwitchTurnsTheJackOnAndOffThroughTheSource) {
     auto tab = makeTab();
     auto& table = tab->getInputsTableForTest();
-    auto* tick = table.getUseTickForTest(1);
-    ASSERT_NE(tick, nullptr);
-    EXPECT_EQ(tick->getTitle(), "Use In 2");
-    EXPECT_TRUE(tick->getToggleState());
-    clickThroughMouse(*tick);
+    auto* use = table.getUseSwitchForTest(1);
+    ASSERT_NE(use, nullptr);
+    EXPECT_EQ(use->getTitle(), "Use In 2");
+    EXPECT_TRUE(use->getToggleState());
+    clickThroughMouse(*use);
     ASSERT_EQ(source.usedCalls.size(), 1u);
     EXPECT_EQ(source.usedCalls[0].first, 1);
     EXPECT_EQ(source.usedCalls[0].count, 1);
     EXPECT_FALSE(source.usedCalls[0].used);
 
     source.store.setPaired(kType, source.info.deviceName, 0, true);
-    clickThroughMouse(*table.getUseTickForTest(0));
+    clickThroughMouse(*table.getUseSwitchForTest(0));
     EXPECT_EQ(source.usedCalls.back().count, 2) << "a stereo input switches both jacks";
 }
 
@@ -403,10 +433,10 @@ TEST_F(AudioSettingsTabTest, EverySectionsVisibleRowsSitInsideItAtItsPreferredHe
             EXPECT_TRUE(outputs.getLocalBounds().contains(outputs.getNoneBoundsForTest()));
             continue;
         }
-        EXPECT_EQ(outputs.getTickBoundsForTest(0).getY(), 8) << "the first output sits right under the header";
+        EXPECT_EQ(outputs.getSwitchBoundsForTest(0).getY(), 8) << "the first output sits right under the header";
         for (int i = 0; i < count; ++i)
-            EXPECT_TRUE(outputs.getLocalBounds().contains(outputs.getTickBoundsForTest(i)))
-                << count << " outputs, tick " << i << " at " << outputs.getTickBoundsForTest(i).toString();
+            EXPECT_TRUE(outputs.getLocalBounds().contains(outputs.getSwitchBoundsForTest(i)))
+                << count << " outputs, tick " << i << " at " << outputs.getSwitchBoundsForTest(i).toString();
     }
     for (int i = 0; i < AudioSettingsTab::kNumSections; ++i) {
         auto& section = tab->getSectionForTest(static_cast<Section>(i));
@@ -463,7 +493,7 @@ TEST_F(AudioSettingsTabTest, RecordingShowsTheTakeFormatAndTheAutomaticLatencyRe
 TEST_F(AudioSettingsTabTest, TheMidiSectionKeepsTheControllersCaptionAndOneTickPerInput) {
     auto tab = makeTab();
     EXPECT_TRUE(tab->getCaptionTextForTest().startsWith("Controllers: nanoKONTROL2."));
-    EXPECT_EQ(tab->getMidiForTest().getNumInputTicksForTest(), 2);
+    EXPECT_EQ(tab->getMidiForTest().getNumInputSwitchesForTest(), 2);
 }
 
 TEST_F(AudioSettingsTabTest, NoVisibleControlsOverlapAtTheTabsSmallestSizeUnderEveryTheme) {

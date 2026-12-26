@@ -1,0 +1,29 @@
+# Feature: a project template is found in Cmd+K, and New from Template starts an untitled project from it.
+#
+# What a user does (a template with three audio tracks sits in the Project Templates folder):
+#   1. Opens a project, presses Cmd+K and types "template": the saved template shows as "New from template: <name>".
+#   2. Presses Return: a new untitled project opens with the template's three tracks and no clips, in the same open
+#      animation as Open Project.
+# The File menu and the save-name dialog are native/modal and are proved by unit tests, not here.
+# Proof marks: 1 template-found-in-palette, 2 new-project-has-the-template-tracks.
+record: true
+motion: true
+save_project: fro2758 project templates
+steps:
+  - copyFixture: {name: cross-track-lanes.agsproj, to: "ProjectTemplates/Three tracks.agsproj"}
+  - click: {id: New empty project}                           # the welcome screen
+  - wait: {}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: template}
+  - wait: {}
+  - mark: {check: 1, name: template-found-in-palette}
+  - key: {keys: "cmd+a"}
+  - type: {text: three tracks}
+  - wait: {}
+  - key: {keys: return}                                       # a palette pick closes the palette at once, as in command-palette.yaml
+  - wait: {settleMs: 1500}
+  - glide: {name: bottom-panel-opens, frames: 16, do: {key: {keys: cmd+j}}}
+  - wait: {settleMs: 400}
+  - expect: {id: "Audio 1 > trackMuteButton", exists: true, within_ms: 3000}
+  - mark: {check: 2, name: new-project-has-the-template-tracks}

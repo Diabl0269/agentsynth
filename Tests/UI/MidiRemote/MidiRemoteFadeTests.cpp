@@ -35,7 +35,7 @@ TEST(MidiRemoteFadeToolbarTest, DetectHintFadesAndItsRowGrowsWithTheFade) {
     ControllerSurfaceToolbar toolbar;
     toolbar.setSize(600, 100);
     toolbar.setProfileSelected(true);
-    auto* hint = findById(toolbar, "detectHintLabel");
+    auto* hint = findById(toolbar, "detectTypeRow"); // the hint row: chooser and text, faded as one
     ASSERT_NE(hint, nullptr);
     const int idle = toolbar.getPreferredHeight();
     int heightCallbacks = 0;

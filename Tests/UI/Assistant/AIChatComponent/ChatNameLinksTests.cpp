@@ -785,25 +785,26 @@ TEST_F(AIChatComponentTest, ABoxOverATimelineClipNamesItWithItsBars) {
     EXPECT_EQ(rig.chips().pointTexts(), "1:Intro, bars 1");
 }
 
-TEST_F(AIChatComponentTest, TheFourthBoxIsRefusedAndTheXTakesAPointAndItsOutline) {
+TEST_F(AIChatComponentTest, TheTenthBoxIsRefusedAndTheXTakesAPointAndItsOutline) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     PointRig rig;
     rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
     const auto delay = rig.area(rig.cardNamed("Delay"));
     rig.overlay().start();
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 9; ++i)
         rig.click(delay.getCentre());
-    ASSERT_EQ(rig.chips().pointCount(), 3);
+    ASSERT_EQ(rig.chips().pointCount(), 9);
     EXPECT_EQ(rig.chips().nextPointNumber(), 0);
     rig.click(delay.getCentre());
-    EXPECT_EQ(rig.chips().pointCount(), 3);
-    EXPECT_EQ(rig.overlay().hint(), "Up to three per message");
+    EXPECT_EQ(rig.chips().pointCount(), 9);
+    EXPECT_EQ(rig.overlay().hint(), "Up to nine per message");
 
     rig.chips().chipRow->removeButton(1).onClick(); // the x of point 2
-    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay|3:Delay");
-    EXPECT_EQ(rig.overlay().outlineCount(), 2) << "its outline went with it";
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay|3:Delay|4:Delay|5:Delay|6:Delay|7:Delay|8:Delay|9:Delay");
+    EXPECT_EQ(rig.overlay().outlineCount(), 8) << "its outline went with it";
     rig.click(delay.getCentre());
-    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay|2:Delay|3:Delay") << "the freed number is the next one";
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay|2:Delay|3:Delay|4:Delay|5:Delay|6:Delay|7:Delay|8:Delay|9:Delay")
+        << "the freed number is the next one";
 }
 
 TEST_F(AIChatComponentTest, SendCarriesThePointsInTheBlockAndTheOutlinesStayUntilTheNextPointlessSend) {

@@ -11,7 +11,7 @@ type Wavetable size 692x550
   child 9 textButton id="" at 532,191 28x24 visible=1 title="<" tip="Previous wavetable in the folder" focusOrder=0 wantsFocus=1
   child 10 textButton id="" at 564,191 28x24 visible=1 title=">" tip="Next wavetable in the folder" focusOrder=0 wantsFocus=1
   child 11 label id="" at 100,219 492x21 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 combo id="" at 100,161 492x24 visible=1 title="Table" tip="Table" focusOrder=0 wantsFocus=1
+  child 12 combo id="wavetableTable" at 100,161 492x24 visible=1 title="Table" tip="Table" focusOrder=0 wantsFocus=1
   child 13 label id="" at 100,140 492x21 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 14 knob id="Position" at 12,384 72x80 visible=1 title="Position" tip="Position" focusOrder=0 wantsFocus=1
   child 15 label id="" at 12,363 72x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0

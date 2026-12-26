@@ -1,6 +1,7 @@
 // PitchGrid.cpp -- the lines each Filter grid choice draws and snaps to, on the curve's log-frequency axis.
 #include "PitchGrid.h"
 #include "Modules/Filter/CustomFilterShapes.h"
+#include "Music/NoteNames.h"
 #include "Music/SongKey.h"
 #include <cmath>
 
@@ -126,11 +127,7 @@ double noteHz(int midi) { return 440.0 * std::pow(2.0, (midi - 69) / 12.0); }
 
 double midiOf(double hz) { return 69.0 + 12.0 * std::log2(hz / 440.0); }
 
-juce::String noteName(int midi) {
-    const int pitchClass = ((midi % 12) + 12) % 12;
-    const int octave = (midi - pitchClass) / 12 - 1;
-    return synth::keyRootName(pitchClass) + juce::String(octave);
-}
+juce::String noteName(int midi) { return synth::noteNameWithOctave(midi); }
 
 juce::String formatHz(double hz) {
     if (hz >= 1000.0)

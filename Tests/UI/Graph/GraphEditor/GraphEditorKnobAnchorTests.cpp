@@ -5,14 +5,17 @@
 // EVERY cable kind lands on the knob now, not just AttenuverterChain; only a hidden-page knob keeps
 // the jack.
 
+#include "../../ModuleViews/EQChipTestSupport.h"
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditorTestHelpers.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/FX/FlangerModule.h"
+#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -236,4 +239,76 @@ TEST_F(GraphEditorTest, ModTargetAnchorFollowsTheDialForAdsrAndIsUnchangedForBel
     const auto expected = ringTop(*adsrComp, *attackKnob, +10.0f);
     EXPECT_NEAR(anchor->x, expected.x, 0.01f);
     EXPECT_NEAR(anchor->y, expected.y, 0.01f);
+}
+
+// A cable into the selected band's Freq knob ends on that knob; picking another band hands it to the band's chip (a
+// corner badge) on the canvas, and picking the band again hands it back.
+TEST_F(GraphEditorTest, AnEqBandCablesEndFollowsTheBandSelectionBetweenItsKnobAndItsChip) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    editor.setSize(1400, 1000);
+    auto lfoNode = engine.getGraph().addNode(std::make_unique<LFOModule>());
+    auto eqNode = engine.getGraph().addNode(std::make_unique<ParametricEQModule>());
+    auto* eq = dynamic_cast<ParametricEQModule*>(eqNode->getProcessor());
+    for (int b = 0; b < 3; ++b) {
+        eq->setBandEnabled(b, true);
+        eq->setBandFreq(b, 200.0f * float(b + 1));
+    }
+    editor.updateComponents();
+    ModuleComponent* lfoComp = nullptr;
+    ModuleComponent* eqComp = nullptr;
+    for (auto* child : editor.getChildComponent(0)->getChildren())
+        if (auto* mod = dynamic_cast<ModuleComponent*>(child)) {
+            if (mod->getModule() == lfoNode->getProcessor())
+                lfoComp = mod;
+            if (mod->getModule() == eqNode->getProcessor())
+                eqComp = mod;
+        }
+    ASSERT_NE(lfoComp, nullptr);
+    ASSERT_NE(eqComp, nullptr);
+    lfoComp->setTopLeftPosition(0, 0);
+    eqComp->setTopLeftPosition(500, 0);
+    auto* strip = [&]() -> synth::ui::EQBandStrip* {
+        for (auto* c : eqComp->getChildren())
+            if (auto* st = dynamic_cast<synth::ui::EQBandStrip*>(c))
+                return st;
+        return nullptr;
+    }();
+    ASSERT_NE(strip, nullptr);
+    strip->completeGlideForTest();
+    synth::test::pressEqChip(*strip, 1); // band 2: its knobs are shown
+    strip->completeGlideForTest();
+    juce::Slider* freqKnob = nullptr;
+    for (auto* c : eqComp->getChildren())
+        if (auto* sl = dynamic_cast<juce::Slider*>(c))
+            if (sl->getComponentID() == "B2 Freq")
+                freqKnob = sl;
+    ASSERT_NE(freqKnob, nullptr);
+
+    const auto dropAt = eqComp->getBounds().getPosition() + freqKnob->getBounds().getCentre();
+    editor.beginConnectionDrag(lfoComp, 0, /*isInput*/ false, /*isMidi*/ false, {0, 0});
+    editor.dragConnection(dropAt);
+    editor.endConnectionDrag(dropAt);
+
+    const int channel = ParametricEQModule::bandCvChannel(1, 0);
+    const auto endOnCanvas = [&] {
+        for (const auto& c : editor.buildVisibleCables())
+            if (c.destNodeId == eqNode->nodeID.uid && c.destChannel == channel)
+                return c.p2 - eqComp->getBounds().getPosition().toFloat();
+        ADD_FAILURE() << "no cable into band 2 Freq";
+        return juce::Point<float>();
+    };
+    const auto knobCentre = freqKnob->getBounds().getCentre().toFloat();
+    EXPECT_LT(endOnCanvas().getDistanceFrom(knobCentre), (float)freqKnob->getWidth())
+        << "on the knob while band 2 shows";
+
+    synth::test::pressEqChip(*strip, 0);
+    strip->completeGlideForTest();
+    const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
+    EXPECT_NEAR(endOnCanvas().x, chip.getRight() - 4.0f, 1.0f) << "on the chip's corner once band 1 is picked";
+    EXPECT_NEAR(endOnCanvas().y, chip.getY() + 4.0f, 1.0f);
+
+    synth::test::pressEqChip(*strip, 1);
+    strip->completeGlideForTest();
+    EXPECT_LT(endOnCanvas().getDistanceFrom(knobCentre), (float)freqKnob->getWidth()) << "back on the knob";
 }

@@ -140,6 +140,9 @@ public:
 
     /** True while any row or header is still fading in or out. */
     bool anyFadeRunningForTest() const;
+    /** How many times the rows were laid out, and the layout a fade's frame left for the message loop, run now. */
+    int layoutPassCountForTest() const { return layoutPasses_; }
+    void flushPendingLayoutForTest() { fadeLayout_.handleUpdateNowIfNeeded(); }
     /** The "No matching shortcuts" line and the fade that shows and hides it. */
     juce::Component& getNoMatchHintForTest() { return noMatchHint_; }
     const synth::ui::FadeVisibility& getNoMatchFadeForTest() const { return *noMatchFade_; }
@@ -174,6 +177,15 @@ private:
      *  all read `layout`, so they cannot disagree about where a row is — the same "one
      *  enumeration" rule ModuleLibraryComponent::buildRows follows. */
     void rebuildLayout();
+    int layoutPasses_ = 0;
+    // Each fading row reports its own frame; the layout they ask for runs once, on the message loop's next turn.
+    struct FadeLayout : juce::AsyncUpdater {
+        explicit FadeLayout(ShortcutsSettingsTab& o)
+            : owner(o) {}
+        ~FadeLayout() override { cancelPendingUpdate(); }
+        void handleAsyncUpdate() override { owner.rebuildLayout(); }
+        ShortcutsSettingsTab& owner;
+    } fadeLayout_{*this};
 
     // One entry per thing on screen, top to bottom, in CONTENT (scrolled) coordinates.
     struct LayoutEntry {

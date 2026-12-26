@@ -6,6 +6,7 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ClipFadeGainHandlesGlideState.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
@@ -52,6 +53,9 @@ public:
         return lane_.drawnClipRect(id, lane_.getClipRect(id));
     }
     synth::ClipId keyTarget() const override { return lane_.keyboardVerbTarget(); }
+    synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override {
+        return lane_.clipEdgeRamps(track, clip);
+    }
     bool keyMatches(const juce::KeyPress& key, const char* action, const juce::KeyPress& fallback) const override {
         return lane_.matchesClipAction(key, action, fallback);
     }
@@ -218,11 +222,19 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
         active_ = handle;
         clip_ = id;
         start_ = preview_ = Values::of(*clip);
-        pressY_ = lastY_ = e.getPosition().y;
-        pressX_ = lastX_ = e.getPosition().x;
+        pressX_ = e.getPosition().x;
         effectivePx_ = effectiveXPx_ = 0.0;
         lastPublishMs_ = -1.0e9; // the first movement is heard at once
         pointer_ = e.getPosition();
+        // A fade handle at fade 0 sits a few px inside the clip's edge, so the pointer is not on the fade's end: keep
+        // that gap and the first move shifts the fade by the move, not by the gap.
+        grabDx_ = 0;
+        if (handle == Handle::FadeIn)
+            grabDx_ = e.getPosition().x -
+                      (host_.clipRect(id).getX() + (int)std::lround(clip->fadeInBeats * host_.pixelsPerBeat()));
+        else if (handle == Handle::FadeOut)
+            grabDx_ = e.getPosition().x -
+                      (host_.clipRect(id).getRight() - (int)std::lround(clip->fadeOutBeats * host_.pixelsPerBeat()));
         host_.dragStarted(id, e.getPosition());
         host_.surface().repaint();
         return true;
@@ -231,27 +243,25 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
 }
 
 void ClipFadeGainHandles::drag(const juce::MouseEvent& e) {
+    fineDrag_ = e.mods.isShiftDown();
+    dragTo(e.getPosition());
+}
+
+void ClipFadeGainHandles::dragTo(juce::Point<int> pos) {
     const auto* clip = clipWithHandles(clip_);
     if (active_ == Handle::None || clip == nullptr)
         return;
     // Every drag counts each movement as it comes, a tenth of it while Shift is held, so pressing or letting go of
     // Shift mid-drag never makes the value jump. A fade dragged with Shift is also off the grid: a fine drag lands
     // between the grid lines; without Shift it snaps as it always did.
-    const bool fine = e.mods.isShiftDown();
-    const int y = e.getPosition().y;
-    const int x = e.getPosition().x;
-    effectivePx_ += gainDragStepPx((double)(y - lastY_), fine);
-    effectiveXPx_ += gainDragStepPx((double)(x - lastX_), fine);
-    lastY_ = y;
-    lastX_ = x;
-    pointer_ = e.getPosition();
-    const double fadeX = (double)pressX_ + effectiveXPx_;
-    const double beat = fine ? host_.beatAtX(fadeX) : host_.snappedBeatAtX((int)std::lround(fadeX));
-    const bool vertical = active_ == Handle::Gain || isCurve(active_);
-    preview_ = dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat,
-                       vertical ? effectivePx_ : (double)(y - pressY_));
+    effectivePx_ += gainDragStepPx((double)(pos.y - pointer_.y), fineDrag_);
+    effectiveXPx_ += gainDragStepPx((double)(pos.x - pointer_.x), fineDrag_);
+    pointer_ = pos;
+    const double fadeX = (double)(pressX_ - grabDx_) + effectiveXPx_;
+    const double beat = fineDrag_ ? host_.beatAtX(fadeX) : host_.snappedBeatAtX((int)std::lround(fadeX));
+    preview_ = dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, effectivePx_);
     publishPreview();
-    host_.dragMoved(e.getPosition());
+    host_.dragMoved(pos);
     host_.surface().repaint();
 }
 

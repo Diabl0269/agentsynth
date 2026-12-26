@@ -1,13 +1,17 @@
 // StepGridChordLabelFitTests.cpp -- a Poly Sequencer chord name in a narrow column: it shortens along the lead-sheet
-// ladder (full name, short symbol, triad, root) and never to an ellipsis, and its hover pill stands clear of the
-// column's focus ring at every column width and on every theme.
+// ladder (full name, short symbol, triad, root) and never to an ellipsis, its hover pill stands clear of the
+// column's focus ring at every column width and on every theme, and the rendered name keeps clear space inside the
+// pill's (and a picker chip's) rounded outline.
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "Music/MusicalScale.h"
 #include "StepGridCardFixture.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridChords.h"
+#include "UI/ModuleViews/StepGrid/StepGridModel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
+#include <cmath>
 #include <iostream>
 
 std::vector<synth::theme::Theme> stepGridTestThemes(); // StepGridWrittenOutlineTests.cpp
@@ -108,6 +112,72 @@ void setPitches(SeqCard& c, const std::vector<int>& pitches) {
     c.grid->poll();
 }
 
+juce::Image render(juce::Component& component) {
+    juce::Image image(juce::Image::ARGB, juce::jmax(1, component.getWidth()), juce::jmax(1, component.getHeight()),
+                      true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    component.paintEntireComponent(g, false);
+    return image;
+}
+
+// How far `p` stands inside the rounded rectangle `r` (corner radius `radius`); negative outside.
+float depthInside(juce::Point<float> p, juce::Rectangle<float> r, float radius) {
+    const float qx = std::abs(p.x - r.getCentreX()) - (r.getWidth() * 0.5f - radius);
+    const float qy = std::abs(p.y - r.getCentreY()) - (r.getHeight() * 0.5f - radius);
+    const float outside = std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f));
+    return -(outside + std::min(std::max(qx, qy), 0.0f) - radius);
+}
+
+bool differs(juce::Colour a, juce::Colour b) {
+    const auto d = [](juce::uint8 x, juce::uint8 y) { return std::abs((int)x - (int)y); };
+    return std::max({d(a.getRed(), b.getRed()), d(a.getGreen(), b.getGreen()), d(a.getBlue(), b.getBlue())}) > 48;
+}
+
+struct Ink {
+    float minDepth = 1.0e9f; ///< The shallowest ink pixel centre, inside the outline.
+    juce::Rectangle<int> box;
+    int pixels = 0;
+};
+
+// The ink within `region` (whatever differs from `isInk`), measured against the rounded outline `outline`.
+template <typename IsInk>
+Ink measure(const juce::Image& image, juce::Rectangle<int> region, juce::Rectangle<float> outline, float radius,
+            IsInk isInk) {
+    Ink ink;
+    region = region.getIntersection(image.getBounds());
+    for (int y = region.getY(); y < region.getBottom(); ++y)
+        for (int x = region.getX(); x < region.getRight(); ++x)
+            if (isInk(x, y)) {
+                ink.minDepth = std::min(ink.minDepth, depthInside({(float)x + 0.5f, (float)y + 0.5f}, outline, radius));
+                ink.box = ink.box.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : ink.box.getUnion({x, y, 1, 1});
+                ++ink.pixels;
+            }
+    return ink;
+}
+
+void setPattern(SeqCard& c, const std::vector<std::pair<SequencerChord, int>>& steps) {
+    auto pattern = c.module->getPattern();
+    for (size_t s = 0; s < steps.size(); ++s) {
+        pattern.steps[s].chord = steps[s].first;
+        pattern.steps[s].pitch = (std::uint8_t)steps[s].second;
+        pattern.steps[s].on = true;
+    }
+    c.module->setPattern(pattern);
+    c.grid->poll();
+}
+
+// Every chord on every root, 16 to a render, so each name appears once.
+std::vector<std::vector<std::pair<SequencerChord, int>>> everyChordOnEveryRoot() {
+    std::vector<std::pair<SequencerChord, int>> all;
+    for (int chord = 0; chord < synth::kSequencerChordCount; ++chord)
+        for (int root = 0; root < 12; ++root)
+            all.emplace_back((SequencerChord)chord, 48 + root);
+    std::vector<std::vector<std::pair<SequencerChord, int>>> pages;
+    for (size_t i = 0; i < all.size(); i += 16)
+        pages.emplace_back(all.begin() + (long)i, all.begin() + (long)std::min(all.size(), i + 16));
+    return pages;
+}
+
 } // namespace
 
 TEST(StepGridChordNames, ALongNameShortensAlongTheLeadSheetLadderToItsRootNeverToAnEllipsis) {
@@ -137,7 +207,7 @@ TEST(StepGridChordNames, ALongNameShortensAlongTheLeadSheetLadderToItsRootNeverT
 TEST(StepGridChordNames, TheFullNameAndNumeralAreSpokenWhateverTheColumnShows) {
     const auto label = labelOn(SequencerChord::ScaleSeventh, 59, synth::makeScale(0, 0));
     EXPECT_EQ(label.name, "Bm7b5");
-    EXPECT_EQ(label.spoken(), "Bm7b5 (vii" + kHalfDim + "7)");
+    EXPECT_EQ(label.spoken(), "Bm7b5, chord vii" + kHalfDim + "7 of C major");
     EXPECT_EQ(labelOn(SequencerChord::Dom7, 55).spoken(), "G7") << "no scale, no numeral";
 }
 
@@ -179,9 +249,8 @@ TEST(StepGridFocusRing, EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAnd
                 const double column = (double)(width - kGutterWidth - 2) / kColumns;
                 if (c.grid->chordPillBounds(0).isEmpty()) {
                     // A column too narrow to hold the widest root inside its pill shows no labels at all; that is
-                    // only ever just above 22 px, and never on a dark theme.
-                    EXPECT_LT(column, 24.0) << theme.name << ", grid " << width << ": labels are drawn";
-                    EXPECT_FALSE(theme.isDark) << theme.name << ", grid " << width << ": labels are drawn";
+                    // only ever a little above 22 px (a little more on Daylight, whose ring is thicker).
+                    EXPECT_LT(column, theme.isDark ? 25.0 : 27.0) << theme.name << ", grid " << width << ": no labels";
                     continue;
                 }
                 firstLabelledColumn = std::min(firstLabelledColumn, column);
@@ -266,7 +335,8 @@ TEST(StepGridChordNames, LeadSheetStyleWritesTheJazzMarksAndStillShortensToTheRo
     const auto cMajor = synth::makeScale(0, 0);
     const auto content = synth::ui::stepgrid::chordPickerContent(60, cMajor);
     EXPECT_EQ(content.rows[1].chips[0].name, "C" + kDelta + "7") << "the Seventh chip follows the style";
-    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 59, cMajor).spoken(), "B" + kHalfDim + "7 (vii" + kHalfDim + "7)");
+    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 59, cMajor).spoken(),
+              "B" + kHalfDim + "7, chord vii" + kHalfDim + "7 of C major");
 
     synth::ui::stepgrid::setChordSymbolStyle(ChordSymbolStyle::standard);
     EXPECT_EQ(labelOn(SequencerChord::Maj7, 62).name, "Dmaj7");
@@ -342,7 +412,7 @@ TEST(StepGridChordNames, SpelledOutStyleWritesMinAndKeepsItOnTheNarrowRungs) {
     const auto cMajor = synth::makeScale(0, 0);
     EXPECT_EQ(synth::ui::stepgrid::chordPickerContent(62, cMajor).rows[1].chips[0].name, "Dmin7")
         << "the Seventh chip follows the style";
-    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 62, cMajor).spoken(), "Dmin7 (ii7)");
+    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 62, cMajor).spoken(), "Dmin7, chord ii7 of C major");
 }
 
 // Compact: the chart marks (DM7, F#m7, G#o-slash 7, C degree, A+), stepping down without leaving them.
@@ -360,7 +430,8 @@ TEST(StepGridChordNames, CompactStyleWritesTheChartMarksAndStillShortensToTheRoo
 
     const auto cMajor = synth::makeScale(0, 0);
     EXPECT_EQ(synth::ui::stepgrid::chordPickerContent(60, cMajor).rows[1].chips[0].name, "CM7");
-    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 59, cMajor).spoken(), "B" + kHalfDim + "7 (vii" + kHalfDim + "7)");
+    EXPECT_EQ(labelOn(SequencerChord::ScaleSeventh, 59, cMajor).spoken(),
+              "B" + kHalfDim + "7, chord vii" + kHalfDim + "7 of C major");
 }
 
 // Every style's saved name reads back as that style, and each has its own menu item.
@@ -397,4 +468,135 @@ TEST(StepGridChordNames, AStyleChangeCrossFadesTheNamesFromTheOldSpelling) {
     EXPECT_EQ(state.getProperty("chordStyleFadeFrom").toString(), "standard") << "the names fade from Standard";
     EXPECT_TRUE(state.getProperty("chordNamesShown").toString().startsWith("F#min"))
         << state.getProperty("chordNamesShown").toString();
+}
+
+// Regression test for FRO2860: some names (G#m7b5, F#m, C#dim) touched the rounded pill's outline, which the fit
+// ignored (it fitted the advance width to a pill with a full round end and a 1 px inset). Every chord name, in all four
+// styles, on every theme at column widths 22 to 80, stays at least 1 px inside the pill's rounded outline.
+TEST(StepGridChordNames, EveryChordNameStaysClearOfItsPillOutlineInEveryStyleThemeAndColumnWidth) {
+    using synth::ui::stepgrid::kChordPillRadius;
+    using synth::ui::stepgrid::kColumns;
+    using synth::ui::stepgrid::kGutterWidth;
+    SeqCard c("Poly Sequencer");
+    auto* steps = dynamic_cast<juce::AudioParameterInt*>(findParameterByID(c.module, "steps"));
+    ASSERT_NE(steps, nullptr);
+    *steps = 16;
+    const auto pages = everyChordOnEveryRoot();
+    int measured = 0;
+    for (const auto style : synth::ui::stepgrid::kChordSymbolStyles) {
+        StyleGuard guard(style);
+        for (const auto& theme : stepGridTestThemes()) {
+            AppLookAndFeel laf;
+            laf.applyTheme(theme);
+            c.grid->setLookAndFeel(&laf);
+            for (const int column : {22, 24, 26, 28, 30, 34, 40, 52, 64, 80}) {
+                c.grid->setSize(kGutterWidth + 2 + kColumns * column, c.grid->currentLayoutHeight());
+                for (const auto& page : pages) {
+                    setPattern(c, page);
+                    const auto image = render(*c.grid);
+                    for (int step = 0; step < (int)page.size(); ++step) {
+                        const auto pill = c.grid->chordPillBounds(step);
+                        if (pill.isEmpty())
+                            continue; // too narrow a column shows no names
+                        const auto where = juce::String(synth::ui::stepgrid::chordSymbolStyleToString(style)) + ", " +
+                                           theme.name + ", " + juce::String(column) + " px columns, " +
+                                           synth::ui::stepgrid::chordLabelFor(page[(size_t)step].first,
+                                                                              page[(size_t)step].second, {}, 7u, step)
+                                               .name;
+                        const int bgX =
+                            (int)std::floor(pill.getX()) - 1; // the lane beside the pill: its rows differ in shade
+                        const auto ink = measure(
+                            image, pill.getSmallestIntegerContainer().expanded(1), pill, kChordPillRadius,
+                            [&](int x, int y) { return differs(image.getPixelAt(x, y), image.getPixelAt(bgX, y)); });
+                        ASSERT_GT(ink.pixels, 0) << where << ": no name drawn";
+                        EXPECT_GE(ink.minDepth, 1.0f) << where << ": text ink " << ink.box.toString()
+                                                      << " is closer than 1 px to the pill " << pill.toString();
+                        ++measured;
+                    }
+                }
+            }
+            c.grid->setLookAndFeel(nullptr);
+        }
+    }
+    EXPECT_GT(measured, 1000);
+}
+
+// The picker's chips: the same clear space inside the 4 px rounded chip, in every style and theme.
+TEST(StepGridChordNames, EveryChipNameStaysClearOfItsChipOutlineInEveryStyleAndTheme) {
+    const auto cMajor = synth::makeScale(0, 0);
+    int measured = 0;
+    for (const auto style : synth::ui::stepgrid::kChordSymbolStyles) {
+        StyleGuard guard(style);
+        for (const auto& theme : stepGridTestThemes()) {
+            AppLookAndFeel laf;
+            laf.applyTheme(theme);
+            for (int root = 48; root < 60; ++root) {
+                const auto content = synth::ui::stepgrid::chordPickerContent(root, cMajor);
+                synth::ui::StepGridChordPicker picker(content, SequencerChord::Random);
+                picker.setLookAndFeel(&laf);
+                picker.setSize(synth::ui::StepGridChordPicker::kWidth, 600);
+                const auto image = render(picker);
+                // What an empty chip looks like: its fill and 1 px border, drawn as the picker draws them.
+                juce::Image empty(juce::Image::ARGB, image.getWidth(), image.getHeight(), true,
+                                  juce::SoftwareImageType());
+                {
+                    juce::Graphics g(empty);
+                    g.fillAll(theme.colors.surfaceHi);
+                    for (int r = 0; r < (int)content.rows.size(); ++r)
+                        for (int k = 0; k < (int)content.rows[(size_t)r].chips.size(); ++k) {
+                            const auto bounds = picker.chipBounds(r, k).toFloat();
+                            g.setColour(theme.colors.surface);
+                            g.fillRoundedRectangle(bounds, 4.0f);
+                            g.setColour(theme.colors.border);
+                            g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 1.0f);
+                        }
+                }
+                for (int r = 0; r < (int)content.rows.size(); ++r)
+                    for (int k = 0; k < (int)content.rows[(size_t)r].chips.size(); ++k) {
+                        if (content.rows[(size_t)r].chips[(size_t)k].chord == SequencerChord::Random)
+                            continue; // the current chord's chip is lit
+                        const auto chip = picker.chipBounds(r, k);
+                        const auto ink = measure(image, chip, chip.toFloat(), 4.0f, [&](int x, int y) {
+                            return differs(image.getPixelAt(x, y), empty.getPixelAt(x, y));
+                        });
+                        const auto where = theme.name + ", chip " + content.rows[(size_t)r].chips[(size_t)k].name;
+                        ASSERT_GT(ink.pixels, 0) << where;
+                        EXPECT_GE(ink.minDepth, 1.0f)
+                            << where << ": text ink " << ink.box.toString() << " in chip " << chip.toString();
+                        ++measured;
+                    }
+                picker.setLookAndFeel(nullptr);
+            }
+        }
+    }
+    EXPECT_GT(measured, 500);
+}
+
+// Regression test for FRO2852: the pill drew the roman numeral beside the name; a lone "I" read as a stray stroke. The
+// pill now holds the name alone, centred; the numeral lives in the tooltip and the screen-reader text, in words.
+TEST(StepGridChordNames, TheChordPillShowsTheNameAloneAndTheNumeralIsSpokenInWords) {
+    SeqCard c("Poly Sequencer");
+    c.useOwnKey();
+    c.setChoice("scale", "Major");
+    setPattern(c, {{SequencerChord::ScaleTriad, 60}});
+    c.grid->setSize(synth::ui::stepgrid::kGutterWidth + 2 + synth::ui::stepgrid::kColumns * 40,
+                    c.grid->currentLayoutHeight());
+    c.grid->poll();
+    const auto pill = c.grid->chordPillBounds(0);
+    ASSERT_FALSE(pill.isEmpty());
+    const auto image = render(*c.grid);
+    const int bgX = (int)std::floor(pill.getX()) - 1; // the lane beside the pill: its rows differ in shade
+    const auto ink = measure(image, pill.getSmallestIntegerContainer(), pill, synth::ui::stepgrid::kChordPillRadius,
+                             [&](int x, int y) { return differs(image.getPixelAt(x, y), image.getPixelAt(bgX, y)); });
+    ASSERT_GT(ink.pixels, 0);
+    const int nameWidth = (int)std::ceil(AppLookAndFeel::uiTextWidth("C", 11.0f));
+    EXPECT_LE(ink.box.getWidth(), nameWidth) << "only the C is drawn, no numeral beside it: " << ink.box.toString();
+    EXPECT_LE(std::abs((float)ink.box.getCentreX() - pill.getCentreX()), 1.0f) << "the name is centred in the pill";
+
+    const auto label =
+        synth::ui::stepgrid::chordLabelFor(SequencerChord::ScaleTriad, 60, synth::makeScale(0, 0), 7u, 0);
+    EXPECT_EQ(label.name, "C");
+    EXPECT_EQ(label.numeral, "I");
+    EXPECT_EQ(label.spoken(), "C, chord I of C major");
+    EXPECT_NE(c.grid->describeFocus().indexOf(", C, chord I of C major, "), -1) << c.grid->describeFocus();
 }

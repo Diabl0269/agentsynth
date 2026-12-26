@@ -1,0 +1,43 @@
+# The purple dot on a transport button now explains itself (FRO2985): hovering a MIDI-mapped Play/Stop shows its own
+# text plus a line "MIDI: <assignment>"; Forget MIDI takes the dot and the line away. Check 1: Loop, unmapped, keeps its
+# plain tooltip. Check 2: Play/Stop, mapped, the tooltip names the knob. Check 3: after Forget MIDI
+# the tooltip is back to the plain text.
+#
+# What a user does: has Play/Stop assigned to Knob 1 of a controller (fixture profile
+# MidiRemoteTransportMapped/Controllers/wide-test-controller.json; test mode opens no MIDI device, so a learn cannot be
+# driven), opens the Timeline, hovers Loop and Play/Stop, then right-clicks Play/Stop and takes Forget MIDI.
+record: true
+motion: true
+pop_check: {off: "the proof is the tooltip text and the dot, not a pop-up opening"}
+save_project: transport-midi-mapped-tooltip
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteTransportMapped"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {id: timelineTransportPlayStop, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 700, y: 500}
+  - hover: {id: timelineTransportLoop}
+  - wait: {settleMs: 1500}
+  - expect: {id: timelineTransportLoop, tooltip: "Loop  (l)"}
+  - mark: {check: 1, name: unmapped-loop-plain-tooltip}
+  - hover: {id: window, x: 700, y: 500}
+  - hover: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 1500}
+  - expect: {id: timelineTransportPlayStop, contains: {tooltip: "MIDI: Knob 1 on Wide Controller"}, within_ms: 2000}
+  - expect: {id: timelineTransportPlayStop, contains: {tooltip: "Play / Stop"}}
+  - mark: {check: 2, name: mapped-tooltip-names-the-knob}
+  - click: {id: timelineTransportPlayStop, button: right}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: window, name: after-menu}
+  - hover: {id: window, x: 700, y: 500}
+  - hover: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 1500}
+  - expect: {id: timelineTransportPlayStop, tooltip: "Play / Stop  (Space)", within_ms: 2000}
+  - mark: {check: 3, name: forget-restores-plain-tooltip}

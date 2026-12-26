@@ -2,6 +2,7 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
+#include "SongSteering.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/ButtonStyles.h"
@@ -82,6 +83,14 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
             actions.onListToggled(openTargetMs > 0.0f);
     };
     addAndMakeVisible(box);
+    addChildComponent(offer);
+    offer.onAction = [this](int serial, SongChangeOfferView::Action action) {
+        if (actions.onOffer)
+            actions.onOffer(serial, action);
+    };
+    offer.onHeightChanged = [this] { layoutChanged(); };
+    offerFade_.setFadeOutMs(synth::ui::FadeVisibility::kFadeInMs); // the rows below glide as slowly as they opened
+    offerFade_.onFrame = [this] { layoutChanged(); };
     addAndMakeVisible(cancelButton);
     cancelButton.setTitle("Cancel song build");
     cancelButton.setTooltip("Stop building; the uses are not returned");
@@ -166,11 +175,13 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     commentFade_.onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
 
+    summary.onLayoutChanged = [this] { layoutChanged(); };
     syncBlocks();
     setListOpen(session.listOpen, false);
     detailsFold.setOpen(false);
     progressShown = session.model.progress();
     refresh();
+    summary.sectionDetails().bind(session.openSection);
     if (session.phase == SongSession::Phase::built) {
         if (session.detailsOpen)
             setDetailsOpen(true, false);
@@ -232,7 +243,7 @@ void BuildStepsCard::refresh() {
         const int cur = m.currentIndex();
         if (cur >= 0) {
             const auto& step = m.steps()[(size_t)cur];
-            nowLabel.setText(step.info.label, juce::dontSendNotification);
+            nowLabel.setText(stepLabel(step.info), juce::dontSendNotification);
             const auto kind = m.isFixing() ? songsteps::StepKind::fix : step.info.kind;
             icon.setKind(kind);
             icon.setColour(synth::ui::stepKindColour(c, kind));
@@ -258,7 +269,7 @@ void BuildStepsCard::refresh() {
         headerLabel.setText(cancelled ? "Build cancelled" : "Build stopped", juce::dontSendNotification);
         nowLabel.setText(cancelled ? juce::String("You cancelled this build.") : session.failureText,
                          juce::dontSendNotification);
-        const int units = session.reply.units;
+        const int units = session.usesToSay > 0 ? session.usesToSay : session.reply.units;
         // Cancel keeps the build's uses spent (the server stops refunding when the app leaves), and the
         // Cancel tooltip says so; a build that failed on the server's side still says its uses were returned.
         juce::String useLine;
@@ -284,6 +295,7 @@ void BuildStepsCard::refresh() {
     stepsFold.setVisible(m.total() > 0);
     box.setVisible(m.total() > 0 && openMs > 0.0f);
     cancelFade_.setShown(building);
+    refreshOffer(building || built);
     detailsFoldFade_.setShown(phase == SongSession::Phase::built);
     thumbsFade_.setShown(phase == SongSession::Phase::built);
     applyAgainFade_.setShown(built && session.canApplyAgain);
@@ -525,6 +537,11 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         y += kGap;
     }
 
+    // The change being talked about opens at its full size, and the rows under it glide down as it fades in.
+    if (apply)
+        offer.setBounds(kPadding, y, inner, offer.heightFor(inner));
+    y += offerSlot(inner);
+
     // Fold two (built): Details, and under everything the thumbs and their comment.
     if (apply) {
         detailsFold.setBounds(kPadding, y, inner, synth::ui::kFoldSectionHeaderHeight);
@@ -572,6 +589,25 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         conflict.setBounds(kPadding, y, inner, conflict.heightFor(inner));
     y += conflictSlot(inner);
     return y - kGap + kPadding;
+}
+
+int BuildStepsCard::offerSlot(int width) {
+    return offerFade_.progress() > 0.0f
+               ? juce::roundToInt((float)(offer.heightFor(width) + kGap) * offerFade_.progress())
+               : 0;
+}
+
+void BuildStepsCard::refreshOffer(bool canShow) {
+    const bool shown = canShow && session.steering != nullptr && session.steering->view.shown;
+    if (shown)
+        offer.setView(session.steering->view);
+    offer.applyColours(*this);
+    offerFade_.setShown(shown);
+}
+
+// A part made again says so ("Rewriting Bass"); every other step keeps the server's words.
+juce::String BuildStepsCard::stepLabel(const songsteps::StepInfo& step) const {
+    return session.steering != nullptr ? session.steering->labelOf(step) : step.label;
 }
 
 int BuildStepsCard::conflictSlot(int width) const {

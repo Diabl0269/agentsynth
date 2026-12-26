@@ -232,15 +232,18 @@ bool AIIntegrationService::applyPatch(const juce::String& jsonString, bool merge
     // With an undo manager installed the apply is wrapped in a snapshot transaction so Cmd+Z restores the
     // user's previous patch; without one (e.g. tests that construct the service standalone) it applies directly.
     // A routed apply may mint macro ports, so its one undo step captures the macros with the graph.
-    if (routed)
-        return undoManager->recordAIPatchWithMacros(audioGraph, *routingMacros, mergeMode ? "AI merge" : "AI patch",
-                                                    applyNow, notifyAboutToApply, notifyApplied);
-    if (undoManager != nullptr) {
-        return undoManager->recordAIPatch(audioGraph, mergeMode ? "AI merge" : "AI patch", applyNow, notifyAboutToApply,
-                                          notifyApplied);
-    }
-
-    return applyNow();
+    const auto* const stepName = mergeMode ? "AI merge" : "AI patch";
+    bool applied = false;
+    runWithRestoreMotion(/*nodesComeBack=*/false, [&] {
+        if (routed)
+            applied = undoManager->recordAIPatchWithMacros(audioGraph, *routingMacros, stepName, applyNow,
+                                                           notifyAboutToApply, notifyApplied);
+        else if (undoManager != nullptr)
+            applied = undoManager->recordAIPatch(audioGraph, stepName, applyNow, notifyAboutToApply, notifyApplied);
+        else
+            applied = applyNow();
+    });
+    return applied;
 }
 
 // The agent read the whole patch (get_patch), never the chat's collapsed or local-model view, so the chat's last

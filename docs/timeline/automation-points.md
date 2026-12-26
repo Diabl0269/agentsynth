@@ -19,7 +19,7 @@ a filled accent dot; unselected points keep the curve's colour.
 | Plain drag on empty space | Box select, replacing the selection; Shift/Cmd/Ctrl + drag adds to it |
 | Click empty space (no drag) | Clear the selection; double-click still adds a point |
 | Double-click a point | Remove just that point (the same path as Delete: one undo step, the next point takes the selection); never adds one |
-| Return | Open the value field on the cursor point to type its exact value |
+| Return | Open the value field on the cursor point to type its exact value ([the other ways in](automation.md#typing-a-points-value)) |
 | Escape | Clear the selection (the key is consumed only when something was selected) |
 | Delete / Backspace | Remove the selected points, one undo step |
 | Cmd+A, Cmd+C, Cmd+X, Cmd+V | The app's Select All / Copy / Cut / Paste commands, routed to the focused lane editor through `EditSurface::AutomationLane`; Duplicate and Repeat are inactive there |

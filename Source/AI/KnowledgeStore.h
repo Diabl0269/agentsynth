@@ -17,6 +17,8 @@ namespace synth {
 
 class KnowledgeStore : public juce::ChangeBroadcaster {
 public:
+    static constexpr int kMaxGlobalNotes = 200; // a hand-edited or imported file cannot grow the list without end
+
     /** `globalFile` is where the everywhere-notes and the master switch are kept (empty: nothing is read or written,
      *  which is what a test with no files wants). It is read at once. */
     explicit KnowledgeStore(juce::File globalFile = {});
@@ -50,7 +52,8 @@ public:
     // ---- Editing (each is one recorded change) ----
     /** Adds a note at the end; returns its id, or empty when the text is empty after trimming. */
     juce::String addNote(const juce::String& text, knowledge::Reach reach);
-    /** New text and reach for a note; it becomes "From you". False when the id is unknown or the text is empty. */
+    /** New text and reach for a note; it becomes "From you" and loses its reason. False when the id is unknown or the
+     * text is empty. */
     bool editNote(const juce::String& id, const juce::String& text, knowledge::Reach reach);
     bool setNoteEnabled(const juce::String& id, bool enabled);
     /** Removes the note; false when the id is unknown. */
@@ -58,10 +61,18 @@ public:
     void setMasterOn(bool on);
     void setSongOn(bool on);
     void setLearnFromEditsOn(bool on);
-    /** Removes every Learned note (notes the user wrote stay) as one change; returns how many went. */
+    struct ImportResult {
+        juce::StringArray addedIds; // in list order
+        int alreadyHere = 0;        // the user has a note with the same words (case and spaces aside)
+        int noRoom = 0;             // past kMaxGlobalNotes
+    };
+    /** Adds the words and reasons of `notes` at the end as one change: each switched on, applying everywhere and marked
+     *  Imported whatever it says. A note whose words are already here is left out. */
+    ImportResult importNotes(const std::vector<knowledge::Note>& notes);
+    /** Removes every Learned note (notes the user wrote or imported stay) as one change; returns how many went. */
     int removeLearnedNotes();
-    /** Removes every note that applies everywhere (the user's own and Learned) as one change; this song's notes stay,
-     *  they belong to the project. Returns how many went. */
+    /** Removes every note that applies everywhere (written, imported and Learned) as one change; this song's notes
+     * stay, they belong to the project. Returns how many went. */
     int removeAllGlobalNotes();
 
     // ---- Undo support: what the app's undo steps call. No recorder call, no new step. ----
@@ -75,6 +86,12 @@ public:
     using Recorder =
         std::function<void(const knowledge::State& before, const knowledge::State& after, bool songScoped)>;
     void setRecorder(Recorder recorder) { recorder_ = std::move(recorder); }
+    /** What an Undo button next to the notes does: the app's own undo. */
+    void setUndo(std::function<void()> undo) { undo_ = std::move(undo); }
+    void undoLastEdit() const {
+        if (undo_)
+            undo_();
+    }
 
     // ---- The project ----
     /** What the project file keeps of the state now. */
@@ -95,6 +112,7 @@ private:
     bool restoring_ = false;
     bool learnOn_ = true;
     Recorder recorder_;
+    std::function<void()> undo_;
 };
 
 } // namespace synth

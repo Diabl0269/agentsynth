@@ -1,0 +1,35 @@
+# Choosing Automate on a knob used to reset it to its factory default the moment the lane was made (Filter resonance
+# turned up to 35% dropped back to its default), so the sound changed. Now the knob stays where it was set and the
+# new lane's flat line starts at that value.
+#
+# What a user does: opens a project with a Filter card, turns Resonance up away from its default, right-clicks it and
+# chooses Automate: the knob keeps its value and the new lane's line sits at that height. Cmd+Z removes the lane and
+# the knob still holds the value.
+record: true
+motion: true
+pop_check: {off: "setup steps (selecting the knob, stepping its value by key, the right-click menu) change instantly by design; the check is on the value the lane leaves behind"}
+save_project: "FRO2884 automate keeps value"
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Filter > Resonance"}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - key: {keys: up}
+  - wait: {settleMs: 300}
+  - remember: {id: "card:Filter > Resonance", as: turned}
+  - click: {id: "card:Filter > Resonance", button: right}
+  - wait: {settleMs: 500}
+  # menu: Modulate, Automate
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Filter > Resonance", value: {remembered: turned}}
+  - mark: {check: 1, name: automate-keeps-value}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Filter > Resonance", value: {remembered: turned}}

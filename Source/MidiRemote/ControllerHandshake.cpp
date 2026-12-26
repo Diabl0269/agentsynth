@@ -62,6 +62,26 @@ juce::String applyHandshakePortHint(const juce::String& deviceName, const juce::
     return tokens.joinIntoString(" ");
 }
 
+std::optional<ControllerProfile::Input>
+findHandshakePortInput(const ControllerProfile& profile, const std::vector<ControllerProfile::Input>& availableInputs) {
+    const juce::String& port = profile.handshake.port;
+    if (port.isEmpty() || profile.isVirtual() || profile.input.name.contains(port))
+        return std::nullopt;
+    const juce::String wanted = applyHandshakePortHint(profile.input.name, port);
+    if (wanted == profile.input.name)
+        return std::nullopt;
+    return findByPredicate(availableInputs, [&](const ControllerProfile::Input& i) { return i.name == wanted; });
+}
+
+bool retargetInputToHandshakePort(ControllerProfile& profile,
+                                  const std::vector<ControllerProfile::Input>& availableInputs) {
+    const auto target = findHandshakePortInput(profile, availableInputs);
+    if (!target)
+        return false;
+    profile.input = *target;
+    return true;
+}
+
 // Resolves the MIDI OUTPUT a profile's handshake should be sent to, given `input` (the profile's
 // own `input` device), an optional `portHint` (ControllerProfile::Handshake::port), and every
 // output the app can currently see. CoreMIDI gives an input/output pair for the SAME physical port

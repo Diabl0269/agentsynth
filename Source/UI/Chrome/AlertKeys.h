@@ -9,7 +9,8 @@ namespace synth::ui {
  *
  *  JUCE gives the default button a window-wide Return shortcut, which also clicks it when the key is released, so
  *  Return on a focused "Keep" button would press "Remove" as well. The shortcut is taken away and Return is handled by
- *  whoever holds the keys. Call once, after the last button is added (`PopupMotion::attach` does it for every alert).
+ *  whoever holds the keys. A window that asks for text opens in its field, ready to type. Call once, after the last
+ * button is added (`PopupMotion::attach` does it for every alert).
  */
 void installAlertKeys(juce::AlertWindow& alert);
 

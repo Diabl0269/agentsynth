@@ -29,6 +29,7 @@ struct MixerRowLook {
     float y = 0.0f;
     float dim = 0.0f;
     juce::String name;
+    float reveal = 0.0f; // how far the row's icons are out (MixerRowReveal)
 };
 
 /** The insert and send rows added to one column. The panel keeps it: the column and its lists are rebuilt on edits. */
@@ -57,6 +58,7 @@ public:
         juce::String name;
         bool sourcesBadge = false; // the header badges the replaced column showed, which the new one fades from
         int receivesCount = 0;
+        bool linked = false; // the replaced column showed the link chip
         juce::String eqUuid; // the EQ the curve showed, empty when none
         float eqDim = 0.0f;  // how dimmed it was drawn
     };

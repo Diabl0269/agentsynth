@@ -1,0 +1,31 @@
+name: Retry Release
+
+# GitHub sometimes finds no hosted runner for a job (mostly macOS arm64) and cancels it before any step runs.
+# This re-runs those jobs of a main-branch release build. See docs/development/releases.md.
+on:
+  workflow_run:
+    workflows: ["Build and Release"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Retry jobs that got no runner
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Re-run jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/retry-release-runners.sh "$RUN_ID"

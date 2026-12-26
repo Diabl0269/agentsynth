@@ -90,12 +90,14 @@ inline std::vector<std::int64_t> blocksBetween(const std::vector<PlacedSpan>& pl
  *  opened once at the landing and everything from there on moves later by L, but only when the span [landing,
  *  landing + L) overlaps another block (the originals of a copy stay and count) or a clip (`clips`: every clip's span;
  * music that sits loose between blocks is never covered): a free span opens nothing. A move always opens it (the blocks
- * past both places net out, so a move into a free spot moves nothing else). The landing snaps to a neighbour's start or
- * end within kBoundarySnapPx, else to the nearest bar; with the group's left edge over another block it goes before
- * that block until the group's centre passes the block's centre where it was drawn before the drag (the way a dragged
- * track passes a neighbour), then after it. It is never inside another block. A copy closes nothing up. Cover: the
- * landing is sectionstrip::dropBeat against the other blocks as they are; a block is covered only when it overlaps a
- * member's landed place, what sits between landed members is left alone. */
+ * past both places net out, so a move into a free spot moves nothing else). A copy closes nothing up. Cover: the other
+ * blocks stay as they are; a block is covered only when it overlaps a member's landed place, what sits between landed
+ * members is left alone.
+ *
+ *  Both land by sectionstrip::dropBeat: on the spot nearest to the group's left edge, never inside another block.
+ *  `rawStart` and the landing are both in the layout AFTER the drop, so for a move they are measured against the
+ *  closed-up blocks: dragged right, a block passes a neighbour when its right edge passes the neighbour's middle as
+ *  drawn; dragged left, when its left edge does. A move may always land back on its own start. */
 inline DropPlan planGroupDrop(const std::vector<PlacedSpan>& placements, const std::vector<std::int64_t>& dragged,
                               double rawStart, bool copy, bool makeRoom, double gridBeats, double pixelsPerBeat,
                               const std::vector<Span>& clips = {}) {
@@ -126,7 +128,6 @@ inline DropPlan planGroupDrop(const std::vector<PlacedSpan>& placements, const s
         std::int64_t id;
         double start; // in the layout the landing is chosen in
         double length;
-        double restMid; // its centre where it is drawn before the drag
     };
     std::vector<Basis> basis;
     std::vector<Span> spans;
@@ -136,27 +137,13 @@ inline DropPlan planGroupDrop(const std::vector<PlacedSpan>& placements, const s
         double start = placement.start;
         if (closesGap && placement.start >= groupEnd - kBarEpsilon)
             start -= length;
-        basis.push_back({placement.id, start, placement.length, placement.start + placement.length * 0.5});
+        basis.push_back({placement.id, start, placement.length});
         spans.push_back({start, start + placement.length});
     }
 
-    double landing = 0.0;
-    if (makeRoom) {
-        const Basis* over = nullptr;
-        for (const auto& other : basis)
-            if (rawStart > other.start + kBarEpsilon && rawStart < other.start + other.length - kBarEpsilon)
-                over = &other;
-        if (over != nullptr) {
-            const double centre = rawStart + length * 0.5;
-            landing = centre > over->restMid ? over->start + over->length : over->start;
-        } else {
-            // A copy may also snap its right edge to a block's left edge (just before the original).
-            landing = dropBeat(rawStart, length, gridBeats, pixelsPerBeat, spans, false, copy);
-        }
-    } else {
-        landing = dropBeat(rawStart, length, gridBeats, pixelsPerBeat, spans);
-    }
-    plan.landing = std::max(0.0, landing);
+    // A copy that makes room may also snap its right edge to a block's left edge (just before the original).
+    plan.landing = std::max(0.0, dropBeat(rawStart, length, gridBeats, pixelsPerBeat, spans, !makeRoom, copy,
+                                          copy ? std::nullopt : std::optional<double>(firstStart)));
 
     for (const auto& member : members)
         plan.group.emplace_back(member.id, plan.landing + (member.start - firstStart));

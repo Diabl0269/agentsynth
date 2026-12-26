@@ -5,6 +5,7 @@
 // same component. Each edit is checked on the rebuilt card itself. The per-type store's binding to the
 // canvas's cards is tested here too.
 
+#include "../../../TestWait.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "CardLayoutEditorTestHelpers.h"
 #include "Modules/FilterModule.h"
@@ -116,6 +117,11 @@ TEST(CardLayoutEditorBuiltIn, ASegmentedChoiceIsOfferedForAShortChoice) {
 TEST(CardLayoutEditorBuiltIn, AddGroupAndATitleDrawAHeaderRowOnTheCardAndMeasureMatchesApply) {
     EditorCanvas rig;
     const auto id = addAutomaticFilter(rig);
+    // The last control is Morph Z, on the card only in the Custom type's 3D.
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(rig.canvas.processor(id), "filterType")) =
+        FilterModule::kCustomTypeIndex;
+    *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(rig.canvas.processor(id), "morph3d")) = true;
+    synth::test::flushMessageQueue();
     const int heightBefore = rig.card(id)->getHeight();
     auto* editor = rig.openList(id);
     ASSERT_NE(editor, nullptr);

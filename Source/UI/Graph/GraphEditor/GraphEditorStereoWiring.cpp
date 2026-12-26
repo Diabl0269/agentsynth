@@ -13,6 +13,7 @@
 #include "Modules/AudioInputModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/VCAModule.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
 #include <functional>
@@ -651,7 +652,11 @@ void GraphEditor::handleModuleResized(ModuleComponent* moduleComp) {
     //    carries anything (the module silences hidden channels) — with no jack to unplug it from.
     //    No undo transaction is opened here: the parameter gesture that changed the count already
     //    snapshots the whole graph before and after, so this is part of that single undo step.
-    if (auto* mb = dynamic_cast<ModuleBase*>(moduleComp->getModule())) {
+    //    A hosted plugin with no live instance (asleep, still loading, failed or missing) shows placeholder jacks:
+    //    they say nothing about its real ones, so its cables wait for the instance.
+    const auto* hosted = dynamic_cast<const synth::HostedPluginModule*>(moduleComp->getModule());
+    const bool jacksUnknown = hosted != nullptr && hosted->getIdentity().isValid() && !hosted->hasInstance();
+    if (auto* mb = dynamic_cast<ModuleBase*>(moduleComp->getModule()); mb != nullptr && !jacksUnknown) {
         // A knob-only target (a plugin parameter's modulation slot) has no jack at all: its cable lands on the knob.
         std::set<int> knobOnlyChannels;
         for (const auto& target : mb->getModulationTargets())

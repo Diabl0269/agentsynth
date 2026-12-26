@@ -143,11 +143,13 @@ class StallTests(unittest.TestCase):
             self.assertIn("limit is 600 ms", runner_realism.stall_message(mock.Mock(slowest=(2000, 2000, "key")), 200))
 
     def test_the_load_factor_is_one_on_an_idle_machine_and_the_load_per_core_when_busy(self):
-        with mock.patch.object(runner_realism.os, "getloadavg", lambda: (0.5, 0, 0)):
-            self.assertEqual(REAL_LOAD_FACTOR(), 1.0)
-        with mock.patch.object(runner_realism.os, "getloadavg", lambda: (32.0, 0, 0)), \
-                mock.patch.object(runner_realism.os, "cpu_count", lambda: 16):
-            self.assertEqual(REAL_LOAD_FACTOR(), 2.0)
+        import runner_load
+        with mock.patch.object(runner_load, "contention", lambda: 1.0):
+            with mock.patch.object(runner_load.os, "getloadavg", lambda: (0.5, 0, 0)):
+                self.assertEqual(REAL_LOAD_FACTOR(), 1.0)
+            with mock.patch.object(runner_load.os, "getloadavg", lambda: (32.0, 0, 0)), \
+                    mock.patch.object(runner_load.os, "cpu_count", lambda: 16):
+                self.assertEqual(REAL_LOAD_FACTOR(), 2.0)
 
     def test_a_longer_limit_lets_a_slow_step_pass(self):
         text = self.CLICK % "max_step_ms: {ms: 500, reason: loads a big plugin}\n"

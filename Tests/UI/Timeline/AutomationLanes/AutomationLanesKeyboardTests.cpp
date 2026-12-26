@@ -6,6 +6,7 @@
 
 #include "AutomationLanesMenuFixture.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/RowTabWalk.h"
 
 using namespace lane_menu_test;
 using namespace automation_lanes_test;
@@ -167,6 +168,56 @@ TEST(AutomationLanesKeyboardTest, AControlChipHandsUpAndDownToTheRowWhichStepsTh
     EXPECT_EQ(f.stop(), nullptr);
     EXPECT_TRUE(header.keyPressed(downKey())) << "on the row itself Down steps";
     EXPECT_EQ(f.stop(), &f.header(f.res));
+}
+
+// Tab is the app's step to its next area: only the row's own walk makes a lane header's controls reachable.
+TEST(AutomationLanesKeyboardTest, TabWalksALaneHeadersControlsThenLeavesIt) {
+    KeyboardPanel p;
+    auto& header = p.header(p.cutoff);
+    const auto tab = plainKey(juce::KeyPress::tabKey);
+    const juce::KeyPress shiftTab(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0);
+    EXPECT_TRUE(header.keyPressed(tab)) << "into the row";
+    EXPECT_FALSE(header.keyPressed(shiftTab)) << "off its top, to the area before";
+
+    std::vector<juce::Component*> forward;
+    for (juce::Component* at = &header; at != nullptr; at = synth::ui::rowTabTarget(header, at, true))
+        forward.push_back(at);
+    juce::StringArray titles;
+    for (auto* c : forward)
+        titles.add(c->getTitle());
+    EXPECT_EQ(titles.joinIntoString("|"), "cutoff automation lane|Change parameter of cutoff|Read / Write|Add mod|"
+                                          "More actions");
+    std::vector<juce::Component*> back;
+    for (juce::Component* at = forward.back(); at != nullptr; at = synth::ui::rowTabTarget(header, at, false))
+        back.insert(back.begin(), at);
+    EXPECT_EQ(back, forward);
+
+    forward[2]->setEnabled(false);
+    forward[3]->setVisible(false);
+    EXPECT_EQ(synth::ui::rowTabTarget(header, forward[1], true), forward[4]) << "disabled and hidden controls are none";
+}
+
+TEST(AutomationLanesKeyboardTest, TheRowsTabWalkFollowsARebinding) {
+    ShortcutManager manager;
+    KeyboardPanel p;
+    ModulatorInfo info;
+    info.sourceUuid = "lfo-1";
+    info.sourceTitle = "LFO 1";
+    info.isLfo = true;
+    info.attenuverterUuid = "atten-1";
+    info.paramId = "cutoff";
+    info.targetChannel = 2;
+    p.host.modulators = {info};
+    p.panel.setTrackAutomationExpanded(p.bass, false);
+    p.panel.setTrackAutomationExpanded(p.bass, true);
+    p.panel.setShortcutManager(&manager);
+    auto* modRow = p.panel.modulatorRowForTest(p.cutoff, 0);
+    ASSERT_NE(modRow, nullptr);
+    manager.setBinding("focusNextRegion", juce::KeyPress(juce::KeyPress::F6Key));
+    for (juce::Component* row : {(juce::Component*)&p.header(p.cutoff), (juce::Component*)modRow}) {
+        EXPECT_FALSE(row->keyPressed(plainKey(juce::KeyPress::tabKey))) << row->getTitle();
+        EXPECT_TRUE(row->keyPressed(juce::KeyPress(juce::KeyPress::F6Key))) << row->getTitle();
+    }
 }
 
 TEST(AutomationLanesKeyboardTest, ScreenReadersGetEachLanesNameAndTheRowsAreFocusable) {

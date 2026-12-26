@@ -1,5 +1,6 @@
 #include "MacroFace.h"
 #include "MacroSet.h"
+#include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include <algorithm>
 
@@ -146,6 +147,24 @@ juce::String validateMacroFace(const MacroFace& face, const std::set<juce::Strin
         }
     }
     return {};
+}
+
+// "poly" is a wiring mode, not a control. A Macros module has 16 knobs' worth of parameters; only those it shows count.
+bool macroFaceDraws(const ModuleBase& module, const juce::RangedAudioParameter& param) {
+    if (param.paramID == "poly")
+        return false;
+    if (dynamic_cast<const juce::AudioParameterFloat*>(&param) == nullptr &&
+        dynamic_cast<const juce::AudioParameterInt*>(&param) == nullptr &&
+        dynamic_cast<const juce::AudioParameterChoice*>(&param) == nullptr &&
+        dynamic_cast<const juce::AudioParameterBool*>(&param) == nullptr)
+        return false;
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module);
+    if (macros == nullptr)
+        return true;
+    for (int i = 0; i < macros->getMacroCount(); ++i)
+        if (param.paramID == "macro" + juce::String(i + 1))
+            return true;
+    return false;
 }
 
 MacroFaceParamLookup macroFaceParamsInGraph(juce::AudioProcessorGraph& graph) {

@@ -15,6 +15,9 @@ namespace {
 // an LLM generation call — nowhere near RemoteProvider's 240s ceiling. 15s is generous for a
 // same-region service and still fails fast if the host is unreachable.
 constexpr int kRequestTimeoutMs = 15000;
+// Most pages one history list or one chat is followed for (50 chats or 200 messages each): a stop for a server
+// that never ends its cursor chain.
+constexpr int kMaxHistoryPages = 100;
 
 juce::String urlEncode(const juce::String& value) { return juce::URL::addEscapeChars(value, true); }
 
@@ -349,6 +352,7 @@ AuthClient::EntitlementResult AuthClient::fetchEntitlement(const juce::String& a
         return result;
     }
 
+    result.httpStatus = http.httpStatus;
     if (http.httpStatus != 200) {
         result.transportError = "Error: /v1/entitlement failed (HTTP " + juce::String(http.httpStatus) + ").";
         return result;
@@ -394,6 +398,7 @@ AuthClient::fetchPromptLearningPreference(const juce::String& accessToken, const
         return result;
     }
 
+    result.httpStatus = http.httpStatus;
     if (http.httpStatus != 200) {
         result.transportError = "Error: /v1/prompt-learning failed (HTTP " + juce::String(http.httpStatus) + ").";
         return result;
@@ -432,6 +437,7 @@ AuthClient::setPromptLearningPreference(const juce::String& accessToken, bool op
         return result;
     }
 
+    result.httpStatus = http.httpStatus;
     if (http.httpStatus != 200) {
         result.transportError = "Error: PUT /v1/prompt-learning failed (HTTP " + juce::String(http.httpStatus) + ").";
         return result;
@@ -457,41 +463,60 @@ AuthClient::ListConversationsResult AuthClient::listConversations(const juce::St
     juce::StringPairArray headers;
     headers.set("Authorization", "Bearer " + accessToken);
 
-    const auto http = performHttp("GET", host + "/v1/conversations", headers, {}, kRequestTimeoutMs, cancelled);
+    // The server pages the list (data.nextCursor, null on the last page). Follow it until null so a long history
+    // shows every chat. An old server sends no cursor, which reads as one and only page.
+    juce::String cursor;
+    juce::StringArray seenCursors;
+    for (int page = 0; page < kMaxHistoryPages; ++page) {
+        juce::String url = host + "/v1/conversations";
+        if (cursor.isNotEmpty())
+            url += "?cursor=" + juce::URL::addEscapeChars(cursor, true);
 
-    if (http.transportFailed || http.timedOut) {
-        result.transportError = http.errorMessage.isNotEmpty() ? http.errorMessage : "Error: request failed.";
-        return result;
-    }
+        const auto http = performHttp("GET", url, headers, {}, kRequestTimeoutMs, cancelled);
 
-    if (http.httpStatus != 200) {
-        result.transportError = "Error: /v1/conversations failed (HTTP " + juce::String(http.httpStatus) + ").";
-        return result;
-    }
+        if (http.transportFailed || http.timedOut) {
+            result.conversations.clear();
+            result.transportError = http.errorMessage.isNotEmpty() ? http.errorMessage : "Error: request failed.";
+            return result;
+        }
 
-    const auto parsed = juce::JSON::parse(http.body);
-    auto* obj = parsed.getDynamicObject();
-    auto* data = obj != nullptr ? obj->getProperty("data").getDynamicObject() : nullptr;
-    if (data == nullptr) {
-        result.transportError = "Error: could not parse /v1/conversations response.";
-        return result;
-    }
+        if (http.httpStatus != 200) {
+            result.conversations.clear();
+            result.transportError = "Error: /v1/conversations failed (HTTP " + juce::String(http.httpStatus) + ").";
+            return result;
+        }
 
-    if (auto* arr = data->getProperty("conversations").getArray()) {
-        for (const auto& item : *arr) {
-            if (auto* itemObj = item.getDynamicObject()) {
-                ConversationSummary summary;
-                summary.id = itemObj->getProperty("id").toString();
-                summary.title = itemObj->getProperty("title").toString(); // null -> ""
-                summary.createdAt = itemObj->getProperty("createdAt").toString();
-                summary.updatedAt = itemObj->getProperty("updatedAt").toString();
-                result.conversations.push_back(std::move(summary));
+        const auto parsed = juce::JSON::parse(http.body);
+        auto* obj = parsed.getDynamicObject();
+        auto* data = obj != nullptr ? obj->getProperty("data").getDynamicObject() : nullptr;
+        if (data == nullptr) {
+            result.conversations.clear();
+            result.transportError = "Error: could not parse /v1/conversations response.";
+            return result;
+        }
+
+        if (auto* arr = data->getProperty("conversations").getArray()) {
+            for (const auto& item : *arr) {
+                if (auto* itemObj = item.getDynamicObject()) {
+                    ConversationSummary summary;
+                    summary.id = itemObj->getProperty("id").toString();
+                    summary.title = itemObj->getProperty("title").toString(); // null -> ""
+                    summary.createdAt = itemObj->getProperty("createdAt").toString();
+                    summary.updatedAt = itemObj->getProperty("updatedAt").toString();
+                    result.conversations.push_back(std::move(summary));
+                }
             }
         }
-    }
 
-    // null -> "" (no grace-period deletion pending); a real ISO timestamp otherwise.
-    result.deletionScheduledAt = data->getProperty("deletionScheduledAt").toString();
+        // null -> "" (no grace-period deletion pending); a real ISO timestamp otherwise.
+        if (page == 0)
+            result.deletionScheduledAt = data->getProperty("deletionScheduledAt").toString();
+
+        cursor = data->getProperty("nextCursor").toString(); // null or missing -> ""
+        if (cursor.isEmpty() || seenCursors.contains(cursor))
+            break;
+        seenCursors.add(cursor);
+    }
 
     result.ok = true;
     return result;
@@ -505,44 +530,63 @@ AuthClient::ConversationDetailResult AuthClient::getConversation(const juce::Str
     juce::StringPairArray headers;
     headers.set("Authorization", "Bearer " + accessToken);
 
-    const auto http =
-        performHttp("GET", host + "/v1/conversations/" + conversationId, headers, {}, kRequestTimeoutMs, cancelled);
+    // Messages come in pages, oldest first (conversation.nextMessagesCursor, null on the last page). Follow the
+    // cursor so a chat with more than one page opens whole. An old server sends no cursor: one page.
+    juce::String cursor;
+    juce::StringArray seenCursors;
+    for (int page = 0; page < kMaxHistoryPages; ++page) {
+        juce::String url = host + "/v1/conversations/" + conversationId;
+        if (cursor.isNotEmpty())
+            url += "?cursor=" + juce::URL::addEscapeChars(cursor, true);
 
-    if (http.transportFailed || http.timedOut) {
-        result.transportError = http.errorMessage.isNotEmpty() ? http.errorMessage : "Error: request failed.";
-        return result;
-    }
+        const auto http = performHttp("GET", url, headers, {}, kRequestTimeoutMs, cancelled);
 
-    if (http.httpStatus != 200) {
-        result.transportError =
-            "Error: /v1/conversations/" + conversationId + " failed (HTTP " + juce::String(http.httpStatus) + ").";
-        return result;
-    }
+        if (http.transportFailed || http.timedOut) {
+            result.messages.clear();
+            result.transportError = http.errorMessage.isNotEmpty() ? http.errorMessage : "Error: request failed.";
+            return result;
+        }
 
-    const auto parsed = juce::JSON::parse(http.body);
-    auto* obj = parsed.getDynamicObject();
-    auto* data = obj != nullptr ? obj->getProperty("data").getDynamicObject() : nullptr;
-    auto* conversation = data != nullptr ? data->getProperty("conversation").getDynamicObject() : nullptr;
-    if (conversation == nullptr) {
-        result.transportError = "Error: could not parse /v1/conversations/" + conversationId + " response.";
-        return result;
-    }
+        if (http.httpStatus != 200) {
+            result.messages.clear();
+            result.transportError =
+                "Error: /v1/conversations/" + conversationId + " failed (HTTP " + juce::String(http.httpStatus) + ").";
+            return result;
+        }
 
-    result.id = conversation->getProperty("id").toString();
-    result.title = conversation->getProperty("title").toString();
-    result.createdAt = conversation->getProperty("createdAt").toString();
-    result.updatedAt = conversation->getProperty("updatedAt").toString();
+        const auto parsed = juce::JSON::parse(http.body);
+        auto* obj = parsed.getDynamicObject();
+        auto* data = obj != nullptr ? obj->getProperty("data").getDynamicObject() : nullptr;
+        auto* conversation = data != nullptr ? data->getProperty("conversation").getDynamicObject() : nullptr;
+        if (conversation == nullptr) {
+            result.messages.clear();
+            result.transportError = "Error: could not parse /v1/conversations/" + conversationId + " response.";
+            return result;
+        }
 
-    if (auto* arr = conversation->getProperty("messages").getArray()) {
-        for (const auto& item : *arr) {
-            if (auto* itemObj = item.getDynamicObject()) {
-                ConversationMessage message;
-                message.role = itemObj->getProperty("role").toString();
-                message.content = itemObj->getProperty("content").toString();
-                message.createdAt = itemObj->getProperty("createdAt").toString();
-                result.messages.push_back(std::move(message));
+        if (page == 0) {
+            result.id = conversation->getProperty("id").toString();
+            result.title = conversation->getProperty("title").toString();
+            result.createdAt = conversation->getProperty("createdAt").toString();
+            result.updatedAt = conversation->getProperty("updatedAt").toString();
+        }
+
+        if (auto* arr = conversation->getProperty("messages").getArray()) {
+            for (const auto& item : *arr) {
+                if (auto* itemObj = item.getDynamicObject()) {
+                    ConversationMessage message;
+                    message.role = itemObj->getProperty("role").toString();
+                    message.content = itemObj->getProperty("content").toString();
+                    message.createdAt = itemObj->getProperty("createdAt").toString();
+                    result.messages.push_back(std::move(message));
+                }
             }
         }
+
+        cursor = conversation->getProperty("nextMessagesCursor").toString(); // null or missing -> ""
+        if (cursor.isEmpty() || seenCursors.contains(cursor))
+            break;
+        seenCursors.add(cursor);
     }
 
     result.ok = true;

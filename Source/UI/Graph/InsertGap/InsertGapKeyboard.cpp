@@ -60,7 +60,8 @@ ModuleComponent* cardFor(GraphEditor& editor, juce::AudioProcessorGraph::NodeID 
 juce::AudioProcessorGraph::NodeID
 insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet& macros, const juce::String& name,
                       juce::AudioProcessorGraph::NodeID anchor,
-                      const std::function<bool(juce::AudioProcessorGraph::NodeID)>& wire) {
+                      const std::function<bool(juce::AudioProcessorGraph::NodeID)>& wire,
+                      const std::function<void(juce::AudioProcessorGraph::NodeID)>& placed) {
     using NodeID = juce::AudioProcessorGraph::NodeID;
     auto& graph = editor.getAudioEngine().getGraph();
     auto& controller = editor.getMacroController();
@@ -116,6 +117,8 @@ insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet
             }
             editor.getCardGlide().noteEnter(card, added.uid);
         }
+        if (placed)
+            placed(added);
     });
     commit.reset();
     gap.clearPending();

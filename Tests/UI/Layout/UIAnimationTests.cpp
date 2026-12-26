@@ -365,6 +365,36 @@ TEST(AnimationDriverStall, AFrameAfterAStallAdvancesByOneFrameAndTheRestStillPla
     EXPECT_FLOAT_EQ(values.back(), 1.0f);
 }
 
+// Regression test for FRO3046: with 80 ms or less to go a late frame was not seen as late (progress stops at 1), so it
+// landed the motion. An undone row leaves on an ease-in, which covers half its way in that stretch: it popped.
+TEST(AnimationDriverStall, AStallNearTheEndStillPlaysTheRestAndCompletesOnce) {
+    juce::Component dummyComponent;
+    dummyComponent.setSize(1, 1);
+    juce::VBlankAnimatorUpdater updater{&dummyComponent};
+    synth::ui::AnimationDriver driver;
+    std::vector<float> values;
+    int completed = 0;
+    driver.start(
+        updater, 200.0, [](float t) { return t; }, [&](float t) { values.push_back(t); }, [&] { ++completed; });
+    driver.stallGuardForTest(true);
+    for (int ms = 0; ms <= 144; ms += 16)
+        driver.stepForTest(ms); // 56 ms left
+    ASSERT_NEAR(values.back(), 144.0f / 200.0f, 1e-3f);
+
+    float previous = values.back();
+    int frames = 0;
+    // Every frame from here is 250 ms late, as in a film of the window.
+    for (double ms = 394.0; completed == 0 && frames < 20; ms += 250.0, ++frames) {
+        driver.stepForTest(ms);
+        EXPECT_LE(values.back() - previous, 0.081f) << "no jump at late frame " << frames;
+        EXPECT_GE(values.back(), previous);
+        previous = values.back();
+    }
+    EXPECT_GE(frames, 3);
+    EXPECT_EQ(completed, 1);
+    EXPECT_FLOAT_EQ(values.back(), 1.0f);
+}
+
 TEST(AnimationDriverStall, SteadyFramesAreLeftAlone) {
     juce::Component dummyComponent;
     dummyComponent.setSize(1, 1);

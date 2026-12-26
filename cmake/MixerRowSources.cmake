@@ -8,3 +8,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Mixer/MixerHeader/PluginOffBadge.h
     Source/UI/Mixer/MixerHeader/PluginOffBadge.cpp
 )
+include(${CMAKE_CURRENT_LIST_DIR}/OutputPairSources.cmake)

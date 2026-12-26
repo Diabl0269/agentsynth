@@ -241,12 +241,14 @@ TEST_F(ShortcutManagerTransportActionsInvokeTest, TransportBarTooltipsNameTheirS
         return synth::ui::formatShortcutHint(base, shortcutHintFor(&shortcuts, actionId, {}));
     };
     EXPECT_EQ(bar.getRecordButton().getTooltip(),
-              expected("Record (arms the first armed track; implies Play)", "transportRecord"));
+              expected("Record (records onto the armed tracks; implies Play)", "transportRecord"));
     EXPECT_EQ(bar.getPlayStopButton().getTooltip(), expected("Play / Stop", "togglePlayback"));
     EXPECT_EQ(bar.getLoopButton().getTooltip(), expected("Loop", "transportToggleLoop"));
 #if JUCE_MAC
-    EXPECT_TRUE(bar.getMetronomeButton().getTooltip().endsWith(
-        "(" + synth::test::keyText('m', juce::ModifierKeys::ctrlModifier) + ")"))
+    EXPECT_TRUE(bar.getMetronomeButton()
+                    .getTooltip()
+                    .upToFirstOccurrenceOf("\n", false, false)
+                    .endsWith("(" + synth::test::keyText('m', juce::ModifierKeys::ctrlModifier) + ")"))
         << bar.getMetronomeButton().getTooltip();
     EXPECT_TRUE(bar.getRecordButton().getTooltip().endsWith(
         "(" + synth::test::keyText('r', juce::ModifierKeys::ctrlModifier) + ")"))
@@ -256,7 +258,7 @@ TEST_F(ShortcutManagerTransportActionsInvokeTest, TransportBarTooltipsNameTheirS
     shortcuts.setBinding("transportToggleMetronome", juce::KeyPress('9', juce::ModifierKeys::altModifier, 0));
     EXPECT_NE(bar.getMetronomeButton().getTooltip().indexOf("9"), -1) << bar.getMetronomeButton().getTooltip();
     shortcuts.setBinding("transportToggleMetronome", juce::KeyPress());
-    EXPECT_EQ(bar.getMetronomeButton().getTooltip(),
+    EXPECT_EQ(bar.getMetronomeButton().getTooltip().upToFirstOccurrenceOf("\n", false, false),
               juce::String("Metronome click (summed after the graph - never recorded or bounced)"))
         << "an unbound action claims no key";
     shortcuts.setBinding("transportToggleMetronome", original);

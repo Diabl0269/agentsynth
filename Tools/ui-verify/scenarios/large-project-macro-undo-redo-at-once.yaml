@@ -38,7 +38,7 @@ steps:
   - key: {keys: cmd+z}
   - expect: {id: "card:VCA 8", macro: "Plucky Lead copy copy copy copy copy", within_ms: 1500}
   - wait: {timeoutMs: 5000, settleMs: 500}
-  - expect: {id: "card:VCA 8", bounds: {x: 851, y: 312, w: 68, h: 52}, within_ms: 2000}
+  - expect: {id: "card:VCA 8", bounds: {x: 851, y: 312, w: 68, h: 57}, within_ms: 2000}
   - mark: {check: 1, name: undo-slides-it-back-at-once}
   - key: {keys: cmd+shift+z}
   - expect: {id: "card:VCA 8", macro: "", within_ms: 1500}

@@ -483,10 +483,14 @@ void RenderToAudioTest::checkNullTest(double engineRate) {
         file.deleteFile();
         return wav;
     };
-    const auto peakDifference = [](const synth::test::TakeWav& a, const synth::test::TakeWav& b) {
+    // The rendered clip fades its first and last 4 ms where the render is not silent there (the note at beat 0 sounds
+    // from the first sample), so those windows are the fade, not what the null compares.
+    const int fadeWindow = (int)std::lround(0.005 * renderedWav.sampleRate);
+    const auto peakDifference = [fadeWindow](const synth::test::TakeWav& a, const synth::test::TakeWav& b) {
         float diff = 0.0f;
+        const int length = (int)std::min(a.lengthInSamples, b.lengthInSamples);
         for (int ch = 0; ch < 2; ++ch)
-            for (int i = 0; i < (int)std::min(a.lengthInSamples, b.lengthInSamples); ++i)
+            for (int i = fadeWindow; i < length - fadeWindow; ++i)
                 diff = std::max(diff, std::abs(a.audio.getSample(ch, i) - b.audio.getSample(ch, i)));
         return diff > 0.0f ? 20.0 * std::log10((double)diff) : -200.0;
     };
@@ -742,4 +746,43 @@ TEST(RenderToAudioScratchTest, EachRenderGetsItsOwnExistingFolder) {
     EXPECT_NE(first, second);
     first.deleteRecursively();
     second.deleteRecursively();
+}
+
+// Regression test for FRO3268: Save As left a frozen track's audio behind, and the next freeze reused its file name.
+TEST_F(RenderToAudioTest, SaveAsTakesTheFrozenAudioAlongAndTheNextFreezeGetsItsOwnFile) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+
+    const auto copyDir = bundleDir.getSiblingFile(bundleDir.getFileNameWithoutExtension() + "_copy.agsproj");
+    EXPECT_TRUE(mc->saveProjectForTest(copyDir));
+    auto& doc = mc->getTimelineDoc();
+    const auto firstRef = doc.getTrack(lead)->freeze.assetRef;
+    EXPECT_TRUE(copyDir.getChildFile(firstRef).existsAsFile()) << firstRef;
+
+    const auto second = addLead(72);
+    EXPECT_TRUE(freeze(second));
+    EXPECT_TRUE(isFrozen(second));
+    if (isFrozen(second))
+        EXPECT_NE(doc.getTrack(second)->freeze.assetRef, firstRef) << "two frozen tracks never share a file";
+    copyDir.deleteRecursively();
+}
+
+// Regression test for FRO3268: a first save left a frozen track's audio outside the project.
+TEST_F(RenderToAudioTest, TheFirstSaveTakesAFrozenTracksAudioIntoTheProject) {
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+    auto& doc = mc->getTimelineDoc();
+    const auto recordedRef = doc.getTrack(lead)->freeze.assetRef;
+    ASSERT_TRUE(recordedRef.startsWith("Recordings/")) << recordedRef;
+    const auto recorded = synth::userSettingsRootDirectory().getChildFile(recordedRef);
+    recordingsToClean = {recorded, recorded.withFileExtension("agpk")};
+
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+
+    const auto adopted = doc.getTrack(lead)->freeze.assetRef;
+    EXPECT_TRUE(adopted.startsWith("Audio/")) << adopted;
+    EXPECT_TRUE(bundleDir.getChildFile(adopted).existsAsFile()) << adopted;
 }

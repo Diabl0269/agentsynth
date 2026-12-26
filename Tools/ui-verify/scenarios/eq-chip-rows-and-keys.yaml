@@ -1,0 +1,94 @@
+# FRO3079: opening a chip never moves a chip to another row, the focused chip shows the delete cross, and a double-click
+# on a chip neither deletes it nor opens the EQ window.
+#
+# What a user does: adds a Parametric EQ with 11 bands, clicks chips in turn, moves along them with the arrows, presses
+# Backspace, points at the first chip and double-clicks another.
+motion: true
+record: true
+pop_check: {off: "chip glides are filmed by the mark clips; rows are held by EQBandStripRows"}
+save_project: eq-chip-rows-and-keys
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "selects the library search text, which is a text change"}
+  - type: {text: "parametric eq"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - expect: {id: "card:Parametric EQ", exists: true, within_ms: 3000}
+  - drag: {from: "card:Parametric EQ", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -750, toY: 20}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Parametric EQ > eqAddBand"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ > eqChip11", exists: true}
+  - remember: {id: "card:Parametric EQ", field: bounds, as: card-rows}
+  - glide: {name: open-chip-1, frames: 14, do: {click: {id: "card:Parametric EQ > eqChip1"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ", bounds: {remembered: card-rows}}
+  - screenshot: {id: "card:Parametric EQ", name: card-open-1}
+  - glide: {name: open-chip-5, frames: 14, do: {click: {id: "card:Parametric EQ > eqChip5"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ", bounds: {remembered: card-rows}}
+  - screenshot: {id: "card:Parametric EQ", name: card-open-5}
+  - glide: {name: open-chip-9, frames: 14, do: {click: {id: "card:Parametric EQ > eqChip9"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ", bounds: {remembered: card-rows}}
+  - screenshot: {id: "card:Parametric EQ", name: card-open-9}
+  - glide: {name: open-chip-10, frames: 14, do: {click: {id: "card:Parametric EQ > eqChip10"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ", bounds: {remembered: card-rows}}
+  - screenshot: {id: "card:Parametric EQ", name: card-open-10}
+  - glide: {name: open-chip-11, frames: 14, do: {click: {id: "card:Parametric EQ > eqChip11"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ", bounds: {remembered: card-rows}}
+  - screenshot: {id: "card:Parametric EQ", name: card-open-11}
+  - mark: {check: 1, name: rows-stay-put}
+  - key: {keys: left, target: "card:Parametric EQ > eqChip11"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ > eqChip10", hasFocus: true, within_ms: 2000}
+  - expect: {id: "card:Parametric EQ > eqChipDelete", exists: true, within_ms: 2000}
+  - screenshot: {id: "card:Parametric EQ", name: card-keyboard-cross}
+  - mark: {check: 2, name: cross-on-the-focused-chip}
+  - glide: {name: delete-key, frames: 14, do: {key: {keys: backspace, target: "card:Parametric EQ > eqChip10"}}}
+  - wait: {settleMs: 700}
+  - expect: {id: "card:Parametric EQ > eqChip10", exists: false}
+  - mark: {check: 3, name: backspace-removed}
+  - glide: {name: cross-on-first-chip, frames: 14, do: {hover: {id: "card:Parametric EQ > eqChip1"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Parametric EQ", name: card-cross-first-chip}
+  - click: {id: "card:Parametric EQ > eqChip2", clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowCurve, exists: false}
+  - expect: {id: "card:Parametric EQ > eqChip2", exists: true}

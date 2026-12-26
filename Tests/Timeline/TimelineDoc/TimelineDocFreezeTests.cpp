@@ -108,6 +108,32 @@ TEST_F(TimelineDocFreezeTest, TimeAndSectionEditsWaitWhileAnyTrackIsFrozen) {
     EXPECT_TRUE(doc.insertTime(0.0, 4.0, 0.5));
 }
 
+// Every section and time edit says why it was refused, once, and leaves the doc as it was.
+TEST_F(TimelineDocFreezeTest, ARefusedSectionOrTimeEditKeepsItsReasonForTheApp) {
+    const auto verse = doc.makeSection(0.0, 8.0, "Verse", 0, 0.5);
+    doc.makeSection(8.0, 16.0, "Chorus", 0, 0.5);
+    const auto first = doc.getPlacements()[0].id;
+    ASSERT_GT(doc.addVariation(first), 0);
+    ASSERT_TRUE(doc.setTrackFreeze(lead, makeFreeze()));
+    const auto before = juce::JSON::toString(doc.toVar());
+    const auto expectRefused = [&](const char* what, const std::function<void()>& edit) {
+        SCOPED_TRACE(what);
+        edit();
+        EXPECT_EQ(doc.takeRefusal(), "Unfreeze " + doc.getTrack(lead)->name + " to move sections or change time");
+        EXPECT_FALSE(doc.hasRefusal());
+        EXPECT_EQ(juce::JSON::toString(doc.toVar()), before);
+    };
+    using synth::SectionDropMode;
+    expectRefused("insert time", [&] { EXPECT_FALSE(doc.insertTime(0.0, 4.0, 0.5)); });
+    expectRefused("delete time", [&] { EXPECT_FALSE(doc.deleteTime(0.0, 4.0, 0.5)); });
+    expectRefused("move", [&] { EXPECT_FALSE(doc.movePlacement(first, 24.0, SectionDropMode::MakeRoom, 0.5)); });
+    expectRefused("place again",
+                  [&] { EXPECT_FALSE(doc.placeSection(verse, 24.0, SectionDropMode::Cover, 0.5).isValid()); });
+    expectRefused("delete with bars", [&] { EXPECT_FALSE(doc.deletePlacementAndBars(first, 0.5)); });
+    expectRefused("switch variation", [&] { EXPECT_FALSE(doc.setPlacementVariation(first, 0)); });
+    EXPECT_FALSE(doc.isSectionEditUnfinished());
+}
+
 TEST_F(TimelineDocFreezeTest, SaveAndLoadKeepTheFreezeAndAnOldFileLoadsUnfrozen) {
     const auto unfrozenJson = juce::JSON::toString(doc.toVar());
     EXPECT_FALSE(unfrozenJson.contains("freeze")) << "a project that never froze anything saves as it always did";

@@ -1,0 +1,43 @@
+# The folder row previews each member in its own colour (obsidian theme).
+#
+# What a user does:
+#   1. Opens a project with drums, bass and an audio sweep in three colours, shows the bottom panel.
+#   2. Groups them (Cmd+A, Cmd+G) and collapses the folder (Left): the 32 px folder row shows one lane per member in
+#      its own colour, notes as ticks and the audio as a small waveform.
+#   3. Expands it and mutes the Saw track (M on its row): the Saw's lane on the folder row dims with a fade.
+#   4. Cmd+Z: the lane fades back.
+record: true
+motion: true
+save_project: fro2865 folder preview obsidian
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: folder-preview.agsproj}
+  - openProject: {path: "${SCRATCH}/folder-preview.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 5}, within_ms: 2000}
+  - click: {id: timelineTrackHeader, instant: "a click selects the row: the selection wash is instant"}
+  - key: {keys: cmd+a, instant: "selecting every track repaints the selection"}
+  - key: {keys: cmd+g}
+  - expect: {count: {prefix: "trackNameLabel", equals: 6}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: open-folder-preview}
+  - click: {id: "Folder folder", x: 150, y: 16}
+  - glide: {name: collapse, frames: 16, do: {key: {keys: left}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: collapsed-folder-shows-each-member}
+  - click: {id: "Folder folder", x: 150, y: 16}
+  - glide: {name: expand, frames: 16, do: {key: {keys: right}}}
+  - wait: {settleMs: 500}
+  - expect: {count: {prefix: "trackNameLabel", equals: 6}, within_ms: 2000}
+  - click: {id: "Folder folder", x: 150, y: 16}
+  - key: {keys: down}                                         # the Saw row, the folder's first member
+  - glide: {name: mute-saw, frames: 14, do: {key: {keys: m}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: muted-member-lane-dims}
+  - glide: {name: undo-mute, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: undo-fades-lane-back}

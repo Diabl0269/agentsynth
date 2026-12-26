@@ -12,8 +12,8 @@ or as a VST3/AU plugin in your DAW.
 
 *Turning a filter cutoff with Show Response on. A [full patching walkthrough](https://youtu.be/Ot4gqm3FoaE) is on YouTube.*
 
-Built by one person, MIT-licensed, early but shipping. macOS (Apple Silicon), Windows
-and Linux. There's an optional AI assistant that builds a patch from a text description
+Built by one person, MIT-licensed, early but shipping. macOS 26 or later (Apple silicon),
+Windows 10 or later, and Linux (experimental). There's an optional AI assistant that builds a patch from a text description
 and refines it through chat; the synth doesn't depend on it.
 
 **Get it:** [latest release](https://github.com/Diabl0269/agentsynth/releases/latest) — app + plugin zips, installer, `SHA256SUMS.txt`. Or [build from source](#building). Site: https://agentsynth.app.

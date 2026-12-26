@@ -58,6 +58,9 @@ minimum `"name"` and, optionally, `"id"`:
     "surface": "#FF1B1F26",
     "surfaceHi": "#FF232833",
     "border": "#FF2A2F38",
+    "popoverGround": "#FF303743",
+    "popoverHover": "#FF3F4857",
+    "popoverEdge": "#FF717B8B",
     "accent": "#FF7B61FF",
     "accent2": "#FF7B61FF",
     "audioWire": "#FFE8EDF2",
@@ -139,7 +142,7 @@ same for every theme, and a `depth` key in a theme file is ignored ([theming](th
 | Value | Visual effect |
 |---|---|
 | `"flat"` | Obsidian: flat fill plus a soft drop shadow. Clean and efficient. |
-| `"glass"` | Neon: translucent surface fill, a frosted top-edge gradient and an optional glow bloom — the graph canvas shows through the cards. Set the `surface` alpha below `FF` (for example `#991E1238`) to let light through. |
+| `"glass"` | Neon: translucent surface fill, a frosted top-edge gradient and an optional glow bloom — the graph canvas shows through the cards (pop-up menus stay opaque). Set the `surface` alpha below `FF` (for example `#991E1238`) to let light through. |
 | `"textured"` | Warm: gradient fill plus a subtle vertical striation overlay, a brushed-metal feel. Keep `texture` above 0 to see the effect. |
 
 ### glow (float, 0-1)

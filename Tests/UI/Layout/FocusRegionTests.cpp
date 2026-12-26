@@ -368,7 +368,7 @@ private:
 
 // The registry MainComponent builds must be exactly the documented regions, in the documented Tab-cycle order
 // (Toolbar, Library, Canvas toolbar, Canvas, Dock tabs, Timeline, Routing pane, Scale pane, Mixer, Controllers, AI
-// Panel, Mod Matrix).
+// Panel, Undo History, Mod Matrix).
 TEST_F(FocusRegionMainComponentTest, RegistersExactlyTheDocumentedRegionsInOrder) {
     // The mixer panel joined as a 7th region, registered right after "timeline" -- the two
     // share one dock (one tab visible at a time), so it belongs next to the region it splits from,
@@ -380,9 +380,9 @@ TEST_F(FocusRegionMainComponentTest, RegistersExactlyTheDocumentedRegionsInOrder
     juce::StringArray ids;
     for (const auto& region : mc.getFocusRegionsForTest().getRegions())
         ids.add(region.id);
-    EXPECT_EQ(ids,
-              juce::StringArray({"toolbar", "library", "canvasToolbar", "canvas", "dockTabs", "timeline",
-                                 "timelineRouting", "scaleAssist", "mixer", "midiRemote", "aiPanel", "modMatrix"}));
+    EXPECT_EQ(ids, juce::StringArray({"toolbar", "library", "canvasToolbar", "canvas", "dockTabs", "timeline",
+                                      "timelineRouting", "scaleAssist", "mixer", "midiRemote", "aiPanel", "undoHistory",
+                                      "modMatrix"}));
 
     // Every region's root must actually be the live component it claims to wrap.
     auto& regs = mc.getFocusRegionsForTest();

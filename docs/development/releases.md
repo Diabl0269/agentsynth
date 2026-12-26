@@ -27,6 +27,14 @@ The `release` job itself only *computes* the tag with `mathieudutour/github-tag-
 accessible by integration" on that first write call, and a single-shot node action can't retry
 itself.
 
+**Every build leg must succeed before anything is released.** GitHub sometimes finds no hosted runner (mostly
+macOS arm64), cancels the job before its first step and reports "The job was not acquired by Runner of type
+hosted". A `!contains(needs.build.result, 'failure')` gate let such a run publish a release with no macOS
+assets, because `cancelled` is not `failure`. `retry-release.yml` now re-runs those jobs
+(`scripts/retry-release-runners.sh`): up to three attempts in total, ten minutes apart, only when every
+unfinished job is missing a runner, and never once a newer release run exists: a re-run joins the same
+concurrency group, which holds one waiting run, so it would cancel a newer release waiting there.
+
 The tag-and-release step runs **only on `push` to `main`**: a manual `workflow_dispatch` run is a
 build-only dry run, useful for validating the matrix (including the Windows build) before merging.
 

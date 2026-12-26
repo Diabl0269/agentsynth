@@ -28,8 +28,26 @@ arrangement must not turn the strip into a grey smear.
    `pixelsPerBeat >= 48` (`kMinBeatLabelSpacingPx`).
 
 4. **Finer than a beat** — past 512 px per beat (only the timeline gets there) ticks and lane grid lines subdivide the
-   beat in milliseconds, then in samples, at least 80 px apart, labelled with the bar.beat and the offset (`"3.2 +100 ms"`,
-   `"3.2 +64 smp"`). `fineTickPlanFor()` / `fineTicksIn()` (`TimelineZoomDepth.h`) decide both the ruler's and the lanes'.
+   beat in milliseconds, then in samples, at least 80 px apart. `fineTickPlanFor()` / `fineTicksIn()`
+   (`TimelineZoomDepth.h`) decide both the ruler's ticks and the lanes'.
+
+### Labels finer than a beat
+
+A tick shows only its offset from the beat or bar line before it (`"+100"`, `"+19040"`); the position it counts from
+and the unit are written once, pinned at the left edge (`"1.3 · smp"`), in the spirit of Cubase's and Logic's rulers,
+which count bars, beats and finer divisions rather than repeating a time on each mark. `layoutFineRulerLabels()`
+(`TimelineZoomDepth.h`) is the pure rule, with widths from character counts, and `paintFineTicks()` only draws it:
+
+- A whole beat keeps its usual `"1.4"` or bar number. As that line reaches the pinned label it pushes it out, and
+  carries the unit (`"1.4 · smp"`) until it takes over the left edge. A number the pinned label
+  would sit on is not drawn.
+- An offset fades out as it scrolls up to the pinned label, and is left out where it would touch a line's number, a
+  tempo flag or the label before it. The pinned label moves past a flag at the left edge.
+- Offsets count from the line that is drawn, so after a bar of 7/8 they start at its half beat.
+- Where a tempo change makes one side count `ms` and the other `smp`, the side that differs writes its unit.
+- The labels fade in over the first 64 px per beat past the ceiling, so zooming out does not pop them.
+
+They are painted text with no accessibility value of their own.
 
 `rulerTickPlanFor(pixelsPerBeat, beatsPerBar)` (`TimelineRulerComponent.h`) is the ONE pure
 decision behind bands 2 and 3 (`RulerTickPlan{drawBeatTicks, drawBeatLabels}`): a label implies a
@@ -284,3 +302,7 @@ someone writes that test. Those two are the only real-window creations under the
 ruler; the marker colour picker's `CallOutBox` is launched from inside `openMarkerContextMenu`'s
 own menu item, so the override covers it too, and both inline rename editors are ordinary child
 components with no window of their own.
+
+## Punch flags
+
+The punch range's two edges are flags in the marker band (the bottom 13 px): **In** right of its line, **Out** left of its line, with a 2 px stem and a faint wash across the range. They hit-test before markers, tempo chips and the zone split. Red when punch is on, grey when it is off with a range kept. Drag snaps to the grid (`snappedBeatInView`), clamps to 1/16 beat apart and joins the edge scroll; Esc cancels; click on a grey flag switches punch on, Cmd+click switches it off; right-click is swallowed. Moves by key, undo or load glide (`KeyedTween`). Behaviour of the range itself: [punch.md](punch.md). Code: `TimelineRulerPunch.cpp`.

@@ -512,7 +512,7 @@ TEST(MixedGridRun, ASustainKnobStaysInTheStageRowOfEveryAdsrLook) {
 }
 
 // The lane grid leaves no hole and no touching parts in any state of a card: a swap cell whose shown member is
-// shorter than the cell (the LFO's Sync Rate choice, the Delay's Time division under the hero dial) sits centred in
+// shorter than the cell sits centred in
 // the cell or fills it, the card keeps its height in both Sync states, and the Out lane's small knobs keep a gap from
 // caption to dial with the larger dial. The overlap sweep (CardBodyOverlapTests) covers the same cells for overlap.
 namespace {
@@ -528,7 +528,6 @@ juce::AudioParameterBool* laneBoolParam(juce::AudioProcessor& processor, const j
 
 TEST(LaneGridGaps, ASyncFlipLeavesAShownSwapMemberCentredOrFillingItsCellAndTheCardKeepsItsHeight) {
     int checked = 0;
-    juce::StringArray seen;
     for (const auto& type : libraryTypes()) {
         for (const char* syncId : {"mode", "tempoSync"}) {
             CardCanvas canvas;
@@ -565,16 +564,12 @@ TEST(LaneGridGaps, ASyncFlipLeavesAShownSwapMemberCentredOrFillingItsCellAndTheC
                             << context << ": " << widget->getComponentID() << " " << widget->getBounds().toString()
                             << " is neither centred in nor filling its cell " << cell.toString();
                         ++checked;
-                        if (widget->getHeight() < cell.getHeight())
-                            seen.addIfNotAlreadyThere(type);
                     }
                 }
             }
         }
     }
     EXPECT_GT(checked, 0);
-    EXPECT_TRUE(seen.contains("LFO")) << "the LFO's short Sync Rate choice was not among the shorter members";
-    EXPECT_TRUE(seen.contains("Delay"));
 }
 
 TEST(LaneGridGaps, EveryOutLaneSmallKnobKeepsTheCaptionGapAndTheLargerDial) {
@@ -655,6 +650,8 @@ std::vector<ColumnBlock> columnBlocks(ModuleComponent& card) {
             if (item.label != nullptr && item.label->isVisible() && !item.label->getBounds().isEmpty() &&
                 item.label->getParentComponent() == item.widget->getParentComponent())
                 bounds = bounds.getUnion(item.label->getBounds());
+            // The S | T | D under a length knob has its room in the column whether it shows or not.
+            bounds.setHeight(bounds.getHeight() + synth::cardBodyFeelRoom(plan, item.swapGroup, index));
             block.bounds = block.bounds.isEmpty() ? bounds : block.bounds.getUnion(bounds);
             block.ids.add(item.widget->getComponentID().isNotEmpty() ? item.widget->getComponentID()
                                                                      : item.widget->getTitle());

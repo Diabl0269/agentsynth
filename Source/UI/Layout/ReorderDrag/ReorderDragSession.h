@@ -119,7 +119,10 @@ private:
             return;
         generationSeen_ = animator_.getTweenGeneration();
         if (animator_.needsFrames())
-            frames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { frame(); });
+            frames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+                animator_.paceTo(elapsedMs);
+                frame();
+            });
     }
 
     juce::Component& owner_;

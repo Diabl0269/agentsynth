@@ -1,8 +1,13 @@
 #include "AIChatComponentEditPlanCard.h"
 #include "AI/PlanPreset.h"
+#include "AI/PlanRejectionReasons.h"
+#include "AI/PlanRevert/PlanPlacement.h"
+#include "AIChatComponentEditWatch.h"
+#include "AIChatComponentPlacement.h"
 #include "CardActionRow.h"
 #include "DetailsPanelStyle.h"
 #include "EditPlanDetailsText.h"
+#include "PlaceRow.h"
 #include "SongCardThumbs.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Layout/DialogKeyboard.h"
@@ -17,80 +22,33 @@ namespace synth {
 AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::function<bool()> onApply,
                                             RateCallback rateCallback, CardUndoHooks hooks)
     : planOk(data.planOk)
+    , showsPlan(EditWatch::showsPlan(data))
     , undoHooks(std::move(hooks))
     , planJson(data.planJson)
-    , canSavePreset(data.planOk && planpreset::patchValidates(data.planJson))
-    , previewLines(data.planPreviewLines)
-    , planSummary(data.planDetails)
+    , canSavePreset(EditWatch::showsPlan(data) && planpreset::patchValidates(data.planJson))
     , currentRating(data.ratingState)
-    , onRate(std::move(rateCallback)) {
+    , onRate(std::move(rateCallback))
+    , messageId(data.id)
+    , place(data.place)
+    , placeRow(std::make_unique<PlaceRow>()) {
     setTitle("Edit plan");
     if (data.responseMs >= 0)
         setDescription("Took " + AIChatComponent::formatResponseTime(data.responseMs));
-    {
-        // Sizing needs only the first lines: the panel is at most kDetailsHeight tall.
-        const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
-        for (int i = 0; i < juce::jmin(all.size(), 40); ++i)
-            detailsLines.add(all[i]);
-    }
-
     addAndMakeVisible(headerLabel);
     headerLabel.setMessage(headerText(data.responseMs), juce::Font(14.0f, juce::Font::bold), juce::Colours::white);
     headerLabel.setTabStop(false);
     headerLabel.setComponentID("planHeaderText");
     headerLabel.setAccessible(false); // the card's own group title says it
 
-    // The patch phase's sentence gives way to one row per change, when the plan has them.
-    if (planOk && !data.planRows.empty()) {
-        for (int i = 0; i < data.planPatchLines && !previewLines.isEmpty(); ++i)
-            previewLines.remove(0);
-        juce::StringArray spoken;
-        for (size_t i = 0; i < data.planRows.size(); ++i) {
-            rowViews.push_back(std::make_unique<PlanRowView>(data.planRows[i], (int)i));
-            addAndMakeVisible(*rowViews.back());
-            spoken.add(rowViews.back()->spoken());
-        }
-        setDescription(spoken.joinIntoString("; "));
-    }
-    const juce::String preview = previewLines.joinIntoString("\n");
-    addAndMakeVisible(previewLabel);
-    // previewHeight() measures the text at the editor's width less the 2 px it keeps free at its right edge (see
-    // SelectableChatText), so a long line wraps as measured and its last line is not clipped under the buttons.
-    previewLabel.setMessage(preview, juce::Font(12.0f), juce::Colours::white);
-    previewLabel.setTabStop(false);
-    previewLabel.setComponentID("planPreviewText");
-    previewLabel.setTitle(planOk ? "What this plan changes" : "Why this plan cannot apply");
-    previewLabel.setDescription(preview);
+    showPreview(data);
+    addChildComponent(*placeRow); // after the rows and before the buttons, which is also where Tab reaches it
+    placeRow->show(place.get(), false);
+    placeRow->onPicked = [this](planplace::Choice choice) { pickPlace(choice); };
+    placeRow->onHeightChanged = [this] { relayout(); };
+    addChildComponent(previewWas);
+    previewWas.onFrame = [this] { relayout(); };
 
-    if (planOk) {
-        std::vector<songsteps::StepKind> kinds;
-        for (const auto& row : data.planRows)
-            kinds.push_back(row.kind);
-        for (const auto& line : previewLines)
-            kinds.push_back(kindForPlanLine(line));
-        if (rowViews.empty())
-            kinds.erase(kinds.begin(), kinds.begin() + (long)data.planRows.size());
-        for (const auto kind : kinds) {
-            auto icon = std::make_unique<synth::ui::StepIconView>();
-            icon->setKind(kind);
-            // Still until Apply, which plays each once in order and settles it into a check.
-            icon->setState(data.planApplied ? synth::ui::StepIconState::done : synth::ui::StepIconState::still);
-            addAndMakeVisible(*icon);
-            rowIcons.push_back(std::move(icon));
-        }
-    }
-
-    notesLine = buildNotesLine(data.planNotes, data.planSkippedCount);
-    if (notesLine.isNotEmpty()) {
-        const juce::String all = data.planNotes.joinIntoString("\n");
-        addAndMakeVisible(notesLabel);
-        notesLabel.setMessage(notesLine, juce::Font(11.0f), juce::Colours::white);
-        notesLabel.setTabStop(false);
-        notesLabel.setComponentID("planNotesText");
-        notesLabel.setTitle("Parts of this plan that were left out or adjusted");
-        notesLabel.setDescription(all);
-        notesLabel.setTooltip(all);
-    }
+    setUpOffer(data); // before the buttons, so Tab meets Recalculate first
 
     addAndMakeVisible(detailsButton);
     detailsButton.setButtonText("Show details");
@@ -106,43 +64,8 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
         relayout();
     };
 
-    if (planOk && onApply) {
-        applyButton = std::make_unique<juce::TextButton>("Apply");
-        applyButton->setTitle("Apply edit plan");
-        applyButton->setTooltip("Apply this answer to your project. One Undo takes it back.");
-        // onClick can be invoked on a disabled button (a test, a script), so the guard is here.
-        applyFn = std::move(onApply);
-        applyButton->onClick = [this] { pressApply(); };
-        addAndMakeVisible(*applyButton);
-        applyFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{applyButton.get()});
-        addChildComponent(undoButton);
-        undoButton.setComponentID("planUndo");
-        undoButton.setTitle("Undo edit plan");
-        undoButton.setTooltip("Take this change back. It is one step: Cmd+Z brings it back");
-        undoButton.onClick = [this] { pressUndo(); };
-        addChildComponent(statusLabel);
-        statusLabel.setComponentID("planStatus");
-        statusLabel.setFont(juce::Font(12.0f));
-        statusLabel.setJustificationType(juce::Justification::centredRight);
-        statusLabel.setMinimumHorizontalScale(1.0f);
-        statusLabel.setInterceptsMouseClicks(false, false);
-        addChildComponent(conflict);
-        conflict.onCancel = [this] {
-            const bool hadKeys = conflict.hasKeyboardFocus(true);
-            conflictFade_.setShown(false);
-            relayout();
-            if (hadKeys && undoButton.isShowing())
-                undoButton.grabKeyboardFocus();
-        };
-        conflict.onKeepMine = [this] { finishUndo(true); };
-        conflict.onUndoAll = [this] { finishUndo(false); };
-        conflictFade_.onFrame = [this] { relayout(); };
-        if (data.planApplied) {
-            restoredApplied = !undoAvailable();
-            phase = CardPhase::applied;
-            showPhase();
-        }
-    }
+    if (onApply)
+        setUpApply(std::move(onApply), data.planApplied);
 
     // Before Apply in child order, so Tab goes Details, Save as preset, Apply, then the thumbs (the order they sit in
     // the row); Enter or Space presses it.
@@ -151,16 +74,17 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     savePresetButton.setTitle("Save patch as preset");
     savePresetButton.setTooltip("Save this plan's patch as a preset without applying it to the project");
     savePresetButton.onClick = [this] { startSavePreset(); };
-    saveRowShown = canSavePreset || (planOk && applyButton != nullptr);
+    saveRowShown = canSavePreset || applyButton != nullptr;
     if (saveRowShown) {
         saveFade_.snapTo(true);
         if (!canSavePreset) {
             // Never silently missing: a plan that is not a patch of its own shows the button off, and says why.
             savePresetButton.setEnabled(false);
             savePresetButton.setWantsKeyboardFocus(false);
-            savePresetButton.setTooltip("Save as preset needs a plan that is a complete patch on its own. This one "
-                                        "changes modules already in the project or builds tracks, so it can only be "
-                                        "applied.");
+            savePresetButton.setTooltip(
+                showsPlan ? "Save as preset needs a plan that is a complete patch on its own. This one changes modules "
+                            "already in the project or builds tracks, so it can only be applied."
+                          : "This plan does not fit the project, so there is no patch to save");
         } else if (data.planPresetSaved) {
             showPresetSaved();
         }
@@ -210,14 +134,186 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     // A card restored with a rating already picked shows its comment row from the start.
     commentFade_.setShown(currentRating != AIChatComponent::PatchRatingUiState::None);
 
+    if (applyButton && phase == CardPhase::notApplied && (applyIsOff() || EditWatch::offers(data)))
+        showPhase();
     applyThemeColours();
+}
+
+// Apply, the Undo that takes its place, the status beside them and the Undo question.
+void AIChatComponent::EditPlanCard::setUpApply(std::function<bool()> onApply, bool planApplied) {
+    applyButton = std::make_unique<juce::TextButton>("Apply");
+    applyButton->setTitle("Apply edit plan");
+    applyButton->setTooltip("Apply this answer to your project. One Undo takes it back.");
+    // onClick can be invoked on a disabled button (a test, a script), so the guard is here.
+    applyFn = std::move(onApply);
+    applyButton->onClick = [this] { pressApply(); };
+    addAndMakeVisible(*applyButton);
+    applyFade_ = std::make_unique<synth::ui::FadeVisibility>(std::vector<juce::Component*>{applyButton.get()});
+    addChildComponent(undoButton);
+    undoButton.setComponentID("planUndo");
+    undoButton.setTitle("Undo edit plan");
+    undoButton.setTooltip("Take this change back. It is one step: Cmd+Z brings it back");
+    undoButton.onClick = [this] { pressUndo(); };
+    addChildComponent(statusLabel);
+    statusLabel.setComponentID("planStatus");
+    statusLabel.setFont(juce::Font(12.0f));
+    statusLabel.setJustificationType(juce::Justification::centredRight);
+    statusLabel.setMinimumHorizontalScale(1.0f);
+    statusLabel.setInterceptsMouseClicks(false, false);
+    addChildComponent(conflict);
+    conflict.onCancel = [this] {
+        const bool hadKeys = conflict.hasKeyboardFocus(true);
+        conflictFade_.setShown(false);
+        relayout();
+        if (hadKeys && undoButton.isShowing())
+            undoButton.grabKeyboardFocus();
+    };
+    conflict.onKeepMine = [this] { finishUndo(true); };
+    conflict.onUndoAll = [this] { finishUndo(false); };
+    conflictFade_.onFrame = [this] { relayout(); };
+    if (planApplied) {
+        restoredApplied = !undoAvailable();
+        phase = CardPhase::applied;
+        showPhase();
+    }
+}
+
+AIChatComponent::EditPlanCard::~EditPlanCard() = default;
+
+// What the plan would do, in its choice of place: a row per change of the patch, then a sentence per timeline phase,
+// each with its icon, and the notes line. Runs at construction and again when the choice changes.
+void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
+    previewLines = data.planPreviewLines;
+    if (showsPlan) // a refusal is one plain sentence
+        for (auto& line : previewLines)
+            line = planplace::beatsAsBars(line, undoHooks.meter);
+    planSummary = data.planDetails;
+    detailsFilled = false;
+    detailsLines.clear();
+    // Sizing needs only the first lines: the panel is at most kDetailsHeight tall.
+    const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
+    for (int i = 0; i < juce::jmin(all.size(), 40); ++i)
+        detailsLines.add(all[i]);
+    rowViews.clear();
+    rowIcons.clear();
+
+    // The patch phase's sentence gives way to one row per change, when the plan has them.
+    if (showsPlan && !data.planRows.empty()) {
+        for (int i = 0; i < data.planPatchLines && !previewLines.isEmpty(); ++i)
+            previewLines.remove(0);
+        juce::StringArray spoken;
+        for (size_t i = 0; i < data.planRows.size(); ++i) {
+            rowViews.push_back(std::make_unique<PlanRowView>(data.planRows[i], (int)i));
+            addAndMakeVisible(*rowViews.back());
+            spoken.add(rowViews.back()->spoken());
+        }
+        setDescription(spoken.joinIntoString("; "));
+    }
+    const juce::String preview = previewLines.joinIntoString("\n");
+    addAndMakeVisible(previewLabel);
+    // previewHeight() measures the text at the editor's width less the 2 px it keeps free at its right edge (see
+    // SelectableChatText), so a long line wraps as measured and its last line is not clipped under the buttons.
+    previewLabel.setMessage(preview, juce::Font(12.0f), juce::Colours::white);
+    previewLabel.setTabStop(false);
+    previewLabel.setComponentID("planPreviewText");
+    previewLabel.setTitle(showsPlan ? "What this plan changes" : "Why this plan cannot apply");
+    previewLabel.setDescription(preview);
+
+    if (showsPlan) {
+        std::vector<songsteps::StepKind> kinds;
+        for (const auto& row : data.planRows)
+            kinds.push_back(row.kind);
+        for (const auto& line : previewLines)
+            kinds.push_back(kindForPlanLine(line));
+        if (rowViews.empty())
+            kinds.erase(kinds.begin(), kinds.begin() + (long)data.planRows.size());
+        for (const auto kind : kinds) {
+            auto icon = std::make_unique<synth::ui::StepIconView>();
+            icon->setKind(kind);
+            // Still until Apply, which plays each once in order and settles it into a check.
+            icon->setState(data.planApplied ? synth::ui::StepIconState::done : synth::ui::StepIconState::still);
+            addAndMakeVisible(*icon);
+            rowIcons.push_back(std::move(icon));
+        }
+    }
+
+    planNotes = data.planNotes;
+    sizeDetailsForNotes();
+    notesLine = buildNotesLine(data.planNotes, data.planSkippedCount);
+    notesLabel.setVisible(notesLine.isNotEmpty());
+    if (notesLine.isNotEmpty()) {
+        const juce::String notes = data.planNotes.joinIntoString("\n");
+        addAndMakeVisible(notesLabel);
+        notesLabel.setMessage(notesLine, juce::Font(11.0f), juce::Colours::white);
+        notesLabel.setTabStop(false);
+        notesLabel.setComponentID("planNotesText");
+        notesLabel.setTitle("Parts of this plan that were left out or adjusted");
+        notesLabel.setDescription(notes);
+        notesLabel.setTooltip(notes);
+    }
+}
+
+// The chat moves the plan and reads its preview again; nothing is sent. The card stays, so the keyboard stays on the
+// row, and only what changed in it cross-fades.
+void AIChatComponent::EditPlanCard::pickPlace(planplace::Choice choice) {
+    auto* chat = findParentComponentOfClass<AIChatComponent>();
+    if (chat == nullptr || phase != CardPhase::notApplied)
+        return;
+    const int width = getWidth() - kPadding * 2;
+    const int heightWas = previewBlockNow(width);
+    const juce::Rectangle<int> area(kPadding, kPadding + kHeaderHeight + kRowGap, width, heightWas);
+    const bool move = !area.isEmpty() && synth::ui::FadeVisibility::canAnimateIn(this);
+    auto was = move ? createComponentSnapshot(area) : juce::Image();
+    const auto* data = chat->placing_->pick(messageId, choice);
+    if (data == nullptr)
+        return;
+    showPreview(*data);
+    if (isExpanded)
+        fillDetails();
+    applyThemeColours();
+    previewHeightWas = heightWas;
+    if (was.isValid()) {
+        previewWas.setBounds(area);
+        previewWas.show(std::move(was));
+    }
+    placeRow->show(place.get(), true);
+    relayout();
+}
+
+int AIChatComponent::EditPlanCard::previewBlockHeight(int width) const {
+    return rowsHeight() + previewHeight(width) + notesHeight(width);
+}
+
+// While one choice's rows replace another's the block glides between the two heights (at once under Reduce Motion).
+int AIChatComponent::EditPlanCard::previewBlockNow(int width) const {
+    const int to = previewBlockHeight(width);
+    if (!previewWas.isVisible() || synth::ui::prefersReducedMotion())
+        return to;
+    return juce::roundToInt((float)previewHeightWas + (float)(to - previewHeightWas) * previewWas.incoming());
+}
+
+// fillDetails() puts several notes above the summary, so the panel is sized for them too.
+void AIChatComponent::EditPlanCard::sizeDetailsForNotes() {
+    if (planNotes.size() < 2)
+        return;
+    juce::StringArray sized;
+    for (const auto& note : planNotes)
+        sized.add("- " + note);
+    if (!detailsLines.isEmpty()) {
+        sized.add({});
+        sized.addArray(detailsLines);
+    }
+    detailsLines = std::move(sized);
 }
 
 void AIChatComponent::EditPlanCard::fillDetails() {
     if (detailsFilled)
         return;
     detailsFilled = true;
-    detailsDisplay.setText(buildEditPlanDetailsText(planSummary), juce::dontSendNotification);
+    auto text = buildEditPlanDetailsText(planSummary);
+    if (planNotes.size() > 1) // the notes are details, so an empty summary adds no "No further details" under them
+        text = "- " + planNotes.joinIntoString("\n- ") + (planSummary.isEmpty() ? juce::String() : "\n\n" + text);
+    detailsDisplay.setText(text, juce::dontSendNotification);
     planSummary = {};
 }
 
@@ -236,7 +332,7 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
     const auto& colours = synth::theme::themeOf(*this).colors;
     // The header's accent is a decoration colour that misses the readable bar on some themes' panels: nudged, hue kept.
     const std::vector<juce::Colour> panels{colours.bg0, colours.bg1, colours.surface};
-    headerLabel.setTextColour(synth::theme::nudgeToReadable(planOk ? colours.accent2 : colours.warning, panels));
+    headerLabel.setTextColour(synth::theme::nudgeToReadable(showsPlan ? colours.accent2 : colours.warning, panels));
     previewLabel.setTextColour(colours.textPrimary);
     for (auto& icon : rowIcons) {
         icon->setColour(colours.accent);
@@ -244,16 +340,20 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
     }
     notesLabel.setTextColour(colours.textMuted);
     synth::theme::applyOutlinedStyle(savePresetButton, colours);
+    offerNote_.setColours(colours);
     commentField.setTextToShowWhenEmpty("Optional: why? (Enter to send)", colours.textMuted);
     if (applyButton) {
         // A plan applied with nothing to undo it with shows a quiet disabled "Applied"; every other state is the
         // accent.
-        const bool quiet = phase == CardPhase::applied && !applyButton->isEnabled();
+        const bool quiet = phase != CardPhase::undone && !applyButton->isEnabled();
         applyButton->setColour(juce::TextButton::buttonColourId, quiet ? colours.surfaceHi : colours.accent);
         // Text on the accent fill falls back to white or black where the theme's text colour does not read on it.
         const auto fill = quiet ? colours.surfaceHi : colours.accent;
         applyButton->setColour(juce::TextButton::textColourOffId,
                                synth::theme::readableTextOn(fill, quiet ? colours.textMuted : colours.textPrimary));
+        // Off, it looks as its neighbour Save as preset does when off; beside an offer Recalculate is the loud one.
+        if (phase == CardPhase::notApplied && (quiet || offerFade_.isShown()))
+            synth::theme::applyOutlinedStyle(*applyButton, colours);
         synth::theme::applyOutlinedStyle(undoButton, colours);
         statusLabel.setColour(juce::Label::textColourId, colours.textMuted);
         conflict.applyColours(*this);
@@ -278,11 +378,10 @@ void AIChatComponent::EditPlanCard::showPhase() {
     const bool undoable = phase == CardPhase::applied && !restoredApplied && undoAvailable();
     const bool canAgain = phase == CardPhase::undone || (phase == CardPhase::applied && restoredApplied);
     const bool legacy = phase == CardPhase::applied && !undoable && !canAgain;
+    applyButton->setEnabled(!legacy);
+    applyButton->setWantsKeyboardFocus(!legacy);
     if (phase == CardPhase::notApplied) {
-        applyButton->setButtonText("Apply");
-        applyButton->setComponentID({});
-        applyButton->setTitle("Apply edit plan");
-        applyButton->setTooltip("Apply this answer to your project. One Undo takes it back.");
+        showApplyState();
     } else if (legacy) {
         applyButton->setButtonText("Applied");
         applyButton->setTitle("Edit plan applied");
@@ -293,8 +392,6 @@ void AIChatComponent::EditPlanCard::showPhase() {
         applyButton->setTitle("Apply edit plan again");
         applyButton->setTooltip("Put this change back into the project. No request is used");
     }
-    applyButton->setEnabled(!legacy);
-    applyButton->setWantsKeyboardFocus(!legacy);
     undoFade_.setShown(undoable);
     applyFade_->setShown(phase == CardPhase::notApplied || canAgain || legacy);
     const bool statusShown = phase != CardPhase::notApplied;
@@ -305,6 +402,8 @@ void AIChatComponent::EditPlanCard::showPhase() {
     statusFade_.setShown(statusShown);
     if (phase != CardPhase::applied || !undoable)
         conflictFade_.setShown(false);
+    // Applied, the row rests as the line saying what was done; taken back, there is nothing for it to say.
+    placeRow->show(phase == CardPhase::undone ? nullptr : place.get(), true);
     applyThemeColours();
     if (auto* shown = undoable ? static_cast<juce::Component*>(&undoButton) : applyButton.get();
         hadKeys && shown->isShowing() && shown->getWantsKeyboardFocus())
@@ -340,6 +439,10 @@ void AIChatComponent::EditPlanCard::snapshotsDropped() {
 
 void AIChatComponent::EditPlanCard::pressApply() {
     if (phase == CardPhase::notApplied) {
+        if (applyIsOff())
+            return;
+        if (offerEdits_ != nullptr && offerEdits_->offer == PlanEdits::Offer::usable)
+            offerEdits_->accepted = true; // the button said Apply anyway
         if (applyFn && applyFn())
             setPhase(CardPhase::applied, true);
     } else if (phase == CardPhase::undone || restoredApplied) {
@@ -458,10 +561,17 @@ juce::String AIChatComponent::EditPlanCard::buildNotesLine(const juce::StringArr
         return {};
     const int count = notes.size();
     const bool allSkipped = skippedCount >= count;
-    juce::String line = juce::String(count) + (count == 1 ? " detail " : " details ") +
-                        (allSkipped ? "skipped: " : "adjusted: ") + notes[0];
-    if (count > 1)
-        line << " (and " << juce::String(count - 1) << " more)";
+    juce::String line =
+        juce::String(count) + (count == 1 ? " detail " : " details ") + (allSkipped ? "skipped: " : "adjusted: ");
+    if (count == 1)
+        return line + notes[0];
+    // Up to kNotesShown are all named under the rows; above that the rest are one press away, in Show details.
+    line = line.trimEnd();
+    const int shown = count > kNotesShown ? kNotesShown - 1 : count;
+    for (int i = 0; i < shown; ++i)
+        line << "\n- " << notes[i];
+    if (shown < count)
+        line << "\n- and " << juce::String(count - shown) << " more in Show details";
     return line;
 }
 
@@ -472,32 +582,49 @@ int AIChatComponent::EditPlanCard::notesHeight(int width) const {
                                                                    juce::jmax(40, width - kEditorSlack));
 }
 
-void AIChatComponent::EditPlanCard::resized() {
-    auto b = getLocalBounds().reduced(kPadding);
-    headerLabel.setBounds(b.removeFromTop(kHeaderHeight).withTrimmedRight(titleReserve));
-    b.removeFromTop(kRowGap);
+// The rows, the sentences under them and the notes line, from the top of `area`; what a gliding block has no room for
+// yet is cut at its bottom, never drawn over the row below.
+void AIChatComponent::EditPlanCard::layoutPreview(juce::Rectangle<int> area) {
+    const float shown = previewWas.incoming();
+    const auto place = [&](juce::Component& c, juce::Rectangle<int> r) {
+        c.setBounds(r.withBottom(juce::jmax(r.getY(), juce::jmin(r.getBottom(), area.getBottom()))));
+        c.setAlpha(shown);
+    };
+    auto b = area.withHeight(previewBlockHeight(area.getWidth()));
     auto rowsArea = b.removeFromTop(rowsHeight());
     for (size_t i = 0; i < rowViews.size(); ++i) {
         auto line = rowsArea.removeFromTop(PlanRowView::kHeight);
-        rowIcons[i]->setBounds(line.getX(), line.getY() + 1, kIconSize, kIconSize);
-        rowViews[i]->setBounds(line.withTrimmedLeft(textInset()));
+        place(*rowIcons[i], {line.getX(), line.getY() + 1, kIconSize, kIconSize});
+        place(*rowViews[i], line.withTrimmedLeft(textInset()));
     }
     auto previewArea = b.removeFromTop(previewHeight(b.getWidth()));
     // Each icon sits at the top of its sentence, which wraps at the narrower text width.
     int rowY = previewArea.getY();
     for (int i = 0; i < previewLines.size(); ++i) {
         if (const auto at = rowViews.size() + (size_t)i; at < rowIcons.size())
-            rowIcons[at]->setBounds(previewArea.getX(), rowY, kIconSize, kIconSize);
+            place(*rowIcons[at], {previewArea.getX(), rowY, kIconSize, kIconSize});
         rowY += AIChatComponent::computeWrappedTextHeight(
             previewLabel.getFont(), previewLines[i],
             juce::jmax(40, previewArea.getWidth() - textInset() - kEditorSlack));
     }
-    previewLabel.setBounds(previewArea.withTrimmedLeft(textInset()));
+    place(previewLabel, previewArea.withTrimmedLeft(textInset()));
     previewLabel.setVisible(!previewLines.isEmpty() || rowViews.empty());
     if (notesLine.isNotEmpty()) {
         b.removeFromTop(kRowGap / 2);
-        notesLabel.setBounds(b.removeFromTop(notesHeight(b.getWidth()) - kRowGap / 2));
+        place(notesLabel, b.removeFromTop(notesHeight(b.getWidth()) - kRowGap / 2));
     }
+}
+
+void AIChatComponent::EditPlanCard::resized() {
+    auto b = getLocalBounds().reduced(kPadding);
+    headerLabel.setBounds(b.removeFromTop(kHeaderHeight).withTrimmedRight(titleReserve));
+    b.removeFromTop(kRowGap);
+    layoutPreview(b.removeFromTop(previewBlockNow(b.getWidth())));
+    b.removeFromTop(kRowGap);
+    placeRow->setBounds(b.getX(), b.getY(), b.getWidth(), placeRow->heightNow(b.getWidth()));
+    b.removeFromTop(placeRow->extraHeight(b.getWidth(), kRowGap));
+    b.setTop(b.getY() - kRowGap); // the note brings its own gap
+    placeOffer(b);
     b.removeFromTop(kRowGap);
 
     // One row, quiet to loud (CardActionRow): Show details at the left, Save as preset outlined, Apply in the corner.
@@ -599,10 +726,10 @@ int AIChatComponent::EditPlanCard::commentRowSlot() const {
 }
 
 int AIChatComponent::EditPlanCard::getRequiredHeight(int width) const {
-    int height = kPadding * 2 + kHeaderHeight + kRowGap + rowsHeight() + previewHeight(width - kPadding * 2) +
-                 notesHeight(width - kPadding * 2) + kRowGap + synth::ui::cardactions::kRowHeight + kRowGap +
+    int height = kPadding * 2 + kHeaderHeight + kRowGap + previewBlockNow(width - kPadding * 2) + kRowGap +
+                 placeRow->extraHeight(width - kPadding * 2, kRowGap) + synth::ui::cardactions::kRowHeight + kRowGap +
                  kFeedbackRowHeight;
-    height += commentRowSlot();
+    height += commentRowSlot() + offerSlot(width - kPadding * 2);
     if (applyButton)
         height +=
             juce::roundToInt(static_cast<float>(conflict.heightFor(juce::jmax(40, width - kPadding * 2)) + kRowGap) *
@@ -637,22 +764,22 @@ void AIChatComponent::EditPlanCard::notifyRate() {
 bool AIChatComponent::applyEditPlan(size_t index) {
     if (index >= messages.size() || messages[index].planApplied)
         return false;
-    const auto result = aiService.applyProjectEdit(juce::JSON::parse(messages[index].planJson));
+    if (!editWatch_->mayApply(index))
+        return false; // the card asks first: an edit the plan depends on was made meanwhile
+    const auto result = placing_->apply(messages[index]);
     juce::Logger::writeToLog("Edit plan apply: " + (result.ok ? juce::String("applied") : result.message));
     recordApplied(messages[index], result);
     if (result.ok) {
         messages[index].planApplied = true;
         rememberApplied(messages[index], result);
+        editWatch_->applied(messages[index]);
         saveCurrentConversationLocally();
         return true;
     }
 
     // An Apply that does nothing and says nothing is indistinguishable from a broken button. The
     // redraw is deferred: this runs inside the card's own click, and updateChatDisplay() deletes it.
-    messages.push_back({"assistant",
-                        "Could not apply this edit plan: " +
-                            (result.message.isNotEmpty() ? result.message : juce::String("unknown error")),
-                        ""});
+    messages.push_back({"assistant", planrejection::couldNot("Could not apply this edit plan", result.message), ""});
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     juce::MessageManager::callAsync([safeThis] {
         if (auto* self = safeThis.getComponent())

@@ -50,8 +50,43 @@ void TimelineRoutingPane::openAudioInputMenu() {
     auto* inputs = host_ != nullptr ? host_->getAudioInputSurface() : nullptr;
     if (track == nullptr || inputs == nullptr)
         return;
-    auto menu = buildAudioInputMenu(track->audioInput, inputs->getAudioInputStatus(), audioInputTrackSources());
+    const auto switches = audioInputSwitches();
+    auto menu =
+        buildAudioInputMenu(track->audioInput, inputs->getAudioInputStatus(), audioInputTrackSources(), &switches);
     showInputMenu(menu, audioInput_, &TimelineRoutingPane::applyAudioInputChoice);
+}
+
+// The open menu's switch rows ask through the host each time, so a pane that is gone or rebound reads as no inputs. One
+// read serves every row of a refresh tick, since asking may probe the driver.
+AudioInputSwitches TimelineRoutingPane::audioInputSwitches() {
+    struct Cache {
+        synth::AudioInputStatus status;
+        juce::uint32 readAt = 0;
+        bool fresh = false;
+    };
+    auto cache = std::make_shared<Cache>();
+    juce::Component::SafePointer<TimelineRoutingPane> safeThis(this);
+    const auto surface = [safeThis]() -> TrackAudioInputSurface* {
+        return safeThis != nullptr && safeThis->host_ != nullptr ? safeThis->host_->getAudioInputSurface() : nullptr;
+    };
+    AudioInputSwitches switches;
+    switches.status = [surface, cache] {
+        constexpr juce::uint32 kFreshMs = 50;
+        const auto now = juce::Time::getMillisecondCounter();
+        if (!cache->fresh || now - cache->readAt > kFreshMs) {
+            auto* inputs = surface();
+            cache->status = inputs != nullptr ? inputs->getAudioInputStatus() : synth::AudioInputStatus{};
+            cache->readAt = now;
+            cache->fresh = true;
+        }
+        return cache->status;
+    };
+    switches.set = [surface, cache](int firstJack, int numJacks, bool used) {
+        cache->fresh = false;
+        if (auto* inputs = surface())
+            inputs->setDeviceInputsUsed(firstJack, numJacks, used);
+    };
+    return switches;
 }
 
 // The inputs are re-read at apply time, as the MIDI device menu re-reads its devices: a pick names the device open

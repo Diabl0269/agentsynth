@@ -26,6 +26,8 @@ steps:
   - glide: {name: get-pro-hover, frames: 12, do: {hover: {id: aiUsageGetPro}}}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: get-pro-hovered}
-  - glide: {name: get-pro-press, frames: 8, do: {click: {id: aiUsageGetPro}}}
+  - slow_motion: {factor: 2}
+  - glide: {name: get-pro-press, frames: 30, crop: {x: 1280, y: 60, w: 320, h: 260}, do: {click: {id: aiUsageGetPro}}}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: get-pro-after-press}
+  - slow_motion: {factor: 1}

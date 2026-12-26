@@ -6,8 +6,8 @@
 // pan is a balance, so the strip's Left output at pan -1 must mirror its Right output at pan +1.
 //
 // The project opens through the app's own open path (so repairSavedJackEdges runs), a note is held on the Track In, and
-// a probe sink per node of the chain reads every output channel offline. The first test LOGS the edges after load and
-// a per-node per-channel level and band table (run it with --gtest_filter='RandombientPanLegs*' and read the output).
+// a probe sink per node of the chain reads every output channel offline. The first test LOGS the edges after load and,
+// with AGENTSYNTH_PRINT_MEASUREMENTS set, a per-node per-channel level and band table.
 // The guards: per-leg level of the mirrored pans within 1.5 dB, the same band spectrum at every node, and both legs at
 // the same pitch (a unison layout that put the sharp voices on one leg passed the level and band checks).
 
@@ -102,14 +102,20 @@ private:
     int frames_ = 0;
 };
 
-/** A sink that accumulates the sum of squares, and the band spectrum, of every input channel it is given. */
+/** True when the print-only measurements were asked for. */
+bool printingMeasurements() {
+    return juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_PRINT_MEASUREMENTS", {}).isNotEmpty();
+}
+
+/** A sink that accumulates the sum of squares of every input channel it is given, and its band spectrum when asked. */
 class ProbeSink : public juce::AudioProcessor {
 public:
-    explicit ProbeSink(int channels)
+    ProbeSink(int channels, bool measureBands)
         : juce::AudioProcessor(
               BusesProperties().withInput("in", juce::AudioChannelSet::discreteChannels(channels), true))
         , sums_((size_t)channels, 0.0)
-        , meters_((size_t)channels) {}
+        , meters_((size_t)channels)
+        , measureBands_(measureBands) {}
     const juce::String getName() const override { return "ProbeSink"; }
     void prepareToPlay(double, int) override {}
     void releaseResources() override {}
@@ -118,7 +124,8 @@ public:
             const float* p = b.getReadPointer(ch);
             for (int i = 0; i < b.getNumSamples(); ++i)
                 sums_[(size_t)ch] += (double)p[i] * p[i];
-            meters_[(size_t)ch].push(p, b.getNumSamples());
+            if (measureBands_)
+                meters_[(size_t)ch].push(p, b.getNumSamples());
         }
         samples_ += b.getNumSamples();
     }
@@ -156,6 +163,7 @@ public:
 private:
     std::vector<double> sums_;
     std::vector<BandMeter> meters_;
+    bool measureBands_ = false;
     long samples_ = 0;
 };
 
@@ -177,8 +185,10 @@ struct Rig {
         bands; // band spectrum per channel of the last play() / playAveraged(); 0 = master
 
     size_t expectedProbes = 0; // chain nodes the fixture holds
+    bool measureBands = false; // `bands` is all zero without it: set it in every test that reads them
 
-    explicit Rig(const char* fixture = kHandBuilt) {
+    explicit Rig(const char* fixture = kHandBuilt, bool withBands = false)
+        : measureBands(withBands) {
         const juce::File src(juce::String(TESTS_ROOT_DIR) + "/fixtures/" + fixture);
         if (!src.copyDirectoryTo(bundle))
             return;
@@ -204,7 +214,7 @@ struct Rig {
         }
         for (auto& [n, id] : targets) {
             const int outs = n->getProcessor()->getTotalNumOutputChannels();
-            auto probeNode = g.addNode(std::make_unique<ProbeSink>(outs));
+            auto probeNode = g.addNode(std::make_unique<ProbeSink>(outs, measureBands));
             probes[id] = dynamic_cast<ProbeSink*>(probeNode->getProcessor());
             for (int ch = 0; ch < outs; ++ch)
                 g.addConnection({{n->nodeID, ch}, {probeNode->nodeID, ch}});
@@ -280,8 +290,10 @@ struct Rig {
                     sr += (double)r[(size_t)i] * r[(size_t)i];
                 }
                 cnt += n;
-                master[0].push(l.data(), n);
-                master[1].push(r.data(), n);
+                if (measureBands) {
+                    master[0].push(l.data(), n);
+                    master[1].push(r.data(), n);
+                }
             }
         }
         std::map<int, Powers> out;
@@ -410,10 +422,11 @@ double leg(const std::map<int, Powers>& m, int node, int ch) {
 constexpr int kR = ChannelStripModule::kRightBase;
 } // namespace
 
-// Diagnostic: logs the repaired cables and the per-channel dB at every node, for unison width 1 and 0 and strip pan
-// -1/0/+1.
+// Diagnostic: logs the repaired cables, and with AGENTSYNTH_PRINT_MEASUREMENTS set the per-channel dB at every node,
+// for unison width 1 and 0 and strip pan -1/0/+1.
 TEST_P(RandombientPanLegs, LogsEdgesAndPerLegLevelsAtEveryNode) {
-    Rig rig(GetParam());
+    const bool print = printingMeasurements(); // the level table is read by eye: rendered only when asked for
+    Rig rig(GetParam(), print);
     ASSERT_NE(rig.mc, nullptr);
     ASSERT_NE(rig.trackIn, nullptr);
     if (rig.probes.size() != rig.expectedProbes)
@@ -431,6 +444,8 @@ TEST_P(RandombientPanLegs, LogsEdgesAndPerLegLevelsAtEveryNode) {
             for (const float pan : {-1.0f, 0.0f, 1.0f}) {
                 EXPECT_TRUE(rig.setParam(18, "width", width));
                 EXPECT_TRUE(rig.setParam(25, "pan", pan));
+                if (!print)
+                    continue;
                 const auto m = rig.playAveraged(chord);
                 std::printf("[chord %d width %.0f pan %+.0f] per-channel dB (mean of 5 roots)\n", chord, width, pan);
                 for (auto& [id, name] : std::vector<std::pair<int, const char*>>{{18, "Osc"},
@@ -513,7 +528,7 @@ double meanPitchCents(const std::vector<float>& leg, size_t holdEnd, double root
 // Guard: the mirrored pans give the same spectrum on their leg at every node, each band within 1.5 dB wherever the band
 // is within 60 dB of the leg's loudest band (below that it is the numeric floor, -100 dB and under).
 TEST_P(RandombientPanLegs, HardLeftAndHardRightPanHaveTheSameBandSpectrumAtEveryNode) {
-    Rig rig(GetParam());
+    Rig rig(GetParam(), true);
     ASSERT_NE(rig.mc, nullptr);
     ASSERT_EQ(rig.probes.size(), rig.expectedProbes);
     ASSERT_TRUE(rig.setParam(18, "width", 1.0f));
@@ -716,6 +731,8 @@ TEST_P(RandombientPanLegs, MeasuresWhichWayEachLegLeans) {
     for (const float width : {1.0f, 0.0f}) {
         ASSERT_TRUE(rig.setParam(18, "width", width));
         for (const std::vector<int> notes : {std::vector<int>{60}, std::vector<int>{48, 52, 55, 59}}) {
+            if (width != 0.0f && notes.size() != 1 && !printingMeasurements())
+                continue; // the wide chord is only printed
             double gap = 0.0;
             const int takes = 4;
             for (int take = 0; take < takes; ++take) {
@@ -757,7 +774,9 @@ TEST_P(RandombientPanLegs, HardLeftAndHardRightSoundTheSameInWholePanMode) {
         for (int take = 0; take < takes; ++take) {
             const auto left = rig.renderMaster(-1.0f, hold, c4);
             const auto right = rig.renderMaster(1.0f, hold, c4);
-            const auto centre = rig.renderMaster(0.0f, hold, c4);
+            std::array<std::vector<float>, 2> centre; // only printed
+            if (printingMeasurements())
+                centre = rig.renderMaster(0.0f, hold, c4);
             const double leftTilt = outerTilt(left, holdEnd, c4)[0], rightTilt = outerTilt(right, holdEnd, c4)[1];
             std::printf("%s, take %d: hard left leans %+.1f dB, hard right %+.1f dB\n",
                         synth::stereoPanModeToString(mode).toRawUTF8(), take, leftTilt, rightTilt);
@@ -769,10 +788,13 @@ TEST_P(RandombientPanLegs, HardLeftAndHardRightSoundTheSameInWholePanMode) {
                 return sum / (double)(holdEnd - holdEnd / 2);
             };
             sideDb += db(meanSquare(left[0])) / takes;
-            centreDb += db(meanSquare(centre[0]) + meanSquare(centre[1])) / takes;
+            if (printingMeasurements())
+                centreDb += db(meanSquare(centre[0]) + meanSquare(centre[1])) / takes;
         }
-        std::printf("%s: lean gap %+.1f dB; hard left side %.1f dB vs centre (both sides) %.1f dB\n",
-                    synth::stereoPanModeToString(mode).toRawUTF8(), gap, sideDb, centreDb);
+        std::printf("%s: lean gap %+.1f dB; hard left side %.1f dB\n", synth::stereoPanModeToString(mode).toRawUTF8(),
+                    gap, sideDb);
+        if (printingMeasurements())
+            std::printf("%s: centre (both sides) %.1f dB\n", synth::stereoPanModeToString(mode).toRawUTF8(), centreDb);
         if (mode == synth::StereoPanMode::Balance)
             EXPECT_GT(gap, 6.0) << "control: a balance pan plays one leg, and the left leg leans sharp";
         else

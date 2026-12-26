@@ -33,10 +33,17 @@ void MorphMap::startMoveGlide(const std::vector<Dot>& before, bool glideMoved) {
             moveTween_.erase(i);
         for (int i = 0; i < (int)std::max(before.size(), dots_.size()); ++i)
             colourTween_.erase(i);
+        for (int i = 0; i < (int)std::max(before.size(), dots_.size()); ++i)
+            depthTween_.erase(i);
         return;
     }
     moveTween_.forceAnimateForTest(animatesOffScreenForTest());
     colourTween_.forceAnimateForTest(animatesOffScreenForTest());
+    depthTween_.forceAnimateForTest(animatesOffScreenForTest());
+    for (int i = 0; i < (int)dots_.size(); ++i)
+        if (before[(size_t)i].z != dots_[(size_t)i].z)
+            depthTween_.retarget(i, depthTween_.drawnAt(i, {before[(size_t)i].z, 0.0f}), {dots_[(size_t)i].z, 0.0f},
+                                 true);
     for (int i = 0; i < (int)dots_.size(); ++i) {
         const auto was = TweenColour::from(resolvedDotColour(before[(size_t)i], i));
         const auto now = TweenColour::from(resolvedDotColour(dots_[(size_t)i], i));

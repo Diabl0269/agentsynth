@@ -1,0 +1,53 @@
+# Gap: the tempo could only be typed or dragged; it could not be tapped along to.
+#
+# What a user does: opens the timeline and clicks Tap four times in a row: the BPM follows the taps. One Cmd+Z puts the old tempo back. Then, after a pause, the BPM field is ringed from the keyboard and Return
+# taps on it.
+record: true
+pop_check: {undo: false}                                  # its own undo and redo would end the tap series
+motion: true
+save_project: tap tempo
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - remember: {id: timelineTransportBpmLabel, field: text, as: before}
+  - screenshot: {id: timelinePanel, name: 1-before, scale: 3}
+  - click: {id: timelineTransportTap, approach: false}
+  - click: {id: timelineTransportTap, approach: false}
+  - click: {id: timelineTransportTap, approach: false}
+  - click: {id: timelineTransportTap, approach: false}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineTransportBpmLabel, text: {differsFrom: before}}
+  - screenshot: {id: timelinePanel, name: 2-after-four-taps, scale: 3}
+  - mark: {check: 1, name: four-taps-set-the-tempo}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineTransportBpmLabel, text: {remembered: before}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - screenshot: {id: timelinePanel, name: 3-one-undo, scale: 3}
+  - mark: {check: 2, name: one-undo-takes-back-the-series}
+  - wait: {settleMs: 2200}                                   # a pause ends the series
+  - slow_motion: {factor: 2}
+  - glide: {name: tap-flashes, frames: 20, crop: {x: 440, y: 45, w: 140, h: 34}, do: {click: {id: timelineTransportTap}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: each-tap-flashes}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 2200}
+  - key: {keys: cmd+shift+up, instant: "the keyboard ring appears at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - expect: {id: timelineTopBarRing, topBarRing: "Tempo", within_ms: 2000}
+  - key: {keys: return}
+  - key: {keys: return}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineTransportBpmLabel, text: {differsFrom: before}}
+  - screenshot: {id: timelinePanel, name: 4-return-taps-on-the-field, scale: 3}
+  - mark: {check: 3, name: return-taps-on-the-ringed-tempo}

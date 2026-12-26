@@ -13,6 +13,8 @@
 #include "UI/Theme/Theme.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <map>
 
@@ -115,10 +117,9 @@ TEST(AutomationLanesModulatorRowTest, EveryControlIsANamedTabStopAndADragIsOneGe
     ASSERT_NE(row, nullptr);
 
     EXPECT_EQ(row->getShapeCombo().getTitle(), "Cutoff LFO shape");
-    EXPECT_EQ(row->getShapeCombo().getTooltip(), "Cutoff LFO shape");
+    EXPECT_EQ(row->getShapeCombo().getTooltip(), "Cutoff LFO shape: Sine");
     EXPECT_EQ(row->getSyncToggle().getTitle(), "Cutoff LFO sync");
-    EXPECT_EQ(row->getShapeIcon().getTitle(), "Sine shape");
-    EXPECT_EQ(row->getShapeIcon().getTooltip(), "Sine shape");
+    EXPECT_EQ(row->getSyncToggle().getTooltip(), "Sync: the speed follows the song tempo");
     for (juce::Component* c : std::initializer_list<juce::Component*>{&row->getShapeCombo(), &row->getSyncRateCombo(),
                                                                       &row->getSyncToggle()})
         EXPECT_TRUE(c->getWantsKeyboardFocus()) << c->getTitle();
@@ -175,8 +176,7 @@ TEST(AutomationLanesModulatorRowTest, ANonLfoSourceGetsAReadOnlyRowWithItsTitleA
     EXPECT_TRUE(band->isEditable()) << "its amount is edited on the band, like an LFO's";
     EXPECT_EQ(band->getTitle(), "Cutoff Filter Env amount");
     EXPECT_FALSE(row->getShapeCombo().isVisible());
-    EXPECT_FALSE(row->getSyncToggle().isVisible());
-    EXPECT_FALSE(row->getShapeIcon().isVisible()) << "a source that is not an LFO has no shape";
+    EXPECT_FALSE(row->getRateLine().isVisible()) << "a source that is not an LFO has no second line";
 }
 
 TEST(AutomationLanesModulatorRowTest, TheLaneMenuOffersAnLfoModulatorOnlyWhenTheParameterHasACvJack) {
@@ -207,29 +207,6 @@ TEST(AutomationLanesModulatorRowTest, TheLaneMenuOffersAnLfoModulatorOnlyWhenThe
     ASSERT_NE(item, nullptr);
     EXPECT_FALSE(item->isEnabled);
     EXPECT_EQ(item->text, "Add modulator... (no CV input)") << "the reason is in the item itself";
-}
-
-// In the app's default ~190 px header column the first layout clipped the shape and rate combos to
-// "..." and drew a value under a fader's cap. Every control must sit inside the row,
-// the combos must be as wide as their longest choice, and no bar may cover its value text.
-TEST(AutomationLanesModulatorRowTest, EveryControlFitsTheDefaultHeaderColumnWithoutClipping) {
-    synth::theme::AppLookAndFeel lookAndFeel;
-    synth::ui::ModulatorRow row(lfoInfo("1"), nullptr, "Cutoff");
-    row.setLookAndFeel(&lookAndFeel);
-    row.setBounds(0, 0, synth::theme::Metrics{}.timelineTrackHeaderWidth, synth::ui::ModulatorRow::kBaseHeight);
-
-    const auto inside = row.getLocalBounds();
-    for (auto* child : row.getChildren())
-        if (child->isVisible())
-            EXPECT_TRUE(inside.contains(child->getBounds())) << child->getTitle() << " leaves the row";
-    EXPECT_GE(row.getShapeCombo().getWidth(),
-              synth::theme::AppLookAndFeel::comboBoxWidthToFitItems(row.getShapeCombo()) - 2)
-        << "\"Sawtooth\" shows in full";
-    EXPECT_GE(row.getSyncRateCombo().getWidth(),
-              synth::theme::AppLookAndFeel::comboBoxWidthToFitItems(row.getSyncRateCombo()) - 2);
-    EXPECT_FALSE(row.getShapeCombo().getBounds().intersects(row.getSyncRateCombo().getBounds()));
-    EXPECT_LT(row.getSyncToggle().getRight(), inside.getRight() - 60) << "room beside Sync for the amount";
-    row.setLookAndFeel(nullptr);
 }
 
 // The readout is the amount the routing plays: a signed percentage, a real minus sign below zero, and the
@@ -335,9 +312,10 @@ TEST(AutomationLanesModulatorRowTest, RightClickReturnAndShiftF10OnAModulatorRow
     EXPECT_EQ(capture.count, 3);
     EXPECT_EQ(capture.itemTexts(), fromRightClick);
 
-    // A right-click on the shape picture is a right-click on the row.
-    auto& icon = row->getShapeIcon();
-    row->mouseDown(makeClickEvent(icon, {5.0f, 5.0f}, lane_menu_test::rightButton()).getEventRelativeTo(row));
+    // A right-click on the wave button opens the row's menu, not the shapes.
+    auto& shape = row->getShapeCombo();
+    shape.mouseDown(makeClickEvent(shape, {5.0f, 5.0f}, lane_menu_test::rightButton()));
+    EXPECT_FALSE(shape.isPopupActive());
     EXPECT_EQ(capture.count, 4);
 
     // No "..." button is left on the row.
@@ -357,15 +335,14 @@ TEST(AutomationLanesModulatorRowTest, TheShapePictureFollowsTheShapeAndIsNamedFo
     ASSERT_NE(row, nullptr);
     auto& icon = row->getShapeIcon();
     EXPECT_TRUE(icon.isVisible());
-    EXPECT_FALSE(icon.getWantsKeyboardFocus()) << "the combo beside it is the control";
+    EXPECT_FALSE(icon.getWantsKeyboardFocus()) << "the button it stands on is the control";
 
     const juce::StringArray names{"Sine", "Triangle", "Sawtooth", "Square", "Sample and hold", "Custom"};
     std::vector<juce::Image> pictures;
     for (int shape = 0; shape < names.size(); ++shape) {
         row->getShapeCombo().setSelectedId(shape + 1, juce::sendNotificationSync); // the user's pick
         EXPECT_EQ(icon.getShape(), shape);
-        EXPECT_EQ(icon.getTitle(), names[shape] + " shape");
-        EXPECT_EQ(icon.getTooltip(), names[shape] + " shape");
+        EXPECT_EQ(row->getShapeCombo().getTooltip(), "Cutoff LFO shape: " + names[shape]);
         EXPECT_EQ(icon.getGlyph(), synth::ui::ModulatorShapeIcon::glyphForShape(shape));
         pictures.push_back(renderShape(icon));
     }
@@ -376,7 +353,8 @@ TEST(AutomationLanesModulatorRowTest, TheShapePictureFollowsTheShapeAndIsNamedFo
     // The graph changing the shape under the row (undo, the card, a preset) moves the picture too.
     h.host.values["lfo-1.shape"] = 3.0f;
     row->refreshValues();
-    EXPECT_EQ(icon.getTitle(), "Square shape");
+    EXPECT_EQ(icon.getShape(), 3);
+    EXPECT_EQ(row->getShapeCombo().getTooltip(), "Cutoff LFO shape: Square");
 }
 
 TEST(AutomationLanesModulatorRowTest, ANewModulatorRowAndItsBandFadeInTogether) {

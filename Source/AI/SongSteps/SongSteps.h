@@ -1,11 +1,8 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <juce_core/juce_core.h>
 #include <optional>
-#include <string>
 #include <vector>
 
 // The client side of the server's song steps (POST /v1/song/plan and /v1/song/build, documented in the platform's
@@ -142,15 +139,17 @@ juce::String planMelodyText(const SongPlan& plan, const juce::String& sentMelody
 
 // -- the build stream ----------------------------------------------------------------------------------------------
 
-enum class EventType { steps, step, ping, done, error };
+enum class EventType { steps, step, ping, superseded, done, error };
 
 struct StreamEvent {
     EventType type = EventType::ping;
     juce::var raw;               // the line as received, parsed (the chat export keeps it)
     std::vector<StepInfo> steps; // steps
+    juce::String buildId;        // steps: names the build to change; empty = it cannot be changed
     juce::String stepId;         // step
     StepStatus status = StepStatus::running;
     int ms = -1;              // step: how long it took, when finished
+    bool reused = false;      // step: taken from the song this build changes
     juce::String stepSummary; // step: the tooltip text
     juce::var envelope;       // done: the ProjectEditEnvelope
     juce::StringArray notes;  // done: what an optional step skipped
@@ -163,19 +162,6 @@ struct StreamEvent {
 /** One NDJSON line, or nullopt for a blank line, bad JSON or a line that is not a known event (skipped, never fatal).
  */
 std::optional<StreamEvent> parseStreamLine(const juce::String& line);
-
-/** Cuts a byte stream into lines however the network chunked it: a line split across reads is held until its newline
- *  arrives. Bytes, not text, so a multi-byte character cut by a chunk boundary stays whole. */
-class LineSplitter {
-public:
-    using LineHandler = std::function<void(const juce::String& line)>;
-    void push(const char* data, std::size_t size, const LineHandler& onLine);
-    /** The last line when the stream ended without a final newline. */
-    void finish(const LineHandler& onLine);
-
-private:
-    std::string pending;
-};
 
 // -- a running build -------------------------------------------------------------------------------------------------
 
@@ -191,6 +177,8 @@ class BuildModel {
 public:
     /** Applies one event. Returns true when anything the card shows changed. */
     bool apply(const StreamEvent& event);
+    /** From now on a finished step may run again (the server goes back to a song whose change failed). */
+    void allowStepsToRunAgain() { mayRunAgain = true; }
 
     const std::vector<StepState>& steps() const { return stepStates; }
     int total() const { return (int)stepStates.size(); }
@@ -223,6 +211,7 @@ public:
 
 private:
     std::vector<StepState> stepStates;
+    bool mayRunAgain = false;
     bool finished = false;
     bool failed = false;
     bool refunded = false;

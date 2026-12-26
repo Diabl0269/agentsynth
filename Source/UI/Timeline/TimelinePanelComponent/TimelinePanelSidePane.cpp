@@ -26,7 +26,6 @@ void TimelinePanelComponent::initSidePane() {
 // lanes share what is left.
 void TimelinePanelComponent::layoutSidePane(juce::Rectangle<int>& body) {
     sidePane_.setBounds(body.removeFromLeft(sidePane_.getOccupiedWidth()));
-    sidePaneButton_.setBounds(transportBarBounds_.withWidth(SidePaneToggleButton::kWidth));
 }
 
 bool TimelinePanelComponent::toggleSidePane(bool forceOpen) {

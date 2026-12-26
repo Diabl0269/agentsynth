@@ -42,8 +42,7 @@ inline ChatPalette makeChatPalette(const synth::theme::Colors& c) {
 // The palette of `component`'s look and feel; a component outside the app's themed look and feel (a bare test
 // harness) gets the default (Obsidian) tokens.
 inline ChatPalette chatPaletteFor(const juce::Component& component) {
-    const auto* lf = dynamic_cast<const synth::theme::AppLookAndFeel*>(&component.getLookAndFeel());
-    return makeChatPalette(lf != nullptr ? lf->getTheme().colors : synth::theme::Colors{});
+    return makeChatPalette(synth::theme::themeOf(component).colors);
 }
 
 } // namespace synth::ui

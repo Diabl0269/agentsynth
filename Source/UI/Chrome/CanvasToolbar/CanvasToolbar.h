@@ -2,6 +2,7 @@
 
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include <array>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 // CanvasToolbar (docs/layout/chrome.md#canvas-toolbar): the small strip on the canvas's own top row holding
@@ -10,8 +11,9 @@
 // travels with the canvas. It owns its four ToolbarButtons; the owner wires their onClick, titles, tooltips
 // and icons, as it does for the top bar's buttons.
 //
-// One Tab stop: while it holds focus, Left/Right/Home/End move a ring across the visible, enabled buttons
-// (no wrap) and Space/Return press the ringed one. Plain keys only; modified chords bubble up unhandled.
+// One Tab stop: while it holds focus, Left/Right move a ring across the visible, enabled buttons, going round at
+// the ends, Home/End jump to the ends and Space/Return press the ringed one. Down and Escape leave through onLeave.
+// Plain keys only; modified chords bubble up unhandled.
 namespace synth::ui {
 
 class CanvasToolbar : public juce::Component {
@@ -52,6 +54,8 @@ public:
     void paintOverChildren(juce::Graphics& g) override;
 
     bool keyPressed(const juce::KeyPress& key) override;
+    // Moves the keyboard off the bar; false when it could not, so the key bubbles on. Set by the owner.
+    std::function<bool()> onLeave;
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
 

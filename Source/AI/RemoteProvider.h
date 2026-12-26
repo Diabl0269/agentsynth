@@ -279,6 +279,12 @@ private:
     RequestId enqueueRoute(const juce::String& route, const juce::var& body, CompletionCallback callback,
                            StreamLineCallback onLine);
 
+    /** True for a route answered while a song build holds the queue's worker: the ones that change that build. */
+    static bool runsBesideTheQueue(const juce::String& route);
+    class SideLanes;
+    std::unique_ptr<SideLanes> sideLanes_; // made under queueLock on first use
+    RequestId startBesideTheQueue(Request&& request);
+
     /** Shared enqueue path for sendPrompt()/sendCapabilityRequest(): assigns id/state under the
         queue lock, applies the caller's pre-computed validation verdict (`validationMessage`
         empty = valid), registers the request and wakes/starts the worker, or delivers the

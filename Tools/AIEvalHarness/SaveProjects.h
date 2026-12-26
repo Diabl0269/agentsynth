@@ -230,6 +230,7 @@ inline SaveOutcome applyAndSave(const juce::File& scratchDir, const char* seedPa
         return out;
     }
 
+    mc.getTimelineOpsHostForTest().finishGainStaging();
     if (dest.exists())
         dest.deleteRecursively();
     dest.getParentDirectory().createDirectory();

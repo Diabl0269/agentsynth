@@ -62,17 +62,14 @@ public:
     int layout(int y, const cardbody::BodyGeometry& g, bool apply) const;
     /** Lays out the More row (a no-op without hidden parameters); returns the y below it. */
     int layoutMoreRow(int y, const cardbody::BodyGeometry& g, bool apply) const;
-    /** True when the layout has a footer section; the card's chrome toggles then join that row. */
+    /** True when the layout has a footer section. */
     bool hasFooter() const { return plan_.hasFooter(); }
     /** Lays out the footer row: its items, then `chromeToggles` (null entries skipped) as pills. */
     int layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,
                      const std::vector<juce::ToggleButton*>& chromeToggles) const;
 
-    /** True when the layout has a mode row (a lane grid's top row); the card's chrome toggles then join it. */
+    /** True when the layout has a mode row (a lane grid's top row). */
     bool hasModeRow() const { return plan_.hasModeRow(); }
-    /** Gives the mode row the card's chrome toggles (Show Envelope Graph), as pills at its right end after the layout's
-     * own controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
-    void setModeRowChromeToggles(const std::vector<juce::ToggleButton*>& toggles);
 
     // ---- Conditions ------------------------------------------------------------------------------
     /** True for a swap-group member out of view only because a sibling is shown in its cell. */
@@ -172,6 +169,8 @@ public:
     /** Shows tab `tab` of `group` and re-lays the card out (its size never changes). Out-of-range
      *  indices and the tab already shown are ignored. */
     void selectTab(int group, int tab);
+    /** Shows the tab `widget` sits on; nothing for a widget on no tab. */
+    void showTabOf(const juce::Component& widget);
     /** Runs after a tab switch has re-laid the card out (the on-card layout editor re-reads its outlines). */
     std::function<void()> onTabSelected;
     /** True for a widget in a tab section, selected or not: a CV jack of its own stays in the card's gutter. */
@@ -259,6 +258,10 @@ private:
             // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
             juce::Image image, captionImage;
             juce::Rectangle<int> widgetRect, captionRect;
+            // A length knob's cell: its number and picker alone, and where the dial is drawn.
+            juce::Image readoutImage;
+            juce::Rectangle<int> readoutRect;
+            double drawn = 0.0;
         };
         std::vector<Part> shown;
     };
@@ -266,6 +269,9 @@ private:
     void pictureLeavingControls(SwapSnapshot& snapshot) const;
     /** `containerMs` > 0: the card glides with this change for that long, and the controls ride it. */
     void startSwapMotion(SwapSnapshot& snapshot, double containerMs = 0.0);
+    /** The knob taking over `part`'s cell when a flip swaps a knob for the length knob (or back), else -1. */
+    int knobTakingOver(const SwapSnapshot::Part& part) const;
+
     void styleFooterItems();
     void startWatchingConditions();
     void stopWatchingConditions(bool processorAlive);

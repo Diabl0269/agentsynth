@@ -21,7 +21,7 @@ steps:
   - click: {id: window, x: 64, y: 694}
   - wait: {settleMs: 600}
   - screenshot: {name: before}
-  - mouseDown: {id: window, x: 234, y: 749}
+  - mouseDown: {id: window, x: 234, y: 759}
   - mouseMoveHeld: {id: window, x: 600, y: 760}
   - mouseMoveHeld: {id: window, x: 1100, y: 770}
   - glide: {name: cell-held-at-edge, frames: 16, crop: {x: 200, y: 700, w: 1160, h: 180}, do: {mouseMoveHeld: {id: window, x: 1350, y: 770}}}

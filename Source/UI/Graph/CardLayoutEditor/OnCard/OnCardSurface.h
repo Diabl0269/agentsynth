@@ -42,7 +42,6 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     /** Where a lane control may be placed freely; empty for a face, which has no lanes. */
     juce::Rectangle<int> freePlaceArea() const;
-    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly) const;
     /** While held, a resize leaves the body where it is (the editor places it). */
     void setLayoutHeld(bool held) const noexcept;
     /** `callback` runs when a face's body is rebuilt while the card stays (a module card is replaced instead). */

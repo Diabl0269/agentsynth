@@ -77,10 +77,14 @@ const std::vector<Registered> kRegistered = {
     {"CardLayoutAddRow", {kOnCardRows}},
     {"CardLayoutGroupHandle", {"test:OnCardGroupMoveEditor.WhatTheDragShowsIsWhatTheDropWrites"}},
     {"DrumMachineComponent",
-     {"test:DrumMachineEdgeDragTest.DraggingPreviewsTheGhostsAndCommitsExactlyThePreviewAsOneUndoStep"}},
-    {"DrumHitLane", {"test:DrumMachineLanesTest.ADragAcrossAnyLaneSetsARampAsOneUndoStepAndCommitsWhatItPreviewed"}},
+     {"test:DrumMachineEdgeDragTest.DraggingPreviewsTheGhostsAndCommitsExactlyThePreviewAsOneUndoStep",
+      "test:DrumMachineLinkTest.AHitDragMovesItsBarAndReleaseCommitsWhatBothShowed"}},
+    {"DrumHitLane",
+     {"test:DrumMachineLanesTest.ADragAcrossAnyLaneSetsARampAsOneUndoStepAndCommitsWhatItPreviewed",
+      "test:DrumMachineLinkTest.ALaneDragShowsOnTheGridBeforeReleaseInEveryLane"}},
     {"AudioClipEditorComponent",
-     {"test:TimelinePanelAudioClipEditor.AFadeInDragInTheEditorChangesTheDocumentOnReleaseAsOneUndoStep"}},
+     {"test:TimelinePanelAudioClipEditor.AFadeInDragInTheEditorChangesTheDocumentOnReleaseAsOneUndoStep",
+      "test:AudioClipEditorSelection.ADragSelectsSnappedAndTheStripGrowsOnRelease"}},
     {"MixerInsertList",
      {"test:MixerInsertListReorderTests.ARealDragReordersAsOneUndoStepAndThePreviewIsWhatTheDropCommits"}},
     {"CardLayoutEditorGrip", {"test:CardLayoutEditorGripPreviewCommit.ADropCommitsTheRowOrderTheLastDragEventShowed"}},
@@ -142,12 +146,15 @@ const std::vector<Registered> kRegistered = {
     {"SoundBrowserComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"AiCardDragSource", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"DrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
+    {"MetronomeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"ShapeDrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"ClipSizingButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"SnapModeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"MixerColourDot", {"exempt: forwards the drag to MixerColumnHeader (guarded there)"}},
+    {"PolarityChip", {"exempt: a drag moves nothing; the override only keeps a right press from lighting the chip"}},
     {"SwatchButton", {"exempt: forwards the drag to TimelineTrackHeaderComponent (guarded there)"}},
     {"ContextMenuForwardingLabel", {"exempt: forwards the drag to TimelineTrackHeaderComponent (guarded there)"}},
+    {"DrumLaneScrollBar", {"exempt: a scroll bar; the drag scrolls the lanes, nothing to commit"}},
 };
 
 // A real preview/commit split with no guard that compares the two. Each needs one; the list may only shrink.
@@ -156,6 +163,7 @@ const std::vector<KnownGap> kKnownGaps = {};
 // Every drag follows the view. A class is one of:
 //   "follow:<Suite.Name>"      a registered test that parks the pointer at the edge and sees the view and the thing
 //   move "follow-exempt: <reason>"  its drag cannot carry anything out of a view that scrolls
+// A class with two drags that each scroll has a row for each.
 struct Follows {
     const char* cls;
     const char* guard;
@@ -192,8 +200,8 @@ const std::vector<Follows> kFollow = {
     {"DrumMachineComponent",
      "follow:DrumMachineEdgeScroll.AStrokeHeldAtTheRightEdgeScrollsTheGridAndPaintsTheCellsThatScrollIn"},
     {"DrumHitLane", "follow:DrumMachineEdgeScroll.ALaneRampHeldAtTheRightEdgeScrollsTheGridAndSetsTheHitsThatScrollIn"},
-    {"AudioClipEditorComponent",
-     "follow-exempt: the whole clip is always in view (fitted to the width), a handle drag never leaves it"},
+    {"AudioClipEditorComponent", "follow:AudioClipEditorView.AFadeDragHeldAtAnEdgeScrollsTheView"},
+    {"AudioClipEditorComponent", "follow:AudioClipEditorSelection.ADragHeldAtAnEdgeScrollsTheViewAndSelectsOn"},
     {"ModuleComponent", kCanvasCards},
     {"MacroCardComponent", kCanvasCards},
     {"MorphMap", "follow-exempt: the dot is clamped inside a pad that is drawn whole"},
@@ -214,12 +222,14 @@ const std::vector<Follows> kFollow = {
     {"BpmDragLabel", kValueInRange},
     {"EdgeResizeHandle", kResizer},
     {"PanelResizeHandle", kResizer},
+    {"PolarityChip", "follow-exempt: a button on its control, a drag moves nothing"},
     {"GrabEdge", kResizer},
     {"MixerSectionDivider", kResizer},
     {"MinimapComponent", "follow-exempt: the drag is the scroll itself"},
     {"TopBar", "follow-exempt: moves the help window on screen"},
     {"CommandPaletteComponent", "follow-exempt: moves the search bar on screen"},
     {"DrawPenButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
+    {"MetronomeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ShapeDrawPenButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ClipSizingButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"SnapModeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
@@ -268,6 +278,7 @@ const std::vector<Follows> kFollow = {
     {"CardLayoutAddRow",
      "follow:OnCardEditorEdgeScroll.ARowFromTheAddPanelHeldAtTheViewEdgeScrollsAndItsGhostFollowsDownTheCard"},
     {"CardLayoutGroupHandle", "follow:OnCardEditorEdgeScroll.AGroupHeldAtTheViewEdgeScrollsTheCanvasAndEscapeStopsIt"},
+    {"DrumLaneScrollBar", "follow-exempt: it is the scroll bar, the drag itself moves the view"},
 };
 
 // A drag that can carry something out of a view that scrolls and does not follow yet. The list may only shrink: each
@@ -359,8 +370,10 @@ TEST(DragSurfaces, EveryMouseDragSaysWhetherItFollowsTheView) {
     EXPECT_LE(kFollowGaps.size(), kFollowGapCeiling) << "kFollowGaps may only shrink: a new drag follows the view";
 
     std::set<std::string> named, gaps;
+    std::set<std::pair<std::string, std::string>> rows;
     for (const auto& entry : kFollow) {
-        EXPECT_TRUE(named.insert(entry.cls).second) << entry.cls << " is named twice";
+        named.insert(entry.cls);
+        EXPECT_TRUE(rows.insert({entry.cls, entry.guard}).second) << entry.cls << " is named twice";
         const std::string guard = entry.guard;
         if (guard.rfind("follow:", 0) == 0)
             EXPECT_TRUE(testIsRegistered(guard.substr(7)))

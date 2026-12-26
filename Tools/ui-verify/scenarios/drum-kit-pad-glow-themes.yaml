@@ -1,0 +1,50 @@
+# The pad's glow and cable wear each theme's colours: the same link in obsidian, neon, warm and daylight.
+#
+# What a user does: turns the pad cable preference on with Cmd+K, then points at the instrument pad in each theme.
+save_project: fro2844 pad glow themes
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {settleMs: 1200}
+  - key: {keys: cmd+k}
+  - type: {text: pad to its instrument}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: screen, name: obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: screen, name: neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: screen, name: warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: screen, name: daylight}
+  # The same preference in Preferences, beside "Draw cables on top of modules".
+  - key: {keys: "cmd+,"}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 800}
+  - click: {id: "Filter preferences"}                               # the Filter preferences field
+  - type: {text: pad to its instrument}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: preferences}

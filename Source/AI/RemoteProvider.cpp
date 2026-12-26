@@ -1,8 +1,9 @@
 #include "RemoteProvider.h"
 #include "../Auth/DeviceIdStore.h"
 #include "../Branding.h"
+#include "RemoteProviderSideLanes.h"
 #include "ServerUrlPolicy.h"
-#include "SongSteps/SongSteps.h"
+#include "SongSteps/LineSplitter.h"
 #include <algorithm>
 
 #ifdef _WIN32
@@ -352,7 +353,16 @@ RemoteProvider::~RemoteProvider() {
     {
         const juce::ScopedLock sl(queueLock);
         isShuttingDown = true;
+        // The transfer polls this flag, never the thread's exit flag: without it stopThread() below force-kills the
+        // worker inside the transfer.
+        for (auto& entry : inFlight)
+            entry.second->cancelled.store(true);
     }
+
+    // The requests beside the queue first: their transfers unwind on the flags set above, and no two threads are left
+    // answering callbacks when the worker retires.
+    if (sideLanes_ != nullptr)
+        sideLanes_->stop();
 
     // Wakes run() (stopThread signals the exit flag and notify()s the thread's event), then
     // blocks until run() has returned. run() retires through failAllPending(), which delivers
@@ -428,47 +438,6 @@ RemoteProvider::RequestId RemoteProvider::sendCapabilityRequest(const juce::Stri
     }
 
     return enqueueOrReject(std::move(request), validationKind, validationMessage);
-}
-
-juce::String RemoteProvider::routeBodyJson(const juce::var& body) {
-    juce::DynamicObject::Ptr finalBody = new juce::DynamicObject();
-    if (auto* object = body.getDynamicObject())
-        for (const auto& prop : object->getProperties())
-            finalBody->setProperty(prop.name, prop.value);
-    finalBody->setProperty("productName", juce::String(synth::branding::kProductName));
-    return juce::JSON::toString(juce::var(finalBody.get()));
-}
-
-RemoteProvider::RequestId RemoteProvider::enqueueRoute(const juce::String& route, const juce::var& body,
-                                                       CompletionCallback callback, StreamLineCallback onLine) {
-    Request request{RequestId{}, {}, std::move(callback), juce::var(), nullptr};
-    request.route = route;
-    request.onLine = std::move(onLine);
-
-    AIErrorKind validationKind = AIErrorKind::None;
-    juce::String validationMessage;
-    if (!route.startsWith("/")) {
-        validationKind = AIErrorKind::Schema;
-        validationMessage = "Error: A service route starts with a slash.";
-    } else if (body.getDynamicObject() == nullptr) {
-        validationKind = AIErrorKind::Schema;
-        validationMessage = "Error: A service request body must be a JSON object.";
-    } else {
-        request.capabilityBodyJson = routeBodyJson(body);
-    }
-    return enqueueOrReject(std::move(request), validationKind, validationMessage);
-}
-
-RemoteProvider::RequestId RemoteProvider::sendRouteRequest(const juce::String& route, const juce::var& body,
-                                                           CompletionCallback callback) {
-    return enqueueRoute(route, body, std::move(callback), {});
-}
-
-RemoteProvider::RequestId RemoteProvider::streamRouteRequest(const juce::String& route, const juce::var& body,
-                                                             StreamLineCallback onLine, CompletionCallback onFinished) {
-    if (!onLine)
-        onLine = [](const juce::String&) {};
-    return enqueueRoute(route, body, std::move(onFinished), std::move(onLine));
 }
 
 RemoteProvider::RequestId RemoteProvider::enqueueOrReject(Request&& request, AIErrorKind validationKind,
@@ -773,9 +742,10 @@ RemoteProvider::Failure RemoteProvider::classifyFailure(const HttpResult& result
     return f;
 }
 
-// A streamed request holds the worker for the whole build, which is fine: nothing else the user can start waits on
-// it. Lines are cut from the byte stream on this thread and posted to the message thread in order; a cancel() drops
-// the lines still queued (the posted lambda checks the flag) and closes the connection through the progress callback.
+// A streamed build holds the queue's worker to its end; what the user can still ask meanwhile (a change to that build)
+// runs beside the queue (RemoteProviderRoutes.cpp). Lines are cut from the byte stream on this thread and posted to the
+// message thread in order; a cancel() drops the lines still queued (the posted lambda checks the flag) and closes the
+// connection through the progress callback.
 void RemoteProvider::processStream(const Request& req, const juce::String& url, const juce::StringPairArray& headersIn,
                                    const juce::String& jsonBody) {
     juce::StringPairArray headers = headersIn;

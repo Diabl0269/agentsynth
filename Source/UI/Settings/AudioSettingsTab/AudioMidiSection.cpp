@@ -1,5 +1,7 @@
-// Concern: the Audio tab's MIDI section -- input ticks, the output choice and the controllers caption.
+// Concern: the Audio tab's MIDI section -- input switches, the output choice and the controllers caption.
 #include "UI/Settings/AudioSettingsTab/AudioMidiSection.h"
+
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 AudioMidiSection::AudioMidiSection(AudioSettingsSource& source, const juce::StringArray& profiledControllers)
     : source_(source) {
@@ -18,8 +20,8 @@ AudioMidiSection::AudioMidiSection(AudioSettingsSource& source, const juce::Stri
     addChildComponent(caption_);
     if (!profiledControllers.isEmpty()) {
         caption_.setText("Controllers: " + profiledControllers.joinIntoString(", ") +
-                             ". These are opened as controllers whether or not they are ticked above; "
-                             "ticking one only decides whether it also plays the patch.",
+                             ". These are opened as controllers whether or not they are on above; "
+                             "turning one on only decides whether it also plays the patch.",
                          juce::dontSendNotification);
         caption_.setFont(juce::Font(juce::FontOptions(11.5f)));
         caption_.setMinimumHorizontalScale(1.0f); // wrap, don't squeeze
@@ -41,31 +43,47 @@ int AudioMidiSection::captionHeight(int width) const {
 }
 
 int AudioMidiSection::preferredHeight(int width) const {
-    return kPad * 2 + juce::jmax(1, (int)ticks_.size()) * kRowHeight + kRowHeight + captionHeight(width);
+    return kPad * 2 + juce::jmax(1, (int)switches_.size()) * kRowHeight + kRowHeight + captionHeight(width);
 }
 
 juce::String AudioMidiSection::summary() const {
     int on = 0;
-    for (const auto& tick : ticks_)
-        on += tick->getToggleState() ? 1 : 0;
-    return ticks_.empty() ? juce::String("No MIDI inputs")
-                          : juce::String(on) + " of " + juce::String((int)ticks_.size()) + " inputs on";
+    for (const auto& toggle : switches_)
+        on += toggle->getToggleState() ? 1 : 0;
+    return switches_.empty() ? juce::String("No MIDI inputs")
+                             : juce::String(on) + " of " + juce::String((int)switches_.size()) + " inputs on";
+}
+
+// The same devices keep their switches, so a flip glides and the keys stay on it.
+void AudioMidiSection::refreshInputSwitches() {
+    const auto devices = source_.midiInputs();
+    juce::StringArray ids;
+    for (const auto& device : devices)
+        ids.add(device.identifier + "\n" + device.name);
+    if (ids == inputIds_) {
+        for (size_t i = 0; i < switches_.size(); ++i)
+            switches_[i]->setToggleState(devices[i].enabled, juce::dontSendNotification);
+        return;
+    }
+    inputIds_ = ids;
+    switches_.clear();
+    for (const auto& device : devices) {
+        auto toggle = std::make_unique<juce::ToggleButton>(device.name);
+        toggle->getProperties().set(synth::ui::kSwitchToggleProperty, true);
+        toggle->setToggleState(device.enabled, juce::dontSendNotification);
+        toggle->setTitle("MIDI input " + device.name);
+        toggle->setTooltip("Play the patch from this MIDI device");
+        toggle->onClick = [this, id = device.identifier, raw = toggle.get()] {
+            source_.setMidiInputEnabled(id, raw->getToggleState());
+        };
+        addAndMakeVisible(*toggle);
+        switches_.push_back(std::move(toggle));
+    }
 }
 
 void AudioMidiSection::refresh() {
-    ticks_.clear();
-    for (const auto& device : source_.midiInputs()) {
-        auto tick = std::make_unique<juce::ToggleButton>(device.name);
-        tick->setToggleState(device.enabled, juce::dontSendNotification);
-        tick->setTitle("MIDI input " + device.name);
-        tick->setTooltip("Play the patch from " + device.name);
-        tick->onClick = [this, id = device.identifier, raw = tick.get()] {
-            source_.setMidiInputEnabled(id, raw->getToggleState());
-        };
-        addAndMakeVisible(*tick);
-        ticks_.push_back(std::move(tick));
-    }
-    inputsNone_.setVisible(ticks_.empty());
+    refreshInputSwitches();
+    inputsNone_.setVisible(switches_.empty());
 
     outputs_ = source_.midiOutputs();
     output_.clear(juce::dontSendNotification);
@@ -82,9 +100,10 @@ void AudioMidiSection::refresh() {
 
 void AudioMidiSection::resized() {
     auto area = getLocalBounds().reduced(kPad);
-    inputsNone_.setBounds(area.removeFromTop(kRowHeight));
-    for (auto& tick : ticks_)
-        tick->setBounds(area.removeFromTop(kRowHeight));
+    if (inputsNone_.isVisible()) // a hidden note takes no row, or the output picker gets squeezed out
+        inputsNone_.setBounds(area.removeFromTop(kRowHeight));
+    for (auto& toggle : switches_)
+        toggle->setBounds(area.removeFromTop(kRowHeight));
     auto row = area.removeFromTop(kRowHeight);
     row.removeFromLeft(kLabelWidth);
     output_.setBounds(row.reduced(0, 2));

@@ -74,6 +74,13 @@ juce::String MorphMap::readoutTextFor() const {
         return number(cursor_.x);
     case ReadoutFor::StripY:
         return number(cursor_.y);
+    case ReadoutFor::StripZ: {
+        const int target = depthTarget();
+        if (target < 0)
+            return number(ringDepth_);
+        const auto& dot = dots_[(size_t)target];
+        return (dot.name.isEmpty() ? "Shape " + juce::String(target + 1) : dot.name) + ": depth " + number(dot.z);
+    }
     case ReadoutFor::Cursor:
         return "X: " + number(cursor_.x) + ", Y: " + number(cursor_.y);
     case ReadoutFor::Dot:
@@ -102,6 +109,10 @@ void MorphMap::placeReadout() {
         const auto strip = getStripBounds(Axis::Y);
         level = {strip.getCentreX(), strip.getY() + strip.getHeight() * getDrawnCursor().y};
         order = {Side::Left, Side::Right, Side::Below, Side::Above};
+    } else if (readoutFor_ == ReadoutFor::StripZ) {
+        const auto strip = getStripBounds(Axis::Z);
+        level = {strip.getCentreX(), strip.getBottom() - strip.getHeight() * getShownDepth()};
+        order = {Side::Right, Side::Left, Side::Below, Side::Above};
     } else {
         level = readoutFor_ == ReadoutFor::Cursor ? getCursorCentre() : getDotCentre(readoutDot_);
     }

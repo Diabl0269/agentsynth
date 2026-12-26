@@ -1,0 +1,33 @@
+# Check 2: a knob the answer sets is only turned while the AI thinks. The answer still fits, so the card offers both:
+# Recalculate, which uses one request, and Apply anyway, which applies the answer as it is.
+# The answer takes 20 s: a filmed step on a busy machine takes seconds, and the edit must land before the answer.
+record: true
+motion: true
+test_account: true
+save_project: fro2994 changed while thinking
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show AI"}
+  - wait: {settleMs: 600}
+  - aiServer: {delayMs: 20000, text: '{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the filter darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - drag: {from: "card:Filter > Resonance", fromX: 14, fromY: 14, to: "card:Filter > Resonance", toX: 14, toY: -20}
+  - expect: {id: recalculateNote, showing: true, within_ms: 3000}
+  - expect: {id: recalculateButton, showing: true, within_ms: 40000}
+  - expect: {id: recalculateNote, title: "You changed Filter while I was working. Recalculate with your change?"}
+  - expect: {id: recalculatePrice, title: "Uses 1"}
+  - expect: {id: "Apply edit plan anyway", showing: true, enabled: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: offer-changed}
+  - click: {id: "Apply edit plan anyway"}
+  - expect: {id: "Undo edit plan", showing: true, within_ms: 5000}
+  - expect: {id: "card:Filter > Cutoff", value: 800.0, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: applied-anyway}

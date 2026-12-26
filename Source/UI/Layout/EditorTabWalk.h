@@ -13,7 +13,8 @@ class ShortcutManager;
 // (Shift+Tab there walks the header back). Shift+Tab walks the other way. The header is also a bar of controls, so
 // Left/Right on a focused stop step to the neighbour as well; a stop that keeps the plain arrows for its own
 // value (a slider, a number field, a combo box, a segmented switch) is stepped by Alt+Left/Right instead. Past either
-// end the arrows hand focus back to the grid. docs/timeline/focus.md has the orders. Message thread only.
+// end the arrows hand focus back to the grid, except inside a bar given to setArrowRing(). docs/timeline/focus.md has
+// the orders. Message thread only.
 namespace synth::ui {
 
 class EditorTabWalk : public juce::KeyListener {
@@ -24,8 +25,18 @@ public:
 
     /** The stops in walk order; a hidden, disabled or empty one is skipped when the walk runs. */
     void setStops(std::function<std::vector<juce::Component*>()> stops) { stops_ = std::move(stops); }
+    /** Stops among setStops() that are a bar of their own: Left/Right go round inside it, Home/End jump to its ends
+     *  and Down goes back to the grid. Tab walks them like any other stop. */
+    void setArrowRing(std::function<std::vector<juce::Component*>()> ring) { ring_ = std::move(ring); }
     /** The user's bindings for the region cycle keys; null (or no manager) means Tab and Shift+Tab. */
     void setShortcuts(std::function<const ShortcutManager*()> shortcuts) { shortcuts_ = std::move(shortcuts); }
+
+    /** A stop may keep a chord the walk would step along with (a drum's name keeps Alt+arrows, its length keys). */
+    void setStopKeepsKey(std::function<bool(const juce::KeyPress&, juce::Component&)> keeps) {
+        keeps_ = std::move(keeps);
+    }
+    /** Told after the walk moves focus to a stop or the grid, for an editor that scrolls the stop into view. */
+    void setOnLanded(std::function<void(juce::Component&)> onLanded) { onLanded_ = std::move(onLanded); }
 
     bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
     /** Also answers Alt+Left/Right from `stop`, a stop that would otherwise swallow them (a text box moves its caret by
@@ -42,6 +53,8 @@ public:
     void focusStop(juce::Component& stop) { land(stop, true); }
     /** The stop that holds keyboard focus, or null when focus is on the grid or elsewhere. */
     juce::Component* focusedStop() const;
+    /** Whatever holds keyboard focus now, a stop or not (the test hooks' answer when they are set). */
+    juce::Component* currentFocus() const { return focused(); }
 
     /** A headless test has no native window to hold focus, so it supplies where focus is and records each move. */
     struct FocusHooks {
@@ -53,12 +66,16 @@ public:
 private:
     std::optional<bool> cycleDirection(const juce::KeyPress& key) const;
     bool stepAlongStops(const juce::KeyPress& key, juce::Component* originatingComponent);
+    bool stepRoundRing(const juce::KeyPress& key, juce::Component* originatingComponent);
     juce::Component* focused() const;
     void land(juce::Component& target, bool forward);
 
     juce::Component& home_;
     std::function<std::vector<juce::Component*>()> stops_;
+    std::function<std::vector<juce::Component*>()> ring_;
     std::function<const ShortcutManager*()> shortcuts_;
+    std::function<bool(const juce::KeyPress&, juce::Component&)> keeps_;
+    std::function<void(juce::Component&)> onLanded_;
     FocusHooks hooks_;
     std::vector<juce::Component::SafePointer<juce::Component>> watched_;
     std::optional<bool> walkedRound_; // the direction of a full walk that just came back to the grid

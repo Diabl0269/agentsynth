@@ -55,7 +55,7 @@ TEST(PianoRollVelocityStripPolishTest, TheHandleSitsOnTheStripsTopEdgeAndTheHead
     VelocityLaneFixture f;
     auto& handle = f.lane().getResizeHandle();
     EXPECT_EQ(handle.getBounds(), juce::Rectangle<int>(0, 0, f.lane().getWidth(), PanelResizeHandle::kHeight));
-    EXPECT_EQ(handle.getParentComponent(), &f.lane());
+    EXPECT_EQ(handle.getParentComponent(), f.lane().controllerLane()) << "each lane owns its top-edge handle";
     EXPECT_GE(f.lane().yForVelocity(127) - 3.0f, (float)PanelResizeHandle::kHeight) << "head radius is 3";
     f.roll.setSize(700, 320);
     EXPECT_EQ(handle.getWidth(), f.lane().getWidth()) << "kept laid out on a lane resize";

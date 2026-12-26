@@ -1,5 +1,6 @@
 // Concern: AppUndoManager's transport (tempo, time signature, loop) undo step.
 #include "AppUndoManager.h"
+#include "AppUndoManagerStepLabels.h"
 #include "Transport/TransportDoc.h"
 
 namespace {
@@ -43,11 +44,18 @@ private:
 
 // A tempo, signature or loop edit changes what the saved project holds, so it goes through the undo manager:
 // that bumps the edit serial, the one dirty-state funnel.
+// With `joinPreviousStep` the edit joins the latest step instead of opening its own, so one Cmd+Z undoes both (a tap
+// tempo series is one step); the caller only passes it while that latest step is its own.
 void AppUndoManager::recordTransportChange(std::function<void(const synth::TransportDoc&)> apply,
-                                           const synth::TransportDoc& before, const synth::TransportDoc& after) {
+                                           const synth::TransportDoc& before, const synth::TransportDoc& after,
+                                           bool joinPreviousStep) {
     if (before == after)
         return;
 
-    beginTransaction();
-    performAction(new TransportDocAction(std::move(apply), before, after));
+    if (joinPreviousStep)
+        editSerialAtRestore_ = -1; // an edit has begun, as beginTransaction() says; the transaction stays open
+    else
+        beginTransaction();
+    const auto label = undo_label::forTransport(before, after);
+    performAction(new TransportDocAction(std::move(apply), before, after), label);
 }

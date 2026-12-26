@@ -56,7 +56,8 @@ enum class Glyph {
     Cable,           // a short cable with a plug at each end: audio patched straight through (the mixer's Direct)
     Reply,           // an arrow that turns back on itself: reply to the card it sits on (the AI panel)
     ReplyAdd,        // a speech bubble with a plus: add this reply to the message (the AI panel)
-    Edit             // a pencil, tip down-left: edit this message (the AI panel)
+    Edit,            // a pencil, tip down-left: edit this message (the AI panel)
+    Sync             // a note between two beat lines: the speed follows the song tempo
 };
 
 // Fills or strokes `glyph` in `colour`, centred in the shorter side of `area`. Nothing else is drawn.

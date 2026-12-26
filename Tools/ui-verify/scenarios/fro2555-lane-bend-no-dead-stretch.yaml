@@ -11,6 +11,7 @@ record: true
 motion: true
 pop_check: {undo: false}
 save_project: fro2555-lane-bend-no-dead-stretch
+skip_reopen_check: "the lane editor reads its points only while the timeline dock is open and a fresh app opens it closed (the saved project holds all three Hold segments: curve 0 on the first three points)"
 steps:
   - openProject: {path: "${FIXTURES}/lane-bend-short-segment.agsproj"}
   - wait: {}
@@ -21,6 +22,9 @@ steps:
   - mouseMoveHeld: {id: dockResizeHandle, y: -330}
   - mouseUp: {id: dockResizeHandle, y: 2, instant: "the dock edge settles as the panel stops growing"}
   - wait: {}
+  # Off the dock resize handle, so its hover line is gone before the next step is watched.
+  - hover: {id: window, x: 1, y: 1}
+  - wait: {settleMs: 400}
   - click: {id: timelineToolSelect}
   - expect: {id: automationLaneState, points: 4, holdSegments: 1, dots: "96,8 290,23 370,68 480,123"}
   # the lane-sized segment: press the middle of the straight line, pull up to 12 px short of the start row

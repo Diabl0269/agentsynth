@@ -1,0 +1,52 @@
+# The controller's settings on a folded macro: a Macros knob on its face opens them by the menu and by E. The name
+# changes the controller everywhere; Show as changes this face only. Checks: 1 the panel over the face, 2 the name and
+# the look, 3 E on the focused control.
+record: true
+motion: true
+pop_check: {undo: false}   # its automatic undo press on the toolbar would close the panel under test
+save_project: fro1858 settings folded macro
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: "Add control", instant: "the list opens"}
+  - wait: {settleMs: 700}
+  - click: {id: "+ New knob of your own", instant: "the knob joins the face"}
+  - wait: {settleMs: 700}
+  - key: {keys: escape, instant: "the list closes"}
+  - wait: {settleMs: 700}
+  - click: {id: "Done", instant: "the editor closes and the face is written"}
+  - wait: {settleMs: 1200}
+  - click: {id: "macroCard:Wobble Bass > M3", button: right, instant: "the menu opens at the pointer"}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: face-menu}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - slow_motion: {factor: 2}
+  - glide: {name: face-panel-opens, frames: 32, do: {key: {keys: return}}}
+  - expect: {id: "macroControllerPanel > Name", hasFocus: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: face-panel-opens}
+  - type: {text: Wobble, target: "macroControllerPanel > Name"}
+  - key: {keys: return, target: "macroControllerPanel > Name"}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Wobble Bass > M3", title: "Wobble", within_ms: 3000}
+  - glide: {name: face-show-as-fader, frames: 32, do: {click: {id: "macroControllerPanel > Fader"}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass > M3", title: "Wobble"}
+  - mark: {check: 2, name: face-show-as-fader}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}
+  - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
+  - expect: {id: "macroCard:Wobble Bass > M3", hasFocus: true, within_ms: 3000}
+  - glide: {name: face-e-key, frames: 32, instant: "the focus frame around the canvas leaves at once as the panel takes the keys", do: {key: {keys: e}}}
+  - expect: {id: macroControllerPanel, title: "Wobble settings", within_ms: 3000}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: face-e-key}

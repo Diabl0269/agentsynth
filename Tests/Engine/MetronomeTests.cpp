@@ -493,7 +493,7 @@ TEST_F(MetronomeCountInTest, CountInPreRollNotRecorded) {
     auto& recorder = mc.getMidiRecorderForTest();
     auto& metronome = mc.getAudioEngine().getMetronome();
 
-    bar.getCountInCombo().setSelectedId(2, juce::sendNotificationSync); // "1 bar"
+    bar.setCountInBars(1); // "1 bar"
     ASSERT_EQ(bar.getCountInBars(), 1);
 
     ASSERT_TRUE(transport.locateBeat(4.0));
@@ -601,7 +601,7 @@ TEST_F(MetronomeCountInTest, RecordWhilePlayingSkipsCountIn) {
     auto& recorder = mc.getMidiRecorderForTest();
     auto& metronome = mc.getAudioEngine().getMetronome();
 
-    bar.getCountInCombo().setSelectedId(2, juce::sendNotificationSync); // "1 bar" — must still be skipped
+    bar.setCountInBars(1); // "1 bar" — must still be skipped
     ASSERT_EQ(bar.getCountInBars(), 1);
 
     ASSERT_TRUE(transport.locateBeat(4.0));

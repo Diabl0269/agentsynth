@@ -60,6 +60,8 @@ What stays per module: the Filter's dB/Hz curve meaning, presets, defaults and f
 | ID | Range | Default | Effect |
 |---|---|---|---|
 | `morphX`, `morphY` | 0–1 | 0.5 | The morph cursor on the shape map |
+| `morphZ` | 0–1 | 0.5 | The cursor's depth, the map's third direction; counts only while `morph3d` is on. CV jack ch35 |
+| `morph3d` | on/off | off | The map's **3D** pill: see [3D](#3d) |
 | `shift` | −48..+48 st | 0 | Moves the whole response along frequency: bin f reads the curve at f / 2^(shift/12) |
 | `depth` | 0–2 | 1 | Multiplies every dB value; 0 is flat (0 dB), 2 doubles every boost and cut |
 | `cutoff` | 20–20000 Hz | 440 | Moves the whole drawn response along frequency, on top of Shift: a further `12 × log2(cutoff / 440)` semitones, so 440 Hz (the default) moves nothing and 1760 Hz moves it up two octaves |
@@ -415,7 +417,7 @@ slider drag is one undo step (the settings are part of the module's extra state)
   (Left/Right step 5 ms of glide), Octave down, the key strip, Octave up, Done. The key strip is one Tab stop:
   Left/Right move the focused key (and shift the octave past either end), Space or Return cycles it, Delete or
   Backspace clears it, Page Up/Down shift the octave; the focused key draws the focus ring. To a screen reader it
-  is a group named "Key map" holding one button per key, titled "C4: ah" or "C4: no shape"; each control has a
+  is a group named "Key map" holding one button per key, titled "C3: ah" or "C3: no shape"; each control has a
   tooltip naming what it does.
 
 - **Curve axes.** Across: 20 Hz to 20 kHz on a log axis, with 100, 1k and 10k labelled. Up: dB, with the 0 dB line
@@ -429,13 +431,13 @@ slider drag is one undo step (the settings are part of the module's extra state)
   reverse; J keeps the chosen mode and the mode is remembered. The second row shows what the kind needs (it fades between them):
   - **Octaves**: Steps of 1 oct, 1/2, 1/3, 1/4, 1/6 or 1/12, counted from 1 kHz (1 oct has lines at 250, 500, 1k, 2k
     and 4k Hz).
-  - **Notes**: a line on every equal-tempered note (A4 = 440 Hz), each C a landmark labelled "C4". **Key** is the
+  - **Notes**: a line on every equal-tempered note (A3 = 440 Hz), each C a landmark labelled "C3". **Key** is the
     shared Key field (`FollowKeyField`): it follows the song key by default or takes its own key. Notes outside the key
     are drawn dotted and are never snapped to.
-  - **Harmonics**: lines on the multiples of a **Root**: a picked note (C1 to B6), the **Played note**
+  - **Harmonics**: lines on the multiples of a **Root**: a picked note (C0 to B5), the **Played note**
     (the pitch last heard on the Filter's Pitch input, `FilterModule::getLastPlayedPitchHz`, a relaxed atomic written
-    on the audio thread; A2 until a note plays; the tooltip says when the Pitch input has no cable) or the **Song key
-    root** (in octave 2; the default until a note is picked, so A2 with no song key). The powers of two are landmarks; x1 to x16 are labelled.
+    on the audio thread; A1 until a note plays; the tooltip says when the Pitch input has no cable) or the **Song key
+    root** (in octave 1; the default until a note is picked, so A1 with no song key). The powers of two are landmarks; x1 to x16 are labelled.
     Root stays a plain box (a single note, not a scale). On Song key root the lines re-lay when the song key changes while
     the window is open, and the Notes Key field follows the same change; a picked note stays put through song key changes
     until Song key root is chosen again. The choice is kept in the user's settings (not the project), so it survives closing
@@ -467,7 +469,7 @@ slider drag is one undo step (the settings are part of the module's extra state)
   (the default), Notes (every semitone) or By key (the song key's notes). Snapped, the knob drags to notes, Up/Down
   step one note, and it reads "A3 220" (the note and the whole hertz, no unit, to fit the knob's value box). The choice is the card's view state (`"cardView"`), saved with the project
   (`CutoffNoteSnap.h`).
-- **Show Spectrum.** An icon toggle on the top-right corner of the response picture, left of Show Response (off by default, remembered; it fades with the picture), with the card's own name
+- **Show Spectrum.** An icon toggle in the row above the response picture, left of Show Response (off by default, remembered; it fades with the picture), with the card's own name
   and tooltip (`synth::ui::actiontext`, one text for both), draws the filter's live
   spectrum faintly behind the grid and the curve, on the curve's own log-frequency axis (level -80 to 0 dB over the
   full height). It is the reading the card's response view shows ([the card](#card)): the module's 4096-sample
@@ -488,7 +490,9 @@ slider drag is one undo step (the settings are part of the module's extra state)
   the map: the cursor or any dot, the response stays while the button is on. The choice is remembered
   (`shapewindowprefs::responseKey`) and it starts off. It follows Cutoff, the cursor and their modulation live (the
   editor's tick re-reads it and repaints only on a change); the map's cursor follows Morph X/Y modulation the same way,
-  on the card and in the window, while a drag or an arrow key still sets the knobs. It sits in the same backdrop
+  on the card and in the window, while a drag or an arrow key still sets the knobs. While the cursor moves (automation,
+  an LFO) it is drawn on display-rate frames, not at the card's 15 Hz tick, so it glides; the card's response curve
+  does the same ([animation](../layout/animation.md#the-time-bounded-animation-rule), `MotionFramePump`). It sits in the same backdrop
   painter as the spectrum, so both can show at once. A screen reader hears "Showing the filter's current response"
   when it is switched on. The LFO's window has no response (`ShapeListAdapter::hasResponse`, true for the Filter only).
 - **Pick shape** stamps the vowel (ah, ee, oo, eh, ih) or animal (wolf, crow, frog) curve onto the selected shape. Its
@@ -521,8 +525,10 @@ slider drag is one undo step (the settings are part of the module's extra state)
   other: the wave swings between the press's level and the drag's, so dragging up or down sizes it while the dashed box
   shows that height; a drag that stays within 3 px of the press's level keeps the default band's height (24 dB for the
   Filter: -18 to +6 dB) centred on the press. The keyboard route draws the default band; **Line**
-  ramps from the press to the release; **Free** follows the mouse and is thinned on release with the Pencil's rule
-  (`AutomationRecorder::thinPoints`). Only the points inside the stretch are replaced. The stretch's ends snap to the
+  ramps from the press to the release; **Free** follows the mouse, previewed with the
+  Pencil's thinning (`AutomationRecorder::thinPoints`), and on release becomes a few points with bent stretches,
+  within 3% of the drawn height (a quarter of the plot at least) of what was drawn (`commitOnCurve`, the fit "Create
+  custom LFO" uses: `fitWavePoints`). Only the points inside the stretch are replaced. The stretch's ends snap to the
   Grid unless Shift is held. **Cycle count (Grid Off):** sideways adds cycles at the remembered cycle width (three across the full width until you
   change it) and up/down sets the height. Hold **Option** during the drag to freeze the box and turn up/down into the count
   (up: more, down: fewer, 12 px per cycle, in the same width); **[** and **]** step it by key, in a drag (in the dragged
@@ -569,6 +575,30 @@ step causes one) keeps the dot stops it has, so the focused dot stays focused. T
 double-click to delete, Return to edit", "Morph cursor - drag to blend shapes". Two sliders hugging the map set Morph X and Y alone. Keys and focus order are in
 [visualizers.md](../layout/visualizers.md#morphmap).
 
+### 3D
+
+The **3D** pill beside Show Morph Map (on the Filter and LFO cards) adds a third direction, **Morph Z**. It is greyed,
+with the reason in its tooltip, under two shapes (a pill that is already on stays pressable), saved with the module as
+`morph3d`, and off by default. A press is one undo step. With it off, sound and display are exactly the flat map's,
+whatever depths are stored; a cable on Morph Z stays routed and works again when 3D comes back.
+
+- **Data.** A shape gets a third `position` value only once its depth is set; a missing one is 0.5. Moving,
+  duplicating or inserting a dot keeps depths. The blend weights count the depth distance too
+  (`morph::blendWeights3D`); a note that sits on a shape takes that shape's depth, a note with no shape follows the
+  cursor. The blend preview, the response curve, the curve view and "nearest shape" all use the modulated depth.
+- **Map.** A vertical Morph Z slider, filling from the bottom, grows out of the plot's right edge; the right margin goes
+  from 6 px to the left side's 31 px, so the plot is 25 px narrower. A square map is then 25 px less tall than wide,
+  on the card and in the shape window. It sets the cursor's depth, or a selected dot's: then the fill takes the dot's
+  colour, the value chip names the shape and the modulation bar fades out. A dot shrinks and dims the further its depth
+  is from the cursor's.
+- **Input.** Tab goes dots, cursor, Morph X, Morph Y, Morph Z. Arrows step the slider like the others; Page Up and Page
+  Down (Shift: bigger) change the depth of a focused dot or the cursor; Shift+F10 opens the Morph Z knob's menu. The
+  wheel changes depth over the map in a shape window; on a card only while a dot or the cursor is held, so it still
+  pans the canvas. Spoken names include the depth.
+- **Card.** A **Morph Z** knob joins Morph X and Y while 3D is on, so the card is one knob column wider.
+- **Motion.** The slider and margin slide in 160 ms (`MorphMap::set3D`; Reduce Motion fades, Animations: Off lands).
+  The card's new width lands at once, as for any control a condition adds.
+
 ## Card
 
 With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 9; the logic is
@@ -592,7 +622,7 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
   shows only in Custom; the choice is remembered on the module (`CardViewState::showMorphMap`, saved as
   `"cardView"."morphMap"`); with no choice the map shows from two shapes up and is hidden with one. Show Curve is
   remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes up.
-- **Morph map** (252 x 159, under the pills) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
+- **Morph map** (the card's whole content width x 176, under the pills; an exact square of at most 400 px when **Square map** is on: right-click a dot or empty space for **Square map (this module)** (saved as `cardView.squareMap`) and **Square map (all Filter and LFO modules)** (the app-wide default `squareMorphMaps`, which also clears the module's own choice; the module's choice beats the default). The height glides through `squareFade_`; the plot's dots stay inside its border at every corner, see [visualizers](../layout/visualizers.md)) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
   hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
   that one parameter (one host gesture and one undo step).
 - **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`): the selected dot's shape

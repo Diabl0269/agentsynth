@@ -32,7 +32,20 @@ void MidiLearnController::recordProfileEdit(const juce::String& label, const juc
         if (juce::JSON::toString(before->toVar()) == juce::JSON::toString(after->toVar()))
             return;
     }
-    profileHistory_.record({label, profileId, std::move(before), std::move(after)});
+    profileHistory_.record({label, profileId, std::move(before), std::move(after), pendingMergeKey_});
+}
+
+bool MidiLearnController::updateProfileInRun(const ControllerProfile& profile, const juce::String& mergeKey,
+                                             const RunLabel& labelFor) {
+    const auto* run = profileHistory_.getMergeTarget(mergeKey, profile.id);
+    const auto before = run != nullptr ? run->before : profileSnapshot(profile.id);
+    if (!before.has_value())
+        return false;
+    const juce::ScopedValueSetter<juce::String> key(pendingMergeKey_, mergeKey);
+    const bool ok = updateProfile(profile, labelFor(*before, profile));
+    if (ok)
+        resyncAssignmentCopies(profile);
+    return ok;
 }
 
 bool MidiLearnController::undoProfileEdit() {
@@ -42,6 +55,7 @@ bool MidiLearnController::undoProfileEdit() {
     if (!applyProfileState(step.profileId, step.before))
         return false;
     profileHistory_.commitUndo();
+    ++historySerial_;
     statusBar_.showMessage("Undo " + step.label);
     if (onChanged)
         onChanged(); // the cursor moved after the mutation's own notification
@@ -55,6 +69,7 @@ bool MidiLearnController::redoProfileEdit() {
     if (!applyProfileState(step.profileId, step.after))
         return false;
     profileHistory_.commitRedo();
+    ++historySerial_;
     statusBar_.showMessage("Redo " + step.label);
     if (onChanged)
         onChanged(); // the cursor moved after the mutation's own notification

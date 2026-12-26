@@ -11,6 +11,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/DrumMachine/DrumLanes.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 
 namespace {
@@ -58,12 +59,36 @@ bool MainComponent::anyDrumKit() const {
 }
 
 // A track's clips open in the drum machine when its instrument is a Drum Kit; `rows` gets the kit's shown pads.
+void MainComponent::wireDrumKitCardHooks() {
+    // A Drum Kit card's "Drum machine" button: enabled while a track plays the kit; the press shows the Timeline.
+    graphEditor.drumKit.openSoundPacks = [this] { launchSettingsWindow("Sound packs"); };
+    graphEditor.drumKit.findInSounds = [this](const juce::String& query) { showSoundsSearching(query); };
+    graphEditor.drumKit.hasTrack = [this](juce::AudioProcessorGraph::NodeID id) {
+        return trackPlayingNode(id).isValid();
+    };
+    graphEditor.drumKit.openDrumMachine = [this](juce::AudioProcessorGraph::NodeID id) { openDrumMachineForKit(id); };
+    graphEditor.drumKit.userSettings = [this] { return appProperties.getUserSettings(); };
+    graphEditor.drumKit.confirmHidePad = [this](juce::AudioProcessorGraph::NodeID id, int note,
+                                                const juce::String& name, std::function<void()> proceed) {
+        const int hits = synth::ui::drumHitsOnNote(timelineDoc, note, [this, id](synth::TrackId track) {
+            const auto* node = trackModuleNode(track);
+            return node != nullptr && node->nodeID == id;
+        });
+        synth::ui::askBeforeHidingDrum(*this, appProperties, name, hits, std::move(proceed));
+    };
+}
+
 bool MainComponent::drumKitRows(synth::TrackId trackId, synth::ui::KitRows* rows) const {
     auto* kit = drumKitOf(const_cast<MainComponent*>(this)->trackModuleNode(trackId));
     if (kit == nullptr)
         return false;
-    if (rows != nullptr)
+    if (rows != nullptr) {
         *rows = synth::ui::kitRowsFor(*kit);
+        auto lookup = [weak = juce::WeakReference<DrumKitModule>(kit)] { return weak.get(); };
+        auto* self = const_cast<MainComponent*>(this);
+        synth::ui::addColourEdits(*rows, lookup, &self->undoManager, &self->audioEngine.getGraph(),
+                                  self->appProperties.getUserSettings());
+    }
     return true;
 }
 

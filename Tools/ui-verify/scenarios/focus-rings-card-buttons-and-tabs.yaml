@@ -57,7 +57,7 @@ steps:
   - expect: {id: "card:Filter > Delete", hasFocus: true}
   - mark: {check: 1, name: dark-delete-ring}
   # --- light: card buttons, then the Morph Map and the tabs ---
-  - click: {id: themeToggle}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
   - wait: {settleMs: 600}
   - hover: {id: "card:Audio Output", x: 140, y: 90}           # the pointer off the toggle, so no tooltip is up
   - wait: {settleMs: 400}
@@ -137,7 +137,7 @@ steps:
   - key: {keys: cmd+j}                                         # close the bottom panel again
   - wait: {settleMs: 600}
   # --- dark: the Morph Map, then the tabs ---
-  - click: {id: themeToggle}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
   - wait: {settleMs: 600}
   - hover: {id: "card:Audio Output", x: 140, y: 90}           # the pointer off the toggle, so no tooltip is up
   - wait: {settleMs: 400}

@@ -17,9 +17,9 @@ namespace synth {
 namespace {
 
 constexpr const char* kTabStripTitle = "Control tabs";
-// While a parked cable's dot stands on a tab, its title stays this far from the tab's left edge (the dot's margin
+// While a parked cable's dot stands on a tab, its title stays this far from the tab's right edge (the dot's margin
 // and diameter, then a gap); with no dot the title rests centred.
-constexpr int kTitleGapAfterDot = 6;
+constexpr int kTitleGapBeforeDot = 6;
 constexpr const char* kTabStripTooltip = "Pages of this card's controls: Left and Right switch between them";
 
 } // namespace
@@ -37,11 +37,12 @@ void CardBody::createTabStrips() {
         widgets_.add(strip);
         strip->setComponentID("cardTabStrip");
         strip->setTooltip(kTabStripTooltip);
-        strip->setLabelClearLeft((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) +
-                                 kTitleGapAfterDot);
+        strip->setLabelClearRight((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) +
+                                  kTitleGapBeforeDot);
         strip->setSelectedIndex(group.selected, juce::dontSendNotification);
         strip->onChange = [this, g](int tab) { selectTab(g, tab); };
-        // A press on a parked cable's dot (it sits on a tab button) goes to the card, which starts the cable drag.
+        // A press on a parked cable's dot (it sits on a tab button) goes to the card: a click opens the tab's
+        // modulations, a drag picks the cable up.
         strip->declinesPress = [this, strip](juce::Point<int> p) {
             return host_->parkedDotChannelAt(host_->hostComponent().getLocalPoint(strip, p)).has_value();
         };
@@ -92,6 +93,21 @@ juce::Component* CardBody::tabStripOf(const juce::Component& widget) const {
             if (const int group = plan_.sections[(size_t)item.section].tabGroup; group >= 0)
                 return plan_.tabGroups[(size_t)group].strip;
     return nullptr;
+}
+
+void CardBody::showTabOf(const juce::Component& widget) {
+    for (const auto& item : plan_.items) {
+        if (item.widget != &widget || item.section < 0)
+            continue;
+        const int group = plan_.sections[(size_t)item.section].tabGroup;
+        if (group < 0)
+            return;
+        const auto& sections = plan_.tabGroups[(size_t)group].sections;
+        const auto at = std::find(sections.begin(), sections.end(), item.section);
+        if (at != sections.end())
+            selectTab(group, (int)(at - sections.begin()));
+        return;
+    }
 }
 
 juce::Component* CardBody::tabButtonOf(const juce::Component& widget) const {

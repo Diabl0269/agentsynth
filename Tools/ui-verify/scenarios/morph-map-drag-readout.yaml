@@ -13,7 +13,7 @@ steps:
   - key: {keys: "cmd+-"}
   - wait: {settleMs: 600}
   - expect: {id: morphMapState, dragReadout: ""}                     # nothing pressed: no readout
-  - mouseDown: {id: morphStripX}                                # the middle of the X slider
+  - mouseDown: {id: morphStripX, x: 156, y: 7}                  # the middle of the X slider
   - expect: {id: morphMapState, dragReadout: "0.50", dragReadoutOverMap: false, within_ms: 1000}
   - mouseMoveHeld: {id: morphStripX, x: 40}
   - mouseMoveHeld: {id: morphStripX, x: 40}

@@ -8,6 +8,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentRenderToAudio.h"
+#include "MainComponent/ToastHost.h"
 #include "ProjectBundle.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
@@ -383,6 +384,29 @@ TEST_F(TrackFreezeUiTest, AFrozenClipsHandlesAndRangeEditsAreRefusedToo) {
     EXPECT_EQ(docState(), before) << "deleting a range over a frozen track leaves its clips";
     EXPECT_EQ(status(), "Unfreeze " + track(lead)->name + " to edit it");
     lane.setActiveTool(synth::ui::EditTool::Select);
+}
+
+// The app's half of a refused section or time edit (the strip's gestures: TimelineSectionStripTests.cpp).
+TEST_F(TrackFreezeUiTest, ARefusedSectionMoveShowsOneWarningToast) {
+    auto& doc = mc->getTimelineDoc();
+    const auto lead = addLead();
+    doc.makeSection(0.0, 8.0, "Verse", 0xff3366aa, 0.5);
+    const auto placement = doc.getPlacements().front().id;
+    synth::TrackFreeze state;
+    state.assetRef = "Audio/freeze-1.wav";
+    state.stripUuid = "strip";
+    state.lengthBeats = 8.0;
+    state.bpm = 120.0;
+    ASSERT_TRUE(doc.setTrackFreeze(lead, state));
+    const auto shown = mc->getToastHostForTest().shownCount();
+
+    mc->getUndoManager().recordTimelineChange(
+        doc, [&] { doc.movePlacement(placement, 16.0, synth::SectionDropMode::MakeRoom, 0.5); });
+
+    EXPECT_EQ(mc->getToastHostForTest().shownCount(), shown + 1);
+    auto& toast = mc->getToastHostForTest().view();
+    EXPECT_EQ(toast.getMessageForTest(), "Unfreeze " + doc.getTrack(lead)->name + " to move sections or change time");
+    EXPECT_EQ(toast.getSeverityForTest(), synth::ui::ToastComponent::Severity::warning);
 }
 
 TEST(TrackFreezeUiUnitTest, ARefusalIsSaidOncePerGestureNotOnEveryRepeat) {

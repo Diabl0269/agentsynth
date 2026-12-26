@@ -1,0 +1,29 @@
+# Dragging an audio clip's left edge trims its start: the sound stays where it is in the song.
+#
+# What a user does: opens a project with one 4-beat audio clip, drags the clip's left edge one beat to the right (the
+# first beat is hidden, the end stays, the waveform does not move), undoes it and redoes it. `clipAudio` reads
+# `name:assetRef,sourceStartSeconds,lengthBeats,stretchOrigin`: at 120 bpm one hidden beat is 0.5 s.
+record: true
+save_project: fro3245 left trim
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - expect: {id: timelineClipPitches, clipAudio: "Tone:Audio/tone.wav,0.000,4.000,-"}
+  # One beat is 24 px: the left edge goes from beat 0 to beat 1.
+  - drag: {from: timelineClipLaneArea, fromX: 2, fromY: 40, to: timelineClipLaneArea, toX: 26, toY: 40}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "Tone:Audio/tone.wav,0.500,3.000,-", within_ms: 2000}
+  - screenshot: {name: 1-left-trim}
+  - mark: {check: 1, name: left-trim}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "Tone:Audio/tone.wav,0.000,4.000,-", within_ms: 2000}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "Tone:Audio/tone.wav,0.500,3.000,-", within_ms: 2000}

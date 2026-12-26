@@ -1,0 +1,53 @@
+# FRO2856, FRO2857: a focused header chip's ring is the chip's own edge, so it stays clear of the card's border, and it
+# reads as the same family as that border in every theme. A lit chip steps its fill in from the ring.
+#
+# What a user does: selects the Oscillator card, then clicks a header chip (Mute: it lights and takes the key focus), in
+# Obsidian, Warm, Daylight and Neon. Each mark is that card with the chip focused and lit; the first is the unfocused chip.
+# Proof marks (check 1: the gap above the focused chip, check 2: ring weight against the card border in each theme).
+pop_check: {off: "a focus ring and a fill appear on a chip; nothing opens or leaves"}
+record: true
+save_project: fro2856 chip ring
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 1200}
+  - look: {theme: obsidian}
+  - click: {id: "card:Oscillator"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: obsidian-chips-unfocused}
+  - screenshot: {id: "card:Oscillator", name: zoom-obsidian-chips-unfocused, scale: 4}
+  - click: {id: "card:Oscillator > Mute"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-mute-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-obsidian-mute-focused-lit, scale: 4}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: warm-mute-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-warm-mute-focused-lit, scale: 4}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: daylight-mute-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-daylight-mute-focused-lit, scale: 4}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: neon-mute-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-neon-mute-focused-lit, scale: 4}
+  - click: {id: "card:Oscillator > Mute", instant: "teardown: Mute off"}
+  - wait: {settleMs: 400}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: warm-mute-focused-unlit}
+  - screenshot: {id: "card:Oscillator", name: zoom-warm-mute-focused-unlit, scale: 4}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: daylight-mute-focused-unlit}
+  - screenshot: {id: "card:Oscillator", name: zoom-daylight-mute-focused-unlit, scale: 4}
+  - click: {id: "card:Oscillator > Show Scope"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: daylight-scope-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-daylight-scope-focused-lit, scale: 4}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-scope-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-obsidian-scope-focused-lit, scale: 4}
+  - click: {id: "card:Oscillator > Show Scope", instant: "teardown: scope off"}

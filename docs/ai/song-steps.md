@@ -17,7 +17,7 @@ side (routes, token, prices) is the hosted service's own song steps doc; this pa
    re-plans (still free) and the price updates. Typing a message while a plan is pending re-plans with that text as
    the change request.
 3. **Build** calls `AIIntegrationService::buildSong`: `/v1/song/build` streams NDJSON lines (`steps`, `step`, `ping`,
-   `done`, `error`). `RemoteProvider::streamRouteRequest` reads them on its worker thread, cuts them with
+   `superseded`, `done`, `error`). `RemoteProvider::streamRouteRequest` reads them on its worker thread, cuts them with
    `songsteps::LineSplitter` (bytes, so a read that splits a line or a character is harmless) and posts each to the
    message thread in order. A malformed or unknown line is skipped, never fatal.
 4. `songsteps::BuildModel` turns the events into what the card shows; the **build card** (`BuildStepsCard`) is a view of it.
@@ -48,12 +48,36 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 - `PLAN_EXPIRED` (the token lasts 30 minutes): the chat plans again from the same plan, nothing was charged, the card
   says so and the user presses Build again.
 - `QUOTA_EXCEEDED` (429): the existing quota bubble with the Upgrade button.
-- An `error` line, or a stream that ends without `done`: the card shows what failed and that the uses came back (the
-  server refunds a failed or dropped build).
-- Cancel (the card's button, the input row's Cancel, Escape) closes the stream; the server aborts the remaining calls
-  and refunds. The card says so.
+- An `error` line: the card shows what failed, and that the uses came back when the line says `refunded`. A stream that
+  ends without a last line (the connection dropped) returns no uses: to the server that is the app leaving, the same as
+  a cancel, so the card says what failed and nothing about uses coming back.
+- Cancel (the card's button, the input row's Cancel, Escape) closes the stream; the server aborts the remaining calls.
+  The uses of a cancelled build are **not returned**, and the card says how many it used.
 - A streamed build uses its own 11 minute ceiling rather than the one-answer timeout (`requestTimeoutMs`), and holds the
-  provider's single worker thread for the whole build; the chat input is read-only meanwhile.
+  provider's queue worker for the whole build. The requests that change it run beside it
+  ([remote-provider.md](remote-provider.md#requests-beside-a-running-build)).
+
+## Steering a build
+
+A song can be changed while it builds, and for 30 minutes after it was last used. The build's first line carries a
+`buildId`; without one (an older service, or no account and no device id) the message field is read-only during a build,
+as it was before.
+
+1. A message sent during a build posts `{buildId, userPrompt}` to `/v1/song/change`. The answer (`songsteps::SongChange`)
+   says what is removed, added, made again and kept, and the price in uses (0 = free). Nothing is spent on the change
+   itself; working it out counts as a plan, and `planCharged` says when that plan cost a use.
+2. The card shows the offer. **Change it** posts `{changeId}` to `/v1/song/change/build`, which streams like a build with
+   a `buildId` of its own, so a change can be changed too. A step taken from the first song arrives as `done` with
+   `reused`.
+3. **The first stream stays open** until it ends by itself: closing it cancels the first build, and the change needs it.
+   It ends with `superseded` once the changed song is delivered, or with its own `done` when the change failed.
+
+`songsteps::SongBuildChain` holds the builds in order and settles every race in one place. A song goes into the project
+only if its build is newer than the one already there. `superseded`, or an older build failing, never ends the work
+while a newer build runs. A change that fails gives the card back to the build before it, whose finished steps may run
+again: the two streams race, so that is allowed from the moment the change starts. The card moves to the change's steps
+when they arrive, not when the button is pressed. What the card shows in each state is in
+[changing a song](song-change.md).
 
 ## The cards
 
@@ -62,6 +86,13 @@ Both are standalone components in `Source/UI/Assistant/AIChatComponent/` (design
 the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only while their step runs; see
 [animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetails`, `SongDetailsText.h`: a row per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::details`, with its plain text in `SongSession::detailsText`; drawn as rows in track colours by `SongDetailsRows`, see [the song card](chat-component.md#the-song-card)) and the thumbs feedback. Undo is a button on the card, one step on the project's undo stack. The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
+
+## Where the song goes
+
+With notes already in the song's bars the plan card shows the same [Place row](plan-placement.md)
+as an edit plan. The choice lives in `SongSession::place`, stays through a new Length or Detail, and goes with the build
+(`SongBuildCallbacks::placement`), so it is worked out against the project as it is when the song lands. A song always
+waits for Build.
 
 ## Apply again
 
@@ -130,7 +161,8 @@ vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a
 plan prompt asks for 1 quiet to 5 full); nothing measures the audio, so no surface shows it as a score ("N of 5") or
 compares it with the other sections, and the line says nothing about which tracks play. Then
 "Plays: " and the tracks, and what the plan says the section does. Every line
-starts with a capital.
+starts with a capital. A click opens the section's details inside the card ([section
+details](chat-component.md#the-song-card)).
 
 **Thumbs position.** A small row of two icon-only thumbs, **right-aligned to the card content's right edge, under
 the finished content**; it fades in when the song is built, after the Steps and Details folds.

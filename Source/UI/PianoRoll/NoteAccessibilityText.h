@@ -1,23 +1,19 @@
 #pragma once
 
+#include "Music/NoteNames.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
 #include <juce_core/juce_core.h>
 
 // NoteAccessibilityText.h: what a screen reader says for the piano roll's focused note, e.g.
-// "C4, bar 2 beat 1, length 1/8, velocity 100", and for the roll as a whole when no note is
+// "C3, bar 2 beat 1, length 1/8, velocity 100", and for the roll as a whole when no note is
 // focused. Pure, so the wording is unit-testable without a component or a native accessibility peer.
 
 namespace synth::ui {
 
-/** The note's name with its octave, middle C (pitch 60) being "C4" and sharps written "C#4". */
-inline juce::String describeNotePitch(int pitch) {
-    static const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    const int pitchClass = ((pitch % 12) + 12) % 12;
-    const int octave = (int)std::floor((double)pitch / 12.0) - 1;
-    return juce::String(kNames[pitchClass]) + juce::String(octave);
-}
+/** The note's name with its octave, middle C (pitch 60) being "C3" and sharps written "C#3". */
+inline juce::String describeNotePitch(int pitch) { return noteNameWithOctave(pitch); }
 
 /** A 1-based "bar 2 beat 1" for `beat` (timeline beats from 0); the beat carries a fraction
  *  ("beat 2.5") when the note starts between beats. */

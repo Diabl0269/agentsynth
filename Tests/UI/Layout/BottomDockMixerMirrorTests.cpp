@@ -11,6 +11,7 @@
 #include "../../TestSettingsHelpers.h"
 #include "AI/AIProvider.h"
 #include "MainComponent/MainComponent.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include <gtest/gtest.h>
@@ -400,7 +401,9 @@ TEST(BottomDockMixerMirrorTests, TheStripsOfAMutedFoldersTracksShowTheirMAsMuted
         int lit = 0;
         for (int i = 0; i < mixer.getColumnCount(); ++i)
             if (auto* column = mixer.getStripColumnForTest(i); column != nullptr)
-                lit += column->getMuteButtonForTest().getToggleState() ? 1 : 0;
+                lit += (bool)column->getMuteButtonForTest().getProperties()[synth::ui::ButtonStateEase::kRingProperty]
+                           ? 1
+                           : 0;
         return lit;
     };
     mixer.rebuild();
@@ -408,7 +411,8 @@ TEST(BottomDockMixerMirrorTests, TheStripsOfAMutedFoldersTracksShowTheirMAsMuted
 
     doc.setTrackMuted(folder, true);
     mixer.rebuild();
-    EXPECT_EQ(litStrips(), 2) << "the two tracks in the folder show a lit M; the third track's strip does not";
+    // Regression test for FRO2911: the strips showed a lit M, the same as their own mute.
+    EXPECT_EQ(litStrips(), 2) << "the two tracks in the folder show the ringed M; the third track's strip does not";
     doc.setTrackMuted(folder, false);
     mixer.rebuild();
     EXPECT_EQ(litStrips(), 0);

@@ -128,7 +128,7 @@ TEST(PointOverlay, ANothingOrFullAnswerSaysSoOnTheHintAndANormalOneDoesNot) {
     EXPECT_EQ(rig.overlay->hint(), "Nothing there to point at");
     rig.result = PointOverlay::PickResult::full;
     rig.drag({100, 100}, {200, 200});
-    EXPECT_EQ(rig.overlay->hint(), "Up to three per message") << "a fourth box replaces nothing";
+    EXPECT_EQ(rig.overlay->hint(), "Up to nine per message") << "a tenth box replaces nothing";
     rig.result = PointOverlay::PickResult::added;
     rig.drag({100, 100}, {200, 200});
     EXPECT_EQ(rig.overlay->hint(), resting);

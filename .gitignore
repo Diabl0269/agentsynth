@@ -44,6 +44,7 @@ coverage/
 !scripts/doc-paths-allowlist.txt
 !scripts/timer-gates-baseline.txt
 !scripts/block-loops-baseline.txt
+!scripts/child-mouse-listeners-baseline.txt
 !scripts/wording-informal-phrases.txt
 !Tools/ui-verify/known-pops.txt
 !Tools/ui-verify/known-realism-fails.txt

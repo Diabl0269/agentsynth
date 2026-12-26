@@ -2,6 +2,7 @@
 // the library or named when left out, and nothing at all added to a snippet that holds no sounds.
 #include "Modules/OscillatorModule.h"
 #include "Modules/SequencerModule.h"
+#include "Modules/Shapes/ShapeFormula.h"
 #include "SnippetSoundsTestHelpers.h"
 #include "SoundPacks/SoundPackIndex.h"
 
@@ -165,6 +166,23 @@ TEST_F(SnippetSoundsTest, AWavetableFileTravelsToo) {
     juce::AudioProcessorGraph into;
     EXPECT_TRUE(drop(snippet, into).isEmpty());
     EXPECT_TRUE(dropped<WavetableOscillatorModule>(into)->getWavetableFile().isAChildOf(library));
+}
+
+TEST_F(SnippetSoundsTest, AWavetableFormulaTravelsWithOrWithoutRecordings) {
+    using synth::shapes::ShapeFormula;
+    const auto formula = ShapeFormula::parse("sin(pi*x*(1+w))", ShapeFormula::Variables::xAndW).formula;
+    ASSERT_TRUE(formula.has_value());
+    for (const bool withRecordings : {true, false}) {
+        juce::AudioProcessorGraph graph;
+        added.clear();
+        add<WavetableOscillatorModule>(graph).setFormula(*formula);
+        auto snippet = extract(graph);
+        juce::String error;
+        ASSERT_TRUE(SnippetSounds::attach(snippet, graph, library, withRecordings, error)) << error;
+        juce::AudioProcessorGraph into;
+        EXPECT_TRUE(drop(snippet, into).isEmpty());
+        EXPECT_EQ(dropped<WavetableOscillatorModule>(into)->getFormulaText(), "sin(pi*x*(1+w))");
+    }
 }
 
 TEST_F(SnippetSoundsTest, FindRecordingsCountsTheUsersFilesButNotPackSounds) {

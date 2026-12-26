@@ -1,0 +1,64 @@
+# Feature: the metronome button's corner menu. The three dots and the count-in box beside the metronome are gone: the
+# button carries the Draw and Stretch buttons' corner notch, and its note sits centred.
+#
+# What a user does:
+#   1. Clicks the notch in the metronome's lower-right corner: the options grow out of the button, with the count-in
+#      in them; picks "1 bar" and the button's tooltip names it. A press on the metronome closes the panel back into it
+#      (no toggle). A press held on the button opens it too, and the release keeps it open; Esc closes it.
+#   2. Clicks the middle of the metronome: the click lights up (unlit to lit), no panel opens.
+#   3. A close look at the button: the note is centred, the notch in its corner. Then the button in every theme.
+record: true
+motion: true
+save_project: "fro2959-metronome"
+skip_reopen_check: "the metronome switch and the count-in are app settings, not project state: a fresh app starts with them off"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {id: timelineTransportMetronome, showing: true, within_ms: 3000}
+  - expect: {id: timelineTransportMetronome, toggleState: false}
+  - glide: {name: corner-opens, frames: 16, do: {click: {id: timelineTransportMetronome, x: 22, y: 22}}}
+  - wait: {settleMs: 300}
+  - expect: {id: metronomeCountIn, showing: true, within_ms: 2000}
+  - expect: {id: timelineTransportMetronome, toggleState: false}
+  - mark: {check: 1, name: corner-opens-panel}
+  - click: {id: metronomeCountIn, x: 120, y: 12}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTransportMetronome, contains: {tooltip: "Count-in: 1 bar"}}
+  - click: {id: timelineTransportMetronome}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeCountIn, exists: false, within_ms: 2000}
+  - expect: {id: timelineTransportMetronome, toggleState: false}
+  - mouseDown: {id: timelineTransportMetronome}
+  - wait: {settleMs: 600}
+  - expect: {id: metronomeCountIn, showing: true, within_ms: 1000}
+  - mouseUp: {id: timelineTransportMetronome}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeCountIn, showing: true}
+  - expect: {id: timelineTransportMetronome, toggleState: false}
+  - key: {keys: escape, instant: "the focus ring moves to or from the timeline panel"}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeCountIn, exists: false, within_ms: 2000}
+  - glide: {name: click-lights, frames: 16, do: {click: {id: timelineTransportMetronome}}}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTransportMetronome, toggleState: true, within_ms: 2000}
+  - expect: {id: metronomeVolume, exists: false}
+  - mark: {check: 2, name: click-toggles}
+  - screenshot: {id: timelineTransportMetronome, scale: 8, name: icon-centred-close}
+  - mark: {check: 3, name: icon-centred}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelineTransportMetronome, scale: 8, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelineTransportMetronome, scale: 8, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelineTransportMetronome, scale: 8, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 300}
+  - screenshot: {id: timelineTransportMetronome, scale: 8, name: theme-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTransportMetronome, toggleState: true}

@@ -127,6 +127,16 @@ wait "$hold"
 test_slot_run "$(test_slots_dir "$TMP/repo")" 2 5 true
 check "a test run starts once they are released" test $? -eq 0
 
+# --- every core is counted when /usr/sbin (home of macOS sysctl) is not on PATH -------------------
+if [ "$(uname)" = Darwin ]; then
+    cores="$(/usr/sbin/sysctl -n hw.ncpu)"
+    gate_line="$(grep '^CORES=' "$REPO_ROOT/scripts/ci-local.sh")"
+    check "test-shards.sh counts every core without /usr/sbin on PATH" \
+        test "$(PATH=/usr/bin:/bin test_shards_cores)" = "$cores"
+    check "ci-local.sh counts every core without /usr/sbin on PATH" \
+        test "$(PATH=/usr/bin:/bin bash -c "$gate_line; echo \"\$CORES\"")" = "$cores"
+fi
+
 # --- the slot folder is shared between worktrees ------------------------------------------------
 git -C "$TMP/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
 git -C "$TMP/repo" worktree add -q "$TMP/wt"

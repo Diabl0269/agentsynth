@@ -257,7 +257,7 @@ void CardStepper::paint(juce::Graphics& g) {
 }
 
 void CardStepper::paintOverChildren(juce::Graphics& g) {
-    if (hasKeyboardFocus(false) || showsFocusRing(*this))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, getLocalBounds().toFloat(), *this, cornerRadius());
 }
 

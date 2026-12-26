@@ -3,10 +3,12 @@
 // the answer never names), and the lane would be skipped as "a module the answer never created". The intent is not
 // ambiguous when exactly one Filter exists in the answer, or when the answer builds Oscillator / Wavetable tracks,
 // each of which the build gives a bypassed default Filter; of those, the track that plays the most beats under the
-// sweep takes it. Documented in
-// docs/ai/timeline-ops.md#default-stages-and-inserts.
+// sweep takes it. In a local model's song such a sweep is also opened up to a range that is heard (widenSweep).
+// Documented in docs/ai/timeline-ops.md#default-stages-and-inserts.
 #include "AIIntegrationServiceInternal.h"
+#include "Transport/BarSpan.h"
 
+#include "Timeline/AutomationKernel.h"
 #include "Timeline/TimelineOps.h"
 
 #include <algorithm>
@@ -144,9 +146,6 @@ int beatsPlayedInSpan(const juce::Array<juce::var>& ops, const juce::String& tra
     return static_cast<int>(cells.size());
 }
 
-// Beats in a bar of the 4/4 the song layout is written in.
-constexpr double kBeatsPerBar = 4.0;
-
 // The first beat a note of `trackName` sounds on, and the last beat any placed clip reaches.
 bool placedSpan(const juce::Array<juce::var>& ops, const juce::String& trackName, double& firstNote, double& songEnd) {
     bool found = false;
@@ -212,6 +211,80 @@ const TrackInfo* pickDefaultFilterTrack(const Declared& declared, const juce::Ar
     return best;
 }
 
+// The range a sweep is opened up to, relative to the part it filters: closed at the pitch of its middle note (lower,
+// the low-pass takes the note itself away and the sweep is a fade-in), open 3 octaves of overtones above that, at least
+// 6 kHz. Not one fixed range: a 300 Hz to 6 kHz left a lead near 1 kHz silent, then flat.
+constexpr double kClosedHzMin = 200.0;
+constexpr double kClosedHzMax = 1500.0;
+constexpr double kOpenHzMin = 6000.0;
+constexpr double kOpenOverClosed = 8.0;
+constexpr int kSemitonesPerOctave = 12;
+
+// The pitch, in Hz, of the middle note the answer places on `track`, its instrument's octave counted; none without
+// notes.
+std::optional<double> middleNoteHz(const TrackInfo& track, const juce::Array<juce::var>& ops) {
+    std::vector<int> pitches;
+    for (const auto& op : ops)
+        if (op.getProperty("op", {}).toString() == "placeClips" && op.getProperty("track", {}).isString() &&
+            op.getProperty("track", {}).toString() == track.name)
+            if (const auto* clips = op.getProperty("clips", {}).getArray())
+                for (const auto& clip : *clips)
+                    if (const auto* notes = clip.getProperty("notes", {}).getArray())
+                        for (const auto& note : *notes)
+                            pitches.push_back(static_cast<int>(note.getProperty("pitch", 0)));
+    if (pitches.empty())
+        return std::nullopt;
+    const auto middle = pitches.begin() + static_cast<std::ptrdiff_t>(pitches.size() / 2);
+    std::nth_element(pitches.begin(), middle, pitches.end());
+    const int octave = static_cast<int>(track.op->getProperty("instrumentParams").getProperty("octave", 0));
+    return juce::MidiMessage::getMidiNoteInHertz(*middle + kSemitonesPerOctave * octave);
+}
+
+// The tension that takes a straight segment from `from` to `to` through their geometric middle, so a sweep opens by
+// even musical steps instead of jumping most of the way in its first bar (AutomationKernel: gamma = 2^(2 * tension)).
+double evenPitchTension(double from, double to) {
+    const double root = std::sqrt(from * to);
+    const double gamma = std::log2((to - from) / (root - from));
+    return juce::jlimit(-static_cast<double>(kMaxLaneTension), static_cast<double>(kMaxLaneTension),
+                        std::log2(gamma) / 2.0);
+}
+
+// Opens a cutoff sweep a small model wrote too narrow, or below the notes it filters, up to a range that is heard. The
+// direction, the beats and the shape (each point's place between the lowest and highest, by pitch) stay; a lane that
+// already reaches as far, holds one value or has no notes to go by is left alone. True when it changed.
+bool widenSweep(juce::DynamicObject& lane, const TrackInfo& track, const juce::Array<juce::var>& ops) {
+    auto* points = lane.getProperty("points").getArray();
+    const auto noteHz = middleNoteHz(track, ops);
+    if (lane.getProperty("paramId").toString() != "cutoff" || points == nullptr || !noteHz.has_value())
+        return false;
+    double lowest = std::numeric_limits<double>::max(), highest = 0.0;
+    for (const auto& point : *points) {
+        const double value = static_cast<double>(point.getProperty("value", 0.0));
+        lowest = std::min(lowest, value);
+        highest = std::max(highest, value);
+    }
+    const double closed = std::round(juce::jlimit(kClosedHzMin, kClosedHzMax, *noteHz));
+    const double open = std::max({highest, kOpenHzMin, closed * kOpenOverClosed});
+    if (lowest <= 0.0 || highest <= lowest || (juce::approximatelyEqual(lowest, closed) && highest >= open))
+        return false;
+    for (const auto& point : *points) {
+        const double value = static_cast<double>(point.getProperty("value", 0.0));
+        const double place = std::log(value / lowest) / std::log(highest / lowest);
+        point.getDynamicObject()->setProperty("value", std::round(closed * std::pow(open / closed, place)));
+    }
+    for (int i = 0; i + 1 < points->size(); ++i) {
+        auto* point = points->getReference(i).getDynamicObject();
+        const double from = static_cast<double>(point->getProperty("value"));
+        const double to = static_cast<double>(points->getReference(i + 1).getProperty("value", 0.0));
+        const int curve = point->hasProperty("curve") ? static_cast<int>(point->getProperty("curve"))
+                                                      : static_cast<int>(BreakpointCurve::Linear);
+        if (curve == static_cast<int>(BreakpointCurve::Linear) && !point->hasProperty("tension") &&
+            std::abs(std::log2(to / from)) > 0.01)
+            point->setProperty("tension", evenPitchTension(from, to));
+    }
+    return true;
+}
+
 PlanNote movedNote(const juce::String& where) {
     return {PlanNote::Kind::Repaired, {}, "the filter sweep was put on " + where};
 }
@@ -235,7 +308,7 @@ bool aimAtDeclaredFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const
 
 // Leaves the lane's id as it is and reserves it for the default Filter of the track that plays under the sweep.
 bool aimAtDefaultFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const Declared& declared,
-                        const juce::Array<juce::var>& ops, Plan& out) {
+                        const juce::Array<juce::var>& ops, bool localSong, Plan& out) {
     const TrackInfo* track = pickDefaultFilterTrack(declared, ops, lane);
     if (track == nullptr)
         return false;
@@ -248,14 +321,17 @@ bool aimAtDefaultFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const 
         "the filter sweep was put on the " + track->name.substring(0, kNoteNameMaxChars) + " track's filter";
     if (const auto entry = shiftToTrackEntry(lane, ops, track->name); entry.has_value())
         note += ", starting where the " + track->name.substring(0, kNoteNameMaxChars) + " comes in (bar " +
-                juce::String(static_cast<int>(std::floor(*entry / kBeatsPerBar)) + 1) + ")";
+                juce::String(bars::numberAt(out.meter, *entry)) + ")";
+    // This Filter is one the answer never described, a plain low-pass, so the values written fit no filter it knew of.
+    if (localSong && widenSweep(lane, *track, ops))
+        note += ", made wider so it is clearly heard";
     out.notes.push_back({PlanNote::Kind::Repaired, {}, note});
     return true;
 }
 
 } // namespace
 
-void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& liveIds, Plan& out) {
+void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& liveIds, bool localSong, Plan& out) {
     auto* ops = root.getProperty("timelineOps").getArray();
     if (ops == nullptr)
         return;
@@ -268,7 +344,7 @@ void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& 
             continue;
         // No target leaves the lane as it was: readPlan then skips it with its own note.
         if (!aimAtDeclaredFilter(*lane, id, declared, out) && declared.filters.empty())
-            aimAtDefaultFilter(*lane, id, declared, *ops, out);
+            aimAtDefaultFilter(*lane, id, declared, *ops, localSong, out);
     }
 }
 

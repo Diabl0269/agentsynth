@@ -50,6 +50,7 @@ struct MixerFocusView {
     bool holdsKeys = false;
     bool visible = false;
     int focusedColumn = -1;
+    bool inRows = false; // a row of the focused column holds the keys, which keeps Left and Right in that row
 };
 MixerFocusView mixerFocusView(MainComponent& mc);
 /** Opens or closes the mixer panel's side pane (the zones and visibility list). */

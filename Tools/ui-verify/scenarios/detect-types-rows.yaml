@@ -1,0 +1,101 @@
+# Detect can be told what each control is: choose a type, move the controls, and each type lands on its own row.
+#
+# What a user does: opens the Controllers tab on a controller with no controls, turns Detect on, chooses Faders and moves
+# eight faders, chooses Buttons and presses eight buttons, moves a fader again, then undoes. Messages are fed through
+# the same MIDI entry point a real input uses (midiInject).
+record: true
+motion: true
+save_project: fro2958-detect-types
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteDetect"}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/lane-edge.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleBottomPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Controllers}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 56, y: 804}
+  - wait: {settleMs: 600}
+  - click: {id: detectButton}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
+  - drag: {from: window, fromX: 800, fromY: 758, to: window, toX: 800, toY: 640, steps: 8}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
+  - screenshot: {name: chooser-auto}
+  - key: {keys: right, target: detectTypeSwitch}
+  - key: {keys: right, target: detectTypeSwitch}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: faders-chosen}
+  - midiInject: {source: test-detect, bytes: [0xB0, 10, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 10, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 11, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 11, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 12, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 12, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 13, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 13, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 14, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 14, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 15, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 15, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 16, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 16, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 17, 40]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 17, 70]}
+  - wait: {settleMs: 150}
+  - expect: {id: controllerSurfaceState, contains: {cells: "Fader 8:7,0"}, within_ms: 2000}
+  - key: {keys: right, target: detectTypeSwitch}
+  - wait: {settleMs: 400}
+  - midiInject: {source: test-detect, bytes: [0xB0, 40, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 40, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 41, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 41, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 42, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 42, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 43, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 43, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 44, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 44, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 45, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 45, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 46, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 46, 0]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: test-detect, bytes: [0xB0, 47, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 47, 0]}
+  - wait: {settleMs: 150}
+  - expect: {id: controllerSurfaceState, contains: {cells: "Button 8:7,1"}, within_ms: 2000}
+  - mark: {check: 2, name: two-rows}
+  - screenshot: {name: two-rows}
+  - midiInject: {source: test-detect, bytes: [0xB0, 10, 20]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 10, 100]}
+  - wait: {settleMs: 100}
+  - mark: {check: 3, name: fader-lights}
+  - expect: {id: controllerSurfaceState, contains: {cells: "Fader 1:0,0"}, within_ms: 2000}
+  - key: {keys: cmd+z, target: detectButton}
+  - wait: {settleMs: 800}
+  - expect: {id: controllerSurfaceState, cells: "", within_ms: 2000}
+  - mark: {check: 4, name: one-undo-empties}
+  - screenshot: {name: undone}
+  - key: {keys: cmd+shift+z, target: detectButton}
+  - wait: {settleMs: 800}
+  - expect: {id: controllerSurfaceState, contains: {cells: "Button 8:7,1"}, within_ms: 2000}
+  - screenshot: {name: redone}

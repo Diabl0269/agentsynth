@@ -4,6 +4,10 @@
 // view move itself. The on/off flag and its persistence live in TimelinePanelLayout.cpp.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 
 namespace synth::ui {
@@ -12,10 +16,14 @@ namespace synth::ui {
 void TimelinePanelComponent::wireFollowPlayheadModes() {
     followPlayheadButton_.onModeChosen = [this](FollowMode mode) { setFollowMode(mode); };
     // Smooth follow rides the playhead's own display-rate frames; Page follow rides the 10 Hz poll in
-    // updateFromTransport.
+    // updateFromTransport. A recording MIDI take's notes ride the same frames, after the view moved, so a held note
+    // grows with the line (LiveMidiTakeLayer); the roll draws them too while its clip's track records.
+    clipLaneArea_.getLiveMidiTakes().attachPianoRoll(&pianoRoll_);
     playhead_.onDrawnBeat = [this](double beat) {
         if (follow_.enabled && follow_.mode == FollowMode::Smooth && playhead_.isPlayheadFrameRunning())
             followViewToBeat(beat);
+        clipLaneArea_.getLiveMidiTakes().refresh();
+        automationLanes_.tickHands(); // after a stop too: the poll draws the line once more
     };
 }
 
@@ -39,6 +47,7 @@ void TimelinePanelComponent::followViewToBeat(double beat) {
     viewState_.firstVisibleBeat = origin;
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint();
 }
 
@@ -46,6 +55,8 @@ void TimelinePanelComponent::setFollowMode(FollowMode mode) {
     follow_.mode = mode;
     followPlayheadButton_.mode = mode;
     pianoRoll_.setFollowStyle(follow_.mode, follow_.pointPercent);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     persistFollowPlayheadChoice();
     refreshShortcutTooltips();
 }
@@ -57,6 +68,8 @@ void TimelinePanelComponent::setFollowPointPercent(int percent) {
         return;
     follow_.pointPercent = percent;
     pianoRoll_.setFollowStyle(follow_.mode, follow_.pointPercent);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     persistFollowPlayheadChoice();
 }
 

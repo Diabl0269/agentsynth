@@ -228,14 +228,14 @@
       "src": 22,
       "srcPort": 0,
       "dst": 20,
-      "dstPort": 1,
+      "dstPort": 24,
       "isMidi": false
     },
     {
       "src": 23,
       "srcPort": 0,
       "dst": 20,
-      "dstPort": 1,
+      "dstPort": 24,
       "isMidi": false
     },
     {
@@ -265,7 +265,7 @@
       "source": 18,
       "sourcePort": 0,
       "dest": 20,
-      "destPort": 1,
+      "destPort": 24,
       "amount": 0.5,
       "bypass": false
     },
@@ -273,7 +273,7 @@
       "source": 19,
       "sourcePort": 0,
       "dest": 20,
-      "destPort": 1,
+      "destPort": 24,
       "amount": -0.25,
       "bypass": false
     },

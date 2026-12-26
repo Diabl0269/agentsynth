@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Layout/FadeVisibility.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth::ui {
 
@@ -25,9 +27,10 @@ public:
 
     synth::TrackId getTrackId() const noexcept { return track_; }
 
-    /** A track with a lane shows just a "+" in the empty gutter left of its last lane header's colour stripe instead of
-     *  a whole row; the panel sets this each time it places the button. */
-    void setCompact(bool compact);
+    /** Places the button, as a whole row or, once the track has a lane, as just a "+" in the empty gutter left of that
+     *  lane header's colour stripe. A change between the two cross-fades: the old look fades out where it stood. */
+    void placeAs(bool compact, juce::Rectangle<int> bounds);
+    bool isCrossFading() const noexcept { return oldLook_ != nullptr && oldLookFade_->isFading(); }
     bool isCompact() const noexcept { return compact_; }
 
     /** Re-words the name and tooltip for the track's current name. */
@@ -44,6 +47,9 @@ private:
 
     synth::TrackId track_;
     bool compact_ = false;
+    // The look being left, a picture beside this button in its parent; the fade goes first on destruction.
+    std::unique_ptr<juce::ImageComponent> oldLook_;
+    std::unique_ptr<FadeVisibility> oldLookFade_;
 };
 
 } // namespace synth::ui

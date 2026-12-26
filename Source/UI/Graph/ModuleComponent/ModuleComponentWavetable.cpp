@@ -3,9 +3,11 @@
 // folders. Its controls are the card body's, paged by the code default's tab sections
 // (DefaultCardLayoutsSources.cpp). ModuleComponent is declared in ModuleComponent.h; the rest of its
 // implementation lives in the sibling ModuleComponent*.cpp units.
+#include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "WavetableTable/WavetableTableBox.h"
 
 using namespace detail;
 
@@ -15,6 +17,7 @@ void ModuleComponent::createWavetableControls() {
         return;
 
     wavetableDisplay = std::make_unique<WavetableDisplayComponent>(*wtMod);
+    wavetableDisplay->onTableChanged = [this] { refreshWavetableLabel(); };
     addAndMakeVisible(*wavetableDisplay);
 
     loadWavetableButton = std::make_unique<juce::TextButton>("Load Wavetable...");
@@ -61,8 +64,9 @@ void ModuleComponent::createWavetableControls() {
 // reflection, Automate, accessibility names), MIDI Learn with the card as the right-click listener,
 // and the attachment. Built before the body's widgets, so it keeps the first combo slot it always had.
 void ModuleComponent::createWavetableTableSelector(juce::AudioParameterChoice& table) {
-    auto* combo = adoptBespokeWidget(new juce::ComboBox());
+    auto* combo = adoptBespokeWidget(new synth::ui::WavetableTableBox());
     combo->addItemList(table.choices, 1);
+    wireWavetableFormula(*combo, table);
     addAndMakeVisible(combo);
     combo->addMouseListener(this, false);
     registerMidiLearnable(*combo, &table);
@@ -73,6 +77,36 @@ void ModuleComponent::createWavetableTableSelector(juce::AudioParameterChoice& t
     auto* label = adoptBespokeWidget(new juce::Label(table.getName(100), table.getName(100)));
     addAndMakeVisible(label);
     comboLabels.add(label);
+}
+
+// Using a formula makes it the loaded table and picks that table, as one undo step.
+void ModuleComponent::wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table) {
+    juce::Component::SafePointer<ModuleComponent> safeThis(this);
+    box.formulaSetup = [safeThis, &table] {
+        synth::ui::FormulaSetup setup;
+        setup.target = synth::ui::FormulaTarget::Wavetable;
+        if (auto* wtMod = safeThis != nullptr ? dynamic_cast<WavetableOscillatorModule*>(safeThis->module) : nullptr) {
+            setup.text = wtMod->getFormulaText();
+            setup.pictureW = wtMod->getScanPosition();
+        }
+        setup.onUse = [safeThis, &table](const synth::shapes::ShapeFormula& formula) {
+            auto* wtMod = safeThis != nullptr ? dynamic_cast<WavetableOscillatorModule*>(safeThis->module) : nullptr;
+            if (wtMod == nullptr)
+                return;
+            const auto before = wtMod->getExtraState();
+            const juce::RangedAudioParameter& choice = table; // its getValue() is public, the choice's is not
+            const float oldChoice = choice.getValue();
+            wtMod->setFormula(formula);
+            table.setValueNotifyingHost(table.convertTo0to1((float)WavetableOscillatorModule::kLoadedTableChoice));
+            if (auto* undo = safeThis->undoManager)
+                undo->recordNodeExtraStateAndParameterChange(safeThis->owner.getAudioEngine().getGraph(),
+                                                             safeThis->nodeId, before, wtMod->getExtraState(),
+                                                             table.paramID, oldChoice, choice.getValue());
+            safeThis->refreshWavetableLabel();
+            safeThis->repaint();
+        };
+        return setup;
+    };
 }
 
 bool ModuleComponent::loadWavetableIntoModule(const juce::File& file) {
@@ -122,6 +156,11 @@ void ModuleComponent::refreshWavetableLabel(const juce::String& fallbackMessage)
     if (wtMod == nullptr)
         return;
 
+    const auto formula = wtMod->getFormulaText();
+    for (auto* combo : comboBoxes)
+        if (auto* table = dynamic_cast<synth::ui::WavetableTableBox*>(combo))
+            table->showLoadedAsFormula(formula.isNotEmpty());
+
     if (fallbackMessage.isNotEmpty()) {
         wavetableNameLabel->setText(fallbackMessage, juce::dontSendNotification);
         wavetableNameLabel->setTooltip(fallbackMessage);
@@ -132,14 +171,16 @@ void ModuleComponent::refreshWavetableLabel(const juce::String& fallbackMessage)
     const int index = wtMod->getFolderIndex();
     const juce::File file = wtMod->getWavetableFile();
 
-    juce::String text = (file == juce::File()) ? juce::String("(built-in table)") : file.getFileName();
+    juce::String text = formula.isNotEmpty()     ? formula
+                        : (file == juce::File()) ? juce::String("(built-in table)")
+                                                 : file.getFileName();
     if (count > 0 && index >= 0)
         text += "  " + juce::String(index + 1) + "/" + juce::String(count);
     else if (count > 0)
         text += "  -/" + juce::String(count);
 
     wavetableNameLabel->setText(text, juce::dontSendNotification);
-    wavetableNameLabel->setTooltip(wtMod->getWavetableFolder().getFullPathName());
+    wavetableNameLabel->setTooltip(formula.isNotEmpty() ? formula : wtMod->getWavetableFolder().getFullPathName());
 }
 
 void ModuleComponent::openWavetableChooser() {

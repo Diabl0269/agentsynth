@@ -51,7 +51,7 @@ WaveformInk waveformInkFor(juce::Colour clipOnLane) {
 
 // "Nothing resolves" covers no resolver set, an unresolvable ref, or an unreadable/absent peaks file.
 void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                         juce::Colour onLane) {
+                                         juce::Colour onLane, const WaveformInk* inkOverride) {
     lastWaveformSource_ = WaveformSource::None;
     const auto* data = findPeaksData(clip.assetRef);
     if (data == nullptr)
@@ -74,7 +74,7 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
     if (clip.sourceBpm > 0.0)
         bpm = clip.sourceBpm;
 
-    const WaveformInk ink = waveformInkFor(onLane);
+    const WaveformInk ink = inkOverride != nullptr ? *inkOverride : waveformInkFor(onLane);
     g.setColour(ink.flat);
     if (rect.getWidth() <= kMinWidthForWaveform) {
         lastWaveformSource_ = WaveformSource::Peaks;

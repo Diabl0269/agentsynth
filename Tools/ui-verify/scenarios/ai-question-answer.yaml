@@ -1,0 +1,42 @@
+# A question gets a text answer: "tell me about the fx in our song" and the starter "Explain what this patch does" are
+# answered in words, with no song plan, no edit plan card and nothing to apply or build.
+#
+# `aiServer` stands in for the hosted service (no network): the answers are the shape the service sends for a question,
+# an `answer` beside a plan with no edit in it. `accountUsage` sets the account.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the answers in the chat, which the chat redraw builds whole"}
+save_project: FRO3098 test
+save_project_chat: true
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  aiProvider: remote
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - accountUsage: {state: free, used: 7}
+  - aiServer: {mode: ok, texts: ['{"answer":"This patch has two Oscillators. Three envelopes shape them and three LFOs are there to move them.","mode":"merge","nodes":[],"connections":[]}', '{"answer":"Your song has no effects yet, so the Oscillators sound dry. A short Reverb would give them some room.","mode":"merge","nodes":[],"connections":[],"suggestions":["Add a short reverb"]}']}
+  - wait: {settleMs: 1200}
+  - glide: {name: starter-fills, do: {click: {id: chatStarter2}}}
+  - expect: {id: "Message to the AI assistant", contains: {text: "Explain what this patch does"}}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - glide: {name: starter-answered, frames: 40, do: {key: {keys: return}}}
+  - expect: {id: "Assistant: This patch has two Oscillators. Three envelopes shape them and three LFOs are there to move them. > chatMessageText", showing: true, within_ms: 8000}
+  - expect: {id: "Apply edit plan", exists: false}
+  - expect: {id: planBuildButton, exists: false}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: starter-text-answer}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "tell me about the fx in our song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - glide: {name: song-question-answered, frames: 40, do: {key: {keys: return}}}
+  - expect: {id: "Assistant: Your song has no effects yet, so the Oscillators sound dry. A short Reverb would give them some room. > chatMessageText", showing: true, within_ms: 8000}
+  - expect: {id: planBuildButton, exists: false}
+  - expect: {id: "Apply edit plan", exists: false}
+  - expect: {id: "Save as preset", exists: false}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: song-question-text-answer}

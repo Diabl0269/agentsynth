@@ -12,7 +12,11 @@ steps:
   - wait: {settleMs: 1500}                     # the cards finish laying out before the drag aims at the knob
   - expect: {id: "card:VCA", exists: true}
   - expect: {id: "card:ADSR", exists: true}
-  - drag: {from: "card:ADSR > jack:out:Env", to: "card:VCA > Level"}
+  # Held steps, not `drag`: the fixture's canvas is zoomed (1.13), and a recorded `drag` adds the jack's card-local anchor to the
+  # card's zoomed window bounds, so it pressed 48 px short of the Env jack. Held steps go through the card's own coordinates.
+  - mouseDown: {id: "card:ADSR > jack:out:Env"}
+  - mouseMoveHeld: {id: "card:VCA > Level"}
+  - mouseUp: {id: "card:VCA > Level"}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: adsr-on-vca-level}
   - expect: {id: "card:VCA", contains: {cabledTargets: Level}, within_ms: 3000}

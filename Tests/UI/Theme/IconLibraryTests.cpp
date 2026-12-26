@@ -305,8 +305,8 @@ TEST(IconLibraryTest, ActionDetachWindowIconEnumCountAndOrdinal) {
     // from 42 to 43, and ActionDetachWindow lands at CatIO's old kCount slot (41), now 42.
     // ToolRange, MixerSources, TogglePanel, MixerSplit, ActionDockBack, the seven Timeline/Mixer toolbar glyphs and
     // the top bar's Search glyph, the three clip sizing glyphs and the three Snap mode glyphs were appended after it
-    // later, so kCount is 62 now.
-    EXPECT_EQ((int)Icon::kCount, 62);
+    // later, then ClipKeepOnly, ClipReverse and ClipNormalize, so kCount is 65 now.
+    EXPECT_EQ((int)Icon::kCount, 65);
     EXPECT_EQ((int)Icon::ActionDetachWindow, 42);
 
     IconLibrary lib;
@@ -388,7 +388,7 @@ TEST(IconLibraryTest, ActionDockBackIconEnumOrdinalAndBinaryData) {
     // Appended immediately before kCount, after MixerSplit, so no existing ordinal moved.
     EXPECT_EQ((int)Icon::ActionDockBack, 47);
     EXPECT_EQ((int)Icon::MixerSplit, 46);
-    EXPECT_EQ((int)Icon::kCount, 62);
+    EXPECT_EQ((int)Icon::kCount, 65);
     EXPECT_NE((int)Icon::ActionDockBack, (int)Icon::ActionDetachWindow);
 
     IconLibrary lib;
@@ -449,6 +449,22 @@ TEST(IconLibraryTest, RoleRecolourMapsEveryPlaceholder) {
         }
         // Save is the floppy in its own fixed colours.
         EXPECT_TRUE(hasHue || icon == Icon::ActionSave) << "icon " << (int)icon << " has no colour-role shape";
+    }
+}
+
+TEST(IconLibraryTest, APlainWhiteGlyphRecoloursWholeSoAToolbarButtonCanShowItOnAnyTheme) {
+    if (!kAssetsPresent)
+        GTEST_SKIP() << "Requires embedded assets";
+    IconLibrary lib;
+    const auto hue = juce::Colour(0xffe05020);
+    for (const auto icon : {Icon::ToolSplit, Icon::ModuleDelete, Icon::ClipKeepOnly, Icon::ClipReverse,
+                            Icon::ClipNormalize, Icon::TrackAutomation}) {
+        auto d = lib.createRecoloured(icon, {hue, hue, juce::Colours::black, juce::Colours::black});
+        ASSERT_NE(d, nullptr) << (int)icon;
+        std::vector<juce::Colour> colours;
+        collectColours(*d, colours);
+        EXPECT_NE(std::count(colours.begin(), colours.end(), hue), 0) << (int)icon;
+        EXPECT_EQ(std::count(colours.begin(), colours.end(), juce::Colours::white), 0) << (int)icon;
     }
 }
 

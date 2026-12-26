@@ -1,0 +1,52 @@
+# Feature: a formula with w is a whole wavetable: the Table menu's last row opens the box, Use plays it, one Cmd+Z goes
+# back to the built-in table, and the saved project opens with the formula playing.
+#
+# What a user does: adds a Wavetable (Cmd+F), opens its Table menu, picks Formula..., types sin(pi*x*(1+4*w)), presses
+# Return, turns Position up to hear the other end of the table, then undoes and redoes.
+settings:
+  themeId: warm
+record: true
+motion: true
+save_project: formula wavetable
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "wavetable"}
+  - wait: {}
+  - key: {keys: down, instant: "the highlighted row of a list"}
+  - key: {keys: down, instant: "the highlighted row of a list"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Wavetable > wavetableTable"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: table-menu}
+  - mark: {check: 1, name: menu-ends-in-formula}
+  - key: {keys: up}
+  - key: {keys: return, instant: "only the focus ring moves here; the box fades in as its own window"}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - type: {text: "sin(pi*x*(1+4*w))"}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: wavetable-formula}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Formula, within_ms: 3000}
+  - drag: {from: "card:Wavetable > Position", to: "card:Wavetable > Position", fromY: 30, toY: -135}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: oscillator-takes-the-formula}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Basic Shapes, within_ms: 3000}
+  - mark: {check: 4, name: undo-goes-back}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Formula, within_ms: 3000}

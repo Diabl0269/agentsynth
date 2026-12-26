@@ -1,0 +1,61 @@
+# Gap: the transport bar only showed bar and beat, so how long a song is in minutes and seconds was nowhere.
+#
+# What a user does: opens the timeline and clicks the position readout: it cross-fades from bars to minutes:seconds with
+# the song's length, then to both, then back to bars. In the time display the ruler shows each bar's time beside its
+# number. The same is on the keys: the top bar's ring reaches the readout and Return switches it.
+record: true
+skip_reopen_check: "the display choice is a setting, not part of the project; the ramp-and-restart scenario proves it"
+motion: true
+save_project: transport readout modes
+steps:
+  - openProject: {path: "${FIXTURES}/many-tracks.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelinePanel, name: 1-bars, scale: 3}
+  - slow_motion: {factor: 3}
+  - glide: {name: to-time, frames: 30, crop: {x: 700, y: 45, w: 180, h: 34}, do: {click: {id: timelineTransportReadout}}}
+  - wait: {settleMs: 900}
+  - slow_motion: {factor: 1}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportReadout, contains: {title: "Minutes and seconds"}, within_ms: 2000}
+  - screenshot: {id: timelinePanel, name: 2-time, scale: 3}
+  - mark: {check: 1, name: time-with-the-song-length}
+  - click: {id: timelineRuler, x: 390, y: 23}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 600}
+  - screenshot: {id: timelinePanel, name: 3-time-at-a-later-bar, scale: 3}
+  - mark: {check: 2, name: ruler-shows-bar-times}
+  - click: {id: timelineTransportReadout}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportReadout, contains: {title: "Bars and minutes"}, within_ms: 2000}
+  - screenshot: {id: timelinePanel, name: 4-both, scale: 3}
+  - mark: {check: 3, name: both-lines}
+  - slow_motion: {factor: 3}
+  - glide: {name: ruler-times-leave, frames: 30, crop: {x: 441, y: 103, w: 250, h: 26}, do: {click: {id: timelineTransportReadout}}}
+  - slow_motion: {factor: 1}
+  - hover: {id: window, x: 800, y: 500}
+  - wait: {settleMs: 900}
+  - expect: {id: timelineTransportReadout, contains: {title: "Bars and beats"}, within_ms: 2000}
+  - screenshot: {id: timelinePanel, name: 5-back-to-bars, scale: 3}
+  - mark: {check: 3, name: back-to-bars}
+  - key: {keys: cmd+shift+up, instant: "the keyboard ring appears at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - key: {keys: right, instant: "the keyboard ring moves at once"}
+  - expect: {id: timelineTopBarRing, contains: {topBarRing: "Position display"}, within_ms: 2000}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - expect: {id: timelineTransportReadout, contains: {title: "Minutes and seconds"}, within_ms: 2000}
+  - screenshot: {id: timelinePanel, name: 6-ring-return-switched, scale: 3}
+  - mark: {check: 4, name: return-switches-from-the-keyboard}

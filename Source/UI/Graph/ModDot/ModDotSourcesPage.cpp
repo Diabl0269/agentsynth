@@ -8,6 +8,7 @@
 #include "ModSourceRowWiring.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/ExitEnterRowSlots.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>
 #include <cmath>
@@ -15,6 +16,36 @@
 namespace synth::ui {
 
 namespace {
+// A group's heading: the knob's name, and a press that brings the knob back.
+class GroupHeading final : public juce::Button {
+public:
+    explicit GroupHeading(const juce::String& knobName)
+        : juce::Button(knobName) {
+        setTitle(knobName);
+        setTooltip("Show " + knobName + " on the card");
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    }
+    bool keyPressed(const juce::KeyPress& key) override {
+        if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey) {
+            triggerClick();
+            return true;
+        }
+        return false;
+    }
+    void paintButton(juce::Graphics& g, bool over, bool) override {
+        const auto p = modDotPaletteFor(*this);
+        const auto area = getLocalBounds().reduced(6, 2);
+        if (over) {
+            g.setColour(p.hover);
+            g.fillRoundedRectangle(area.toFloat(), 4.0f);
+        }
+        g.setColour(p.text);
+        g.setFont(juce::Font(juce::FontOptions(12.0f, juce::Font::bold)));
+        g.drawText(getButtonText(), area.reduced(6, 0), juce::Justification::centredLeft, true);
+        paintFocusRing(g, area.toFloat(), *this, 4.0f);
+    }
+};
+
 SplitButtonHalfSpec addSourceHalf() {
     return {ModDotGlyph::List, "Add source", "Add source", "Add source, list open", "Add source from a list"};
 }
@@ -66,6 +97,17 @@ ModDotSourcesPage::ModDotSourcesPage(GraphEditor& editor, ModDotController& cont
 
 ModDotSourcesPage::~ModDotSourcesPage() { anim_.stop(updater_); }
 
+void ModDotSourcesPage::useAsGroup(std::function<void()> onHeading) {
+    heading_ = std::make_unique<GroupHeading>(target_.paramName);
+    heading_->onClick = std::move(onHeading);
+    addAndMakeVisible(*heading_);
+    split_.setVisible(false);
+    layoutRows();
+    setSize(kWidth, preferredHeight());
+}
+
+juce::Button* ModDotSourcesPage::headingButton() const noexcept { return heading_.get(); }
+
 void ModDotSourcesPage::wireRow(ModDotSourceRow& row) {
     wireModSourceRow(row, editor_, card_, destChannel_, [this] { sync(); });
     row.onSelect = [this](ModDotSourceRow& r) { select(r.attenuverterId()); };
@@ -81,6 +123,8 @@ juce::Button& ModDotSourcesPage::disconnectAllButton() noexcept { return *discon
 
 // 1 while two or more sources are listed (one already has its own remove button), else 0.
 float ModDotSourcesPage::disconnectTarget() const {
+    if (heading_ != nullptr)
+        return 0.0f;
     return std::count_if(entries_.begin(), entries_.end(), [](const Entry& e) { return !e.leaving; }) >= 2 ? 1.0f
                                                                                                            : 0.0f;
 }
@@ -282,11 +326,13 @@ void ModDotSourcesPage::finishLeaving() {
 }
 
 void ModDotSourcesPage::layoutRows() {
-    int y = kTitleHeight;
+    int y = firstRowY();
     for (auto& e : entries_)
         y += exit_enter_slots::place(*e.row, e, y, getWidth());
     dividerY_ = y + 3;
     split_.setBounds(6, dividerY_ + 4, getWidth() - 12, SplitButton::kHeight);
+    if (heading_ != nullptr)
+        heading_->setBounds(0, 0, getWidth(), kHeadingHeight);
     // In the title row, centred, its right edge on the rows' remove column.
     const int side = disconnectAll_->preferredWidth();
     disconnectAll_->setBounds(getWidth() - ModDotGlyphButton::kRowEdgeInset - side, (kTitleHeight - side) / 2, side,
@@ -329,12 +375,20 @@ void ModDotSourcesPage::paintOverChildren(juce::Graphics& g) {
     }
 }
 
-int ModDotSourcesPage::preferredHeight() const { return dividerY_ + 4 + SplitButton::kHeight + 6; }
+// A group ends right under its last row.
+int ModDotSourcesPage::preferredHeight() const {
+    return heading_ != nullptr ? dividerY_ : dividerY_ + 4 + SplitButton::kHeight + 6;
+}
 
 void ModDotSourcesPage::resized() { layoutRows(); }
 
 void ModDotSourcesPage::paint(juce::Graphics& g) {
     const auto p = modDotPaletteFor(*this);
+    if (heading_ != nullptr) { // the panel draws the title; the group only rules itself off
+        g.setColour(p.border);
+        g.fillRect(juce::Rectangle<int>(8, 0, getWidth() - 16, 1));
+        return;
+    }
     g.setColour(p.text);
     g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
     // The title stops short of the "Disconnect all" icon at the right.
@@ -362,7 +416,26 @@ void ModDotSourcesPage::focusEntry() {
             e.row->bar().grabKeyboardFocus();
             return;
         }
-    split_.leftHalf().grabKeyboardFocus();
+    if (heading_ != nullptr)
+        heading_->grabKeyboardFocus();
+    else
+        split_.leftHalf().grabKeyboardFocus();
+}
+
+void ModDotSourcesPage::focusFirst() {
+    if (heading_ != nullptr)
+        heading_->grabKeyboardFocus();
+    else
+        focusEntry();
+}
+
+void ModDotSourcesPage::focusLast() {
+    for (auto e = entries_.rbegin(); e != entries_.rend(); ++e)
+        if (!e->leaving) {
+            e->row->bar().grabKeyboardFocus();
+            return;
+        }
+    focusFirst();
 }
 
 // Up/Down walk the rows (each row's bar), then the split button's list half, then "Disconnect all" when it is showing.
@@ -372,16 +445,23 @@ void ModDotSourcesPage::navigate(juce::Component* from, int step) {
         juce::Component* container;
     };
     std::vector<Stop> stops;
+    if (heading_ != nullptr)
+        stops.push_back({heading_.get(), heading_.get()});
     for (auto& e : entries_)
         if (!e.leaving)
             stops.push_back({&e.row->bar(), e.row.get()});
-    stops.push_back({&split_.leftHalf(), &split_});
+    if (heading_ == nullptr)
+        stops.push_back({&split_.leftHalf(), &split_});
     if (disconnectFade_.to > 0.0f)
         stops.push_back({disconnectAll_.get(), disconnectAll_.get()});
     int index = (int)stops.size() - 1;
     for (int i = 0; i < (int)stops.size(); ++i)
         if (from != nullptr && (stops[(size_t)i].container == from || stops[(size_t)i].container->isParentOf(from)))
             index = i;
+    if (onNavigateOut && (index + step < 0 || index + step >= (int)stops.size())) {
+        onNavigateOut(step);
+        return;
+    }
     index = juce::jlimit(0, (int)stops.size() - 1, index + step);
     stops[(size_t)index].control->grabKeyboardFocus();
 }

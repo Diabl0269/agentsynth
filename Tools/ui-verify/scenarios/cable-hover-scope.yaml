@@ -1,0 +1,60 @@
+# Resting the pointer on a cable shows a small live waveform of what THAT cable carries, also for two cables that leave
+# the same module; the port connections panel shows it from the keyboard (docs/layout/cables.md#cable-scope).
+#
+# What a user does (a real saved project: an LFO into a Comparator whose Gate opens VCA 1 and whose Inverse opens VCA 2,
+# a fixed-rate Oscillator through both, so it sounds with no note): rests the pointer on the Gate cable, then on the Inverse cable, then on the
+# Oscillator's audio cable, and moves off onto the empty canvas. Then opens the Gate jack's connections panel and
+# presses Tab to the row's remove button.
+# Proof marks:
+#   check 1, a box beside the pointer with that cable's name and signal: gate-cable (short pulses), inverse-cable (the
+#            same pulses upside down, which the Comparator's own scope never shows), audio-cable (a sawtooth).
+#   check 2, the same box on the highlighted cable, clear of the panel, with no pointer on a cable: panel-row-cable.
+record: true
+motion: true
+save_project: cable-hover-scope
+steps:
+  - copyFixture: {name: comparator-two-gates.agsproj}
+  - openProject: {path: "${SCRATCH}/comparator-two-gates.agsproj"}
+  - wait: {}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 1500}
+  # Points on the wires, clear of the amount knobs: Gate, Inverse, Oscillator to VCA 1.
+  - hover: {id: window, x: 940, y: 209}
+  - expect: {id: cableScope, shown: true, contains: {caption: Gate}, above: {peak: 0.9}, within_ms: 3000}
+  - wait: {settleMs: 2300}
+  - mark: {check: 1, name: gate-cable}
+  - hover: {id: window, x: 937, y: 260}
+  - expect: {id: cableScope, shown: true, contains: {caption: Inverse}, above: {peak: 0.9}, within_ms: 3000}
+  - wait: {settleMs: 2300}
+  - mark: {check: 1, name: inverse-cable}
+  - hover: {id: window, x: 893, y: 460}
+  - expect: {id: cableScope, shown: true, contains: {caption: Oscillator}, above: {peak: 0.1}, within_ms: 3000}
+  - wait: {settleMs: 1000}
+  - mark: {check: 1, name: audio-cable}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: audio-daylight}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: audio-warm}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: audio-neon}
+  - look: {theme: obsidian}
+  - hover: {id: window, x: 800, y: 540}
+  - expect: {id: cableScope, shown: false, within_ms: 1000}
+  - click: {id: "card:Comparator > jack:out:Gate"}
+  - expect: {id: portConnectionsPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - key: {keys: tab}
+  - wait: {settleMs: 200}
+  - key: {keys: tab}
+  - wait: {settleMs: 200}
+  - key: {keys: tab}
+  - wait: {settleMs: 200}
+  - key: {keys: tab}
+  - wait: {settleMs: 200}
+  - key: {keys: tab}
+  - expect: {id: cableScope, shown: true, contains: {caption: Gate}, within_ms: 3000}
+  - wait: {settleMs: 2300}
+  - mark: {check: 2, name: panel-row-cable}

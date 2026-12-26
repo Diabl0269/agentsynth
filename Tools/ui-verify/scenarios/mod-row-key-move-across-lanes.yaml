@@ -31,24 +31,24 @@ steps:
   - wait: {}
   - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, hasFocus: true, within_ms: 2000}
   - expect: {id: "LFO 2 mod lane on Attack", exists: false}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 364, w: 240, h: 54}, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 370, w: 240, h: 54}, within_ms: 2000}
   - screenshot: {name: on-audio-2}
   - key: {keys: alt+down}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 460, w: 240, h: 54}, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 54}, within_ms: 2000}
   - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", hasFocus: true}
   - screenshot: {name: on-audio-3}
   - key: {keys: alt+down}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 460, w: 240, h: 54}}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 54}}
   - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", hasFocus: true}
   - screenshot: {name: last-lane-stays}
   - key: {keys: alt+up}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 364, w: 240, h: 54}, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 370, w: 240, h: 54}, within_ms: 2000}
   - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", hasFocus: true}
   - screenshot: {name: back-up}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 460, w: 240, h: 54}, within_ms: 2000}
+  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 54}, within_ms: 2000}
   - screenshot: {name: undo}

@@ -1,3 +1,4 @@
+#include "../TestWait.h"
 #include "AI/AccountService.h"
 #include "Auth/InMemoryTokenStore.h"
 #include "Auth/TokenStore.h"
@@ -41,6 +42,8 @@ AuthClient::HttpResult makeTransportFailure() {
 // `runDispatchLoopUntil()`-from-the-test-thread idiom (see AIUndoTests.cpp,
 // AIChatComponentTests.cpp) into a bounded poll, since AccountService's worker thread does real
 // (if short) sleeps between device-code polls.
+using synth::test::flushMessageQueue;
+
 template <typename Predicate>
 bool waitUntil(Predicate predicate, std::chrono::milliseconds timeout = kTimeout) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -299,11 +302,8 @@ TEST(AccountServiceTest, SlowDownCausesSecondPollAfterBumpedInterval) {
 
     ASSERT_TRUE(waitUntil([&] { return server.tokenCalls() >= 1; })) << "the slow_down poll never happened";
 
-    // The interval was 0 before slow_down bumped it by 5s: a second poll arriving within the next
-    // half second would mean the bump was never applied.
-    juce::Thread::sleep(500);
-    EXPECT_EQ(server.tokenCalls(), 1) << "the poll after slow_down must not fire before the bumped interval elapses";
-
+    // The interval was 0 before slow_down bumped it by 5s: the elapsed-time assertion below fails
+    // if the bump was never applied (the second poll would then arrive almost at once).
     ASSERT_TRUE(waitUntil([&] { return server.tokenCalls() >= 2; }, std::chrono::milliseconds(9000)))
         << "the second poll never arrived even after waiting past the bumped interval";
 
@@ -424,13 +424,14 @@ TEST(AccountServiceTest, CancelRacingASuccessfulPollDiscardsTheResultInsteadOfSi
     AccountService service{kHost, server.performer(), std::move(tokenStore)};
 
     server.beforeTokenResponse = [&] { service.cancelSignIn(); };
+    // completeSignIn()'s cancelled-guard publishes a SignedOut snapshot: that listener call is the
+    // observable end of the discarded sign-in (a sign-in that wrongly went through publishes too).
+    std::atomic<int> stateChanges{0};
+    service.addStateListener([&] { ++stateChanges; });
 
     service.beginSignIn();
 
-    ASSERT_TRUE(waitUntil([&] { return server.tokenCalls() >= 1; })) << "the poll never happened";
-    // No further event to await: the discarded result produces no SignedIn transition to wait
-    // for, so give completeSignIn()'s guard a moment to run to completion instead.
-    juce::Thread::sleep(300);
+    ASSERT_TRUE(waitUntil([&] { return stateChanges.load() >= 1; })) << "the discarded sign-in never finished";
 
     EXPECT_EQ(service.getSnapshot().state, AccountState::SignedOut);
     EXPECT_TRUE(service.getAccessToken().isEmpty());
@@ -450,11 +451,14 @@ TEST(AccountServiceTest, SignOutRacingAnInFlightSignInIsNotUndoneByIt) {
     AccountService service{kHost, server.performer(), std::move(tokenStore)};
 
     server.beforeTokenResponse = [&] { service.signOut(); };
+    // signOut() notifies listeners once itself; completeSignIn()'s cancelled-guard publishes a second
+    // SignedOut snapshot (a sign-in that wrongly went through publishes too), which ends the flow.
+    std::atomic<int> stateChanges{0};
+    service.addStateListener([&] { ++stateChanges; });
 
     service.beginSignIn();
 
-    ASSERT_TRUE(waitUntil([&] { return server.tokenCalls() >= 1; })) << "the poll never happened";
-    juce::Thread::sleep(300);
+    ASSERT_TRUE(waitUntil([&] { return stateChanges.load() >= 2; })) << "the discarded sign-in never finished";
 
     EXPECT_EQ(service.getSnapshot().state, AccountState::SignedOut);
     EXPECT_TRUE(service.getAccessToken().isEmpty());
@@ -504,8 +508,8 @@ TEST(AccountServiceTest, AttemptSilentSignInWithNoStoredTokenStaysSignedOutWitho
     AccountService service{kHost, server.performer(), std::make_unique<InMemoryTokenStore>()};
     service.attemptSilentSignIn();
 
-    // Give the (nonexistent) job a moment to prove itself absent.
-    juce::Thread::sleep(200);
+    // A wrongly started job would run on the worker thread, so no queued message bounds it.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     EXPECT_EQ(service.getSnapshot().state, AccountState::SignedOut);
     EXPECT_EQ(server.tokenCalls(), 0);
 }
@@ -544,9 +548,10 @@ TEST(AccountServiceTest, CompleteSignInLeavesEntitlementAtDefaultsWhenFetchFails
     service.beginSignIn();
 
     ASSERT_TRUE(waitUntil([&] { return service.getSnapshot().state == AccountState::SignedIn; }));
-    // Sign-in must not have been blocked by the entitlement failure — give the (failed) fetch a
-    // moment to have definitely run, then assert it left no trace.
-    juce::Thread::sleep(200);
+    // Sign-in must not have been blocked by the entitlement failure: wait for the (failed) fetch
+    // to have run, then assert it left no trace.
+    ASSERT_TRUE(waitUntil([&] { return server.entitlementCalls() >= 1; }));
+    flushMessageQueue();
 
     const auto snapshot = service.getSnapshot();
     EXPECT_FALSE(snapshot.entitlementKnown);
@@ -591,7 +596,7 @@ TEST(AccountServiceTest, RefreshEntitlementIsNoOpWhenSignedOut) {
 
     service.refreshEntitlement();
 
-    juce::Thread::sleep(200);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     EXPECT_EQ(server.entitlementCalls(), 0);
 }
 
@@ -642,7 +647,7 @@ TEST(AccountServiceTest, SetPromptLearningOptInFalseUpdatesSnapshotToRevoked) {
     service.setPromptLearningOptIn(false);
 
     ASSERT_TRUE(waitUntil([&] { return server.promptLearningPutCalls() >= 1; }));
-    juce::Thread::sleep(200); // give the (already-false) snapshot update a moment to land either way
+    flushMessageQueue(); // the (already-false) snapshot update, if any, is posted by now
     EXPECT_FALSE(service.getSnapshot().promptLearningOptIn);
     EXPECT_TRUE(service.getSnapshot().promptLearningOptInAt.isEmpty());
 }
@@ -655,7 +660,7 @@ TEST(AccountServiceTest, SetPromptLearningOptInIsNoOpWhenSignedOut) {
 
     service.setPromptLearningOptIn(true);
 
-    juce::Thread::sleep(200);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     EXPECT_EQ(server.promptLearningPutCalls(), 0);
     EXPECT_EQ(server.promptLearningGetCalls(), 0);
     EXPECT_FALSE(service.getSnapshot().promptLearningOptIn);
@@ -691,7 +696,7 @@ TEST(AccountServiceTest, RefreshPromptLearningOptInIsNoOpWhenSignedOut) {
 
     service.refreshPromptLearningOptIn();
 
-    juce::Thread::sleep(200);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
     EXPECT_EQ(server.promptLearningGetCalls(), 0);
 }
 

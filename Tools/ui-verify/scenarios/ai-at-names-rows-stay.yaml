@@ -1,0 +1,48 @@
+# The @ name list keeps its names while the typed word grows. In a project with two sequencer cards the user types
+# "make @s", "e", "q" (the list goes from seven rows to three, and holds those three at the same width from "se" to
+# "seq"), then deletes the word and types it again.
+# Check 1: the list after each letter. Check 2: the list after it closed and opened again.
+record: true
+motion: true
+test_account: true
+save_project: fro3097 at names
+skip_reopen_check: "the chat text is not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2355-sequencers.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - aiServer: {mode: ok, text: 'Fine.'}
+  - wait: {settleMs: 600}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make @s"}
+  - expect: {id: aiAtNames, contains: {open: "true", query: "s", laidOut: "7/7"}, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: typed-s}
+  - wait: {settleMs: 600}
+  - type: {text: "e"}
+  - expect: {id: aiAtNames, contains: {open: "true", query: "se", laidOut: "3/3"}, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: typed-se}
+  - wait: {settleMs: 600}
+  - type: {text: "q"}
+  - expect: {id: aiAtNames, contains: {open: "true", query: "seq", laidOut: "3/3"}, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: typed-seq}
+  - wait: {settleMs: 600}
+  - key: {keys: backspace, instant: "the field and the name list follow a deleted letter at once"}
+  - key: {keys: backspace, instant: "the field and the name list follow a deleted letter at once"}
+  - key: {keys: backspace, instant: "the field and the name list follow a deleted letter at once"}
+  - key: {keys: backspace, instant: "the field and the name list follow a deleted letter at once"}
+  - expect: {id: aiAtNames, contains: {open: "false"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - type: {text: "@seq"}
+  - expect: {id: aiAtNames, contains: {open: "true", query: "seq", laidOut: "3/3"}, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: reopened}
+  - wait: {settleMs: 600}

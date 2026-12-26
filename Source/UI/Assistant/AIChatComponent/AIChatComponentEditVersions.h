@@ -73,6 +73,9 @@ struct AIChatComponent::EditVersions {
     /** A message as a replayed turn reads (the plan card, the song, the quotes), shared with restoring a chat. */
     MessageData replayed(const juce::String& role, juce::String content);
 
+    /** Brings a message into view, moving the list no more than it must. */
+    void showBubble(size_t index);
+
     AIChatComponent& chat;
 
 private:
@@ -84,7 +87,6 @@ private:
     bool canAct() const;
     Analysis analyse(size_t index);
     void rebuild();
-    void showBubble(size_t index);
     void focusIn(size_t index, const char* id);
     void resend(std::int64_t id, const juce::String& text, bool restoreBefore);
     void switchTo(std::int64_t id, int target, bool restoreProject);

@@ -9,6 +9,7 @@
 // track's Filter Cutoff (the modulator that must be captured) and another channel's bare Channel
 // Strip -> this track's Filter Resonance (the modulator that must NOT be).
 
+#include "Mixer/OutputPair.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TrackPresetTestFixture.h"
 
@@ -109,6 +110,7 @@ TEST(TrackPresetCapture, SoloScrubbedFromCapturedChannelStrip) {
     auto* stripModule = dynamic_cast<ChannelStripModule*>(stripNode->getProcessor());
     ASSERT_NE(stripModule, nullptr);
     stripModule->setSoloed(true);
+    stripModule->setOutputPair(synth::OutputPair{2, 2});
 
     auto preset = synth::TrackPresetManager::extractTrackPreset(
         patch.engine.getGraph(), editor.getMacros(), rig.macro->id, synth::TrackPresetKind::Audio, "SoloScrub");
@@ -128,6 +130,8 @@ TEST(TrackPresetCapture, SoloScrubbedFromCapturedChannelStrip) {
         ASSERT_NE(state, nullptr) << "includeExtraState=true must still carry shape/gain/pan state";
         EXPECT_FALSE(state->hasProperty("solo"))
             << "an imported soloed_=true would silence the whole mix render-wide (root CLAUDE.md tripwire)";
+        EXPECT_FALSE(state->hasProperty("output"))
+            << "an output pair belongs to this studio's interface, so a preset never carries it";
     }
     EXPECT_TRUE(foundStrip);
 }

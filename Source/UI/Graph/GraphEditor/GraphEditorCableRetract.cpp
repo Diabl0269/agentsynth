@@ -19,12 +19,17 @@ std::vector<graph_editor_types::VisibleCable> GraphEditor::snapshotCablesForRetr
 namespace {
 // Cables after their card (docs/layout/animation.md): a card the same step brings in grows first and its cables then
 // grow out of its jacks, so the cable motion is held until the card glide reports it grown; a step that only takes
-// cards away runs the other way round, the cables pulling back first and the cards' timeline waiting for them. The
-// card glide is armed first on every path (its Scope closes before the cables are diffed), so both are known here.
+// cards away runs the other way round, the cables pulling back first and the cards' timeline waiting for them; a
+// step that swaps cards does both: old cables, old card, new card, new cables. The card
+// glide is armed first on every path (its Scope closes before the cables are diffed), so both are known here.
 void sequenceWithCards(CableRetractAnimator& retract, CardGlideAnimator& cards) {
-    retract.setHoldMs(cards.msUntilEntersGrown());
-    if (retract.holdMs() == 0.0 && retract.hasDepartures())
-        cards.leadExitsBy(retract.durationMs());
+    if (retract.hasDepartures())
+        cards.leadExitsBy(retract.durationMs()); // first: a new card then grows that much later
+    const double grownMs = cards.msUntilEntersGrown();
+    if (cards.timeline().hasExit)
+        retract.setArrivalHoldMs(grownMs);
+    else
+        retract.setHoldMs(grownMs);
 }
 
 // Arms `retract` from the cables drawn before and the cables drawn now, and runs its driver; each frame repaints only

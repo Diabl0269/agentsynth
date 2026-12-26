@@ -818,3 +818,17 @@ TEST_F(ProcessorScanListTest, AnEditorAdoptsTheProcessorsResolverInsteadOfReplac
     EXPECT_TRUE(pumpUntil([&] { return module->hasInstance(); }))
         << "resolution must survive an editor being opened and closed: " << module->getStatusMessage();
 }
+
+// Regression test for FRO3289: an editor used the plugin scanner of whichever instance was loaded last.
+TEST_F(ProcessorScanListTest, AnEditorUsesItsOwnProcessorsScanServiceWhenASecondInstanceIsLoaded) {
+    ScanListStubBackend backend;
+    synth::HostedPluginBackend::ScopedDefault installed(&backend);
+
+    synth::AgentSynthAudioProcessor first;
+    synth::AgentSynthAudioProcessor second; // another track loads the plugin before the first one's window opens
+
+    MainComponent editor(first.getThemeManager(), first.getLookAndFeel(), first.getAudioEngine(),
+                         std::make_unique<NullAIProvider>());
+    EXPECT_EQ(&editor.getPluginScanService(), &first.getPluginScanService())
+        << "a window holding another instance's service is left dangling when that instance is removed";
+}

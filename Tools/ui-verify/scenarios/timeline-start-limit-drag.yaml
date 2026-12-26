@@ -1,0 +1,68 @@
+# A clip or a section dragged past the start of the timeline stands at bar 1 and says why, instead of running off the
+# left edge of the window.
+#
+# What a user does: draws two clips (bar 3 and bar 5) and drags the first far left, past the window's edge: it stops at
+# bar 1 and "Starts at bar 1" shows beside the pointer (check 1). Dragging back is exact. Selects both and drags the
+# second one left: the pair stops with the first at bar 1, spacing kept (check 2). Then makes a section at bar 3 and
+# drags its block past the edge: same stop, and the pill under the strip says the same (check 3).
+record: true
+motion: true
+save_project: timeline-start-limit
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track", instant: "setup: the track and its modules lay out at once"}
+  - wait: {}
+  - click: {id: timelineToolDraw}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 196, fromY: 28, toX: 284, toY: 28, steps: 12}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 388, fromY: 28, toX: 476, toY: 28, steps: 12}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  # Check 1: one clip, grabbed 44 px in, dragged past the window's left edge like a real hand.
+  - mouseDown: {id: timelineClipLaneArea, x: 236, y: 28}
+  - glide: {name: clip-to-the-start, frames: 24, do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 100, y: 28}}}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 30, y: 28}
+  # The held clip glides onto each grid line, and a recording only moves that on frame by frame: film the last move.
+  - glide: {name: clip-past-the-edge, frames: 16, do: {mouseMoveHeld: {id: timelineClipLaneArea, x: -420, y: 40}}}
+  - expect: {id: timelineClipPitches, limitHint: "Starts at bar 1", within_ms: 2000}
+  - mark: {check: 1, name: clip-held-at-bar-1, before_s: 2.4}
+  - screenshot: {name: clip-held-at-bar-1}
+  - mouseUp: {id: timelineClipLaneArea, x: -420, y: 40}
+  - expect: {id: timelineClipPitches, limitHint: "", within_ms: 2000}
+  - key: {keys: cmd+z}
+  - wait: {}
+  # Check 2: both clips, grabbed by the second one.
+  - click: {id: timelineClipLaneArea, x: 236, y: 28}
+  - click: {id: timelineClipLaneArea, x: 428, y: 28, mods: cmd, instant: "adding a clip to the selection is a highlight that lands at once"}
+  - wait: {}
+  - mouseDown: {id: timelineClipLaneArea, x: 428, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 300, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 100, y: 28}
+  - glide: {name: group-past-the-edge, frames: 16, do: {mouseMoveHeld: {id: timelineClipLaneArea, x: -420, y: 28}}}
+  - expect: {id: timelineClipPitches, limitHint: "Starts at bar 1", within_ms: 2000}
+  - mark: {check: 2, name: group-held-at-bar-1, before_s: 2.4}
+  - screenshot: {name: group-held-at-bar-1}
+  - key: {keys: escape}
+  - mouseUp: {id: timelineClipLaneArea, x: -420, y: 28}
+  - expect: {id: timelineClipPitches, limitHint: "", within_ms: 2000}
+  # Check 3: the Sections strip.
+  - mouseDown: {id: timelineSectionStrip, x: 197, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 282, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 282, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - mouseDown: {id: timelineSectionStrip, x: 240, y: 12}
+  - glide: {name: section-to-the-start, frames: 24, do: {mouseMoveHeld: {id: timelineSectionStrip, x: 100, y: 12}}}
+  - glide: {name: section-past-the-edge, frames: 16, do: {mouseMoveHeld: {id: timelineSectionStrip, x: -420, y: 14}}}
+  - expect: {id: timelineSections, dropHint: "Starts at bar 1", within_ms: 2000}
+  - mark: {check: 3, name: section-held-at-bar-1, before_s: 2.4}
+  - screenshot: {name: section-held-at-bar-1}
+  - mouseUp: {id: timelineSectionStrip, x: -420, y: 14}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1", within_ms: 2000}
+  # The lane does not preview a section move: the clip under it lands at bar 1 with the drop.
+  - expect: {id: timelineClipPitches, clipDrawn: "Clip 1:0,0,96,56;Clip 2:384,0,96,56", within_ms: 2000}

@@ -20,6 +20,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 #include <set>
 
 // Wires the third card-control claim: a plain press on the landing dot of a knob that has at least one
@@ -59,13 +60,18 @@ void ModuleComponent::syncModDotButtons() {
         for (auto* button : modDotButtons_)
             if (button->isVisible())
                 button->setVisible(false);
+        setEqChipBadges({});
         return;
     }
     std::set<int> live;
+    std::vector<int> chipBadges; // an EQ band's channels whose cables land on its chip (its knobs are not shown)
     std::vector<ModulationTarget> fresh;
     for (const auto& target : modulationTargetsForPass(fresh)) {
         // The control the dot belongs to: the knob or fader.
         const int si = sliderIndexForModTarget(target);
+        if (si < 0 && eqBand_ != nullptr && owner.getModDot().knobSourceCount(nodeId, target.channelIndex) > 0 &&
+            getModTargetKnobAnchor(target.channelIndex).has_value())
+            chipBadges.push_back(target.channelIndex);
         juce::Component* control = si >= 0 ? static_cast<juce::Component*>(sliders[si]) : nullptr;
         bool onPadKnob = false;
         if (control == nullptr) {
@@ -122,6 +128,7 @@ void ModuleComponent::syncModDotButtons() {
     for (auto* button : modDotButtons_)
         if (live.count(button->getDestChannel()) == 0 && button->isVisible())
             button->setVisible(false);
+    setEqChipBadges(chipBadges);
 }
 
 // A double-click on a visible CV jack that drives a knob: the knob's own dot menu logic instead of disconnecting
@@ -281,7 +288,8 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
     auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
-    appendModulateItem(menu, ModControl{control, param, channel, {}, {}}, param->getName(100));
+    appendModulateItem(menu, ModControl{control, param, channel, {}, {}},
+                       synth::ui::midilearn::paramMenuName(module, *param));
 }
 
 // Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's. A Macros card's
@@ -293,6 +301,8 @@ bool ModuleComponent::showFocusedControlMenu() {
         auto* focused = currentKeyboardFocus();
         if (focused == nullptr || !isParentOf(focused))
             return false;
+        if (showCurveMenuFor(*focused))
+            return true;
         const auto area = focused->getScreenBounds();
         if (dynamic_cast<synth::ui::CardButton*>(focused) != nullptr) {
             const auto* entry = midiLearnableRegistry_->find(focused);

@@ -15,14 +15,16 @@
 
 namespace synth::ui {
 
+static_assert(MorphMap::kDotInset >= 11.0f &&
+                  MorphMap::kDotInset >= MorphMap::kDotRadius + MorphMap::kDotRingGap + 1.0f,
+              "a dot's selected ring and its keyboard stop's ring must fit inside the plot's border");
+
 namespace {
 constexpr float kHitRadius = 10.0f;
 constexpr float kStripGap = 6.0f;
 constexpr float kBarGap = 2.0f;
 constexpr float kDotGap = 2.0f;
 constexpr float kEdgeMargin = 1.0f;
-// A margin above the plot; the sides and the bottom take stripReach().
-constexpr float kTopInset = 10.0f;
 constexpr float kMapMin = 0.0f;
 constexpr float kMapMax = 1.0f;
 } // namespace
@@ -37,20 +39,23 @@ MorphMap::MorphMap() {
     cursorStop_ = std::make_unique<Stop>(*this, -1);
     addAndMakeVisible(*cursorStop_);
     cursorStop_->setExplicitFocusOrder(1000);
-    for (int a = 0; a < 2; ++a) {
+    for (int a = 0; a < 3; ++a) {
         stripStops_[a] = std::make_unique<Stop>(*this, -2 - a);
         stripStops_[a]->setExplicitFocusOrder(1001 + a);
         addAndMakeVisible(*stripStops_[a]);
     }
+    stripStops_[2]->setVisible(false);
     refreshStopNames();
     // An undo or redo glide moves the drawn dots: their keyboard stops (and focus rings) ride with them every frame.
     moveTween_.onDirty = [this](juce::Rectangle<int>) {
         layoutStops();
         repaint();
     };
+    depthTween_.onDirty = [this](juce::Rectangle<int>) { repaint(); };
 }
 
 MorphMap::~MorphMap() {
+    endWheelGesture();
     hideReadout(); // gives back the count it holds on the app's hover tips
     if (glidePump_ != nullptr)
         glidePump_->stop();
@@ -59,25 +64,36 @@ MorphMap::~MorphMap() {
 /** From the plot's edge to the far side of the menu point past the modulation bar: the slider with its gap, the bar,
     and a dot's room with its own gap, so the map's size (and the card's) stays what it was when cables landed there. */
 float MorphMap::stripReach() const {
-    return kStripGap + (float)kStripThickness + kBarGap + kModBarThickness + kDotGap + kStripMenuRoom + kEdgeMargin;
+    static_assert(kStripReach == kStripGap + (float)kStripThickness + kBarGap + kModBarThickness + kDotGap +
+                                     kStripMenuRoom + kEdgeMargin,
+                  "the header's strip reach is this sum");
+    static_assert((float)kDepthInset == kStripReach - kPlotMargin, "3D adds the slider's room to the right margin");
+    return kStripReach;
 }
 
-/** The plot is inset so a dot or the cursor at 0 or 1 is not clipped and the sliders sit outside it. The left and
-    right insets are equal (the right edge is kept free for a third axis, so a right-hand slider can join without
-    moving the plot) and the bottom one holds the bottom slider. */
+/** The plot is the bordered square the focus ring frames. The left and the bottom keep room for the sliders, their
+    modulation bars and menu points (`stripReach`); the top and the right take only `kPlotMargin`, enough for the ring.
+    In 3D the right margin grows to `stripReach` too, for the Morph Z slider, so a map `kDepthInset` px shorter than it
+    is wide keeps an exactly square plot. */
 juce::Rectangle<float> MorphMap::getPlotArea() const {
-    const float reach = stripReach();
     return getLocalBounds()
         .toFloat()
-        .withTrimmedLeft(reach)
-        .withTrimmedRight(reach)
-        .withTrimmedTop(kTopInset)
-        .withTrimmedBottom(reach);
+        .withTrimmedLeft(stripReach())
+        .withTrimmedRight(kPlotMargin + (float)kDepthInset * reveal_)
+        .withTrimmedTop(kPlotMargin)
+        .withTrimmedBottom(stripReach());
 }
 
-juce::Point<float> MorphMap::toPixels(float x, float y) const { return morphplot::toPixels(getPlotArea(), {x, y}); }
+/** Where a dot or the cursor can go: the plot less `kDotInset`, so a dot, its selected ring and the cursor at 0 or 1
+    lie wholly inside the border. The sliders and the grid span the same rectangle, so a thumb sits level with its dot.
+ */
+juce::Rectangle<float> MorphMap::getTravelArea() const { return getPlotArea().reduced(kDotInset); }
 
-juce::Point<float> MorphMap::toMap(juce::Point<float> pixels) const { return morphplot::toUnit(getPlotArea(), pixels); }
+juce::Point<float> MorphMap::toPixels(float x, float y) const { return morphplot::toPixels(getTravelArea(), {x, y}); }
+
+juce::Point<float> MorphMap::toMap(juce::Point<float> pixels) const {
+    return morphplot::toUnit(getTravelArea(), pixels);
+}
 
 juce::Point<float> MorphMap::getDotCentre(int index) const {
     if (index < 0 || index >= (int)dots_.size())
@@ -155,6 +171,7 @@ void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved) {
             }
     if (renameEditor_ != nullptr)
         endRename(false);
+    startModFade();
     rebuildStops();
     repaint();
 }
@@ -169,7 +186,25 @@ void MorphMap::setCursor(float x, float y, bool glide) {
         moveTween_.erase(kCursorKey);
     layoutStops();
     refreshStopNames();
+    cursorNamesStale_ = false;
     repaint();
+}
+
+// A frame of a modulated cursor: a title change notifies the screen reader, and at display rate that would flood it,
+// so the names catch up once the cursor rests (or on the owner's slower tick).
+void MorphMap::followCursor(float x, float y) {
+    cursor_ = {juce::jlimit(kMapMin, kMapMax, x), juce::jlimit(kMapMin, kMapMax, y)};
+    moveTween_.erase(kCursorKey);
+    layoutStops();
+    cursorNamesStale_ = true;
+    repaint();
+}
+
+void MorphMap::flushCursorNames() {
+    if (!cursorNamesStale_)
+        return;
+    cursorNamesStale_ = false;
+    refreshStopNames();
 }
 
 void MorphMap::setCursorVisible(bool visible) {
@@ -177,8 +212,9 @@ void MorphMap::setCursorVisible(bool visible) {
     if (!visible)
         hideReadout();
     cursorStop_->setVisible(visible);
-    for (auto& stop : stripStops_)
-        stop->setVisible(visible);
+    stripStops_[0]->setVisible(visible);
+    stripStops_[1]->setVisible(visible);
+    updateDepthStop();
     repaint();
 }
 
@@ -188,6 +224,8 @@ void MorphMap::setSelected(int index) {
     if (index == selected_)
         return;
     selected_ = index;
+    startModFade();
+    refreshStopNames();
     repaint();
 }
 
@@ -230,6 +268,7 @@ void MorphMap::layoutStops() {
     cursorStop_->placeAt(toPixels(getDrawnCursor().x, getDrawnCursor().y));
     stripStops_[0]->placeOver(getStripBounds(Axis::X).expanded(2.0f));
     stripStops_[1]->placeOver(getStripBounds(Axis::Y).expanded(2.0f));
+    updateDepthStop();
 }
 
 void MorphMap::resized() {
@@ -243,11 +282,14 @@ void MorphMap::resized() {
 
 juce::Rectangle<float> MorphMap::getStripBounds(Axis axis) const {
     const auto plot = getPlotArea();
+    const auto travel = getTravelArea();
     constexpr float kT = (float)kStripThickness;
     if (axis == Axis::X)
-        return {plot.getX(), plot.getBottom() + kStripGap, plot.getWidth(), kT};
+        return {travel.getX(), plot.getBottom() + kStripGap, travel.getWidth(), kT};
     if (axis == Axis::Y)
-        return {plot.getX() - kStripGap - kT, plot.getY(), kT, plot.getHeight()};
+        return {plot.getX() - kStripGap - kT, travel.getY(), kT, travel.getHeight()};
+    if (axis == Axis::Z && reveal_ > 0.0f) // grows out of the plot's right edge
+        return {plot.getRight() + kStripGap * reveal_, travel.getY(), kT * reveal_, travel.getHeight()};
     return {};
 }
 
@@ -256,6 +298,8 @@ MorphMap::Axis MorphMap::stripAt(juce::Point<float> point) const {
         return Axis::X;
     if (getStripBounds(Axis::Y).expanded(2.0f).contains(point))
         return Axis::Y;
+    if (depthOn_ && getStripBounds(Axis::Z).expanded(2.0f).contains(point))
+        return Axis::Z;
     return Axis::None;
 }
 
@@ -268,6 +312,8 @@ juce::Point<float> MorphMap::stripAnchor(Axis axis) const {
         return {strip.getCentreX(), track.getBottom() + push};
     if (axis == Axis::Y)
         return {track.getX() - push, strip.getCentreY()};
+    if (axis == Axis::Z)
+        return {track.getRight() + push, strip.getCentreY()};
     return getLocalBounds().toFloat().getCentre();
 }
 
@@ -277,6 +323,8 @@ juce::Rectangle<float> MorphMap::getModBarTrack(Axis axis) const {
         return {strip.getX(), strip.getBottom() + kBarGap, strip.getWidth(), kModBarThickness};
     if (axis == Axis::Y)
         return {strip.getX() - kBarGap - kModBarThickness, strip.getY(), kModBarThickness, strip.getHeight()};
+    if (axis == Axis::Z && !strip.isEmpty())
+        return {strip.getRight() + kBarGap, strip.getY(), kModBarThickness * reveal_, strip.getHeight()};
     return {};
 }
 
@@ -292,13 +340,18 @@ juce::Rectangle<float> MorphMap::getModBarBetween(Axis axis, float fromNorm, flo
         const float b = track.getY() + track.getHeight() * toNorm;
         return {track.getX(), std::min(a, b), track.getWidth(), std::abs(a - b)};
     }
+    if (axis == Axis::Z) { // fills from the bottom
+        const float a = track.getBottom() - track.getHeight() * fromNorm;
+        const float b = track.getBottom() - track.getHeight() * toNorm;
+        return {track.getX(), std::min(a, b), track.getWidth(), std::abs(a - b)};
+    }
     return {};
 }
 
 void MorphMap::setStripModulation(Axis axis, std::vector<StripModulation> modulation) {
     if (axis == Axis::None)
         return;
-    auto& held = stripModulation_[axis == Axis::X ? 0 : 1];
+    auto& held = stripModulation_[(int)axis - 1];
     if (held == modulation)
         return;
     held = std::move(modulation);
@@ -307,7 +360,7 @@ void MorphMap::setStripModulation(Axis axis, std::vector<StripModulation> modula
 
 const std::vector<MorphMap::StripModulation>& MorphMap::getStripModulation(Axis axis) const {
     static const std::vector<StripModulation> none;
-    return axis == Axis::None ? none : stripModulation_[axis == Axis::X ? 0 : 1];
+    return axis == Axis::None ? none : stripModulation_[(int)axis - 1];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -318,6 +371,8 @@ void MorphMap::setCursorSelected(bool on) {
     if (on == cursorSelected_)
         return;
     cursorSelected_ = on;
+    startModFade();
+    refreshStopNames();
     repaint();
     if (onCursorSelected)
         onCursorSelected(on);
@@ -330,6 +385,8 @@ void MorphMap::select(int index) {
     if (index == selected_)
         return;
     selected_ = index;
+    startModFade();
+    refreshStopNames();
     repaint();
     if (onSelect && index >= 0)
         onSelect(index);
@@ -358,17 +415,21 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
             showDotMenu(dot);
         } else if (const Axis strip = stripAt(e.position); strip != Axis::None && cursorVisible_) {
             showStripMenu(strip);
+        } else if (!onCursor && extendMenu) {
+            showBackgroundMenu();
         }
         return;
     }
     if (const Axis strip = stripAt(e.position); strip != Axis::None && cursorVisible_) {
+        endWheelGesture();
         drag_ = Drag::Strip;
         dragAxis_ = strip;
-        takeFocus(*stripStops_[strip == Axis::X ? 0 : 1]);
+        takeFocus(*stripStops_[(int)strip - 1]);
         gestureOpen_ = true;
         dragMoved_ = true;
+        dragGesture_ = strip == Axis::Z ? depthGesture() : Gesture::Cursor;
         if (onGestureStart)
-            onGestureStart(Gesture::Cursor);
+            onGestureStart(dragGesture_);
         moveToStrip(strip, e.position);
     } else if (onCursor) {
         drag_ = Drag::Cursor;
@@ -400,8 +461,9 @@ void MorphMap::mouseDrag(const juce::MouseEvent& e) {
     if (!dragMoved_) {
         dragMoved_ = true;
         gestureOpen_ = true;
+        dragGesture_ = drag_ == Drag::Dot ? Gesture::Dot : Gesture::Cursor;
         if (onGestureStart)
-            onGestureStart(drag_ == Drag::Dot ? Gesture::Dot : Gesture::Cursor);
+            onGestureStart(dragGesture_);
     }
     if (drag_ == Drag::Cursor)
         moveCursor(to);
@@ -410,13 +472,12 @@ void MorphMap::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void MorphMap::mouseUp(const juce::MouseEvent& e) {
-    const Drag was = drag_;
     drag_ = Drag::None;
     hideReadout();
     if (gestureOpen_) {
         gestureOpen_ = false;
         if (onGestureEnd)
-            onGestureEnd(was == Drag::Dot ? Gesture::Dot : Gesture::Cursor);
+            onGestureEnd(dragGesture_);
         return;
     }
 }
@@ -462,6 +523,12 @@ void MorphMap::moveDot(int index, juce::Point<float> to) {
 
 /** A press or drag on a slider sets that one coordinate of the cursor from the pointer along the strip. */
 void MorphMap::moveToStrip(Axis axis, juce::Point<float> pixels) {
+    if (axis == Axis::Z) {
+        const auto travel = getTravelArea();
+        moveDepth(juce::jlimit(0.0f, 1.0f, (travel.getBottom() - pixels.y) / juce::jmax(1.0f, travel.getHeight())));
+        showReadout(ReadoutFor::StripZ);
+        return;
+    }
     const auto mapped = toMap(pixels);
     moveCursor(axis == Axis::X ? juce::Point<float>{mapped.x, cursor_.y} : juce::Point<float>{cursor_.x, mapped.y});
     showReadout(axis == Axis::X ? ReadoutFor::StripX : ReadoutFor::StripY);

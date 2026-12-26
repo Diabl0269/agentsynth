@@ -251,8 +251,12 @@ TEST_F(ModuleComponentTest, EveryModuleTypeKnobAcceptsADroppedModulationCable) {
             for (const bool poly : voiceModes) {
                 SCOPED_TRACE((typeName + (poly ? " (poly)" : " (mono)") + choiceMode).toStdString());
                 setPolyIfPresent(*mb, poly);
-                if (choiceMode.isNotEmpty())
+                if (choiceMode.isNotEmpty()) {
                     setChoiceByName(*mb, kModeChoices.at(typeName).first, choiceMode);
+                    // The Custom mode's Morph Z knob shows only with the map's 3D switch on.
+                    if (auto* depth = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(mb, "morph3d")))
+                        *depth = true;
+                }
 
                 ModuleComponent card(processor.get(), juce::AudioProcessorGraph::NodeID(1), editor);
                 // A cable dragged over the folded More row unfolds it, so a knob in there is reachable.

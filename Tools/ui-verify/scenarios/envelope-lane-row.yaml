@@ -1,0 +1,29 @@
+# An envelope's mod row is the same top line as an LFO's, with no second line and no wave button, and its amount stands
+# in the same column.
+#
+# What a user does:
+#   1. Opens the lane-rows project (a Cutoff lane with two LFO mod rows), shows the timeline and opens the automation.
+#   2. Swaps the LFO 1 row's source for a new envelope (Cmd+Option+R on the row).
+record: true
+motion: true
+pop_check: {undo: false, ignore: [GraphEditor]}
+save_project: envelope-lane-row
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+alt+r, target: LFO 1 mod lane on Cutoff, instant: "the target row takes the focus, so the dock tab's focus ring goes at once"}
+  - wait: {}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - type: {text: "new env"}
+  - glide: {name: swap, frames: 20, crop: {x: 200, y: 230, w: 300, h: 90}, do: {key: {keys: return}}}
+  - wait: {settleMs: 700}
+  - expect: {id: "ADSR mod lane on Cutoff > modulatorRowState", swapsStarted: 1, lineLive: false, nameFits: true, within_ms: 2000}
+  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 274, w: 240, h: 40}}
+  - screenshot: {id: screen, scale: 2, name: envelope-row}
+  - mark: {check: 1, name: envelope-row-has-the-top-line-alone}

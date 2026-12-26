@@ -6,6 +6,7 @@
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -61,6 +62,8 @@ void MixerDirectColumn::refreshEnablement() {
     makeChannelButton_.setEnabled(resolveDirectFeeder() != juce::AudioProcessorGraph::NodeID{});
 }
 
+bool MixerDirectColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerDirectColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -79,7 +82,7 @@ void MixerDirectColumn::paint(juce::Graphics& g) {
 }
 
 void MixerDirectColumn::paintOverChildren(juce::Graphics& g) {
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 

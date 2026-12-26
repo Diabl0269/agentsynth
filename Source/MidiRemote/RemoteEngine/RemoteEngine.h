@@ -131,6 +131,8 @@ public:
     // ---- MIDI / audio thread -------------------------------------------------------------------
 
     bool handleMessage(const juce::String& sourceKey, const juce::MidiMessage& message) noexcept override;
+    SinkOutcome offerMessage(const juce::String& sourceKey, const juce::MidiMessage& message,
+                             bool skipFollowing) noexcept override;
 
     /** NETWORK THREAD, one producer per source. True when a mapped slot received the argument. */
     bool handleOsc(const juce::String& sourceKey, const juce::String& address, int argIndex, double value,
@@ -187,12 +189,28 @@ public:
     /** Message thread. Contract: RemoteEngineFeedback.cpp. */
     void setHandshakeFeedbackOutputs(std::map<juce::String, ControllerProfile::Input> outputs);
 
+    /** How values are echoed to a controller whose lights a surface draws. */
+    struct SurfaceEcho {
+        int positionChannel = 0;    // only controls on this channel are echoed; the rest are lights
+        bool skipsFollowing = true; // the surface's automatic jobs hold the focus bank's controls
+    };
+    /** Message thread. By profile id; a profile not listed is echoed whole. */
+    void setSurfaceEchoes(std::map<juce::String, SurfaceEcho> echoes) { surfaceEchoes_ = std::move(echoes); }
+
     /** Returns true while something *other* than this engine holds the parameter — a real mouse
      *  drag, via AutomationRecorder's gesture claim. The engine then yields exactly as a second
      *  mouse would (docs/control/midi-remote.md#how-does-a-hardware-value-reach-a-parameter). Injected so Core keeps no
      * AutomationRecorder dependency. */
     void setParameterClaimedPredicate(std::function<bool(const juce::AudioProcessorParameter*)> pred) {
         isClaimedByOther_ = std::move(pred);
+    }
+    /** Told just before a gesture ends because its control stood still, with how long that was. */
+    void setStillGestureHook(std::function<void(const juce::AudioProcessorParameter*, double stillMs)> hook) {
+        stillGestureHook_ = std::move(hook);
+    }
+    void reportStillGesture(const juce::AudioProcessorParameter* param, double stillMs) const {
+        if (stillGestureHook_)
+            stillGestureHook_(param, stillMs);
     }
     void setActionCommandLookup(ActionCommandLookup lookup) { actionLookup_ = std::move(lookup); }
     /** Resolves a masterVolume continuous target; see ContinuousParameterLookup's own
@@ -351,6 +369,7 @@ private:
     };
     std::map<juce::String, FeedbackState> feedback_;
     std::map<juce::String, ControllerProfile::Input> handshakeOutputs_; // message thread only
+    std::map<juce::String, SurfaceEcho> surfaceEchoes_;
 
     /** 0 == disarmed. The only learn state the MIDI path reads, and it is one word. */
     std::atomic<std::uint32_t> learnToken_{0};
@@ -372,6 +391,7 @@ private:
     ActionCommandLookup actionLookup_;
     ContinuousParameterLookup continuousLookup_;
     std::function<bool(const juce::AudioProcessorParameter*)> isClaimedByOther_;
+    std::function<void(const juce::AudioProcessorParameter*, double)> stillGestureHook_;
     std::function<double()> clock_;
 
     static_assert(std::atomic<std::uint32_t>::is_always_lock_free, "the learn-armed check runs on the MIDI path");

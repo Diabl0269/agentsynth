@@ -223,7 +223,8 @@ void TimelineAutomationLanes::updateDropIndicator() {
                             : modulatorSlotStart(modDrop_.lane, modDrop_.index) -
                                   static_cast<float>(dragGapAt(modDrop_.lane, modDrop_.index)); // the gap's top
     const float y = slotY - static_cast<float>(kIndicatorHeight) * 0.5f;
-    const int x = ModulatorRow::kIndent;
+    const auto* onTrack = doc_ != nullptr ? doc_->getTrackForLane(modDrop_.lane) : nullptr;
+    const int x = (onTrack != nullptr ? rowLeft_[onTrack->id] : 0) + ModulatorRow::kIndent;
     const auto place = [this, x](float atY) {
         dropIndicator_->setBounds(x, static_cast<int>(std::lround(atY)), std::max(0, rowWidth_ - x), kIndicatorHeight);
     };

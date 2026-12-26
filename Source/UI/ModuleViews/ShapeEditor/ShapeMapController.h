@@ -5,6 +5,7 @@
 // it, so they behave identically.
 #include "ShapeListAdapter.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <functional>
 
@@ -24,8 +25,14 @@ public:
 
     /** Pushes the adapter's shapes and cursor into the map; what an undo or redo moved glides. */
     void refresh();
-    /** Pushes only the cursor (a glide after an undo or redo, otherwise at once). */
-    void syncCursor();
+    /** Pushes only the cursor (a glide after an undo or redo, otherwise at once); true when it moved. */
+    bool syncCursor();
+    /** The owner's gated tick: pushes the cursor and, once it moves, follows it on display-rate frames until it rests
+     *  (so a modulated cursor glides instead of stepping at the tick's rate). */
+    void pollCursor();
+    /** Runs on each of those frames after the cursor, for whatever else follows it (the card's curve view). */
+    std::function<void()> onFollowFrame;
+    MotionFramePump& getFollowPump() noexcept { return followPump_; }
 
     /** Each is one undo step. Add and duplicate return the new index, or -1 at the shape cap. The new shape takes a
      *  free colour slot; every other shape keeps its own. */
@@ -46,12 +53,15 @@ private:
     void changed();
     void commitDotColour(int index, std::optional<juce::uint32> original, std::optional<juce::uint32> chosen);
 
+    bool syncDepth(bool glide);
     bool restoreSince(RestoreWatch& watch) const;
+    bool followFrame();
 
     MorphMap& map_;
     ShapeListAdapter& adapter_;
     RestoreWatch shapesWatch_;
     RestoreWatch cursorWatch_;
+    MotionFramePump followPump_;
 };
 
 } // namespace synth::ui

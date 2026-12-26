@@ -5,6 +5,8 @@
 // each add keeps every path wired and undoes in one step.
 #include "MixerInsertListSplitFixture.h"
 
+#include "Mixer/MixerSends/MixerSends.h"
+
 #include "UI/Graph/ModMatrixPicker.h"
 
 #include <queue>
@@ -123,6 +125,21 @@ const std::vector<Shape>& shapes() {
          },
          {0},
          1},
+        {"bus chain fed by a send",
+         [](SplitListRig& r) {
+             // The sending strip stands in for the track: it feeds the bus through send 0, which lands on the head.
+             r.graph.removeNode(r.source);
+             r.source = r.add("Channel Strip", 0, 800);
+             auto* bus = dynamic_cast<ChannelStripModule*>(r.graph.getNodeForId(r.strip)->getProcessor());
+             bus->setIsBus(true);
+             const auto filter = r.add("Filter", 300, 400);
+             const auto comp = r.add("Compressor", 600, 400);
+             r.wire(filter, comp);
+             r.wire(comp, r.strip);
+             EXPECT_EQ(synth::addSend(r.graph, r.source, r.strip), 0);
+         },
+         {1},
+         0},
         {"nested split, paths open",
          [](SplitListRig& r) {
              const auto delay = r.add("Delay", 300, 250);

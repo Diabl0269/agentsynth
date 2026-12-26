@@ -31,11 +31,10 @@ bool EQCurveComponent::toggleSoloSelectedBand() {
     return true;
 }
 
-// A solo this curve started follows the selection, so stepping through the bands auditions each in turn; a selection
-// with nothing on to hear ends it.
+// A solo this curve started lasts while its band stays selected; selecting another band ends it, so the
+// next band is heard in the mix first.
 void EQCurveComponent::followSelectionSolo() {
-    if (selectedBand >= 0 && eqModule.isBandEnabled(selectedBand))
-        startSolo(selectedBand);
-    else
-        endSolo();
+    if (selectedBand >= 0 && selectedBand == ownedSoloBand_ && eqModule.isBandEnabled(selectedBand))
+        return;
+    endSolo();
 }

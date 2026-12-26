@@ -70,6 +70,59 @@ TEST(DrumMachineStrokeTest, DraggingFromAnEmptyCellAddsEveryCellPassedAsOneUndoS
     EXPECT_FALSE(f.undo.canUndo());
 }
 
+namespace {
+
+// The box of the pixels in `cell` that differ between the two pictures.
+juce::Rectangle<int> changedBox(const juce::Image& empty, const juce::Image& frame, juce::Rectangle<int> cell) {
+    juce::Rectangle<int> box;
+    for (int y = cell.getY(); y < cell.getBottom(); ++y)
+        for (int x = cell.getX(); x < cell.getRight(); ++x)
+            if (empty.getPixelAt(x, y) != frame.getPixelAt(x, y))
+                box = box.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : box.getUnion({x, y, 1, 1});
+    return box;
+}
+
+juce::Image paintOf(juce::Component& component) {
+    juce::Image image(juce::Image::ARGB, component.getWidth(), component.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    component.paintEntireComponent(g, false);
+    return image;
+}
+
+struct OffScreenHitMotion {
+    OffScreenHitMotion() { DrumMachineComponent::setAnimateOffScreenForTest(true); }
+    ~OffScreenHitMotion() { DrumMachineComponent::setAnimateOffScreenForTest(false); }
+};
+
+} // namespace
+
+// The origin rule (docs/layout/animation.md "Origin"): a hit shrinks to the point it grew from.
+TEST(DrumMachineStrokeTest, AHitShrinksToWhereItGrewFrom) {
+    StrokeFixture f;
+    OffScreenHitMotion motion; // after the fixture, which turns it off
+    f.addHit(42, 0);           // keeps the row on screen with and without the hit under test
+    f.settle();
+    f.grid.finishMotionsForTest();
+    const auto cell = f.grid.cellBounds(f.grid.rowOfPitch(42), 5);
+    const auto empty = paintOf(f.grid);
+
+    const auto note = f.doc.addNote(f.clip, makeNote(5 * 0.25, 42, 0.25));
+    f.grid.refreshFromDoc();
+    f.grid.ageHitMotionsForTest(40.0);
+    const auto growing = changedBox(empty, paintOf(f.grid), cell);
+
+    f.grid.finishMotionsForTest();
+    ASSERT_TRUE(f.doc.removeNote(note));
+    f.grid.refreshFromDoc();
+    f.grid.ageHitMotionsForTest(60.0);
+    const auto shrinking = changedBox(empty, paintOf(f.grid), cell);
+
+    ASSERT_FALSE(growing.isEmpty());
+    ASSERT_FALSE(shrinking.isEmpty());
+    EXPECT_NEAR(growing.getCentreX(), shrinking.getCentreX(), 1);
+    EXPECT_NEAR(growing.getCentreY(), shrinking.getCentreY(), 1);
+}
+
 TEST(DrumMachineStrokeTest, AFastDragThatJumpsManyCellsInOneMoveSkipsNone) {
     StrokeFixture f;
     f.press(42, 0);
@@ -171,20 +224,20 @@ TEST(DrumMachineStrokeTest, AStrokeAuditionsAtMostOneHitEveryFortyMilliseconds) 
     EXPECT_LT(f.auditions.size(), 2u * 16u) << "a burst of sixteen cells in a few milliseconds is throttled";
 }
 
-TEST(DrumMachineStrokeTest, ShiftRightCarriesAHitAndShiftLeftOverAnEmptyCellErases) {
+TEST(DrumMachineStrokeTest, CommandRightCarriesAHitAndCommandLeftOverAnEmptyCellErases) {
     StrokeFixture f;
     f.addHit(38, 2);
     f.settle();
     f.grid.setFocusCell({f.grid.rowOfPitch(38), 2});
-    const auto shiftRight = juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0);
-    EXPECT_TRUE(f.grid.keyPressed(shiftRight));
-    EXPECT_TRUE(f.grid.keyPressed(shiftRight));
+    const auto right = juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0);
+    EXPECT_TRUE(f.grid.keyPressed(right));
+    EXPECT_TRUE(f.grid.keyPressed(right));
     EXPECT_EQ(f.countAt(38), 3) << "the hit is carried onto steps 3 and 4";
     EXPECT_EQ(f.grid.getFocusCell().step, 4);
     f.grid.setFocusCell({f.grid.rowOfPitch(38), 6});
-    const auto shiftLeft = juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0);
-    EXPECT_TRUE(f.grid.keyPressed(shiftLeft)); // from empty step 6 onto empty step 5: nothing to erase
-    EXPECT_TRUE(f.grid.keyPressed(shiftLeft)); // onto step 4: erases the hit
+    const auto left = juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::commandModifier, 0);
+    EXPECT_TRUE(f.grid.keyPressed(left)); // from empty step 6 onto empty step 5: nothing to erase
+    EXPECT_TRUE(f.grid.keyPressed(left)); // onto step 4: erases the hit
     EXPECT_EQ(f.countAt(38), 2);
 }
 

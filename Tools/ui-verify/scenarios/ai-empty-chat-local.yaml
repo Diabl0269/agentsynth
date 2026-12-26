@@ -1,0 +1,16 @@
+# The same new chat with a local model chosen: the model picker is there.
+record: true
+motion: true
+test_account: true
+save_project: ai empty chat local
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  aiProvider: ollama
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - expect: {id: "AI model", showing: true, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: picker-back}

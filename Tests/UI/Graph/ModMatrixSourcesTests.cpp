@@ -51,7 +51,7 @@ struct RowMotionRig {
 
 TEST(ModMatrixSources, AnLfoOffersItsOneCvJack) {
     LFOModule lfo;
-    ASSERT_EQ(lfo.getTotalNumOutputChannels(), 7) << "six pass-through channels sit behind the CV jack";
+    ASSERT_EQ(lfo.getTotalNumOutputChannels(), 8) << "seven pass-through channels sit behind the CV jack";
 
     const auto outputs = synth::ui::modSourceOutputs(lfo);
     ASSERT_EQ(outputs.size(), 1u);

@@ -24,7 +24,7 @@ TEST(MenuCornerTests, MenuBackgroundColourLeavesTheWindowNonOpaque) {
     }
 }
 
-TEST(MenuCornerTests, BackgroundCornersAreTransparentAndInteriorKeepsTheSurface) {
+TEST(MenuCornerTests, BackgroundCornersAreTransparentAndInteriorIsOpaque) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         AppLookAndFeel laf;
         laf.applyTheme(theme);
@@ -36,8 +36,8 @@ TEST(MenuCornerTests, BackgroundCornersAreTransparentAndInteriorKeepsTheSurface)
         for (const auto& corner : {juce::Point<int>(0, 0), juce::Point<int>(kWidth - 1, 0),
                                    juce::Point<int>(0, kHeight - 1), juce::Point<int>(kWidth - 1, kHeight - 1)})
             EXPECT_EQ(img.getPixelAt(corner.x, corner.y).getAlpha(), 0) << theme.name;
-        // The interior carries the theme's own surface alpha (some themes use a translucent surface).
-        EXPECT_EQ(img.getPixelAt(kWidth / 2, kHeight / 2).getAlpha(), theme.colors.surface.getAlpha()) << theme.name;
+        // A "glass" theme's translucent surface is backed, so the panel behind never reads through the rows.
+        EXPECT_EQ(img.getPixelAt(kWidth / 2, kHeight / 2).getAlpha(), 255) << theme.name;
     }
 }
 

@@ -1,0 +1,64 @@
+# Feature: track rows and folders are dragged into, out of and between folders; the folder that will take the row is lit
+# and the held row moves in to the indent it will have. The move keys do the same one place at a time.
+#
+# What a user does:
+#   1. Groups Kick and Snare, and Keys and Sweep, into two folders.
+#   2. Drags the second folder onto the first one's row: that row lights up, the held folder turns see-through. Lets go:
+#      the second folder sits inside the first, with its tracks. Cmd+Z glides it back out.
+#   3. Drags Bass up between Kick and Snare: the list makes room, the folder is lit, the row is indented. Esc puts it back.
+#   4. Presses Alt+Up twice on Bass: from the top level into the folder, then past Snare.
+record: true
+motion: true
+save_project: nested folder drag
+settings:
+  timelinePanelHeight: 420
+steps:
+  - copyFixture: {name: nested-folders.agsproj}
+  - openProject: {path: "${SCRATCH}/nested-folders.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Keys, x: 60, y: 8, instant: "a click selects the row"}
+  - click: {id: Sweep, x: 60, y: 8, mods: [shift], instant: "a click selects the row"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - click: {id: Kick, x: 60, y: 8, instant: "a click selects the row"}
+  - click: {id: Snare, x: 60, y: 8, mods: [shift], instant: "a click selects the row"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - click: {id: "Folder folder", x: 110, y: 8, instant: "a click selects the row"}
+  - remember: {id: "Folder folder", field: bounds, as: folderAtTop}
+  - mouseDown: {id: "Folder folder", x: 3, y: 16}
+  - mouseMoveHeld: {id: "Folder folder", x: 3, y: 6}
+  - glide: {name: folder-over-folder, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {mouseMoveHeld: {id: "Folder 2 folder", x: 3, y: 16}}}
+  - mark: {check: 1, name: folder-lit-under-the-held-folder}
+  - glide: {name: drop-in-folder, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {mouseUp: {id: "Folder 2 folder", x: 3, y: 16}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder folder", bounds: {differsFrom: folderAtTop}}
+  - mark: {check: 2, name: folder-dropped-inside}
+  - glide: {name: undo-drop, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder folder", bounds: {remembered: folderAtTop}}
+  - mark: {check: 3, name: undo-glides-it-back-out}
+  - remember: {id: Bass, field: bounds, as: bassAtTop}
+  - mouseDown: {id: Bass, x: 3, y: 12}
+  - mouseMoveHeld: {id: Bass, x: 3, y: 0}
+  - glide: {name: bass-between-the-drums, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {mouseMoveHeld: {id: Snare, x: 3, y: 10}}}
+  - mark: {check: 4, name: row-indented-and-folder-lit-between-its-tracks}
+  - glide: {name: esc-puts-it-back, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: escape}}}
+  - mouseUp: {id: Bass, x: 3, y: 12}
+  - wait: {settleMs: 600}
+  - expect: {id: Bass, bounds: {remembered: bassAtTop}}
+  - mark: {check: 5, name: esc-changes-nothing}
+  - click: {id: Bass, x: 60, y: 8, instant: "a click selects the row"}
+  - glide: {name: alt-up-into-the-folder, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: alt+up}}}
+  - wait: {settleMs: 500}
+  - expect: {id: Bass, bounds: {differsFrom: bassAtTop}}
+  - remember: {id: Snare, field: bounds, as: snarePlace}
+  - remember: {id: Bass, field: bounds, as: bassPlace}
+  - click: {id: Bass, x: 60, y: 8, instant: "back to the row: the undo and redo check clicked the toolbar"}
+  - glide: {name: alt-up-past-snare, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: alt+up}}}
+  - wait: {settleMs: 500}
+  - expect: {id: Bass, bounds: {remembered: snarePlace}}
+  - expect: {id: Snare, bounds: {remembered: bassPlace}}
+  - mark: {check: 6, name: alt-up-moves-into-the-folder-then-past-a-track}

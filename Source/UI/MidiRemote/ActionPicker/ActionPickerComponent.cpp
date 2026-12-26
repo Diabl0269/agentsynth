@@ -143,10 +143,10 @@ void ActionPickerComponent::setEffectivePageCount(int count) {
 void ActionPickerComponent::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool selected) {
     if (row < 0 || row >= static_cast<int>(rows_.size()))
         return;
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
-    const juce::Colour mutedColour = lf != nullptr ? lf->getTheme().colors.textMuted : juce::Colours::grey;
-    const juce::Colour textColour = lf != nullptr ? lf->getTheme().colors.textPrimary : juce::Colours::white;
-    const juce::Colour accentColour = synth::theme::themeOf(*this).colors.accent;
+    const auto& colours = synth::theme::themeOf(*this).colors;
+    const juce::Colour mutedColour = colours.textMuted;
+    const juce::Colour textColour = colours.textPrimary;
+    const juce::Colour accentColour = colours.accent;
     const auto& r = rows_[static_cast<size_t>(row)];
 
     if (r.isHeader) {

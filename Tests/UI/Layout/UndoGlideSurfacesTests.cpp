@@ -11,6 +11,7 @@
 #include "UndoGlideSurfaces.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <gtest/gtest.h>
 
 using namespace undo_glide_test;
@@ -64,18 +65,39 @@ void repaintInto(juce::Image& shown, juce::Component& c, const juce::RectangleLi
     c.paintEntireComponent(g, false);
 }
 
+bool pixelsDiffer(juce::Colour p, juce::Colour q) {
+    return std::abs(p.getRed() - q.getRed()) > 8 || std::abs(p.getGreen() - q.getGreen()) > 8 ||
+           std::abs(p.getBlue() - q.getBlue()) > 8 || std::abs(p.getAlpha() - q.getAlpha()) > 8;
+}
+
+// Pixels of `a` that differ from `b`, scanned row by row; `first` is set to the first one.
 int differingPixels(const juce::Image& a, const juce::Image& b, juce::Point<int>& first) {
     int count = 0;
-    for (int y = 0; y < a.getHeight(); ++y)
-        for (int x = 0; x < a.getWidth(); ++x) {
-            const auto p = a.getPixelAt(x, y);
-            const auto q = b.getPixelAt(x, y);
-            if (std::abs(p.getRed() - q.getRed()) > 8 || std::abs(p.getGreen() - q.getGreen()) > 8 ||
-                std::abs(p.getBlue() - q.getBlue()) > 8 || std::abs(p.getAlpha() - q.getAlpha()) > 8) {
-                if (count++ == 0)
-                    first = {x, y};
-            }
-        }
+    const auto tally = [&](int x, int y) {
+        if (count++ == 0)
+            first = {x, y};
+    };
+    // Raw reads need one layout; getPixelAt also answers outside an image.
+    if (a.getBounds() != b.getBounds() || a.getFormat() != b.getFormat()) {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (pixelsDiffer(a.getPixelAt(x, y), b.getPixelAt(x, y)))
+                    tally(x, y);
+        return count;
+    }
+    const juce::Image::BitmapData left(a, juce::Image::BitmapData::readOnly);
+    const juce::Image::BitmapData right(b, juce::Image::BitmapData::readOnly);
+    const auto pixelBytes = (size_t)left.pixelStride;
+    for (int y = 0; y < a.getHeight(); ++y) {
+        const auto* l = left.getLinePointer(y);
+        const auto* r = right.getLinePointer(y);
+        if (std::memcmp(l, r, pixelBytes * (size_t)a.getWidth()) == 0)
+            continue;
+        for (int x = 0; x < a.getWidth(); ++x)
+            if (std::memcmp(l + pixelBytes * (size_t)x, r + pixelBytes * (size_t)x, pixelBytes) != 0 &&
+                pixelsDiffer(left.getPixelColour(x, y), right.getPixelColour(x, y)))
+                tally(x, y);
+    }
     return count;
 }
 

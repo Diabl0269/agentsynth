@@ -94,7 +94,9 @@ juce::Point<int> CardLayoutOnCardEditor::addedCellSize(int planSection, const ju
     const auto& plan = body->getPlan();
     const int group = plan.items[(size_t)item].swapGroup;
     const auto kind = group >= 0 ? plan.swapGroups[(size_t)group].cellKind : plan.items[(size_t)item].kind;
-    return cardBodyCellSize(kind, plan.sections[(size_t)planSection].columns, g);
+    auto size = cardBodyCellSize(kind, plan.sections[(size_t)planSection].columns, g);
+    size.y += cardBodyFeelRoom(plan, group, item); // the S | T | D picker under a length knob
+    return size;
 }
 
 // A place that overlaps nothing and keeps the 8 px gap, as a free position (from the group's content origin).

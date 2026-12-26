@@ -6,7 +6,7 @@
 # What a user does:
 #   1. Starts a new project, opens the bottom panel, adds an Oscillator track then a Drum Kit track, opens the Drum Kit's
 #      macro and hides the bottom panel so the pads show.
-#   2. Right-clicks pad 1 and chooses Oscillator under "Instruments on your canvas" (ten Downs, then Return).
+#   2. Right-clicks pad 1 and chooses Oscillator under "Instruments on your canvas" (eleven Downs, then Return).
 #   3. Pad 1 now plays the Oscillator.
 record: true
 save_project: fro1390 pad plays oscillator
@@ -31,6 +31,7 @@ steps:
   - expect: {count: {prefix: "card:Drum Kit", equals: 1}, within_ms: 1500}
   - click: {id: "card:Drum Kit > drumPads", x: 30, y: 22, button: right}
   - wait: {}
+  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}

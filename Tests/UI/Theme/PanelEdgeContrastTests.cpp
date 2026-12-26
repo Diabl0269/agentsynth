@@ -1,19 +1,25 @@
 // PanelEdgeContrastTests.cpp -- bug kind panel-blends-into-canvas (docs/layout/chrome.md#mod-matrix-panel).
 //
-// Every panel that floats over the canvas draws an edge that stands out from it: the painted edge pixels reach 2:1
-// against the canvas ground in every built-in theme and Depth level. A new canvas overlay fails the first test until it
-// is listed here and swept.
+// Every panel that floats over the canvas, and every side panel docked beside it, draws an edge that stands out from
+// it: the painted edge pixels reach 2:1 against the canvas ground in every built-in theme and Depth level. A new canvas
+// overlay or side panel fails its listing test until it is listed here and swept.
 //
 // Images use SoftwareImageType(): the default native image type reads back zeros on a Windows runner.
 
+#include "../Timeline/TimelinePanel/TimelinePanelTestFixture.h" // MockProviderTL, the panel keys
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "MainComponent/MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponent.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MinimapComponent.h"
 #include "UI/Graph/ModMatrixComponent.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Library/LibrarySidebarViews.h"
 #include "UI/ModuleViews/MorphMap/MorphPlot.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -98,6 +104,66 @@ TEST(PanelEdgeContrast, MinimapFrameStandsOut) {
                              juce::Point<int>(midX, 0), juce::Point<int>(midX, image.getHeight() - 1)})
             EXPECT_GE(contrast(image.getPixelAt(p.x, p.y), ground), kMinEdgeContrast) << p.toString();
     });
+}
+
+// ---- the side panels docked beside the canvas ----
+
+class DockedPanelEdge : public TimelinePanelIntegrationTest {
+protected:
+    // A window with every side panel open: the library on the left, the Undo History and the AI panel on the right.
+    static void openSidePanels(MainComponent& mc) {
+        mc.setSize(1600, 1200);
+        mc.simulateToggleAiPanelClick();
+        MainComponentUndoHistory::toggle(mc);
+    }
+};
+
+TEST_F(DockedPanelEdge, EverySidePanelOfTheWindowIsListedAndSwept) {
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    openSidePanels(mc);
+    mc.simulateToggleBottomPanelClick();
+    int listed = 0;
+    for (auto* child : mc.getChildren()) {
+        // A side panel: showing, tall (the bottom strips are not) and narrow (the toolbar and overlays are not).
+        if (!child->isVisible() || child->getHeight() <= mc.getHeight() / 2 || child->getWidth() >= mc.getWidth() / 2)
+            continue;
+        const bool known = dynamic_cast<synth::AIChatComponent*>(child) != nullptr ||
+                           dynamic_cast<synth::ui::UndoHistoryPanel*>(child) != nullptr ||
+                           dynamic_cast<synth::ui::LibrarySidebarViews*>(child) != nullptr;
+        EXPECT_TRUE(known) << "a new side panel joins the sweep below and draws panelEdgeColour: "
+                           << child->getComponentID() << " " << child->getBounds().toString();
+        listed += known ? 1 : 0;
+    }
+    EXPECT_EQ(listed, 3);
+}
+
+// The column of `image` at `x` stands out from the canvas and from the window ground the bottom panel sits on.
+void expectEdgeColumn(const juce::Image& image, int x, juce::Colour canvas) {
+    for (int y = 0; y < image.getHeight(); ++y)
+        ASSERT_GE(contrast(image.getPixelAt(x, y), canvas), kMinEdgeContrast) << "y " << y;
+}
+
+TEST_F(DockedPanelEdge, TheAiPanelAndUndoHistoryLeftEdgesAndTheLibraryRightEdgeStandOut) {
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    openSidePanels(mc);
+    auto* history = MainComponentUndoHistory::panelOf(mc);
+    ASSERT_NE(history, nullptr);
+    {
+        SCOPED_TRACE("AI panel");
+        inEveryLook(mc.getAiChatComponent(),
+                    [](const juce::Image& image, juce::Colour canvas) { expectEdgeColumn(image, 0, canvas); });
+    }
+    {
+        SCOPED_TRACE("Undo History");
+        inEveryLook(*history,
+                    [](const juce::Image& image, juce::Colour canvas) { expectEdgeColumn(image, 0, canvas); });
+    }
+    {
+        SCOPED_TRACE("Library");
+        inEveryLook(mc.getLibrarySidebarForTest(), [](const juce::Image& image, juce::Colour canvas) {
+            expectEdgeColumn(image, image.getWidth() - 1, canvas);
+        });
+    }
 }
 
 // ---- the XY pad cursor stays clear of its focus ring ----

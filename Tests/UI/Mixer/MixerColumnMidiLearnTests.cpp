@@ -17,6 +17,7 @@
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
+#include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 
@@ -114,6 +115,16 @@ TEST(MixerColumnMidiLearnTests, RightClickFaderShowsUnmappedMidiLearnItem) {
 
     const auto menu = rightClickChild(fixture.column, fixture.column.getFaderForTest().getSlider());
     EXPECT_TRUE(menuContains(menu, "MIDI Learn 'Gain'..."));
+}
+
+TEST(MixerColumnMidiLearnTests, AStripsFaderIsAControlOfThatStripForTheAiPanel) {
+    ColumnFixture f;
+    const auto found = synth::ui::asksynthy::controlAt(&f.column.getFaderForTest().getSlider());
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->owner, synth::ui::asksynthy::ControlRef::Owner::strip);
+    EXPECT_EQ(found->canvas, &f.editor);
+    EXPECT_TRUE(found->label().endsWith(" on Test Strip")) << found->label();
+    EXPECT_FALSE(synth::ui::asksynthy::controlAt(&f.column).has_value()) << "the strip itself is no control";
 }
 
 TEST(MixerColumnMidiLearnTests, RightClickPanShowsUnmappedMidiLearnItem) {
@@ -256,6 +267,101 @@ TEST(MixerColumnMidiLearnTests, BadgePaintsOnlyAfterRefreshMeterObservesAMapping
 
     fixture.column.refreshMeter(0.1f);
     EXPECT_TRUE(fixture.column.isMidiLearnBadgeMappedForTest(&slider));
+}
+
+// ============================================================================
+// Tooltip: a mapped control keeps its own text and adds a "MIDI: <label>" line; Forget MIDI takes it away; an
+// unmapped control keeps its own text. The wording is midilearn::tooltipWithMidiMapping (the transport bar's too).
+// ============================================================================
+
+namespace {
+juce::String tooltipOf(juce::Component& control) {
+    auto* client = dynamic_cast<juce::TooltipClient*>(&control);
+    return client != nullptr ? client->getTooltip() : juce::String();
+}
+} // namespace
+
+TEST(MixerColumnMidiLearnTests, EveryMappedColumnControlGetsTheMidiLineAndForgetRemovesIt) {
+    ColumnFixture fixture(/*withSend=*/true);
+    auto* sendKnob = fixture.column.getSendListForTest().getKnobForTest(0);
+    auto* sendPan = fixture.column.getSendListForTest().getPanKnobForTest(0);
+    ASSERT_NE(sendKnob, nullptr);
+    ASSERT_NE(sendPan, nullptr);
+    std::vector<juce::Component*> controls{&fixture.column.getFaderForTest().getSlider(),
+                                           &fixture.column.getPanSliderForTest(),
+                                           &fixture.column.getMuteButtonForTest(), sendKnob, sendPan};
+    std::vector<juce::String> plain;
+    for (auto* c : controls) {
+        plain.push_back(tooltipOf(*c));
+        ASSERT_TRUE(plain.back().isNotEmpty());
+    }
+    const juce::String soloPlain = tooltipOf(fixture.column.getSoloButtonForTest());
+    ASSERT_TRUE(soloPlain.isNotEmpty());
+
+    bool mapped = true;
+    fixture.editor.onQueryMidiMappingsForNode =
+        [&](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> {
+        if (!mapped)
+            return {};
+        return {{"gain", "Fader 1"},
+                {"pan", "Knob 2"},
+                {"muted", "Pad 3"},
+                {fixture.strip->getSendLevelParameter(0)->paramID, "Knob 4"},
+                {fixture.strip->getSendPanParameter(0)->paramID, "Knob 5"}};
+    };
+    fixture.column.onQuerySoloMidiMapping = [&] { return mapped ? juce::String("Pad 6") : juce::String(); };
+
+    fixture.column.refreshMeter(0.1f);
+    const char* labels[] = {"Fader 1", "Knob 2", "Pad 3", "Knob 4", "Knob 5"};
+    for (size_t i = 0; i < controls.size(); ++i)
+        EXPECT_EQ(tooltipOf(*controls[i]), plain[i] + "\nMIDI: " + labels[i]) << "control " << i;
+    EXPECT_EQ(tooltipOf(fixture.column.getSoloButtonForTest()), soloPlain + "\nMIDI: Pad 6");
+
+    mapped = false; // Forget MIDI
+    fixture.column.refreshMeter(0.1f);
+    for (size_t i = 0; i < controls.size(); ++i)
+        EXPECT_EQ(tooltipOf(*controls[i]), plain[i]) << "control " << i;
+    EXPECT_EQ(tooltipOf(fixture.column.getSoloButtonForTest()), soloPlain);
+}
+
+TEST(MixerColumnMidiLearnTests, AnUnmappedControlKeepsItsTooltipWhileASiblingIsMapped) {
+    ColumnFixture fixture;
+    const auto panBase = tooltipOf(fixture.column.getPanSliderForTest());
+    const auto muteBase = tooltipOf(fixture.column.getMuteButtonForTest());
+    fixture.editor.onQueryMidiMappingsForNode =
+        [](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> { return {{"gain", "Fader 1"}}; };
+    fixture.column.refreshMeter(0.1f);
+    EXPECT_TRUE(tooltipOf(fixture.column.getFaderForTest().getSlider()).endsWith("\nMIDI: Fader 1"));
+    EXPECT_EQ(tooltipOf(fixture.column.getPanSliderForTest()), panBase);
+    EXPECT_EQ(tooltipOf(fixture.column.getMuteButtonForTest()), muteBase);
+}
+
+// The pan tooltip, the fader's keys and the mute tooltip are rewritten by their owners (a pan mode change, new
+// shortcut keys, a folder muting the channel): the MIDI line must survive each rewrite and the rewrite must reach the
+// text under it.
+TEST(MixerColumnMidiLearnTests, RewritingATooltipKeepsTheMidiLine) {
+    ColumnFixture fixture;
+    fixture.editor.onQueryMidiMappingsForNode =
+        [](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> {
+        return {{"gain", "Fader 1"}, {"pan", "Knob 2"}, {"muted", "Pad 3"}};
+    };
+    fixture.column.refreshMeter(0.1f);
+
+    fixture.column.setPanShortcutText("Alt+Left / Alt+Right");
+    const auto pan = tooltipOf(fixture.column.getPanSliderForTest());
+    EXPECT_TRUE(pan.contains("Alt+Left / Alt+Right"));
+    EXPECT_TRUE(pan.endsWith("\nMIDI: Knob 2"));
+
+    fixture.column.setFaderShortcutText("Ctrl+Up / Ctrl+Down");
+    const auto fader = tooltipOf(fixture.column.getFaderForTest().getSlider());
+    EXPECT_TRUE(fader.contains("Ctrl+Up / Ctrl+Down"));
+    EXPECT_TRUE(fader.endsWith("\nMIDI: Fader 1"));
+
+    fixture.column.setMutedByFolder("Drums");
+    fixture.column.refreshMuteSoloVisual();
+    const auto mute = tooltipOf(fixture.column.getMuteButtonForTest());
+    EXPECT_TRUE(mute.contains("Drums"));
+    EXPECT_TRUE(mute.endsWith("\nMIDI: Pad 3"));
 }
 
 // ============================================================================

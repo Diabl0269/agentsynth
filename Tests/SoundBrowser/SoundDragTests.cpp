@@ -1,6 +1,5 @@
 // Dragging a Sound out of the Sounds view: the payload, the app-wide drag state, the drop adapter that lets a file-drop
 // target take a Sound, and the view's own drag source.
-#include "../App/MainComponent/MainComponentTestFixture.h"
 #include "../UniqueTempDir.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "SnippetManager.h"

@@ -10,6 +10,7 @@ target_sources(Core PRIVATE
     Source/Modules/DrumKit/DrumKitPads.cpp
     Source/Modules/DrumKit/DrumKitPads.h
     Source/Modules/DrumKit/DrumKitPadVoice.h
+    Source/Modules/DrumKit/DrumPadHits.h
     Source/Modules/DrumKit/DrumKitModule.h
     Source/Modules/DrumKit/DrumVoices.h
 )

@@ -1,10 +1,19 @@
 // AIChatComponentInputRowTests.cpp
 // The request field wraps its text and the input row follows it: 1 to 5 lines, then the box scrolls; Enter sends,
-// Shift+Enter is a new line; the height eases (or lands at once under Animations Off) and returns after a send.
+// Shift+Enter is a new line; the height eases (or lands at once under Animations Off) and returns after a send. The
+// row's Knowledge button: an import that answers after its card has closed.
 
 #include "../../../TestWait.h"
 #include "AIChatComponentTestFixture.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Layout/FadeVisibility.h"
+
+// Declared here rather than including PopupHost.h, which is at its header reach cap.
+namespace synth::ui::test_hooks {
+using PopoverLauncher = std::function<juce::CallOutBox*(std::unique_ptr<juce::Component>, juce::Rectangle<int>)>;
+PopoverLauncher& popoverLauncherForTest();
+} // namespace synth::ui::test_hooks
 
 namespace {
 struct ChatRig {
@@ -144,4 +153,47 @@ TEST_F(AIChatComponentTest, InputKeepsItsTitleAndTooltipNamesShiftEnter) {
     ChatRig rig;
     EXPECT_EQ(rig.field().getTitle(), "Message to the AI assistant");
     EXPECT_TRUE(rig.field().getTooltip().contains("Shift+Enter"));
+}
+
+// The file dialog can outlive the card (a click elsewhere closes the card): the notes still land and the card comes
+// back to say so.
+TEST_F(AIChatComponentTest, AnImportThatAnswersAfterTheCardClosedStillLandsAndReopensTheCard) {
+    ChatRig rig;
+    auto& chat = *rig.chat;
+    chat.getKnowledgeStore().restoreState({});
+
+    std::unique_ptr<juce::Component> open;
+    int opened = 0;
+    synth::ui::test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> c, juce::Rectangle<int>) {
+        ++opened;
+        open = std::move(c);
+        return nullptr;
+    };
+    std::function<void(const juce::File&)> answer;
+    synth::ui::knowledgeImportSeams().prompt = [&](std::function<void(const juce::File&)> onFile) { answer = onFile; };
+
+    chat.getKnowledgeButtonForTesting().onClick();
+    auto* card = dynamic_cast<synth::ui::KnowledgeCard*>(open.get());
+    ASSERT_NE(card, nullptr);
+    card->importButtonForTest().onClick();
+    ASSERT_TRUE(answer != nullptr);
+    open.reset();
+
+    answer(juce::File{}); // a cancel
+    EXPECT_TRUE(chat.getKnowledgeStore().notes().empty());
+    EXPECT_EQ(opened, 1);
+
+    juce::TemporaryFile temp(".json");
+    temp.getFile().replaceWithText(R"([{"text": "Slow, dark pads", "why": "They open slowly"}, "No distortion"])");
+    answer(temp.getFile());
+    EXPECT_EQ(chat.getKnowledgeStore().notes().size(), 2u);
+    EXPECT_EQ(opened, 2);
+    card = dynamic_cast<synth::ui::KnowledgeCard*>(open.get());
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(card->toastForTest().getMessageForTest(), "Added 2 notes");
+
+    open.reset();
+    chat.getKnowledgeStore().restoreState({});
+    synth::ui::knowledgeImportSeams() = {};
+    synth::ui::test_hooks::popoverLauncherForTest() = nullptr;
 }

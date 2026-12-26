@@ -70,13 +70,46 @@ TEST_F(ToolbarKeyboardTest, HomeAndEndJumpToTheFirstAndLastButton) {
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::Library);
 }
 
-TEST_F(ToolbarKeyboardTest, ArrowsStopAtTheEndsAndDoNotWrap) {
-    EXPECT_TRUE(press(juce::KeyPress::leftKey)) << "consumed even though there is nowhere to go";
-    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::Library);
-
-    press(juce::KeyPress::endKey);
-    EXPECT_TRUE(press(juce::KeyPress::rightKey));
+TEST_F(ToolbarKeyboardTest, ArrowsGoRoundAtBothEnds) {
+    EXPECT_TRUE(press(juce::KeyPress::leftKey));
     EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::ToggleTheme);
+    EXPECT_TRUE(press(juce::KeyPress::rightKey));
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::Library);
+}
+
+TEST_F(ToolbarKeyboardTest, GoingRoundSkipsAGreyedButtonAtEachEnd) {
+    button(ToolbarComponent::Library).setEnabled(false);
+    button(ToolbarComponent::ToggleTheme).setEnabled(false);
+    press(juce::KeyPress::homeKey);
+    ASSERT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::New);
+    press(juce::KeyPress::leftKey);
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::ToggleBottomPanel);
+    press(juce::KeyPress::rightKey);
+    EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::New);
+}
+
+TEST_F(ToolbarKeyboardTest, TheOnlyUsableButtonKeepsTheRing) {
+    for (auto& b : buttons_)
+        b->setEnabled(false);
+    button(ToolbarComponent::Save).setEnabled(true);
+    for (const int key :
+         {juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::homeKey, juce::KeyPress::endKey}) {
+        EXPECT_TRUE(press(key));
+        EXPECT_EQ(toolbar_.getFocusedSlot(), (int)ToolbarComponent::Save);
+    }
+}
+
+TEST_F(ToolbarKeyboardTest, DownAndEscapeLeaveThroughTheOwner) {
+    EXPECT_FALSE(press(juce::KeyPress::downKey)) << "no owner to take the keys: they bubble on";
+    int left = 0;
+    toolbar_.onLeave = [&] {
+        ++left;
+        return true;
+    };
+    EXPECT_TRUE(press(juce::KeyPress::downKey));
+    EXPECT_TRUE(press(juce::KeyPress::escapeKey));
+    EXPECT_EQ(left, 2);
+    EXPECT_FALSE(press(juce::KeyPress::tabKey)) << "Tab is the region cycle's";
 }
 
 TEST_F(ToolbarKeyboardTest, HiddenAndDisabledButtonsAreSkipped) {

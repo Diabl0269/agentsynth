@@ -126,7 +126,7 @@ juce::String EQCurveComponent::getTooltip() {
 std::vector<int> EQCurveComponent::shownBandsInOrder() const {
     std::vector<int> shown;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
-        if (lastBands[(size_t)b].enabled || b == selectedBand)
+        if (lastBands[(size_t)b].shown || b == selectedBand)
             shown.push_back(b);
     return shown;
 }
@@ -149,15 +149,30 @@ bool EQCurveComponent::toggleSelectedBand() {
     if (selectedBand < 0)
         return false;
     const int band = selectedBand;
-    if (eqModule.isBandEnabled(band)) {
-        removeBand(band);
-    } else {
+    if (!eqModule.isBandShown(band)) { // a free slot the selection still names: switching it on brings it back
         beginGesture();
         eqModule.setBandEnabled(band, true);
         endGesture();
+        refreshFromModule();
+    } else {
+        toggleBandOn(band);
     }
     setSelectedBand(band);
+    return true;
+}
+
+// Off keeps the band (its chip dims, its settings stay); the soloed band going off ends the solo (syncSolo).
+bool EQCurveComponent::toggleBandOn(int band) {
+    if (!eqModule.isBandShown(band))
+        return false;
+    beginGesture();
+    if (eqModule.isBandEnabled(band))
+        eqModule.setBandSwitchedOff(band);
+    else
+        eqModule.setBandEnabled(band, true);
+    endGesture();
     refreshFromModule();
+    syncSolo();
     return true;
 }
 

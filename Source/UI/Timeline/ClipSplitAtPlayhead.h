@@ -5,6 +5,10 @@
 
 class AppUndoManager;
 
+namespace synth {
+struct SongTempo;
+}
+
 namespace synth::ui {
 
 class TrackFreezeUi;
@@ -32,10 +36,10 @@ std::vector<synth::ClipId> targetsAt(const synth::TimelineDoc& doc, const std::v
                                      double beat);
 
 /** Cuts every target of targetsAt() at `beat` as one undo step (`undo` may be null: cut without history). A right
- *  half of an audio clip keeps playing the audio that was under it (`secondsPerBeat` is the song tempo). A frozen
+ *  half of an audio clip keeps playing the audio that was under it (`song` is the song's tempo). A frozen
  *  track's clip refuses the whole split through `freeze`. */
-Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected, double beat, double secondsPerBeat,
-               AppUndoManager* undo, TrackFreezeUi* freeze);
+Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected, double beat,
+               const synth::SongTempo& song, AppUndoManager* undo, TrackFreezeUi* freeze);
 
 /** The toast for a result that cut nothing, empty for Cut and FrozenTrack (the freeze refusal says its own). */
 juce::String messageFor(const Result& result);

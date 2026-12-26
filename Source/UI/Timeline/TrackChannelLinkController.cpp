@@ -353,6 +353,8 @@ bool TrackChannelLinkController::toggleLinkedChannelMuted(synth::TrackId track) 
     undo_.captureBeforeState(graph());
     strip->setMuted(!strip->isMuted());
     undo_.pushSnapshotFromCapture(graph());
+    if (linkedStateHook_)
+        linkedStateHook_(); // every surface that draws the track muted, not only the clicked header
     return true;
 }
 
@@ -369,6 +371,8 @@ bool TrackChannelLinkController::toggleLinkedChannelSoloed(synth::TrackId track)
     undo_.captureBeforeState(graph());
     engine_.setChannelStripSoloed(info.stripId, !strip->isSoloed());
     undo_.pushSnapshotFromCapture(graph());
+    if (linkedStateHook_)
+        linkedStateHook_(); // a solo dims every other track
     return true;
 }
 

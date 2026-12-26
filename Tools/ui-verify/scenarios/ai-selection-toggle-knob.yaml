@@ -1,0 +1,27 @@
+# Option-Command-A on a focused knob pins it, and pressing it again takes that chip off again (the keys are in the
+# message field by then). A third press puts it back.
+# Check 2: the knob chip going on then off.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the chip leaving and coming back"}
+save_project: fro3094 knob toggle
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Resonance"}
+  - wait: {settleMs: 300}
+  - key: {keys: "cmd+alt+a"}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "About: Resonance on Filter", fieldHasKeys: "true"}, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: knob-chip-on}
+  - glide: {name: knob-off, frames: 20, do: {key: {keys: "cmd+alt+a"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: aiSelectionChips, contains: {chips: "0"}, within_ms: 2000}
+  - mark: {check: 2, name: knob-chip-off}
+  - key: {keys: "cmd+alt+a"}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "About: Resonance on Filter"}, within_ms: 2000}

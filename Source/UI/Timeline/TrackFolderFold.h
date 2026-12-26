@@ -5,22 +5,30 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/TrackFolderAction.h"
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 
-// TrackFolderFold (docs/timeline/track-folders.md#motion): how open each folder is while it collapses or expands. 1 is
-// open (its members show at full height), 0 is collapsed (they have no height at all); in between the member rows
-// shrink or grow together and the header column and the clip lanes follow, so the rows below slide instead of
-// jumping. One 200 ms ease-out tween drives every folder that changed in the same edit, retargeting from the CURRENT
-// openness so a second click mid-fold reverses from where the rows are. Under Reduce Motion, with Animations Off, or
-// while the owner is not on screen the change lands at once. Frames run only while a fold is in flight.
+// TrackFolderFold (docs/timeline/track-folders.md#motion): how far each row is folded away and how deep it sits in its
+// folders, while either changes. Openness 1 is a row at full height, 0 one inside a collapsed folder (any folder around
+// it: it has no height at all); depth is how many folders hold it, which is what indents it. In between, the rows
+// shrink, grow and slide sideways together and the header column and the clip lanes follow, so nothing jumps. One
+// 200 ms ease-out tween drives every row that one edit changed, retargeting from the CURRENT pose so a second click
+// mid-fold reverses from where the rows are. Under Reduce Motion, with Animations Off, or while the owner is not on
+// screen the change lands at once. Frames run only while a pose is changing.
 namespace synth::ui {
 
 class TrackFolderFold {
 public:
     static constexpr double kFoldMs = 200.0;
+
+    struct Pose {
+        float openness = 1.0f;
+        float depth = 0.0f;
+        bool operator==(const Pose& other) const { return openness == other.openness && depth == other.depth; }
+    };
 
     explicit TrackFolderFold(juce::Component& owner)
         : owner_(owner)
@@ -28,54 +36,63 @@ public:
 
     /** Called on every frame of a running fold (and on a landing), so the owner lays the rows out again. */
     std::function<void()> onFrame;
-    /** Called once when a fold has landed (every folder at its target). */
+    /** Called once when a fold has landed (every row at its target). */
     std::function<void()> onSettled;
 
-    /** How open `folder` is, 0..1; a folder this has not seen is open. */
-    float openness(synth::TrackId folder) const {
-        const auto it = openness_.find(folder.value);
-        return it == openness_.end() ? 1.0f : it->second;
+    /** How a track's row stands now; a track this has not seen is open and at the top level. */
+    Pose poseOf(synth::TrackId track) const {
+        const auto it = poses_.find(track.value);
+        return it == poses_.end() ? Pose{} : it->second;
+    }
+    float openness(synth::TrackId track) const { return poseOf(track).openness; }
+
+    /** True while `track` is inside a collapsed folder and has finished folding: it has no row. */
+    bool isFoldedAway(synth::TrackId track) const {
+        const auto it = targets_.find(track.value);
+        return it != targets_.end() && it->second.openness <= 0.0f && openness(track) <= 0.0f;
     }
 
-    /** True while `folder` is collapsed and has finished folding: its members have no rows. */
-    bool isFoldedAway(synth::TrackId folder) const {
-        const auto it = targets_.find(folder.value);
-        return it != targets_.end() && it->second <= 0.0f && openness(folder) <= 0.0f;
-    }
-
-    /** Sets where each folder should end up (collapsed = 0, open = 1) and starts the tween for the ones that moved.
-     *  A folder missing from `targets` is forgotten. `animate` false lands every change at once (a first layout).
-     *  Returns true when the set of rows that fold changed without a frame to say so (a folder that appears already
-     *  collapsed, or one that goes), so the owner lays out. */
-    bool retarget(const std::map<std::int64_t, bool>& collapsedByFolder, bool animate) {
-        std::map<std::int64_t, float> next;
+    /** Sets where each track's row should end up and starts the tween for the ones that moved. A track missing from
+     *  `targets` is forgotten; one not seen before starts at rest. `animate` false lands every change at once (a first
+     *  layout). Returns true when a row appeared already folded away, so the owner lays out: no frame will say so. */
+    bool retarget(std::map<std::int64_t, Pose> targets, bool animate) {
+        if (isFolding() && targets == targets_)
+            return false; // an edit that is not about folders leaves the running tween alone
         bool moved = false;
-        bool changedAtOnce = false;
-        for (const auto& [id, collapsed] : collapsedByFolder) {
-            const float target = collapsed ? 0.0f : 1.0f;
-            next[id] = target;
-            const auto known = openness_.find(id);
-            if (known == openness_.end()) {
-                openness_[id] = target; // a folder that has just been made starts at rest
-                changedAtOnce = changedAtOnce || target != 1.0f;
+        bool appearedFolded = false;
+        for (const auto& [id, target] : targets) {
+            const auto known = poses_.find(id);
+            if (known == poses_.end()) {
+                poses_[id] = target;
+                appearedFolded = appearedFolded || target.openness != 1.0f;
             } else
-                moved = moved || known->second != target;
+                moved = moved || !(known->second == target);
         }
-        for (auto it = openness_.begin(); it != openness_.end();) {
-            const bool kept = next.count(it->first) > 0;
-            changedAtOnce = changedAtOnce || !kept;
-            it = kept ? std::next(it) : openness_.erase(it);
-        }
-        targets_ = std::move(next);
+        for (auto it = poses_.begin(); it != poses_.end();)
+            it = targets.count(it->first) > 0 ? std::next(it) : poses_.erase(it);
+        targets_ = std::move(targets);
         if (!moved)
-            return changedAtOnce;
-        if (!animate || !canAnimate()) {
+            return appearedFolded;
+        if (!animate || !canAnimate())
             land();
-            return false;
-        }
-        from_ = openness_;
-        driver_.start(updater_, kFoldMs, easeOutCubic, [this](float t) { frame(t); }, [this] { land(); });
+        else
+            run(0.0);
         return false;
+    }
+
+    /** Starts a tween in flight over from where the rows are now, `ms` from now: another motion of the same rows (a
+     *  drop settling, a row growing in) finishes first, and the two never pull at one row. */
+    void holdFor(double ms) {
+        if (isFolding())
+            run(ms);
+    }
+
+    /** Puts `track` at `depth` now, so the next tween starts there: a dropped row goes on from where it was held. */
+    void setDepth(synth::TrackId track, float depth) {
+        if (const auto it = poses_.find(track.value); it != poses_.end())
+            it->second.depth = depth;
+        if (isFolding())
+            run(0.0);
     }
 
     bool isFolding() const noexcept { return driver_.isRunning(); }
@@ -88,11 +105,24 @@ public:
 private:
     bool canAnimate() const { return FadeVisibility::canAnimateIn(&owner_) && !prefersReducedMotion(); }
 
+    void run(double waitMs) {
+        from_ = poses_;
+        const double total = waitMs + kFoldMs;
+        driver_.start(
+            updater_, total, [](float t) { return t; },
+            [this, waitMs, total](float t) {
+                frame(easeOutCubic(static_cast<float>(std::clamp((t * total - waitMs) / kFoldMs, 0.0, 1.0))));
+            },
+            [this] { land(); });
+    }
+
     void frame(float t) {
-        for (auto& [id, value] : openness_) {
+        for (auto& [id, pose] : poses_) {
             const auto from = from_.find(id);
-            const float start = from == from_.end() ? value : from->second;
-            value = start + (targets_[id] - start) * t;
+            const Pose start = from == from_.end() ? pose : from->second;
+            const Pose target = targets_[id];
+            pose = {start.openness + (target.openness - start.openness) * t,
+                    start.depth + (target.depth - start.depth) * t};
         }
         if (onFrame)
             onFrame();
@@ -100,8 +130,7 @@ private:
 
     void land() {
         driver_.stop(updater_);
-        for (auto& [id, value] : openness_)
-            value = targets_[id];
+        poses_ = targets_;
         if (onFrame)
             onFrame();
         if (onSettled)
@@ -111,9 +140,9 @@ private:
     juce::Component& owner_;
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver driver_;
-    std::map<std::int64_t, float> openness_;
-    std::map<std::int64_t, float> targets_;
-    std::map<std::int64_t, float> from_;
+    std::map<std::int64_t, Pose> poses_;
+    std::map<std::int64_t, Pose> targets_;
+    std::map<std::int64_t, Pose> from_;
 };
 
 } // namespace synth::ui

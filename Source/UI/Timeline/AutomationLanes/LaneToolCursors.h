@@ -36,8 +36,8 @@ public:
 private:
     std::array<juce::MouseCursor, kAllEditTools.size()> cursors_;
     std::array<bool, kAllEditTools.size()> built_{};
-    std::array<juce::MouseCursor, kAllDrawShapes.size()> shapeCursors_;
-    std::array<bool, kAllDrawShapes.size()> shapeBuilt_{};
+    std::array<juce::MouseCursor, kDrawShapeCount> shapeCursors_;
+    std::array<bool, kDrawShapeCount> shapeBuilt_{};
 };
 
 // What a lane surface's cursor is, as test mode reports it: "arrow", "grab" (a drag in progress), "tool:<shape>" (a

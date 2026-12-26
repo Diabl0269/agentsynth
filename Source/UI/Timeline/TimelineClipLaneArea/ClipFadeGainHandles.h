@@ -24,6 +24,10 @@
 
 class AppUndoManager;
 
+namespace synth {
+struct ClipEdgeRamps; // Timeline/AudioClipEdgeDeclick.h
+}
+
 namespace synth::ui {
 
 class TimelineClipLaneArea;
@@ -89,6 +93,8 @@ public:
         virtual std::vector<synth::ClipId> clipsWithHandles() const = 0; // audio or not; MIDI clips are skipped
         virtual juce::Rectangle<int> clipRect(synth::ClipId id) const = 0;
         virtual juce::Rectangle<int> drawnClipRect(synth::ClipId id) const { return clipRect(id); }
+        // The automatic edge ramps the clip plays (AudioClipEdgeDeclick.h), drawn like fades.
+        virtual synth::ClipEdgeRamps edgeRamps(const synth::Track&, const synth::Clip&) = 0;
         virtual synth::ClipId keyTarget() const = 0;
         virtual bool keyMatches(const juce::KeyPress& key, const char* action,
                                 const juce::KeyPress& fallback) const = 0;
@@ -130,6 +136,9 @@ public:
     // ---- The lane's calls ----
     bool press(const juce::MouseEvent& e);
     void drag(const juce::MouseEvent& e);
+    /** drag() for a pointer that has not moved while the view scrolled under it. */
+    void dragTo(juce::Point<int> pos);
+    bool isDraggingFade() const noexcept { return active_ == Handle::FadeIn || active_ == Handle::FadeOut; }
     void release();
     void cancel();
     // A double-click on a curve dot straightens that fade (one undo step); false anywhere else.
@@ -203,16 +212,15 @@ private:
     Handle active_ = Handle::None;
     synth::ClipId clip_;
     Values start_, preview_;
-    int pressY_ = 0;
-    int lastY_ = 0;
     int pressX_ = 0;
-    int lastX_ = 0;
+    bool fineDrag_ = false;     // Shift at the drag's last movement
     double effectivePx_ = 0.0;  // the gain and curve drags' counted movement (Shift makes some of it count less)
     double effectiveXPx_ = 0.0; // the fade drag's, sideways
     double lastPublishMs_ = -1.0e9;
     std::unique_ptr<PreviewTimer> previewTimer_; // the trailing publish of a throttled preview
-    juce::Point<int> pointer_;                   // the last drag position, where the gain readout sits
+    juce::Point<int> pointer_;                   // the press or last drag position, where the gain readout sits
     std::unique_ptr<GlideState> glide_;
+    int grabDx_ = 0; // px from the grabbed fade's end to the pointer at the press
     std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
 };
 

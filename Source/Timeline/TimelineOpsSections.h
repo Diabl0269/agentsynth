@@ -12,6 +12,7 @@
 
 namespace synth {
 
+class TempoMapData;
 class TimelineDoc;
 
 /** The checked fields of one `makeSection` op. */
@@ -50,9 +51,10 @@ juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Section
  * placement. Empty on success. */
 juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress);
 
-/** Preview phrases for a batch's section ops (bars counted in 4/4), e.g. `makes section "Chorus" (bars 5-8)` and
- *  `places "Chorus" at bar 9`. Several fold into one phrase each. Empty for none. */
-juce::String describeMadeSections(const std::vector<MakeSectionOpFields>& made);
-juce::String describePlacedSections(const std::vector<PlaceSectionOpFields>& placed);
+/** Preview phrases for a batch's section ops, bars numbered as `meter` lays them out (null = 4/4), e.g.
+ *  `makes section "Chorus" (bars 5-8)` and `places "Chorus" at bar 9`. Several fold into one phrase. Empty for none. */
+juce::String describeMadeSections(const std::vector<MakeSectionOpFields>& made, const TempoMapData* meter = nullptr);
+juce::String describePlacedSections(const std::vector<PlaceSectionOpFields>& placed,
+                                    const TempoMapData* meter = nullptr);
 
 } // namespace synth

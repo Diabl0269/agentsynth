@@ -10,11 +10,15 @@ Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, t
 ## The cloud
 
 - **Pool**: 24 grains per cloud, preallocated. A grain spawns every `sampleRate / density` samples while the gate is
-  open; when the pool is full the new grain is dropped.
+  open or a release is still fading; when the pool is full the new grain is dropped.
 - **Where a grain reads**: around `start` (plus Start CV), scattered by `spray`, never from or past `end`; start
   positions wrap rather than clamp, so spray near either end keeps scattering. `reverse` reads each grain backwards.
 - **Level**: the cloud is scaled by `1/sqrt(density x grainSize)` so loudness stays about the same as it thickens,
-  then hard-limited to [-1, 1]. A 64-sample ramp opens and closes the gate.
+  then hard-limited to [-1, 1].
+- **Start and release**: a 64-sample ramp opens the gate. Closing it (Note-Off, All Notes Off, the Trigger falling)
+  fades the cloud out in a straight line over 30 ms (`kGranularReleaseSeconds`), with grains still spawning under the
+  fade, so the fade is the sound and not only the last grains' tails. A note during the release ramps back up from
+  where the level is. The Release knob belongs to Instrument mode and does not apply.
 
 ## Motion controls
 
@@ -27,7 +31,7 @@ never resizes the card.
 | Grain Shape | `grainShape` | Hann, Smooth, Sharp (default Hann) | The grain window. Smooth is a Blackman window (softer edges), Sharp rises over the first 5 % and falls away (a plucked, rhythmic grain). Each shape is scaled to Hann's energy, so switching keeps the loudness. Captured when a grain spawns. |
 | Pitch Spread | `pitchSpread` | 0-12 st (default 0) | Each new grain gets a random pitch offset within +-spread. |
 | Stereo Spread | `stereoSpread` | 0-100 % (default 0) | Each new grain gets a random pan within +-spread, constant power (`L = sqrt(1-p)`, `R = sqrt(1+p)`, exactly 1 / 1 at the centre). |
-| Scan | `scan` | -200 to +200 % (default 0) | Moves the grains' read centre through Start..End at that fraction of the recorded speed while the gate is open, wrapping inside the region; negative runs backwards. 0 holds: sweeping back to 0 freezes the cloud wherever the scan got to. Each note starts again from Start. |
+| Scan | `scan` | -200 to +200 % (default 0) | Moves the grains' read centre through Start..End at that fraction of the recorded speed while the note sounds, wrapping inside the region; negative runs backwards. 0 holds: sweeping back to 0 freezes the cloud wherever the scan got to. Each note starts again from Start. |
 | Chords | `chords` | on/off (default on) | Each held MIDI note plays its own cloud. See below. |
 
 Pitch Spread, Stereo Spread and Scan have CV jacks (ch16-18), reached through their knobs (`knobOnly`, no gutter
@@ -46,7 +50,8 @@ Chords play when Mode is Granular, Chords is on, no Trigger cable has been seen 
 cable is wired or a note has arrived). Otherwise, as before, there is one cloud: every Note-On retriggers it at the
 last note's pitch.
 
-- Up to 8 held notes, each its own 24-grain cloud with its own 64-sample envelope, grain clock and scan. The same
+- Up to 8 held notes, each its own 24-grain cloud with its own envelope (the same 64-sample start and 30 ms
+  release), grain clock and scan. The same
   note reuses its voice; a ninth note takes a silent voice, then the oldest releasing one, then the oldest held one.
   A taken voice keeps its envelope and its sounding grains, so the steal does not click.
 - Pitch, Fine, Root Note and the Pitch and Fine CV apply to every voice; the status bar counts the held voices.

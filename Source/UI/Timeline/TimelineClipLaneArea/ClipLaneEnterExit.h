@@ -11,6 +11,7 @@
 #include "UI/Timeline/TimelineSectionStrip/SectionMotionOrigins.h"
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <optional>
@@ -23,7 +24,7 @@ namespace synth::ui {
 /** What one refresh of the clip lane from the doc is. */
 struct ClipLaneChange {
     bool intermediate = false;                    // between the steps of one section edit: the lane keeps its last sync
-    bool animates = false;                        // a restore, a section edit or a repeat stamp
+    bool animates = false;                        // a restore, a section edit, a repeat stamp or a row move by key
     bool replaced = false;                        // the doc was replaced (a load, an undo or a redo)
     bool restored = false;                        // an undo or a redo
     std::vector<std::pair<double, double>> spans; // a stamp: only clips starting in these spans move
@@ -50,6 +51,11 @@ public:
     /** Keeps a copy of every clip, the set of tracks and the placements at this sync, for the next change. */
     void remember(const synth::TimelineDoc& doc);
     bool knewTrack(synth::TrackId id) const { return tracks_.count(id.value) != 0; }
+    /** The rows, top to bottom, at the last sync. */
+    const std::vector<synth::TrackId>& trackOrder() const noexcept { return trackOrder_; }
+    /** While on, a refresh animates as an undo of the same change would: the move keys step the track rows. */
+    void setRowsMovingByKey(bool on) noexcept { rowsMovingByKey_ = on; }
+    bool rowsMovingByKey() const noexcept { return rowsMovingByKey_; }
 
     /** One leaving clip: its copy from the last sync, the row and track it was on, where it rested, the origin and
      *  lane x it shrinks toward (its block's; by default its own middle) and the size it starts at. */
@@ -61,6 +67,7 @@ public:
         MotionOrigin origin = MotionOrigin::Centre;
         std::optional<float> anchorX;
         float from = 1.0f;
+        bool cover = false; // a split's old picture, fading off the clips that replaced it
         float anchor() const { return anchorX.value_or(rect.toFloat().getCentreX()); }
     };
     /** The clip `id` as remembered at the last sync, or null. */
@@ -68,13 +75,17 @@ public:
     /** Starts `leaving` shrinking toward their origins (Reduce Motion: a fade; Animations Off or not showing:
      *  nothing), replacing any still on screen. */
     void startExits(std::vector<Ghost> leaving);
+    /** A split (a clip cut short, its rest now a new clip up to the old end) fades the old picture off the two halves.
+     *  Call before remember(), on a change that does not otherwise animate. `rectOf` is where a clip rests. */
+    void coverSplitClips(const synth::TimelineDoc& doc,
+                         const std::function<juce::Rectangle<int>(const synth::Clip&, int row)>& rectOf);
     /** Drops the pictures of clips that are back (`alive` says which ids are in the doc), keeping the size each was
      *  drawn at for returningScale. */
     template <typename Alive>
     void dropReturned(Alive&& alive) {
         returning_.clear();
         std::erase_if(ghosts_, [&](const Ghost& g) {
-            const bool back = alive(g.clip.id.value);
+            const bool back = !g.cover && alive(g.clip.id.value);
             if (back && driver_.isRunning())
                 returning_[g.clip.id.value] = scaleOf(g);
             return back;
@@ -93,6 +104,14 @@ public:
         return it != returning_.end() ? it->second : 0.0f;
     }
     void clear();
+
+    /** A clip that a change only cut shorter keeps drawing its old notes while its edge glides over them. Call before
+     *  remember(), with the clip as it is now. */
+    void keepTrimmedNotes(const synth::Clip& now);
+    /** Forgets the kept notes; the lane calls it at a refresh with no glide running. */
+    void dropTrimmedNotes() { trimmed_.clear(); }
+    /** The notes to draw for `clip`: the doc's, or while `gliding` the ones it had before it was cut shorter. */
+    const std::vector<synth::MidiNote>& notesToDraw(const synth::Clip& clip, bool gliding) const;
 
     const std::vector<Ghost>& ghosts() const noexcept { return ghosts_; }
     /** The scale (toward the picture's origin) one picture is drawn at now, the first picture's, and the opacity. */
@@ -113,6 +132,9 @@ private:
     juce::Component& owner_;
     std::map<std::int64_t, Ghost> clips_; // every clip at the last sync, by id (rect left empty)
     std::set<std::int64_t> tracks_;
+    std::vector<synth::TrackId> trackOrder_;
+    bool rowsMovingByKey_ = false;
+    std::map<std::int64_t, synth::Clip> trimmed_; // the new span of each cut clip, with the notes it had before
     std::vector<PlacementSpan> placements_;
     SectionMotionOrigins origins_;
     std::map<std::int64_t, float> returning_;

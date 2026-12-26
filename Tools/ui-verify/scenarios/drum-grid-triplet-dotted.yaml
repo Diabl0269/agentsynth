@@ -1,0 +1,102 @@
+# The drum machine's Grid box offers triplet and dotted steps, like the timeline's Snap.
+#
+# What a user does:
+#   1. Opens the drum machine on the empty one-bar "Beat 1" clip and clicks Kick on beats 1, 2, 3 and 4 (steps 1, 5, 9,
+#      13 of 1/16). Clicks the Grid box, T, then 16: six cells a beat, the four hits still on the beats (cells 1, 7, 13, 19).
+#   2. Picks D, then 8: cells of one and a half eighths (0.75 beat), the sixth cut by the clip's end.
+#   3. Clicks Snare on dotted cells 2 and 4, plays the clip, saves, starts the app again and opens the project: the
+#      grid, the cells and the hits are the same.
+#   4. Keyboard only: Tab to the Grid box, Return, T, Right to 32, Return.
+# Cell centres: the label column is 132 px and the clip fills the rest of the 1400 px, so step n of N is at
+# x = 132 + 1268 * (n + 0.5) / N; the Kick row is at y = 62, the Snare row 28 px under it.
+record: true
+save_project: drum grid triplet dotted
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - expect: {id: drumGridStep, text: "1/16"}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - click: {id: timelineDrumMachine, x: 489, y: 62}
+  - click: {id: timelineDrumMachine, x: 806, y: 62}
+  - click: {id: timelineDrumMachine, x: 1123, y: 62}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12", stepCount: 16}
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 500}
+  - click: {id: "Grid note length > Triplet"}
+  - wait: {settleMs: 500}
+  - screenshot: {name: 1-popup-triplet}
+  - click: {id: "Grid note length > 1/16 triplet"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumGridStep, text: "1/16T", within_ms: 1500}
+  - expect: {id: drumMachineState, hits: "36:0,6,12,18", stepCount: 24}
+  - mark: {check: 1, name: triplet-six-cells-a-beat}
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 500}
+  - click: {id: "Grid note length > Dotted"}
+  - wait: {settleMs: 500}
+  - click: {id: "Grid note length > 1/8 dotted"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumGridStep, text: "1/8D", within_ms: 1500}
+  - expect: {id: drumMachineState, hits: "36:0,1,2,4", stepCount: 6}
+  - mark: {check: 2, name: dotted-eighth-cells}
+  - click: {id: timelineDrumMachine, x: 488, y: 90}
+  - click: {id: timelineDrumMachine, x: 964, y: 90}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,1,2,4;38:1,3"}
+  - click: {id: drumPlayClip}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumMachineState, clipLoopRunning: true}
+  - mark: {check: 3, name: dotted-hits-playing}
+  - click: {id: drumPlayClip}
+  - wait: {settleMs: 600}
+  - saveProject: {path: "${OUT}/drum-grid-saved.agsproj"}
+  - restart: {}
+  - openProject: {path: "${OUT}/drum-grid-saved.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 800}
+  - expect: {id: drumGridStep, text: "1/8D", within_ms: 3000}
+  - expect: {id: drumMachineState, hits: "36:0,1,2,4;38:1,3", stepCount: 6}
+  - mark: {check: 3, name: same-after-reopen}
+  # The keyboard alone, from opening the project: the clip, Return, then along the header to the grid box.
+  - restart: {}
+  - openProject: {path: "${OUT}/drum-grid-saved.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, hasFocus: true, within_ms: 1500}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Grid}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - key: {keys: t}
+  - wait: {settleMs: 400}
+  - key: {keys: right}
+  - key: {keys: right}
+  - screenshot: {name: 4-popup-by-keys}
+  - key: {keys: return}
+  - wait: {settleMs: 700}
+  - expect: {id: drumGridStep, text: "1/32T", within_ms: 1500}
+  - expect: {id: drumMachineState, stepCount: 48, focused: Grid}
+  - mark: {check: 4, name: picked-with-the-keyboard}

@@ -2,6 +2,7 @@
 #include "SoundBrowser/LoopStretchFile.h"
 #include "SoundBrowser/SoundPreviewPlayer.h"
 #include "UserSettings.h"
+#include <algorithm>
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <map>
@@ -11,6 +12,8 @@ namespace synth::soundbrowser {
 namespace {
 
 constexpr int kBitsPerSample = 24;
+// A reversed copy is 32-bit float: no rounding and no clipping, so reversing twice gives the original samples back.
+constexpr int kReverseBitsPerSample = 32;
 
 // The name carries the song tempo for the eye and a hash of everything the copy depends on, so two files with one stem
 // or one file at two tempos or shifts never share a copy, and an edited source is rendered again.
@@ -57,13 +60,26 @@ bool readWindow(const juce::File& source, double startSeconds, double lengthSeco
     return reader->read(&data, 0, count, first, true, channels > 1);
 }
 
-bool writeWav(const juce::File& file, const juce::AudioBuffer<float>& data, double rate) {
+// The part of [startSeconds, startSeconds + lengthSeconds) the file holds, in samples: first and count (count 0 when
+// the window lies past the end).
+struct HeldWindow {
+    juce::int64 first = 0;
+    juce::int64 count = 0;
+};
+HeldWindow heldWindow(const juce::AudioFormatReader& reader, double startSeconds, double lengthSeconds) {
+    const auto first = (juce::int64)std::llround(startSeconds * reader.sampleRate);
+    const auto wanted = (juce::int64)std::llround(lengthSeconds * reader.sampleRate);
+    const auto count = std::min(wanted, reader.lengthInSamples - first);
+    return count > 0 ? HeldWindow{first, count} : HeldWindow{};
+}
+
+bool writeWav(const juce::File& file, const juce::AudioBuffer<float>& data, double rate, int bits = kBitsPerSample) {
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::FileOutputStream> stream(file.createOutputStream());
     if (stream == nullptr)
         return false;
     std::unique_ptr<juce::AudioFormatWriter> writer(
-        wav.createWriterFor(stream.get(), rate, (unsigned int)data.getNumChannels(), kBitsPerSample, {}, 0));
+        wav.createWriterFor(stream.get(), rate, (unsigned int)data.getNumChannels(), bits, {}, 0));
     if (writer == nullptr)
         return false;
     stream.release(); // the writer owns it now
@@ -153,6 +169,60 @@ bool renderStretchedWindow(const juce::File& source, double startSeconds, double
         return false;
     }
     return true;
+}
+
+bool renderReversedWindow(const juce::File& source, double startSeconds, double lengthSeconds, const juce::File& dest) {
+    if (!std::isfinite(startSeconds) || !std::isfinite(lengthSeconds) || !(lengthSeconds > 0.0) ||
+        lengthSeconds > kMaxReverseWindowSeconds || !(startSeconds >= 0.0) || !source.existsAsFile())
+        return false;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(source));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
+        return false;
+    const auto held = heldWindow(*reader, startSeconds, lengthSeconds);
+    if (held.count <= 0)
+        return false;
+    const int channels = (int)juce::jmin<unsigned int>(2, reader->numChannels);
+    juce::AudioBuffer<float> data(channels, (int)held.count);
+    if (!reader->read(&data, 0, (int)held.count, held.first, true, channels > 1))
+        return false;
+    for (int channel = 0; channel < channels; ++channel)
+        std::reverse(data.getWritePointer(channel), data.getWritePointer(channel) + data.getNumSamples());
+    if (!dest.getParentDirectory().createDirectory().wasOk())
+        return false;
+    const auto partial = dest.withFileExtension("partial");
+    const bool written = writeWav(partial, data, reader->sampleRate, kReverseBitsPerSample);
+    if (!written || !partial.moveFileTo(dest)) {
+        partial.deleteFile();
+        return false;
+    }
+    return true;
+}
+
+float windowPeak(const juce::File& source, double startSeconds, double lengthSeconds) {
+    if (!std::isfinite(startSeconds) || !std::isfinite(lengthSeconds) || !(lengthSeconds > 0.0) ||
+        !(startSeconds >= 0.0) || !source.existsAsFile())
+        return -1.0f;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(source));
+    if (reader == nullptr || reader->sampleRate <= 0.0 || reader->lengthInSamples <= 0)
+        return -1.0f;
+    const auto held = heldWindow(*reader, startSeconds, lengthSeconds);
+    if (held.count <= 0)
+        return -1.0f;
+    constexpr int kBlock = 1 << 16;
+    const int channels = (int)juce::jmin<unsigned int>(2, reader->numChannels);
+    juce::AudioBuffer<float> block(channels, kBlock);
+    float peak = 0.0f;
+    for (juce::int64 done = 0; done < held.count; done += kBlock) {
+        const int n = (int)std::min<juce::int64>(kBlock, held.count - done);
+        if (!reader->read(&block, 0, n, held.first + done, true, channels > 1))
+            return -1.0f;
+        peak = std::max(peak, block.getMagnitude(0, n));
+    }
+    return peak;
 }
 
 } // namespace synth::soundbrowser

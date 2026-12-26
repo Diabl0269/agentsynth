@@ -10,6 +10,7 @@
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include "UI/Timeline/FollowPlayhead.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 
@@ -103,6 +104,7 @@ void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* sou
     }
     syncUsageStatsFromSettings();
     syncFollowUpSuggestionsFromSettings();
+    syncKeepAddedContextFromSettings();
     playScaleOnBrowseToggle.setToggleState(
         appProperties.getUserSettings()->getBoolValue(synth::kPlayScaleOnBrowseSettingsKey, true),
         juce::dontSendNotification);
@@ -239,6 +241,47 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
     followPointUnitLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
     setupDuplicatePointsControls(); // Chained here, the constructor is baselined
     setupToolHintDurationControls();
+    setupHandWaitControls();
+}
+
+// "Automation: take the knob back after": the wait before a Read lane glides back to its own value once your hand
+// leaves the knob (docs/timeline/hand-on-a-lane.md#the-wait). MainComponent's settings listener hands the value to the
+// recorder, so it applies at once, while the song plays too.
+void PreferencesSettingsTab::setupHandWaitControls() {
+    auto* settings = appProperties.getUserSettings();
+    contentHost.addAndMakeVisible(handWaitLabel);
+    handWaitLabel.setText(juce::String(synth::ui::kHandWaitName) + ":", juce::dontSendNotification);
+    handWaitLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
+
+    contentHost.addAndMakeVisible(handWaitEditor);
+    handWaitEditor.setTitle(juce::String(synth::ui::kHandWaitName) + ", seconds");
+    handWaitEditor.setMultiLine(false);
+    handWaitEditor.setReturnKeyStartsNewLine(false);
+    handWaitEditor.setSelectAllWhenFocused(true);
+    handWaitEditor.setJustification(juce::Justification::centred);
+    handWaitEditor.setInputRestrictions(4, "0123456789.,");
+    handWaitEditor.setTooltip(synth::ui::kHandWaitTip);
+    handWaitEditor.setText(synth::ui::handWaitText(synth::ui::handWaitSeconds(settings)), juce::dontSendNotification);
+    // Commit on Return and on focus-lost. An empty field is no answer, so it goes back to the stored wait.
+    auto commit = [this] {
+        const auto typed = handWaitEditor.getText().replaceCharacter(',', '.');
+        setHandWaitSeconds(typed.containsAnyOf("0123456789")
+                               ? typed.getDoubleValue()
+                               : synth::ui::handWaitSeconds(appProperties.getUserSettings()));
+    };
+    handWaitEditor.onReturnKey = commit;
+    handWaitEditor.onFocusLost = commit;
+
+    contentHost.addAndMakeVisible(handWaitUnitLabel);
+    handWaitUnitLabel.setText("seconds", juce::dontSendNotification);
+    handWaitUnitLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
+}
+
+void PreferencesSettingsTab::setHandWaitSeconds(double seconds) {
+    const auto text = synth::ui::handWaitText(seconds);
+    handWaitEditor.setText(text, juce::dontSendNotification);
+    appProperties.getUserSettings()->setValue(synth::ui::kHandWaitKey, text);
+    appProperties.getUserSettings()->saveIfNeeded();
 }
 
 bool PreferencesSettingsTab::isRecordStartsPlaybackEnabled() const {
@@ -430,8 +473,10 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
 
     // Group 5b: how record and follow-playhead behave while the transport runs.
     {
-        const std::initializer_list<juce::Component*> rows{&recordStartsPlaybackToggle, &followPointLabel,
-                                                           &followPointEditor, &followPointUnitLabel};
+        const std::initializer_list<juce::Component*> rows{
+            &recordStartsPlaybackToggle, &followPointLabel, &followPointEditor,
+            &followPointUnitLabel,       &handWaitLabel,    &handWaitEditor,
+            &handWaitUnitLabel};
         const bool visible = groupMatches(rows);
         setGroupVisible(rows, visible);
         beginGroup(visible);
@@ -444,6 +489,13 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             followPointEditor.setBounds(row.removeFromLeft(36));
             row.removeFromLeft(4);
             followPointUnitLabel.setBounds(row.removeFromLeft(100));
+            y += 34;
+            juce::Rectangle<int> waitRow(0, y, contentWidth, 24);
+            handWaitLabel.setBounds(waitRow.removeFromLeft(250));
+            waitRow.removeFromLeft(4);
+            handWaitEditor.setBounds(waitRow.removeFromLeft(44));
+            waitRow.removeFromLeft(4);
+            handWaitUnitLabel.setBounds(waitRow.removeFromLeft(100));
             y += 24;
         }
         pendingDivider = pendingDivider || visible;

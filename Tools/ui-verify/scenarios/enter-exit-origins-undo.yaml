@@ -1,0 +1,50 @@
+# Undo then redo of an add: what was added leaves and returns around the same point (docs/layout/animation.md "Origin").
+#
+# What a user does: adds two Oscillator tracks, then Cmd+Z and Cmd+Shift+Z with the track list showing, the same with
+# the Mixer tab showing, and then adds a note in the piano roll and undoes and redoes it (a note has no enter or exit
+# motion: it goes and comes back in place).
+record: true
+motion: true
+pop_check: {off: "the undo and redo are filmed by their own strips"}
+save_project: enter-exit-origins
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - waitForIdle: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - waitForIdle: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - waitForIdle: {settleMs: 600}
+  - slow_motion: {factor: 2}
+  - glide: {name: track-undo, frames: 50, crop: {x: 0, y: 780, w: 420, h: 95}, do: {key: {keys: cmd+z}}}
+  - mark: {check: 1, name: undo-track-row-leaves}
+  - glide: {name: track-redo, frames: 50, crop: {x: 0, y: 780, w: 420, h: 95}, do: {key: {keys: cmd+shift+z}}}
+  - mark: {check: 2, name: redo-track-row-returns}
+  - slow_motion: {factor: 1}
+  - click: {id: Mixer}
+  - waitForIdle: {settleMs: 600}
+  - slow_motion: {factor: 2}
+  - glide: {name: strip-undo, frames: 50, crop: {x: 0, y: 700, w: 900, h: 175}, do: {key: {keys: cmd+z}}}
+  - mark: {check: 3, name: undo-mixer-strip-leaves}
+  - glide: {name: strip-redo, frames: 50, crop: {x: 0, y: 700, w: 900, h: 175}, do: {key: {keys: cmd+shift+z}}}
+  - mark: {check: 4, name: redo-mixer-strip-returns}
+  - slow_motion: {factor: 1}
+  - click: {id: Timeline}
+  - waitForIdle: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - expect: {id: timelinePianoRoll, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: timelinePianoRoll, x: 250, y: 120, clicks: 2}
+  - wait: {settleMs: 600}
+  - screenshot: {name: note-added}
+  - glide: {name: note-undo, frames: 8, instant: "a piano-roll note has no exit motion", do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
+  - mark: {check: 5, name: undo-note-goes}
+  - glide: {name: note-redo, frames: 8, instant: "a piano-roll note has no enter motion", do: {key: {keys: "cmd+shift+z", target: timelinePianoRoll}}}
+  - mark: {check: 6, name: redo-note-comes-back}

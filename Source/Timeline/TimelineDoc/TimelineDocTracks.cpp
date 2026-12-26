@@ -1,4 +1,5 @@
 // Concern: tracks.
+#include "Timeline/TrackFolderNesting.h"
 #include "TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -63,14 +64,16 @@ bool TimelineDoc::removeTrack(TrackId id) {
 
     return applyMutation([&] {
         forgetTrackInVariations(id);
+        handMembersToParent(id); // a removed folder row leaves its members where they are, one level up
         tracks.erase(tracks.begin() + (track - tracks.data()));
-        settleFolderMembership(); // a removed folder row sets its members free
+        settleFolderMembership();
         return true;
     });
 }
 
 // Inserts a copy of `source` directly below it with fresh ids on the track, its clips, their notes and its lanes:
-// same kind, clips, notes and lane points, a colour of `colourArgb`, never soloed or armed.
+// same kind, clips, notes, lane points and recorded takes (their audio files stay shared), a colour of `colourArgb`,
+// never soloed or armed.
 // `uuidRemap` (original node uuid -> its copy's uuid) rebinds the copy's track binding and lanes; a lane whose
 // node is not in the map is left off, because a (node, param) pair carries one lane doc-wide. Invalid TrackId
 // when `source` is missing, is the Automation track or a Folder row, or the doc is at kMaxTracks.
@@ -100,6 +103,13 @@ TrackId TimelineDoc::duplicateTrack(TrackId source, const juce::String& name, ju
         copy.midiInputChannel = original->midiInputChannel;
         copy.audioInput = original->audioInput;
         copy.monitorMode = original->monitorMode;
+        copy.folder = original->folder; // lands right below the source, so it stays inside the same folder block
+        // Take-set ids are per track, so the copy keeps them. Its comp clips below sit at the same positions on the
+        // same assets, which is all isCompClipOf asks.
+        copy.takeSets = original->takeSets;
+        // Deliberately not copied: soloed and armed (a copy starts off), collapsed (Folder rows only), freeze (the
+        // rendered file belongs to the source's strip; the copy plays live) and orphaned (runtime, set by
+        // reconcileBindings).
         copy.bindingUuid = remap(original->bindingUuid);
         // Linked clips on the copy stay linked to each other, in fresh groups, never to the originals.
         std::map<std::int64_t, std::int64_t> groupRemap;
@@ -141,30 +151,19 @@ bool TimelineDoc::moveTrack(TrackId id, int newIndex) {
 
     if (track->kind == TrackKind::Automation)
         return true; // pinned after every other track: never moves, and nothing moves below it
-    // A folder row moves with its members, as one block (TimelineDocFolders.cpp).
-    if (track->kind == TrackKind::Folder)
-        return moveFolderBlock(id, newIndex);
-    const int oldIndex = (int)(track - tracks.data());
-    // The other tracks stay above the Automation track(s), so the last index they may take is the
-    // last non-Automation slot.
-    const int movable = (int)std::count_if(tracks.begin(), tracks.end(),
-                                           [](const Track& t) { return t.kind != TrackKind::Automation; });
-    const int clampedIndex = juce::jlimit(0, std::max(0, movable - 1), newIndex);
-    if (clampedIndex == oldIndex)
+    // A folder row moves with everything it holds, as one block. Taking the block out and putting it back AT the index
+    // (not adjusted for what was taken out) is deliberate: the index is where the track ends up, in both directions.
+    const auto rows = trackRowsOf(tracks);
+    const auto block = movedBlock(rows, {id});
+    std::vector<TrackId> order;
+    for (const auto& row : rows) // an Automation track is no slot: it stays last
+        if (row.kind != TrackKind::Automation && std::find(block.begin(), block.end(), row.id) == block.end())
+            order.push_back(row.id);
+    const int at = juce::jlimit(0, static_cast<int>(order.size()), newIndex);
+    if (at == static_cast<int>(track - tracks.data()))
         return true; // already there: no revision bump, no notification
-
-    return applyMutation([&] {
-        // Erase-then-insert AT clampedIndex (not adjusted for the erase) is deliberate: removing
-        // the track from oldIndex never changes where an index BELOW oldIndex points, and inserting
-        // at clampedIndex in the now-shorter vector already lands one slot earlier than it would
-        // have pre-erase, which is exactly the compensation a target index ABOVE oldIndex needs.
-        Track moved = std::move(tracks[(size_t)oldIndex]);
-        moved.folder = {}; // where it lands decides, not where it came from
-        tracks.erase(tracks.begin() + oldIndex);
-        tracks.insert(tracks.begin() + clampedIndex, std::move(moved));
-        settleFolderMembership(); // dropped strictly inside a folder's block = a member now; anywhere else, not
-        return true;
-    });
+    order.insert(order.begin() + at, block.begin(), block.end());
+    return setTrackOrder(order, {id}); // where it lands decides its folder, not where it came from
 }
 
 bool TimelineDoc::setTrackName(TrackId id, const juce::String& name) {

@@ -3,6 +3,8 @@
 include(${CMAKE_CURRENT_LIST_DIR}/SignalsmithStretch.cmake)
 target_sources(Core PRIVATE
     Source/Modules/Shapes/FactoryShapes.cpp
+    Source/Modules/Shapes/ShapeFormula.cpp
+    Source/Modules/Shapes/ShapeFormula.h
     Source/Modules/Shapes/ShapeLibrary.cpp
     Source/Modules/Shapes/ShapeLibrary.h
     Source/SoundBrowser/KeyAuditionSound.cpp

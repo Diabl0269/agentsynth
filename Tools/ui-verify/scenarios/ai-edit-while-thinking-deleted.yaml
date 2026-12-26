@@ -1,0 +1,52 @@
+# Check 1: a module the answer changes is deleted while the AI thinks. The project stays editable; a quiet note comes
+# with the edit, and the answer says what happened and offers to recalculate instead of applying to something gone.
+#
+# What a user does: asks to darken the Filter, deletes the Filter while Synthy thinks (waiting-note), goes back to the
+# message field, gets the offer with Apply off and "Free" beside Recalculate (offer-deleted), presses Recalculate from
+# the keyboard (recalculating) and gets a new card in the old one's place, which applies (recalculated, applied).
+# The answer takes 20 s: a filmed step on a busy machine takes seconds, and the edit must land before the answer.
+record: true
+motion: true
+test_account: true
+save_project: fro2994 deleted while thinking
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show AI"}
+  - wait: {settleMs: 600}
+  - aiServer: {delayMs: 20000, texts: ['{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}', '{"mode":"merge","nodes":[{"id":17,"type":"Oscillator","params":{"level":0.35}}],"connections":[]}']}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the filter darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Filter", x: 20, y: 10}
+  - key: {keys: delete}
+  - expect: {id: "card:Filter", exists: false, within_ms: 3000}
+  - expect: {id: recalculateNote, showing: true, within_ms: 3000}
+  - expect: {id: recalculateNote, title: "You can keep working. If you change something this answer uses, I may need to recalculate."}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: waiting-note}
+  - click: {id: "Message to the AI assistant"}
+  - expect: {id: recalculateButton, showing: true, within_ms: 40000}
+  - expect: {id: "Message to the AI assistant", hasFocus: true}
+  - expect: {id: recalculateNote, title: "You deleted Filter while I was working. Recalculate without it?"}
+  - expect: {id: recalculatePrice, title: "Free"}
+  - expect: {id: "Apply is off", showing: true, enabled: false}
+  - expect: {id: "Assistant: Here is what I would change.", exists: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: offer-deleted}
+  - key: {keys: return, target: recalculateButton}
+  - expect: {id: recalculateButton, showing: false, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: recalculating}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 40000}
+  - expect: {id: recalculateNote, showing: false}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: recalculated}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: "Undo edit plan", showing: true, within_ms: 5000}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: applied}

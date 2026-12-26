@@ -37,8 +37,8 @@ const std::vector<Exit> kAllowed = {
 } // namespace
 
 TEST(LeavesTheApp, EveryExitToAnotherProgramIsListedWithItsReason) {
-    const auto scanned =
-        countCallSites(std::regex(R"((?:startAsProcess|revealToUser|launchInDefaultBrowser)\s*\()"), std::string());
+    const auto scanned = countCallSites(std::regex(R"((?:startAsProcess|revealToUser|launchInDefaultBrowser)\s*\()"),
+                                        std::string(), {"startAsProcess", "revealToUser", "launchInDefaultBrowser"});
     ASSERT_GT(scanned.size(), 5u) << "the scan found almost nothing: has the source scan moved?";
 
     std::map<std::string, int> registered;
@@ -53,7 +53,7 @@ TEST(LeavesTheApp, EveryExitToAnotherProgramIsListedWithItsReason) {
 
 // Regression test for FRO1800: Show sources opened the pack's SOURCES.md in another program.
 TEST(LeavesTheApp, ShowSourcesNoLongerOpensAFile) {
-    const auto scanned = countCallSites(std::regex(R"(startAsProcess\s*\()"), std::string());
+    const auto scanned = countCallSites(std::regex(R"(startAsProcess\s*\()"), std::string(), {"startAsProcess"});
     for (const auto& [file, n] : scanned)
         EXPECT_EQ(file.find("SoundPack"), std::string::npos) << file << " opens a file outside the app again";
 }

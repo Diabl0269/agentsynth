@@ -1,7 +1,9 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 
 namespace synth {
@@ -13,6 +15,8 @@ namespace synth {
 // A fresh conversation gets a fresh local-history id; the outgoing conversation's file is left alone (its own save()
 // already captured everything up to this point).
 void AIChatComponent::startNewChat() {
+    agentAsks_->cleared();
+    steer_->leave();
     aiService.clearHistory();
     messages.clear();
     cardReply_->clear();

@@ -17,6 +17,11 @@ protected:
         tab = std::make_unique<ShortcutsSettingsTab>(manager);
         tab->setSize(600, 900);
     }
+    // A frame, then the message loop's turn: a fade's frame asks for one relayout there.
+    void step(float t) {
+        stepMotion(t);
+        tab->flushPendingLayoutForTest();
+    }
     ShortcutManager manager;
     std::unique_ptr<ShortcutsSettingsTab> tab;
 };
@@ -98,10 +103,10 @@ TEST_F(ShortcutChevronAndHintTest, NoMatchingShortcutsFadesInUnderTheLeavingRows
     tab->setSearchText("zzzqqq");
     EXPECT_TRUE(hint.isVisible());
     EXPECT_FLOAT_EQ(hint.getAlpha(), 0.0f) << "frame 0 is the first fade frame";
-    stepMotion(0.5f);
+    step(0.5f);
     EXPECT_GT(hint.getAlpha(), 0.0f);
     EXPECT_LT(hint.getAlpha(), 1.0f);
-    stepMotion(1.0f);
+    step(1.0f);
     EXPECT_TRUE(hint.isVisible());
     EXPECT_FLOAT_EQ(hint.getAlpha(), 1.0f);
     EXPECT_FALSE(tab->anyFadeRunningForTest());
@@ -111,10 +116,10 @@ TEST_F(ShortcutChevronAndHintTest, NoMatchingShortcutsFadesInUnderTheLeavingRows
 
     tab->setSearchText({});
     EXPECT_TRUE(hint.isVisible()) << "it stays on screen while it fades out";
-    stepMotion(0.5f);
+    step(0.5f);
     EXPECT_LT(hint.getAlpha(), 1.0f);
     EXPECT_GT(hint.getAlpha(), 0.0f);
-    stepMotion(1.0f);
+    step(1.0f);
     EXPECT_FALSE(hint.isVisible());
     EXPECT_FLOAT_EQ(hint.getAlpha(), 1.0f);
     EXPECT_FALSE(tab->anyFadeRunningForTest());

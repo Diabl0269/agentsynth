@@ -1,0 +1,25 @@
+# The controller's settings panel in all four themes: its own opaque panel, readable captions, the selected parts lit.
+record: true
+skip_reopen_check: "a look at an open panel, which a fresh app does not have"
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Macros Grid > M3", x: 29, y: 12}
+  - key: {keys: e}
+  - expect: {id: macroControllerPanel, showing: true, within_ms: 3000}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: macroControllerPanel, name: panel-obsidian}
+  - mark: {check: 1, name: panel-obsidian}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: macroControllerPanel, name: panel-neon}
+  - mark: {check: 1, name: panel-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: macroControllerPanel, name: panel-warm}
+  - mark: {check: 1, name: panel-warm}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: macroControllerPanel, name: panel-daylight}
+  - mark: {check: 1, name: panel-daylight}

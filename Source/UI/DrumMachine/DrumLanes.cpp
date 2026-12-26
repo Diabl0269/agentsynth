@@ -4,6 +4,7 @@
 #include "DrumLanes.h"
 
 #include "Modules/DrumKit/DrumKitModule.h"
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include <algorithm>
 #include <iterator>
@@ -54,12 +55,31 @@ DrumLane drumLaneForPitch(int pitch) {
     return {pitch, "Note " + juce::String(pitch), kUnknown};
 }
 
+juce::Colour defaultPadColour(int index) {
+    // Every slot has a drum of its own: the one a new kit gives it, or the one the count gives a free pad.
+    const auto fresh = synth::drums::defaultPad(index);
+    return drumLaneForPitch(fresh.sound >= 0 ? fresh.sound : synth::drums::revealSoundFor(index)).colour;
+}
+
+juce::Colour padColour(int index, const synth::drums::Pad& pad) {
+    return pad.colour != 0 ? juce::Colour(pad.colour) : defaultPadColour(index);
+}
+
+DrumLane drumLaneFor(const KitRows* kit, int pitch) {
+    if (kit != nullptr)
+        for (const auto& lane : kit->lanes)
+            if (lane.pitch == pitch)
+                return lane;
+    return drumLaneForPitch(pitch);
+}
+
 bool KitRows::operator==(const KitRows& other) const {
     if (total != other.total || hiddenCount != other.hiddenCount || revealedCount != other.revealedCount ||
         hidden != other.hidden || pads != other.pads || lanes.size() != other.lanes.size())
         return false;
     for (size_t i = 0; i < lanes.size(); ++i)
-        if (lanes[i].pitch != other.lanes[i].pitch || lanes[i].name != other.lanes[i].name)
+        if (lanes[i].pitch != other.lanes[i].pitch || lanes[i].name != other.lanes[i].name ||
+            lanes[i].colour != other.lanes[i].colour)
             return false;
     return true;
 }
@@ -67,6 +87,10 @@ bool KitRows::operator==(const KitRows& other) const {
 KitRows kitRowsFor(const DrumKitModule& kit) {
     KitRows rows;
     rows.total = kit.padCount();
+    rows.hitSource = &kit;
+    rows.padHits = [weak = juce::WeakReference<DrumKitModule>(const_cast<DrumKitModule*>(&kit))](int index) {
+        return weak != nullptr ? weak->padHitWord(index) : 0u;
+    };
     std::set<int> shownNotes;
     std::set<int> laneNotes;
     for (int i = 0; i < synth::drums::kMaxPads; ++i) {
@@ -79,12 +103,9 @@ KitRows kitRowsFor(const DrumKitModule& kit) {
             continue;
         rows.hiddenCount += pad.shown ? 0 : 1;
         rows.revealedCount += pad.revealed ? 1 : 0;
-        rows.pads.push_back({i, pad.note, pad.name, pad.shown});
+        rows.pads.push_back({i, pad.note, pad.name, pad.shown, pad.colour != 0});
         if (pad.shown && laneNotes.insert(pad.note).second) {
-            DrumLane lane = drumLaneForPitch(pad.sound >= 0 ? pad.sound : pad.note);
-            lane.pitch = pad.note;
-            lane.name = pad.name;
-            rows.lanes.push_back(lane);
+            rows.lanes.push_back({pad.note, pad.name, padColour(i, pad)});
         }
     }
     for (int note : shownNotes)

@@ -56,9 +56,15 @@ std::unique_ptr<juce::ParameterAttachment> NoteLengthFader::bindTo(juce::AudioPa
         if (alive_ != nullptr && *alive_ && attachment_ != nullptr && param_ != nullptr)
             attachment_->setValueAsCompleteGesture(float(feel * kLengths + param_->getIndex() % kLengths));
     };
-    auto attachment = std::make_unique<juce::ParameterAttachment>(param, [this, alive](float index) {
-        if (*alive)
-            picker_.setSelectedIndex(juce::roundToInt(index) / kLengths, juce::dontSendNotification);
+    const int fallback =
+        juce::roundToInt(param.convertFrom0to1(static_cast<juce::RangedAudioParameter&>(param).getDefaultValue())) %
+        kLengths;
+    auto attachment = std::make_unique<juce::ParameterAttachment>(param, [this, alive, fallback](float index) {
+        if (!*alive)
+            return;
+        const int feel = juce::roundToInt(index) / kLengths;
+        picker_.setSelectedIndex(feel, juce::dontSendNotification);
+        setDoubleClickReturnValue(true, double(feel * kLengths + fallback)); // the default length, same feel
     });
     attachment_ = attachment.get();
     attachment_->sendInitialUpdate();

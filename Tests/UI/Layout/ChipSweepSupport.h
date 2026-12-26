@@ -5,9 +5,9 @@
 // and pixel-box measures. Header-only; not registered in Tests/CMakeLists.txt. Images use SoftwareImageType().
 #include "../Layout/NativeWindowTestGuard.h"
 #include "TestMode/TestModeInput.h"
-#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -141,6 +141,9 @@ inline void drive(juce::Button& button, State state, Window& window, bool clicka
     }
     if (!button.hasKeyboardFocus(false) && (state == State::ClickFocused || state == State::KeyFocused))
         synth::ui::setFocusRingsShownForTest(true); // no native window to take focus
+    // A press hides focus marks until the next key once an earlier test has installed that watcher (focus-visible);
+    // these sweeps measure the ring as it stands after that key.
+    synth::ui::resetFocusVisibleForTest();
     synth::ui::ButtonStateEase::stepAllForTest(1.0f);
 }
 
@@ -183,48 +186,6 @@ inline void forEveryThemeAndDepth(Body body) {
             lf.applyTheme(theme);
             body(theme, lf, theme.id.toStdString() + (level == synth::theme::DepthLevel::Rich ? " Rich" : " Soft"));
         }
-}
-
-// The lit chip `chip` inside `root` (shown in `window`) is one box, whole, lit with and without keyboard focus (a click
-// gives it focus; `clickable` false focuses it by key instead, for a chip whose click does something), and its tile
-// stands inside its button with room for the focus ring on all four sides. Returns how many states were measured.
-inline int expectLitChipWhole(juce::Component& root, synth::ui::ToolbarButton& chip, const synth::theme::Theme& theme,
-                              Window& window, bool clickable) {
-    chip.refreshArt();
-    const auto tile = root.getLocalArea(&chip, synth::theme::toolbarChipBounds(chip).toNearestInt());
-    const auto box = root.getLocalArea(&chip, chip.getLocalBounds());
-    int measured = 0;
-    juce::Rectangle<int> unfocused;
-    for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused}) {
-        SCOPED_TRACE(name(state));
-        rest(chip);
-        chip.setToggleState(true, juce::dontSendNotification);
-        drive(chip, state, window, clickable);
-        chip.setToggleState(true, juce::dontSendNotification);
-        synth::ui::ButtonStateEase::stepAllForTest(1.0f);
-        const auto image = render(root);
-        const auto fillColour = dominantColour(image, tile.reduced(2));
-        const auto fillBox = boxOf(image, tile.expanded(1), [&](int x, int y) {
-            return channelDiff(image.getPixelAt(x, y), fillColour) <= kLitTolerance;
-        });
-        EXPECT_FALSE(fillBox.isEmpty());
-        EXPECT_GE(fillBox.getWidth(), tile.getWidth() - 2) << "the fill reaches the chip's own box";
-        EXPECT_GE(fillBox.getHeight(), tile.getHeight() - 2) << "the fill reaches the chip's own box";
-        if (state == State::Lit)
-            unfocused = fillBox;
-        else
-            EXPECT_EQ(fillBox, unfocused) << "the lit tile does not shrink while focused";
-        ++measured;
-    }
-    rest(chip);
-    // The ring clears the tile: the tile sits inside the button with room for the ring and its gap on every side.
-    const auto inset =
-        (int)std::ceil(synth::ui::focusRingInset(theme) - synth::ui::kFocusRingGap + synth::ui::kFocusFillGap);
-    EXPECT_GE(tile.getX() - box.getX(), inset) << "left";
-    EXPECT_GE(tile.getY() - box.getY(), inset) << "top";
-    EXPECT_LE(tile.getRight(), box.getRight() - inset) << "right";
-    EXPECT_LE(tile.getBottom(), box.getBottom() - inset) << "bottom";
-    return measured;
 }
 
 constexpr int kBodyTop = 2;

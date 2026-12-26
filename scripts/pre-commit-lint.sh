@@ -130,6 +130,15 @@ if ! bash "$repo_root/scripts/check-block-loops.sh"; then
     exit 1
 fi
 
+# --- Child-mouse-listener guard: whole tree. A handler and its registration often sit in different files.
+if ! bash "$repo_root/scripts/check-child-mouse-listeners.sh"; then
+    echo "" >&2
+    echo "pre-commit: child-mouse-listener guard failed (see above)." >&2
+    echo "  Add the class as a mouse listener on the children its handler reads (docs/development/testing.md, \"Child mouse listeners\")." >&2
+    echo "  Bypass:   git commit --no-verify" >&2
+    exit 1
+fi
+
 # --- Docs guard: whole tree, same deal as the file-size guard above (FRO169). Only the docs/
 # filename convention is baselined -- a broken link, a stale docs/... mention, a stale §-section
 # reference or a docs/README.md map gap are all zero-tolerance and fail here unconditionally.

@@ -29,7 +29,7 @@ bool ShapeToolKeys::isKeyFor(ShapeTool tool, const juce::KeyPress& key) const {
 std::optional<ShapeTool> ShapeToolKeys::toolFor(const juce::KeyPress& key) const {
     if (isKeyFor(std::nullopt, key))
         return ShapeTool{};
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         if (isKeyFor(shape, key))
             return ShapeTool{shape};
     return std::nullopt;

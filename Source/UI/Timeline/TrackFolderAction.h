@@ -11,5 +11,7 @@ enum class FolderAction { Group, Ungroup, ToggleCollapsed };
 constexpr int kGroupTracksMenuId = 2009;
 constexpr int kUngroupFolderMenuId = 2010;
 constexpr int kToggleFolderMenuId = 2011;
+// The Add list's entry for the same Group (its id space is TimelinePanelComponent's kAdd*MenuId, kept clear of these).
+constexpr int kAddFolderMenuId = 2012;
 
 } // namespace synth::ui

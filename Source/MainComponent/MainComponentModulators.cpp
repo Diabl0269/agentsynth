@@ -484,22 +484,28 @@ float MainComponent::getNodeParameter(const juce::String& uuid, const juce::Stri
     return param != nullptr ? param->convertFrom0to1(param->getValue()) : 0.0f;
 }
 
-// The canvas knobs' own undo idiom (captureBeforeState at the gesture's start, pushSnapshotFromCapture
-// at its end), driven here directly rather than through begin/endChangeGesture: the parameter's card is
-// a gesture listener with its own capture into the same single slot, and two owners of that slot in
-// one gesture would interleave. The write itself still notifies, so the card follows live.
+// The canvas knobs' own undo idiom (one gesture from the press to the release), driven here directly rather than
+// through begin/endChangeGesture. The write itself still notifies, so the card follows live. An End whose parameter is
+// gone still ends the gesture.
 void MainComponent::setNodeParameter(const juce::String& uuid, const juce::String& paramId, float value,
                                      synth::ui::ParameterEditPhase phase) {
     auto* node = findNodeByUuid(uuid);
     auto* param = node != nullptr ? findParameterByID(node->getProcessor(), paramId) : nullptr;
-    if (param == nullptr)
-        return;
     using Phase = synth::ui::ParameterEditPhase;
     auto& graph = audioEngine.getGraph();
-    if (phase == Phase::Begin || phase == Phase::Once)
+    if (param == nullptr) {
+        if (phase == Phase::End)
+            undoManager.endGesture(graph, nodeParameterGesture_);
+        return;
+    }
+    if (phase == Phase::Begin)
+        nodeParameterGesture_ = undoManager.beginGesture(graph);
+    else if (phase == Phase::Once)
         undoManager.captureBeforeState(graph);
     param->setValueNotifyingHost(param->convertTo0to1(value));
-    if (phase == Phase::End || phase == Phase::Once)
+    if (phase == Phase::End)
+        undoManager.endGesture(graph, nodeParameterGesture_);
+    else if (phase == Phase::Once)
         undoManager.pushSnapshotFromCapture(graph);
 }
 
@@ -528,7 +534,7 @@ void MainComponent::showNodeOnCanvas(const juce::String& uuid) {
 }
 
 //==============================================================================
-// Sections -> amount lanes (docs/timeline/automation.md#migration-from-sections)
+// Sections -> amount lanes (docs/timeline/modulators.md#migration-from-sections)
 
 // A `level` lane the sections UI drew as an LFO's band rather than as a lane row: the LFO modulates another
 // lane on the same track, and nothing modulates the level lane itself.

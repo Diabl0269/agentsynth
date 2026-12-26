@@ -53,9 +53,6 @@ struct AutomationBindingTable {
         // Dedupe: the last normalised value pushed to the UI feed for this binding, so a static
         // lane pushes once rather than once per block. NaN means "never pushed".
         mutable float lastPushedNormalized = std::numeric_limits<float>::quiet_NaN();
-        mutable bool wasHeld = false;
-        mutable float heldNormalized = 0.0f;
-        mutable double glideLeftSec = 0.0;
     };
 
     std::vector<Binding> bindings;
@@ -65,9 +62,7 @@ struct AutomationBindingTable {
 
 // Pushes one block's worth of automation into live parameters. Audio thread only.
 //
-// Stateless by design — everything that has to persist between blocks (the per-lane segment
-// cursors) lives in the published table, so swapping tables swaps the cursors with them and there
-// is nothing to reset. The engine owns one instance purely as a call site.
+// Stateless: segment cursors live in the published table, a hand's hold in the recorder's HandSlots.
 class AutomationApplier {
 public:
     static constexpr double kReleaseGlideSec = 0.3;
@@ -76,8 +71,7 @@ public:
     // block, at the block's start position) and store it into the bound parameter.
     //
     // `recordState` is AutomationRecorder's audio-visible half (null when no recorder is installed,
-    // which is the "playback only" build and every unit test that doesn't care). It is read, never
-    // written, and only through atomics — see AutomationRecorder.h.
+    // which is the "playback only" build). Only its HandSlots are written — see AutomationRecorder.h.
     //
     // Semantics, all deliberate:
     //   - **Not playing => nothing is written.** A stopped transport leaves every knob free for the

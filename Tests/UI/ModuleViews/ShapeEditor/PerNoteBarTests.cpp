@@ -119,8 +119,8 @@ TEST(PerNoteBar, ClickingAKeyCyclesItsShapeAndEachClickIsOneUndoStep) {
     EXPECT_EQ(r.rig.filter->getCustomPerNote().keys[c4 + 1], 0);
     EXPECT_EQ(r.rig.filter->getCustomPerNote().keys[c4], -1);
     ASSERT_NE(strip.getKeyButton(c4 + 1), nullptr);
-    EXPECT_EQ(strip.getKeyButton(c4 + 1)->getTitle(), "C#4: ah");
-    EXPECT_EQ(strip.getKeyButton(c4)->getTitle(), "C4: no shape");
+    EXPECT_EQ(strip.getKeyButton(c4 + 1)->getTitle(), "C#3: ah");
+    EXPECT_EQ(strip.getKeyButton(c4)->getTitle(), "C3: no shape");
     r.rig.undo.undo();
     r.editor.refresh();
     EXPECT_EQ(strip.getShapeFor(c4 + 1), -1) << "undo reaches the strip";

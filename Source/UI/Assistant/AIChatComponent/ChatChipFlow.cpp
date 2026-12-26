@@ -11,11 +11,11 @@ struct Sizes {
     int own(size_t i) const { return std::min(preferred[i], rowWidth); }
 };
 
-// The first `shown` chips, none wider than `cap`, placed left to right; "+n" follows them when some are left out.
-Plan place(const Sizes& sizes, int shown, int cap) {
+// The chips marked in `shown`, none wider than `cap`, placed left to right; "+n" follows them when some are left out.
+Plan place(const Sizes& sizes, const std::vector<bool>& shown, int cap) {
     Plan out;
     out.slots.resize(sizes.preferred.size());
-    out.hidden = (int)sizes.preferred.size() - shown;
+    out.hidden = (int)std::count(shown.begin(), shown.end(), false);
     int row = 0, x = 0;
     const auto next = [&](int width) {
         if (x > 0 && x + width > sizes.rowWidth) {
@@ -26,10 +26,12 @@ Plan place(const Sizes& sizes, int shown, int cap) {
         x += width + sizes.gap;
         return at;
     };
-    for (int i = 0; i < shown; ++i) {
-        const int width = std::min(sizes.own((size_t)i), cap);
+    for (size_t i = 0; i < shown.size(); ++i) {
+        if (!shown[i])
+            continue;
+        const int width = std::min(sizes.own(i), cap);
         const int at = next(width);
-        out.slots[(size_t)i] = {true, row, at, width};
+        out.slots[i] = {true, row, at, width};
     }
     if (out.hidden > 0) {
         out.moreX = next(sizes.moreWidth);
@@ -69,30 +71,62 @@ void growCutChips(Plan& plan, const Sizes& sizes) {
     }
 }
 
+// Which chips are drawn once every one is cut to `narrowest`, and in how many rows. The last chips give way first; one
+// that must always show never does, and gets as many rows as those chips need.
+struct Choice {
+    std::vector<bool> shown;
+    int rows = kMaxRows;
+};
+Choice choose(const Sizes& sizes, int narrowest, const std::vector<bool>& always) {
+    const size_t count = sizes.preferred.size();
+    const auto isAlways = [&](size_t i) { return i < always.size() && always[i]; };
+    std::vector<bool> kept(count);
+    int keptCount = 0;
+    for (size_t i = 0; i < count; ++i) {
+        kept[i] = isAlways(i);
+        keptCount += kept[i] ? 1 : 0;
+    }
+    const auto rowsOf = [&](const std::vector<bool>& shown) { return place(sizes, shown, narrowest).rows; };
+
+    std::vector<int> keptWidths;
+    for (size_t i = 0; i < count; ++i)
+        if (kept[i])
+            keptWidths.push_back(sizes.preferred[i]);
+    const Sizes keptSizes{keptWidths, sizes.rowWidth, sizes.gap, sizes.moreWidth};
+    const int keptRows = place(keptSizes, std::vector<bool>(keptWidths.size(), true), narrowest).rows;
+
+    Choice out{std::vector<bool>(count, true), std::max(kMaxRows, keptRows)};
+    int left = (int)count;
+    for (size_t i = count; i-- > 0 && left > std::max(1, keptCount) && rowsOf(out.shown) > out.rows;)
+        if (!isAlways(i)) {
+            out.shown[i] = false;
+            --left;
+        }
+    out.rows = std::max(out.rows, rowsOf(out.shown)); // the "+n" itself can need the next row
+    return out;
+}
+
 } // namespace
 
-Plan plan(const std::vector<int>& preferred, int rowWidth, int gap, int minWidth, int moreWidth) {
+Plan plan(const std::vector<int>& preferred, int rowWidth, int gap, int minWidth, int moreWidth,
+          const std::vector<bool>& always) {
     const Sizes sizes{preferred, std::max(1, rowWidth), gap, moreWidth};
-    const int count = (int)preferred.size();
     const int narrowest = std::min(minWidth, sizes.rowWidth);
-    const auto fits = [&](int shown, int cap) { return place(sizes, shown, cap).rows <= kMaxRows; };
+    const std::vector<bool> all(preferred.size(), true);
+    if (auto whole = place(sizes, all, sizes.rowWidth); whole.rows <= kMaxRows)
+        return whole;
 
-    if (fits(count, sizes.rowWidth))
-        return place(sizes, count, sizes.rowWidth);
-
-    int shown = count;
-    while (shown > 1 && !fits(shown, narrowest))
-        --shown;
+    const auto choice = choose(sizes, narrowest, always);
     // The widest cap that still fits: a narrower chip never needs more rows.
     int low = narrowest, high = sizes.rowWidth;
     while (low < high) {
         const int mid = (low + high + 1) / 2;
-        if (fits(shown, mid))
+        if (place(sizes, choice.shown, mid).rows <= choice.rows)
             low = mid;
         else
             high = mid - 1;
     }
-    auto out = place(sizes, shown, low);
+    auto out = place(sizes, choice.shown, low);
     growCutChips(out, sizes);
     return out;
 }

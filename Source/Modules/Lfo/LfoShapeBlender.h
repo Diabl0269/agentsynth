@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth {
@@ -17,7 +18,7 @@ public:
     struct ShapeTables {
         int count = 0;
         std::vector<LfoCustomWave::Table> tables;
-        std::vector<float> x, y;
+        std::vector<float> x, y, z;
     };
 
     LfoShapeBlender();
@@ -31,17 +32,20 @@ public:
     int getGeneration() const noexcept { return generation_.load(std::memory_order_relaxed); }
 
     /** Audio thread. Adopts a newly published list, then re-blends the playing table when the list or the cursor
-     *  (each coordinate in [0, 1]) changed since the last blend. With one shape the table is that shape's own, and
-     *  the cursor is ignored. No allocation, locks or system calls. */
-    const LfoCustomWave::Table& blend(float morphX, float morphY) noexcept;
+     *  (each coordinate in [0, 1]) changed since the last blend. `morphZ` is the depth cursor while 3D is on and
+     *  empty while it is off. With one shape the table is that shape's own, and the cursor is ignored. No
+     *  allocation, locks or system calls. */
+    const LfoCustomWave::Table& blend(float morphX, float morphY, std::optional<float> morphZ = {}) noexcept;
 
-    /** The shapes blended at (x, y) as a table. Allocates; message thread (the editor's "new shape here"). */
-    static LfoCustomWave::Table blendedTable(const LfoCustomShapes& shapes, float x, float y);
+    /** The shapes blended at (x, y), and at depth `z` when given, as a table. Allocates; message thread (the
+     *  editor's "new shape here"). */
+    static LfoCustomWave::Table blendedTable(const LfoCustomShapes& shapes, float x, float y,
+                                             std::optional<float> z = {});
     /** Renders one shape list. Allocates; message thread. */
     static std::unique_ptr<ShapeTables> renderTables(const LfoCustomShapes& shapes);
 
 private:
-    static void blendInto(const ShapeTables& tables, float x, float y, float* weights,
+    static void blendInto(const ShapeTables& tables, float x, float y, std::optional<float> z, float* weights,
                           LfoCustomWave::Table& out) noexcept;
 
     LfoCustomShapes shapes_; // message thread only
@@ -53,6 +57,7 @@ private:
     std::array<float, morph::kMaxShapes> weights_{};
     float blendedX_ = 0.0f;
     float blendedY_ = 0.0f;
+    std::optional<float> blendedZ_; // empty: the last blend was flat
     bool dirty_ = true;
 };
 

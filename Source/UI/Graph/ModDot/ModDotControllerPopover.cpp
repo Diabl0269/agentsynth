@@ -9,6 +9,7 @@
 #include "ModDotPanelFrame.h"
 #include "ModDotPanelLaunch.h"
 #include "ModDotPopover.h"
+#include "ModDotTabPanel.h"
 #include "Modules/LFOModule.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -50,7 +51,32 @@ ModDotController::~ModDotController() {
         open->orphan(); // its window is deleted a turn later, by when this is gone
         open->dismiss();
     }
+    if (auto* open = getTabPanel()) {
+        open->orphan();
+        open->dismiss();
+    }
 }
+
+void ModDotController::toggleTabPanel(juce::AudioProcessorGraph::NodeID card, int slot, juce::Component& anchor) {
+    if (auto* open = getTabPanel(); open != nullptr && open->card() == card && open->slot() == slot) {
+        closePopover();
+        return;
+    }
+    if (auto* old = dynamic_cast<ModDotPanelFrame*>(frame_.getComponent()); old != nullptr && old->isClosing())
+        old->finishClosingNow();
+    frame_ = nullptr;
+    closePopover();
+    auto content = std::make_unique<ModDotTabPanel>(editor_, *this, card, slot, anchor);
+    if (content->isEmpty())
+        return;
+    tabPanel_ = content.get();
+    if (popoverLauncher)
+        popoverLauncher(std::move(content), anchor);
+    else
+        frame_ = launchPopoverFrame(std::move(content), anchor);
+}
+
+ModDotTabPanel* ModDotController::getTabPanel() const { return static_cast<ModDotTabPanel*>(tabPanel_.getComponent()); }
 
 void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor,
                                    const KnobModTarget& slotKnob) {
@@ -90,6 +116,18 @@ ModDotPanelFrame* ModDotController::launchPopoverFrame(std::unique_ptr<juce::Com
             return panel != nullptr && panel->isPicking();
         };
     }
+    if (auto* tab = dynamic_cast<ModDotTabPanel*>(content.get())) {
+        const juce::Component::SafePointer<ModDotTabPanel> safe(tab);
+        options.anchorIsRegion = true;
+        options.setMaxHeight = [safe](int height) {
+            if (safe != nullptr)
+                safe->setMaxHeight(height);
+        };
+        options.bindDismiss = [safe](std::function<void()> close) {
+            if (safe != nullptr)
+                safe->onDismiss = std::move(close);
+        };
+    }
     auto* frame = launchInFrame(std::move(content), anchor, anchor.getScreenBounds(), options);
     // A row's curve box sits over this panel and is anchored to a chip in it: Esc takes the box first, wherever the
     // keyboard focus is, and the box never outlives the panel.
@@ -123,6 +161,10 @@ void ModDotController::closePopover() {
         repaintCard(card);
     }
     popover_ = nullptr;
+    if (auto* open = getTabPanel()) {
+        tabPanel_ = nullptr;
+        open->dismiss();
+    }
 }
 
 void ModDotController::dotDoubleClicked(juce::AudioProcessorGraph::NodeID card, int destChannel,
@@ -145,8 +187,13 @@ void ModDotController::dotDoubleClicked(juce::AudioProcessorGraph::NodeID card, 
         open->setRemoveHighlighted(true);
 }
 
+// The tick also ends the undo step of a drag whose control was destroyed under the pointer: no release will come.
 void ModDotController::tickPopover() {
+    if (gesture_.has_value() && gesture_->knob == nullptr)
+        endUndoGesture(gesture_->undo);
     if (auto* open = getPopover())
+        open->syncFromGraph();
+    if (auto* open = getTabPanel())
         open->syncFromGraph();
     tickModCurvePopover();
 }

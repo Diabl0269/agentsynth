@@ -174,11 +174,24 @@ std::vector<juce::String> ladderBelow(const juce::String& name, const juce::Stri
     return rungs;
 }
 
+// "major": the scale's own name, or a preset's when only its mask is known (a card's key carries no name), else
+// "scale".
+juce::String scaleWord(const MusicalScale& scale) {
+    if (scale.name.isNotEmpty())
+        return scale.name.toLowerCase();
+    for (const auto& preset : builtInScalePresets())
+        if (preset.mask == (scale.mask & 0xFFF))
+            return juce::String(preset.name).toLowerCase();
+    return "scale";
+}
+
 ChordLabel builtChordLabel(const ScaleChord& built, const MusicalScale& scale, ChordSymbolStyle style) {
     ChordLabel label;
     label.name = styledChordName(built, style);
-    if (!scale.isChromatic() && scale.mask != 0)
+    if (!scale.isChromatic() && scale.mask != 0) {
         label.numeral = romanNumeral(scale, built);
+        label.scaleName = pitchClassName(scale.rootPitchClass) + " " + scaleWord(scale);
+    }
     const juce::String root = pitchClassName(built.rootPitch);
     juce::String shortSymbol, triad, compact;
     if (const auto* row = styleRowFor(built, style)) {
@@ -294,8 +307,7 @@ ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale) 
     ChordPickerContent content;
     const juce::String rootName = pitchClassName(rootPitch);
     const bool hasScale = !scale.isChromatic() && scale.mask != 0;
-    content.header = hasScale ? "Chords that fit " + pitchClassName(scale.rootPitchClass) + " " +
-                                    (scale.name.isNotEmpty() ? scale.name.toLowerCase() : juce::String("scale")) +
+    content.header = hasScale ? "Chords that fit " + pitchClassName(scale.rootPitchClass) + " " + scaleWord(scale) +
                                     " on " + rootName
                               : "Chords on " + rootName;
 

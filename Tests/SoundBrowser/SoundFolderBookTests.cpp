@@ -23,14 +23,17 @@ struct BookRig {
     void settle() { ASSERT_TRUE(index->waitUntilIdleForTests(20000)); }
     int soundsIn(const juce::String& placeId) {
         int n = 0;
-        for (const auto& e : index->snapshot()->entries)
+        const auto snap = index->snapshot();
+        for (const auto& e : snap->entries)
             n += e.placeId == placeId ? 1 : 0;
         return n;
     }
-    const synth::soundbrowser::SoundPlace* place(const juce::File& folder) {
-        for (const auto& p : index->snapshot()->places)
+    // Shares ownership of the snapshot, so the place stays readable while a scan publishes a newer one.
+    std::shared_ptr<const synth::soundbrowser::SoundPlace> place(const juce::File& folder) {
+        const auto snap = index->snapshot();
+        for (const auto& p : snap->places)
             if (p.id == "folder:" + folder.getFullPathName())
-                return &p;
+                return {snap, &p};
         return nullptr;
     }
 };
@@ -68,8 +71,9 @@ TEST(SoundFolderBook, ResultsReachTheSnapshotBeforeTheScanEnds) {
     bool early = false;
     for (int i = 0; i < 2000 && !early; ++i) {
         const auto snap = rig.index->snapshot();
-        early = snap->scanning && rig.soundsIn("folder:" + rig.tree.user.getFullPathName()) == 1 &&
-                rig.place(rig.second) != nullptr && !rig.place(rig.second)->scanned;
+        const auto second = rig.place(rig.second);
+        early = snap->scanning && rig.soundsIn("folder:" + rig.tree.user.getFullPathName()) == 1 && second != nullptr &&
+                !second->scanned;
         if (!early)
             juce::Thread::sleep(5);
     }

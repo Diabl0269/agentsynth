@@ -1,6 +1,6 @@
 // FadeCurve.h
 //
-// The ONE shape of an audio clip's fade, shared by what plays (TimelineAudioSourceModule::fadeGainAt, the crossfade
+// The ONE shape of an audio clip's fade, shared by what plays (TimelineAudioSourceModule, the crossfade
 // in TimelineSnapshot::buildFrom) and what is drawn (the clip lane's and the audio clip editor's fade ramp), so the
 // picture and the sound are the same curve. Pure and header-only; safe on the audio thread (no allocation, no locks).
 //

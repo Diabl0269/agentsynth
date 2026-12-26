@@ -138,6 +138,7 @@ extra state before the preset is ever written to disk.** Each one is a real haza
 
 ## Related
 
+- [`docs/architecture/project-bundle.md`](../architecture/project-bundle.md#project-templates) — project templates: a whole project's tracks and channels as a starting point, in a `ProjectTemplates` folder beside the track presets' own.
 - [`docs/mixer/mixer.md`](mixer.md) — what a channel is, the link rule, the factory default chain.
 - [`docs/mixer/panel.md`](panel.md) — the Preferences -> Mixer surface these defaults live on.
 - [`docs/mixer/sends-and-buses.md`](sends-and-buses.md) — why `"sends"` and `"isBus"` are scrubbed.

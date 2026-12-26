@@ -1,0 +1,79 @@
+# FRO2990: the drum hit under the keyboard focus ring steps in from it, so the empty cell shows between ring and hit
+# whatever the row's colour, in the Obsidian theme.
+#
+# What a user does: opens the drum machine (keys), adds a plain hit, an accented hit and two hits that share a cell once
+# the grid is coarser, then arrows onto each (the ring moves at once, the hit steps in) and finally shows the Loudness
+# lane and arrows along its bars.
+# Proof marks (check 1): obsidian-plain-hit, obsidian-accent-hit, obsidian-stacked-hit, obsidian-lane-bar.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  timelinePanelHeight: 420
+record: true
+save_project: fro2990 ring clear obsidian
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: tab}   # the Sections lane
+  - key: {keys: tab}   # the header column divider
+  - key: {keys: tab}   # the Drum Kit track's row
+  - key: {keys: tab}   # its clip
+  - wait: {}
+  - key: {keys: return} # opens the drum machine with the grid focused
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - expect: {id: drumMachineState, contains: {focused: Drum machine}}
+  # A plain hit on step 1, an accented hit on step 3, and hits on steps 7 and 8 that will share one 1/8 cell.
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: shift+return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, hits: "36:0,2,6,7", within_ms: 1500}
+  # Arrow from the empty step 2 onto the plain hit: the ring is there at once and the hit steps in.
+  - key: {keys: home}
+  - key: {keys: right}
+  - expect: {id: drumMachineState, focusStep: 1}
+  - wait: {settleMs: 500}
+  - key: {keys: left}
+  - expect: {id: drumMachineState, focusStep: 0}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: obsidian-plain-hit}
+  # Arrow onto the accented hit.
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - key: {keys: right}
+  - expect: {id: drumMachineState, focusStep: 2}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: obsidian-accent-hit}
+  # A coarser grid puts two hits in one cell; Shift+Tab goes back to the grid and the arrows land on that cell.
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 400}
+  - click: {id: "Grid note length > 1/8"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumGridStep, text: "1/8", within_ms: 1500}
+  # Steps 6 and 7 now share one 1/8 cell: walk onto it for the stacked mark.
+  - key: {keys: home, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - expect: {id: drumMachineState, focusStep: 3}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: obsidian-stacked-hit}
+  # The Loudness lane: open it, then walk its bars with the arrows.
+  - click: {id: timelineDrumMachine, x: 37, y: 337}
+  - wait: {settleMs: 800}
+  - key: {keys: home, target: drumLoudnessLane}
+  - key: {keys: right, target: drumLoudnessLane}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-lane-bar}

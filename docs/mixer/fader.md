@@ -138,6 +138,11 @@ Reimplementing all five is what lets headless tests drive them directly and dete
 slider or the taper at all, so keyboard Up and Down behaviour is independent of everything above. See
 [`docs/mixer/panel.md`](panel.md#keyboard-navigation-and-accessibility).
 
+## Linked strips
+
+A fader in a link group moves its peers by the same dB while it is dragged or nudged, as one undo step, each peer
+clamped at its own ends ([`channel-link.md`](channel-link.md)).
+
 ## Test coverage
 
 | File | Covers |

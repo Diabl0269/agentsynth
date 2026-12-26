@@ -1,5 +1,6 @@
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/RingStep.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <BinaryData.h>
@@ -237,10 +238,9 @@ bool AIChatTitleBar::moveFocusAcross(int direction) {
     for (size_t i = 0; i < stops.size(); ++i) {
         if (stops[i] != focused)
             continue;
-        const auto next = (int)i + direction;
-        if (next >= 0 && next < (int)stops.size())
-            stops[(size_t)next]->grabKeyboardFocus();
-        return true; // at an end the key still belongs to the bar: no wrap
+        const int next = synth::ui::ringStep((int)stops.size(), (int)i, direction, [](int) { return true; });
+        stops[(size_t)next]->grabKeyboardFocus(); // the only one in use keeps the keys
+        return true;
     }
     return false;
 }

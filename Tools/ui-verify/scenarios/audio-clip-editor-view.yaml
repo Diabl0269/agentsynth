@@ -1,0 +1,58 @@
+# Zoom and scroll inside the audio clip editor. A double-click opens a 4-beat audio clip fitted to the width; the Zoom
+# In key glides into it, Cmd+wheel zooms about the pointer, a wheel scrolls, the view stays where it was put through an
+# edit and its undo, and Shift+Z shows the whole clip again. The probe `audioClipEditorState` reads `fitted`,
+# `pixelsPerBeat` and `firstBeat`.
+record: true
+motion: true
+save_project: audio editor view
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, fitted: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: opened-fitted}
+  - glide: {name: zoom-key, do: {key: {keys: "cmd+=", target: timelineAudioClipEditor}}}
+  - wait: {}
+  - glide: {name: zoom-key-again, do: {key: {keys: "cmd+=", target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, fitted: false, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: zoomed-by-key}
+  - glide: {name: zoom-out-key, do: {key: {keys: "cmd+-", target: timelineAudioClipEditor}}}
+  - wait: {}
+  - wheel: {id: timelineAudioClipEditor, dy: 0.5, mods: cmd}
+  - wait: {}
+  - wheel: {id: timelineAudioClipEditor, dy: -0.5}
+  - wait: {}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: wheel-zoomed-and-scrolled}
+  - key: {keys: "shift+up", target: timelineAudioClipEditor, instant: "a gain key step redraws the value at once, as in the lanes"}
+  - wait: {}
+  - expect: {id: audioClipEditorState, fitted: false}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: view-stays-after-an-edit}
+  - glide: {name: fit-song, do: {key: {keys: "shift+z", target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, fitted: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: fitted-again}
+  # Follow: F switches Follow on; zoomed in, Space plays and the view pages with the playhead.
+  - key: {keys: f, instant: "the Follow button only changes its look"}
+  - expect: {id: timelineFollowPlayheadToggle, toggleState: true, within_ms: 1500}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - key: {keys: "cmd+=", target: timelineAudioClipEditor}
+  - wait: {settleMs: 400}
+  - expect: {id: audioClipEditorState, fitted: false}
+  - key: {keys: space, target: timelineAudioClipEditor, instant: "the Play button only changes its look and the playhead starts where it is"}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 1500}
+  - expect: {id: audioClipEditorState, above: {firstBeat: 2.2}, within_ms: 6000}
+  - mark: {check: 2, name: follow-playing}
+  - key: {keys: space, target: timelineAudioClipEditor, instant: "the Stop button only changes its look"}

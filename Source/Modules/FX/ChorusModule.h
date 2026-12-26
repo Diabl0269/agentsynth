@@ -114,7 +114,7 @@ public:
         smoothedDepth.setTargetValue(*depthParam);
         smoothedCentreDelay.setTargetValue(*centreDelayParam);
 
-        float rate = juce::jlimit(0.1f, 10.0f, smoothedRate.getCurrentValue() + cvRateVal * 5.0f);
+        float rate = juce::jlimit(0.1f, 10.0f, smoothedRate.getCurrentValue() + cvRateVal * kRateHzPerCv);
         float depth = juce::jlimit(0.0f, 1.0f, smoothedDepth.getCurrentValue() + cvDepthVal);
 
         chorus.setRate(rate);
@@ -162,6 +162,8 @@ public:
 
     // Level and Pan are appended last and reached through their knobs; paramId binds each jack to its knob ("Rate" is
     // the jack label, "Rate" the knob) so the card rings it and accepts a cable dropped on it.
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Rate", 2, "rate"},
                 {"Depth", 3, "depth"},
@@ -179,6 +181,7 @@ public:
     ModuleType getModuleType() const override { return ModuleType::Chorus; }
 
 private:
+    static constexpr float kRateHzPerCv = 5.0f;
     juce::dsp::Chorus<float> chorus;
     bool lineStale_ = false; // bypassed or muted since the delay line last ran
 

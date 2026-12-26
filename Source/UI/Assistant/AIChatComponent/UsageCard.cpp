@@ -110,6 +110,13 @@ void UsageCard::paint(juce::Graphics& g) {
     g.fillRect(kPad, dividerY_, kWidth - 2 * kPad, 1);
 }
 
+void UsageCard::lookAndFeelChanged() {
+    headline_.setColour(juce::Label::textColourId, synth::theme::themeOf(*this).colors.textPrimary);
+    const auto muted = synth::ui::chatPaletteFor(*this).mutedText;
+    for (auto* label : {&detail_, &note_, &account_})
+        label->setColour(juce::Label::textColourId, muted);
+}
+
 void UsageCard::resized() { layoutHeight(true); }
 
 } // namespace synth

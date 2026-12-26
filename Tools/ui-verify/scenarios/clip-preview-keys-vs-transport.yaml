@@ -3,10 +3,10 @@
 #
 # What a user does:
 #   1. Opens a Drum Kit track's clip in the piano roll. Shift+Space: the clip loops, the button reads Stop clip.
-#   2. Space: the song plays and the loop ends; the button goes back to Play clip at once.
+#   2. Space: the loop ends and nothing plays; the button goes back to Play clip. Space again plays the song.
 #   3. Shift+Space with the song playing: the song stops and the clip loops (never silence).
 #   4. Shift+Space stops the loop. Space, Space (song plays, stops), Shift+Space loops the clip again, Shift+Space stops.
-#   5. The same switch in the drum machine view of the clip.
+#   5. The same switch in the drum machine view of the clip, and Space ending its loop.
 motion: true
 record: true
 save_project: clip-preview-keys-vs-transport
@@ -30,11 +30,15 @@ steps:
   - key: {keys: shift+space, target: timelinePianoRoll}
   - expect: {id: pianoRollPlayClip, text: "Stop clip", toggleState: true, within_ms: 1500}
   - expect: {id: pianoRollZoomState, clipLoop: true, clipLoopRunning: true, within_ms: 1500}
-  # 2. Space plays the song: the loop ends and the button says so at once.
+  # 2. Space ends the loop and nothing is left playing; the next Space plays the song.
   - key: {keys: space, target: timelinePianoRoll}
-  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
   - expect: {id: pianoRollPlayClip, text: "Play clip", toggleState: false, within_ms: 500}
   - expect: {id: pianoRollZoomState, clipLoop: false, clipLoopRunning: false, within_ms: 500}
+  - expect: {id: timelineTransportPlayStop, toggleState: false}
+  - mark: {check: 2, name: space-ends-the-loop}
+  - screenshot: {name: space-ends-the-loop}
+  - key: {keys: space, target: timelinePianoRoll}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
   - wait: {settleMs: 600}
   # 3. Shift+Space with the song playing switches to the clip.
   - glide: {name: song-to-clip, frames: 24, crop: {x: 0, y: 680, w: 1600, h: 160}, do: {key: {keys: shift+space, target: timelinePianoRoll}}}
@@ -69,10 +73,10 @@ steps:
   - expect: {id: drumMachineState, clipLoop: true, clipLoopRunning: true, within_ms: 1500}
   - mark: {check: 1, name: drum-song-to-clip}
   - screenshot: {name: drum-song-to-clip}
+  # Space ends the drum machine's loop too: nothing is left playing.
   - key: {keys: space, target: timelineDrumMachine}
-  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 1500}
   - expect: {id: drumMachineState, clipLoop: false, clipLoopRunning: false, within_ms: 500}
   - expect: {id: drumPlayClip, text: "Play clip", toggleState: false}
-  # The saved project opens stopped, so the run ends with the song stopped.
-  - key: {keys: space, target: timelineDrumMachine}
-  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 1500}
+  - expect: {id: timelineTransportPlayStop, toggleState: false}
+  - mark: {check: 2, name: drum-space-ends-the-loop}
+  - screenshot: {name: drum-space-ends-the-loop}

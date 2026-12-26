@@ -80,6 +80,7 @@ DrumKitModule::DrumKitModule()
     addMuteParameter();
     addRecordedParameters(); // after the mute switch, so every older parameter keeps its index
     addPadParameters();      // after the group parameters, so a restore sets a group before its saved pads
+    addParameter(followParam_ = new juce::AudioParameterBool(kFollowSongKeyId, "Follow Song Key", true)); // last
     mods_.bind(*this);
     modSlotKeys_.fill(-1);
     for (auto& key : modSlotKeysAudio_)
@@ -160,12 +161,13 @@ void DrumKitModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
     acquireKit();
     acquirePads();
     pollGroupLinks();
+    readSongKey();
     eventOffset_ = 0;
     auditioning_ = true;
     if (const auto audition = auditionMask_.exchange(0, std::memory_order_acq_rel); audition != 0)
         for (int i = 0; i < synth::drums::kMaxPads; ++i)
             if ((audition >> i) & 1u)
-                triggerPad(i, 0.8f, buffer, 0);
+                triggerPad(i, synth::drums::kAuditionVelocity, buffer, 0);
     auditioning_ = false;
     float* left = buffer.getWritePointer(0);
     float* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;

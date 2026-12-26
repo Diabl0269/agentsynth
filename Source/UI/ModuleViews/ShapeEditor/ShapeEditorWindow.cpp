@@ -1,6 +1,7 @@
 // ShapeEditorWindow.cpp -- the shape editor's window and its grow-out-of-the-card motion.
 #include "ShapeEditorWindow.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Library/SoundBrowser/SoundDragState.h"
 
@@ -159,6 +160,7 @@ juce::DialogWindow* openShapeEditorWindow(std::shared_ptr<ShapeListAdapter> adap
     auto content = std::make_unique<ShapeListEditor>(std::move(adapter), selected);
     content->onStripMenu = std::move(onStripMenu);
     content->onAppShortcut = makeAppShortcutRelay(anchor);
+    setOpenedFrom(*content, anchor);
     content->snapKey().setAnchor(anchor);
     content->setToolKeysAnchor(anchor);
     content->refreshSnapTooltips();

@@ -8,6 +8,7 @@
 #include "OnCardLaneMove.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyLaneTitle.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -74,6 +75,17 @@ int slotAt(const cardbody::LaneGridView& view, int lane, const juce::String& key
 // card.
 juce::Point<int> gridOrigin(const CardBodyPlan& plan, const cardbody::LaneGridView& view, int planSection) {
     return {0, plan.sections[(size_t)planSection].cellTop - view.titleBand};
+}
+
+// How far the Sync button on lane `planSection`'s title moves from one view to the other: with the lane's right end.
+juce::Point<int> titleSyncShift(const cardbody::LaneGridView& now, const cardbody::LaneGridView& then,
+                                int planSection) {
+    const auto rectIn = [planSection](const cardbody::LaneGridView& view) {
+        const auto at = std::find(view.laneSections.begin(), view.laneSections.end(), planSection);
+        return at == view.laneSections.end() ? juce::Rectangle<int>()
+                                             : view.chrome[(size_t)(at - view.laneSections.begin())].titleSync;
+    };
+    return rectIn(then).getPosition() - rectIn(now).getPosition();
 }
 
 } // namespace
@@ -226,8 +238,12 @@ void CardLayoutOnCardEditor::previewLaneCells(const cardbody::LaneGridView& now,
         const auto& stood = drag_.baseline[(size_t)i];
         if (laneCellFor(now, cells_[(size_t)i].key) != nullptr)
             return stood.translated(movedBy(i).x, movedBy(i).y);
-        const auto* body = surface()->getCardBody();
-        const int gridBottom = body->getPlan().sections[(size_t)cells_[(size_t)drag_.cell].section].cellBottom;
+        const auto& plan = surface()->getCardBody()->getPlan();
+        const int own = cells_[(size_t)i].section;
+        if (const int sync = cardbody::laneTitleSyncOf(plan, own);
+            sync >= 0 && plan.items[(size_t)sync].key() == cells_[(size_t)i].key)
+            return stood + titleSyncShift(now, preview.view, own);
+        const int gridBottom = plan.sections[(size_t)cells_[(size_t)drag_.cell].section].cellBottom;
         return laneContentRect(stood, preview.view.cardWidth - now.cardWidth,
                                preview.view.titleBand + preview.view.band - now.titleBand - now.band, gridBottom);
     };

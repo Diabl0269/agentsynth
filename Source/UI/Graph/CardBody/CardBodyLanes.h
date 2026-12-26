@@ -17,6 +17,13 @@ inline constexpr int kLaneColumnGap = 15; ///< Between two columns of one lane.
 inline constexpr int kLaneTitleHeight = 16;
 inline constexpr int kLaneTitleGap = 5;
 inline constexpr int kLaneTitleBand = kLaneTitleHeight + kLaneRuleWidth + kLaneTitleGap;
+/** The strip of a grid whose title holds a button (a lane's Sync): the button's box, whose pill is drawn 1 px inside
+ * it, so 8 px show between the pill and the rule and the pill stands 16 px under the mode row's. */
+inline constexpr int kLaneTitleButtonTop = 1;
+inline constexpr int kLaneTitleButtonHeight = 24;
+inline constexpr int kLaneTitleButtonClear = 7;
+inline constexpr int kLaneTitleButtonBand =
+    kLaneTitleButtonTop + kLaneTitleButtonHeight + kLaneTitleButtonClear + kLaneRuleWidth + kLaneTitleGap;
 inline constexpr float kLaneTitleFontHeight = 9.0f;
 inline constexpr float kLaneTitleKerning = 0.09f;
 

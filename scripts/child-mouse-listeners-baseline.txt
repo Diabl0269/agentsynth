@@ -1,0 +1,5 @@
+# Classes whose mouse handler reads another component but that no addMouseListener() scan finds
+# (scripts/check-child-mouse-listeners.sh). One line per class:
+#     <path> | <class> | <one-line reason>
+# Strict, shrink-only: a new class fails, a class that now registers or is gone is stale until
+# `bash scripts/check-child-mouse-listeners.sh --update` drops it. --update never adds an entry.

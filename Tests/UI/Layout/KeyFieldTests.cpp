@@ -241,17 +241,19 @@ TEST(KeyFieldTest, ASecondClickWhileAPickerIsOpenStillShowsOnePicker) {
 TEST(KeyFieldTest, EveryShowPopupOverrideLowersTheComboMenuLatch) {
     static const std::regex opener(R"(void\s+showPopup\s*\(\s*\)\s*override)");
     static const std::regex lowers(R"(hidePopup\s*\()");
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     int found = 0;
     for (const auto& [path, text] : texts) {
-        if (!std::regex_search(text, opener))
+        if (!synth::test::source_scan::mentionsAny(text, {"showPopup"}) || !std::regex_search(text, opener))
             continue;
         ++found;
         const auto stem = path.substr(0, path.find_last_of('.'));
         bool lowered = false;
         for (const auto* ext : {".h", ".cpp"}) {
             const auto sibling = texts.find(stem + ext);
-            lowered = lowered || (sibling != texts.end() && std::regex_search(sibling->second, lowers));
+            lowered = lowered || (sibling != texts.end() &&
+                                  synth::test::source_scan::mentionsAny(sibling->second, {"hidePopup"}) &&
+                                  std::regex_search(sibling->second, lowers));
         }
         EXPECT_TRUE(lowered) << path
                              << " overrides showPopup() but never calls hidePopup(), so its combo opens only once";

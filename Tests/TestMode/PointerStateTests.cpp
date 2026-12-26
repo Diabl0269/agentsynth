@@ -129,7 +129,10 @@ TEST(PointerStateGuard, NoSourceFileReadsTheOsPointerOrLiveModifiersDirectly) {
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file == "Source/UI/Layout/PointerState.cpp")
             continue;
-        EXPECT_FALSE(std::regex_search(text, raw))
+        EXPECT_FALSE(synth::test::source_scan::mentionsAny(text, {"getMousePosition", "getCurrentModifiersRealtime",
+                                                                  "getMainMouseSource", "isKeyCurrentlyDown",
+                                                                  "getMouseXYRelative"}) &&
+                     std::regex_search(text, raw))
             << file
             << " reads the OS pointer or live modifiers directly: use synth::ui::pointerPosition, pointerIn (a "
                "component's own coordinates), "

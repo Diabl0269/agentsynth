@@ -59,7 +59,7 @@ steps:
   - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
   - wait: {settleMs: 400}
   # Compact at ~30 px: the chart marks (DM7, G#ø, C#°, A+); the minors fit as F#m.
-  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#m|C#°|DM7|D#m|B|G#|C|G#ø|F#m|C#°|DM7|D#m|B|G#2|A+"}
+  - expect: {id: stepGrid, chordNamesShown: "G#ø|F#m|C#°|DM7|D#-|B|G#|C|G#ø|F#m|C#°|DM7|D#-|B|G#2|A+"}
   - mark: {check: 3, name: compact-names}
   - click: {id: stepGrid, x: 59, y: 93}
   - wait: {settleMs: 600}
