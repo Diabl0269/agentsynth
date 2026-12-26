@@ -53,6 +53,7 @@ int EQCurveComponent::addBandAt(float freqHz, float gainDb, bool asBell) {
     eqModule.setBandFreq(band, freqHz);
     eqModule.setBandGain(band, gainDb);
     eqModule.setBandQ(band, Module::kDefaultQ);
+    eqModule.resetBandDynamics(band);
     eqModule.setBandEnabled(band, true);
     endGesture();
 
@@ -106,6 +107,7 @@ bool EQCurveComponent::duplicateSelectedBand() {
         slot, juce::jlimit(Module::kMinFreq, Module::kMaxFreq, source.freqHz * std::pow(2.0f, 2.0f / 12.0f)));
     eqModule.setBandGain(slot, source.gainDb);
     eqModule.setBandQ(slot, source.q);
+    eqModule.copyBandDynamics(selectedBand, slot);
     eqModule.setBandEnabled(slot, true);
     endGesture();
     refreshFromModule();

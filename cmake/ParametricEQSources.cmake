@@ -3,6 +3,9 @@
 target_sources(Core PRIVATE
     Source/Modules/FX/ParametricEQModule.h
     Source/Modules/FX/ParametricEQ/ParametricEQBandTypes.h
+    Source/Modules/FX/ParametricEQ/ParametricEQDynamics.h
+    Source/Modules/FX/ParametricEQ/ParametricEQDynamics.cpp
+    Source/Modules/FX/ParametricEQ/ParametricEQModuleDynamics.cpp
     Source/Modules/FX/ParametricEQ/ParametricEQFilterDesign.h
     Source/Modules/FX/ParametricEQ/ParametricEQFilterDesign.cpp
     Source/Modules/FX/ParametricEQ/ParametricEQModule.cpp
@@ -12,4 +15,7 @@ target_sources(Core PRIVATE
     Source/Modules/FX/ParametricEQ/ParametricEQSuggest.h
     Source/Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h
     Source/Modules/FX/ParametricEQ/ParametricEQSuggest.cpp
+    # Choosing the channel a band listens to.
+    Source/Mixer/EqKeySource/EqKeySource.h
+    Source/Mixer/EqKeySource/EqKeySource.cpp
 )

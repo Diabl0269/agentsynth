@@ -167,8 +167,8 @@ public:
      *  panel holds its own stale-check rebuild while moveSendRow runs, so the list outlives that call. */
     bool moveRow(int fromRow, int toRow);
     std::vector<juce::AudioProcessorGraph::NodeID> availableTargets() const;
-    /** Modules whose Key input this strip may feed (synth::enumerateKeySendTargets). */
-    std::vector<juce::AudioProcessorGraph::NodeID> availableKeyTargets() const;
+    /** The Key inputs this strip may feed (synth::enumerateKeySendTargets). */
+    std::vector<synth::SendTarget> availableKeyTargets() const;
     bool canAddSend() const;
     bool isAttachedForTest(int rowIndex) const;
     juce::Slider* getKnobForTest(int rowIndex) const;

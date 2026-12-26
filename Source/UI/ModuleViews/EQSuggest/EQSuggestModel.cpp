@@ -270,6 +270,7 @@ std::vector<int> EQSuggestModel::apply() {
         eq_->setBandFreq(slot, band.freqHz);
         eq_->setBandQ(slot, band.q);
         eq_->setBandGain(slot, 0.0f);
+        eq_->resetBandDynamics(slot);
         eq_->setBandEnabled(slot, true);
         eq_->setBandGain(slot, band.gainDb * amount_);
         filled.push_back(slot);

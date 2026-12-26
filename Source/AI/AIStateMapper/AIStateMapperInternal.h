@@ -234,10 +234,13 @@ inline bool isUnexposedParam(juce::AudioProcessor& processor, const juce::String
     return module != nullptr && !module->isParameterExposed(paramId);
 }
 
-// One of a Parametric EQ band's six parameters (bandNOn/Freq/Gain/Q/Type/Slope) while that band is off and every one
-// of the six is at its default: nothing the band says is worth showing the model, and a patch that leaves it out
-// leaves it exactly so. The model's compact view of a node (nodeToJSON's forModel) skips these.
-bool isDisabledDefaultEqBandParam(juce::AudioProcessor& processor, const juce::String& paramId);
+// The band number in a Parametric EQ band parameter's id ("band12Freq" is 12), 0 for any other id.
+int eqBandOf(const juce::String& paramId);
+
+// A Parametric EQ's bands that are off with every parameter at its default, bit n = band n + 1; 0 for any other
+// module. Nothing such a band says is worth showing the model, and a patch that leaves it out leaves it exactly so:
+// the model's compact view of a node (nodeToJSON's forModel) skips it.
+juce::uint32 untouchedEqBands(const juce::AudioProcessor& processor);
 
 // The parameter as the model may see it, or null for one it never sees: the Drum Kit's per-pad parameters, which
 // its group ids (kickLevel, closedDecay ...) write.

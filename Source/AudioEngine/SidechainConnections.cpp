@@ -2,6 +2,7 @@
 
 #include "../Modules/ModuleBase.h"
 #include "../Modules/VCAModule.h"
+#include <map>
 #include <set>
 
 namespace synth {
@@ -12,14 +13,16 @@ namespace synth {
 // its processBlock loads once per block. A flat pass is enough: a cable arriving through a macro port
 // is itself a connection landing on the key channel.
 void publishSidechainConnections(juce::AudioProcessorGraph& graph) {
-    std::set<juce::AudioProcessorGraph::NodeID> keyed, gated;
+    std::map<juce::AudioProcessorGraph::NodeID, juce::uint32> keyed;
+    std::set<juce::AudioProcessorGraph::NodeID> gated;
     for (const auto& conn : graph.getConnections()) {
         if (conn.destination.isMIDI())
             continue;
         auto* node = graph.getNodeForId(conn.destination.nodeID);
         auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
-        if (module != nullptr && module->mapInputChannel(conn.destination.channelIndex).role == PortRole::Sidechain)
-            keyed.insert(conn.destination.nodeID);
+        if (const int key = module != nullptr ? module->sidechainKeyIndexOf(conn.destination.channelIndex) : -1;
+            key >= 0)
+            keyed[conn.destination.nodeID] |= 1u << key;
         // The same reading for a gate CV jack (the VCA's CV): a cable in it gates, none leaves Level alone.
         if (auto* gate = dynamic_cast<VCAModule*>(module);
             gate != nullptr && gate->isGateCvChannel(conn.destination.channelIndex))
@@ -28,7 +31,8 @@ void publishSidechainConnections(juce::AudioProcessorGraph& graph) {
 
     for (auto* node : graph.getNodes())
         if (auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr) {
-            module->setSidechainConnected(keyed.count(node->nodeID) > 0);
+            const auto keys = keyed.find(node->nodeID);
+            module->setSidechainKeyMask(keys != keyed.end() ? keys->second : 0u);
             if (auto* gate = dynamic_cast<VCAModule*>(module))
                 gate->setGateCvConnected(gated.count(node->nodeID) > 0);
         }

@@ -1,5 +1,6 @@
 // ParametricEQModule rendering: preparing the stages, reading the knobs and CV, rewriting coefficients once a block,
 // running each enabled band's stages, and the solo audition. docs/modules/fx-modules.md#parametric-eq-module.
+#include "Modules/FX/ParametricEQ/ParametricEQDynamics.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
 #include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/FX/ParametricEQModule.h"
@@ -47,6 +48,7 @@ void ParametricEQModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     soloMix.setCurrentAndTargetValue(0.0f);
     auditionsOff = false;
     preview->prepare(lastSampleRate);
+    dynamics->prepare(lastSampleRate, blockSize);
 
     // Every band's Freq / Gain / Q is smoothed: swapping a stage's coefficients wholesale puts a step in the output.
     // Snapped to the knobs here so a static render is bit-identical.
@@ -61,7 +63,7 @@ void ParametricEQModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     smoothedOutputGain.reset(lastSampleRate, 0.02);
     smoothedOutputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(outputGainParam->get()));
 
-    updateCoefficients();
+    updateCoefficients(0);
 }
 
 void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -74,6 +76,7 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
         // Dry pass-through; clear CV channels so mod signals don't leak downstream as audio (none today: see
         // clearCvOutputs).
         clearCvOutputs(buffer);
+        restDynamics();
         if (auto* vb = getVisualBuffer(); vb != nullptr && buffer.getNumChannels() > 0)
             vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                          isDualIO() ? rightAudioLegChannel() : 0, buffer.getNumSamples());
@@ -81,6 +84,7 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
     }
     if (isMuted()) {
         buffer.clear();
+        restDynamics();
         if (auto* vb = getVisualBuffer())
             vb->pushConstant(0.0f, buffer.getNumSamples());
         return;
@@ -101,12 +105,12 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
         dropAuditions();
     else
         preview->advance(numSamples);
-    updateCoefficients();
+    updateCoefficients(numSamples);
 
     if (appliedSolo >= 0)
         renderSoloed(buffer, numAudioCh, numSamples);
     else
-        filterRange(buffer, numAudioCh, 0, numSamples);
+        renderBands(buffer, numAudioCh, 0, numSamples);
 
     // Output gain, per sample so the smoothing applies.
     for (int i = 0; i < numSamples; ++i) {
@@ -145,7 +149,7 @@ void ParametricEQModule::moveSmoothers(int numSamples) noexcept {
 // already holds, so one added or loaded after the host went offline would miss it. Asked only while something is
 // being auditioned.
 bool ParametricEQModule::areAuditionsSuspended() const noexcept {
-    if (soloBand.load(std::memory_order_relaxed) < 0 && appliedSolo < 0 && !preview->isActive())
+    if (audition.load(std::memory_order_relaxed) < 0 && appliedSolo < 0 && !preview->isActive())
         return false;
     const auto* transport = dynamic_cast<const synth::TransportService*>(getPlayHead());
     return transport != nullptr && transport->areAuditionsSuspended();
@@ -229,7 +233,7 @@ float ParametricEQModule::readCV(const juce::AudioBuffer<float>& buffer, int cha
 // Only enabled bands are designed; a disabled band is skipped by filterRange. A stage that becomes active (a steeper
 // slope, a cut chosen, the band switched back on) starts from silence: what it held when it went off is another moment
 // of the song, or another filter, and would click.
-void ParametricEQModule::updateCoefficients() {
+void ParametricEQModule::updateCoefficients(int numSamples) {
     float bandFreq[kMaxBands];
     float bandGain[kMaxBands];
     float bandQ[kMaxBands];
@@ -247,8 +251,11 @@ void ParametricEQModule::updateCoefficients() {
         if (!bands[(size_t)b].on->get()) {
             synth::eq::writeUnity(coefs[0]->getRawCoefficients());
             activeStages[(size_t)b] = 0;
+            dynamics->dropBand(b);
+            dynamics->publishStill(b, bandGain[b]);
             continue;
         }
+        updateDynamicBand(b, bandFreq[b], bandGain[b], bandQ[b], activeStages[(size_t)b] == 0, numSamples);
         const int count =
             synth::eq::designStages(typeOf(b), slopeOf(b), bandFreq[b], bandGain[b], bandQ[b], lastSampleRate, stages);
         for (int s = 0; s < count; ++s)
@@ -277,12 +284,10 @@ void ParametricEQModule::updateCoefficients() {
 // soloMix at 1 and cross-fades the audible set into the other set (soloBlend 0 to 1, same ramp), so what you hear
 // goes straight from the first band's region to the second's, never through the whole EQ output. A switch asked for
 // while a cross-fade runs waits for it to finish (under two blocks). Both sets keep running while they are audible,
-// so each is live when it becomes the heard one.
+// so each is live when it becomes the heard one. What a band listens to is heard the same way: its detector's filter
+// takes the band-pass's place, over a copy of its source.
 void ParametricEQModule::updateSoloCoefficients(const float* freq, const float* q) {
-    const int solo = soloBand.load(std::memory_order_relaxed);
-    const bool audible =
-        !auditionsOff && isValidBand(solo) && bands[(size_t)solo].on->get() && soloCoefficients[0] != nullptr;
-    const int requested = audible ? solo : -1;
+    const int requested = requestedAudition();
     const bool atZero = !soloMix.isSmoothing() && soloMix.getCurrentValue() == 0.0f;
 
     if (soloFading && !soloBlend.isSmoothing()) { // the cross-fade finished: the other set is now the heard one
@@ -325,7 +330,12 @@ void ParametricEQModule::updateSoloCoefficients(const float* freq, const float* 
     if (appliedSolo == requested && !primed)
         soloMix.setTargetValue(1.0f);
 
-    const auto design = [&](size_t set, int band) {
+    const auto design = [&](size_t set, int which) {
+        const int band = which % kMaxBands;
+        if (which >= kMaxBands) {
+            dynamics->writeListened(band, soloCoefficients[set]->getRawCoefficients());
+            return;
+        }
         const float soloQ = synth::eq::isCut(typeOf(band)) ? kDefaultQ : q[band];
         synth::eq::writeBiquad(BandType::BandPass, freq[band], 0.0f, soloQ, lastSampleRate,
                                soloCoefficients[set]->getRawCoefficients());
@@ -343,6 +353,12 @@ void ParametricEQModule::filterRange(juce::AudioBuffer<float>& buffer, int numAu
         for (int b = 0; b < kMaxBands; ++b) {
             if (!bands[(size_t)b].on->get())
                 continue; // a disabled band is a straight wire: skip the work entirely
+            if (dynamics->isRunning(b)) {
+                auto& moving = filters[(size_t)ch][(size_t)b][0];
+                dynamics->process(b, moving, coefficients[(size_t)b][0]->getRawCoefficients(), data, numSamples);
+                moving.snapToZero();
+                continue;
+            }
             for (int s = 0; s < activeStages[(size_t)b]; ++s) {
                 auto& filter = filters[(size_t)ch][(size_t)b][(size_t)s];
                 for (int i = 0; i < numSamples; ++i)
@@ -364,12 +380,10 @@ void ParametricEQModule::renderSoloed(juce::AudioBuffer<float>& buffer, int numA
     const size_t other = 1 - heard;
     for (int start = 0; start < numSamples; start += chunk) {
         const int n = std::min(chunk, numSamples - start);
-        for (int ch = 0; ch < numAudioCh; ++ch)
-            soloScratch[heard].copyFrom(ch, 0, buffer, ch, start, n);
+        copyAuditioned((int)heard, appliedSolo, buffer, numAudioCh, start, n);
         if (soloFading)
-            for (int ch = 0; ch < numAudioCh; ++ch)
-                soloScratch[other].copyFrom(ch, 0, buffer, ch, start, n);
-        filterRange(buffer, numAudioCh, start, n);
+            copyAuditioned((int)other, fadeToBand, buffer, numAudioCh, start, n);
+        renderBands(buffer, numAudioCh, start, n);
         for (const size_t set : {heard, other}) {
             if (set == other && !soloFading)
                 continue;
