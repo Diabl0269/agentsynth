@@ -275,7 +275,7 @@ TEST(AudioClipEditorSelection, PLoopsTheSelectedPartElseAllOfIt) {
 // ---- The strip, the menu and the keys ----
 TEST(AudioClipEditorSelection, TabWalksTheStripsButtonsAndTheirKeysStayInTheEditor) {
     SelectBed bed;
-    EXPECT_EQ(bed.ed().getTabWalk().getStops().size(), 1u);
+    EXPECT_EQ(bed.ed().getTabWalk().getStops().size(), 2u); // the back chip and the Pitch box
     select(bed.ed(), 2.0, 4.0);
     juce::StringArray names;
     for (auto* stop : bed.ed().getTabWalk().getStops())
@@ -423,7 +423,7 @@ TEST(AudioClipEditorSelection, TheStripGrowsAndShrinksAndNeverTakesAClickWhileLe
     EXPECT_FLOAT_EQ(bed.strip().getAlpha(), 1.0f);
     bed.ed().keyPressed(kEscape);
     EXPECT_TRUE(bed.strip().isVisible());
-    EXPECT_TRUE(bed.ed().getTabWalk().getStops().size() == 1u);
+    EXPECT_TRUE(bed.ed().getTabWalk().getStops().size() == 2u); // the back chip and the Pitch box
     bool self = true, children = true;
     bed.strip().getInterceptsMouseClicks(self, children);
     EXPECT_FALSE(self || children);
