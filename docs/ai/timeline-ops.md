@@ -382,7 +382,9 @@ of `runPlan`:
   in preview and apply alike, inside the same undo batch). A merge has no way to cut a cable, so without this the old
   cable A->B ran beside A->effects->B (dry doubled, wet summed). When an A output feeds new modules (a macro port the
   live apply mints counts as new) that reach B through new modules only, and that output already feeds that B jack, that
-  cable is removed; a leg the plan did not route is left alone; cables whose ends the
+  cable is removed. When the plan routed only the left leg of a stereo source (a split Filter), the right leg takes
+  the same route through the new modules instead of staying dry beside them; any other output the plan did not route is
+  left alone; cables whose ends the
   plan removes, and wiring to a module A never fed, cut nothing. Not done when the request asks for parallel, send,
   alongside or blend. The note reads "put the Delay and Reverb in the chain between the Filter and the Gate".
 - **Repaired:** an orphan `cutoff` / `resonance` lane (above, [default stages](#default-stages-and-inserts))
