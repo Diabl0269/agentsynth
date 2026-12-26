@@ -8,6 +8,7 @@
 #include "UI/Graph/PortPanel/PortConnector.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <algorithm>
 
 namespace synth::ui {

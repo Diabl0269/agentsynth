@@ -4,7 +4,6 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "CardLayoutOnCardEditor.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/PresetNamePrompt.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -118,9 +117,7 @@ void CardLayoutOnCardEditor::resetLayout() {
     if (closed_ || source_ == nullptr)
         return;
     flushNudge();
-    writing_ = true;
-    source_->reset(applyToAll_);
-    writing_ = false;
+    writeFromHome([this] { source_->reset(applyToAll_); });
     syncToCard();
 }
 

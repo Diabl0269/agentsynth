@@ -36,14 +36,14 @@ steps:
   - screenshot: {name: widened, instant: "the card after the row needed room"}
   - mark: {check: 1, name: card-widens-with-motion, before_s: 4}
   - mouseDown: {id: "Card width"}
-  - glide: {name: edge-out, frames: 12, do: {mouseMoveHeld: {id: "Card width", x: 140, y: 0}}, instant: "the handle drag runs on wall-clock time; the mark after it is the proof"}
-  - mouseUp: {id: "Card width", x: 140, y: 0, instant: "the edge lands on a width step"}
+  - glide: {name: edge-out, frames: 12, do: {mouseMoveHeld: {id: "card:Filter", x: 700, y: 120}}, instant: "the handle drag runs on wall-clock time; the mark after it is the proof"}
+  - mouseUp: {id: "card:Filter", x: 700, y: 120, instant: "the edge lands on a width step"}
   - wait: {settleMs: 900}
   - screenshot: {name: edge-snapped, instant: "the card snapped to a width step"}
   - mark: {check: 2, name: edge-drag-snaps-and-reflows, before_s: 4}
   - mouseDown: {id: "Card width"}
-  - glide: {name: edge-back, frames: 12, do: {mouseMoveHeld: {id: "Card width", x: -150, y: 0}}, instant: "the handle drag runs on wall-clock time; the screenshot after it is the proof"}
-  - mouseUp: {id: "Card width", x: -150, y: 0, instant: "the edge settles on the narrowest step the knobs allow"}
+  - glide: {name: edge-back, frames: 12, do: {mouseMoveHeld: {id: "card:Filter", x: 420, y: 120}}, instant: "the handle drag runs on wall-clock time; the screenshot after it is the proof"}
+  - mouseUp: {id: "card:Filter", x: 420, y: 120, instant: "the edge settles on the narrowest step the knobs allow"}
   - wait: {settleMs: 900}
   - screenshot: {name: edge-back, instant: "the card back at the narrowest step that fits"}
   - click: {id: "Cancel", instant: "Cancel puts the opening width back"}

@@ -5,6 +5,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include <map>
 #include <set>
 
 namespace synth {
@@ -52,13 +53,19 @@ void ModuleCardLayoutBinding::layoutChangedForModuleType(const juce::String& mod
     if (editor == nullptr)
         return;
     std::set<ModuleComponent*> before;
-    for (auto* card : editor->getModuleComponents())
+    std::map<juce::uint32, juce::Point<int>> sizes;
+    for (auto* card : editor->getModuleComponents()) {
         before.insert(card);
+        if (card != nullptr)
+            sizes[card->getNodeId().uid] = {card->getWidth(), card->getHeight()};
+    }
     editor->updateComponents();
     for (auto* card : editor->getModuleComponents())
         if (card != nullptr && before.count(card) == 0 &&
-            AIStateMapper::getFactoryTypeName(card->getModule()) == moduleType)
-            editor->handleModuleResized(card);
+            AIStateMapper::getFactoryTypeName(card->getModule()) == moduleType) {
+            editor->getMacroController().noteModuleSize(card->getNodeId(), sizes[card->getNodeId().uid]);
+            editor->handleModuleResized(card); // it grew from the card it replaces
+        }
 }
 
 } // namespace synth
