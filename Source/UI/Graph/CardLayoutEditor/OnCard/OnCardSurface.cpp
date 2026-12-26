@@ -1,6 +1,7 @@
 // OnCardSurface.cpp -- forwards each question to the module card or the macro card under the editor.
 
 #include "OnCardSurface.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"

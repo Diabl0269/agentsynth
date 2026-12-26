@@ -7,6 +7,7 @@
 #include "MacroFaceGeometry.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/ModuleViews/ScopeComponent.h"

@@ -4,7 +4,6 @@
 // content needs to be, and how a session ends. A module card's source is BuiltInCardLayoutSource; a folded macro's
 // face is MacroFaceLayoutSource.
 
-#include "MacroFaceHeader.h"
 #include "OnCardAddControlModel.h"
 #include "UI/Graph/CardLayoutEditor/CardLayoutEditorSource.h"
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -13,6 +12,10 @@
 #include <vector>
 
 class MacroControlModule;
+
+namespace synth {
+struct MacroFaceHeader;
+}
 
 namespace synth::ui {
 
@@ -66,7 +69,7 @@ public:
 
     /** The bar's Header button: there for a folded macro's face, whose title strip has a look of its own. */
     virtual bool offersHeader() const { return false; }
-    virtual MacroFaceHeader header() const { return {}; }
+    virtual MacroFaceHeader header() const;
     virtual void setHeader(const MacroFaceHeader& /*header*/) {}
     /** Whether "My knobs" and "Live wave" would have anything to show between the ports. */
     virtual bool headerKnobsAvailable() const { return false; }

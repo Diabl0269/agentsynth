@@ -1,6 +1,7 @@
 // CardLayoutOnCardEditorPanel.cpp -- the per-control panel of the on-card editor: opening it in a call-out
 // beside the control, keeping it anchored to the control's outline as the card rebuilds, and the writes
 // its fields make. docs/layout/module-card-layout.md#editing-a-layout.
+#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutOnCardEditor.h"
 #include "ControllerPanel/MacroPanelWiring.h"
 #include "OnCardControlOptions.h"

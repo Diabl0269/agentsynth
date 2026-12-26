@@ -7,7 +7,6 @@
 #include "Modules/CardLayout.h"
 #include "OnCardLayoutMath.h"
 #include "OnCardSurface.h"
-#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 #include <utility>

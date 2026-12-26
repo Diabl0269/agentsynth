@@ -7,6 +7,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/CardWidthSteps.h"
 #include "OnCardTestHelpers.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Layout/EdgeResizeHandle.h"

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "AppUndoManager.h"
-#include "MacroFaceHeader.h"
 #include "MacroSet.h"
 #include "Modules/MacroPortShape.h"
 #include "TestMode/TestModeStateSource.h"
@@ -24,6 +23,7 @@ namespace synth {
 class CardBody;
 class MacroCardFaceGrowth;
 class MacroFaceBodyHost;
+struct MacroFaceHeader;
 } // namespace synth
 namespace synth::ui {
 class FadeVisibility;

@@ -3,7 +3,6 @@
 // What the on-card layout editor asks of the card it lies over, a module card or a folded macro's face, as a handle
 // over either. A handle rather than a base class: both cards' headers are widely included.
 
-#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -14,6 +13,9 @@ class ModuleComponent;
 
 namespace synth {
 class CardBody;
+}
+namespace synth::cardbody {
+struct BodyGeometry;
 }
 
 namespace synth::ui {

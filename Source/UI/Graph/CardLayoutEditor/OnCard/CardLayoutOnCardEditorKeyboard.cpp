@@ -2,6 +2,7 @@
 // focused control (1 px, Shift 8 px) and write once the keys settle, Esc cancels a drag or the session,
 // each move is announced. Alt+arrows, Shift+Alt+arrows and Shift+Alt+0 on a lane control are in ...LaneKeyboard.cpp.
 // docs/layout/module-card-layout.md#accessibility.
+#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutOnCardEditor.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/FocusRegion.h"

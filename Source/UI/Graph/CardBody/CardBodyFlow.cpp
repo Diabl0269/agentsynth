@@ -3,6 +3,7 @@
 // docs/macros/custom-module-design.md.
 
 #include "UI/Graph/CardBody/CardBodyCells.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include <algorithm>
 #include <numeric>

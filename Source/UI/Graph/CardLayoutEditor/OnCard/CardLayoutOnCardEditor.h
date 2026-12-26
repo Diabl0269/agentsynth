@@ -5,7 +5,6 @@
 #include "CardLayoutDropChip.h"
 #include "CardLayoutEditBar.h"
 #include "CardLayoutGroupHandle.h"
-#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutHideZone.h"
 #include "CardLayoutOutline.h"
 #include "OnCardCells.h"
@@ -44,6 +43,7 @@ struct LanePreview;
 
 namespace synth::ui {
 
+class CardLayoutHeaderPanel;
 class EdgeResizeHandle;
 
 /**
@@ -133,7 +133,7 @@ public:
     juce::TextButton& getAddButtonForTest() noexcept { return addControl_; }
     CardSegmentedSwitch& getTimeTempoSwitchForTest() noexcept { return timeTempo_; }
     /** The open Header panel, or null once it is closed. */
-    CardLayoutHeaderPanel* getHeaderPanelForTest() const { return headerPanel_.getComponent(); }
+    CardLayoutHeaderPanel* getHeaderPanelForTest() const;
     /** The open Add control panel, or null once it is closed. */
     CardLayoutAddPanel* getAddPanelForTest() const { return addPanel_.getComponent(); }
     /** The Apply to and Preset menus as the bar's buttons would show them. */
