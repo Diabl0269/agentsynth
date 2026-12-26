@@ -343,6 +343,11 @@ Tests: `Tests/AI/ModuleRequestTests.cpp` (every refusal, a valid request, the ca
 the real host: one undo step, redo, save and reopen).
 Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
 
+## The quick controls request
+
+A plan root may instead carry `"quickControls"`: controls of a sound the project already has, to put on the front of its
+card. It has its own gate and must be the plan's only change: [quick-controls](quick-controls.md).
+
 ## Type strings round-trip
 
 `graphToJSON` writes `getFactoryTypeName(processor)` and `applyJSONToGraph` feeds that string

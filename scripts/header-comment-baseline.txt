@@ -8,7 +8,7 @@
 9 Source/AI/AIProvider.h
 85 Source/AI/AIStateMapper/AIStateMapper.h
 30 Source/AI/PatchDiff.h
-9 Source/AI/RemoteProvider.h
+6 Source/AI/RemoteProvider.h
 49 Source/AppUndoManager.h
 21 Source/MacroSet.h
 82 Source/Mixer/ChannelFlows/ChannelFlows.h
@@ -26,7 +26,7 @@
 44 Source/Timeline/AutomationBinding.h
 19 Source/Timeline/MidiClipFile.h
 22 Source/Timeline/PeaksFile.h
-3 Source/Timeline/TimelineOps.h
+1 Source/Timeline/TimelineOps.h
 47 Source/Timeline/TimelineValidator.h
 26 Source/Transport/BounceExporter.h
 25 Source/UI/Chrome/StatusBarComponent.h

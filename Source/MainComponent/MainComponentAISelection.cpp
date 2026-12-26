@@ -2,6 +2,7 @@
 #include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "Mixer/ChannelMacroLookup.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Music/NoteNames.h"
 #include "PresetManager.h"
@@ -19,6 +20,7 @@
 #include "UI/MidiRemote/NodeParamMenu.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineSectionStrip/SelectedSections.h"
+#include <algorithm>
 #include <set>
 
 // Concern: reading the project's selection for the AI panel's chips (docs/ai/chat-component.md#selection-as-context).
@@ -355,10 +357,47 @@ void lightPin(const AISelectionSources& from, const Part& pin, bool on) {
 }
 } // namespace
 
-std::vector<juce::AudioProcessorGraph::NodeID> aiScopeNodes(GraphEditor& graph, synth::AIChatComponent& chat) {
+namespace {
+
+// The track a "track:<id>" or "clip:<id>" pin is about; null for another kind of pin and for one that is gone.
+const synth::Track* trackOfPin(const synth::TimelineDoc& doc, const juce::String& pinId) {
+    const auto head = pinId.upToFirstOccurrenceOf(":", false, false);
+    const auto id = pinId.fromFirstOccurrenceOf(":", false, false).getLargeIntValue();
+    if (head == "track")
+        return doc.getTrack(synth::TrackId{id});
+    return head == "clip" ? doc.getTrackForClip(synth::ClipId{id}) : nullptr;
+}
+
+// What a track plays: the modules of its channel, or without one those its Track In is wired to.
+void addNodesOfTrack(GraphEditor& graph, const synth::Track& track,
+                     std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+    auto& audio = graph.getAudioEngine().getGraph();
+    const auto& source = track.bindingUuid;
+    if (source.isEmpty())
+        return;
+    if (const auto* macro = synth::nearestChannelMacro(audio, graph.getMacros(), source)) {
+        const auto inside = graph.getMacros().descendantMembers(macro->id);
+        for (const auto* node : audio.getNodes())
+            if (inside.count(node->properties["uuid"].toString()) != 0)
+                nodes.push_back(node->nodeID);
+        return;
+    }
+    for (const auto& cable : audio.getConnections())
+        if (const auto* from = audio.getNodeForId(cable.source.nodeID);
+            from != nullptr && from->properties["uuid"].toString() == source &&
+            std::find(nodes.begin(), nodes.end(), cable.destination.nodeID) == nodes.end())
+            nodes.push_back(cable.destination.nodeID);
+}
+
+} // namespace
+
+std::vector<juce::AudioProcessorGraph::NodeID> aiScopeNodes(GraphEditor& graph, synth::AIChatComponent& chat,
+                                                            const synth::TimelineDoc& doc) {
     auto nodes = graph.getSelectedNodes();
     const auto sent = chat.selectionChips().sentIds();
     for (const auto& id : sent) {
+        if (const auto* track = trackOfPin(doc, id))
+            addNodesOfTrack(graph, *track, nodes);
         const auto head = id.upToFirstOccurrenceOf(":", false, false);
         const auto rest = id.fromFirstOccurrenceOf(":", false, false);
         for (auto* node : graph.getAudioEngine().getGraph().getNodes()) {

@@ -398,7 +398,8 @@ folded card; a macro without one is drawn as everything above says. `MacroCardCo
   so the card's height and jacks do not move; a long name shortens to leave it room.
 - **Keyboard and screen reader.** The arrows select a folded card like any module card, Return steps into its face,
   Tab and Option+arrows walk the controls and the Poly switch in reading order, then the Edit button, Esc (or Tab past either end) goes back
-  to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter". Double-click
+  to the canvas. Each control is named by its parameter and described as "Cutoff, knob, Filter"; its tooltip
+  says whose it is ("Cutoff, in Filter"), then what a card's own tooltip explains, within 90 characters. Double-click
   elsewhere on the card still opens the macro, and folding it again brings the face back with the values the parameters
   have. With a folded card selected, the menu key (Shift+F10) opens the card's own menu beside it, so Edit Layout
   needs no mouse.

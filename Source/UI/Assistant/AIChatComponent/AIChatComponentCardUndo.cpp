@@ -5,6 +5,7 @@
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentEditWatch.h"
 #include "AIChatComponentPlacement.h"
+#include "AIChatComponentSteer.h"
 #include "CardActionRow.h"
 #include "CardUndoConflict.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -149,6 +150,7 @@ void AIChatComponent::refreshCardPhases() {
     if (!current.has_value())
         return;
     for (size_t i = 0; i < messages.size(); ++i) {
+        steer_->followUndo(i, *current);
         const auto& held = messages[i].cardUndo;
         if (held == nullptr || !held->usable())
             continue;
@@ -173,6 +175,8 @@ void AIChatComponent::dropCardSnapshots() {
     editVersions_->dropSnapshots();
     editWatch_->dropSnapshots();
     for (size_t i = 0; i < messages.size(); ++i) {
+        if (messages[i].song != nullptr)
+            steer_->dropSnapshots(*messages[i].song);
         if (messages[i].cardUndo == nullptr)
             continue;
         messages[i].cardUndo.reset();

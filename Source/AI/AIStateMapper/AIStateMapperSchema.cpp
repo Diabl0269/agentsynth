@@ -7,6 +7,8 @@
 
 #include "AIStateMapper.h"
 
+#include "AI/ProjectSounds.h"
+#include "AI/QuickControls.h"
 #include "AIStateMapperInternal.h"
 
 #include "../generated/PatchEnvelopeSchema.g.h"
@@ -364,9 +366,32 @@ juce::var moduleRequestSchema() {
     return closedObjectSchema(module, {"name", "members", "face"});
 }
 
+// The edit plan's "quickControls" key (Source/AI/QuickControls.h), closed as the reader wants it.
+juce::var quickControlsSchema() {
+    juce::NamedValueSet control;
+    control.set("node", schemaObject("integer"));
+    control.set("param", schemaObject("string"));
+    control.set("label", textSchema());
+    control.set("asked", schemaObject("boolean"));
+
+    juce::var note = textSchema();
+    note.getDynamicObject()->setProperty("maxLength", QuickControlsRequest::kMaxNote);
+    juce::var sound = textSchema();
+    sound.getDynamicObject()->setProperty("maxLength", ProjectSound::kMaxName);
+
+    juce::NamedValueSet request;
+    request.set("sound", sound);
+    request.set("members", arraySchema(schemaObject("integer"), 1, ProjectSound::kMaxNodes));
+    request.set("controls",
+                arraySchema(closedObjectSchema(control, {"node", "param"}), 1, QuickControlsRequest::kMaxControls));
+    request.set("count", schemaObject("integer"));
+    request.set("note", note);
+    return closedObjectSchema(request, {"sound", "members", "controls"});
+}
+
 } // namespace
 
-juce::var AIStateMapper::getProjectEditSchema() {
+juce::var AIStateMapper::getProjectEditSchema(bool quickControls) {
     juce::var schema = getPatchSchemaWithTimelineOps();
     auto* properties = schema.getDynamicObject()->getProperty("properties").getDynamicObject();
     jassert(properties != nullptr);
@@ -374,6 +399,8 @@ juce::var AIStateMapper::getProjectEditSchema() {
     jassert(!song.isVoid());
     properties->setProperty("song", song);                    // not required: a plan without a song layout stays valid
     properties->setProperty("module", moduleRequestSchema()); // not required either: only a request for one module
+    if (quickControls) // offered only when asked for, so a small model never writes it into another answer
+        properties->setProperty(QuickControlsRequest::kKey, quickControlsSchema());
     // The decoder writes keys in this order, so the modulations that name a new track's insert and envelope ids come
     // after the timelineOps that create them: a small model cannot write the ids first and invent a target.
     for (const char* name : {"modulations", "removeModulations", "module"})

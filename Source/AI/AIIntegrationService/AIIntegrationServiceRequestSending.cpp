@@ -1,6 +1,7 @@
 // Request building & sending: sendMessage/sendProjectMessage and the content/body builders they share (including
 // the per-request collapsing of tracks, docs/ai/request-context.md), plus chat-history bookkeeping (trim/clear) that
 // every send path feeds into.
+#include "AI/ProjectSounds.h"
 #include "AIIntegrationService.h"
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
@@ -375,28 +376,6 @@ void AIIntegrationService::setHistory(const std::vector<AIProvider::Message>& tu
 // ---- Scoping what a request shows the model --------------------------------------------------------------------
 namespace {
 
-bool isWordChar(juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit(c); }
-
-// True when `name` appears in `request` as its own word(s), ignoring case: "bass" in "make the bass wobble", not in
-// "bassoon".
-bool requestNames(const juce::String& request, const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    int from = 0;
-    for (;;) {
-        const int at = request.indexOfIgnoreCase(from, trimmed);
-        if (at < 0)
-            return false;
-        const int end = at + trimmed.length();
-        const bool startOk = at == 0 || !isWordChar(request[at - 1]);
-        const bool endOk = end >= request.length() || !isWordChar(request[end]);
-        if (startOk && endOk)
-            return true;
-        from = at + 1;
-    }
-}
-
 void addWithRelatives(const MacroSet& macros, const juce::String& id, std::set<juce::String>& out) {
     for (const auto& ancestor : macros.ancestorChain(id))
         out.insert(ancestor);
@@ -470,8 +449,9 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
         byUuid[node->properties["uuid"].toString()] = node;
 
     std::set<juce::String> expanded;
+    const auto soundNames = soundNamesOfMacros(macros); // a chip names a sound as the request listed it
     for (const auto& macro : macros.getAll())
-        if (requestNames(request, macro.name))
+        if (requestNamesSound(request, macro.name) || requestNamesSound(request, soundNames.at(macro.id)))
             addWithRelatives(macros, macro.id, expanded);
     if (scopeSelection_)
         for (const auto& id : scopeSelection_())

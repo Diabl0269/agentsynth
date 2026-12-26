@@ -27,8 +27,6 @@
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Timeline/DrawnMuted.h"
-#include "UI/Timeline/TrackColour.h"
 #include <thread>
 
 namespace synth {
@@ -419,6 +417,7 @@ private:
             actions.onApplyAgain = hooks.onApplyAgain;
             actions.probeUndo = hooks.probeUndo;
             actions.onUndo = hooks.onUndo;
+            actions.onOffer = hooks.onOffer;
             actions.trackColour = hooks.trackColour;
             actions.melodyClipPresent = hooks.melodyClipPresent;
             actions.onShowMelodyClip = hooks.onShowMelodyClip;
@@ -837,64 +836,6 @@ void AIChatComponent::updateChatDisplay() {
 std::int64_t AIChatComponent::nextMessageId() {
     static std::int64_t last = 0;
     return ++last;
-}
-
-AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
-    SongHooks hooks;
-    juce::Component::SafePointer<AIChatComponent> safeThis(this);
-    // The card is deleted by the redraw these trigger, so each runs on the next message-loop turn.
-    auto later = [safeThis](std::function<void(AIChatComponent&)> action) {
-        juce::MessageManager::callAsync([safeThis, action] {
-            if (auto* self = safeThis.getComponent())
-                action(*self);
-        });
-    };
-    hooks.onBuild = [later, i] { later([i](AIChatComponent& c) { c.buildSongAt(i); }); };
-    hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
-    hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
-    hooks.onApplyAgain = [later, i] { later([i](AIChatComponent& c) { c.applySongAgain(i); }); };
-    hooks.probeUndo = cardUndoHooks(i).probe;
-    hooks.onUndo = [later, i](bool keepMine) { later([i, keepMine](AIChatComponent& c) { c.undoSong(i, keepMine); }); };
-    hooks.onPlay = [safeThis] {
-        if (auto* self = safeThis.getComponent(); self != nullptr && self->onPlaySong)
-            self->onPlaySong();
-    };
-    // Track names are unique in a song (the engine refuses a second track of one name), so the name finds the track.
-    hooks.trackColour = [safeThis](const juce::String& name) -> std::optional<juce::Colour> {
-        const auto* doc = safeThis != nullptr ? safeThis->aiService.getTimelineDoc() : nullptr;
-        if (doc == nullptr)
-            return std::nullopt;
-        const auto& tracks = doc->getTracks();
-        for (int row = 0; row < (int)tracks.size(); ++row)
-            if (const auto& track = tracks[(size_t)row]; track.name == name)
-                return synth::ui::drawnTrackColour(
-                    track, row, synth::ui::DrawnMuteStates::read(*doc, nullptr).trackMuted(track.id));
-        return std::nullopt;
-    };
-    // The session is held by the message, not the card, so the closures hold it too and read the open project each
-    // time.
-    const auto session = i < messages.size() ? messages[i].song : nullptr;
-    hooks.melodyClipPresent = [safeThis, session] {
-        return session != nullptr && safeThis != nullptr && safeThis->songMelodyClip(*session).isValid();
-    };
-    hooks.onShowMelodyClip = [safeThis, session] {
-        if (session == nullptr || safeThis == nullptr)
-            return false;
-        const auto clip = safeThis->songMelodyClip(*session);
-        if (!clip.isValid() || !safeThis->onShowMelodyClip)
-            return false;
-        safeThis->onShowMelodyClip(clip);
-        return true;
-    };
-    hooks.onReplan = [later, i](int length, int detail) {
-        later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });
-    };
-    // At once, unlike the rest: the card stays, and a second arrow press has to start from the first one's choice.
-    hooks.onPlace = [safeThis, i](planplace::Choice choice) {
-        if (auto* self = safeThis.getComponent())
-            self->placing_->pickSong(i, choice);
-    };
-    return hooks;
 }
 
 bool AIChatComponent::refreshSongBubble(size_t index) {

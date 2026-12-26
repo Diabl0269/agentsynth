@@ -250,7 +250,7 @@ void AIChatComponent::SavedChat::showForReview(AIChatComponent& chat, const revi
         auto* envelope = new juce::DynamicObject();
         juce::var offered(envelope);
         envelope->setProperty("suggestions", contents.review.getProperty("suggestions", {}));
-        chat.messages.back().followUps = takeFollowUps(offered);
+        chat.messages.back().followUps = takeFollowUps(offered, chat.aiService.projectSoundNames());
     }
     chat.updateChatDisplay();
     chat.refreshCardPhases(); // a card taken back before the save reads Apply again, not Undo
