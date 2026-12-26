@@ -15,6 +15,7 @@
 // check instead (docs/development/test-layers.md's OscillatorTest/WavetableOscillatorModule*Tests cover
 // their waveform correctness; this is only about staying within [-1, 1] at default/max Level).
 
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/FX/BitcrusherModule.h"
 #include "Modules/FX/ChorusModule.h"
@@ -25,7 +26,6 @@
 #include "Modules/FX/GateModule.h"
 #include "Modules/FX/LimiterModule.h"
 #include "Modules/FX/MultibandCompressorModule.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/PhaserModule.h"
 #include "Modules/FX/PitchShifterModule.h"
 #include "Modules/FX/ReverbModule.h"
@@ -163,7 +163,12 @@ std::vector<ModuleSpec> buildModuleRegistry() {
     specs.push_back({"Gate", [] { return std::make_unique<GateModule>(); }, fx01});
     specs.push_back({"Limiter", [] { return std::make_unique<LimiterModule>(); }, fx01});
     specs.push_back({"Multiband Compressor", [] { return std::make_unique<MultibandCompressorModule>(); }, fx01});
-    specs.push_back({"Parametric EQ", [] { return std::make_unique<ParametricEQModule>(); }, fx01});
+    specs.push_back({"Parametric EQ",
+                     [] {
+                         return std::unique_ptr<ModuleBase>(
+                             dynamic_cast<ModuleBase*>(synth::AIStateMapper::createModule("Parametric EQ").release()));
+                     },
+                     fx01});
     specs.push_back({"Phaser", [] { return std::make_unique<PhaserModule>(); }, fx01});
     specs.push_back({"Pitch Shifter", [] { return std::make_unique<PitchShifterModule>(); }, fx01});
     specs.push_back({"Reverb", [] { return std::make_unique<ReverbModule>(); }, fx01});

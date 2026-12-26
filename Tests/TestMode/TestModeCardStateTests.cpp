@@ -1,9 +1,9 @@
 // A module card is findable by a stable id and reports whether it is selected, through the StateSource seam.
 
 #include "../Macros/MacroContainer/MacroContainerTestHelpers.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "Modules/ADSRModule.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
@@ -118,7 +118,7 @@ TEST(TestModeCardState, AFoldedMacroCardIsFoundAndReportsItsNameAndMembers) {
 
 TEST(TestModeCardState, ACardWithAVisualBufferReportsItsPeak) {
     CardRig rig;
-    const auto eq = addModuleAt(rig.editor, rig.engine, std::make_unique<ParametricEQModule>(), 300, 200);
+    const auto eq = addModuleAt(rig.editor, rig.engine, synth::AIStateMapper::createModule("Parametric EQ"), 300, 200);
     const auto lfo = addModuleAt(rig.editor, rig.engine, std::make_unique<LFOModule>(), 700, 200);
     auto* eqCard = findComponent(rig.editor, eq);
     ASSERT_NE(eqCard, nullptr);
