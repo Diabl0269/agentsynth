@@ -33,6 +33,8 @@ struct SongSteering {
         int build = 0;
         songsteps::StreamEvent done;
     };
+    int rejected = 0; // the build whose song the project refused (SongSession::rejectedResult)
+
     enum class Offer {
         none,
         working,    // the server works out what changes

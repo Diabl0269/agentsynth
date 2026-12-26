@@ -488,6 +488,7 @@ void AIChatComponent::handleUserCancel() {
         return;
     }
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
+    const auto typed = std::exchange(typed_, nullptr);
     cancelRequest();
     for (auto& m : messages)
         if (m.notice)
@@ -497,6 +498,19 @@ void AIChatComponent::handleUserCancel() {
     messages.back().responseMs = elapsed;
     updateChatDisplay();
     inputField.grabKeyboardFocus();
+    if (typed != nullptr && inputField.isEmpty())
+        putBack(*typed);
+}
+
+// The cancelled request goes back where it was typed, with the card and words it replied to.
+void AIChatComponent::putBack(const ChatNotice& typed) {
+    inputField.setText(typed.resendText);
+    updateInputRowHeight(false);
+    if (typed.resendReplyId != 0)
+        cardReply_->begin(typed.resendReplyId);
+    if (typed.resendWords != nullptr)
+        for (const auto& item : typed.resendWords->items)
+            wordReplies_->add(item);
 }
 
 void AIChatComponent::cancelRequest() {

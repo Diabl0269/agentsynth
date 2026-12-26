@@ -40,6 +40,7 @@ struct AIChatComponent::Steer {
     /** After an undo step: the card of messages[index] shows whichever of its songs the project holds. */
     void followUndo(size_t index, const planrevert::PlanSnapshot& current);
     void dropSnapshots(SongSession& session);
+    void rejectedWentIn(size_t index, const Session& session, const ProjectEditResult& edit);
     /** The message field opens or closes with takesMessage(). */
     void syncField();
 
