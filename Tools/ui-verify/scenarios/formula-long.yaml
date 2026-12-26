@@ -30,9 +30,10 @@ steps:
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: box-grown}
   - mark: {check: 3, name: field-grows}
+  - expect: {id: formulaField, hasFocus: true}   # so a box that stays open below did get the Return
   - key: {keys: return}
   - wait: {settleMs: 600}
-  - expect: {id: formulaField, exists: false}
+  - expect: {id: formulaField, exists: false, within_ms: 3000}
   - key: {keys: cmd+z}
   - wait: {settleMs: 600}
   - expect: {id: "card:Wavetable > wavetableTable", text: Formula, within_ms: 3000}

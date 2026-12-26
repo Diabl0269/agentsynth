@@ -3,6 +3,7 @@
 
 #include "WavetableOscillatorModule.h"
 #include "Modules/ParameterText.h"
+#include "WavetableFormulaTable.h"
 
 // Mip geometry sanity: the pyramid must span 1023 harmonics down to 1, and the FFT orders
 // the builder instantiates must cover every mip length.
@@ -271,7 +272,8 @@ int WavetableOscillatorModule::detectPeriod(const float* samples, int numSamples
 // StereoAudio::Declared: with more than two outputs the Auto shape test cannot see the stereo
 // pair — Audio R is the kRightBase block, not ch1. Ships SPLIT.
 WavetableOscillatorModule::WavetableOscillatorModule()
-    : ModuleBase("Wavetable", kNumInputs, kNumOutputs, StereoAudio::Declared) {
+    : ModuleBase("Wavetable", kNumInputs, kNumOutputs, StereoAudio::Declared)
+    , pendingFormula(std::make_unique<wavetable::PendingFormulaTable>()) {
     addParameter(tableParam = new juce::AudioParameterChoice(
                      "table", "Table",
                      {"Basic Shapes", "Harmonic Sweep", "Pulse", "Formant", "Bell", "Digital", "Loaded File"}, 0));
@@ -342,6 +344,8 @@ WavetableOscillatorModule::WavetableOscillatorModule()
     // the audio thread only ever reads it.
     builtInTables();
 }
+
+WavetableOscillatorModule::~WavetableOscillatorModule() = default;
 
 void WavetableOscillatorModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     juce::ignoreUnused(samplesPerBlock);

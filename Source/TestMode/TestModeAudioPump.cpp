@@ -6,7 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "MainComponent/MainComponent.h"
-#include "Modules/FinishesInBackground.h"
+#include "Modules/FinishBackgroundWork.h"
 #include "Modules/MidiKeyboardModule.h"
 #include "TestMode/TestModeComponents.h"
 #include "TestMode/TestModeFeedVisual.h"

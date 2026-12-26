@@ -11,6 +11,8 @@
 #include "Project/DeferredAssetLoads.h"
 #include "Transport/OfflineTransportDriver.h"
 #include "WavetableOscillatorModuleTestFixture.h"
+#include <atomic>
+#include <thread>
 
 namespace {
 
@@ -185,6 +187,34 @@ TEST_F(WavetableOscillatorModuleTest, TheModelSeesOnlyTheStartOfALongFormula) {
     const auto shown = synth::AIStateMapper::graphToJSON(graph, /*forModel=*/true)["nodes"][0]["state"];
     EXPECT_EQ(shown[synth::module_file_keys::kWavetableFormula].toString(), text.substring(0, 200) + "...");
     EXPECT_EQ(wavetable.getFormulaText(), text);
+}
+
+// A plugin host may restore a session on a thread of its own while the message thread brings a table in.
+TEST_F(WavetableOscillatorModuleTest, RestoringOnAnotherThreadIsSafe) {
+    setChoice(*module, "table", WavetableOscillatorModule::kLoadedTableChoice);
+    for (int i = 0; i < 20; ++i) {
+        const auto first = freshLongFormula(), second = freshLongFormula();
+        std::atomic<bool> restored{false};
+        std::thread host([&] {
+            module->setExtraState(stateWithFormula(first));
+            juce::Thread::sleep(i % 5 * 3); // the table of the first arrives now and then, and now and then not
+            module->setExtraState(stateWithFormula(second));
+            restored = true;
+        });
+        EXPECT_TRUE(synth::test::waitUntil([&] { return restored.load(); }));
+        host.join();
+        EXPECT_TRUE(synth::test::waitUntil([&] { return module->getWavetableName() == second; }));
+    }
+}
+
+TEST_F(WavetableOscillatorModuleTest, FinishingOnAnotherThreadGivesTheSoundThereAndTheDisplayLater) {
+    setChoice(*module, "table", WavetableOscillatorModule::kLoadedTableChoice);
+    const auto text = freshLongFormula();
+    module->setExtraState(stateWithFormula(text));
+    std::thread([&] { module->finishBackgroundWork(); }).join();
+    EXPECT_GT(rms(render(*module, 13, 4), 0), 0.05f);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return module->getWavetableName() == text; }));
+    EXPECT_GT(rms(render(*module, 13, 4), 0), 0.05f);
 }
 
 // While a project opens the table is one of its loads: the project counts as loading until it is there.

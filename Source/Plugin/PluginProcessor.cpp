@@ -2,7 +2,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Branding.h"
 #include "Mixer/MixerSends/MixerBusHead.h"
-#include "Modules/FinishesInBackground.h"
+#include "Modules/FinishBackgroundWork.h"
 #include "Music/SongKey.h"
 #include "PluginEditor.h"
 #include "UserSettings.h"
@@ -95,14 +95,17 @@ void AgentSynthAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
 }
 
 void AgentSynthAudioProcessor::setNonRealtime(bool isNonRealtime) noexcept {
+    // The VST3 wrapper says it again before every block.
+    if (isNonRealtime == this->isNonRealtime())
+        return;
     juce::AudioProcessor::setNonRealtime(isNonRealtime);
     finishBackgroundWorkForOfflineRender();
 }
 
 // A host's bounce does not wait for a table made in the background, so what is still being made is finished before its
-// first block. The modules are the message thread's: a host that prepares elsewhere keeps the live behaviour.
+// first block: a bounce is announced, prepared or given its state on whatever thread the host uses.
 void AgentSynthAudioProcessor::finishBackgroundWorkForOfflineRender() {
-    if (isNonRealtime() && juce::MessageManager::existsAndIsCurrentThread())
+    if (isNonRealtime())
         synth::finishBackgroundWork(engine.getGraph());
 }
 

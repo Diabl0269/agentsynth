@@ -76,8 +76,8 @@ TablePtr buildFormulaTable(const synth::shapes::ShapeFormula& formula, const std
     return TablePtr(std::move(table));
 }
 
-// Shared by the oscillator, the worker and the message that brings the table back. The worker touches only this, so an
-// oscillator deleted meanwhile is harmless. `install` belongs to the message thread.
+// Shared by the oscillator, the worker and the message that brings the table back. The worker and that message touch
+// only this, so an oscillator deleted meanwhile is harmless.
 struct PendingFormulaTable::Request {
     Request(const synth::shapes::ShapeFormula& f, Install i)
         : formula(f)
@@ -92,10 +92,27 @@ struct PendingFormulaTable::Request {
         return built;
     }
 
+    // Off the message thread the table reaches the sound only, so the message still on its way installs it once more.
+    void deliver() {
+        const auto finished = table();
+        const std::lock_guard<std::mutex> lock(installing);
+        if (finished == nullptr || cancelled.load() || installed.load())
+            return;
+        install(finished);
+        installed.store(juce::MessageManager::existsAndIsCurrentThread());
+    }
+
+    // Returns once an install under way has ended, so the oscillator can go after it.
+    void cancel() {
+        cancelled.store(true);
+        const std::lock_guard<std::mutex> lock(installing);
+    }
+
     const synth::shapes::ShapeFormula formula;
-    Install install;
-    std::atomic<bool> cancelled{false};
-    std::mutex building; // guards built
+    const Install install;
+    std::atomic<bool> cancelled{false}, installed{false};
+    std::mutex building;   // guards built
+    std::mutex installing; // held while install runs
     TablePtr built;
 };
 
@@ -104,29 +121,45 @@ PendingFormulaTable::PendingFormulaTable() = default;
 // The threads go last and with the last oscillator that used them; what they still build was cancelled, so they stop.
 PendingFormulaTable::~PendingFormulaTable() { cancel(); }
 
+std::shared_ptr<PendingFormulaTable::Request> PendingFormulaTable::swapRequest(std::shared_ptr<Request> next) {
+    const std::lock_guard<std::mutex> lock(requestLock_);
+    return std::exchange(request_, std::move(next));
+}
+
+std::shared_ptr<PendingFormulaTable::Request> PendingFormulaTable::currentRequest() const {
+    const std::lock_guard<std::mutex> lock(requestLock_);
+    return request_;
+}
+
+bool PendingFormulaTable::isPending() const {
+    const auto request = currentRequest();
+    return request != nullptr && !request->installed.load();
+}
+
 void PendingFormulaTable::cancel() {
-    if (request_ != nullptr)
-        request_->cancelled.store(true);
-    request_.reset();
+    if (const auto request = swapRequest(nullptr))
+        request->cancel();
 }
 
 // While a project opens on screen its own worker makes the table, so the project counts as loading until it is there.
-TablePtr PendingFormulaTable::start(const synth::shapes::ShapeFormula& formula, const void* owner, Install install) {
+TablePtr PendingFormulaTable::start(const synth::shapes::ShapeFormula& formula, const void* owner,
+                                    const std::function<void()>& meanwhile, Install install) {
     cancel();
     if (synth::shapes::ShapeFormulaGrid(formula).work(kFrameSize, framesFor(formula)) <= kQuickWork)
         return buildFormulaTable(formula);
     if (auto table = recentTables().find(formula.getText()))
         return table;
 
-    request_ = std::make_shared<Request>(formula, std::move(install));
-    const auto arrive = [this, request = std::weak_ptr<Request>(request_)] {
-        // Not cancelled means `this` is alive. A finished request is not request_ any more, and a newer one may be.
-        const auto held = request.lock();
-        if (held != nullptr && !held->cancelled.load() && held == request_)
-            finish();
+    meanwhile();
+    const auto request = std::make_shared<Request>(formula, std::move(install));
+    if (const auto replaced = swapRequest(request))
+        replaced->cancel(); // another thread started one since
+    const auto arrive = [waiting = std::weak_ptr<Request>(request)] {
+        if (const auto held = waiting.lock())
+            held->deliver();
     };
     if (auto* loads = synth::DeferredAssetLoads::active()) {
-        loads->enqueue(synth::DeferredAssetLoads::Kind::Wavetable, owner, [request = request_, arrive] {
+        loads->enqueue(synth::DeferredAssetLoads::Kind::Wavetable, owner, [request, arrive] {
             request->table();
             return synth::DeferredAssetLoads::Install(arrive);
         });
@@ -134,7 +167,7 @@ TablePtr PendingFormulaTable::start(const synth::shapes::ShapeFormula& formula, 
     }
     if (workers_ == nullptr)
         workers_ = std::make_unique<juce::SharedResourcePointer<Workers>>();
-    (*workers_)->pool.addJob([request = request_, arrive] {
+    (*workers_)->pool.addJob([request, arrive] {
         if (request->table() != nullptr)
             juce::MessageManager::callAsync(arrive);
     });
@@ -142,11 +175,8 @@ TablePtr PendingFormulaTable::start(const synth::shapes::ShapeFormula& formula, 
 }
 
 void PendingFormulaTable::finish() {
-    if (request_ == nullptr)
-        return;
-    const auto request = std::move(request_);
-    if (auto table = request->table(); table != nullptr && request->install)
-        request->install(std::move(table));
+    if (const auto request = currentRequest())
+        request->deliver();
 }
 
 } // namespace wavetable

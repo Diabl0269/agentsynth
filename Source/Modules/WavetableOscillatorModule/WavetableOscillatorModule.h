@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../FinishesInBackground.h"
 #include "../GateEdges.h"
 #include "../ModTargetList.h"
 #include "../ModuleBase.h"
@@ -8,7 +7,7 @@
 #include "../UnisonMix.h"
 #include "../UnisonVoicing.h"
 #include "../VoiceCountSource.h"
-#include "WavetableFormulaTable.h"
+#include "WavetableTableBuilder.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -37,8 +36,7 @@
 */
 class WavetableOscillatorModule
     : public ModuleBase
-    , public synth::VoiceCountSource
-    , public synth::FinishesInBackground {
+    , public synth::VoiceCountSource {
 public:
     // -------------------------------------------------------------------------
     // Channel map
@@ -163,6 +161,7 @@ public:
     using TableBuilder = wavetable::TableBuilder;
 
     WavetableOscillatorModule();
+    ~WavetableOscillatorModule() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
 
@@ -241,7 +240,7 @@ public:
        wants it heard also picks "Loaded File". A long one keeps the old sound until its table is made. Message thread.
      */
     void setFormula(const synth::shapes::ShapeFormula& formula);
-    void finishBackgroundWork() override { pendingFormula.finish(); }
+    void finishBackgroundWork() override;
     /** The formula the loaded table was made from; empty when it came from a file or there is none. */
     juce::String getFormulaText() const { return formulaText_; }
 
@@ -928,7 +927,7 @@ private:
     juce::File pendingFile, missingFile; // message thread only: a decode in flight; a restored file that would not load
     juce::String formulaText_;           // message thread only: empty unless messageLoadedTable was made from it
     int fileLoadSerial = 0;              // message thread only: bumped by every load request
-    wavetable::PendingFormulaTable pendingFormula; // formulaText_'s table while it is being made
+    std::unique_ptr<wavetable::PendingFormulaTable> pendingFormula; // never null; makes formulaText_'s table
 
     // Wavetable folder browser (message thread only)
     juce::File wavetableFolder;

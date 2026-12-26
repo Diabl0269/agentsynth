@@ -55,8 +55,13 @@ void FormulaField::setFormula(const juce::String& formula) { setText(laidOut(for
 juce::String FormulaField::getFormula() const { return getText().removeCharacters("\n"); }
 
 void FormulaField::setTextFont(const juce::Font& font) {
+    if (font == getFont())
+        return; // it lays the whole text out again
     applyFontToAllText(font);
-    setIndents(7, juce::jmax(0, (kOneLineHeight - (int)std::ceil(font.getHeight())) / 2 - getBorder().getTop()));
+    // The room above and below is border, not indent: text that scrolls keeps it at both ends.
+    const int room = juce::jmax(1, (kOneLineHeight - (int)std::ceil(font.getHeight())) / 2);
+    setBorder({room, 1, room, 3});
+    setIndents(7, 0);
 }
 
 int FormulaField::textLines() const {

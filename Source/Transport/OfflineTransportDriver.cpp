@@ -1,7 +1,7 @@
 #include "OfflineTransportDriver.h"
 
 #include "AudioEngine/AudioEngine.h"
-#include "Modules/FinishesInBackground.h"
+#include "Modules/FinishBackgroundWork.h"
 #include <cmath>
 
 namespace synth {
