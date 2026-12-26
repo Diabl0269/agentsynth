@@ -45,6 +45,8 @@ public:
         /** Drum Kit and Sampler: a control moved (another pad shown, a handle dragged), and with it where its cables
          * end. */
         std::function<void()> cableEndsMove;
+        /** Sampler: called just before the handles leave or rejoin the wave, so their cables glide. */
+        std::function<void()> cableEndsGlide;
         /** Drum Kit: true when the card-local point is on a parked cable's dot, which a press passes through the pad
          *  grid to the card to pick up. */
         std::function<bool(juce::Point<int> cardLocal)> isParkedCableDot;

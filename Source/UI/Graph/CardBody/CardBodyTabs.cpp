@@ -111,20 +111,24 @@ juce::Component* CardBody::tabButtonOf(const juce::Component& widget) const {
 }
 
 void CardBody::setParkedTabDots(const std::vector<juce::Point<float>>& dots) {
-    for (const auto& group : plan_.tabGroups) {
-        auto* strip = dynamic_cast<synth::ui::CardSegmentedSwitch*>(group.strip);
-        if (strip == nullptr)
-            continue;
-        for (int i = 0; i < strip->getNumSegments(); ++i) {
+    const auto mark = [&](synth::ui::CardSegmentedSwitch& strip) {
+        for (int i = 0; i < strip.getNumSegments(); ++i) {
             bool parked = false;
-            if (!dots.empty() && strip->isVisible()) {
-                const auto segment = strip->getSegment(i)->getBounds().toFloat();
+            if (!dots.empty() && strip.isVisible()) {
+                const auto segment = strip.getSegment(i)->getBounds().toFloat();
                 for (const auto& dot : dots)
-                    parked = parked || segment.contains(strip->getLocalPoint(&host_->hostComponent(), dot));
+                    parked = parked || segment.contains(strip.getLocalPoint(&host_->hostComponent(), dot));
             }
-            strip->setSegmentDotParked(i, parked);
+            strip.setSegmentDotParked(i, parked);
         }
-    }
+    };
+    for (const auto& group : plan_.tabGroups)
+        if (auto* strip = dynamic_cast<synth::ui::CardSegmentedSwitch*>(group.strip))
+            mark(*strip);
+    // A choice drawn as segments takes a parked dot too (the Sampler's Mode row).
+    for (const auto& item : plan_.items)
+        if (auto* segmented = dynamic_cast<synth::ui::CardSegmentedSwitch*>(item.widget))
+            mark(*segmented);
 }
 
 } // namespace synth

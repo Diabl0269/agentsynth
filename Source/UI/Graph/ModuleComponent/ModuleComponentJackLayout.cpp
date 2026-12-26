@@ -118,7 +118,7 @@ std::vector<int> ModuleComponent::drawnInputJackIndices() const {
     std::vector<ModulationTarget> fresh;
     if (auto* mb = dynamic_cast<ModuleBase*>(module))
         for (const auto& target : modulationTargetsForPass(fresh))
-            if (target.knobOnly)
+            if (target.knobOnly || handleFor(target) != nullptr) // a handle's cable parks, it takes no row either
                 knobOnly.push_back(mb->mapInputChannel(target.channelIndex).visibleJackIndex);
     for (int i = 0; i < visible; ++i)
         if (!isInputJackKnobBound(i) && std::find(knobOnly.begin(), knobOnly.end(), i) == knobOnly.end())

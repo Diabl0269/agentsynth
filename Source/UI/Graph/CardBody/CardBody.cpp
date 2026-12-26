@@ -31,6 +31,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Graph/RestoreGlideKey.h"
@@ -596,6 +597,11 @@ void CardBody::createSegmented(CardBodyItem& item, juce::RangedAudioParameter& p
     widgets_.add(segmented);
     segmented->setComponentID(param.getName(100));
     segmented->setTooltip(param.getName(100));
+    // A parked cable's dot can sit on a segment (the Sampler's Mode row): the press passes to the card.
+    segmented->setLabelClearLeft((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) + 4);
+    segmented->declinesPress = [this, segmented](juce::Point<int> p) {
+        return host_->parkedDotChannelAt(host_->hostComponent().getLocalPoint(segmented, p)).has_value();
+    };
     host_->hostComponent().addAndMakeVisible(segmented);
     host_->bindLearnableControl(*segmented, &param, item.node);
     auto* attachment =

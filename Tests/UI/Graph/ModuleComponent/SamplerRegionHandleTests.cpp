@@ -4,11 +4,17 @@
 // while Start and End were knobs. Everything goes through the real card and the real mouse and key handlers.
 
 #include "../../../Modules/Sampler/SamplerTestWavs.h"
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../CardBody/CardBodyTestHelpers.h"
+#include "../GraphEditor/GraphEditorTestHelpers.h"
+#include "Modules/LFOModule.h"
 #include "Modules/SamplerModule.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/GraphEditor/CableEndGlide.h"
+#include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -329,4 +335,203 @@ TEST(SamplerRegionHandle, TheLineDragsWhereACableWouldLandWhileNothingIsCabled) 
     EXPECT_NEAR(scene.value("start"), 0.3f, 0.01f) << "no cable, no dot: the line is the handle's";
     drag(scene.end(), 0.7, scene.end().landingPoint().y);
     EXPECT_NEAR(scene.value("end"), 0.7f, 0.01f);
+}
+
+namespace {
+
+// An LFO cabled to the Sampler's Start, and where that cable is drawn.
+struct StartCable {
+    Scene& scene;
+    explicit StartCable(Scene& s)
+        : scene(s) {
+        const auto lfo = scene.canvas.add(std::make_unique<LFOModule>(), 0, 500);
+        scene.canvas.engine.addModRouting(lfo, 0, scene.id, SamplerModule::kPositionCVCh);
+        scene.canvas.editor.updateComponents();
+        scene.canvas.editor.timerCallback();
+    }
+    GraphEditor::VisibleCable cable() const {
+        for (const auto& c : scene.canvas.editor.buildVisibleCables())
+            if (c.destNodeId == scene.id.uid && c.destChannel == SamplerModule::kPositionCVCh)
+                return c;
+        ADD_FAILURE() << "no cable into Start";
+        return {};
+    }
+    juce::Point<int> endOnCard() const { return (cable().p2 - scene.card().getPosition().toFloat()).roundToInt(); }
+};
+
+void setMode(Scene& scene, bool instrument) {
+    findParameterByID(&scene.sampler(), "playMode")->setValueNotifyingHost(instrument ? 1.0f : 0.0f);
+    scene.card().getCardBody()->flushPendingConditionUpdate();
+    scene.canvas.editor.timerCallback();
+}
+
+// The parked dot sits on `control`, a press there goes to the card, and it picks the cable up.
+void expectParkedAndPickable(Scene& scene, const StartCable& start, juce::Component& control) {
+    ASSERT_TRUE(start.cable().parkedEnd);
+    const auto dot = start.endOnCard();
+    const auto area = scene.card().getLocalArea(&control, control.getLocalBounds());
+    EXPECT_TRUE(area.contains(dot)) << dot.toString() << " outside " << area.toString();
+    ASSERT_TRUE(scene.card().parkedDotChannelAt(dot).has_value());
+    EXPECT_EQ(scene.card().getComponentAt(dot), &scene.card()) << "the press reaches the card";
+    scene.card().mouseDown(makeModuleClickWithMods(scene.card(), dot, plainLeftClick()));
+    EXPECT_TRUE(scene.canvas.editor.isCableDragFrom(scene.card()));
+    scene.canvas.editor.cancelLiveDragGestures();
+}
+
+juce::Component& sampleSegment(Scene& scene) {
+    auto* mode = dynamic_cast<synth::ui::CardSegmentedSwitch*>(scene.card().getCardBody()->findWidget("playMode"));
+    return *mode->getSegment(SamplerModule::kModeSample);
+}
+
+} // namespace
+
+TEST(SamplerRegionHandle, ACableOnStartParksOnTheSampleSegmentInInstrumentMode) {
+    Scene scene;
+    Scene bare;
+    StartCable start(scene);
+    const auto onHandle = start.cable().p2;
+    EXPECT_FALSE(start.cable().parkedEnd);
+
+    setMode(scene, true);
+    setMode(bare, true);
+    expectParkedAndPickable(scene, start, sampleSegment(scene));
+    EXPECT_EQ(scene.card().getHeight(), bare.card().getHeight()) << "no jack row appears for it";
+
+    setMode(scene, false);
+    EXPECT_FALSE(start.cable().parkedEnd);
+    EXPECT_LT(start.cable().p2.getDistanceFrom(onHandle), 0.5f) << "back on the handle";
+}
+
+TEST(SamplerRegionHandle, ACableOnStartParksOnLoadSampleUntilASampleArrives) {
+    Scene scene(false);
+    StartCable start(scene);
+    expectParkedAndPickable(scene, start, scene.chrome().getLoadSampleButton());
+
+    scene.sampler().installSample(sampler_test::makeSample(kFrames, 1, 44100.0, [](int, int) { return 0.25f; }), false);
+    scene.chrome().poll();
+    scene.canvas.editor.timerCallback();
+    EXPECT_FALSE(start.cable().parkedEnd);
+    EXPECT_LT(start.cable().p2.getDistanceFrom(scene.card().getPosition().toFloat() +
+                                               scene.start().getPosition().toFloat() + scene.start().landingPoint()),
+              0.5f);
+}
+
+TEST(SamplerRegionHandle, TheStartCableGlidesToTheModeRow) {
+    Scene scene;
+    StartCable start(scene);
+    const auto onHandle = start.cable().p2;
+
+    FadeAnimateGuard guard;
+    setMode(scene, true);
+    auto& glide = graph_editor_paint::CanvasMemo::of(scene.canvas.editor)->cableEndGlide();
+    ASSERT_TRUE(glide.isLive());
+    EXPECT_LT(start.cable().p2.getDistanceFrom(onHandle), 0.5f) << "the first frame has not moved";
+    glide.completeForTest();
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_GT(start.cable().p2.getDistanceFrom(onHandle), 20.0f);
+}
+
+namespace {
+
+// The "No sound" warning on the card, found by the words it says; null until there has been one.
+juce::Component* pastEndWarning(Scene& scene) {
+    for (auto* child : scene.card().getChildren())
+        if (child->getTitle() == "No sound: Start is past End")
+            return child;
+    return nullptr;
+}
+
+// The values modulation would move to, set directly (only modulation may cross the handles), and one ring frame.
+void crossTo(Scene& scene, float end) {
+    scene.set("end", end);
+    scene.card().tickModulationRings();
+}
+
+} // namespace
+
+TEST(SamplerRegionHandle, TheNoSoundWarningIsHeldSoAFastLfoNeverStrobesIt) {
+    FadeAnimateGuard guard;
+    Scene scene;
+    scene.set("start", 0.5f);
+    StartCable start(scene);
+    crossTo(scene, 0.8f);
+    EXPECT_EQ(pastEndWarning(scene), nullptr) << "nothing exists before the first crossing";
+
+    crossTo(scene, 0.4f);
+    auto* warning = pastEndWarning(scene);
+    ASSERT_NE(warning, nullptr);
+    EXPECT_TRUE(warning->isVisible());
+    EXPECT_LT(warning->getAlpha(), 1.0f) << "it fades in";
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    auto* hold = dynamic_cast<juce::Timer*>(warning);
+    ASSERT_NE(hold, nullptr);
+    EXPECT_FALSE(hold->isTimerRunning());
+
+    crossTo(scene, 0.8f);
+    EXPECT_TRUE(warning->isVisible()) << "held after the crossing ends";
+    EXPECT_EQ(warning->getAlpha(), 1.0f);
+    ASSERT_TRUE(hold->isTimerRunning());
+    EXPECT_EQ(hold->getTimerInterval(), 600);
+
+    crossTo(scene, 0.4f);
+    EXPECT_FALSE(hold->isTimerRunning()) << "crossed again: the hold starts over";
+    crossTo(scene, 0.8f);
+    hold->timerCallback(); // the 600 ms are up
+    EXPECT_FALSE(hold->isTimerRunning());
+    EXPECT_TRUE(warning->isVisible()) << "it fades out";
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_FALSE(warning->isVisible());
+}
+
+TEST(SamplerRegionHandle, UnderReduceMotionTheWarningDoesNotFadeButIsStillHeld) {
+    FadeAnimateGuard guard(synth::ui::AnimationMode::reduced);
+    Scene scene;
+    scene.set("start", 0.5f);
+    StartCable start(scene);
+    crossTo(scene, 0.4f);
+    auto* warning = pastEndWarning(scene);
+    ASSERT_NE(warning, nullptr);
+    EXPECT_EQ(warning->getAlpha(), 1.0f);
+    crossTo(scene, 0.8f);
+    EXPECT_TRUE(warning->isVisible());
+    auto* hold = dynamic_cast<juce::Timer*>(warning);
+    ASSERT_TRUE(hold != nullptr && hold->isTimerRunning());
+    hold->timerCallback();
+    EXPECT_FALSE(warning->isVisible()) << "gone at once";
+}
+
+TEST(SamplerRegionHandle, TwoCablesIntoStartAddUpForTheNoSoundWarning) {
+    Scene scene;
+    scene.set("start", 0.2f);
+    scene.set("end", 0.7f);
+    AudioEngine::ModulationDisplayInfo cable;
+    cable.destNodeID = scene.id;
+    cable.destChannelIndex = SamplerModule::kPositionCVCh;
+    cable.modSignalValue = 0.3f;
+
+    // Either cable alone leaves Start at 50 %, short of End; together they put it at 80 %, past it.
+    scene.card().syncPastEndNotice({cable});
+    EXPECT_EQ(pastEndWarning(scene), nullptr);
+    scene.card().syncPastEndNotice({cable, cable});
+    ASSERT_NE(pastEndWarning(scene), nullptr);
+    EXPECT_TRUE(pastEndWarning(scene)->isVisible());
+}
+
+TEST(SamplerRegionHandle, UncablingACrossedHandleEndsTheNoSoundWarning) {
+    Scene scene;
+    scene.set("start", 0.5f);
+    StartCable start(scene);
+    crossTo(scene, 0.4f);
+    auto* warning = pastEndWarning(scene);
+    ASSERT_NE(warning, nullptr);
+
+    for (const auto& info : scene.canvas.engine.getModulationDisplayInfo())
+        scene.canvas.engine.removeModRouting(info.attenuverterNodeID);
+    scene.canvas.editor.updateComponents();
+    scene.canvas.editor.timerCallback();
+    scene.card().tickModulationRings();
+    auto* hold = dynamic_cast<juce::Timer*>(warning);
+    ASSERT_TRUE(hold != nullptr && hold->isTimerRunning()) << "no cable, so nothing is crossed any more";
+    hold->timerCallback();
+    EXPECT_FALSE(warning->isVisible());
 }

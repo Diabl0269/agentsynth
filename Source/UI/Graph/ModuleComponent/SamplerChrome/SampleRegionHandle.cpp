@@ -283,15 +283,48 @@ void SampleRegionHandle::paintModulatedLine(juce::Graphics& g, juce::Rectangle<i
     g.drawDashedLine({x + 0.5f, (float)track.getY(), x + 0.5f, (float)track.getBottom()}, dashes, 2, 1.5f);
 }
 
-void SampleRegionHandle::paintPastEnd(juce::Graphics& g, juce::Rectangle<int> track,
-                                      const juce::Component& themeSource) {
-    const auto& colors = synth::theme::themeOf(themeSource).colors;
-    const auto box = track.toFloat().withSizeKeepingCentre(juce::jmin(230.0f, (float)track.getWidth()), 20.0f);
+PastEndNotice::PastEndNotice() {
+    setTitle("No sound: Start is past End");
+    setInterceptsMouseClicks(false, false);
+}
+
+void PastEndNotice::setCrossed(bool crossed) {
+    if (crossed) {
+        stopTimer();
+        show(true);
+    } else if (fade_.isShown() && !isTimerRunning()) {
+        startTimer(kHoldMs);
+    }
+}
+
+void PastEndNotice::dismiss() {
+    stopTimer();
+    show(false);
+}
+
+void PastEndNotice::setTrack(juce::Rectangle<int> track) {
+    setBounds(track.withSizeKeepingCentre(juce::jmin(230, track.getWidth()), 20));
+}
+
+void PastEndNotice::timerCallback() {
+    stopTimer();
+    show(false);
+}
+
+void PastEndNotice::show(bool shown) {
+    if (prefersReducedMotion())
+        fade_.snapTo(shown);
+    else
+        fade_.setShown(shown);
+}
+
+void PastEndNotice::paint(juce::Graphics& g) {
+    const auto& colors = synth::theme::themeOf(*this).colors;
     g.setColour(colors.bg1.withAlpha(0.92f));
-    g.fillRoundedRectangle(box, 4.0f);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
     g.setColour(colors.textPrimary);
     g.setFont(12.0f);
-    g.drawText("No sound: Start is past End", box, juce::Justification::centred, false);
+    g.drawText(getTitle(), getLocalBounds(), juce::Justification::centred, false);
 }
 
 } // namespace synth::ui

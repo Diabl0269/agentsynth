@@ -6,6 +6,7 @@
 
 #include "Modules/SamplerModule.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -35,6 +36,10 @@ public:
     /** The control Tab reaches just before these handles. */
     void setTabAfter(juce::Component* control) noexcept { tabAfter_ = control; }
     juce::Component* getTabAfter() const noexcept { return tabAfter_; }
+    /** False while the wave has no handle (no sample yet, Instrument mode): a cable then parks elsewhere. The intent,
+     *  not the visibility, so it is right from the first frame of the fade. */
+    void setOnWave(bool onWave) noexcept { onWave_ = onWave; }
+    bool isOnWave() const noexcept { return onWave_; }
     /** The waveform's rectangle in the parent's coordinates; the handle places itself over it. */
     void setTrack(juce::Rectangle<int> track);
     /** Re-places the handle from the value shown now. Call after a value set without notification. */
@@ -61,9 +66,6 @@ public:
 
     /** The dashed line at where modulation moves a handle, in the parent's coordinates. */
     static void paintModulatedLine(juce::Graphics& g, juce::Rectangle<int> track, float x, juce::Colour colour);
-    /** The warning drawn over the wave while modulation puts Start past End. */
-    static void paintPastEnd(juce::Graphics& g, juce::Rectangle<int> track, const juce::Component& themeSource);
-
     bool hitTest(int x, int y) override;
     void paint(juce::Graphics& g) override;
     void valueChanged() override;
@@ -93,6 +95,7 @@ private:
     SampleRegionHandle* partner_ = nullptr;
     juce::Component::SafePointer<juce::Component> tabAfter_;
     juce::Rectangle<int> track_;
+    bool onWave_ = false;
     juce::Label caption_;
     std::optional<juce::Slider::ScopedDragNotification> drag_; ///< Engaged for a whole drag.
     double dragStartValue_ = 0.0;
@@ -101,6 +104,31 @@ private:
     std::unique_ptr<juce::SliderParameterAttachment> attachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SampleRegionHandle)
+};
+
+// "No sound: Start is past End", over the wave while modulation puts Start past End. A fast LFO crosses the handles
+// several times a second, so it fades in, stays for kHoldMs after the last crossing and then fades out; under Reduce
+// Motion it appears and goes without the fade. The timer runs only for that hold.
+class PastEndNotice
+    : public juce::Component
+    , public juce::Timer {
+public:
+    static constexpr int kHoldMs = 600;
+
+    PastEndNotice();
+    /** Called each ring frame with whether the handles are crossed now. */
+    void setCrossed(bool crossed);
+    /** Goes now, without the hold: the handles themselves have left the wave. */
+    void dismiss();
+    /** Places it in the middle of the waveform, `track` in the parent's coordinates. */
+    void setTrack(juce::Rectangle<int> track);
+    void timerCallback() override;
+    void paint(juce::Graphics& g) override;
+
+private:
+    void show(bool shown);
+
+    FadeVisibility fade_{this};
 };
 
 } // namespace synth::ui

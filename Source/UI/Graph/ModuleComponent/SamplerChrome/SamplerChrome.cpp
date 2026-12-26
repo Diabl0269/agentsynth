@@ -33,6 +33,10 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     auto& card = *host_.card;
     loadButton_.setTooltip("Load an audio file (WAV, AIFF, FLAC, Ogg) into this Sampler");
     loadButton_.onClick = [this] { launchSampleChooser(); };
+    // A press on a parked cable's dot goes to the card, which starts the cable drag.
+    loadButton_.declinesPress = [this](juce::Point<int> p) {
+        return host_.isParkedCableDot && host_.isParkedCableDot(host_.card->getLocalPoint(&loadButton_, p));
+    };
     nameLabel_.setJustificationType(juce::Justification::centredLeft);
     nameLabel_.setMinimumHorizontalScale(0.7f);
     row_.defaultCaption = [this] {
@@ -59,6 +63,7 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     refreshSampleLabel();
     applyMode(isInstrumentMode(), false);
     MissingSoundNotice::sync(notice_, sampler_, card);
+    built_ = true;
 }
 
 // Over the waveform and after the Load row in the card's children; Tab's order is set by setTabAfter.
@@ -86,12 +91,34 @@ void SamplerChrome::createHandles() {
 
 void SamplerChrome::syncHandles(bool animate) {
     const bool shown = !isInstrumentMode() && sampler_.getSample() != nullptr;
+    // Cables leave or rejoin with the handles; nothing to tell while the card is still being built.
+    const bool moved = built_ && startHandle_->isOnWave() != shown;
+    if (moved && animate && host_.cableEndsGlide)
+        host_.cableEndsGlide();
+    if (!shown && pastEnd_ != nullptr)
+        pastEnd_->dismiss();
+    startHandle_->setOnWave(shown);
+    endHandle_->setOnWave(shown);
     if (animate)
         handleFade_->setShown(shown);
     else
         handleFade_->snapTo(shown);
     startHandle_->syncPosition();
     endHandle_->syncPosition();
+    if (moved && host_.cableEndsMove)
+        host_.cableEndsMove();
+}
+
+void SamplerChrome::setStartPastEnd(bool crossed) {
+    if (pastEnd_ == nullptr) {
+        if (!crossed)
+            return;
+        pastEnd_ = std::make_unique<PastEndNotice>();
+        host_.card->addChildComponent(*pastEnd_);
+        pastEnd_->toBehind(startHandle_.get()); // the flags stay on top
+        pastEnd_->setTrack(waveform_.getBounds());
+    }
+    pastEnd_->setCrossed(crossed);
 }
 
 void SamplerChrome::releaseBindings() {
@@ -145,6 +172,8 @@ int SamplerChrome::layout(int y, int contentX, int contentW, int narrowX, int na
     waveform_.setBounds(contentX, y, contentW, kWaveformHeight);
     startHandle_->setTrack(waveform_.getBounds());
     endHandle_->setTrack(waveform_.getBounds());
+    if (pastEnd_ != nullptr)
+        pastEnd_->setTrack(waveform_.getBounds());
     const int buttonWidth = juce::jmax(96, narrowW / 2);
     const int loadY = y + kWaveformHeight + kSectionGap;
     loadButton_.setBounds(narrowX, loadY, buttonWidth, kRowHeight);

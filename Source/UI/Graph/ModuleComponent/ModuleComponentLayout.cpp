@@ -17,11 +17,14 @@
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
@@ -488,6 +491,33 @@ std::optional<juce::Point<float>> ModuleComponent::foldedJackCentre(int destChan
         return gutterInputJackCentre(drawn, jack).toFloat();
     }
     return std::nullopt;
+}
+
+// The Sampler handle `target` drives, shown or not; null for any other target.
+const synth::ui::SampleRegionHandle* ModuleComponent::handleFor(const ModulationTarget& target) const {
+    const auto* mb = dynamic_cast<const ModuleBase*>(module);
+    const auto* param = mb != nullptr ? mb->parameterForModTarget(target) : nullptr;
+    const int si = param != nullptr ? sliderParams.indexOf(const_cast<juce::RangedAudioParameter*>(param)) : -1;
+    return si >= 0 ? dynamic_cast<const synth::ui::SampleRegionHandle*>(sliders[si]) : nullptr;
+}
+
+// The control that brings a Sampler handle back: the Mode row's Sample segment in Instrument mode, else (no sample
+// yet) Load Sample. The top of the wave's place when neither is on the card.
+std::optional<std::pair<juce::Rectangle<int>, int>> ModuleComponent::parkedHandlePlace() const {
+    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
+    if (chrome == nullptr)
+        return std::nullopt;
+    const juce::Component* control = &chrome->getLoadSampleButton();
+    if (chrome->isInstrumentMode()) {
+        auto* mode = cardBody_ != nullptr
+                         ? dynamic_cast<synth::ui::CardSegmentedSwitch*>(cardBody_->findWidget("playMode"))
+                         : nullptr;
+        control = mode != nullptr ? mode->getSegment(SamplerModule::kModeSample) : nullptr;
+    }
+    if (control != nullptr && control->isVisible() &&
+        (control->getParentComponent() == this || control->getParentComponent()->isVisible()))
+        return std::pair{getLocalArea(control, control->getLocalBounds()), 0};
+    return std::pair{juce::Rectangle<int>(), chrome->getStartHandle().getTrack().getY()};
 }
 
 // The knob `target` binds, shown or not, when it sits in a tab section; null for any other target. Only a bound

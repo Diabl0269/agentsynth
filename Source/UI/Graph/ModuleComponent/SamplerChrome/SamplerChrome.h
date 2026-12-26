@@ -24,6 +24,7 @@ namespace synth::ui {
 
 class MissingSoundNotice;
 class ModMatrixPicker;
+class PastEndNotice;
 class SampleRegionHandle;
 
 class SamplerChrome : public InstrumentChrome {
@@ -42,6 +43,8 @@ public:
     void releaseBindings() override;
 
     bool isInstrumentMode() const;
+    /** Whether modulation has Start at or past End now (PastEndNotice, made on the first time). */
+    void setStartPastEnd(bool crossed);
     /** The loaded sample's file-name label, for the card's accessibility pass. */
     juce::Label& getSampleNameLabel() noexcept { return nameLabel_; }
 
@@ -104,7 +107,15 @@ private:
     Host host_;
     SamplerModule& sampler_;
     SampleWaveformComponent waveform_;
-    juce::TextButton loadButton_{"Load Sample..."};
+    struct LoadButton : juce::TextButton {
+        using juce::TextButton::TextButton;
+        std::function<bool(juce::Point<int>)> declinesPress;
+        bool hitTest(int x, int y) override {
+            return !(declinesPress && declinesPress({x, y})) && juce::TextButton::hitTest(x, y);
+        }
+    };
+    LoadButton loadButton_{"Load Sample..."};
+    bool built_ = false;
     juce::Label nameLabel_{"Sample", juce::String()};
     InstrumentPickerRow row_;
     std::unique_ptr<juce::TextButton> editMapButtonOwned_; // a CardEditorKeyButton, made in the .cpp
@@ -120,6 +131,7 @@ private:
     std::unique_ptr<SampleRegionHandle> startHandle_;
     std::unique_ptr<SampleRegionHandle> endHandle_;
     std::unique_ptr<FadeVisibility> handleFade_;
+    std::unique_ptr<PastEndNotice> pastEnd_;
     int dragFileCount_ = 0;
     int shownSampleGeneration_ = -1;
 

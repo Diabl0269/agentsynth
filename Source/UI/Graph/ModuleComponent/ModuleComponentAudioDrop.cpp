@@ -59,6 +59,8 @@ void ModuleComponent::createSamplerControls() {
             syncModDotButtons();
             owner.notifyModuleContentChanged();
         };
+        host.cableEndsGlide = [this] { glideCableEnds(); };
+        host.isParkedCableDot = [this](juce::Point<int> p) { return parkedDotChannelAt(p).has_value(); };
         instrumentChrome_ = std::make_unique<synth::ui::SamplerChrome>(host, *sampler);
     } else if (auto* kit = dynamic_cast<DrumKitModule*>(module)) {
         // The body re-reads its conditions when the instrument changes.

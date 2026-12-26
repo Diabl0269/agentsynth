@@ -51,6 +51,7 @@ class MorphShapesCard;       // Forward declaration — see MorphShapesCard/Morp
 class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
+class SampleRegionHandle;    // Forward declaration — see SamplerChrome/SampleRegionHandle.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
@@ -236,7 +237,10 @@ private:
     std::optional<juce::Point<float>> knobAnchorForVisibleInputJack(int index) const;
     const juce::Component* moreRowButtonForKnobOnlyJack(int index) const;
     const juce::Slider* tabbedKnobFor(const ModulationTarget& target) const; // shown or not; null when untabbed
+    const synth::ui::SampleRegionHandle* handleFor(const ModulationTarget& target) const; // null when not one
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedPlaceFor(const ModulationTarget& target) const;
+    std::optional<std::pair<juce::Rectangle<int>, int>> parkedHandlePlace() const;
+    std::optional<juce::Point<float>> offWaveHandleJack(int index) const; // a handle's jack while it has no handle
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedTabPlaceFor(const juce::Slider& knob) const;
     bool pickUpParkedDot(const juce::MouseEvent& e);
     juce::Point<int> gutterInputJackCentre(const std::vector<int>& drawn, int clamped) const;
@@ -271,6 +275,7 @@ public:
     synth::ui::ShapedOutputRing& getShapedRing() const;
     /** The editor's tick: output jack -> its bent cables and knob curve; repaints only what changed. */
     void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
+    void syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos); // the Sampler's "No sound" warning
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
     /** The ADSR graph's display-rate frames (null on other cards); tests step them. */

@@ -13,6 +13,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -43,33 +44,6 @@ void paintKnobOverRing(juce::Graphics& g, juce::Component& card, juce::Component
         return;
     picture->paint(g);
 }
-
-// Where modulation puts the Sampler's handles in this paint, for the "no sound" warning.
-struct HandleModulation {
-    std::optional<float> start, end;
-
-    void note(const synth::ui::SampleRegionHandle& handle, float norm) {
-        (handle.getEdge() == synth::ui::SampleRegionHandle::Edge::Start ? start : end) = norm;
-    }
-
-    void paintWarning(juce::Graphics& g, const juce::Array<juce::Slider*>& sliders, juce::Component& card) const {
-        if (!start.has_value() && !end.has_value())
-            return;
-        float from = start.value_or(0.0f), to = end.value_or(1.0f);
-        juce::Rectangle<int> track;
-        for (auto* slider : sliders)
-            if (auto* handle = dynamic_cast<synth::ui::SampleRegionHandle*>(slider)) {
-                track = handle->getTrack();
-                const bool isStart = handle->getEdge() == synth::ui::SampleRegionHandle::Edge::Start;
-                if (isStart && !start.has_value())
-                    from = (float)handle->getValue();
-                if (!isStart && !end.has_value())
-                    to = (float)handle->getValue();
-            }
-        if (from >= to && to < 1.0f)
-            synth::ui::SampleRegionHandle::paintPastEnd(g, track, card);
-    }
-};
 
 } // namespace
 
@@ -136,7 +110,34 @@ bool ModuleComponent::tickModulationRings() {
         else
             repaintRing(bounds.expanded(8));
     }
+    syncPastEndNotice(infos);
     return repainted;
+}
+
+// Tells the Sampler whether modulation has its Start at or past its End, where each handle is its set value plus what
+// its cables add. Only a card with a modulated handle on the wave can be crossed.
+void ModuleComponent::syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos) {
+    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
+    if (chrome == nullptr)
+        return;
+    auto& start = chrome->getStartHandle();
+    auto& end = chrome->getEndHandle();
+    float startMod = 0.0f, endMod = 0.0f; // several cables into one handle add up, as their CV does
+    bool modulated = false;
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh)) {
+        const auto* handle = handleFor(target);
+        if (handle == nullptr)
+            continue;
+        for (const auto& info : infos)
+            if (info.destNodeID == nodeId && info.destChannelIndex == target.channelIndex && !info.isBypassed) {
+                (handle == &start ? startMod : endMod) += info.modSignalValue;
+                modulated = true;
+            }
+    }
+    const float from = juce::jlimit(0.0f, 1.0f, (float)start.getValue() + startMod);
+    const float to = juce::jlimit(0.0f, 1.0f, (float)end.getValue() + endMod);
+    chrome->setStartPastEnd(modulated && start.isOnWave() && from >= to && to < 1.0f);
 }
 
 // The pending-drop-target ring (a released cable would land on this knob, or an outline round a
@@ -230,7 +231,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
     if (rings.empty())
         return;
     auto targets = mod->getModulationTargets();
-    HandleModulation handles;
     for (const auto& ring : rings) {
         const auto& info = ring.info;
 
@@ -311,7 +311,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         if (handle != nullptr) {
             synth::ui::SampleRegionHandle::paintModulatedLine(g, handle->getTrack(), handle->xFor(modNorm),
                                                               jackAccentColour);
-            handles.note(*handle, modNorm);
             continue;
         }
 
@@ -328,7 +327,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
 
         paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), info, baseNorm, isHovered);
     }
-    handles.paintWarning(g, sliders, *this);
 }
 
 // CardControlGestures::wantsModAmountGesture: claim the gesture when this control drives an
