@@ -200,6 +200,7 @@ juce::StringArray panelActionIds() {
         "timelineMakeSound",
         "timelineCompBar",
         "timelineKeepComposite",
+        "timelineInsertTakeLane",
     };
 }
 

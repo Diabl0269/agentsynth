@@ -137,7 +137,7 @@ TEST_F(ProjectTemplatesTest, ADefaultTemplateKeepsTracksChannelsAndTempoButNoCli
     EXPECT_EQ(loaded->timeline.getTracks()[1].name, "Vocal");
     for (const auto& track : loaded->timeline.getTracks()) {
         EXPECT_TRUE(track.clips.empty()) << "a template carries no clips";
-        EXPECT_TRUE(track.takeSets.empty());
+        EXPECT_TRUE(track.takeLanes.empty());
         EXPECT_FALSE(track.soloed);
     }
     ASSERT_EQ(loaded->timeline.getTracks()[0].lanes.size(), 1u) << "the lane stays, it is part of the setup";

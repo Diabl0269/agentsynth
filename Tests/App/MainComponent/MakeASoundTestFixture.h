@@ -154,8 +154,8 @@ protected:
                 }));
             takes.push_back({ref, 0.0, 0.0, 8.0, {}});
         }
-        const int setId = synth::addTakeSet(doc, track, takes, 0.5);
-        EXPECT_TRUE(synth::swipeTakeComp(doc, track, setId, 2.0, 4.0, 1, 0.5));
+        EXPECT_TRUE(synth::addTakes(doc, track, takes, {0.5}));
+        EXPECT_TRUE(doc.compTakeLane(doc.getTrack(track)->takeLanes.at(1).id, 2.0, 4.0, 0.5));
         return track;
     }
 

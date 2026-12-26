@@ -106,8 +106,7 @@ const std::vector<Registered> kRegistered = {
      {"exempt: the colour is written live through one selector change, the release only ends the drag"}},
     {"SamplerMapBlocks", {"exempt: the drag only moves which key sounds, there is no preview to commit"}},
     {"SamplerKeyStrip", {"exempt: the drag only moves which key sounds, there is no preview to commit"}},
-    {"TakeBody",
-     {"exempt: the shaded range is the very range the release commits, one snapped value with no second geometry"}},
+    {"TakeHeader", {"test:TimelineTakeLanesTests.ALaneHeaderDropCommitsTheOrderTheLastDragEventShowed"}},
     {"HueBar", {"exempt: the hue is written live through one selector change, the release only ends the drag"}},
     {"SelectableChatText",
      {"exempt: a drag selects text as the text editor always did; a press on a name link only "
@@ -184,8 +183,6 @@ const std::vector<Follows> kFollow = {
                      "is cut to the area"},
     {"SelectableChatText", "follow-exempt: a text selection inside one chat message, which is sized to its whole text"},
     {"TimelineClipLaneArea", "follow:TimelineClipLaneAutoScrollTimerTest.GatedOnDragAndEdgeZoneOnly"},
-    {"TakeBody", "follow-exempt:a swipe stays inside one take, clamped to its span; a range past the view edge is "
-                 "reached with the keys"},
     {"PianoRollComponent",
      "follow:PianoRollAutoScrollTest.EachTickAdvancesTheViewAndReDerivesThePreviewFromTheLastPointer"},
     {"AutomationLaneEditor",
@@ -247,6 +244,7 @@ const std::vector<Follows> kFollow = {
     // (UI/Layout/ReorderDrag/ViewportDragScroll.h).
     {"TimelineTrackHeaderComponent",
      "follow:TimelineListDragFollow.ATrackRowHeldAtTheListEdgeScrollsTheListAndStaysUnderThePointer"},
+    {"TakeHeader", "follow:TimelineListDragFollow.ATakeLaneHeldAtTheListEdgeScrollsTheListAndStaysUnderThePointer"},
     {"AutomationLaneHeaderComponent",
      "follow:TimelineListDragFollow.ALaneHeaderHeldAtTheListEdgeScrollsTheListAndStaysUnderThePointer"},
     {"ModulatorRow",

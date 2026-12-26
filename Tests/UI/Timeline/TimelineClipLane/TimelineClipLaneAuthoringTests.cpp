@@ -320,8 +320,9 @@ TEST(TimelineClipLaneAuthoringTest, DoubleClickEmptyAudioRowAsksForAFileAndRepor
         juce::File file;
     };
     std::vector<Report> reports;
-    f.lane.onAudioFileDropped = [&reports](synth::TrackId track, double beat, juce::File file) {
-        reports.push_back({track, beat, file});
+    f.lane.onAudioFileDropped = [&reports](synth::ClipRow row, double beat, juce::File file) {
+        EXPECT_FALSE(row.isLane()) << "a file on a track row is not a take lane's";
+        reports.push_back({row.track, beat, file});
     };
 
     f.lane.mouseDoubleClick(leftClick(f.lane, {200.0f, rowCentreY(f.lane, 1)}));
@@ -395,8 +396,9 @@ TEST(TimelineClipLaneAuthoringTest, FilesDroppedReportsTrackAndSnappedBeatForAud
         juce::File file;
     };
     std::vector<Report> reports;
-    f.lane.onAudioFileDropped = [&reports](synth::TrackId track, double beat, juce::File file) {
-        reports.push_back({track, beat, file});
+    f.lane.onAudioFileDropped = [&reports](synth::ClipRow row, double beat, juce::File file) {
+        EXPECT_FALSE(row.isLane()) << "a file on a track row is not a take lane's";
+        reports.push_back({row.track, beat, file});
     };
 
     // Two files dropped together: the FIRST readable audio one wins, and the .txt is ignored.

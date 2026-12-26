@@ -47,7 +47,7 @@ int TrackTakesButton::preferredWidth(int takes, int height) {
 // button's vertical middle, so the two read as one line of content, not as an icon with a caption.
 TrackTakesButton::Layout TrackTakesButton::layoutFor(int width, int height, int takes) {
     Layout layout;
-    layout.showsCount = takes > 0 && height >= kMinHeightForCount;
+    layout.showsCount = height >= kMinHeightForCount;
     const float centreY = (float)height * 0.5f;
     const float textWidth = layout.showsCount ? countWidth(countText(takes)) : 0.0f;
     const float side = iconSideFor(height);
@@ -89,7 +89,7 @@ void TrackTakesButton::setTakes(int takes, bool open, const juce::String& trackN
 
 // The number is dropped when the button is too short to hold it, so the tooltip says it instead.
 juce::String TrackTakesButton::getTooltip() {
-    const bool dropped = takes_ > 0 && !currentLayout().showsCount;
+    const bool dropped = !currentLayout().showsCount;
     return dropped ? baseTooltip_ + ", " + juce::String(takes_) + (takes_ == 1 ? " take" : " takes") : baseTooltip_;
 }
 

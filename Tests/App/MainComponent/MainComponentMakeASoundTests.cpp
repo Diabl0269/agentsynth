@@ -368,17 +368,26 @@ TEST_F(MakeASoundTest, WritesTheGrainsAndLoopedRendersOfARealCompWhenAsked) {
     auto& doc = mc->getTimelineDoc();
     synth::TrackId source;
     for (const auto& track : doc.getTracks())
-        if (!track.takeSets.empty() && !source.isValid())
+        if (!track.takeLanes.empty() && !source.isValid())
             source = track.id;
     ASSERT_TRUE(source.isValid()) << "the project has a track with takes";
     if (MainComponentRenderToAudio::flattenProblem(*mc, source).isNotEmpty()) {
         // The project's takes sit on a track with no mixer channel: play the same comp from a fresh audio track.
-        const auto set = doc.getTrack(source)->takeSets.front();
+        const synth::Track original = *doc.getTrack(source); // by value: adding a track moves the doc's tracks
         mc->simulateAddAudioTrackClick();
         source = doc.getTracks().back().id;
-        const int id = synth::addTakeSet(doc, source, set.takes, 0.5);
-        for (const auto& seg : set.comp)
-            synth::swipeTakeComp(doc, source, id, seg.startBeat, seg.endBeat, seg.take, 0.5);
+        std::vector<synth::TakeLaneId> copies;
+        for (const auto& lane : original.takeLanes) {
+            copies.push_back(doc.addTakeLane(source, lane.name));
+            for (const auto& take : lane.clips) {
+                const auto id = doc.addClip({source, copies.back()}, take.startBeat, take.lengthBeats, take.name);
+                ASSERT_TRUE(doc.setClipAsset(id, take.assetRef, take.sourceStartSeconds));
+            }
+        }
+        for (std::size_t i = 0; i < original.takeLanes.size(); ++i)
+            for (const auto& take : original.takeLanes[i].clips)
+                for (const auto& lit : synth::litSpansOf(original, original.takeLanes[i], take, {0.5}))
+                    doc.compTakeLane(copies[i], lit.startBeat, lit.endBeat, 0.5);
     }
     const auto span = MainComponentMakeASound::spanOfTrack(*mc, source);
     ASSERT_TRUE(span.has_value());
