@@ -1,7 +1,32 @@
 // Concern: the Audio tab's MIDI section -- input switches, the output choice and the controllers caption.
 #include "UI/Settings/AudioSettingsTab/AudioMidiSection.h"
 
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
+
+namespace {
+constexpr int kOffsetWidth = 120;
+
+void setOffset(synth::ui::CardStepper& field, int ms) {
+    field.setValue(ms);
+    field.setValueText((field.getValue() > 0 ? "+" : "") + juce::String(field.getValue()) + " ms");
+}
+} // namespace
+
+// One MIDI output's clock: the "Send clock" switch and how many ms later (or, negative, earlier) it is sent.
+struct AudioMidiSection::ClockRow {
+    explicit ClockRow(const juce::String& device)
+        : toggle("Send clock to " + device)
+        , offset("Clock offset for " + device) {}
+    juce::ToggleButton toggle;
+    synth::ui::CardStepper offset;
+};
+
+AudioMidiSection::~AudioMidiSection() = default;
+
+juce::ToggleButton& AudioMidiSection::getClockSwitchForTest(int index) { return clockRows_[(size_t)index]->toggle; }
+
+synth::ui::CardStepper& AudioMidiSection::getClockOffsetForTest(int index) { return clockRows_[(size_t)index]->offset; }
 
 AudioMidiSection::AudioMidiSection(AudioSettingsSource& source, const juce::StringArray& profiledControllers)
     : source_(source) {
@@ -43,7 +68,8 @@ int AudioMidiSection::captionHeight(int width) const {
 }
 
 int AudioMidiSection::preferredHeight(int width) const {
-    return kPad * 2 + juce::jmax(1, (int)switches_.size()) * kRowHeight + kRowHeight + captionHeight(width);
+    return kPad * 2 + juce::jmax(1, (int)switches_.size()) * kRowHeight + kRowHeight +
+           (int)clockRows_.size() * kRowHeight + captionHeight(width);
 }
 
 juce::String AudioMidiSection::summary() const {
@@ -81,9 +107,59 @@ void AudioMidiSection::refreshInputSwitches() {
     }
 }
 
+// As the inputs: the same devices keep their rows, so a flip glides and the keys stay on the switch or field.
+void AudioMidiSection::refreshClockRows() {
+    const auto devices = source_.midiClockOutputs();
+    juce::StringArray ids;
+    for (const auto& device : devices)
+        ids.add(device.identifier + "\n" + device.name);
+    if (ids != clockIds_) {
+        clockIds_ = ids;
+        clockRows_.clear();
+        for (const auto& device : devices) {
+            auto row = std::make_unique<ClockRow>(device.name);
+            auto* raw = row.get();
+            row->toggle.getProperties().set(synth::ui::kSwitchToggleProperty, true);
+            row->toggle.setTitle("Send clock to " + device.name);
+            row->toggle.setTooltip("Send the project's MIDI clock, Start and Stop to " + device.name +
+                                   " so it follows the tempo");
+            row->toggle.onClick = [this, raw, id = device.identifier] {
+                raw->offset.setEnabled(raw->toggle.getToggleState());
+                source_.setMidiClockOutput(id, raw->toggle.getToggleState());
+            };
+            row->offset.setRange(-AudioSettingsSource::kMaxClockOffsetMs, AudioSettingsSource::kMaxClockOffsetMs, 0);
+            row->offset.setTypable(true);
+            row->offset.setWidestValueText("-100 ms");
+            row->offset.setTooltip("Send the clock to " + device.name +
+                                   " this much later, or earlier when negative (no earlier than the audio delay)");
+            const auto apply = [this, raw, id = device.identifier](int ms) {
+                setOffset(raw->offset, ms);
+                source_.setMidiClockOffset(id, raw->offset.getValue());
+            };
+            // The field has already moved to the new value when it reports a step.
+            row->offset.onStep = [raw, apply](int) { apply(raw->offset.getValue()); };
+            row->offset.onTypedValue = [raw, apply](const juce::String& text) {
+                const auto number = text.upToFirstOccurrenceOf("ms", false, true).trim();
+                const bool isNumber = number.containsAnyOf("0123456789") && number.containsOnly("+-0123456789");
+                apply(isNumber ? number.getIntValue() : raw->offset.getValue());
+            };
+            addAndMakeVisible(row->toggle);
+            addAndMakeVisible(row->offset);
+            clockRows_.push_back(std::move(row));
+        }
+    }
+    for (size_t i = 0; i < clockRows_.size(); ++i) {
+        clockRows_[i]->toggle.setToggleState(devices[i].enabled, juce::dontSendNotification);
+        clockRows_[i]->offset.setEnabled(devices[i].enabled);
+        setOffset(clockRows_[i]->offset, devices[i].clockOffsetMs);
+    }
+}
+
 void AudioMidiSection::refresh() {
     refreshInputSwitches();
     inputsNone_.setVisible(switches_.empty());
+
+    refreshClockRows();
 
     outputs_ = source_.midiOutputs();
     output_.clear(juce::dontSendNotification);
@@ -107,6 +183,11 @@ void AudioMidiSection::resized() {
     auto row = area.removeFromTop(kRowHeight);
     row.removeFromLeft(kLabelWidth);
     output_.setBounds(row.reduced(0, 2));
+    for (auto& clock : clockRows_) {
+        auto line = area.removeFromTop(kRowHeight);
+        clock->offset.setBounds(line.removeFromRight(kOffsetWidth).reduced(0, 3));
+        clock->toggle.setBounds(line.withTrimmedRight(kPad));
+    }
     if (caption_.isVisible())
         caption_.setBounds(area.removeFromTop(captionHeight(getWidth())).reduced(0, 4));
 }

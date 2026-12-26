@@ -3,8 +3,10 @@
 
 #include "AudioEngine/AudioBluetooth.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/MidiClockPorts.h"
 #include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/RenderCores.h"
+#include "TestMode/AutomationHiding.h"
 
 namespace synth::maincomponent {
 
@@ -92,6 +94,79 @@ void EngineSettingsSource::applySavedMidiInputs() {
 void EngineSettingsSource::applySavedRenderCores() {
     if (const int saved = renderCores(); saved >= 0)
         engine_.setTrackWorkerCount(synth::trackWorkersFor(saved, machineCores()));
+}
+
+std::vector<synth::MidiClockPort> EngineSettingsSource::savedPortList(const char* key) const {
+    auto* settings = props_.getUserSettings();
+    return settings != nullptr ? synth::parseMidiClockPorts(settings->getValue(key))
+                               : std::vector<synth::MidiClockPort>{};
+}
+
+std::vector<synth::MidiClockPort> EngineSettingsSource::savedClockPorts() const {
+    auto ports = savedPortList(synth::kMidiClockPortsKey);
+    const auto offsets = savedPortList(synth::kMidiClockOffsetsKey);
+    for (auto& port : ports)
+        port.offsetMs = synth::midiClockPortOffset(offsets, port.identifier, port.name);
+    return ports;
+}
+
+// A test-mode launch opens no MIDI device, so it offers one made-up output for the rows to show.
+std::vector<AudioMidiDevice> EngineSettingsSource::clockDevices() const {
+    if (synth::testmode::isAutomationRun())
+        return {{"test-synth", "Test synth"}};
+    std::vector<AudioMidiDevice> devices;
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        devices.push_back({device.identifier, device.name});
+    return devices;
+}
+
+// A plugin's host owns the clock, so a hosted engine lists no outputs and the tab shows no switches.
+std::vector<AudioMidiDevice> EngineSettingsSource::midiClockOutputs() {
+    if (engine_.isHosted())
+        return {};
+    auto devices = clockDevices();
+    const auto saved = savedPortList(synth::kMidiClockPortsKey);
+    const auto offsets = savedPortList(synth::kMidiClockOffsetsKey);
+    for (auto& device : devices) {
+        device.enabled = synth::midiClockPortOn(saved, device.identifier, device.name);
+        device.clockOffsetMs = synth::midiClockPortOffset(offsets, device.identifier, device.name);
+    }
+    return devices;
+}
+
+void EngineSettingsSource::setMidiClockOutput(const juce::String& identifier, bool enabled) {
+    if (engine_.isHosted())
+        return;
+    juce::String name;
+    for (const auto& device : clockDevices())
+        if (device.identifier == identifier)
+            name = device.name;
+    const auto saved = synth::withMidiClockPort(savedPortList(synth::kMidiClockPortsKey), identifier, name, enabled);
+    if (auto* settings = props_.getUserSettings())
+        settings->setValue(synth::kMidiClockPortsKey, synth::formatMidiClockPorts(saved));
+    engine_.getMidiClock().setPorts(savedClockPorts());
+}
+
+void EngineSettingsSource::setMidiClockOffset(const juce::String& identifier, int ms) {
+    if (engine_.isHosted())
+        return;
+    juce::String name;
+    for (const auto& device : clockDevices())
+        if (device.identifier == identifier)
+            name = device.name;
+    const auto offsets = synth::withMidiClockOffset(savedPortList(synth::kMidiClockOffsetsKey), identifier, name, ms);
+    if (auto* settings = props_.getUserSettings())
+        settings->setValue(synth::kMidiClockOffsetsKey, synth::formatMidiClockPorts(offsets));
+    engine_.getMidiClock().setPorts(savedClockPorts());
+}
+
+void EngineSettingsSource::applySavedMidiClock(bool devicesChanged) {
+    if (engine_.isHosted())
+        return;
+    const auto saved = savedClockPorts();
+    engine_.getMidiClock().setPorts(saved);
+    if (devicesChanged)
+        engine_.getMidiClock().reopen(); // an output may have come back, or sit on a device that went
 }
 
 } // namespace synth::maincomponent

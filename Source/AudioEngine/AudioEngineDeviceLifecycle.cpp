@@ -5,6 +5,7 @@
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
@@ -34,6 +35,7 @@ AudioEngine::AudioEngine(HostMode mode)
     , cableProbe_(std::make_unique<synth::CableProbe>())
     , watchedTap_(std::make_unique<synth::CableTap>())
     , directOuts_(std::make_unique<synth::DirectOutBus>())
+    , midiClock_(std::make_unique<synth::MidiClockOut>())
     , masterLoudness_(std::make_unique<synth::MasterLoudness>()) {
     midiInputChoices_ = std::make_unique<synth::MidiInputChoices>();
     // Install the transport as the graph's playhead exactly once, here. JUCE's
