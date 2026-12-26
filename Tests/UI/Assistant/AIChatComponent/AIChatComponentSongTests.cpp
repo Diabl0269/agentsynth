@@ -44,7 +44,8 @@ TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
           "tell me about the fx in our song", "tell me about my effects", "what key is this song in?",
           "why does the drop sound thin?", "how does the sidechain work here", "explain what this patch does",
           "what is drum and bass?", "is this song too long?", "can you explain what this track does",
-          "hey synthy, which chords are in the song?"})
+          "hey synthy, which chords are in the song?",
+          "create a complex melody with the osc's i added, you can edit them and add fx on them"})
         EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text;
 }
 
