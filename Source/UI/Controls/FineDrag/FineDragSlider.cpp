@@ -19,6 +19,7 @@ FineDragSlider::FineDragSlider(SliderStyle style, TextEntryBoxPosition textBox)
 FineDragSlider::~FineDragSlider() = default;
 
 void FineDragSlider::mouseDown(const juce::MouseEvent& e) {
+    landGlide();
     fine_->begin(e.position);
     // A linear slider jumps its value to the press by default; a Shift press is a fine drag, so it grabs the
     // value where it is and only travels from there.

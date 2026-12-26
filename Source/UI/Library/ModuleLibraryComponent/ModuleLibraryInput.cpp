@@ -89,6 +89,14 @@ void ModuleLibraryComponent::mouseDown(const juce::MouseEvent& e) {
     if (index < 0 || index >= (int)entries.size())
         return;
 
+    // The arrows and Return go on from the pressed row. The press does not take keyboard focus: the panel only hands
+    // its keys over from the search field, and a drag to the canvas must not leave them here.
+    if (isKeyboardNavigableEntry(index) && index != keyboardFocusedIndex) {
+        keyboardFocusedIndex = index;
+        refreshAccessibilityValue();
+        repaint();
+    }
+
     const auto& entry = entries[(size_t)index];
 
     if (entry.kind == RowKind::Header) {

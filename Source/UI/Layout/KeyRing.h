@@ -11,13 +11,14 @@
 // hears the ringed control's name as the panel's value. Message thread only.
 namespace synth::ui {
 
-class KeyRing {
+class KeyRing : private juce::MouseListener {
 public:
     using StopsFn = std::function<std::vector<juce::Component*>()>;
     /** How the visible stops are ordered: left to right by on-screen position, or as `candidates` lists them. */
     enum class Order { byX, given };
 
     KeyRing(juce::Component& owner, StopsFn candidates, Order order = Order::byX);
+    ~KeyRing() override;
 
     /** The ring is on a control and the keys below are the ring's. */
     bool isActive() const noexcept { return active_; }
@@ -45,10 +46,15 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler();
 
 private:
+    /** Hears every press in the owner: a press on a stop puts the ring's place there, one elsewhere ends the ring. It
+     *  never starts the ring and never takes focus, so Space still plays after a click on a button of the bar. */
+    void mouseDown(const juce::MouseEvent& e) override;
     void moveRingTo(juce::Component* stop);
     void markStop(juce::Component* stop) const;
     void activate(juce::Component& stop);
     void announce() const;
+
+    JUCE_DECLARE_NON_COPYABLE(KeyRing)
 
     juce::Component& owner_;
     StopsFn candidates_;

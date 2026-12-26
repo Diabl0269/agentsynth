@@ -64,6 +64,7 @@ void LaneChipRow::setLanes(const juce::StringArray& labels) {
         chip->setWantsKeyboardFocus(false);
         setTogglePillStyle(*chip, true);
         chip->onClick = [this, i] { toggled(i); };
+        chip->addMouseListener(this, false);
         addAndMakeVisible(chip);
     }
     focused_ = juce::jlimit(0, juce::jmax(0, chips_.size() - 1), focused_);
@@ -78,6 +79,15 @@ void LaneChipRow::setShown(int index, bool shown) {
 bool LaneChipRow::isShown(int index) const {
     const auto* chip = chips_[index];
     return chip != nullptr && chip->getToggleState();
+}
+
+// The keys act on the pressed chip from the press on, with either button.
+void LaneChipRow::mouseDown(const juce::MouseEvent& e) {
+    for (int i = 0; i < chips_.size(); ++i)
+        if (e.eventComponent == chips_[i]) {
+            focused_ = i;
+            repaint();
+        }
 }
 
 void LaneChipRow::toggled(int index) {

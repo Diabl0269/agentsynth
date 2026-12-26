@@ -17,6 +17,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/DragCursor.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Layout/UIAnimation.h"
@@ -440,6 +441,11 @@ void MixerSendList::mouseDown(const juce::MouseEvent& event) {
     if (row < 0) {
         if (canAddSend() && event.y >= (int)entries_.size() * kRowHeight)
             showAddMenu();
+        return;
+    }
+
+    if (event.mods.isPopupMenu()) { // the row's menu wherever it lands; never a switch flipped or a drag begun
+        showTargetMenu(row);
         return;
     }
 

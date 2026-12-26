@@ -237,13 +237,15 @@ bool NoteKeyStrip::keyPressed(const juce::KeyPress& key) {
 }
 
 void NoteKeyStrip::mouseDown(const juce::MouseEvent& e) {
-    if (!isEnabled() || e.mods.isPopupMenu())
+    if (!isEnabled())
         return;
     const int note = keyAt(e.getPosition());
     if (note < 0)
         return;
     focused_ = note - base_;
-    cycle(note);
+    repaint();
+    if (!e.mods.isPopupMenu())
+        cycle(note);
 }
 
 void NoteKeyStrip::focusGained(FocusChangeType) { repaint(); }
