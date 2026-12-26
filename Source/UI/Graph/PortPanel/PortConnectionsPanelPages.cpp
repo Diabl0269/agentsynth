@@ -163,8 +163,8 @@ void PortConnectionsPanel::connectTarget(const PortTarget& target) {
 
 // ---- Pick on canvas ----
 
-// What a press on `hit` does, and what the pointer says there. Asked for every hover, mark and press, so none of them can
-// disagree.
+// What a press on `hit` does, and what the pointer says there. Asked for every hover, mark and press, so none of them
+// can disagree.
 ModDotCanvasPicker::Verdict PortConnectionsPanel::judgePick(const ModDotCanvasPicker::Hit& hit) const {
     using Hit = ModDotCanvasPicker::Hit;
     if (hit.kind == Hit::Kind::Module)
@@ -179,8 +179,8 @@ ModDotCanvasPicker::Verdict PortConnectionsPanel::judgePick(const ModDotCanvasPi
     }
     if (target == nullptr)
         return {false, nothingToConnectText()};
-    return {true,
-            (port_.isInput ? "Connect from " : "Connect to ") + target->portName + (port_.isMidi ? "" : ", full level")};
+    return {true, (port_.isInput ? "Connect from " : "Connect to ") + target->portName +
+                      (port_.isMidi ? "" : ", full level")};
 }
 
 ModDotCanvasPicker::Verdict PortConnectionsPanel::judgeModule(juce::AudioProcessorGraph::NodeID node) const {
@@ -269,9 +269,8 @@ void PortConnectionsPanel::startPick() {
         frame->beginPickThrough(*picker_, split_.rightHalf());
     split_.setRightLit(true);
     juce::AccessibilityHandler::postAnnouncement(
-        port_.isInput || port_.isMidi
-            ? "Pick on canvas. Click a jack or module to connect to. Escape stops."
-            : "Pick on canvas. Click a jack, knob or module to connect to. Escape stops.",
+        port_.isInput || port_.isMidi ? "Pick on canvas. Click a jack or module to connect to. Escape stops."
+                                      : "Pick on canvas. Click a jack, knob or module to connect to. Escape stops.",
         juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 

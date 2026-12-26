@@ -695,14 +695,14 @@ the arrows keep working.
   macro ports are minted where a macro boundary is crossed. The new routing starts at +25 percent
   (`kModDotNewSourceDepth`); the cable, its depth and any ports are ONE undo step. The list folds and the new row grows
   in selected (and chosen for a later dot drag).
-* **Pick on canvas.** The right half puts a transparent layer over the graph canvas (`ModDotCanvasPicker`, a child of
-  the `GraphEditor`; `PickTargetOverlay` is keyed to MIDI controls and parented on the main window, so it does not
-  fit). The module card under the pointer is outlined when it can be a source (not the knob's own card, not a source
-  already on the knob); a press on it adds it exactly as picking it from the list would (its first modulation output,
-  +25 percent, one undo step) and ends the mode; a press on anything else leaves the mode on. The mouse wheel still
-  scrolls the canvas. Esc, or the half again, ends it; so does the canvas being rebuilt
-  (`GraphEditor::onBeforeDetachAllModuleComponents` also ends it, through `ModDotController::endCanvasPick`). Picking
-  with the pointer has no keyboard equivalent by nature; the list is the keyboard path.
+* **Pick on canvas.** The right half puts the [shared pick layer](../layout/cables.md#picking-on-the-canvas) over the canvas
+  (`ModDotCanvasPicker`; `PickTargetOverlay` is keyed to MIDI controls and parented on the main window, so it does not
+  fit). A press on an output jack adds that output as the source. A press on a module adds its only free output, or its
+  only free modulation output; a module that leaves a choice opens a list of its outputs at the pointer. The new source
+  starts at +25 percent, one undo step, and its row comes in selected; the panel stays open. The knob's own card and
+  sources already on the knob cannot be picked, and a press on them leaves the mode on. Esc, the half again or the
+  canvas being rebuilt (`GraphEditor::onBeforeDetachAllModuleComponents`, through `ModDotController::endCanvasPick`)
+  ends it. The Add source list is the keyboard path to the same outputs.
 * **Remove** goes through the same path as the timeline's "Remove modulator" (`ModDotController::host.removeModulator`,
   set by `MainComponent` to `removeModulator`): the routing and its amount lane go in one undo step, the ports it
   crossed are swept, and removing an LFO's last destination asks first (Remove LFO, Keep module or Cancel, with a
@@ -727,8 +727,8 @@ the arrows keep working.
   shows the lane of the knob's parameter, where its modulator rows sit. A parameter with no lane gets one the way
   "Automate" makes it (`automateParameter`, one undo step); the view scrolls to the lane row, not to the single
   modulator row under it. A MIDI clip open in the timeline (piano roll) is closed first, so the lanes are showing.
-* **Closing and keys.** A press outside closes it, the edits already applied. Esc steps back: it stops a canvas pick,
-  then clears the search, then folds the list, then closes; focus moves into the panel on open and back to the dot's
+* **Closing and keys.** A press outside closes it, the edits already applied. Esc steps back: it closes a
+  row's curve box, then the pick's choice list, stops a canvas pick, then clears the search, then folds the list, then closes; focus moves into the panel on open and back to the dot's
   button on close. Up and Down walk the rows, the split button and (with the list open) the group headers and source
   rows; Left and Right on an amount bar step 1 percent (Shift 10), each key press one undo step; on a group header Left
   folds, Right unfolds, Return toggles.

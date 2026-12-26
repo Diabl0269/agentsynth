@@ -8,7 +8,6 @@
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -100,7 +99,8 @@ std::vector<ModDotCanvasPicker::Hit> ModDotCanvasPicker::spotsOf(ModuleComponent
         for (const int i : card.drawnInputJackIndices())
             addJack(card.getPortCenter(i, true));
         auto* module = dynamic_cast<ModuleBase*>(processor);
-        const int outs = module != nullptr ? module->getVisibleOutputPortCount() : processor->getTotalNumOutputChannels();
+        const int outs =
+            module != nullptr ? module->getVisibleOutputPortCount() : processor->getTotalNumOutputChannels();
         for (int i = 0; i < outs; ++i)
             addJack(card.getPortCenter(i, false));
     }
@@ -290,8 +290,8 @@ void ModDotCanvasPicker::paintRest(juce::Graphics& g) const {
         return;
     g.setColour(ground);
     for (auto* child : canvas->getChildren()) // a folded macro has nothing to pick
-        if (auto* macro = dynamic_cast<MacroCardComponent*>(child); macro != nullptr && macro->isVisible())
-            g.fillRoundedRectangle(getLocalArea(macro, macro->getLocalBounds()).toFloat(), kMacroCardCornerRadius);
+        if (child->isVisible() && isFoldedMacroCard(*child))
+            g.fillRoundedRectangle(getLocalArea(child, child->getLocalBounds()).toFloat(), kMacroCardCornerRadius);
 }
 
 void ModDotCanvasPicker::paintHovered(juce::Graphics& g) const {

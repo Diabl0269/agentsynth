@@ -716,8 +716,8 @@ conditional section that is not a swap is laid out at once when it comes and fad
 card's cached raster through the child's own `setAlpha`, so a card repaints exactly while a fade runs and not after.
 The Pick on canvas overlay (`PickTargetOverlay`) fades the same way as one whole component: it takes no click from the
 moment Esc or a click ends it, and its outlines stay painted until it has faded out. The mod dot's own Pick on canvas
-layer (`ModDotCanvasPicker`) fades the outline of the module under the pointer in and out (`FadeAmount`, below) and,
-when the mode ends, takes no press from that moment while its outline fades out and the layer then leaves the canvas. Settings and dialogs use it too: a Preferences group that a
+layer (`ModDotCanvasPicker`) fades its outlines and the faded-back cards with the mode (`FadeAmount`, below), the panel's
+body goes to 40 percent with it, and the choice list grows from the pointer. Settings and dialogs use it too: a Preferences group that a
 fold or a search filter takes out (the group's rows fade while their slot is squeezed to `progress()` of its height, so
 the rows below and the next section's header slide up; one group, one `FadeVisibility`, made on its first layout and
 landing at once then), the Export Audio dialog's options page (which cross-fades into the progress page) and its

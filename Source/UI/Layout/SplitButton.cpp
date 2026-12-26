@@ -66,8 +66,12 @@ public:
         g.setColour(p.hover.withAlpha(down ? 1.0f : hover_.value()));
         g.fillPath(shape);
         if (lit_) {
-            g.setColour(p.accent.withAlpha(0.16f));
+            g.setColour(p.accent.withAlpha(leftHalf_ ? 0.16f : 0.18f));
             g.fillPath(shape);
+            if (!leftHalf_) { // the mode switch is on: the one lit thing on a panel that has faded back
+                g.setColour(p.accent);
+                g.drawRoundedRectangle(area.reduced(0.75f), r, 1.5f);
+            }
         }
         const auto ink = lit_ ? p.accent : modDotGlyphColour(p, glyph_, hover_.value());
         auto inner = getLocalBounds().reduced(10, 0);

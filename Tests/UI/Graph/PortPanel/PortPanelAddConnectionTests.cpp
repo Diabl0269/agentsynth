@@ -345,9 +345,9 @@ TEST_F(GraphEditorTest, AKnobOfAnotherModuleIsOfferedToAModulationOutputAndPicki
     const auto* knob = synth::ui::findKnobTarget(modules, f.vcaIds[0], 1);
     ASSERT_NE(knob, nullptr);
     EXPECT_TRUE(knob->connected);
-    // An audio output is not a modulation output: it is offered jacks only.
+    // Any output can modulate a knob, an audio one too, as a cable dragged from it can.
     const auto audio = synth::ui::listPortTargets(*f.editor, PortRef{f.oscId, 0, false, false});
-    EXPECT_EQ(synth::ui::findKnobTarget(audio, f.vcaIds[0], 1), nullptr);
+    EXPECT_NE(synth::ui::findKnobTarget(audio, f.vcaIds[0], 1), nullptr);
 }
 
 TEST_F(GraphEditorTest, ANewModuleRowCreatesTheModuleAndConnectsItInOneUndoStep) {

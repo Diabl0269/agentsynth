@@ -51,7 +51,7 @@ SplitButtonHalfSpec addSourceHalf() {
 }
 SplitButtonHalfSpec pickOnCanvasHalf() {
     return {ModDotGlyph::Crosshair, "Pick on canvas", "Pick on canvas", "Pick on canvas, on",
-            "Pick a source on the canvas. Esc stops"};
+            "Click the module or output jack to modulate from on the canvas. Esc stops"};
 }
 } // namespace
 

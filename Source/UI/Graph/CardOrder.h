@@ -9,6 +9,9 @@
 
 namespace synth::ui {
 
+/** Whether a child of the canvas is a folded macro's card. */
+bool isFoldedMacroCard(const juce::Component& canvasChild);
+
 /** The non-null cards of `cards`, the one drawn on top first. */
 template <typename Cards>
 auto cardsTopDown(const Cards& cards) {

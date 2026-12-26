@@ -443,7 +443,7 @@ through the shared `launchInFrame`, which grows out of the jack and shrinks back
   returns to the list. The search page (`PortTargetSearchPage`, modelled on the mod dot's Add source list) lists what
   the jack could be cabled to with the cable drop's rules: an output lists input jacks and an input lists output
   jacks of other modules (never its own), MIDI only with MIDI. A target already wired to the jack is greyed with
-  "Connected" and is not pickable. When the jack is a modulation output it also lists the other modules' knobs
+  "Connected" and is not pickable. A jack that is an audio or CV output also lists the other modules' knobs
   ("Filter 1 · Cutoff", from `getModulationTargets()`; a knob already modulated by it shows "Connected"). Modules are
   ordered nearest this jack's card first (canvas distance, title breaking a tie); a module with exactly one target is
   ONE row "Module · port", one with several is a foldable group with its targets underneath. Typing uses the
@@ -461,16 +461,63 @@ through the shared `launchInFrame`, which grows out of the jack and shrinks back
   joins this card's macro) and cables its first compatible jack, all in the same undo step. The new cable grows out of
   its source jack (the [cable grow-back](animation.md#motion-rules) armed after the connect), the panel swaps back to
   the list and the new row grows in.
-- **Pick on canvas.** The mod dot's `ModDotCanvasPicker` in its jack mode: a layer over the canvas outlines the
-  eligible jack (or knob) under the pointer, a press on it connects, Esc stops. The panel stays open while picking
-  (`keepOpenOnOutsideClick`); the eligible set is the list of compatible targets above.
+- **Pick on canvas.** The next press on the canvas connects a knob, a jack or a whole module to this jack
+  ([picking on the canvas](#picking-on-the-canvas)). The panel stays open, the list shows the new row selected and in
+  view.
 - **Keyboard.** Tab visits each row's remove button, the two halves of the split button (Left/Right hop between
-  them), then "Disconnect all" and "Delete port" (Up/Down move between them), Return/Space press, Esc steps back (stop picking, clear
-  the search, return to the list, close). Every control has a name and a tooltip.
+  them), then "Disconnect all" and "Delete port" (Up/Down move between them), Return/Space press, Esc steps back (a row's curve box, the choice
+  list, stop picking, clear the search, return to the list, close). Every control has a name and a tooltip.
 
 Code: `Source/UI/Graph/PortPanel/` (`PortPanelController`, `PortConnectionsPanel`, `PortConnectionRow`,
 `PortConnectionList`, `PortTargetList`, `PortTargetSearchPage`, `PortConnector`); the card hands a jack release and a jack double-click to the controller from
 `ModuleComponentInteraction.cpp`. Motion: [animation](animation.md#motion-rules) (Port connections panel row).
+
+## Connecting to a whole module
+
+A press on a module's body while picking, and a new cable let go on a card's body, both mean "connect to this module".
+`matchModule` (`PortModuleMatch.h`) gives the one answer for both, and for the words at the pointer:
+
+- Jacks match by `PortRole`: audio to audio and never to a sidechain, modulation CV to modulation CV, pitch to pitch,
+  gate to gate, MIDI to MIDI. Exactly one free match connects at once.
+- Anything else the jack may reach (no match, several, or the match is already fed) opens a small list at the pointer
+  (`PickChoiceList`): the module's jacks in card order, the connected ones greyed with "Connected". An output is never
+  taken, so a module's outputs all stay free when an input picks among them.
+- From an input jack the same rule chooses among the module's outputs.
+
+A jack or knob under the pointer always wins over the body. A plugin's card has no fixed list: for an output it opens the
+plugin's parameter search, as a cable let go there does.
+
+In the list Up, Down, Home and End move, Return or Space connects, Esc or a press outside closes it with nothing
+changed; the arrows never reach the canvas. Each connection is one undo step.
+
+**A cable let go on a card.** `CableCardDrop` (owned by `PortPanelController`) answers a drag from a jack: while the cable is
+over a card's body a label names what a release would do, and the release connects or opens the list. It stays out of the
+way for a cable picked up from a fed input, a release on the source's own card, a folded macro's card (which has
+[its own answer](../macros/ports.md#a-cable-hovering-a-folded-card)), a refused jack, Esc and a loading project.
+
+## Picking on the canvas
+
+"Pick on canvas" in this panel and in the [knob's panel](../modules/modulation.md#the-mod-dot-menu) is one layer,
+`ModDotCanvasPicker`. The owner judges each thing under the pointer (`Rules::judge`: can it be picked, and what the label
+says) and does the edit; the marks, the label and the press all come from that one answer.
+
+| Under the pointer | A press does | The label |
+|---|---|---|
+| A knob (from an output) | modulates it at +25 percent | "Modulate Cutoff, +25%" |
+| A jack | a plain cable | "Connect to Key, full level" |
+| A module, one clear jack | connects that jack | "Connect Noise to Audio" |
+| A module that leaves a choice | opens the list | "Connect to Compressor" |
+| Something already connected | nothing, picking goes on | "Connected" |
+| Anything else | nothing, picking goes on | "Nothing to connect to here" |
+
+- **Look.** What can be picked wears a thin accent outline and the rest of the cards fade back. The card under the
+  pointer is outlined in full with each jack and knob that can be picked marked.
+- **Under the panel.** While picking, the panel's window fades back and passes the pointer through (`PickThroughVeil`), so
+  what it covers can be picked too; only its own Pick button stays a button.
+- **Ending.** One pick ends it. So do Esc (after an open list), the button again and the canvas being rebuilt. The
+  wheel still scrolls the canvas. The press that made the pick never closes the panel: `ModDotPanelFrame` ignores a press
+  that landed on the layer.
+- **Keyboard.** Add destination and Add source list the same targets.
 
 ## Dropping a cable on empty canvas
 
@@ -480,7 +527,7 @@ An output offers destinations, an input offers sources, a MIDI jack offers MIDI 
 the drop point (its near edge there) and cables that named jack, as one undo step; a drop inside an expanded macro's
 border puts it in that macro. The card grows in, then its cable.
 
-The menu does not open when the cable landed on a card or knob, was refused, was cancelled with Esc, was released outside
+The menu does not open when the cable landed on a card (which means [that module](#connecting-to-a-whole-module)) or knob, was refused, was cancelled with Esc, was released outside
 the canvas or over a toolbar or the minimap, when the drag picked up a cable already in an input, or while a project
 loads. Esc or a press outside closes it and nothing changes.
 

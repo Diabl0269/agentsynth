@@ -3,6 +3,7 @@
 #include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardOrder.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -17,6 +18,10 @@
 // The port-strip constants live in GraphEditorInternal.h, shared with
 // MacroGroupControllerGeometry.cpp (macroCardPortLayout) rather than re-derived here.
 using namespace detail;
+
+bool synth::ui::isFoldedMacroCard(const juce::Component& canvasChild) {
+    return dynamic_cast<const MacroCardComponent*>(&canvasChild) != nullptr;
+}
 
 MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     : owner(owner)

@@ -8,8 +8,8 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kMargin = synth::theme::kPopoverShadowReach; // the shadow's room; no press reaches the label at all
-constexpr int kOffsetX = 15, kOffsetY = 18;                // clear of the crosshair
+constexpr int kLabelMargin = synth::theme::kPopoverShadowReach; // the shadow's room; no press reaches the label at all
+constexpr int kLabelOffsetX = 15, kLabelOffsetY = 18;           // clear of the crosshair
 constexpr int kPadX = 8, kPadY = 5;
 constexpr float kRadius = 6.0f;
 } // namespace
@@ -38,14 +38,14 @@ void PickPointerLabel::showAt(const juce::String& text, juce::Point<int> at) {
     }
     const int w = juce::GlyphArrangement::getStringWidthInt(font(), text_) + 2 * kPadX + 1;
     const int h = juce::roundToInt(font().getHeight()) + 2 * kPadY;
-    juce::Rectangle<int> panel(at.x + kOffsetX, at.y + kOffsetY, w, h);
+    juce::Rectangle<int> panel(at.x + kLabelOffsetX, at.y + kLabelOffsetY, w, h);
     if (auto* parent = getParentComponent()) {
         // At the bottom it goes above the pointer instead of being pushed under it.
         if (panel.getBottom() > parent->getHeight())
             panel.setY(at.y - kPadY - h);
         panel = panel.constrainedWithin(parent->getLocalBounds());
     }
-    setBounds(panel.expanded(kMargin));
+    setBounds(panel.expanded(kLabelMargin));
     setVisible(true);
     fade_.onSettled = nullptr;
     fade_.setShown(true);
@@ -63,7 +63,7 @@ void PickPointerLabel::hide() {
 }
 
 void PickPointerLabel::paint(juce::Graphics& g) {
-    const auto panel = getLocalBounds().reduced(kMargin);
+    const auto panel = getLocalBounds().reduced(kLabelMargin);
     juce::Path outline;
     outline.addRoundedRectangle(panel.toFloat(), kRadius);
     synth::theme::drawPopoverShadow(g, outline);

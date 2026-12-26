@@ -117,7 +117,7 @@ private:
     std::optional<Hit> hovered_;    // what the pointer is on, on a card with something to pick
     std::optional<Hit> outlined_;   // what the full outline is on; stays while it fades out
     bool outlinedPickable_ = false; // a press on it picks it, not only something else on its card
-    FadeAmount mode_{*this};      // the thin outlines and the faded-back rest
+    FadeAmount mode_{*this};        // the thin outlines and the faded-back rest
     FadeAmount outline_{*this};
     PickPointerLabel label_;
     std::unique_ptr<PickChoiceList> choices_;

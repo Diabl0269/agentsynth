@@ -1,0 +1,77 @@
+# From an output jack, Pick on canvas takes a knob, a jack or a whole module, and the popup stays open after each pick.
+#
+# What a user does:
+#   1. Clicks the Noise output jack, presses Pick on canvas and clicks the Filter's Cutoff: it is modulated at +25%.
+#   2. Presses Pick on canvas again and clicks the Compressor away from its knobs: Noise goes into its Audio input.
+#   3. Clicks the LFO's CV jack, presses Pick on canvas and clicks the Compressor's body: a small list asks which
+#      input. Esc closes the list, Esc again stops picking, the popup is still there.
+#   4. Picks again and chooses Key with Down and Return.
+#   5. Clicks the Cutoff dot, presses Pick on canvas and clicks the Oscillator: it becomes a second source.
+motion: true
+pop_check: {undo: false}
+record: true
+save_project: pick-on-canvas-module-knob-jack
+steps:
+  - openProject: {path: "${FIXTURES}/pick-on-canvas.agsproj"}
+  - wait: {settleMs: 700}
+  - click: {id: "card:Noise > jack:out:Audio"}
+  - expect: {id: portConnectionsPanel, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - glide: {name: picking-starts, frames: 12, do: {click: {id: "portConnectionsPanel > Pick on canvas"}}}
+  - hover: {id: Cutoff}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: knob-under-pointer}
+  - glide: {name: knob-picked, frames: 16, do: {click: {id: Cutoff}}}
+  - wait: {settleMs: 600}
+  - expect: {id: portConnectionsPanel, showing: true}
+  - expect: {id: "portConnectionsPanel > Filter · Cutoff amount", showing: true, within_ms: 2000}
+  - mark: {check: 1, name: knob-picked-popup-open}
+  - click: {id: "portConnectionsPanel > Pick on canvas"}
+  - wait: {settleMs: 400}
+  - hover: {id: "card:Compressor", x: 150, y: 14}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: module-under-pointer}
+  - glide: {name: module-picked, frames: 16, do: {click: {id: "card:Compressor", x: 150, y: 14}}}
+  - wait: {settleMs: 600}
+  - expect: {id: portConnectionsPanel, showing: true}
+  - expect: {id: "portConnectionsPanel > Remove connection to Compressor · Audio", showing: true, within_ms: 2000}
+  - mark: {check: 2, name: module-picked-popup-open}
+  - key: {keys: escape, target: portConnectionsPanel}
+  - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
+  - click: {id: "card:LFO > jack:out:CV"}
+  - expect: {id: portConnectionsPanel, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: "portConnectionsPanel > Pick on canvas"}
+  - wait: {settleMs: 400}
+  - glide: {name: list-opens, frames: 12, do: {click: {id: "card:Compressor", x: 150, y: 14}}}
+  - expect: {id: pickChoiceList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: input-list-open}
+  - key: {keys: escape}
+  - expect: {id: pickChoiceList, exists: false, within_ms: 2000}
+  - expect: {id: "Pick on canvas, on", exists: true}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - expect: {id: modDotCanvasPicker, exists: false, within_ms: 2000}
+  - expect: {id: portConnectionsPanel, showing: true}
+  - click: {id: "portConnectionsPanel > Pick on canvas"}
+  - wait: {settleMs: 400}
+  - click: {id: "card:Compressor", x: 150, y: 14}
+  - expect: {id: pickChoiceList, showing: true, within_ms: 1500}
+  - click: {id: "pickChoice:Key"}
+  - wait: {settleMs: 700}
+  - expect: {id: portConnectionsPanel, showing: true}
+  - expect: {id: "portConnectionsPanel > Remove connection to Compressor · Key", showing: true, within_ms: 2000}
+  - mark: {check: 3, name: key-connected-popup-open}
+  - key: {keys: escape, target: portConnectionsPanel}
+  - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
+  - click: {id: "Cutoff modulation, 1 source"}
+  - expect: {id: modDotPopover, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - click: {id: "modDotPopover > Pick on canvas"}
+  - wait: {settleMs: 400}
+  - glide: {name: oscillator-picked, frames: 16, do: {click: {id: "card:Oscillator", x: 150, y: 14}}}
+  - expect: {id: "Cutoff modulation, 2 sources", exists: true, within_ms: 2000}
+  - expect: {id: modDotPopover, showing: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: oscillator-is-a-source-popup-open}
