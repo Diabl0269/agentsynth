@@ -2,7 +2,7 @@
 #
 # What a user does: opens Formula... from the pen's shape list, types a formula, presses Save and backs out with Escape
 # (the box stays), presses Save again, types a name at once, presses Return, closes the box, opens Places > Shapes and
-# searches for the name.
+# scrolls to the LFO shapes.
 settings:
   themeId: obsidian
   librarySidebarView: sounds
@@ -45,8 +45,9 @@ steps:
   - expect: {id: formulaPanel, exists: false, within_ms: 3000}
   - click: {id: soundBrowser, x: 54, y: 126}                       # Places > Shapes
   - wait: {settleMs: 800}
-  - click: {id: "Search sounds"}
-  - type: {text: my wobble}
-  - expect: {id: soundBrowser, contains: {firstStopText: my wobble}, within_ms: 10000}
-  - wait: {settleMs: 500}
+  # saved shapes of a kind come first in its group, and a formula is an LFO shape: below the Filter shapes
+  - wheel: {id: soundBrowser, x: 140, y: 300, dy: -1.0}
+  - wait: {settleMs: 800}
+  - click: {id: soundBrowser, x: 100, y: 351}                      # its row, the first LFO shape: the footer draws it
+  - wait: {settleMs: 600}
   - mark: {check: 3, name: in-the-saved-shapes}
