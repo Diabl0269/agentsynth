@@ -2,7 +2,6 @@
 
 #include "ModDotPanelFrame.h"
 
-#include "ModDotPalette.h"
 #include "TestMode/AutomationHiding.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/PressBeneath.h"
@@ -21,17 +20,41 @@ public:
 
     bool hitTest(int x, int y) override { return outline_.contains((float)x, (float)y); }
 
+    void outlineChanged(bool arrowOnLeft) {
+        arrowOnLeft_ = arrowOnLeft;
+        shadow_ = {};
+        repaint();
+    }
+
     void paint(juce::Graphics& g) override {
-        const auto p = modDotPaletteFor(*this);
-        juce::DropShadow(juce::Colours::black.withAlpha(0.35f), 8, {0, 2}).drawForPath(g, outline_);
-        g.setColour(p.panel);
-        g.fillPath(outline_);
-        g.setColour(p.border);
-        g.strokePath(outline_, juce::PathStrokeType(1.0f));
+        if (shadow_.isNull())
+            shadow_ = makeShadow();
+        g.drawImageAt(shadow_, 0, 0);
+        synth::theme::paintPopoverPanel(g, outline_, synth::theme::themeOf(*this));
     }
 
 private:
+    // Kept as a picture, since the grow repaints it every frame. The window ends at the dot on the arrow's side, closer
+    // than the shadow reaches, so there it fades to nothing instead of being cut in a straight line.
+    juce::Image makeShadow() const {
+        juce::Image image(juce::Image::ARGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
+        {
+            juce::Graphics g(image);
+            synth::theme::drawPopoverShadow(g, outline_);
+        }
+        juce::Image::BitmapData pixels(image, juce::Image::BitmapData::readWrite);
+        for (int i = 0; i < juce::jmin(kArrowSideMargin, image.getWidth()); ++i) {
+            const int x = arrowOnLeft_ ? i : image.getWidth() - 1 - i;
+            for (int y = 0; y < image.getHeight(); ++y)
+                pixels.setPixelColour(
+                    x, y, pixels.getPixelColour(x, y).withMultipliedAlpha((float)i / (float)kArrowSideMargin));
+        }
+        return image;
+    }
+
     const juce::Path& outline_;
+    juce::Image shadow_;
+    bool arrowOnLeft_ = true;
 };
 
 ModDotPanelFrame::ModDotPanelFrame(std::unique_ptr<juce::Component> content, juce::Component& anchor,
@@ -43,9 +66,11 @@ ModDotPanelFrame::ModDotPanelFrame(std::unique_ptr<juce::Component> content, juc
     setOpaque(false);
     setWantsKeyboardFocus(false);
     setTitle(content_->getTitle());
+    synth::theme::markPopoverSurface(*this);
     body_ = std::make_unique<Body>(outline_);
     addAndMakeVisible(*body_);
     body_->addAndMakeVisible(*content_);
+    content_->sendLookAndFeelChange(); // its colours were read before it was in a popover
     content_->addComponentListener(this);
     reposition();
 }
@@ -64,7 +89,7 @@ int ModDotPanelFrame::maxContentHeight() const { return modDotPanel::maxPanelHei
 // the dot's centre line whatever the panel's height.
 void ModDotPanelFrame::reposition() {
     const auto outer = modDotPanel::place(dot_, {content_->getWidth(), content_->getHeight()}, area_);
-    const auto frame = outer.panel.expanded(kShadow);
+    const auto frame = marginsFor(outer.arrowOnLeft).addedTo(outer.panel);
     setBounds(frame);
     const auto origin = frame.getPosition();
     local_ = outer;
@@ -73,7 +98,11 @@ void ModDotPanelFrame::reposition() {
     local_.tipY -= origin.y;
     content_->setTopLeftPosition(local_.panel.getPosition());
     outline_ = modDotPanel::outline(local_);
-    body_->repaint();
+    body_->outlineChanged(local_.arrowOnLeft);
+}
+
+juce::BorderSize<int> ModDotPanelFrame::marginsFor(bool arrowOnLeft) {
+    return {kShadow, arrowOnLeft ? kArrowSideMargin : kShadow, kShadow, arrowOnLeft ? kShadow : kArrowSideMargin};
 }
 
 juce::Component& ModDotPanelFrame::body() noexcept { return *body_; }

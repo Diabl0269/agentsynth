@@ -57,8 +57,9 @@ juce::Colour toolbarGroundColour(const synth::ui::ToolbarButton& button, const T
 // Maps the 24-unit icon grid onto the 19 px glyph centred on that chip, before any lift or squash.
 juce::AffineTransform toolbarIconTransform(const synth::ui::ToolbarButton& button);
 
-// The theme `comp` paints with: its AppLookAndFeel's, or a default-constructed Theme when it sits
-// outside any (a bare test fixture). The shared controls below never fall back to colour literals.
+// The theme `comp` paints with: its AppLookAndFeel's (the popover's own inside a popover, PopoverTheme.h), or a
+// default-constructed Theme when it sits outside any (a bare test fixture). The shared controls below never fall back
+// to colour literals.
 const Theme& themeOf(const juce::Component& comp);
 
 // The opaque colour a top-level window of `theme` is backed with (page colour under the surface).
@@ -129,6 +130,8 @@ public:
     // The system alert beep, except in an automation run (the Tests binary, the test-mode app), which stays silent.
     void playAlertSound() override;
     const Theme& getTheme() const noexcept { return theme; }
+    // The theme inside a popover (PopoverTheme.h); painters reach it through themeOf().
+    const Theme& getPopoverTheme() const noexcept { return popoverTheme_; }
     // The Depth look (Flat, Soft, Rich) the applied theme carries; ThemeManager stamps it into every theme.
     DepthLevel getDepthLevel() const noexcept { return theme.treatment.depth; }
     // Unique per applyTheme() across all look-and-feels; a picture cached from the theme's look must re-render when it
@@ -216,6 +219,7 @@ public:
     juce::Colour getLastAlertIconColour() const noexcept { return lastAlertIconColour_; }
     juce::Range<float> getLastAlertTitleSpan() const noexcept { return lastAlertTitleSpan_; }
     int getCallOutBoxBorderSize(const juce::CallOutBox&) override;
+    void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics&, const juce::Path&, juce::Image&) override;
     void drawPopupMenuBackground(juce::Graphics&, int width, int height) override;
     void drawPopupMenuItem(juce::Graphics&, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
                            bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
@@ -412,6 +416,7 @@ private:
     static constexpr int kComboTextRightInset = 22; // closed combo: room kept for the chevron
 
     Theme theme{}; // active theme copy
+    Theme popoverTheme_{};
     juce::Rectangle<int> lastAlertIconBounds_;
     juce::Colour lastAlertIconColour_;
     juce::Range<float> lastAlertTitleSpan_;

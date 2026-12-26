@@ -7,6 +7,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -505,6 +506,10 @@ void ModMatrixPicker::setFooter(std::unique_ptr<juce::Component> footer, int hei
 void ModMatrixPicker::clearFooter() { setFooter(nullptr, 0); }
 
 void ModMatrixPicker::paint(juce::Graphics& g) {
+    if (synth::theme::isInPopover(*this)) {
+        synth::theme::fillPopoverContent(g, *this);
+        return;
+    }
     const auto p = paletteFor(*this);
     auto bounds = getLocalBounds().toFloat();
     g.setColour(p.panel);
