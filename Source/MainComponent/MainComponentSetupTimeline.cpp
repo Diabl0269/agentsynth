@@ -261,12 +261,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // write (that would skip the undo bracket every other track edit goes through). Routed through
     // setOnArmTrack, the sibling forwarder to setOnGraphTopologyChanged/setOnMakeChannelForNode
     // above, rather than reaching through getMixerPanel() to set the panel's callback directly.
-    bottomDock.setOnArmTrack([this](synth::TrackId id) {
-        performTrackEdit([this, id] {
-            if (auto* track = timelineDoc.getTrack(id))
-                timelineDoc.setTrackArmed(id, !track->armed);
-        });
-    });
+    bottomDock.setOnArmTrack([this](synth::TrackId id) { toggleTrackArm(id); });
 
     // A mixer track column dropped in a new place reorders the timeline's tracks too (the mixer lists
     // track strips in timeline order): the same one-undo-step path the track list's own drag uses.
