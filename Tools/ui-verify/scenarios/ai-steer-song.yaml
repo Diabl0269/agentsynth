@@ -17,7 +17,7 @@ steps:
   - wait: {}
   - click: {id: toggleAiPanel}
   - wait: {}
-  - aiServer: {mode: ok, songStepMs: 3000, songChange: keys}
+  - aiServer: {mode: ok, songStepMs: 20000, songChange: keys}   # slow steps: a filmed gesture on a busy machine must not outlast the build
   - accountUsage: {state: free, used: 7}
   - click: {id: "Message to the AI assistant"}
   - type: {text: "make me a dark techno song"}
@@ -57,6 +57,7 @@ steps:
   - expect: {id: "Cancel song build", showing: true}
   - wait: {settleMs: 2500}
   - mark: {check: 3, name: change-being-made}
+  - aiServer: {songStepMs: 3000}
   - expect: {id: songPlay, showing: true, within_ms: 60000}
   - expect: {id: songSummaryDot2, exists: true, within_ms: 3000}
   - expect: {id: songSummaryDot3, exists: false, within_ms: 3000}
@@ -65,6 +66,7 @@ steps:
   - mark: {check: 4, name: changed-song-plays, before_s: 6}
   - click: {id: songPlay}
   - click: {id: "Message to the AI assistant"}
+  - aiServer: {songStepMs: 20000}
   - type: {text: "make me a bright house song"}
   - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
   - key: {keys: return}
