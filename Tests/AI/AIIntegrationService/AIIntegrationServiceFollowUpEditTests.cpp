@@ -389,6 +389,46 @@ TEST_F(ChannelFlowTest, AMergeThatRemovesTheChannelStagesKeepsThemAndPutsTheEffe
     EXPECT_TRUE(connected(graph, rig.filter, delay));
 }
 
+// Regression test for FRO3345: an effect the plan wired from the Filter's left output alone left the Filter's right
+// output on its old cable, so the right side skipped the effect.
+TEST_F(ChannelFlowTest, AnEffectWiredFromTheLeftOutputAloneTakesTheRightSideAlong) {
+    using Channel = juce::AudioProcessorGraph::NodeAndChannel;
+    Rig rig(false);
+    auto& graph = rig.graph();
+    auto* filter =
+        dynamic_cast<ModuleBase*>(graph.getNodeForId(juce::AudioProcessorGraph::NodeID(rig.filter))->getProcessor());
+    ASSERT_NE(filter, nullptr);
+    const int right = filter->rightAudioLegChannel();
+    const auto gate = uidOfType(graph, "Gate");
+    const auto at = [](juce::uint32 id, int channel) {
+        return Channel{juce::AudioProcessorGraph::NodeID(id), channel};
+    };
+    ASSERT_TRUE(graph.isConnected({at(rig.filter, right), at(gate, 1)})) << "the track is stereo after the Filter";
+
+    const auto n = [](juce::uint32 id) { return juce::String((int)id); };
+    const juce::String plan =
+        "{\"mode\": \"merge\", \"nodes\": [{\"id\": 900, \"type\": \"Delay\"}, {\"id\": 901, \"type\": "
+        "\"Reverb\"}], \"connections\": [{\"src\": " +
+        n(rig.filter) +
+        ", \"srcPort\": 0, \"dst\": 900, \"dstPort\": 0}, {\"src\": 900, \"srcPort\": 0, \"dst\": 901, "
+        "\"dstPort\": 0}, {\"src\": 901, \"srcPort\": 0, \"dst\": " +
+        n(gate) + ", \"dstPort\": 0}]}";
+    const auto applied = rig.service().applyProjectEdit(juce::JSON::parse(plan));
+    ASSERT_TRUE(applied.ok) << applied.message;
+    const auto delay = uidOfType(graph, "Delay");
+    const auto reverb = uidOfType(graph, "Reverb");
+    EXPECT_FALSE(connected(graph, rig.filter, gate)) << "neither side skips the effects";
+    EXPECT_TRUE(graph.isConnected({at(rig.filter, 0), at(delay, 0)}));
+    EXPECT_TRUE(graph.isConnected({at(rig.filter, right), at(delay, 1)}));
+    EXPECT_TRUE(graph.isConnected({at(delay, 0), at(reverb, 0)}));
+    EXPECT_TRUE(graph.isConnected({at(delay, 1), at(reverb, 1)}));
+    EXPECT_TRUE(graph.isConnected({at(reverb, 0), at(gate, 0)}));
+    EXPECT_TRUE(graph.isConnected({at(reverb, 1), at(gate, 1)}));
+
+    rig.mc.simulateUndoClick();
+    EXPECT_TRUE(graph.isConnected({at(rig.filter, right), at(gate, 1)})) << "undo restores the right cable";
+}
+
 // Regression test for FRO2810: an effect wired between two modules ran beside the old cable, doubling the dry signal.
 TEST_F(ChannelFlowTest, AnEffectWiredToAnUnrelatedModuleCutsNothing) {
     Rig rig(false);

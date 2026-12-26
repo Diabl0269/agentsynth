@@ -117,8 +117,9 @@ juce::var keepChannelStages(const juce::var& root, const juce::AudioProcessorGra
 juce::String userWordsOf(const juce::String& request);
 
 /** After a merge's patch: every cable in `before` between two modules that were already there and that the patch also
- *  routed through new modules only (`freshIds`) is cut so the new modules sit in the chain. No
- *  cut when `request` asks for parallel, send, alongside or blend. Adds one note per route. */
+ *  routed through new modules only (`freshIds`) is cut so the new modules sit in the chain; a stereo
+ *  source's right leg the patch left behind is taken along. No cut when `request` asks for parallel, send,
+ *  alongside or blend. Adds one note per route. */
 void cutCablesUnderInsertedEffects(juce::AudioProcessorGraph& graph,
                                    const std::vector<juce::AudioProcessorGraph::Connection>& before,
                                    const std::set<juce::uint32>& freshIds, const juce::String& request,
