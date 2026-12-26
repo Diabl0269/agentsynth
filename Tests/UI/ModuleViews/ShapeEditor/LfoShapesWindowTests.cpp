@@ -12,7 +12,6 @@
 #include "UI/Layout/PointEditing/LineMorph.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
-#include "UI/Layout/UIAnimation.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
@@ -261,15 +260,6 @@ void expectFourCornersMorphsTheCardCurve() {
     rig.morph().fourCorners();
     rig.card->timerCallback();
     std::vector<float> frames{lineDistance(curve, before)};
-    juce::String state;
-    const auto note = [&curve, &state, &frames] {
-        auto& point = curve.getPointTweenForTest();
-        auto& morph = curve.getMorphTweenForTest();
-        state << " [" << juce::String(frames.back(), 1) << " p" << (int)point.isAnimating() << " "
-              << juce::String(point.offsetFor(1).y, 1) << " m" << (int)morph.isAnimating() << " "
-              << juce::String(morph.offsetFor(0).y, 2) << "]";
-    };
-    note();
     for (int i = 1; i <= 20; ++i) {
         // Time since the glide began, not since the last step.
         curve.getMorphTweenForTest().stepForTest(16.0 * i);
@@ -277,11 +267,7 @@ void expectFourCornersMorphsTheCardCurve() {
         if (i == 3)
             rig.card->timerCallback();
         frames.push_back(lineDistance(curve, before));
-        if (i <= 4)
-            note();
     }
-    SCOPED_TRACE(state + " reduced " + juce::String((int)prefersReducedMotion()) + " off " +
-                 juce::String((int)animationsOff()));
     const float travelled = frames.back();
     ASSERT_GT(travelled, 5.0f) << "the card shows another curve";
     EXPECT_LT(frames.front(), 1.0f) << "the old line is still drawn when the choice is made";
