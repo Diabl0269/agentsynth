@@ -64,6 +64,14 @@ void FormulaField::setTextFont(const juce::Font& font) {
     setIndents(7, 0);
 }
 
+// Not findColour(): that already answers with a new theme's colour while the text still has the old one.
+void FormulaField::setTextColour(juce::Colour colour) {
+    if (colour == textColour_)
+        return; // it lays the whole text out again
+    textColour_ = colour;
+    applyColourToAllText(colour);
+}
+
 int FormulaField::textLines() const {
     const auto first = getCaretRectangleForCharIndex(0);
     const auto last = getCaretRectangleForCharIndex(getTotalNumChars());
