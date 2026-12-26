@@ -41,7 +41,7 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
     lanes.soloShortcutText = [this] { return shortcutHintFor(shortcuts_, "timelineSoloTake", takekeys::kSolo); };
     lanes.onFocusLeaveUp = [this](synth::TrackId id) { returnToTrackHeader(id); };
     lanes.onLaneFocused = [this](synth::ClipRow row) {
-        if (auto* header = takeLanes().headerFor(row); header != nullptr && keyboardStop_ != header)
+        if (auto* header = takeLanes().headerFor(row); header != nullptr && keyboardStop_.getComponent() != header)
             focusKeyboardStop(*header);
     };
     lanes.onLaneKey = [this](synth::ClipRow row, const juce::KeyPress& key) { return handleTakeLaneKey(row, key); };
@@ -83,7 +83,7 @@ synth::TakeLaneId TimelinePanelComponent::recordLaneFor(synth::TrackId track) co
     if (!row || row->track != track || !takeLanes_->isExpanded(track))
         return {};
     const auto* header = takeLanes_->headerFor(*row);
-    return header != nullptr && keyboardStop_ == header ? row->lane : synth::TakeLaneId{};
+    return header != nullptr && keyboardStop_.getComponent() == header ? row->lane : synth::TakeLaneId{};
 }
 
 // The row a paste lands on: the take lane or track whose header holds the keyboard.
