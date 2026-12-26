@@ -78,6 +78,16 @@ class EdgeScrollTimer; // Source/UI/Timeline/EdgeScrollTimer.h
 
 class RestoredColourGlide;
 
+// The breakpoints' beats, the keys a point selection holds. Defined once: a copy per source file clashes when the
+// Windows unity build merges two of them.
+inline std::vector<double> beatsOf(const std::vector<LaneBreakpoint>& points) {
+    std::vector<double> beats;
+    beats.reserve(points.size());
+    for (const auto& p : points)
+        beats.push_back(p.beat);
+    return beats;
+}
+
 class AutomationLaneEditor
     : public juce::Component
     , public juce::SettableTooltipClient
