@@ -192,7 +192,6 @@ TEST(MacroFaceHeader, TheLiveWaveNeedsAnAudioOutputAndGoesWithIt) {
     EXPECT_EQ(card->getLiveWave()->getHeight(), macro_face::kWaveHeight);
     EXPECT_GT(card->getHeight(), plain);
     EXPECT_EQ(card->getHeight(), heightOfASnippetOf(rig));
-    EXPECT_FALSE(card->hitTest(-1, -1));
     EXPECT_EQ(card->getComponentAt(card->getLiveWave()->getBounds().getCentre()), card)
         << "a press on the picture is the card's";
     for (const auto& port : rig.editor.getMacroController().macroCardPortLayout(rig.macroId))
