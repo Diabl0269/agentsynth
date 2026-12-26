@@ -1,6 +1,7 @@
 // Concern: the Audio tab's MIDI section -- input switches, the output choice and the controllers caption.
 #include "UI/Settings/AudioSettingsTab/AudioMidiSection.h"
 
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 namespace {
@@ -11,6 +12,21 @@ void setOffset(synth::ui::CardStepper& field, int ms) {
     field.setValueText((field.getValue() > 0 ? "+" : "") + juce::String(field.getValue()) + " ms");
 }
 } // namespace
+
+// One MIDI output's clock: the "Send clock" switch and how many ms later (or, negative, earlier) it is sent.
+struct AudioMidiSection::ClockRow {
+    explicit ClockRow(const juce::String& device)
+        : toggle("Send clock to " + device)
+        , offset("Clock offset for " + device) {}
+    juce::ToggleButton toggle;
+    synth::ui::CardStepper offset;
+};
+
+AudioMidiSection::~AudioMidiSection() = default;
+
+juce::ToggleButton& AudioMidiSection::getClockSwitchForTest(int index) { return clockRows_[(size_t)index]->toggle; }
+
+synth::ui::CardStepper& AudioMidiSection::getClockOffsetForTest(int index) { return clockRows_[(size_t)index]->offset; }
 
 AudioMidiSection::AudioMidiSection(AudioSettingsSource& source, const juce::StringArray& profiledControllers)
     : source_(source) {
