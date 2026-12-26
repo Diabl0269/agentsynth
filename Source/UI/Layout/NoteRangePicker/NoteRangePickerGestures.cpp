@@ -66,6 +66,12 @@ void NoteRangePicker::beginDrag(const juce::MouseEvent& e) {
 void NoteRangePicker::mouseDown(const juce::MouseEvent& e) {
     if (noteEditor_->isVisible())
         finishNoteEdit(false);
+    if (e.mods.isPopupMenu()) {
+        drag_ = {}; // a right-click only takes the keys to the part it is on
+        if (overviewHeight() <= 0 || e.position.y >= (float)stripTop())
+            getStop(partAt(e.position.x).value_or(Part::Band)).grabKeyboardFocus();
+        return;
+    }
     beginDrag(e);
     // Keeps mouseDrag coming while the pointer rests past the end of the strip, which is what scrolls it.
     if (drag_.kind != DragKind::None && isShowing())

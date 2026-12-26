@@ -46,7 +46,26 @@ juce::String nameOf(const juce::Component& c) {
 KeyRing::KeyRing(juce::Component& owner, StopsFn candidates, Order order)
     : owner_(owner)
     , candidates_(std::move(candidates))
-    , order_(order) {}
+    , order_(order) {
+    owner_.addMouseListener(this, true);
+}
+
+KeyRing::~KeyRing() { owner_.removeMouseListener(this); }
+
+// Without this the ring would stay on the stop the keys last chose, and Return would press that one, not the control
+// just clicked.
+void KeyRing::mouseDown(const juce::MouseEvent& e) {
+    const auto stops = getStops();
+    const auto pressed = std::find_if(stops.begin(), stops.end(), [&e](const juce::Component* stop) {
+        return stop == e.eventComponent || stop->isParentOf(e.eventComponent);
+    });
+    if (pressed == stops.end())
+        leave();
+    else if (active_)
+        moveRingTo(*pressed);
+    else
+        ringed_ = *pressed;
+}
 
 std::vector<juce::Component*> KeyRing::getStops() const {
     auto stops = candidates_();

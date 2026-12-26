@@ -310,7 +310,7 @@ int MixerPanelComponent::columnIndexOf(const juce::Component* c) const {
 }
 
 // No scroll: the column is under the pointer already. A pressed control that takes the keyboard itself (the rename
-// editor, the colour dot, a bypass button) keeps it and draws its own ring, so the strip draws none. Anything else
+// editor, the colour dot) keeps it and draws its own ring, so the strip draws none. Anything else
 // (a fader, a knob, a row, the strip itself) hands the keyboard to the panel, so the column's keys work at
 // once: left alone, JUCE would give it to the column's first focusable child, the colour dot. The ring is
 // read back from where the keys really are, never set by the press, and shows from the next key on (FocusVisible.h).
@@ -342,6 +342,7 @@ void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
         pressRowOfControl(*pressedOn);
     else if (!isRowList(pressedOn) && (onSurface || pressedOn == nullptr || !pressedOn->getWantsKeyboardFocus()))
         grabKeyboardFocus();
+    pressPartRow(e);
     keyboardAway_ = isKeyboardAwayNow();
     syncFocusVisuals();
     repaint();

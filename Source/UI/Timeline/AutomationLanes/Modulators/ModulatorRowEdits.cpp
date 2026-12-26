@@ -192,6 +192,8 @@ void ModulatorRow::showMenuAt(const juce::PopupMenu::Options& options) {
 // menu at the pointer.
 void ModulatorRow::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu()) {
+        if (e.eventComponent != &selectedReadout_)
+            takePressFocus();
         showMenuAt(contextMenuOptionsAtPoint(e.getScreenPosition()));
         return;
     }
@@ -215,8 +217,13 @@ void ModulatorRow::mouseDrag(const juce::MouseEvent& e) {
     followDragCursor(*this, dragging);
 }
 
-// A press that never became a drag is a click: on the name button it opens the Change source picker, anywhere else on
-// the row it gives the row keyboard focus.
+void ModulatorRow::takePressFocus() {
+    ++clickFocusRequests_;
+    grabKeyboardFocus();
+}
+
+// A press that never became a drag is a click: it gives the row keyboard focus, and on the name button it also opens
+// the Change source picker.
 void ModulatorRow::mouseUp(const juce::MouseEvent& e) {
     if (!pressed_)
         return;
@@ -224,13 +231,10 @@ void ModulatorRow::mouseUp(const juce::MouseEvent& e) {
     endDragCursor(*this);
     const bool click = !dragged_;
     const bool onName = pressedOnName_ && nameButton_.getBounds().contains(e.getEventRelativeTo(this).getPosition());
-    const bool wasName = pressedOnName_;
     pressedOnName_ = false;
     dragged_ = false;
-    if (click && !wasName) {
-        ++clickFocusRequests_;
-        grabKeyboardFocus();
-    }
+    if (click)
+        takePressFocus();
     if (onDragRelease)
         onDragRelease(); // a move to another lane can retire this row: nothing here touches it afterwards
     if (click && onName && nameButton_.isEnabled() && nameButton_.onClick)

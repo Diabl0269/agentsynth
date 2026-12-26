@@ -6,6 +6,7 @@
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -410,13 +411,24 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
     const bool onCursor = cursorAt(e.position);
 
     if (e.mods.isPopupMenu()) {
+        const auto giveKeysTo = [this](juce::Component& part) {
+            takeFocus(part);
+            rightPressIsOn(part);
+        };
         if (dot >= 0 && !onCursor) {
+            giveKeysTo(*dotStops_[(size_t)dot]);
             select(dot);
             showDotMenu(dot);
         } else if (const Axis strip = stripAt(e.position); strip != Axis::None && cursorVisible_) {
+            giveKeysTo(*stripStops_[(int)strip - 1]);
             showStripMenu(strip);
-        } else if (!onCursor && extendMenu) {
-            showBackgroundMenu();
+        } else if (onCursor) {
+            giveKeysTo(*cursorStop_);
+            setCursorSelected(true);
+        } else {
+            giveKeysTo(*this);
+            if (extendMenu)
+                showBackgroundMenu();
         }
         return;
     }

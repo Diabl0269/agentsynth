@@ -120,8 +120,8 @@ juce::Slider& ModulatorRow::getRateSlider() noexcept { return rateLine_->getRate
 juce::ToggleButton& ModulatorRow::getSyncToggle() noexcept { return rateLine_->getSync(); }
 ModulatorShapeIcon& ModulatorRow::getShapeIcon() noexcept { return shape_->getIcon(); }
 
-// Tab reaches every control; a click does not move focus off the clips, whose Cmd+X/C/V the app
-// routes by where real focus sits (same rule as the lane header).
+// Tab reaches every control; a click on these does not move focus off the clips, whose Cmd+X/C/V the app
+// routes by where real focus sits.
 void ModulatorRow::initLfoControls() {
     if (lfoControlsBuilt_)
         return;

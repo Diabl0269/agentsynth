@@ -6,7 +6,9 @@
 // After the press, whatever took keyboard focus shows no ring; after the next key, it does. Both are read from one
 // comparison: the window drawn around the focused component after the press and again after the key must differ. A
 // painter that asks only for keyboard focus draws the same ring both times, and one that never draws it draws none:
-// both fail. The key (F13) does nothing in the app. A press that opens a menu, popup or dialog is not judged.
+// both fail. The key (F13) does nothing in the app. A left press that opens a menu, popup or dialog is not judged.
+// A right press is judged while it is held, with whatever menu it opened still up: the keys are on the pressed control
+// or a parent of it and focus marks show, or they are somewhere else and none show.
 // Two controls of each class are pressed per region: a ring is painted by a class, not by an instance.
 #include "ReachSweepWalk.h"
 #include "TestMode/TestModeInput.h"
@@ -34,12 +36,13 @@ struct MotionOff {
 class PressWalker {
 public:
     PressWalker(MainComponent& mc, juce::Component& helper, SweepFindings& findings, std::string scene,
-                std::function<void()> setup)
+                std::function<void()> setup, synth::testmode::Button button = synth::testmode::Button::left)
         : mc_(mc)
         , helper_(helper)
         , findings_(findings)
         , scene_(std::move(scene))
-        , setup_(std::move(setup)) {}
+        , setup_(std::move(setup))
+        , button_(button) {}
 
     /** What a run of presses covered, by region id. */
     struct Coverage {
@@ -169,7 +172,7 @@ private:
             return false;
         const auto name = describe(control);
         const bool isButton = dynamic_cast<juce::Button*>(&control) != nullptr;
-        const Safe alive(&control);
+        const Safe alive(&control), pressed(hit);
         if (!takeFocus(helper_))
             return false;
         synth::ui::resetFocusVisibleForTest();
@@ -177,11 +180,19 @@ private:
         const DesktopWatch windows;
         juce::String error;
         synth::testmode::MouseStep step{&mc_, mc_.getLocalPoint(&control, centre)};
+        step.button = button_;
         synth::testmode::sendMouse(step, error);
         step.buttonDown = true;
         if (!synth::testmode::sendMouse(step, error)) {
             findings_.add(scene_ + " / " + regionId.toStdString(), name, "could not be pressed", error.toStdString());
             return false;
+        }
+        const bool isRight = button_ == synth::testmode::Button::right;
+        if (isRight) {
+            synth::test::flushMessageQueue();
+            if (pressed != nullptr)
+                judgeRight(regionId, name, *pressed, judged);
+            closeMenus();
         }
         if (isButton) {
             step.captured = true;
@@ -195,11 +206,39 @@ private:
             putBack();
             return true;
         }
-        judge(regionId, name, judged);
+        if (!isRight)
+            judge(regionId, name, judged);
         // A press may change the scene (a tab, a closed pane): the next control starts from it as it was.
         if (alive == nullptr || !alive->isShowing())
             putBack();
         return true;
+    }
+
+    void judgeRight(const juce::String& regionId, const std::string& name, juce::Component& pressed,
+                    std::set<std::string>& judged) {
+        const auto where = scene_ + " / " + regionId.toStdString();
+        auto* f = juce::Component::getCurrentlyFocusedComponent();
+        const bool onPressed = f != nullptr && (f == &pressed || f->isParentOf(&pressed));
+        // On a part of it: handed there by its owner (the ring shows; PressFocusSweep.h's table holds those), or by the
+        // toolkit from a bare container to its first control, which nobody pressed.
+        if (f != nullptr && pressed.isParentOf(f))
+            return;
+        if (onPressed != synth::ui::focusMarksShown())
+            findings_.add(where, name,
+                          onPressed ? "a right press took the keys without a ring"
+                                    : "a right press lit a ring somewhere else",
+                          f != nullptr ? "the keys are on " + describe(*f) : std::string("nothing has the keys"));
+        if (!onPressed && pressed.isEnabled() && pressed.getWantsKeyboardFocus() &&
+            pressed.getMouseClickGrabsKeyboardFocus())
+            findings_.add(where, name, "a right press left the keys elsewhere",
+                          f != nullptr ? describe(*f) : std::string("nothing has the keys"));
+        const auto* region = onPressed ? mc_.getFocusRegionsForTest().regionContaining(f) : nullptr;
+        if (region == nullptr)
+            return;
+        // As in judge(): a region's root rings only while something inside it is ringed.
+        const auto sources = ringSourcesOf(*region);
+        if (f != region->root || std::any_of(sources.begin(), sources.end(), [](const auto& s) { return s.active(); }))
+            judged.insert(region->id.toStdString());
     }
 
     void judge(const juce::String& regionId, const std::string& name, std::set<std::string>& judged) {
@@ -247,6 +286,7 @@ private:
     SweepFindings& findings_;
     const std::string scene_;
     const std::function<void()> setup_;
+    const synth::testmode::Button button_;
 };
 
 } // namespace synth::test::reach

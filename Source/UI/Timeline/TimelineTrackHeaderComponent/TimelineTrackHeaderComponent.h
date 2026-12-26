@@ -613,8 +613,8 @@ public:
 
     /** Fired from mouseUp() when the press that selected this row never became a drag: a plain click on a row that
      *  is one of several selected collapses the selection to it only now, so pressing a selected row and dragging
-     *  moves the whole selection. */
-    std::function<void()> onRowClickReleased;
+     *  moves the whole selection. onFocusRequested: a right press; it selects the row only if it is not selected. */
+    std::function<void()> onRowClickReleased, onFocusRequested;
 
     /** Shift+Up (-1) / Shift+Down (+1): grow or shrink the selection by one row from the anchor. Same
      *  sibling-blind division of labour as onFocusMoveRequested; the key is claimed either way. */
@@ -817,10 +817,9 @@ private:
     // every OTHER pixel of the row and have no popup menu of their own, so a right-click there used
     // to be swallowed silently instead of ever reaching showContextMenu() (4 real right-click spots that a direct
     // `header.mouseDown(...)` test can't catch, since
-    // that bypasses the child entirely). This subclass is the fix for the label: a right-click goes
-    // straight to the SAME showContextMenu() a right-click on the background uses; anything else is
-    // untouched juce::Label behaviour. The binding chip and the colour swatch are deliberately left
-    // as plain buttons — they already open a menu/picker of their own on click, and that stays (see
+    // that bypasses the child entirely). Here a right-click on the label does what one on the background does
+    // (pressForMenu()); anything else is untouched juce::Label behaviour. The binding chip and the colour swatch are
+    // deliberately left as plain buttons — they already open a menu/picker of their own on click, and that stays (see
     // docs/timeline/tracks.md#row-context-menu).
     class ContextMenuForwardingLabel : public synth::ui::CursorDelegatingLabel {
     public:
@@ -830,7 +829,7 @@ private:
         }
         void mouseDown(const juce::MouseEvent& e) override {
             if (e.mods.isPopupMenu()) {
-                owner_.showContextMenu();
+                owner_.pressForMenu();
                 return;
             }
             juce::Label::mouseDown(e);
@@ -864,7 +863,7 @@ private:
             , owner_(owner) {}
         void mouseDown(const juce::MouseEvent& e) override {
             if (e.mods.isPopupMenu()) {
-                owner_.showContextMenu();
+                owner_.pressForMenu();
                 return;
             }
             juce::TextButton::mouseDown(e);
@@ -896,6 +895,7 @@ private:
     int trackIndex() const;
 
     void showBindingMenu();
+    void pressForMenu(); // a right press: the row takes the keys, then its menu opens
     /** `keyboardAnchor` set = opened from the keyboard, anchored at the header; empty = right-click, at the pointer. */
     void showContextMenu(std::optional<juce::Rectangle<int>> keyboardAnchor = std::nullopt);
 

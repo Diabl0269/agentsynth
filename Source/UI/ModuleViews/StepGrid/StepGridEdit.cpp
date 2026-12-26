@@ -130,8 +130,6 @@ void StepGridComponent::applyAt(const Hit& hit, juce::Point<int> p, bool shift) 
 }
 
 void StepGridComponent::mouseDown(const juce::MouseEvent& e) {
-    if (e.mods.isPopupMenu())
-        return;
     const auto hit = hitTest(e.getPosition());
     grabKeyboardFocus();
     if (hit.kind == Hit::Kind::None)
@@ -139,6 +137,10 @@ void StepGridComponent::mouseDown(const juce::MouseEvent& e) {
     setFocusStep(hit.step);
     if (hit.kind == Hit::Kind::Lane)
         focusLane_ = hit.lane;
+    if (e.mods.isPopupMenu()) {
+        repaint();
+        return;
+    }
     if (hit.kind == Hit::Kind::Lane && hit.lane == SequencerLane::Pitch && chordLabelAt(e.getPosition(), hit.step)) {
         openChordPicker(hit.step);
         return;

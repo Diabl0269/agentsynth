@@ -443,6 +443,11 @@ void MixerSendList::mouseDown(const juce::MouseEvent& event) {
         return;
     }
 
+    if (event.mods.isPopupMenu()) { // the row's menu wherever it lands; never a switch flipped or a drag begun
+        showTargetMenu(row);
+        return;
+    }
+
     // Pre/Post is painted, not a button: its column starts past the cross, both knobs, bypass and M.
     const int fromRight = getWidth() - event.x;
     const int preFaderStart =

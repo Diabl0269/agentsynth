@@ -31,6 +31,8 @@ protected:
             window_.addAndMakeVisible(c);
             c->setBounds(10, 10 + 30 * y++, 120, 24);
         }
+        window_.addAndMakeVisible(plain_);
+        plain_.setBounds(140, 10, 40, 24);
         window_.setSize(200, 200);
         window_.addToDesktop(juce::ComponentPeer::windowIsTemporary);
         window_.setVisible(true);
@@ -40,13 +42,13 @@ protected:
             GTEST_SKIP() << "this machine would not give a temporary window the keyboard";
     }
 
-    void click(juce::Component& c, juce::ModifierKeys mods = {}) {
+    void click(juce::Component& c, juce::ModifierKeys mods = {},
+               synth::testmode::Button button = synth::testmode::Button::left) {
         juce::String error;
-        ASSERT_TRUE(
-            synth::testmode::click(c, c.getLocalBounds().getCentre(), synth::testmode::Button::left, 1, mods, error))
-            << error;
+        ASSERT_TRUE(synth::testmode::click(c, c.getLocalBounds().getCentre(), button, 1, mods, error)) << error;
         synth::test::flushMessageQueue();
     }
+    void rightClick(juce::Component& c) { click(c, {}, synth::testmode::Button::right); }
     static void key(juce::Component& c, juce::KeyPress press = juce::KeyPress(juce::KeyPress::F13Key)) {
         deliver(c, press);
     }
@@ -57,6 +59,7 @@ protected:
     juce::TextEditor text_;
     juce::ComboBox combo_;
     GreedyKeys greedy_;
+    juce::Component plain_; // takes no focus: a press on it leaves the keys where they were
     bool ready_ = false;
 };
 
@@ -85,6 +88,94 @@ TEST_F(FocusVisible, AKeyTheControlConsumesStillShowsTheRing) {
     EXPECT_FALSE(synth::ui::showsFocusRing(greedy_));
     key(greedy_);
     EXPECT_TRUE(synth::ui::showsFocusRing(greedy_));
+}
+
+TEST_F(FocusVisible, ARightPressShowsTheRingOnWhatItPressedAndALeftPressHidesIt) {
+    click(button_);
+    ASSERT_FALSE(synth::ui::showsFocusRing(button_));
+    rightClick(other_);
+    ASSERT_TRUE(other_.hasKeyboardFocus(false));
+    EXPECT_TRUE(synth::ui::showsFocusRing(other_));
+    click(other_);
+    EXPECT_FALSE(synth::ui::showsFocusRing(other_));
+    rightClick(other_);
+    EXPECT_TRUE(synth::ui::showsFocusRing(other_)) << "also when the control already had the keys";
+}
+
+TEST_F(FocusVisible, ARightPressOnSomethingThatTakesNoFocusLightsNoRingElsewhere) {
+    plain_.setMouseClickGrabsKeyboardFocus(false);
+    click(button_);
+    rightClick(plain_);
+    ASSERT_TRUE(button_.hasKeyboardFocus(false)) << "the press left the keys where they were";
+    EXPECT_FALSE(synth::ui::showsFocusRing(button_));
+    key(button_);
+    ASSERT_TRUE(synth::ui::showsFocusRing(button_));
+    rightClick(plain_);
+    EXPECT_FALSE(synth::ui::focusMarksShown()) << "nor does it keep the ring a key had put there";
+}
+
+// The mixer's strips hand the keys to their panel from a mouse listener that runs after every global one, so the ring
+// has to follow a focus change that comes after the press was heard.
+TEST_F(FocusVisible, ARightPressWhosePanelTakesTheKeysLaterStillShowsTheRing) {
+    struct Panel : juce::Component {
+        Panel() {
+            setWantsKeyboardFocus(true);
+            addAndMakeVisible(part);
+            part.setBounds(4, 4, 30, 16);
+            part.setMouseClickGrabsKeyboardFocus(false);
+            part.addMouseListener(this, false);
+        }
+        void mouseDown(const juce::MouseEvent& e) override {
+            if (e.eventComponent == &part)
+                grabKeyboardFocus();
+        }
+        juce::Component part;
+    } panel;
+    window_.addAndMakeVisible(panel);
+    panel.setBounds(140, 60, 40, 24);
+    click(button_);
+    rightClick(panel.part);
+    ASSERT_TRUE(panel.hasKeyboardFocus(false));
+    EXPECT_TRUE(synth::ui::focusMarksShown());
+    click(panel.part);
+    EXPECT_FALSE(synth::ui::focusMarksShown());
+
+    // Only until the next press: focus moved by the app afterwards does not light the ring of a left press.
+    ASSERT_TRUE(takeFocus(button_));
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(synth::ui::focusMarksShown());
+    window_.removeChildComponent(&panel);
+}
+
+TEST_F(FocusVisible, AMenuTheRightPressOpenedLeavesTheRingOn) {
+    struct WithMenu : juce::Component {
+        WithMenu() { setWantsKeyboardFocus(true); }
+        void mouseDown(const juce::MouseEvent& e) override {
+            if (!e.mods.isPopupMenu())
+                return;
+            juce::PopupMenu menu;
+            menu.addItem(1, "One");
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+        }
+    } control;
+    window_.addAndMakeVisible(control);
+    control.setBounds(140, 60, 40, 24);
+    click(button_);
+    juce::String error;
+    synth::testmode::MouseStep step{&control, {10, 10}};
+    step.button = synth::testmode::Button::right;
+    synth::testmode::sendMouse(step, error);
+    step.buttonDown = true;
+    ASSERT_TRUE(synth::testmode::sendMouse(step, error)) << error;
+    synth::test::flushMessageQueue();
+    EXPECT_NE(juce::Component::getCurrentlyModalComponent(), nullptr) << "the menu is open";
+    EXPECT_TRUE(synth::ui::focusMarksShown()) << "while the menu is open";
+    synth::test::keyboard_sweep::closeMenus();
+    step.buttonDown = false;
+    synth::testmode::sendMouse(step, error);
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(synth::ui::showsFocusRing(control)) << "and after it";
+    window_.removeChildComponent(&control);
 }
 
 TEST_F(FocusVisible, ATextFieldKeepsItsRingAfterAPress) {
