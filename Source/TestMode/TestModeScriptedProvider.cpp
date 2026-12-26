@@ -111,6 +111,9 @@ private:
             } else if (mode == "quota") {
                 response.error = {AIErrorKind::Quota, "Your monthly request quota is used up."};
                 response.error.httpStatus = 429;
+            } else if (mode == "trial") {
+                response.error = {AIErrorKind::TrialExhausted, "Error: Your free trial has been used up."};
+                response.error.httpStatus = 402;
             } else if (mode == "auth") {
                 response.error = {AIErrorKind::Auth, "Your session ended."};
                 response.error.httpStatus = 401;

@@ -7,6 +7,7 @@
 
 #include "PianoRollComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/PianoRoll/NoteGlide.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -800,53 +801,19 @@ void PianoRollComponent::resized() {
     // A clip with two views takes the drum view's Clips chip, whole or triangle only, so a view switch moves nothing.
     backButtonBounds_ = drumKitTrack_ && !drumBackChip_.isEmpty() ? drumBackChip_ : clipsBackChipBounds(kToolbarHeight);
     header.removeFromLeft(backButtonBounds_.getRight() + 7 - header.getX());
-    // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
-    // Clips, before any control is clipped.
-    constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 2 + 50 + 2 + 72 + 4 + 50 + 2 + 24; // the carve below
-    constexpr int kHearNotesWidth = 24;
-    constexpr int kPlayClipWidth = 72; // the drum toolbar's Play clip slot
-    const int fullRest =
-        kPlayClipWidth + 4 + kHearNotesWidth + 4 + 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
-    // A narrow header keeps every control: Play clip shrinks to its icon and "Set" gives up its caption.
-    const int switchWidth = drumKitTrack_ && !viewSwitchSlot_.isEmpty() ? viewSwitchSlot_.getWidth() + 4 : 0;
-    const bool compact = header.getWidth() - switchWidth < fullRest;
-    const int playWidth = compact ? kHearNotesWidth : kPlayClipWidth;
-    const int rest = fullRest - (kPlayClipWidth - playWidth) - (compact ? velocityCaptionSlot(*this) : 0);
+    // The view switch sits exactly where the drum view has it. A header too narrow for what follows first narrows
+    // Play clip and the Set caption, then moves controls into the More button (PianoRollHeaderOverflow.cpp).
     juce::Rectangle<int> viewSwitchBounds;
     if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
-        const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
-        // A compact drum header has no name, so its switch starts left of where the name would: follow it there.
-        viewSwitchBounds = viewSwitchSlot_.withX(std::max(std::min(header.getX(), viewSwitchSlot_.getX()), x));
+        viewSwitchBounds = viewSwitchSlot_;
         header.removeFromLeft(viewSwitchBounds.getRight() + 4 - header.getX());
     } else {
         // No switch for the name to sit before: it takes a fixed slot, which a narrow header gives up.
-        header.removeFromLeft(juce::jlimit(0, 124, header.getWidth() - rest));
+        header.removeFromLeft(juce::jlimit(0, 124, header.getWidth() - headerRestWidths().first));
     }
     viewSwitch_->setBounds(viewSwitchBounds);
-    clipLoop_->button().setBounds(header.removeFromLeft(playWidth).reduced(0, 2));
-    header.removeFromLeft(4);
-    hearNotes_->button().setBounds(header.removeFromLeft(kHearNotesWidth).reduced(2, 2));
-    header.removeFromLeft(4);
-    // Six chips. The GAPS carry meaning: 4 px separates groups, 2 px separates members of one
-    // group, so "the three quantise verbs" (position, length, pitch — the order the feature was
-    // designed in) read as one cluster and "scale + its row filter" as another. Every glyph chip is
-    // the same 24 px so the row reads as a toolbar rather than a ransom note.
-    quantiseButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
-    header.removeFromLeft(2);
-    quantiseLengthButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
-    header.removeFromLeft(2);
-    quantisePitchButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
-    header.removeFromLeft(2);
-    grooveButtonBounds_ = header.removeFromLeft(50).reduced(2, 2);
-    header.removeFromLeft(2);
-    functionsButtonBounds_ = header.removeFromLeft(72).reduced(2, 2);
-    header.removeFromLeft(4);
-    scaleButtonBounds_ = header.removeFromLeft(50).reduced(2, 2);
-    header.removeFromLeft(2);
-    scaleFilterButtonBounds_ = header.removeFromLeft(24).reduced(2, 2);
-    // The Velocity + Humanize chips (next along), the value box (the header's right end) and the
-    // velocity strip (the canvas's bottom band) — see PianoRollVelocity.cpp.
-    layoutVelocityControls(header, bounds, !compact);
+    viewSwitch_->setCompact(viewSwitchBounds.getWidth() == kViewSwitchCompactWidth);
+    layoutHeaderControls(header, bounds, header.getWidth() < headerRestWidths().first);
 
     // The panel sits WEST of the keys column, below the toolbar and ruler rows (its own controls, not
     // the toolbar's chips, are how the user works it) — carved BEFORE the keys column, at its

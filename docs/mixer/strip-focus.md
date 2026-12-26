@@ -6,18 +6,28 @@ the keys act on ([panel](panel.md#keyboard-navigation-and-accessibility)). Left 
 ## A click focuses the column
 
 A press anywhere in a column (a control, the header or the empty space beside the name) focuses that column, without
-scrolling. A right-click does too. A press shows no ring (see below); the next key acts on that column and rings it.
+scrolling. A right-click does too. A left press shows no ring (see below); the next key acts on that column and rings
+it. A right press shows it at once.
 The panel hears every press through a nested mouse listener (`MixerPanelComponent::focusColumnFromClick`,
 `MixerPanelKeyboard.cpp`) and takes the keyboard itself: left alone, JUCE would hand it to the column's first focusable
 child, the colour dot, which is why the column's keys used to miss. A pressed control that takes the keyboard (the
-rename editor, the colour dot, a bypass or sources button) keeps it, and the strip is then not the one with the keys; a
+rename editor, the colour dot, a sources button) keeps it, and the strip is then not the one with the keys; a
 press on a fader, knob, mute or solo hands the keys to the panel.
+
+## A click focuses the row
+
+A left or right press on an insert or send row, the EQ curve or its bypass button, the Output chip or one of Master's
+loudness numbers puts the keys on that row (`pressRow` for the lists, `pressPartRow` for the single parts,
+`MixerPanelRowKeyboard.cpp`). A right press also shows the row's ring, with its menu open and after. A press anywhere
+else on the strip, the fader included, ends row mode, so Backspace never removes an insert the user has pressed away
+from. In the side pane's list a press with either button on a channel or its eye moves the list's cursor there. Tests:
+`Tests/UI/Layout/PressFocusAppSweepTests.cpp`.
 
 ## One mark per state
 
 A strip shows at most two marks, one for each state: its **selection** is the accent wash (14 percent, over the plain
 surface), and **key focus** is the shared focus ring (`synth::ui::paintFocusRingAlways`, the same ring every control
-draws; Direct and Master draw it too), shown while the keyboard is in use and hidden from a mouse press until the next
+draws; Direct and Master draw it too), shown while the keyboard is in use or after a right press, and hidden from a left press until the next
 key ([accessibility](../development/accessibility.md#the-ring-is-for-the-keyboard)). There is no third "revealed" border: the channel chip's reveal
 (`MixerPanelComponent::revealColumn(id, takeKeys = true)`) makes the strip the focused one and hands the mixer the keys,
 so the ring is its "found it"; a control surface's select only scrolls. The strip's grey text (peak readout, meter

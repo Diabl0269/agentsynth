@@ -7,6 +7,8 @@
 #include "ModDotController.h"
 #include "ModDotSourceRow.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 
 namespace synth::ui {
@@ -26,6 +28,14 @@ void wireModSourceRow(ModDotSourceRow& row, GraphEditor& editor, juce::AudioProc
         if (auto* undo = editor.getUndoManager())
             *gesture = undo->beginGesture(editor.getAudioEngine().getGraph());
     };
+    const auto id = row.attenuverterId();
+    if (auto* node = editor.getAudioEngine().getGraph().getNodeForId(id)) {
+        auto& params = node->getProcessor()->getParameters();
+        if (auto* amount = params.size() > 1 ? dynamic_cast<juce::AudioProcessorParameterWithID*>(params[1]) : nullptr)
+            row.glideOnRestore(restoreGlideKey(*node->getProcessor(), *amount), [&editor, id](float current) {
+                return attenuverterAmount(editor.getAudioEngine().getGraph(), id, current);
+            });
+    }
     row.onAmountDragged = [&editor](ModDotSourceRow& r, float amount) {
         applyModAmount(editor, r.attenuverterId(), amount);
     };

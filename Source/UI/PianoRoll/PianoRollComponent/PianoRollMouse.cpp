@@ -55,8 +55,13 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
     // A macOS Ctrl+left-click still arrives as the LEFT button with ctrlModifier set (JUCE only maps
     // buttonNumber 1 to the right button), so the velocity-scrub chord below is not filtered here.
     if (e.mods.isRightButtonDown()) { // a true right button; Ctrl+click stays the velocity-scrub chord
-        if (const auto note = hitTestNote(e.getPosition()))
+        if (const auto note = hitTestNote(e.getPosition())) {
+            if (!selection_.contains(note->id)) {
+                selection_.setSelection({note->id});
+                repaint();
+            }
             pianoroll::showNoteMenu(*this, note->id, std::nullopt);
+        }
         return;
     }
     if (!e.mods.isLeftButtonDown())

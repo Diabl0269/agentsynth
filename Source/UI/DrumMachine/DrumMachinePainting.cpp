@@ -4,7 +4,9 @@
 
 #include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
+#include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/ClipLoopPreview.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 
 #include "UI/Layout/FocusRing.h"
@@ -15,7 +17,6 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kSwitchWidth = 184;
 constexpr int kPlayClipSlotWidth = 72;
 constexpr int kDrumHearNotesWidth = 24;
 constexpr int kLastButtonMinWidth = 18;
@@ -74,6 +75,53 @@ int DrumMachineComponent::gridBoxWidth(bool compact) {
     return theme::AppLookAndFeel::comboBoxWidthToFitItems(stepsCombo_) + (compact ? 2 * kCompactGridBoxPad : 0);
 }
 
+void DrumMachineComponent::setRollRestWidths(std::pair<int, int> fullAndNarrow) {
+    if (rollRest_ == fullAndNarrow)
+        return;
+    rollRest_ = fullAndNarrow;
+    layoutToolbar();
+}
+
+// Everything the header had no room for, each with the control's own greyed state and action.
+void DrumMachineComponent::fillMoreMenu(juce::PopupMenu& menu) {
+    juce::Component::SafePointer<DrumMachineComponent> safe(this);
+    if (stepsCombo_.getWidth() == 0) {
+        juce::PopupMenu grid;
+        for (int i = 0; i < stepsCombo_.getNumItems(); ++i) {
+            const int id = stepsCombo_.getItemId(i);
+            grid.addItem(stepsCombo_.getItemText(i), stepsCombo_.isItemEnabled(id), id == stepsCombo_.getSelectedId(),
+                         [safe, id] {
+                             if (safe != nullptr)
+                                 safe->stepsCombo_.setSelectedId(id, juce::sendNotificationSync);
+                         });
+        }
+        menu.addSubMenu(kGridCaption, grid, stepsCombo_.isEnabled());
+    }
+    const auto percents = [&](const juce::String& name, const CardStepper& field,
+                              std::function<void(DrumMachineComponent&, int)> set) {
+        juce::PopupMenu sub;
+        for (const int percent : {0, 10, 25, 50, 75, 100})
+            sub.addItem(juce::String(percent) + "%", true, percent == field.getValue(), [safe, set, percent] {
+                if (safe != nullptr)
+                    set(*safe, percent);
+            });
+        menu.addSubMenu(name + " (" + juce::String(field.getValue()) + "%)", sub, field.isEnabled());
+    };
+    if (swingField_.getWidth() == 0)
+        percents("Swing", swingField_, [](DrumMachineComponent& d, int percent) {
+            d.swingField_.setValue(percent);
+            d.commitSwingField();
+        });
+    if (humaniseField_.getWidth() == 0)
+        percents("Humanise", humaniseField_,
+                 [](DrumMachineComponent& d, int percent) { d.setHumanise(percent / 100.0); });
+    if (ideasButton_.getWidth() == 0)
+        menu.addItem("Ideas...", ideasButton_.isEnabled(), false, [safe] {
+            if (safe != nullptr)
+                safe->openIdeasPanel();
+        });
+}
+
 void DrumMachineComponent::layoutToolbar() {
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
@@ -91,29 +139,50 @@ void DrumMachineComponent::layoutToolbar() {
         return stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
                3 * kToolbarPad + kLastButtonMinWidth;
     };
-    const int fixedWidth = kSwitchWidth + kPlayClipSlotWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
-    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded();
+    // The switch turns compact when its words would cost either view a control: a rule of the header's width and the
+    // kit alone, so both views show the same switch at the same place.
+    const int fixedRest = kPlayClipSlotWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
+    const int tightRest = fixedRest - (kClipsBackCompactSlotWidth - 2 * kToolbarPad);
+    const int fullBoxW = stepsBoxW;
+    stepsBoxW = gridBoxWidth(true);
+    const int leastDrum = tightRest + groupsNeeded();
+    stepsBoxW = gridBoxWidth(false);
+    jassert(stepsBoxW == fullBoxW);
+    // What narrows the Clips chip, Play clip and the Grid box is Ideas' full width: they give way before its word
+    // is cut. The squeezed square is only for the header that has nothing left to give.
+    const auto comfortNeeded = [&] { return groupsNeeded() + kIdeasWidth - kLastButtonMinWidth; };
+    const int afterBack = header.getWidth() - kClipsBackCompactSlotWidth;
+    const bool compactSwitch = afterBack - kViewSwitchWidth < std::max(leastDrum, rollRest_.second);
+    const int switchWidth = compactSwitch ? kViewSwitchCompactWidth : kViewSwitchWidth;
+    viewSwitch_.setCompact(compactSwitch);
+    const int fixedWidth = switchWidth + fixedRest;
+    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < comfortNeeded();
     const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
-    const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded();
+    const bool tight = header.getWidth() - backSlot - fixedWidth < comfortNeeded();
     const int playWidth = kPlayClipSlotWidth - (tight ? kClipsBackCompactSlotWidth - 2 * kToolbarPad : 0);
-    if (header.getWidth() - backSlot - fixedWidth + kPlayClipSlotWidth - playWidth < groupsNeeded())
+    if (header.getWidth() - backSlot - fixedWidth + kPlayClipSlotWidth - playWidth < comfortNeeded())
         stepsBoxW = gridBoxWidth(true);
-    const int beforeGroups = backSlot + kSwitchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
+    const int beforeGroups = backSlot + switchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
     const int gap = groupGap(theme, [&](int g) {
         return header.getWidth() - beforeGroups >= stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() +
                                                        humaniseCaptionW + humaniseFieldWidth() + 2 * g + kToolbarPad +
                                                        kLastButtonMinWidth;
     });
+    // The name also gives way to the piano roll's controls after the switch, which this header's width holds too.
+    const int rollRoom =
+        header.getWidth() - backSlot - switchWidth - kToolbarPad -
+        (header.getWidth() - backSlot - switchWidth >= rollRest_.first ? rollRest_.first : rollRest_.second);
     const int nameWidth =
-        std::max(0, header.getWidth() - backSlot - kSwitchWidth - playWidth - kDrumHearNotesWidth - showAllWidth -
-                        stepsBoxW - stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW -
-                        humaniseFieldWidth() - kIdeasWidth - 11 * kToolbarPad - 2 * (gap - kToolbarPad));
+        juce::jlimit(0, std::max(0, rollRoom),
+                     header.getWidth() - backSlot - switchWidth - playWidth - kDrumHearNotesWidth - showAllWidth -
+                         stepsBoxW - stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW -
+                         humaniseFieldWidth() - kIdeasWidth - 11 * kToolbarPad - 2 * (gap - kToolbarPad));
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight, backSlot));
     header.removeFromLeft(backSlot - (compactBack ? kToolbarPad : 0)); // the name starts where the piano roll's does
     nameBounds_ = header.removeFromLeft(std::min(nameWidth, 220));
     if (!nameBounds_.isEmpty())
         header.removeFromLeft(kToolbarPad);
-    viewSwitch_.setBounds(header.removeFromLeft(kSwitchWidth));
+    viewSwitch_.setBounds(header.removeFromLeft(switchWidth));
     header.removeFromLeft(kToolbarPad);
     clipLoop_->button().setBounds(header.removeFromLeft(playWidth));
     header.removeFromLeft(kToolbarPad);
@@ -125,39 +194,52 @@ void DrumMachineComponent::layoutToolbar() {
     showAllButton_.setBounds(header.removeFromLeft(showAllWidth));
     header.removeFromLeft(kToolbarPad);
     // The groups after the name's own share each go in whole or not at all: a toolbar too narrow for one leaves that
-    // group (and the ones after it) with no bounds, so its parts never overlap the next group's.
-    bool room = true;
-    const auto takes = [&](int width) {
-        room = room && header.getWidth() >= width;
+    // group (and the ones after it) with no bounds, so its parts never overlap the next group's. What is left out is
+    // in the More button's menu at the header's end.
+    const juce::Rectangle<int> moreSlot = header;
+    const auto place = [&](juce::Rectangle<int> row) {
+        bool room = true;
+        const auto takes = [&](int width) {
+            room = room && row.getWidth() >= width;
+            return room;
+        };
+        const juce::Rectangle<int> none;
+        stepsCaptionBounds_ = swingCaptionBounds_ = humaniseCaptionBounds_ = none;
+        if (takes(stepsCaptionW + stepsBoxW)) {
+            stepsCaptionBounds_ = row.removeFromLeft(stepsCaptionW);
+            stepsCombo_.setBounds(row.removeFromLeft(stepsBoxW));
+            row.removeFromLeft(gap);
+        } else {
+            stepsCombo_.setBounds(none);
+        }
+        if (takes(swingCaptionW + swingFieldWidth())) {
+            swingCaptionBounds_ = row.removeFromLeft(swingCaptionW);
+            swingField_.setBounds(
+                row.removeFromLeft(swingFieldWidth()).withSizeKeepingCentre(swingFieldWidth(), kSwingFieldHeight));
+            row.removeFromLeft(gap);
+        } else {
+            swingField_.setBounds(none);
+        }
+        if (takes(humaniseCaptionW + humaniseFieldWidth())) {
+            humaniseCaptionBounds_ = row.removeFromLeft(humaniseCaptionW);
+            humaniseField_.setBounds(row.removeFromLeft(humaniseFieldWidth())
+                                         .withSizeKeepingCentre(humaniseFieldWidth(), kSwingFieldHeight));
+            row.removeFromLeft(kToolbarPad);
+        } else {
+            humaniseField_.setBounds(none);
+        }
+        // The last button may be squeezed to a square before it gives way.
+        ideasButton_.setBounds(takes(kLastButtonMinWidth) ? row.removeFromLeft(kIdeasWidth) : none);
         return room;
     };
-    const juce::Rectangle<int> none;
-    stepsCaptionBounds_ = swingCaptionBounds_ = humaniseCaptionBounds_ = none;
-    if (takes(stepsCaptionW + stepsBoxW)) {
-        stepsCaptionBounds_ = header.removeFromLeft(stepsCaptionW);
-        stepsCombo_.setBounds(header.removeFromLeft(stepsBoxW));
-        header.removeFromLeft(gap);
-    } else {
-        stepsCombo_.setBounds(none);
+    const bool all = place(moreSlot);
+    moreButton_->setVisible(!all);
+    if (!all) {
+        auto row = moreSlot;
+        moreButton_->setBounds(row.removeFromRight(kHeaderMoreWidth).reduced(0, 2));
+        row.removeFromRight(kToolbarPad);
+        place(row);
     }
-    if (takes(swingCaptionW + swingFieldWidth())) {
-        swingCaptionBounds_ = header.removeFromLeft(swingCaptionW);
-        swingField_.setBounds(
-            header.removeFromLeft(swingFieldWidth()).withSizeKeepingCentre(swingFieldWidth(), kSwingFieldHeight));
-        header.removeFromLeft(gap);
-    } else {
-        swingField_.setBounds(none);
-    }
-    if (takes(humaniseCaptionW + humaniseFieldWidth())) {
-        humaniseCaptionBounds_ = header.removeFromLeft(humaniseCaptionW);
-        humaniseField_.setBounds(
-            header.removeFromLeft(humaniseFieldWidth()).withSizeKeepingCentre(humaniseFieldWidth(), kSwingFieldHeight));
-        header.removeFromLeft(kToolbarPad);
-    } else {
-        humaniseField_.setBounds(none);
-    }
-    // The last button may be squeezed to a square before it gives way.
-    ideasButton_.setBounds(takes(kLastButtonMinWidth) ? header.removeFromLeft(kIdeasWidth) : none);
 }
 
 std::vector<DrumMachineComponent::HeaderCaptionForTest> DrumMachineComponent::headerCaptionsForTest() const {

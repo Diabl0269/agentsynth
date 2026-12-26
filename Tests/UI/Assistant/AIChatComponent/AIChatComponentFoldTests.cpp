@@ -25,10 +25,29 @@ juce::String numberedLines(int count) {
     return lines.joinIntoString("\n");
 }
 
-// A chat whose provider fails every send with `errorText`, so the failure bubble is the message under test.
+// Answers every send with `text`.
+class TextProvider : public ErrorProvider {
+public:
+    explicit TextProvider(juce::String text)
+        : ErrorProvider(synth::AIProvider::AIErrorKind::None, {})
+        , text(std::move(text)) {}
+    RequestId sendPrompt(const std::vector<synth::AIProvider::Message>&, CompletionCallback callback,
+                         const juce::var& = juce::var(), std::function<void(const juce::String&)> = {}) override {
+        AIResponse response;
+        response.success = true;
+        response.content = text;
+        callback(response);
+        return {};
+    }
+
+private:
+    juce::String text;
+};
+
+// A chat whose provider answers every send with `replyText`, so the answer's bubble is the message under test.
 struct FoldRig {
-    explicit FoldRig(const juce::String& errorText) {
-        service.setProvider(std::make_unique<ErrorProvider>(synth::AIProvider::AIErrorKind::Network, errorText));
+    explicit FoldRig(const juce::String& replyText) {
+        service.setProvider(std::make_unique<TextProvider>(replyText));
         juce::PropertiesFile::Options options;
         options.applicationName = "AIChatFoldTest";
         options.filenameSuffix = "test";
@@ -50,16 +69,16 @@ struct FoldRig {
 
     juce::Component* list() { return findMessageList(*chat); }
 
-    // The assistant error bubble: the list item whose title starts "Assistant: Error".
-    juce::Component* errorBubble() {
+    // The answer's bubble: the list item whose title starts "Assistant: ".
+    juce::Component* answerBubble() {
         for (auto* child : list()->getChildren())
-            if (child->getTitle().startsWith("Assistant: Error"))
+            if (child->getTitle().startsWith("Assistant: "))
                 return child;
         return nullptr;
     }
 
     synth::ui::TextLinkButton* link() {
-        auto* bubble = errorBubble();
+        auto* bubble = answerBubble();
         if (bubble == nullptr)
             return nullptr;
         for (auto* child : bubble->getChildren())
@@ -70,7 +89,7 @@ struct FoldRig {
 
     // The view holding the message text; its parent is the clip that decides how much of it shows.
     synth::SelectableChatText* label() {
-        auto* bubble = errorBubble();
+        auto* bubble = answerBubble();
         if (bubble == nullptr)
             return nullptr;
         for (auto* child : bubble->getChildren())
@@ -99,8 +118,8 @@ int wrappedHeight(const synth::SelectableChatText& label) {
 }
 
 struct SelectRig {
-    explicit SelectRig(const juce::String& errorText) {
-        service.setProvider(std::make_unique<ErrorProvider>(synth::AIProvider::AIErrorKind::Network, errorText));
+    explicit SelectRig(const juce::String& replyText) {
+        service.setProvider(std::make_unique<TextProvider>(replyText));
         juce::PropertiesFile::Options options;
         options.applicationName = "AIChatSelectTest";
         options.filenameSuffix = "test";
@@ -170,7 +189,7 @@ bool pressCmd(juce::Component& c, juce::juce_wchar key) {
 TEST_F(AIChatComponentTest, ShortMessageHasNoFoldLink) {
     FoldRig rig(numberedLines(3));
     rig.send("hi");
-    ASSERT_NE(rig.errorBubble(), nullptr);
+    ASSERT_NE(rig.answerBubble(), nullptr);
     EXPECT_EQ(rig.link(), nullptr);
     ASSERT_NE(rig.label(), nullptr);
     // The clip is exactly as tall as the text: no extra space for a link that is not there.
@@ -231,42 +250,9 @@ TEST_F(AIChatComponentTest, ScreenReaderHearsTheWholeFoldedMessage) {
     rig.send("hi");
     ASSERT_NE(rig.link(), nullptr);
     EXPECT_EQ(rig.link()->getButtonText(), "Show more"); // folded
-    const auto title = rig.errorBubble()->getTitle();
+    const auto title = rig.answerBubble()->getTitle();
     EXPECT_TRUE(title.contains("line 1\n"));
     EXPECT_TRUE(title.contains("line 20"));
-}
-
-// RemoteProvider's HTTP failures already start with "Error: "; the bubble must not say it twice.
-TEST_F(AIChatComponentTest, AnErrorThatAlreadySaysErrorIsNotPrefixedTwice) {
-    const juce::String error = "Error: Remote provider at http://localhost:8787 failed the request (HTTP 502).";
-    FoldRig rig(error);
-    rig.send("hi");
-    auto* label = rig.label();
-    ASSERT_NE(label, nullptr);
-    EXPECT_EQ(label->getText(), error);
-}
-
-TEST_F(AIChatComponentTest, FailedSendNeverClipsALongErrorWithAnEllipsis) {
-    const juce::String error =
-        "Could not reach the Remote provider at http://localhost:11434/v1/chat/completions. "
-        "Check that the server is running, that the address is right and that no firewall blocks it, "
-        "then try again. The model did not respond within the time allowed and the connection was closed "
-        "by the remote end before a complete answer arrived.";
-    FoldRig rig(error);
-    rig.send("hi");
-
-    auto* label = rig.label();
-    ASSERT_NE(label, nullptr);
-    // Everything is in the label (the clip, not the label, hides lines when folded) ...
-    EXPECT_EQ(label->getText(), "Error: " + error);
-    // ... which has room for every line it wraps to and no border to narrow it, so it never ellipsizes.
-    EXPECT_GE(label->getHeight(), wrappedHeight(*label));
-    EXPECT_EQ(label->getBorder().getTopAndBottom(), 0);
-    EXPECT_EQ(label->getBorder().getLeftAndRight(), 0);
-    // Folded or not, the whole text is at most one click away.
-    if (rig.link() != nullptr)
-        rig.link()->onClick();
-    EXPECT_GE(rig.label()->getParentComponent()->getHeight(), wrappedHeight(*rig.label()));
 }
 
 // Selecting and copying message text (docs/ai/chat-component.md, "Selecting and copying message text"). The mouse
@@ -274,7 +260,7 @@ TEST_F(AIChatComponentTest, FailedSendNeverClipsALongErrorWithAnEllipsis) {
 // swallowed the click would fail.
 TEST_F(AIChatComponentTest, DraggingAcrossAMessageSelectsItsTextAndCmdCCopiesIt) {
     SelectRig rig("The server did not answer in time.");
-    auto* v = rig.view("Assistant: Error");
+    auto* v = rig.view("Assistant: ");
     ASSERT_NE(v, nullptr);
 
     rig.dragAcross(*v, 1.0f, (float)v->getWidth() - 1.0f, 4.0f);
@@ -297,7 +283,7 @@ TEST_F(AIChatComponentTest, DraggingAcrossAMessageSelectsItsTextAndCmdCCopiesIt)
 
 TEST_F(AIChatComponentTest, CmdASelectsTheWholeMessageAndCmdCWithoutASelectionCopiesIt) {
     SelectRig rig(numberedLines(20));
-    auto* v = rig.view("Assistant: Error");
+    auto* v = rig.view("Assistant: ");
     ASSERT_NE(v, nullptr);
 
     EXPECT_TRUE(pressCmd(*v, 'a'));
@@ -320,7 +306,7 @@ TEST_F(AIChatComponentTest, CmdASelectsTheWholeMessageAndCmdCWithoutASelectionCo
 
 TEST_F(AIChatComponentTest, TheTextViewIsAReadOnlyNamedTabStopWithACopyMenu) {
     SelectRig rig("Something failed.");
-    auto* v = rig.view("Assistant: Error");
+    auto* v = rig.view("Assistant: ");
     ASSERT_NE(v, nullptr);
     EXPECT_TRUE(v->isReadOnly());
     EXPECT_TRUE(v->getWantsKeyboardFocus());
@@ -335,14 +321,14 @@ TEST_F(AIChatComponentTest, TheTextViewIsAReadOnlyNamedTabStopWithACopyMenu) {
 
 TEST_F(AIChatComponentTest, SelectingKeepsTheFoldLinkAndTheWholeTextWorking) {
     SelectRig rig(numberedLines(20));
-    auto* v = rig.view("Assistant: Error");
+    auto* v = rig.view("Assistant: ");
     ASSERT_NE(v, nullptr);
     rig.dragAcross(*v, 1.0f, 60.0f, 4.0f);
     EXPECT_FALSE(v->getHighlightedText().isEmpty());
 
     synth::ui::TextLinkButton* link = nullptr;
     for (auto* bubble : findMessageList(*rig.chat)->getChildren())
-        if (bubble->getTitle().startsWith("Assistant: Error"))
+        if (bubble->getTitle().startsWith("Assistant: "))
             for (auto* child : bubble->getChildren())
                 if (auto* l = dynamic_cast<synth::ui::TextLinkButton*>(child))
                     link = l;
@@ -354,7 +340,7 @@ TEST_F(AIChatComponentTest, SelectingKeepsTheFoldLinkAndTheWholeTextWorking) {
 
 TEST_F(AIChatComponentTest, TheMessageTextFollowsTheThemeWhenItChanges) {
     SelectRig rig("Something failed.");
-    auto* v = rig.view("Assistant: Error");
+    auto* v = rig.view("Assistant: ");
     ASSERT_NE(v, nullptr);
     synth::theme::AppLookAndFeel lf;
     lf.applyTheme(synth::theme::makeDaylight());

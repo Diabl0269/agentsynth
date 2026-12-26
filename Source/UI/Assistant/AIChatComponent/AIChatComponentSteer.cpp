@@ -43,6 +43,7 @@ void AIChatComponent::Steer::build(size_t index, const Session& session) {
     session->openSection = {}; // the finished card starts closed
     session->model = songsteps::BuildModel();
     session->failureText = {};
+    session->rejectedResult.reset();
     chat.messages[index].text = "Building your song.";
     startWait(session);
 
@@ -98,6 +99,8 @@ void AIChatComponent::Steer::stop(const Session& session) {
     session->phase = Phase::failed;
     session->cancelled = true;
     session->usesToSay = lost;
+    if (keep != nullptr)
+        session->reply = keep->builds.front().reply; // the plan the token builds
     session->model.markFailed("Cancelled", false);
 }
 
@@ -137,17 +140,20 @@ void AIChatComponent::Steer::quit() {
 
 AIIntegrationService::SongBuildCallbacks AIChatComponent::Steer::callbacksFor(const Session& session, int number) {
     juce::Component::SafePointer<AIChatComponent> safeThis(&chat);
+    // Build again gives the session new steering, so a late answer from an earlier stream is dropped.
+    const auto keep = session->steering;
     AIIntegrationService::SongBuildCallbacks callbacks;
-    callbacks.onEvent = [safeThis, session, number](const songsteps::StreamEvent& event) {
-        if (auto* self = safeThis.getComponent())
+    callbacks.onEvent = [safeThis, session, keep, number](const songsteps::StreamEvent& event) {
+        if (auto* self = safeThis.getComponent(); self != nullptr && session->steering == keep)
             self->steer_->onEvent(session, number, event);
     };
-    callbacks.onArrival = [safeThis, session, number] {
+    callbacks.onArrival = [safeThis, session, keep, number] {
         auto* self = safeThis.getComponent();
-        return self != nullptr ? self->steer_->onArrival(session, number) : AIIntegrationService::SongArrival::discard;
+        return self != nullptr && session->steering == keep ? self->steer_->onArrival(session, number)
+                                                            : AIIntegrationService::SongArrival::discard;
     };
-    callbacks.onFinished = [safeThis, session, number](const Outcome& outcome) {
-        if (auto* self = safeThis.getComponent())
+    callbacks.onFinished = [safeThis, session, keep, number](const Outcome& outcome) {
+        if (auto* self = safeThis.getComponent(); self != nullptr && session->steering == keep)
             self->steer_->onFinished(session, number, outcome);
     };
     return callbacks;
@@ -196,6 +202,9 @@ void AIChatComponent::Steer::onFinished(const Session& session, int number, cons
             steering.chain.dropped(number);
         break;
     case Kind::rejected:
+        session->rejectedResult = std::make_shared<const songsteps::StreamEvent>(outcome.done);
+        steering.rejected = number;
+        [[fallthrough]];
     case Kind::failed:
     case Kind::cancelled:
     case Kind::expired:
@@ -350,6 +359,17 @@ void AIChatComponent::Steer::showBuilt(size_t index, const Session& session) {
     data.text = "Built \"" + session->reply.plan.title + "\".";
     if (session->buildEndMs != 0)
         data.responseMs = (int)(session->buildEndMs - session->buildStartMs);
+}
+
+// The refused song is in after all (Apply again on its card): it is the card's song, like one that just arrived.
+void AIChatComponent::Steer::rejectedWentIn(size_t index, const Session& session, const ProjectEditResult& edit) {
+    const auto done = *std::exchange(session->rejectedResult, nullptr);
+    session->failureText = {};
+    session->notice = {};
+    session->noticeIsError = false;
+    songIsIn(session, session->steering->rejected, done, edit);
+    showBuilt(index, session);
+    chat.updateChatDisplay();
 }
 
 // Cmd+Z of a swap puts the first song back, and Shift+Cmd+Z the changed one: the card then describes that one.

@@ -233,6 +233,10 @@ std::vector<Case> makeCases() {
              clipObj(root).setProperty("stretchOrigin", juce::var(origin));
          }},
 
+        // Regression test for FRO3230: a kept take is written by the app only.
+        {TimelineValidationError::MalformedRoot, "a clip carries a humTake",
+         [](juce::var& root) { clipObj(root).setProperty("humTake", juce::var(new juce::DynamicObject())); }},
+
         {TimelineValidationError::RecordModeNotAllowed, "a lane asks for Touch",
          [](juce::var& root) {
              laneObj(root).setProperty("recordMode", static_cast<int>(synth::LaneRecordMode::Touch));

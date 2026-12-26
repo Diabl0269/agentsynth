@@ -18,7 +18,6 @@
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
-#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/IconGlyphs.h"

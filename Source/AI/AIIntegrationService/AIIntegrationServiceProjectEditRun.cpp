@@ -672,8 +672,14 @@ juce::String runPatch(const Plan& plan, const juce::var& root, juce::AudioProces
         beforeOk = beforeEval.hasAudioOutput && beforeEval.sourceReachesOutput;
     }
     out.patchBefore = AIStateMapper::graphToJSON(graph);
+    const auto cablesBefore = graph.getConnections();
+    const auto nodesBefore = nodeIdsOf(graph);
     const auto applyPatch = [&] {
-        return AIStateMapper::applyJSONToGraph(root, graph, !out.merge, false, true, &idMap, &scope);
+        if (!AIStateMapper::applyJSONToGraph(root, graph, !out.merge, false, true, &idMap, &scope))
+            return false;
+        if (out.merge)
+            routeRightLegsWithTheLeft(graph, cablesBefore, addedSince(graph, nodesBefore), plan.request);
+        return true;
     };
     // The live apply lets a cable the patch wires into a macro member enter through a macro port, as a dragged one
     // does.
@@ -860,13 +866,9 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
             error.isNotEmpty())
             return fail(error);
     if (plan.hasPatch && out.merge) {
-        std::set<juce::uint32> fresh;
         // Every module the run added, the macro ports a live apply mints for a cable crossing a track's boundary
         // included.
-        for (auto* node : graph.getNodes())
-            if (nodesBefore.count(node->nodeID) == 0)
-                fresh.insert(node->nodeID.uid);
-        cutCablesUnderInsertedEffects(graph, cablesBefore, fresh, plan.request, out.notes);
+        cutCablesUnderInsertedEffects(graph, cablesBefore, addedSince(graph, nodesBefore), plan.request, out.notes);
     }
     if (plan.hasPatch && out.merge)
         turnOnMovedFilters(patchRoot, graph, scope, idMap, out.notes);

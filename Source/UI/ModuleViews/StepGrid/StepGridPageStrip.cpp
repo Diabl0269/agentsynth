@@ -118,14 +118,13 @@ void StepGridPageStrip::paintOverChildren(juce::Graphics& g) {
 }
 
 void StepGridPageStrip::mouseDown(const juce::MouseEvent& e) {
-    if (e.mods.isPopupMenu())
-        return;
     const int page = pageAt(e.getPosition());
-    if (page >= 0) {
-        focused_ = page;
-        if (onViewPage)
-            onViewPage(page);
-    }
+    if (page < 0)
+        return;
+    focused_ = page;
+    repaint();
+    if (!e.mods.isPopupMenu() && onViewPage)
+        onViewPage(page);
 }
 
 bool StepGridPageStrip::keyPressed(const juce::KeyPress& key) {

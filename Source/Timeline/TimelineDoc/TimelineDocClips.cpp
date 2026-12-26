@@ -432,6 +432,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         // Neither half is the content the group shares any more, so both leave it (the right half
         // starts unlinked); a member left alone is unlinked by dissolveLoneLinkGroups.
         clip->linkGroup = 0;
+        clip->humTake.reset(); // the take describes the uncut clip; neither half keeps it
 
         Clip right;
         right.id = ClipId{nextClipId++};
@@ -527,6 +528,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
         clipA->fadeOutBeats = clipB->fadeOutBeats;
         // The glued clip is new content, so it leaves its link group (b's group loses b with it).
         clipA->linkGroup = 0;
+        clipA->humTake.reset();
 
         // Erase b last: clipA and clipB alias the same vector, but nothing above dereferences
         // clipA or clipB again after this.
@@ -582,6 +584,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.scaleVisible = clip->scaleVisible;
         dup.noteRange = clip->noteRange;
         dup.stretchOrigin = clip->stretchOrigin;
+        dup.humTake = clip->humTake;
         dup.ccLanes = clip->ccLanes;
         dup.notes.reserve(clip->notes.size());
         for (const auto& note : clip->notes) {
@@ -613,6 +616,8 @@ bool TimelineDoc::setClipAsset(ClipId id, const juce::String& assetRef, double s
         // A clip pointed at another asset no longer plays what the origin was stretched into.
         if (clip->assetRef != assetRef)
             clip->stretchOrigin = std::nullopt;
+        if (assetRef.isNotEmpty())
+            clip->humTake.reset(); // a take belongs to a MIDI clip only
         clip->assetRef = assetRef;
         clip->sourceStartSeconds = sourceStartSeconds;
         return true;

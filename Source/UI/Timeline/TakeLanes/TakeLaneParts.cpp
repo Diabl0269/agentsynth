@@ -99,8 +99,8 @@ void TakeHeader::paint(juce::Graphics& g) {
                juce::Justification::centredLeft, true);
 }
 
-void TakeHeader::mouseDown(const juce::MouseEvent& e) {
-    if (!e.mods.isPopupMenu() && onPress)
+void TakeHeader::mouseDown(const juce::MouseEvent&) {
+    if (onPress)
         onPress();
 }
 

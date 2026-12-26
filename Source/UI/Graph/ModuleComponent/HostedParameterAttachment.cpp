@@ -3,6 +3,7 @@
 // cannot be used here because a hosted parameter is not a RangedAudioParameter.
 // See docs/control/plugin-card-layout.md#card-rendering-as-built-fro128.
 #include "HostedParameterAttachment.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -55,6 +56,12 @@ HostedParameterAttachment::HostedParameterAttachment(juce::AudioProcessorParamet
     slider.setDoubleClickReturnValue(true, static_cast<double>(param.getDefaultValue()));
     bind();
     slider.addListener(this);
+    // The update below is queued, so it would land after a restore's bracket: the bracket asks for it first. A slider
+    // that does not glide ignores this.
+    refreshBeforeGlide(slider, [this] {
+        if (param_ != nullptr && !isBeingEdited())
+            showValue(restingValue ? restingValue().value_or(param_->getValue()) : param_->getValue());
+    });
 }
 
 HostedParameterAttachment::HostedParameterAttachment(juce::AudioProcessorParameter& param, juce::ToggleButton& toggle)
@@ -82,6 +89,7 @@ HostedParameterAttachment::HostedParameterAttachment(juce::AudioProcessorParamet
 HostedParameterAttachment::~HostedParameterAttachment() {
     detach();
     if (slider_ != nullptr) {
+        refreshBeforeGlide(*slider_, {});
         slider_->removeListener(this);
         slider_->textFromValueFunction = nullptr; // the lambdas capture `this`
         slider_->valueFromTextFunction = nullptr;

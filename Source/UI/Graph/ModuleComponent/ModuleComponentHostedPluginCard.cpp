@@ -18,6 +18,7 @@
 #include "UI/Graph/PluginKnobPicker/HostedParameterCardMenu.h"
 #include "UI/Graph/PluginKnobPicker/PluginKnobPickerComponent.h"
 #include "UI/Layout/CardEditorKeyButton.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -186,6 +187,8 @@ void ModuleComponent::HostedCardBinding::addKnob(const synth::ResolvedCardSlot& 
     card_.sliders.add(slider);
     slider->setComponentID("hostedKnob:" + resolved.slot.paramId);
     styleHostedKnob(*slider);
+    if (const auto* hosted = module_.get())
+        slider->glideOnRestore(juce::String(hosted->getNodeUuid()) + "/hosted/" + resolved.slot.paramId);
     card_.addAndMakeVisible(slider);
     // Mirrors createControls()'s own addMouseListener(this) for a generic auto-UI slider --
     // without it a right-click never reaches ModuleComponent::mouseDown at all, which is exactly

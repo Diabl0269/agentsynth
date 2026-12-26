@@ -68,6 +68,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
         moved.lengthBeats = end - newStartBeat;
         moved.fadeInBeats = 0.0;
         moved.linkGroup = 0; // a cut edge is new content: the clip leaves its link group
+        moved.humTake.reset();
         if (moved.assetRef.isNotEmpty())
             moved.sourceStartSeconds += trimmed * clipSecondsPerBeat(moved, secondsPerBeat);
         owner->clips.erase(owner->clips.begin() + index);
@@ -118,6 +119,9 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         moved.fadeOutBeats = result.fadeOutBeats;
         if (edge == ClipEdge::Left && mode == ClipSizingMode::Trim)
             moved.linkGroup = 0;
+        // Re-based or re-timed notes no longer line up with the take.
+        if (mode == ClipSizingMode::Stretch || (edge == ClipEdge::Left && mode == ClipSizingMode::Trim))
+            moved.humTake.reset();
         owner->clips.erase(owner->clips.begin() + index);
         const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), moved, clipLess);
         const auto inserted = owner->clips.insert(pos, std::move(moved));
@@ -149,6 +153,7 @@ bool TimelineDoc::trimClipEnd(ClipId id, double newEndBeat) {
         clip->lengthBeats = length; // length doesn't participate in the clip ordering
         clip->fadeOutBeats = 0.0;
         clip->linkGroup = 0; // a cut is new content, like a split: the clip leaves its link group
+        clip->humTake.reset();
         return true;
     });
 }
@@ -289,6 +294,8 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         fragment.ccLanes = ccBefore(fragment.ccLanes, newEnd - newStart);
         fragment.fadeOutBeats = 0.0;
     }
+    if (newStart > clip.startBeat || newEnd < clipEnd)
+        fragment.humTake.reset();
     fragment.startBeat = newStart;
     fragment.lengthBeats = newEnd - newStart;
     return fragment;

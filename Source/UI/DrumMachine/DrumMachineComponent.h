@@ -69,6 +69,8 @@ class EditorTabWalk;
 class EdgeScrollTimer; // UI/Timeline/EdgeScrollTimer.h
 class DrumLaneScroller;
 
+class HeaderMoreButton;
+
 class DrumMachineComponent
     : public juce::Component
     , public juce::SettableTooltipClient
@@ -331,6 +333,10 @@ public:
     CardSegmentedSwitch& getViewSwitch() noexcept { return viewSwitch_; }
     /** The view switch's rect with clip `id` shown, for the piano roll to put its own in the same place. */
     juce::Rectangle<int> viewSwitchBoundsFor(synth::ClipId id);
+    /** What the piano roll's header needs after the switch, with every control at full size or narrowed: the switch
+     *  both views share is placed to leave that room. */
+    void setRollRestWidths(std::pair<int, int> fullAndNarrow);
+    HeaderMoreButton& getMoreButton() noexcept { return *moreButton_; }
     NoteLengthBox& getStepsCombo() noexcept { return stepsCombo_; }
     juce::ToggleButton& getShowAllButton() noexcept { return showAllButton_; }
     DrumRowLabels& getRowLabels() noexcept { return labels_; }
@@ -826,6 +832,9 @@ private:
     NoteLengthBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
     juce::TextButton ideasButton_{"Ideas"};
+    std::unique_ptr<HeaderMoreButton> moreButton_;
+    std::pair<int, int> rollRest_{0, 0};
+    void fillMoreMenu(juce::PopupMenu& menu);
     std::unique_ptr<ClipLoopPreview> clipLoop_;
     std::unique_ptr<HearNotes> hearNotes_;
     CardStepper swingField_{"Swing"};

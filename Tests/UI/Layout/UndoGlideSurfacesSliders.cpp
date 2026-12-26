@@ -5,44 +5,35 @@
 #include "Modules/FX/CompressorModule.h"
 #include "Modules/FilterModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
-#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/Mixer/MixerFader.h"
-#include "UndoGlideSurfaces.h"
+#include "UndoGlideSliderSurface.h"
 
 namespace undo_glide_test {
+
+synth::ui::SliderValueGlide* SliderSurface::glide() const { return synth::ui::valueGlideOf(slider()); }
+
+void SliderSurface::animate() {
+    if (auto* g = glide())
+        g->forceAnimateForTest(true);
+}
+
+void SliderSurface::drag(int dy, int dx) {
+    auto& s = slider();
+    const auto centre = s.getLocalBounds().getCentre();
+    const auto at = [&](int x, int y) {
+        return cardbody_test::mouseAt(s, (centre + juce::Point<int>(x, y)).toFloat(),
+                                      juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier));
+    };
+    s.mouseDown(at(0, 0));
+    s.mouseDrag(at(dx, dy));
+    s.mouseUp(at(dx, dy));
+}
 
 namespace {
 
 using cardbody_test::CardCanvas;
-
-/** A slider as the restore glide draws it; the position is in hundredths of its travel. */
-class SliderSurface : public Surface {
-public:
-    double drawn() const override { return 100.0 * synth::ui::drawnProportionOf(slider()); }
-    bool gliding() const override { return synth::ui::isValueGliding(slider()); }
-    void stepTo(double elapsedMs) override { glide().stepForTest(elapsedMs); }
-    float alpha() const override { return glide().alpha(); }
-    juce::Component* paintedComponent() override { return &slider(); }
-    bool repaintsWholeComponent() const override { return true; }
-
-protected:
-    virtual juce::Slider& slider() const = 0;
-    synth::ui::SliderValueGlide& glide() const {
-        return *dynamic_cast<synth::ui::RestoreGlidingSlider&>(slider()).valueGlide();
-    }
-    void drag(int dy) {
-        auto& s = slider();
-        const auto centre = s.getLocalBounds().getCentre();
-        const auto at = [&](int y) {
-            return cardbody_test::mouseAt(s, (centre + juce::Point<int>(0, y)).toFloat(),
-                                          juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier));
-        };
-        s.mouseDown(at(0));
-        s.mouseDrag(at(dy));
-        s.mouseUp(at(dy));
-    }
-};
 
 /** A control of a card, dragged with the mouse as one undo step. */
 class CardSliderSurface : public SliderSurface {
@@ -51,7 +42,7 @@ public:
         : param_(param) {
         id_ = canvas_.add(std::move(module), 0, 0);
         canvas_.editor.updateComponents();
-        glide().forceAnimateForTest(true);
+        animate();
     }
     void move() override { drag(60); }
     bool undo() override { return canvas_.undo.undo(); }
@@ -78,7 +69,7 @@ public:
                 gain_ = f;
         fader_.setSize(40, 240);
         fader_.bind(engine_.getGraph(), undo_, *gain_);
-        glide().forceAnimateForTest(true);
+        animate();
     }
     void move() override {
         gain_->beginChangeGesture();

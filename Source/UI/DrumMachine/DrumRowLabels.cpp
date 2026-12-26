@@ -33,10 +33,13 @@ public:
     }
 
     float alpha = 1.0f;
+    std::function<void()> onPress;
     std::function<void(juce::Point<int>)> onContextMenu;
 
     // A right-click opens the row's menu instead of pressing the button (which would select the row).
     void mouseDown(const juce::MouseEvent& e) override {
+        if (onPress)
+            onPress();
         if (!e.mods.isPopupMenu())
             juce::Button::mouseDown(e);
         else if (onContextMenu)
@@ -151,6 +154,10 @@ DrumRowLabels::Controls& DrumRowLabels::controlsFor(const DrumLane& lane) {
     const int pitch = lane.pitch;
     controls.name->setComponentID("drumRowName" + juce::String(pitch));
     controls.name->setTitle(lane.name + " row");
+    static_cast<NameButton&>(*controls.name).onPress = [this, pitch] {
+        if (onRowPressed)
+            onRowPressed(pitch);
+    };
     static_cast<NameButton&>(*controls.name).onContextMenu = [this, pitch](juce::Point<int> p) {
         if (onRowContextMenu)
             onRowContextMenu(pitch, p);

@@ -31,6 +31,7 @@ CanvasToolbar::CanvasToolbar() {
     for (auto* b : {&add_, &autoArrange_, &minimap_, &matrix_}) {
         addAndMakeVisible(*b);
         b->setWantsKeyboardFocus(false);
+        b->addMouseListener(this, false);
     }
     add_.setComponentID("canvasToolbar:add");
     autoArrange_.setComponentID("autoArrangeButton");
@@ -196,6 +197,14 @@ void CanvasToolbar::setFocusedSlot(int slot) {
     repaint();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
+}
+
+// A press on a button puts the ring's place there, so Return presses the button last used and not an older one. The
+// button still leaves the keyboard where it was.
+void CanvasToolbar::mouseDown(const juce::MouseEvent& e) {
+    for (int slot = 0; slot < NumSlots; ++slot)
+        if (e.eventComponent == &buttonAt((Slot)slot) && isNavigable(slot))
+            setFocusedSlot(slot);
 }
 
 bool CanvasToolbar::keyPressed(const juce::KeyPress& key) {
