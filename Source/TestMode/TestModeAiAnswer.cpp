@@ -186,8 +186,8 @@ StepResult cmdLook(const juce::var& args, Scratch&, int) {
     return StepResult::done(juce::var(o));
 }
 
-// {mode?: ok|network|server|quota|auth|stall, text?: the answer when ok, delayMs?, hosted?: false for a local model,
-// songStepMs?: a song build streams its steps, songChange?: keys|free|nothing|refused, a change asked of it}.
+// {mode?: ok|network|server|quota|auth|trial|stall, text?: the answer when ok, delayMs?, hosted?: false for a local
+// model, songStepMs?: a song build streams its steps, songChange?: keys|free|nothing|refused, a change asked of it}.
 // The first call installs the provider.
 StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
     auto* window = dynamic_cast<juce::ResizableWindow*>(findMainWindow());
@@ -196,9 +196,9 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
         return StepResult::failed("no main window");
     static std::weak_ptr<ScriptedAnswers> installed;
     const auto mode = args.getProperty("mode", "ok").toString();
-    if (!juce::StringArray{"ok", "network", "server", "quota", "auth", "stall"}.contains(mode))
+    if (!juce::StringArray{"ok", "network", "server", "quota", "auth", "trial", "stall"}.contains(mode))
         return StepResult::failed(
-            "aiServer takes {mode?: ok|network|server|quota|auth|stall, text?, texts?, delayMs?, hosted?, "
+            "aiServer takes {mode?: ok|network|server|quota|auth|trial|stall, text?, texts?, delayMs?, hosted?, "
             "songStepMs?, songChange?}");
     auto script = installed.lock();
     if (script == nullptr) {

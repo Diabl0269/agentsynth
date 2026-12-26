@@ -704,8 +704,7 @@ private:
     bool writeChatExport(const juce::File& file) const;
     void exportChatClicked();
     void setUpTitleBar();
-    // The usage widget in the title bar: shows the account's UsageSummary (AIChatComponentUsage.cpp); a press opens the
-    // details card, or the sign-in while signed out.
+    // The title bar's usage widget (AIChatComponentUsage.cpp): a press opens its details card, or the sign-in.
     void pushUsageToTitleBar();
     void usageWidgetClicked();
     void setUpEmptyState();
@@ -721,13 +720,15 @@ private:
     void replanSong(size_t index, int lengthIndex, int detailIndex, const juce::String& changeText,
                     const juce::String& noticeAfter);
     void buildSongAt(size_t index);
+    void buildSongAgain(size_t index);
+    void showEndedBuild(size_t index, SongSession& session);
+    void applyRejectedSong(size_t index, const std::shared_ptr<SongSession>& session);
+    void putBack(const ChatNotice& typed);
+    std::shared_ptr<ChatNotice> typed_; // the typed request still waiting for its answer, or null
     void dismissSong(size_t index);
     // Saving a built song with the chat and putting it in again (AIChatComponentSongReapply.cpp).
-    // The marker saved after a built song's plan, so a reopened chat shows its song card; "" for anything else.
-    static juce::String songMarkerFor(const MessageData& data);
-    // Removes the marker from `content`; the saved song as JSON, or void.
-    static juce::var takeSongMarker(juce::String& content);
-    // Turns a replayed message back into its built song card; leaves it alone when `saved` holds no readable song.
+    static juce::String songMarkerFor(const MessageData& data); // saved after a built song's plan; "" otherwise
+    static juce::var takeSongMarker(juce::String& content);     // removes it; the saved song as JSON, or void
     static void restoreBuiltSong(MessageData& data, const juce::var& saved);
     // "Apply again": the built song goes into the project once more, as one undo step, with no request.
     void applySongAgain(size_t index);
@@ -739,7 +740,7 @@ private:
     // What the song cards ask of the chat, bound to one message's index (makeSongHooks). Each
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
-        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
+        std::function<void()> onBuild, onCancelPlan, onCancelBuild, onBuildAgain, onPlay, onApplyAgain;
         std::function<std::vector<planrevert::Conflict>()> probeUndo;
         std::function<void(bool keepMine)> onUndo;
         std::function<void(int serial, SongOfferAction)> onOffer;
@@ -763,8 +764,7 @@ private:
     void hideFollowUps();
     void neverShowFollowUps();
     void resetFollowUps(const juce::String& conversationId);
-    // A starter was pressed: its text goes in the input box, the box takes keyboard focus with the caret at the end,
-    // and nothing is sent (a request costs a use).
+    // A starter's text goes in the focused input box, caret at the end; nothing is sent (a request costs a use).
     void prefillInput(const juce::String& text);
     // The input's hint: the usual one, or an invitation to follow up while the latest message is a built song.
     juce::String inputHint() const;
@@ -773,7 +773,7 @@ private:
     void accountChanged();
     bool needsSignIn() const;
     void startSignIn();
-    bool askToSignInFirst(const juce::String& text, bool question);
+    bool askToSignInFirst(const juce::String& text, bool question, bool addBubble);
     bool holdBuildForSignIn(const std::shared_ptr<SongSession>& session);
     void resumeAfterSignIn();
     std::shared_ptr<ChatNotice> noticeFor(const AIProvider::AIError& error) const;
@@ -807,9 +807,7 @@ private:
     std::unique_ptr<Steer> steer_;
     int songBuildIndex = -1; // the song being built (an index into messages), or -1
 
-    // The answer to a sent message, on the message thread: one bubble, plus the edit-plan card when
-    // the answer carries a plan. `wantsPlan` says the request asked for structured output, so a
-    // response that is all JSON is read as a plan rather than shown as text.
+    // A sent message's answer, on the message thread. `wantsPlan`: a response that is all JSON is read as a plan.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
     // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson. True
