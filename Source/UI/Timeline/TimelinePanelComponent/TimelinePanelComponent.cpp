@@ -11,6 +11,7 @@
 #include "TimelinePanelComponent.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/SongKeyNotes.h"
+#include "TimelineShapePopups.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/ClipLoopPreview.h"

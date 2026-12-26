@@ -395,7 +395,7 @@ and returns `true`, and returns `false` when there is nothing to clear so the ke
 
 ## Draw shapes and the lane range
 
-The Draw tool puts down one of seven shapes (`synth::ui::DrawShape`, `AutomationLanes/LaneShapes/DrawShape.h`):
+The Draw tool puts down one of seven ready-made shapes, or a formula (below) (`synth::ui::DrawShape`, `AutomationLanes/LaneShapes/DrawShape.h`):
 **Free** (the freehand pen; Shift+drag still draws a straight line), **Line** (a straight line), and five
 periodic shapes, **Sine**, **Triangle**, **Saw**, **Square** and **Noise** (random steps, below). The panel owns the shape next to the edit
 tool and pushes it to every lane editor the same way (`TimelinePanelComponent::setDrawShape`), the
@@ -410,13 +410,13 @@ and holding the button for 400 ms (it opens on the hold, without waiting for the
 also pick the tool) or the shape-menu key opens the flyout, all through the button's `SideMenuGesture`; a
 plain click just picks Draw. One tooltip names the Draw key, the three ways to open more shapes and the shape-menu key (Shift+8); the screen-reader description is "More shapes" with that key. The transport row has the same layout whatever the tool.
 
-The flyout (`DrawShapeFlyout`) is a `juce::CallOutBox` under the button on an opaque themed panel of its own (the theme's window colour, `border` outline and corner radius, painted by the content: the call-out's own bubble is JUCE's translucent dark scheme and would show through) with seven rows: the shape's icon, its name and
+The flyout (`DrawShapeFlyout`) is a `juce::CallOutBox` under the button on an opaque themed panel of its own (the theme's window colour, `border` outline and corner radius, painted by the content: the call-out's own bubble is JUCE's translucent dark scheme and would show through) with seven rows and, under a rule, **Formula...**: the shape's icon, its name and
 its shortcut right-aligned (read through `shortcutHintFor`, so a rebind shows). The current shape's row is lit, and its shortcut takes the primary ink so it holds 4.5:1 on the lit tint. It
 opens through `launchPopover` (the plain `PopupMotion` fade under Reduce Motion; at once under Animations: Off) and
 closes only through `PopupMotion::dismissCallOut`. Picking a row (click, Enter or Space) closes it and calls
 `TimelinePanelComponent::pickDrawShape`, which sets the shape, switches to Draw and stamps it over a lane range if
 one is selected, so Range-drag, then a pick from the flyout, stamps in one go. Keyboard: focus lands on the current
-shape's row; Up/Down move (wrapping; with Noise current, Down past its row reaches the Smooth bar), Home/End jump, Escape closes. A row's own chord (Shift+1..7, or its rebinding, the same match the panel's shape keys use) picks that shape while the menu is open, through the same close-then-pick path as a click; any other Shift+digit (Shift+8, 9) is consumed and closes the menu, so it never stays open ignoring keys and the bare-digit tool change never also runs. Each row is a Tab stop with the accent focus
+shape's row; Up/Down move (wrapping; with Noise current, Down past the last row reaches the Smooth bar), Home/End jump, Escape closes. A row's own chord (Shift+1..7, or its rebinding, the same match the panel's shape keys use) picks that shape while the menu is open, through the same close-then-pick path as a click; any other Shift+digit (Shift+8, 9) is consumed and closes the menu, so it never stays open ignoring keys and the bare-digit tool change never also runs. Each row is a Tab stop with the accent focus
 ring, is titled "Sine shape" and has a tooltip naming its key ("Sine shape  (Shift + 3)", with the Shift symbol on macOS). The Draw button's tooltip
 names the flyout key beside the tool's own ("Draw  (8) · shapes: Shift + 8"). Headless tests take the flyout
 through `test_hooks::drawShapeFlyoutHookForTest()` instead of a CallOutBox.
@@ -463,9 +463,14 @@ is a function of the seed and the step's number (`noiseStepValue`), so the previ
 **[** and **]** add or remove steps without reshuffling the others, and redo brings the same values back.
 **Smooth** (0 to 100%) is the fraction of each step spent easing from the step before: 0% is held points, 50%
 rounded steps, 100% one continuous curve, never outside the box. While Noise is the current shape, the shape
-list carries a Smooth bar under a rule (`SmoothRow`): drag it, or press Down past the Noise row and use
+list carries a Smooth bar under a rule (`SmoothRow`): drag it, or press Down past the last row and use
 Left/Right (Shift for 1% instead of 5%); Up returns to the list. It is remembered for the next stroke, like the
 shape, and not saved with the project. The shape windows' pens do not offer Noise (`kWindowDrawShapes`).
+
+**A formula as the shape.** The list's last row opens the [formula box](../layout/shape-formula.md). Use makes the formula the pen's shape
+(`DrawShape::Formula`): it is periodic, so the box stamp, the snap and count rules, the preview and the lane range all
+treat it as they treat a Sine, one cycle of the formula per cycle of the box. Where a cycle ends at another value than it
+starts, it drops through a Hold point like the Saw. The formula is kept for the next stroke, not saved with the project.
 
 **The lane range.** With the Range tool, a drag on a lane selects a snapped beat span on that lane only
 (`LaneRangeSelection`: one lane range at a time across every lane, owned by `TimelineAutomationLanes`). It is

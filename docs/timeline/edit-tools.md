@@ -168,7 +168,7 @@ the arrow, and Split, Glue and Mute keep it too since they do nothing on a lane.
 header are not tool surfaces and keep their own cursors. A new tool or lane surface is one more row in
 `AutomationLanesCursorTest` (the guard for this gap).
 
-Under Draw with a periodic shape (Sine, Triangle, Saw, Square) the pointer over the drawing area carries that
+Under Draw with a periodic shape (Sine, Triangle, Saw, Square, Formula) the pointer over the drawing area carries that
 shape's own icon (`drawShapeIconPath`, the same glyph as the Draw button and the flyout rows) instead of the pen; Free
 and Line keep the pen. `LaneToolCursors::get(owner, tool, shape)` keys the cursor by tool and shape, builds it through
 `registerToolCursor` (the one place a tool cursor is made, so test mode can draw it) and puts the hot spot on the point

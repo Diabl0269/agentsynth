@@ -286,6 +286,7 @@ void TimelineAutomationLanes::syncPools() {
             editor->setEditTool(editTool_);
             editor->setDrawShape(drawShape_);
             editor->setNoiseSmooth(noiseSmooth_);
+            editor->setFormulaWave(formulaWave_);
             editor->setLaneRange(&laneRange_);
             editor->setClipboard(&pointClipboard_);
             editor->setActiveLane(id);

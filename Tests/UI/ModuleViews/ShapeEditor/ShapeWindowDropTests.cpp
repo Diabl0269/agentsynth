@@ -4,6 +4,7 @@
 #include "../../../TestWait.h"
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "Modules/FilterModule.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"

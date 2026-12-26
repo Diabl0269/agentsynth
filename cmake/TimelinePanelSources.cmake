@@ -8,6 +8,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelKeyAudition.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelStrips.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelShapes.cpp
+    Source/UI/Timeline/TimelinePanelComponent/TimelineShapePopups.h
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelClipClipboard.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelShortcuts.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelCursorGlide.cpp

@@ -14,6 +14,10 @@
 #include <memory>
 #include <vector>
 
+namespace synth::shapes {
+class ShapeFormula;
+}
+
 namespace wavetable {
 
 // -------------------------------------------------------------------------

@@ -34,6 +34,7 @@
 #include "UI/MidiRemote/AddController/AddControllerPopover.h"
 #include "UI/ModuleViews/EQBandTypeMenu.h"
 #include "UI/ModuleViews/EQKeyList.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeStackPanel.h"
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
@@ -148,6 +149,7 @@ std::vector<ContentEntry> contentEntries() {
         {"DrawShapeFlyout",
          [] { return std::make_unique<DrawShapeFlyout>(DrawShape::Free, DrawShapeFlyout::HintFn{}, [](DrawShape) {}); },
          nullptr},
+        {"FormulaPanel", [] { return std::make_unique<FormulaPanel>(FormulaSetup{}); }, nullptr},
         {"ShapeStackPanel", [] { return std::make_unique<ShapeStackPanel>(ringhelpers::StackOptions{}); }, nullptr},
         {"StepGridChordPicker",
          [] {

@@ -1,0 +1,53 @@
+# Feature: Save in the formula box asks for a name over the box, and the shape is then in the Sounds view's Shapes.
+#
+# What a user does: opens Formula... from the pen's shape list, types a formula, presses Save and backs out with Escape
+# (the box stays), presses Save again, types a name at once, presses Return, closes the box, opens Places > Shapes and
+# scrolls to the LFO shapes.
+settings:
+  themeId: obsidian
+  librarySidebarView: sounds
+record: true
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw, x: 20, y: 24}
+  - wait: {settleMs: 400}
+  - click: {id: timelineShapeRowFormula}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - type: {text: "sin(3*pi*x)*x"}
+  - wait: {settleMs: 400}
+  - click: {id: formulaSave}
+  - wait: {settleMs: 600}
+  - expect: {id: name, showing: true}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: name, exists: false, within_ms: 3000}
+  - expect: {id: formulaPanel, exists: true}
+  - click: {id: formulaSave}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: asks-for-a-name}
+  - type: {text: "my wobble"}
+  - wait: {settleMs: 300}
+  - expect: {id: name, text: my wobble}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: true}
+  - expect: {id: formulaUse, enabled: true}
+  - mark: {check: 2, name: box-stays-open}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - click: {id: soundBrowser, x: 54, y: 126}                       # Places > Shapes
+  - wait: {settleMs: 800}
+  # saved shapes of a kind come first in its group, and a formula is an LFO shape: below the Filter shapes
+  - wheel: {id: soundBrowser, x: 140, y: 300, dy: -1.0}
+  - wait: {settleMs: 800}
+  - click: {id: soundBrowser, x: 100, y: 321}                      # its row, the first LFO shape: the footer draws it
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: in-the-saved-shapes}

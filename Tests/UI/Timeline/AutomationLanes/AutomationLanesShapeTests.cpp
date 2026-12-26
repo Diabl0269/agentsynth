@@ -428,11 +428,11 @@ TEST(AutomationLanesShapeTest, TheFlyoutKeysMoveWrapPickAndClose) {
     auto& fly = *f.flyout;
     ASSERT_EQ(fly.getFocusedShape(), DrawShape::Free);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
-    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Noise) << "Up wraps from the first row to the last";
+    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Formula) << "Up wraps from the first row to the last";
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
     EXPECT_EQ(fly.getFocusedShape(), DrawShape::Free) << "Down wraps back";
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
-    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Noise);
+    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Formula);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::homeKey)));
     EXPECT_EQ(fly.getFocusedShape(), DrawShape::Free);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));

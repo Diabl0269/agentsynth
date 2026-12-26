@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Modules/Lfo/LfoCustomWave.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include <cstdint>
@@ -32,16 +33,19 @@ double noiseStepValue(std::uint64_t seed, long long step) noexcept;
  * segment into any point after the span keeps its meaning. Empty for a non-periodic shape, an empty
  * span or a non-positive cycle. Callers check estimateShapePointCount() first: the count is unbounded.
  * `sinePointsPerCycle` thins a Sine's cycles (16 by default; 8 or 4 for a denser stretch under a point cap); the
- * other shapes ignore it. Noise reads `noise`, and its `cycleBeats` is one step.
+ * other shapes ignore it. Noise reads `noise`, and its `cycleBeats` is one step. Formula reads `formula`, one cycle
+ * drawn with straight segments (empty without one).
  */
 std::vector<synth::AutomationLane::Breakpoint> generateShapePoints(DrawShape shape, double startBeat, double endBeat,
                                                                    double cycleBeats, double lo, double hi,
                                                                    int sinePointsPerCycle = kSinePointsPerCycle,
-                                                                   NoiseStroke noise = {});
+                                                                   NoiseStroke noise = {},
+                                                                   const synth::LfoCustomWave& formula = {});
 
 /** An upper bound on generateShapePoints()'s size, computed without generating; 0 when it would be empty. */
 long long estimateShapePointCount(DrawShape shape, double startBeat, double endBeat, double cycleBeats,
-                                  int sinePointsPerCycle = kSinePointsPerCycle, double noiseSmooth = 0.0);
+                                  int sinePointsPerCycle = kSinePointsPerCycle, double noiseSmooth = 0.0,
+                                  const synth::LfoCustomWave& formula = {});
 
 /** How far before its cycle's end a saw's top (Hold) point sits, so the drop lands on the next cycle's start. */
 double sawDropBeats(double cycleBeats) noexcept;
