@@ -11,6 +11,7 @@
 #include "TimelinePanelComponent.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/SongKeyNotes.h"
+#include "TimelineShapePopups.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/ClipLoopPreview.h"
@@ -31,6 +32,7 @@
 #include "UI/Timeline/TrackFolderFold.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSelectionModel.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
 #include <cmath>
 
@@ -185,6 +187,12 @@ TimelinePanelComponent::TimelinePanelComponent()
     // but this keeps tab-order/z-order matching visual left-to-right order).
     addAndMakeVisible(transportBar_);
     transportBar_.setComponentID("timelineTransportBar");
+    // The clock readout's song length is where the last clip ends; its mode also decides whether the ruler labels
+    // its bars with their time.
+    transportBar_.songEndBeat = [this] { return doc_ != nullptr ? doc_->getArrangementEndBeat() : 0.0; };
+    transportBar_.onTimeDisplayModeChanged = [this](TimeDisplayMode mode) {
+        ruler_.setShowClockLabels(timeDisplayShowsClock(mode));
+    };
 
     initSnapCombo();
     initSidePane();
@@ -507,6 +515,8 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
                                         shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
     ruler_.setPunchShortcut(shortcutHintFor(shortcuts_, "transportTogglePunch", {}));
+    transportBar_.setTapShortcut(shortcutHintFor(shortcuts_, "transportTapTempo", {}));
+    transportBar_.setReadoutShortcut(shortcutHintFor(shortcuts_, "transportCycleTimeDisplay", {}));
 
     refreshShapeTooltips();
 }
@@ -545,6 +555,7 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     lastOutputLatencySeconds_ = outputLatencySeconds;
     playhead_.updateFromTransport(snapshot, outputLatencySeconds);
     transportBar_.updateFromTransport(snapshot);
+    ruler_.refreshClockLabels();
     pianoRoll_.refreshSongKey(); // a following clip's key moves with the song key (one comparison when steady)
     // The lane headers' value readouts ride this same poll (nothing runs while the beat stands still).
     const int visibleTop = (int)std::llround(viewState_.trackScrollY);

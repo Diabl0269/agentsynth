@@ -1,5 +1,7 @@
 // ShapeListEditorDraw.cpp -- the shape window's Draw pen: choosing it, remembering it, the button that shows it, and
 // the keyboard route that applies it without a mouse. The stroke itself is CurveDrawGesture (the curve editor owns it).
+#include "Formula/FormulaPopover.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShapeDrawing.h"
 #include "ShapeListEditor.h"
 #include "ShapeWindowPrefs.h"
@@ -161,13 +163,21 @@ bool ShapeListEditor::applyPenToSelection() {
     call-out. */
 std::unique_ptr<DrawShapeFlyout> ShapeListEditor::makeDrawFlyout() {
     juce::Component::SafePointer<ShapeListEditor> safe(this);
+    std::vector<DrawShape> shapes{kWindowDrawShapes.begin(), kWindowDrawShapes.end()};
+    if (libraryKind() == synth::shapes::ShapeKind::Lfo)
+        shapes.push_back(DrawShape::Formula);
     auto flyout = std::make_unique<DrawShapeFlyout>(
-        lastPen_, [this](DrawShape shape) { return toolKeys_.hint(shape); },
+        lastPen_,
+        [this](DrawShape shape) { return shape == DrawShape::Formula ? juce::String() : toolKeys_.hint(shape); },
         [safe](DrawShape shape) {
-            if (safe != nullptr)
+            if (safe == nullptr)
+                return;
+            if (shape == DrawShape::Formula)
+                safe->openFormulaBox();
+            else
                 safe->setPen(shape);
         },
-        std::vector<DrawShape>{kWindowDrawShapes.begin(), kWindowDrawShapes.end()});
+        std::move(shapes));
     flyout->setSelectRow(
         {toolKeys_.hint(std::nullopt), !pen_.has_value(),
          [safe] {
@@ -203,6 +213,20 @@ void ShapeListEditor::openDrawFlyout() {
                           {.trigger = &drawButton_, .holdGestureDown = [safe] {
                                return safe != nullptr && safe->drawButton_.isHoldGestureDown();
                            }});
+}
+
+// Not a pen: the formula replaces the selected shape's whole curve, in one undo step.
+void ShapeListEditor::openFormulaBox() {
+    if (formulaPopover_ == nullptr)
+        formulaPopover_ = std::make_unique<FormulaPopover>();
+    juce::Component::SafePointer<ShapeListEditor> safe(this);
+    formulaPopover_->open({.target = FormulaTarget::Lfo,
+                           .onUse =
+                               [safe](const synth::shapes::ShapeFormula& formula) {
+                                   if (safe != nullptr)
+                                       safe->stampCurveOnSelected(synth::shapes::waveFromFormula(formula));
+                               }},
+                          drawButton_, nullptr);
 }
 
 } // namespace synth::ui

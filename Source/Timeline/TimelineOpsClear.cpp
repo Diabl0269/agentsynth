@@ -3,6 +3,7 @@
 
 #include "TimelineDoc/TimelineDoc.h"
 #include "TimelineValidator.h"
+#include "Transport/BarSpan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +16,6 @@ namespace {
 // Seconds per beat deleteRange splits any audio clip at: the app's fallback tempo, as in the section ops. The op only
 // ever touches MIDI tracks, and a MIDI clip has no source offset to get wrong.
 constexpr double kSplitSecondsPerBeat = 0.5;
-constexpr double kBeatsPerBar = 4.0;
 constexpr int kMaxPreviewedTracks = 4;
 
 bool readNumber(const juce::var& v, double& out) {
@@ -109,9 +109,10 @@ juce::String plural(int n, const juce::String& singular, const juce::String& man
     return juce::String(n) + " " + (n == 1 ? singular : many);
 }
 
-juce::String describe(double startBeat, double endBeat, const juce::StringArray& names, int clips) {
-    const auto firstBar = static_cast<juce::int64>(std::floor(startBeat / kBeatsPerBar)) + 1;
-    const auto lastBar = static_cast<juce::int64>(std::ceil(endBeat / kBeatsPerBar));
+juce::String describe(const TempoMapData* meter, double startBeat, double endBeat, const juce::StringArray& names,
+                      int clips) {
+    const auto firstBar = static_cast<juce::int64>(bars::numberAt(meter, startBeat));
+    const auto lastBar = static_cast<juce::int64>(bars::lastNumber(meter, startBeat, endBeat));
     juce::String text =
         "clears bars " + juce::String(firstBar) + (firstBar == lastBar ? "" : "-" + juce::String(lastBar));
     text += " on " + plural(names.size(), "track", "tracks");
@@ -122,7 +123,8 @@ juce::String describe(double startBeat, double endBeat, const juce::StringArray&
 
 } // namespace
 
-juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::String& preview) {
+juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::String& preview,
+                             const TempoMapData* meter) {
     if (const auto bad = firstUnknownKey(op); bad.isNotEmpty())
         return "has an unknown field \"" + bad +
                "\". A clearRange op accepts only \"tracks\", \"startBeat\" and \"endBeat\".";
@@ -145,7 +147,7 @@ juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::St
 
     const int clips = clipsTouching(doc, ids, startBeat, endBeat);
     doc.deleteRange(ids, startBeat, endBeat, /*closeGap=*/false, kSplitSecondsPerBeat);
-    preview = describe(startBeat, endBeat, names, clips);
+    preview = describe(meter, startBeat, endBeat, names, clips);
     return {};
 }
 

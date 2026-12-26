@@ -16,10 +16,12 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
 #include "UI/ModuleViews/EQKeyList.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
@@ -66,6 +68,9 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             ctx.drumStyle = static_cast<int>(synth::ui::drumideas::Style::House);
                             return std::make_unique<synth::ui::DrumIdeasPanel>([ctx] { return ctx; });
                         },
+                        {}});
+        list.push_back({"MakeASoundPanel",
+                        [] { return std::make_unique<synth::ui::MakeASoundPanel>("Create adds a new track."); },
                         {}});
         list.push_back({"UsageCard",
                         [] {
@@ -131,6 +136,15 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return panel;
                         },
                         {}});
+        list.push_back(
+            {"FormulaPanel",
+             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x)*x"}); },
+             {}});
+        // The same box with a mistake in the text.
+        list.push_back(
+            {"FormulaPanel",
+             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x"}); },
+             {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :

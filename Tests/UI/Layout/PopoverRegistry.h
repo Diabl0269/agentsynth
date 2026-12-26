@@ -15,6 +15,7 @@ struct PopoverUser {
 
 inline const std::vector<PopoverUser>& popoverUsers() {
     static const std::vector<PopoverUser> users = {
+        {"Source/MainComponent/MainComponentAudioTakes.cpp", {"MakeASoundPanel"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponent.h", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp", {"UsageCard"}},
@@ -47,6 +48,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/ModuleViews/EQHintLine.cpp", {"EQKeyList"}},
         {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp", {"ColourPickerPopup"}},
+        {"Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h", {"FormulaPanel"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditor.h", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorRing.cpp", {"ShapeStackPanel"}},
@@ -67,8 +69,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Timeline/SongKeyField.cpp", {"KeyPicker"}},
         {"Source/UI/Timeline/TimelinePanelComponent/AddTrackPicker.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAddAutomation.cpp", {"ModMatrixPicker"}},
-        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h", {"DrawShapeFlyout"}},
-        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelShapes.cpp", {"DrawShapeFlyout"}},
+        {"Source/UI/Timeline/TimelinePanelComponent/TimelineShapePopups.h", {"DrawShapeFlyout"}},
         {"Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneActions.cpp", {"MidiDestinationPicker"}},
         {"Source/UI/Timeline/TimelineRulerComponent.cpp", {"ColourPickerPopup"}},
         {"Source/UI/Timeline/TimelineRulerTempo.cpp", {"TempoChangeEditor"}},

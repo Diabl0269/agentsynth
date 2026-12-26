@@ -1,4 +1,5 @@
 #include "PlanPlacement.h"
+#include "Transport/BarSpan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -8,8 +9,6 @@
 namespace synth::planplace {
 
 namespace {
-
-constexpr double kBeatsPerBar = 4.0;
 
 juce::StringArray wordsOf(const juce::String& text) {
     juce::String clean;
@@ -104,11 +103,13 @@ std::optional<Choice> choiceForKey(const juce::String& key) {
     return std::nullopt;
 }
 
-std::vector<Span> wholeBars(std::vector<Span> spans) {
+std::vector<Span> wholeBars(std::vector<Span> spans, const TempoMapData* meter) {
     std::vector<Span> bars;
     for (auto& span : spans) {
-        span.start = std::floor(span.start / kBeatsPerBar) * kBeatsPerBar;
-        span.end = std::ceil(span.end / kBeatsPerBar) * kBeatsPerBar;
+        const bool empty = span.end <= span.start;
+        const auto start = synth::bars::startOfBarAt(meter, span.start);
+        span.end = empty ? start : synth::bars::endOfBarsCovering(meter, span.start, span.end);
+        span.start = start;
     }
     std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) { return a.start < b.start; });
     for (const auto& span : spans) {
@@ -130,12 +131,12 @@ bool overlaps(const std::vector<Span>& a, const std::vector<Span>& b) {
     return false;
 }
 
-juce::String barsText(const std::vector<Span>& bars) {
+juce::String barsText(const std::vector<Span>& bars, const TempoMapData* meter) {
     juce::StringArray runs;
     bool several = bars.size() > 1;
     for (const auto& run : bars) {
-        const auto first = (juce::int64)(run.start / kBeatsPerBar) + 1;
-        const auto last = (juce::int64)(run.end / kBeatsPerBar);
+        const auto first = (juce::int64)synth::bars::numberAt(meter, run.start);
+        const auto last = (juce::int64)synth::bars::lastNumber(meter, run.start, run.end);
         several = several || last > first;
         runs.add(last > first ? juce::String(first) + "-" + juce::String(last) : juce::String(first));
     }
@@ -153,7 +154,7 @@ juce::String barsText(const std::vector<Span>& bars) {
 
 // Names are in quotes and stay as they are. A place that starts or ends inside a bar names that whole bar, as the
 // clear operation's own line does.
-juce::String beatsAsBars(const juce::String& line) {
+juce::String beatsAsBars(const juce::String& line, const TempoMapData* meter) {
     static const std::regex places(
         R"(\b(?:at beat (\d+(?:\.\d+)?)|(?:over beats|at) (\d[\d.]*-\d+(?:\.\d+)?(?:, \d[\d.]*-\d+(?:\.\d+)?)*)))");
     juce::String out;
@@ -170,7 +171,7 @@ juce::String beatsAsBars(const juce::String& line) {
                 const auto end = range.fromFirstOccurrenceOf("-", false, false).getDoubleValue();
                 spans.push_back({start, juce::jmax(end, start + 0.001)}); // a single beat lies in the bar it starts
             }
-            out << juce::String(match.prefix().str()) << "in " << barsText(wholeBars(spans));
+            out << juce::String(match.prefix().str()) << "in " << barsText(wholeBars(spans, meter), meter);
         }
         out << juce::String(rest);
         quoted = !quoted;

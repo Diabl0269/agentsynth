@@ -91,9 +91,18 @@ private:
     juce::Component::SafePointer<juce::Button> default_;
 };
 
+// JUCE numbers an alert's buttons 1 and leaves its fields unnumbered, which puts every button before the field: the
+// prompt opened on Save and what was typed went nowhere. The same number leaves the order to the layout, top to bottom.
+void putFieldsBeforeButtons(juce::AlertWindow& alert) {
+    for (auto* child : alert.getChildren())
+        if (auto* field = dynamic_cast<juce::TextEditor*>(child); field != nullptr && !field->isReadOnly())
+            field->setExplicitFocusOrder(1);
+}
+
 } // namespace
 
 void installAlertKeys(juce::AlertWindow& alert) {
+    putFieldsBeforeButtons(alert);
     new AlertKeys(alert, takeReturnShortcut(alert)); // owns itself: deleted by componentBeingDeleted
 }
 

@@ -102,7 +102,7 @@ std::optional<std::pair<double, double>> openEditorSpan(const synth::TimelineDoc
 } // namespace
 
 bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
-    if (topBarKeys_->handleKey(key))
+    if (handleTempoTapKey(key) || topBarKeys_->handleKey(key))
         return true;
     if (handleAddTrackButtonKey(key))
         return true;

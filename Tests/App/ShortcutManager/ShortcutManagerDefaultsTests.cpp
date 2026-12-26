@@ -69,6 +69,10 @@ juce::StringArray panelActionIds() {
         "drumMachineSofter",
         "drumMachineCarryRight",
         "drumMachineCarryLeft",
+        "drumMachineSelectLeft",
+        "drumMachineSelectRight",
+        "drumMachineSelectUp",
+        "drumMachineSelectDown",
         "drumMachinePlayClip",
         "drumMachineRowShorter",
         "drumMachineRowLonger",
@@ -193,6 +197,7 @@ juce::StringArray panelActionIds() {
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
         "timelineSoloTake",
+        "timelineMakeSound",
         "timelineCompBar",
         "timelineKeepComposite",
     };
@@ -268,6 +273,9 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportToggleTempoLane",
         // Import MIDI: File menu and command palette.
         "importMidi",
+        // Tap Tempo and the time display cycle: rebindable, no key until the user binds one.
+        "transportTapTempo",
+        "transportCycleTimeDisplay",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

@@ -29,7 +29,7 @@ bool padHasSettings(const DrumKitModule& kit, int index) {
     const auto& pad = kit.pad(index);
     const auto fresh = synth::drums::defaultPad(index);
     if (pad.kind == PadKind::File || pad.kind == PadKind::Instrument || pad.note != fresh.note ||
-        pad.name != fresh.name || pad.colour != 0)
+        pad.name != fresh.name || pad.colour != 0 || !pad.followsKey)
         return true;
     if (pad.sound != fresh.sound && pad.sound != synth::drums::revealSoundFor(index))
         return true;
@@ -57,7 +57,7 @@ std::uint32_t linkedInstrumentPads(const DrumKitModule& kit) {
 } // namespace
 
 int DrumKitPadsSection::height(const DrumKitModule& kit) {
-    return synth::cardbody::kBlockGap + synth::cardbody::kRowHeight + kGridGap +
+    return synth::cardbody::kBlockGap + synth::cardbody::kRowHeight + kGridGap + DrumPadKeyRow::kHeight + kGridGap +
            DrumPadGrid::heightFor((int)kit.shownPads().size()) + kCaptionGap + kCaptionHeight + kControlsGap +
            DrumPadControls::height() + kSectionGap;
 }
@@ -82,6 +82,7 @@ bool DrumKitPadsSection::CountStepper::keyPressed(const juce::KeyPress& key) {
 DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumKitModule& kit)
     : host_(host)
     , kit_(kit)
+    , keyRow_(kit)
     , grid_(kit)
     , controls_(kit) {
     stepperLabel_.setJustificationType(juce::Justification::centredLeft);
@@ -104,6 +105,8 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
         refreshStepper();
     };
     host_.card->addAndMakeVisible(stepper_);
+
+    host_.card->addAndMakeVisible(keyRow_); // between the count and the pads, in Tab order too
 
     grid_.onPicked = [this](int index, bool played) { picked(index, played); };
     grid_.onPointerOrFocusChanged = [this] { refreshTargetMark(); };
@@ -157,6 +160,7 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
             host_.wireKnob(controls_.knob(which));
     host_.card->addAndMakeVisible(controls_);
     wireSoundControls();
+    wireFollowControls();
 
     refreshFromKit();
     controls_.showPad(grid_.picked(), false);
@@ -171,6 +175,9 @@ int DrumKitPadsSection::layout(int y, int x, int w, bool apply) {
         placePadsRow();
     }
     y += synth::cardbody::kRowHeight + kGridGap;
+    if (apply)
+        keyRow_.setBounds(x, y, w, DrumPadKeyRow::kHeight);
+    y += DrumPadKeyRow::kHeight + kGridGap;
     const int padsH = DrumPadGrid::heightFor((int)kit_.shownPads().size());
     if (apply) // the grid stands out of the pads by its ring's room, so the pads keep their place
         grid_.setBounds(juce::Rectangle<int>(x, y, w, padsH).expanded(DrumPadGrid::kRingRoom));
@@ -303,6 +310,8 @@ void DrumKitPadsSection::refreshCaption() {
     } else if (const int hidden = hiddenPadsWithSettings(kit_); hidden > 0) {
         text = juce::String(hidden) + (hidden == 1 ? " hidden pad keeps its sound" : " hidden pads keep their sounds");
         aboutHidden = true;
+    } else if (const auto shared = sharedNoteText(); shared.isNotEmpty()) {
+        text = shared;
     } else {
         text = "Click to play, right-click for a sound";
     }
@@ -347,12 +356,14 @@ void DrumKitPadsSection::refreshFromKit() {
     refreshStepper();
     refreshCaption();
     controls_.refresh();
+    refreshFollow();
 }
 
 void DrumKitPadsSection::poll() {
     controls_.refreshTuneKey(); // the song key can change under the card
     grid_.refreshColours();     // every tick, so only the sync of an undo or redo eases a colour
     controls_.refreshColour();
+    refreshFollow();
     refreshTargetMark(); // the cable preference, a fold or a removed instrument can change under a resting pointer
     if (hint_.isNotEmpty() && juce::Time::getMillisecondCounter() >= hintUntil_) {
         hint_.clear();

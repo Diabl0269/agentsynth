@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Transport/BarSpan.h"
 #include <cmath>
 #include <juce_core/juce_core.h>
 #include <optional>
@@ -139,17 +140,14 @@ inline const juce::String& endMarker() {
 
 // ---- Building parts from what the app holds (pure: the app reads the names, these word them).
 
-/** The bars a beat span covers, counted from 1 ("9-16"): the bar the start falls in to the bar holding the last beat.
- */
-inline std::pair<int, int> barSpan(double startBeat, double endBeat, double beatsPerBar) {
-    const double perBar = beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-    const int first = (int)std::floor(startBeat / perBar + 1.0e-9) + 1;
-    const int last = juce::jmax(first, (int)std::ceil(endBeat / perBar - 1.0e-9));
-    return {first, last};
+/** The bars a beat span covers, counted from 1 ("9-16"): the bar the start falls in to the bar holding the last beat,
+ * through the song's time signature changes (`meter` null = 4/4). */
+inline std::pair<int, int> barSpan(double startBeat, double endBeat, const TempoMapData* meter) {
+    return {(int)bars::numberAt(meter, startBeat), (int)bars::lastNumber(meter, startBeat, endBeat)};
 }
 
-/** The bar `beat` falls in, counted from 1. */
-inline int barOf(double beat, double beatsPerBar) { return barSpan(beat, beat, beatsPerBar).first; }
+/** The bar `beat` falls in, counted from 1 (`meter` null = 4/4). */
+inline int barOf(double beat, const TempoMapData* meter) { return (int)bars::numberAt(meter, beat); }
 
 inline juce::String barsText(std::pair<int, int> span) {
     return span.first == span.second ? juce::String(span.first)

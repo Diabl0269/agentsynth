@@ -1,0 +1,34 @@
+# Make a sound's "Cut into slices": from the keyboard, the panel's third tile adds a "Vocal slices" track whose
+# Sampler holds one slice per key, with a clip that plays them back in order under the comp they were cut from.
+record: true
+motion: true
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: make-a-sound-slices
+steps:
+  - copyFixture: {name: take-comping-3-bound.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3-bound.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  # The bottom panel goes away: the canvas's cable dots move on their own and nothing here is about the canvas.
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 800}
+  - click: {id: trackColourSwatch, instant: "the focus ring moves with the click"}
+  - wait: {}
+  - key: {keys: escape, instant: "the focus ring moves back in one frame"}
+  - wait: {settleMs: 600}
+  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Cut into slices", enabled: true, within_ms: 20000}
+  - mark: {check: 1, name: four-tiles}
+  - screenshot: {id: screen, name: four-tiles}
+  # Keyboard only: right to the tile, Enter creates.
+  - key: {keys: right, instant: "the focus ring moves to the next tile"}
+  - key: {keys: right, instant: "the focus ring moves to the next tile"}
+  - glide: {name: create, do: {key: {keys: return}}, instant: "the focus ring comes back as the panel closes"}
+  - wait: {settleMs: 1500}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 3000}
+  - mark: {check: 2, name: created}
+  - screenshot: {name: created}

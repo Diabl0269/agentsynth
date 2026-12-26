@@ -212,7 +212,7 @@ TEST(SyncCaptionButton, FlippingSyncOpensNoGapAndKeepsTheCardsSize) {
         auto tops = [](const std::vector<juce::Rectangle<int>>& rects) {
             std::vector<int> ys;
             for (const auto& r : rects)
-                ys.push_back(r.getCentreY()); // the one-row division is centred in its dial's cell
+                ys.push_back(r.getCentreY());
             std::sort(ys.begin(), ys.end());
             return ys;
         };
@@ -222,6 +222,8 @@ TEST(SyncCaptionButton, FlippingSyncOpensNoGapAndKeepsTheCardsSize) {
 
 TEST(SyncCaptionButton, TabReachesTheButtonJustAfterTheControlItSyncs) {
     for (const auto& c : kSyncCases) {
+        if (juce::String(c.type) != "ADSR")
+            continue; // a length knob's cell reads Sync first (NoteLengthKnobTests)
         SCOPED_TRACE(c.type);
         CardCanvas canvas;
         const auto id = canvas.add(synth::AIStateMapper::createModule(c.type), 0, 0);

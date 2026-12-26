@@ -182,15 +182,17 @@ TEST(AutomationLanesNoiseTest, TheShapeListShowsSmoothOnlyForNoiseAndDownReaches
     EXPECT_NEAR(f.flyout->getSmoothRow()->getValue(), 0.05, 1e-9) << "remembered for the next stroke";
 }
 
-TEST(AutomationLanesNoiseTest, DownFromTheNoiseRowReachesSmoothInsteadOfWrapping) {
+TEST(AutomationLanesNoiseTest, DownFromTheNoiseRowReachesFormulaThenSmoothInsteadOfWrapping) {
     NoiseLane f;
     f.panel.openShapeFlyout();
     ASSERT_NE(f.flyout, nullptr);
     EXPECT_TRUE(f.flyout->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    EXPECT_EQ(f.flyout->getFocusedShape(), DrawShape::Formula);
+    EXPECT_TRUE(f.flyout->keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
     EXPECT_TRUE(f.flyout->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Noise) << "Return on Smooth keeps the shape; a wrap would pick Free";
     EXPECT_TRUE(f.flyout->keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
-    EXPECT_EQ(f.flyout->getFocusedShape(), DrawShape::Noise);
+    EXPECT_EQ(f.flyout->getFocusedShape(), DrawShape::Formula);
 }
 
 TEST(AutomationLanesNoiseTest, ASmoothStrokeCommitsTheEasedPoints) {

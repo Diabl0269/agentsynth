@@ -503,6 +503,7 @@ public:
     void placeNewModules(const std::vector<juce::AudioProcessorGraph::NodeID>& created) override {
         inner_.placeNewModules(created);
     }
+    const TempoMapData* tempoMap() const override { return inner_.tempoMap(); }
     bool canSetTempo() const override { return inner_.canSetTempo(); }
     bool setTempo(double bpm) override { return inner_.setTempo(bpm); }
     bool canSetSongKey() const override { return inner_.canSetSongKey(); }

@@ -142,6 +142,21 @@ TEST_F(GraphEditorTest, ClickingAnotherJackReplacesThePanel) {
     EXPECT_EQ(f.launches, 2);
 }
 
+// A replaced panel's window lives on for a moment, untracked, and can outlast the editor and its controller.
+TEST_F(GraphEditorTest, AReplacedPanelDismissedAfterTheEditorIsGoneDoesNothing) {
+    PortFixture f(2);
+    f.clickOscOutput();
+    const auto first = std::move(f.held);
+    ASSERT_NE(first, nullptr);
+    auto* vca = f.card(f.vcaIds[0]);
+    f.click(*vca, vca->getPortCenter(0, true));
+    f.controller().firePendingOpenForTest();
+    f.held.reset();
+    f.editor.reset();
+
+    EXPECT_TRUE(first->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+}
+
 TEST_F(GraphEditorTest, DoubleClickingAJackWithOneCableDisconnectsItWithoutFlashingThePanel) {
     PortFixture f(1);
     ASSERT_TRUE(f.editor->getDoubleClickPortDisconnectEnabled());

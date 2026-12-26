@@ -10,6 +10,7 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
 #include "MainComponentInternal.h"
+#include "MainComponentMakeASound.h"
 #include "MainComponentMidiImport.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
@@ -28,6 +29,7 @@
 #include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
@@ -439,6 +441,21 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     };
     timelinePanel.getClipLaneArea().onRenderToAudioRequested = [this](std::vector<synth::ui::RenderSpan> spans) {
         MainComponentRenderToAudio::request(*this, spans);
+    };
+    // Make a sound (docs/timeline/take-comping.md#make-a-sound): a track header's menu, a clip's menu and the key all
+    // end here, which flattens what plays and opens the panel out of where it was asked from.
+    timelinePanel.onMakeSoundRequested = [this](synth::TrackId track, juce::Component& header) {
+        if (const auto span = MainComponentMakeASound::spanOfTrack(*this, track))
+            MainComponentMakeASound::open(*this, *span, header.getScreenBounds(), &header);
+        else
+            statusBar.showMessage("Nothing to make a sound from: this track has no clips that play");
+    };
+    timelinePanel.getClipLaneArea().onMakeSoundRequested = [this](synth::ClipId clip, juce::Rectangle<int> area) {
+        auto& lanes = timelinePanel.getClipLaneArea();
+        // A long or scrolled clip's middle can be far off the lanes, so the panel points at the part on screen.
+        const auto shown = area.getIntersection(lanes.getScreenBounds());
+        if (const auto span = MainComponentMakeASound::spanOfClip(*this, clip))
+            MainComponentMakeASound::open(*this, *span, shown.isEmpty() ? area : shown, nullptr, &lanes);
     };
     // Freeze and unfreeze (docs/timeline/freeze.md): the panel decides which (the chip, the menu item, the key, the
     // clip menu); the render and the one undo step are the host's.

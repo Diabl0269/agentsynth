@@ -85,7 +85,8 @@ Remove LFO and Cancel (Tab order = the visual order) and calls its box **Remembe
 with **Keep track** and **Remove track** (Return), and the track-delete question for a track with a macro mirrors it with **Keep macro**
 and **Remove macro** (Return).
 
-Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`). No button
+Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`), and one that
+asks for text opens in its field with the suggested text selected, Tab going on to the buttons. No button
 may keep a window-wide Return shortcut (`Button::addShortcut`): JUCE clicks a shortcut button when the key is
 released, so Return on a focused **Keep** button would also press **Remove**.
 

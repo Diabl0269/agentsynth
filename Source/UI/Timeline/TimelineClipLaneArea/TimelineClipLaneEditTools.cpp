@@ -549,6 +549,14 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     }
     if (clip->assetRef.isNotEmpty())
         process_->addMenuItems(menu, id);
+    if (clip->assetRef.isNotEmpty() && onMakeSoundRequested) {
+        juce::PopupMenu::Item makeSound("Make a sound");
+        const auto bound = shortcuts_ != nullptr ? shortcuts_->getBinding("timelineMakeSound") : juce::KeyPress();
+        if (bound.isValid())
+            makeSound.shortcutKeyDescription = bound.getTextDescriptionWithIcons();
+        makeSound.action = [this, id] { onMakeSoundRequested(id, localAreaToGlobal(getClipRect(id))); };
+        menu.addItem(makeSound);
+    }
     addRenderToAudioItem(menu, renderSpansForClips(id));
     synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::clips, [this, id] {
         if (!selection_.contains(id)) // a clip that is one of several selected keeps the whole selection

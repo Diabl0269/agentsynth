@@ -1,7 +1,7 @@
 # Timeline Transport Bar
 
 `Source/UI/Timeline/TimelineTransportBar.h/.cpp` (`synth::ui::TimelineTransportBar`) — return to start, play/stop,
-record, loop, metronome, count-in, BPM and time-signature editors, and the bar:beat readout,
+record, loop, metronome, count-in, BPM, Tap and time-signature controls, and the position readout,
 left-aligned in the transport-bar strip. The snap combo stays docked right
 ([view](view.md#snap-divisions)); the edit-tool strip sits immediately left of it
 ([edit-tools](edit-tools.md)).
@@ -106,25 +106,37 @@ After the tempo and time signature sits the Key field, which shows and sets the 
 [`song-key.md`](song-key.md). It reads the key from `TransportService::getDocumentState()` on the same 10 Hz poll
 as the labels.
 
-## Bar-beat readout
+## Position readout
 
-`TimelineTransportBar::formatBarBeat(ppq, tsNumerator, tsDenominator)` is a **static, pure** helper
-(no `Component`, headless-testable on its own): `"BAR.BEAT.TICKS"`, 1-based bar (zero-padded to 3
-digits), 1-based beat (unpadded), ticks = 1/960 of a beat (zero-padded to 3 digits), with
-`beatsPerBar = tsNum * 4 / tsDen` — the same formula used throughout the timeline panel. Pinned
-examples (`TimelineTransportBarTests.cpp::FormatBarBeatTable`): `(0.0, 4/4)` → `"001.1.000"`,
-`(5.5, 4/4)` → `"002.2.480"`, `(3.0, 3/4)` → `"002.1.000"`.
+`TransportReadout` (`Source/UI/Timeline/TransportReadout.h`) shows the playhead position in one of three modes: bars and
+beats, minutes and seconds (`position / song length`), or both on two lines. A click, Return on the focused readout, or
+the rebindable "Cycle Time Display" action steps through them; the choice is the user setting `transportTimeDisplay`, so
+it survives a restart. Its box has one fixed width and the digits are monospaced, so no mode moves the controls beside
+it, and a switch cross-fades the old lines into the new.
 
-Painted in JetBrains Mono via `juce::Font(juce::Font::getDefaultMonospacedFontName(),
-theme.type.value + 1, plain)` — `AppLookAndFeel::getTypefaceForFont` resolves the default
-monospaced font name to `theme.type.monoFamily` (JetBrains Mono in every built-in theme), the same
-indirection `AIChatComponent`'s debug console and `SignInDialog`'s code label use.
+**Time comes from the tempo map** (`TransportService::getTempoMap().secondsFromBeat`), so tempo changes and ramps count.
+The song length is the end of the last clip. `formatClock` rounds once and then splits, so no part reads `60`.
 
-Repainted **only when the formatted string changes** — a plain string-diff cache, not a
-strip-confinement contract like the playhead's: the readout has no timer of its own and moves only
-when its owner polls it, so there is nothing to bound beyond "do not repaint an unchanged tick".
-`getReadoutRepaintCountForTest()` is the test seam, the same counting idiom
-`TimelinePanelComponent::getTransportUpdateCountForTest()` uses.
+**The ruler follows the same mode:** in Time and Both each labelled bar shows its clock time beside its number.
+
+**Bars and beats:** `TimelineTransportBar::formatBarBeat` is a static, pure helper: `"BAR.BEAT.TICKS"`, 1-based bar
+(zero-padded to 3 digits), 1-based beat, ticks = 1/960 of a beat, with `beatsPerBar = tsNum * 4 / tsDen`. Pinned in
+`TimelineTransportBarTests.cpp::FormatBarBeatTable`.
+
+The readout repaints **only when its text changes**; it has no timer of its own and moves when the bar is polled.
+`getReadoutRepaintCountForTest()` is the test seam.
+
+## Tap tempo
+
+The Tap button (after the BPM label), the rebindable "Tap Tempo" action and Return on the ringed BPM label all call
+`TimelineTransportBar::tapTempo()` (Space or a double-click still types a value). From the second tap of a series the
+tempo at the playhead is the mean of the last eight intervals (`synth::TapTempo`, `Source/Transport/TapTempo.h`),
+rounded to a tenth and clamped to the transport's range, through `setBpmAt`, the same edit the BPM label makes, so a
+tempo lane behaves the same. A pause of two seconds ends the series, and a held key taps once. The button, pressed on
+mouse-down, flashes once per counted tap and the BPM digits ease to the new value. A whole series is **one undo step**:
+`MainComponent::recordTransportStep` folds a tempo-only step into the latest one while both came from the same series.
+A bar too narrow for both drops the Tap button before the time signature.
+Both actions ship without a key.
 
 ## Recording
 
@@ -295,11 +307,11 @@ The leftmost glyph button (a bar with a left-pointing triangle). A click runs th
 `transportReturnToStart` command through `TimelineTransportBar::onReturnToStart` (wired in
 `MainComponent::wireTimelineRecordToggle`), so the button and the shortcut or MIDI action share one
 locate-and-track-nudge path; with no hook wired it just calls `locateBeat(0)`. Like the command it
-relocates only and never stops playback. It is a `GlyphButton` like the other four, so it is
+relocates only and never stops playback. It is a `GlyphButton` like the others, so it is
 keyboard-focusable, draws the accent focus ring (`paintFocusRegionOutline`) and carries a title and description
 for screen readers (every glyph button has a title now) plus the tooltip "Return to Start". It is not a MIDI Learn
-target — the command has no assignment surface on the bar, and `collectPickCandidates` still lists the four
-learnable buttons. No shortcut is bound by default, so the tooltip names none.
+target — the command has no assignment surface on the bar, and `collectPickCandidates` still lists only the
+five learnable buttons. No shortcut is bound by default, so the tooltip names none.
 Tests: `TimelineTransportBarReturnToStartTests.cpp` (bar) and
 `ShortcutManagerTransportActionsTests.cpp::ReturnToStartButtonLocatesToBeatZero` (through `MainComponent`).
 
@@ -378,13 +390,13 @@ then stops them. Page follow pages to the target at once; Smooth follow follows 
 
 ## Right-click MIDI Learn (FRO133)
 
-Each of the four glyph buttons (`TimelineTransportBar::GlyphButton`) carries its own MIDI Learn
+Each of the five learnable buttons (`TimelineTransportBar::GlyphButton`) carries its own MIDI Learn
 menu on right-click, the same "MIDI Learn '<name>'..." / mapped block shown on every other learnable
 surface ([`midi-remote-ui.md`](../control/midi-remote-ui.md#right-click-midi-learn--coverage)), but
 the target is an **action** id, not a graph parameter — the bar stays graph-free, exactly as the
 rest of this doc describes: `TimelineTransportBarMidiLearn.cpp`'s `actionIdForGlyph()` maps
 Play/Stop → `"transportTogglePlayStop"`, Record → `"transportRecord"`, Loop → `"transportToggleLoop"`,
-Metronome → `"transportToggleMetronome"` — the exact same four ids this section documents above,
+Metronome → `"transportToggleMetronome"`, Tap → `"transportTapTempo"` — the same ids this section documents above,
 so a mapping learned here and a keyboard shortcut rebind in Settings can never disagree about which
 command a button drives.
 
@@ -401,7 +413,7 @@ learned controller's `ControllerProfile`, not the project's `"midiRemote"` doc �
 [`midi-remote.md`](../control/midi-remote.md#undo): "the profile stays" applies here the same way it
 does to an auto-created profile from a parameter Learn. The badge/armed-outline overlay rides the
 bar's own existing 10 Hz poll (`updateFromTransport()`) and paints in a dedicated
-`paintOverChildren()` (the four buttons are children, so it must paint AFTER them, unlike the
+`paintOverChildren()` (the buttons are children, so it must paint AFTER them, unlike the
 readout text in `paint()`).
 
 ## Metronome and count-in

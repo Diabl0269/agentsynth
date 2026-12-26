@@ -489,7 +489,9 @@ const std::set<std::string> kPlainTransportMoves = {
     // Each says what it did in its own sentence ("Punch on: bars 3 to 4"); PunchCommandsTest pins the wording.
     "transportTogglePunch", "transportPunchToLoop", "transportPunchToSelection", "transportClearPunch",
     // Opens the timeline itself, like setSongKey.
-    "transportEditTempoAtPlayhead", "transportToggleTempoLane"};
+    "transportEditTempoAtPlayhead", "transportToggleTempoLane",
+    // Each says what it did on a closed timeline: TheTapAndCycleKeysSayWhatTheyDidOnAClosedTimeline.
+    "transportTapTempo", "transportCycleTimeDisplay"};
 
 bool isTimelineOnly(const std::string& category, const std::string& actionId) {
     return category == "Timeline" || actionId == "selectNextTrack" || actionId == "selectPreviousTrack";
@@ -543,6 +545,15 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
     EXPECT_EQ(toggles, 3);
     EXPECT_GE(timelineOnly, 20); // the snap grid values and cycle, and the two track steps
     EXPECT_EQ(plain, (int)kPlainTransportMoves.size());
+}
+
+TEST_F(HiddenTimelineToast, TheTapAndCycleKeysSayWhatTheyDidOnAClosedTimeline) {
+    EXPECT_EQ(pressAndRead(keyFor("transportCycleTimeDisplay")), "Time display: Minutes and seconds");
+    double nowMs = 10000.0;
+    mc_->getTimelinePanel().getTransportBar().setTapClockForTest([&nowMs] { return nowMs; });
+    EXPECT_EQ(pressAndRead(keyFor("transportTapTempo")), "") << "one tap is no tempo";
+    nowMs += 600.0;
+    EXPECT_EQ(pressAndRead(keyFor("transportTapTempo")), "Tempo 100.0 BPM");
 }
 
 // Regression test for FRO2699: no command waits for the timeline to open before it works (a closed timeline once
