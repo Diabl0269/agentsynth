@@ -19,6 +19,11 @@ namespace {
 
 bool strictlyBetween(int value, int a, int b) { return value > std::min(a, b) && value < std::max(a, b); }
 
+bool near(juce::Rectangle<float> a, juce::Rectangle<float> b, float by) {
+    return std::abs(a.getX() - b.getX()) <= by && std::abs(a.getY() - b.getY()) <= by &&
+           std::abs(a.getRight() - b.getRight()) <= by && std::abs(a.getBottom() - b.getBottom()) <= by;
+}
+
 const NodeID kReverbNode{8};
 const NodeID kDelayNode{9};
 
@@ -333,7 +338,8 @@ TEST(MacroFaceMotion, TheSwitchStartsEveryControlWhereItIsDrawn) {
         ASSERT_TRUE(w.editor->isGlidingForTest());
         w.frame(0.0f);
         EXPECT_EQ(w.widgets(), widgets);
-        EXPECT_EQ(w.outlines(), outlines);
+        for (const auto& [key, area] : w.outlines()) // the ink is measured on either layout: equal but for rounding
+            EXPECT_TRUE(near(area, outlines.at(key), 0.01f)) << key << " " << area.toString();
         for (const float ms : {10.0f, 60.0f, 120.0f}) {
             w.frame(ms);
             for (const auto& [key, bounds] : w.widgets()) {
@@ -373,8 +379,11 @@ TEST(MacroFaceMotion, EveryOutlineStaysOnItsControlInEveryFrameOfADrag) {
             SCOPED_TRACE(juce::String(width) + " at " + juce::String(ms));
             w.frame(ms);
             for (const auto& [key, offset] : offsets()) {
-                EXPECT_NEAR(offset.x, atRest.at(key).x, 2) << key;
-                EXPECT_NEAR(offset.y, atRest.at(key).y, 2) << key;
+                const auto where = key + " outline " + w.outlines().at(key).toString() + " widget " +
+                                   w.widgets().at(key).toString() + " cell " +
+                                   w.editor->getCellRectForTest(key).toString();
+                EXPECT_NEAR(offset.x, atRest.at(key).x, 2) << where;
+                EXPECT_NEAR(offset.y, atRest.at(key).y, 2) << where;
             }
         }
         w.land();

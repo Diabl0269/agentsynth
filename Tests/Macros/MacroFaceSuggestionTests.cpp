@@ -253,6 +253,20 @@ TEST(MacroFaceSuggestion, ColumnsStackOnANarrowCardAndOpenUpWithTheWidth) {
         for (const auto& item : rig.card()->getCardBody()->getPlan().items)
             if (item.widget != nullptr && item.widget->isVisible() && !item.sync)
                 boxes.push_back(item.widget->getBounds());
+        // However wide its place, a knob's caption stands over its dial and a pill is as wide as its word.
+        for (const auto& item : rig.card()->getCardBody()->getPlan().items) {
+            if (!item.shown || item.sync || item.widget == nullptr)
+                continue;
+            if (const auto* label = dynamic_cast<juce::Label*>(item.label);
+                label != nullptr && item.kind == synth::CardBodyItem::Kind::Knob) {
+                EXPECT_EQ(label->getJustificationType().getFlags(), juce::Justification::centred) << item.captionText();
+                if (item.captionText() != "Rate") // its caption shares the width with its Sync button
+                    EXPECT_NEAR(label->getBounds().getCentreX(), item.widget->getBounds().getCentreX(), 1) << step;
+            }
+            if (item.pill)
+                EXPECT_EQ(item.widget->getWidth(), synth::theme::AppLookAndFeel::togglePillWidth(item.captionText()))
+                    << step;
+        }
         for (size_t i = 0; i < boxes.size(); ++i) {
             EXPECT_TRUE(rig.card()->getLocalBounds().contains(boxes[i])) << step << " " << boxes[i].toString();
             for (size_t j = i + 1; j < boxes.size(); ++j)

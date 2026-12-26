@@ -810,6 +810,8 @@ juce::Point<int> standaloneCellSize(const CardBodyPlan& plan, const Cell& cell) 
 void placeStandaloneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell,
                          juce::Rectangle<int> box, const cardbody::BodyGeometry& g) {
     auto lane = laneCellOf(plan, cell, kNoLane);
+    if (lane.pill) // as wide as its word, in the middle of a wider place
+        box = box.withSizeKeepingCentre(std::min(lane.width, box.getWidth()), box.getHeight());
     lane.width = box.getWidth();
     placeLaneCell(plan, module, lane, box.getX(), box.getY(), g);
 }

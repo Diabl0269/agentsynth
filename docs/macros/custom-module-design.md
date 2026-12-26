@@ -144,7 +144,8 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   knobs and choices go before its switches (the LFO's Rate before Bipolar), and a control that trades places with
   another goes on with it as one place: the Rate in Hz, the Rate in note lengths and the Sync button in their caption,
   each with the condition the module's own card gives it. A Segmented control becomes a dropdown. Under
-  its module's title a caption drops the module's name ("Type" under "Filter"). The macro
+  its module's title a caption drops the module's name ("Type" under "Filter"). A knob's caption stands over its
+  dial, as on a module's card; a dropdown's leads its box. The macro
   is not changed until something is edited: the suggestion is a transient `Macro::previewFace` that is never saved.
   The first edit writes the suggestion and the change as one step; Done with no edits writes the suggestion as one
   step; Cancel puts the macro back as it was, as one more step when it differs: the opening face (none for a macro
