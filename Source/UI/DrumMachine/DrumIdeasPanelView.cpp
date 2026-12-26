@@ -157,7 +157,7 @@ void DrumIdeasPanel::updateTakes() {
             audition_.stop();
         juce::String caption;
         if (made && change) {
-            const auto diff = drumideas::diffHits(state_.base(side_), notes, seen_.grid.stepBeats);
+            const auto diff = drumideas::diffHits(state_.base(side_), notes, seen_.grid.cellGrid());
             caption = diff.added + diff.gone == 0
                           ? juce::String("same hits, new loudness")
                           : juce::String(diff.added) + " new, " + juce::String(diff.gone) + " gone";

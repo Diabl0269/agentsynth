@@ -35,6 +35,9 @@ public:
          *  hidden exactly as it does for `hasControl == false`, since there is no single control's
          *  name/kind/encoding/etc. to show. 0 or 1 -- the ordinary single-control states below. */
         int selectedCount = 0;
+        /** Set for a control that does something by itself: what that is, or that one of the user's own
+         *  assignments stands in for it. Forget then reads Clear, since the automatic job comes back. */
+        juce::String jobNote;
     };
 
     ControlInspectorComponent();
@@ -95,6 +98,7 @@ private:
     juce::TextButton autoDetectButton_{"Auto-detect..."};
     juce::TextButton learnTargetButton_{"Learn target"};
     juce::Label buttonModeLabel_;
+    juce::Label jobNoteLabel_;
     // "Follow selection (focus bank)"
     // (see docs/control/midi-remote.md#focus-bank).
     juce::ToggleButton focusBankToggle_{"Follow selection (focus bank)"};
@@ -103,8 +107,9 @@ private:
 
     // The control's own fields fade in and out as one group when a control is selected or the selection
     // empties (docs/layout/animation.md#fading-things-in-and-out); the name line stays.
-    FadeVisibility fieldsFade_{&kindCombo_,        &messageSpecLabel_, &relearnButton_,   &encodingCombo_,
-                               &autoDetectButton_, &buttonModeLabel_,  &focusBankToggle_, &learnTargetButton_};
+    FadeVisibility fieldsFade_{&kindCombo_,       &messageSpecLabel_,  &relearnButton_,
+                               &encodingCombo_,   &autoDetectButton_,  &buttonModeLabel_,
+                               &focusBankToggle_, &learnTargetButton_, &jobNoteLabel_};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ControlInspectorComponent)
 };

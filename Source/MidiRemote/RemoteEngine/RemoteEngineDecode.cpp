@@ -218,18 +218,23 @@ bool RemoteEngine::handleOsc(const juce::String& sourceKey, const juce::String& 
 }
 
 bool RemoteEngine::handleMessage(const juce::String& sourceKey, const juce::MidiMessage& message) noexcept {
+    return offerMessage(sourceKey, message, /*skipFollowing=*/false) == SinkOutcome::mapped;
+}
+
+SinkOutcome RemoteEngine::offerMessage(const juce::String& sourceKey, const juce::MidiMessage& message,
+                                       bool skipFollowing) noexcept {
     SnapshotPublisher::ReadGuard guard(publisher_);
     const auto* snap = guard.get();
     if (snap == nullptr)
-        return false;
+        return SinkOutcome::ignored;
 
     detail::ClassifiedMessage classified = detail::classifyMessage(message);
     if (!classified.eligible)
-        return false;
+        return SinkOutcome::ignored;
 
     const int sourceIndex = snap->findSource(sourceKey);
     if (sourceIndex < 0)
-        return false;
+        return SinkOutcome::ignored;
 
     SourceLane& lane =
         *lanes_[static_cast<std::size_t>(snap->sources[static_cast<std::size_t>(sourceIndex)].laneIndex)];
@@ -237,30 +242,31 @@ bool RemoteEngine::handleMessage(const juce::String& sourceKey, const juce::Midi
     // Step 2b: NRPN address CCs update the lane's state and pass through untouched; CC 6/38
     // under an armed address become one nrpn message that everything below treats like any other.
     if (detail::advanceNrpn(lane.state, *snap, sourceIndex, classified) == detail::NrpnStep::addressConsumed)
-        return false;
+        return SinkOutcome::ignored;
 
     if (learnToken_.load(std::memory_order_seq_cst) != 0) {
         pushLearnCandidate(lane, classified, sourceIndex, snap->generation);
-        return false;
+        return SinkOutcome::learning;
     }
 
     const int slotIndex = snap->findSlot(sourceIndex, classified.type, classified.channel, classified.number);
-    if (slotIndex < 0) {
+    if (slotIndex < 0 || (skipFollowing && snap->slots[static_cast<std::size_t>(slotIndex)].transient)) {
         pushActivityOnly(lane, classified, sourceIndex, snap->generation);
-        return false;
+        return SinkOutcome::unmapped;
     }
 
     const auto& slot = snap->slots[static_cast<std::size_t>(slotIndex)];
     detail::foldPairedHalf(lane.state, slot, classified);
 
-    const bool consumed = !snap->sources[static_cast<std::size_t>(sourceIndex)].passMapped;
+    const auto outcome = snap->sources[static_cast<std::size_t>(sourceIndex)].passMapped ? SinkOutcome::mappedAndPassed
+                                                                                         : SinkOutcome::mapped;
     RemoteEvent event;
     if (!decodeEvent(slot, classified, sourceIndex, slotIndex, snap->generation, event))
-        return consumed; // a held half: swallowed like any mapped message, but nothing to apply yet
+        return outcome; // a held half: swallowed like any mapped message, but nothing to apply yet
     lane.events.push(event);
     lane.activity.push(event);
 
-    return consumed;
+    return outcome;
 }
 
 } // namespace synth::midi

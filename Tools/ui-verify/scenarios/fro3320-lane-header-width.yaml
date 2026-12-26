@@ -1,0 +1,21 @@
+# Fix: lane headers lost a few pixels at their right edge after the timeline got shorter, until something else laid
+# the column out again.
+#
+# What a user does (fixture lane-four-points.agsproj, a Cutoff lane under its track):
+#   1. Opens the project and the bottom panel.
+#   2. Drags the panel taller, then a little shorter, the rows still fitting.
+#   3. Looks at the right edge of the lane header: the value and the buttons are whole.
+record: true
+save_project: fro3320-lane-header-width
+steps:
+  - openProject: {path: "${FIXTURES}/lane-four-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, within_ms: 2000}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 330, steps: 10}
+  - wait: {settleMs: 800}
+  - screenshot: {name: after-shorter}
+  - mark: {check: 1, name: header-whole}

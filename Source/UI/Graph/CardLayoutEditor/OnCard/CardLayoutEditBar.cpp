@@ -38,6 +38,7 @@ CardLayoutEditBar::CardLayoutEditBar() {
             onDone();
     };
     arrange_.setTooltip("Rows: one module to a row. Columns: modules side by side. (Left and Right arrows)");
+    arrange_.setGlidesSelection(true); // with the controls it rearranges
     arrange_.onChange = [this](int index) {
         if (onArrange)
             onArrange(index == kColumnsIndex ? FaceArrangement::Columns : FaceArrangement::Rows);

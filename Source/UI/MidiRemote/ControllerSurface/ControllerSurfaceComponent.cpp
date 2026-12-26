@@ -46,6 +46,7 @@ public:
     void addTestModeState(juce::DynamicObject& into) const override {
         juce::StringArray cells;
         juce::StringArray drawn;
+        juce::StringArray labels;
         for (auto* cell : surface_.cells_) {
             const auto& layout = cell->getControl().layout;
             const auto name = cell->getControl().name;
@@ -53,9 +54,11 @@ public:
             const auto at = surface_.drawnCellBoundsForTest(cell->getControlId());
             drawn.add(name + ":" + juce::String(juce::roundToInt(at.getX())) + "," +
                       juce::String(juce::roundToInt(at.getY())));
+            labels.add(name + ":" + cell->getAssignmentLabelForTest());
         }
         into.setProperty("cells", cells.joinIntoString(";"));
         into.setProperty("drawn", drawn.joinIntoString(";"));
+        into.setProperty("labels", labels.joinIntoString(";"));
         into.setProperty("moveGliding", surface_.isMoveGlidingForTest());
     }
 
@@ -95,6 +98,13 @@ ControllerSurfaceComponent::~ControllerSurfaceComponent() = default;
 // refresh -- Detect, a move, a delete, an undo/redo) instead prunes the existing selection down to
 // whatever ids still exist, so the caller doesn't have to re-apply it after every mutation.
 void ControllerSurfaceComponent::setControls(const juce::String& profileId, const std::vector<CellModel>& cells) {
+    if (updateJobsInPlace(profileId, cells))
+        return;
+    labelFade_.stop(); // the cells they move are about to go
+    valueGlide_.stop();
+    rowNames_.clear();
+    leavingRowNames_.clear();
+    rowNamesMix_ = 1.0f;
     const bool animate = profileId == profileId_ && !profileId.isEmpty() && FadeVisibility::canAnimateIn(this);
     auto departures = animate ? pictureDepartures(cells) : std::vector<Departure>{};
     const auto drawnBefore = drawnCellRects();
@@ -114,6 +124,10 @@ void ControllerSurfaceComponent::setControls(const juce::String& profileId, cons
         auto* cell = cells_.add(new ControllerSurfaceCell());
         cell->configure(cellModel.control, cellModel.assignmentLabel, cellModel.isWarning, cellModel.isMapped,
                         cellModel.initialValue);
+        if (cellModel.look) {
+            cell->setJob(cellModel.assignmentLabel, cellModel.isWarning, cellModel.isMapped, cellModel.look, false);
+            cell->setJobValue(cellModel.initialValue, cellModel.valueText, false);
+        }
 
         const int x = kCellMargin + cellModel.control.layout.col * (kCellSize + kCellMargin);
         const int y = kCellMargin + cellModel.control.layout.row * (kCellSize + kCellMargin);
@@ -265,6 +279,8 @@ bool ControllerSurfaceComponent::keyPressed(const juce::KeyPress& key) {
         setSelectionInternal({});
         return true;
     }
+    if (stepSelection(key))
+        return true;
     if (selectedIds_.empty())
         return false;
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {

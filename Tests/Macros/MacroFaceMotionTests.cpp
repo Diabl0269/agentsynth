@@ -297,8 +297,13 @@ TEST(MacroFaceMotion, TheSwitchGlidesEveryControlFromColumnsToRows) {
     const auto from = w.parts();
     const auto cardFrom = w.rig.card()->getBounds();
     auto& arrange = w.editor->getEditBarForTest().getArrangeSwitch();
+    arrange.setFillGlideOffScreenForTest(true);
+    EXPECT_FLOAT_EQ(arrange.getFillPosition(), 1.0f);
     ASSERT_TRUE(arrange.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)));
     ASSERT_TRUE(w.editor->isGlidingForTest());
+    arrange.stepFillGlideForTest(40.0);
+    EXPECT_GT(arrange.getFillPosition(), 0.0f) << "the lit side slides over with the controls";
+    EXPECT_LT(arrange.getFillPosition(), 1.0f);
     w.frame(60.0f);
     const auto mid = w.parts();
     const auto cardMid = w.rig.card()->getBounds();

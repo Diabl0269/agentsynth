@@ -22,6 +22,7 @@
 #include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -136,6 +137,8 @@ public:
     /** Called on every document change: follows the clip's notes, rows and settings; closes itself if the clip is gone.
      */
     void refreshFromDoc();
+    /** Refreshes when the tempo map changed since the last refresh, so no paint draws the old hits on new cells. */
+    void followTimeSignature();
     /** The first step (row, then column) of the hits an undo or redo brought back since the last refresh. */
     std::optional<Cell> firstReturnedHit(const synth::Clip& clip) const;
 
@@ -182,7 +185,11 @@ public:
     int getLanePitch(int row) const noexcept;
     int rowOfPitch(int pitch) const noexcept;
     int getStepCount() const;
+    /** The length of one step; a cell its bar or the clip's end cuts short is less. */
     double getStepBeats() const;
+    /** Where the cells of the open clip start and how long they are. Valid until the clip, its grid or the song's time
+     *  signatures change. */
+    const synth::DrumCellGrid& cellGrid() const;
     /** The cell's rectangle in this component's coordinates (empty when the row or step does not exist). */
     juce::Rectangle<int> cellBounds(int row, int step) const;
     /** 0 for an empty cell, else the loudest hit's velocity (the drag preview while one is live). */
@@ -453,6 +460,7 @@ private:
         int pitch = 0;
         double startBeat = 0.0; ///< from the clip's start
         double lengthBeats = 0.0;
+        double shownShare = 1.0; ///< how much of a step its cell shows
         drumgrid::CellHits hits;
         double startMs = 0.0;
     };
@@ -461,6 +469,8 @@ private:
     const synth::Clip* clip() const;
     double beatsPerBar() const;
     int wholeStepsPerBar() const; ///< the cells nearest one bar, at least one
+    /** The cells of a grid with this step on the open clip; the same lifetime as cellGrid(). */
+    const synth::DrumCellGrid& cellsOf(double stepBeats) const;
     void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
@@ -508,9 +518,9 @@ private:
     using CellIndex = std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>;
     float cellRadius(double stepBeats) const;
     std::vector<drumblocks::Block> restingBlocks(drumgrid::CellKey key, const drumgrid::CellHits& hits,
-                                                 double stepBeats) const;
-    void glideBlocks(const CellIndex& previous, double previousStepBeats);
-    void startGridFade(const CellIndex& previous, double previousStepBeats);
+                                                 const synth::DrumCellGrid& cells) const;
+    void glideBlocks(const CellIndex& previous, const synth::DrumCellGrid& previousCells);
+    void startGridFade(const CellIndex& previous, const synth::DrumCellGrid& previousCells);
     float gridFade() const;
     void forgetVelocityGlides(drumgrid::CellKey key);
     juce::Point<float> drawnHit(synth::NoteId id, int velocity) const;
@@ -528,7 +538,7 @@ private:
     juce::Rectangle<int> rectForKey(drumgrid::CellKey key) const;
     /** The cell rectangle of row `row` for a span of the clip, whatever grid the span was cut on. */
     juce::Rectangle<int> cellRectForSpan(int row, double startBeatInClip, double lengthBeats) const;
-    void startLeavingHits(const CellIndex& previous, double stepBeats);
+    void startLeavingHits(const CellIndex& previous, const synth::DrumCellGrid& previousCells);
     float leavingProgress(const LeavingHit& hit) const;
     void paintLeavingHits(juce::Graphics& g, const LaneSlot& slot, int row);
     void finishRowMotion();
@@ -545,7 +555,7 @@ private:
         float leaving = -1.0f; ///< 0..1 progress of a previous-grid hit shrinking out; -1 for a cell of this grid
         int pitch = 0;
         juce::Rectangle<float> area;
-        double shownShare = 1.0; ///< how much of its step the cell shows: less for one the clip's end cuts
+        double shownShare = 1.0; ///< how much of its step the cell shows: less for one its bar or the clip's end cuts
         float radius = 0.0f;
         float rowAlpha = 1.0f;
         bool dense = false; ///< plain rectangles: rounded corners and marks would eat a cell this small
@@ -554,7 +564,7 @@ private:
     CellPaint cellToPaint(const LaneSlot& slot, int row, int step) const;
     drumgrid::CellHits hitsToPaint(const CellPaint& cell, int row) const;
     void paintRowBases(juce::Graphics& g, const LaneSlot& slot, int row, const std::vector<CellPaint>& cells);
-    void paintCellBase(juce::Graphics& g, const CellPaint& cell, double stepBeats, bool empty);
+    void paintCellBase(juce::Graphics& g, const CellPaint& cell, const synth::DrumCellGrid& cells, bool empty);
     void paintCell(juce::Graphics& g, const CellPaint& cell);
     void paintCellHit(juce::Graphics& g, const CellPaint& cell);
     juce::Path paintCellBlocks(juce::Graphics& g, const CellPaint& cell, const juce::AffineTransform& scaled,
@@ -562,7 +572,7 @@ private:
     /** DrumMachineMarks.cpp: the marks of one hit, drawn in `area` (the cell, in the hit's scaled space) pulled in by
      *  `inset` px. */
     void paintCellMarks(juce::Graphics& g, juce::Rectangle<float> area, const DrumCellMarks& marks, float alpha,
-                        bool dense, float inset);
+                        const CellPaint& cell, float inset);
     /** The cell key that shows the keyboard ring now, if any. */
     std::optional<drumgrid::CellKey> focusRingKey() const;
     void paintPlayhead(juce::Graphics& g);
@@ -608,15 +618,19 @@ private:
 
     // DrumMachineRowLength.cpp
     double ownStepBeats(const synth::OwnStep& own) const;
-    double swungCells(int pitch, double cells) const;
+    double swungCells(int pitch, int step, double offset) const;
     DrumCellMarks marksOf(int pitch, int step, const drumgrid::CellHits& hits) const;
     double swingDelayAt(int step) const;
+    const synth::DrumCellGrid& rowLengthCells(int pitch) const;
+    double rawRowEndBeats(int pitch) const;
+    double shownRowLengthBeats(int pitch) const;
     double rawRowLength(int pitch) const;
     double storedRowLength(int pitch) const;
     double shownRowLength(int pitch) const;
     double shownRowEndBeats(int pitch) const;
     int repeatedStep(int pitch, int step) const;
     double displayedEdge(int pitch) const;
+    int wholeRowEdge(int pitch, int direction) const;
     void setRowPreview(int pitch, std::optional<int> steps);
     void syncRowLengths(bool animate);
     void startEdgeSlide();
@@ -684,6 +698,7 @@ private:
     int applyCopies(const DrumCopyPlan& plan, bool fromDrag);
     void selectPlacedCopy(const DrumCopyPlan& plan);
     void beginCopyDrag(Cell cell, juce::Point<int> pos);
+    double copyDragBeat(const Gesture& drag) const;
     void updateCopyDrag(juce::Point<int> pos);
     void endCopyDrag(const Gesture& drag, bool commit);
     void fadeOutCopyPreview();
@@ -734,7 +749,16 @@ private:
     std::vector<LaneSlot> slots_;
     std::vector<int> rowTops_;
     std::unordered_map<drumgrid::CellKey, drumgrid::CellHits> cells_;
-    double cellsStepBeats_ = 0.0;
+    synth::DrumCellGrid shownCells_;          ///< the grid `cells_` was built on
+    std::uint32_t shownTempoMapRevision_ = 0; ///< the tempo map `cells_` was built on
+    struct CellGridCache {
+        double clipStart = 0.0;
+        double clipLength = -1.0;
+        const synth::TransportService* transport = nullptr;
+        std::uint32_t tempoMapRevision = 0;
+        std::map<double, synth::DrumCellGrid> byStep;
+    };
+    mutable CellGridCache gridCache_;
     Cell focus_{0, 0};
     Gesture gesture_;
     std::unique_ptr<DrumSelection> selection_;    // made by the constructor
@@ -780,7 +804,7 @@ private:
     drumcell::FocusStepIn focusStepIn_{*this}; ///< keyed by cell (drumgrid::cellKey)
     KeyedRectTween blockTween_{*this};         ///< each hit's block (`drumblocks::Block::shape`), keyed by note
     bool gridChanged_ = false;                 ///< the last rebuild changed the step
-    double fadingStepBeats_ = 0.0; ///< the grid the cells under the blocks fade out from, and the ones with a hit
+    synth::DrumCellGrid fadingCells_; ///< the grid the cells under the blocks fade out from, and the ones with a hit
     std::set<drumgrid::CellKey> fadingHits_;
     bool ownEditPending_ = false; ///< the next refresh follows this grid's own click or stroke
     double staggerTailMs_ = 0.0;
