@@ -2,6 +2,7 @@
 // key ring entered with Cmd+Up from the panel, which keeps real focus. Drives a real, off-screen MainComponent through
 // MixerPanelComponent::keyPressed, like MixerPanelKeyboardFocusTests.cpp.
 #include "../../TestWait.h"
+#include "../Chrome/ToolbarButton/PlainTextButtons.h"
 #include "../Layout/PaintedBounds.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestEvents.h"
 #include "AI/AIProvider.h"
@@ -348,4 +349,15 @@ TEST(MixerMouseDragUndo, ASendKnobDragIsOneUndoStepAndUndoRestoresIt) {
         ASSERT_NE(restored, nullptr);
         EXPECT_NEAR(restored->getValue(), before, 1.0e-3) << (pan ? "send pan" : "send level");
     }
+}
+
+TEST(ToolbarBarsUseToolbarButton, TheMixerToolbarHasNoPlainTextButton) {
+    MixerZonesRig r(1);
+    auto& toolbar = r.panel->getToolbarForTest();
+    using namespace synth::test::toolbar_bars;
+    std::vector<juce::Component*> found;
+    collectTextButtons(toolbar, toolbar.getLocalBounds(), found);
+    for (auto* button : found)
+        EXPECT_TRUE(isAllowed(*button)) << "a plain TextButton in the Mixer toolbar, use ToolbarButton: "
+                                        << describe(*button);
 }

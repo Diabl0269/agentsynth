@@ -202,7 +202,12 @@ void StepGridChordPicker::mouseExit(const juce::MouseEvent&) { setHover(-1, -1);
 void StepGridChordPicker::mouseDown(const juce::MouseEvent& e) {
     int row = 0;
     int chip = 0;
-    if (findChip(e.getPosition(), row, chip))
+    if (!findChip(e.getPosition(), row, chip))
+        return;
+    row_ = row;
+    chip_ = chip;
+    repaint();
+    if (!e.mods.isPopupMenu())
         pickChip(row, chip);
 }
 

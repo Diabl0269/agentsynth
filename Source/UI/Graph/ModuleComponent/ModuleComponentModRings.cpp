@@ -12,6 +12,7 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

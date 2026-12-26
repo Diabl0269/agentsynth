@@ -125,8 +125,8 @@ and its tooltip (the only name with labels off) starts "Clip sizing: <full mode 
 `setStepKeyHint`). Test mode reads `sizingMode`, `glyph`, `caption` and `fieldWidth` from its 1x1 child `timelineClipSizingState` (scenario
 `clip-sizing-field.yaml`); `ThemeSweepGlyphs` checks the icons in every theme.
 
-Both bars are built of `ToolbarButton`s: `TimelineTopBarRingTests` walks the Timeline transport row and the
-Mixer toolbar and fails on any visible `juce::TextButton` outside a short allow-list of controls that are not toolbar
+Both bars are built of `ToolbarButton`s: `TimelineTopBarRingTests` walks the Timeline transport row,
+`MixerTopBarRingTests` the Mixer toolbar, and both fail on any visible `juce::TextButton` outside a short allow-list of controls that are not toolbar
 buttons.
 
 ## Range menu

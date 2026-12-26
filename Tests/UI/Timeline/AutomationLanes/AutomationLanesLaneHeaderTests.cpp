@@ -156,7 +156,7 @@ TEST(AutomationLanesLaneHeaderTest, ReturnAndSpaceOnTheFocusedNameButtonOpenTheP
     }
 }
 
-TEST(AutomationLanesLaneHeaderTest, AClickOnTheNameOpensThePickerAndDoesNotFocusTheRow) {
+TEST(AutomationLanesLaneHeaderTest, AClickOnTheNameFocusesTheHeaderAndOpensThePicker) {
     MenuPanel f;
     PickerCapture capture;
     auto* header = f.header(f.lane);
@@ -164,7 +164,7 @@ TEST(AutomationLanesLaneHeaderTest, AClickOnTheNameOpensThePickerAndDoesNotFocus
     header->mouseDown(makeClickEvent(*header, at, leftButton()));
     header->mouseUp(makeClickEvent(*header, at, leftButton()));
     EXPECT_NE(capture.picker, nullptr);
-    EXPECT_EQ(header->getClickFocusRequestsForTest(), 0);
+    EXPECT_EQ(header->getClickFocusRequestsForTest(), 1);
 }
 
 TEST(AutomationLanesLaneHeaderTest, TheNameButtonLightsOnHoverAndIsNotATooltipTargetOfItsOwn) {
@@ -246,12 +246,12 @@ TEST(AutomationLanesLaneHeaderTest, AClickOnAModRowAwayFromTheNameFocusesItAndOp
     EXPECT_EQ(menu.count, 0);
 }
 
-TEST(AutomationLanesLaneHeaderTest, AClickOnAModRowsNameOpensTheSearchableChangeSourcePicker) {
+TEST(AutomationLanesLaneHeaderTest, AClickOnAModRowsNameFocusesTheRowAndOpensTheChangeSourcePicker) {
     RowFixture f;
     SourcePicker picker;
     f.click(f.nameCentre());
     ASSERT_NE(picker.picker, nullptr);
-    EXPECT_EQ(f.row.getClickFocusRequestsForTest(), 0);
+    EXPECT_EQ(f.row.getClickFocusRequestsForTest(), 1);
     EXPECT_EQ(picker.picker->getSearchPlaceholderForTest(), "Search or create a source");
     EXPECT_EQ(picker.picker->getVisibleRowNamesForTest(),
               (std::vector<juce::String>{"LFOs", "LFO 1", "New", "New LFO", "New envelope"}));

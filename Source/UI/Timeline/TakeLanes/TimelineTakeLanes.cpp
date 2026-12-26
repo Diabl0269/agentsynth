@@ -3,6 +3,7 @@
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include "Timeline/TakeComp.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackTakesButton.h"
@@ -106,7 +107,10 @@ void TimelineTakeLanes::makeLane(const Key& key) {
     lane.body->tempoMap = [this] { return tempoMapNow(); };
     const auto [trackValue, setId, take] = key;
     const synth::TrackId track{trackValue};
-    lane.header->onPress = [body = lane.body.get()] { body->grabKeyboardFocus(); };
+    lane.header->onPress = [body = lane.body.get()] {
+        body->grabKeyboardFocus();
+        rightPressIsOn(*body);
+    };
     lane.header->onSolo = [this, key] {
         toggleSolo(synth::TrackId{std::get<0>(key)}, std::get<1>(key), std::get<2>(key));
     };

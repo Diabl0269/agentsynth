@@ -49,6 +49,12 @@ void DrumMachineComponent::setupLanes() {
         band.lane->onHitFocused = [this](int step) { ensureCellVisible({focus_.row, step}, true, false); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
+    labels_.onRowPressed = [this](int pitch) {
+        if (const int row = rowOfPitch(pitch); row >= 0)
+            focus_.row = row;
+        grabKeyboardFocus();
+        repaint();
+    };
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };
 }
 

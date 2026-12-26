@@ -71,6 +71,7 @@ void ModDotAmountBar::change(float value) {
 }
 
 void ModDotAmountBar::mouseDown(const juce::MouseEvent& e) {
+    landGlide();
     if (onFocused)
         onFocused();
     grabKeyboardFocus();
@@ -117,6 +118,8 @@ bool ModDotAmountBar::keyPressed(const juce::KeyPress& key) {
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
         return false;
     const float step = mods.isShiftDown() ? kShiftStep : kStep;
+    if (key.isKeyCode(juce::KeyPress::leftKey) || key.isKeyCode(juce::KeyPress::rightKey))
+        landGlide(); // also at an end of the range, where the step changes nothing
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
         applyKeyStep(-step);
         return true;

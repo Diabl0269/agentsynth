@@ -598,6 +598,12 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
     header->onSelectRequested = [this, trackId](const juce::ModifierKeys& mods) {
         selectTrackFromClick(trackId, mods);
     };
+    header->onFocusRequested = [this, trackId] {
+        if (trackSelection_->contains(trackId))
+            focusTrackKeepingSelection(trackId);
+        else
+            setFocusedTrack(trackId);
+    };
     header->onRowClickReleased = [this] {
         if (const auto id = std::exchange(pendingClickCollapse_, synth::TrackId{}); id.isValid())
             setFocusedTrack(id);

@@ -164,7 +164,7 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
     // Audio tracks only (refreshFromDoc shows it); a track's kind never changes, so it never has to fade.
     addChildComponent(monitorButton_);
     monitorButton_.onClick = [this] { toggleMonitor(); };
-    monitorButton_.onPopupMenuRequested = [this] { showContextMenu(); };
+    monitorButton_.onPopupMenuRequested = [this] { pressForMenu(); };
 
     // The automation fold arrow only reports the press: the panel owns the fold state and answers
     // with setAutomationExpanded(). Visibility is set in refreshFromDoc().
@@ -173,7 +173,7 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
         if (onAutomationToggleRequested)
             onAutomationToggleRequested(trackId_);
     };
-    foldArrow_.onPopupMenuRequested = [this] { showContextMenu(); };
+    foldArrow_.onPopupMenuRequested = [this] { pressForMenu(); };
     initHeightHandle();
     // The chips and the arrow fade as the track gains or loses them; their widths follow the fade so the row slides.
     for (auto* fade : {&foldArrowFade_, &channelChipFade_, &voiceToggleFade_, &drumButtonFade_})
@@ -504,12 +504,12 @@ void TimelineTrackHeaderComponent::setAutomationExpanded(bool expanded) {
 //==============================================================================
 void TimelineTrackHeaderComponent::mouseDown(const juce::MouseEvent& e) {
     // This only ever fires for a right-click that lands on the row's OWN background — a right-click
-    // on nameLabel_, the M/S/R toggles or the fold arrow reaches showContextMenu() straight from THEIR OWN
+    // on nameLabel_, the M/S/R toggles or the fold arrow reaches pressForMenu() straight from THEIR OWN
     // mouseDown() instead (ContextMenuForwardingLabel/ContextMenuForwardingButton in the header),
     // since JUCE dispatches a click to whichever component is directly under the cursor and
     // never routes it through here first.
     if (e.mods.isPopupMenu()) {
-        showContextMenu();
+        pressForMenu();
         return;
     }
     draggingRow_ = false; // a fresh gesture; see mouseDrag's threshold check
@@ -524,6 +524,14 @@ void TimelineTrackHeaderComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
     if (onSelectRequested)
         onSelectRequested(e.mods);
+}
+
+// A right press takes the keys to the row before its menu opens, and keeps a selection the row is already in.
+void TimelineTrackHeaderComponent::pressForMenu() {
+    grabKeyboardFocus();
+    if (onFocusRequested)
+        onFocusRequested();
+    showContextMenu();
 }
 
 void TimelineTrackHeaderComponent::mouseDrag(const juce::MouseEvent& e) {

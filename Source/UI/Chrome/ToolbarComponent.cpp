@@ -23,10 +23,32 @@ ToolbarComponent::ToolbarComponent() {
 // ring is the only focus indicator, so a focused button could never double the ring or swallow the
 // arrow keys before they reach keyPressed().
 void ToolbarComponent::setButtons(std::array<juce::DrawableButton*, NumSlots> btns) {
+    stopListening();
     buttons_ = btns;
     for (auto* b : buttons_)
-        if (b != nullptr)
+        if (b != nullptr) {
             b->setWantsKeyboardFocus(false);
+            b->addMouseListener(this, false);
+            listenedTo_.emplace_back(b);
+        }
+}
+
+ToolbarComponent::~ToolbarComponent() { stopListening(); }
+
+// The buttons are the main window's, so any of them may be gone first.
+void ToolbarComponent::stopListening() {
+    for (auto& b : listenedTo_)
+        if (b != nullptr)
+            b->removeMouseListener(this);
+    listenedTo_.clear();
+}
+
+// A press on a button puts the ring's place there, so Return presses the button last used and not an older one. The
+// button still leaves the keyboard where it was.
+void ToolbarComponent::mouseDown(const juce::MouseEvent& e) {
+    for (int slot = 0; slot < NumSlots; ++slot)
+        if (buttons_[(size_t)slot] != nullptr && e.eventComponent == buttons_[(size_t)slot] && isNavigable(slot))
+            setFocusedSlot(slot);
 }
 
 // ---------------------------------------------------------------------------

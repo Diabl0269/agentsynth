@@ -29,6 +29,12 @@ void setMarksShown(bool shown) {
 // and on its window (keys go to the window while nothing holds focus). A key reaches the listeners of a component
 // before the component itself and before its parents, so a key the control consumes is still heard.
 // The press is heard after the pressed component has taken focus and handled it: painting reads the answer later.
+//
+// A left press hides the marks. A right press shows them when the keys end up on the pressed component or a parent of
+// it (which may paint the ring on a part of itself), so the ring says what the menu is about. The parents' own mouse
+// listeners run after this one and may still move the keys to the pressed part's panel, and focus is reported later
+// still: the pressed component is remembered and the answer asked again on each focus change, until the next press or
+// key. That second look only turns marks on, so a menu that takes the keys leaves the ring as it is.
 class FocusVisibleWatcher
     : public juce::DeletedAtShutdown
     , private juce::MouseListener
@@ -36,6 +42,7 @@ class FocusVisibleWatcher
     , private juce::FocusChangeListener {
 public:
     static inline FocusVisibleWatcher* current = nullptr;
+    juce::Component::SafePointer<juce::Component> partPressed_; // rightPressIsOn's, read by the press it was called in
 
     FocusVisibleWatcher() {
         current = this;
@@ -57,15 +64,28 @@ public:
     }
 
 private:
-    void mouseDown(const juce::MouseEvent&) override { setMarksShown(false); }
+    void mouseDown(const juce::MouseEvent& e) override {
+        auto* const part = std::exchange(partPressed_, nullptr).getComponent();
+        rightPressed_ = !e.mods.isPopupMenu() ? nullptr : part != nullptr ? part : e.eventComponent;
+        setMarksShown(rightPressHasKeys());
+    }
+
+    bool rightPressHasKeys() const {
+        const auto* holder = juce::Component::getCurrentlyFocusedComponent();
+        const auto* pressed = rightPressed_.getComponent();
+        return pressed != nullptr && holder != nullptr && (holder == pressed || holder->isParentOf(pressed));
+    }
 
     // A modifier held on its own is not a key press, so Cmd-click and Shift-drag stay mouse work.
     bool keyPressed(const juce::KeyPress&, juce::Component*) override {
+        rightPressed_ = nullptr;
         setMarksShown(true);
         return false;
     }
 
     void globalFocusChanged(juce::Component* focused) override {
+        if (rightPressHasKeys())
+            setMarksShown(true);
         attached_.erase(std::remove_if(attached_.begin(), attached_.end(), [](const auto& c) { return c == nullptr; }),
                         attached_.end());
         if (focused == nullptr)
@@ -80,6 +100,7 @@ private:
     }
 
     std::vector<juce::Component::SafePointer<juce::Component>> attached_;
+    juce::Component::SafePointer<juce::Component> rightPressed_; // until the next press or key
 };
 
 } // namespace
@@ -94,6 +115,11 @@ bool focusMarksShownOn(const juce::Component* holder) {
 void installFocusVisible() {
     if (FocusVisibleWatcher::current == nullptr)
         new FocusVisibleWatcher(); // owned by DeletedAtShutdown
+}
+
+void rightPressIsOn(juce::Component& part) {
+    if (auto* watcher = FocusVisibleWatcher::current)
+        watcher->partPressed_ = &part;
 }
 
 void resetFocusVisibleForTest() { setMarksShown(true); }

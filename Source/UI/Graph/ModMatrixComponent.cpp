@@ -16,8 +16,10 @@
 #include "UI/Graph/ModMatrixPickerCreate.h"
 #include "UI/Graph/ModMatrixRowMotion.h"
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListMotion.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/PanelEdge.h"
@@ -582,6 +584,9 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
                 // SliderParameterAttachment's constructor moves the slider to the current value but
                 // does not fire onValueChange itself, so the readout would start blank without this.
                 amountValueLabel.setText(juce::String(amountSlider.getValue(), 2), juce::dontSendNotification);
+                synth::ui::glideOnRestore(
+                    amountSlider, synth::ui::restoreGlideKey(*node->getProcessor(), *param),
+                    [this](double v) { amountValueLabel.setText(juce::String(v, 2), juce::dontSendNotification); });
             }
         }
 

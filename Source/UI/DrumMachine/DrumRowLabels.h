@@ -33,6 +33,8 @@ public:
     /** Fired for a user toggle of a row's M or S. */
     std::function<void(int pitch, bool on)> onMuteToggled;
     std::function<void(int pitch, bool on)> onSoloToggled;
+    /** Fired when either button goes down on a row's name, before its click or its menu. */
+    std::function<void(int pitch)> onRowPressed;
     /** Fired when a row's name is pressed (click, Space or an accessibility press). */
     std::function<void(int pitch)> onRowClicked;
     /** Fired for a right-click on a row's name, with the pointer's screen position. */
