@@ -238,16 +238,8 @@ void MacroFaceLayoutSource::pickColour(juce::Rectangle<int> screenArea) {
 
 // Cancel gives the opening colour back, on the card and on the track that mirrors it.
 void MacroFaceLayoutSource::restoreColour() {
-    auto* editor = graphEditor();
-    auto* m = editor->getMacros().find(id_);
-    if (m == nullptr || m->colour == openingColour_)
-        return;
-    m->colour = openingColour_;
-    if (const auto& make = editor->getMacroController().makeMacroColourMirror)
-        if (const auto mirror = make(id_))
-            mirror(openingColour_);
-    editor->syncMacroCards();
-    editor->repaint();
+    if (const auto* m = macro(); m != nullptr && m->colour != openingColour_)
+        graphEditor()->getMacroController().showMacroColour(id_, openingColour_);
 }
 
 juce::Component* MacroFaceLayoutSource::findCard() const {

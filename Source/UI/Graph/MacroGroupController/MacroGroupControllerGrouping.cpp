@@ -843,6 +843,18 @@ void MacroGroupController::setMacroColour(const juce::String& macroId, juce::Col
     host_.requestRepaint();
 }
 
+void MacroGroupController::showMacroColour(const juce::String& macroId, juce::Colour colour) {
+    auto* m = host_.getMacros().find(macroId);
+    if (m == nullptr)
+        return;
+    m->colour = colour;
+    if (makeMacroColourMirror)
+        if (const auto mirror = makeMacroColourMirror(macroId))
+            mirror(colour);
+    host_.syncMacroCards();
+    host_.requestRepaint();
+}
+
 MacroGroupController::MacroGroupController(GraphCanvasHost& host)
     : host_(host) {}
 MacroGroupController::~MacroGroupController() = default;

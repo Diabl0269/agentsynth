@@ -248,6 +248,8 @@ public:
     std::function<bool(const juce::String& macroId, juce::Colour colour, const std::function<void()>& recolourMutation)>
         recordMacroColourHook;
     void setMacroColour(const juce::String& macroId, juce::Colour colour);
+    /** The same colour on the card and on the track that mirrors it, recording no undo step. */
+    void showMacroColour(const juce::String& macroId, juce::Colour colour);
     /** Sets or clears a macro's face as one undo step; a write that changes nothing records nothing. */
     void setMacroFace(const juce::String& macroId, synth::MacroFaceRef face, bool recordUndo = true);
     /** Shows `face` on a faceless folded macro without writing anything (nullopt takes it down again); the next
