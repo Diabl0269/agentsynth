@@ -91,14 +91,38 @@ int TimelineRulerComponent::tempoChipBarAt(juce::Point<float> pos) const {
     return -1;
 }
 
-// Fades in a chip that appeared and fades out one that went, so an edit or an undo never pops one.
-void TimelineRulerComponent::syncTempoChips() {
+std::map<int, juce::String> TimelineRulerComponent::currentChipTexts() const {
     std::map<int, juce::String> now;
     if (transport_ != nullptr) {
         const auto& changes = transport_->getDocumentState().changes;
         for (int i = 0; i < changes.count; ++i)
             now[changes.items[(size_t)i].bar] = chipText(changes.items[(size_t)i]);
     }
+    return now;
+}
+
+std::map<int, int> TimelineRulerComponent::currentRampSlopes() const {
+    std::map<int, int> ramps;
+    if (transport_ != nullptr) {
+        const auto& changes = transport_->getDocumentState().changes;
+        for (int i = 0; i < changes.count; ++i)
+            if (const int slope = rampSlope(*transport_, changes.items[(size_t)i]); slope != 0)
+                ramps[changes.items[(size_t)i].bar] = slope;
+    }
+    return ramps;
+}
+
+void TimelineRulerComponent::adoptTempoChips() {
+    knownChips_ = currentChipTexts();
+    rampSlopes_ = currentRampSlopes();
+    leavingChips_.clear();
+    fadingSlopes_.clear();
+    repaint();
+}
+
+// Fades in a chip that appeared and fades out one that went, so an edit or an undo never pops one.
+void TimelineRulerComponent::syncTempoChips() {
+    auto now = currentChipTexts();
     for (const auto& [bar, text] : now) {
         leavingChips_.erase(bar);
         if (knownChips_.find(bar) == knownChips_.end())
@@ -118,13 +142,7 @@ void TimelineRulerComponent::syncTempoChips() {
 
 // A ramp's glyph fades in when a change starts to ramp and out when it stops, the flag widening and narrowing with it.
 void TimelineRulerComponent::syncRampGlyphs() {
-    std::map<int, int> ramps;
-    if (transport_ != nullptr) {
-        const auto& changes = transport_->getDocumentState().changes;
-        for (int i = 0; i < changes.count; ++i)
-            if (const int slope = rampSlope(*transport_, changes.items[(size_t)i]); slope != 0)
-                ramps[changes.items[(size_t)i].bar] = slope;
-    }
+    auto ramps = currentRampSlopes();
     if (!chipFade_->isAnimating())
         fadingSlopes_.clear();
     for (const auto& [bar, slope] : ramps)

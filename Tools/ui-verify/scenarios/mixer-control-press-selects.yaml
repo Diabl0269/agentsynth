@@ -1,0 +1,51 @@
+# A press on a mixer strip's control selects the strip when it is outside the selection, and keeps a selection it lands
+# in; a Cmd press on a control leaves the selection alone.
+#
+# What a user does: opens a project with three audio tracks (nothing selected) and shows the Mixer.
+#   1. Presses Audio 3's fader: Audio 3 is washed as selected, with no ring.
+#   2. Presses the empty space of Audio 1's strip and Cmd-presses Audio 2's, then presses Audio 3's fader: only Audio 3.
+#   3. Selects Audio 1 and 2 again, then presses Audio 2's fader: both stay selected. A Cmd press on Audio 3's fader and
+#      a press on Master's change nothing.
+# No value is changed, so the saved project is the one opened.
+record: true
+save_project: mixer control press selects
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: ""}
+  - click: {id: "Audio 3 fader"}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 3", focusedColumn: "Audio 3", focusRingShown: false}
+  - screenshot: {id: window, name: 1-fader-press-selects}
+  - mark: {check: 1, name: fader-press-selects-the-strip}
+  - click: {id: "Audio 1", x: 70, y: 100}
+  - click: {id: "Audio 2", x: 70, y: 100, mods: cmd}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 1,Audio 2"}
+  - click: {id: "Audio 3 fader"}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 3"}
+  - screenshot: {id: window, name: 2-fader-outside-selects-only-it}
+  - mark: {check: 2, name: fader-outside-the-selection}
+  - click: {id: "Audio 1", x: 70, y: 100}
+  - click: {id: "Audio 2", x: 70, y: 100, mods: cmd}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio 2 fader"}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 1,Audio 2", focusedColumn: "Audio 2"}
+  - screenshot: {id: window, name: 3-fader-inside-keeps-both}
+  - mark: {check: 3, name: fader-inside-the-selection}
+  - click: {id: "Audio 3 fader", mods: cmd}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 1,Audio 2"}
+  - click: {id: "Master fader"}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 1,Audio 2"}
+  - screenshot: {id: window, name: 4-cmd-and-master-change-nothing}
+  - mark: {check: 4, name: cmd-and-master-change-nothing}
