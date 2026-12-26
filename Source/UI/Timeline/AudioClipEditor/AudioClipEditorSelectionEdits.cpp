@@ -76,6 +76,10 @@ void AudioClipEditorComponent::wireSelection() {
     selection_ = std::make_unique<AudioClipEditorSelection>(*this, std::move(host), std::move(actions));
 }
 
+int AudioClipEditorComponent::stripFootRoom() const noexcept {
+    return kBodyPad + AudioClipEditorStrip::kFootGap + AudioClipEditorStrip::kHeight;
+}
+
 std::optional<AudioClipSpan> AudioClipEditorComponent::selectedPart() const {
     return isOpen() ? selection_->part() : std::nullopt;
 }

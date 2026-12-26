@@ -86,6 +86,7 @@ public:
     void lookAndFeelChanged() override;
 
     // ---- Geometry ----
+    int stripFootRoom() const noexcept; // from the editor's foot up to the top of the selection strip
     void setRulerBandHeight(int heightPx);
     int canvasTop() const noexcept { return kToolbarHeight + rulerBandHeight_; }
     int leftGutterWidth() const noexcept { return kGutter; }

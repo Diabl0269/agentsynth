@@ -243,6 +243,7 @@ public:
     void openAudioClipEditor(synth::ClipId id);
     void closeAudioClipEditor();
     synth::ui::AudioClipEditorComponent& getAudioClipEditor() const noexcept;
+    juce::Rectangle<int> toastArea() const; // where a toast may sit: the panel, above the audio editor's strip
     bool splitAtPlayhead(); // cuts the open audio editor's pieces, else the selected clips; false with no song
     bool clipEditorOpen() const noexcept; // THE test for "an editor covers the clip lanes"; never ask one editor alone
     bool isPianoRollOpen() const noexcept { return pianoRoll_.isOpen(); }

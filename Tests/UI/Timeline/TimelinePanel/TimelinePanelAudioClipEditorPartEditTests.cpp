@@ -9,6 +9,7 @@
 #include "MainComponent/MainComponentAudioImport.h"
 #include "MainComponent/MainComponentCommandPalette.h"
 #include "ShortcutManager/AppCommands.h"
+#include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/CommandPalette/CommandPaletteComponent.h"
 #include "UI/Graph/ModMatrixPicker.h"
@@ -337,6 +338,23 @@ TEST_F(AudioClipEditorPartEdit, ARefusalSaysWhyAndCutsNothing) {
     EXPECT_EQ(mc->getStatusBar().getTransientMessageForTest(), "The clip's audio file is missing");
     EXPECT_EQ(layout(), "0-4");
     EXPECT_FALSE(undo().canUndo());
+}
+
+TEST_F(AudioClipEditorPartEdit, AToastSitsAboveTheStripNotOnIt) {
+    openClip();
+    select(1.0, 3.0);
+    auto& panel = mc->getTimelinePanel();
+    ToastComponent toast;
+    panel.addChildComponent(toast);
+    toast.placeIn(panel.toastArea());
+    toast.show("Snap off");
+    toast.finishMotionForTest();
+    auto& strip = ed().selection().strip();
+    strip.completeForTest();
+    ASSERT_TRUE(strip.isShown());
+    EXPECT_LT(toast.getBottom(), panel.getLocalArea(&strip, strip.getLocalBounds()).getY());
+    panel.closeAudioClipEditor();
+    EXPECT_EQ(panel.toastArea(), panel.getLocalBounds());
 }
 
 TEST_F(AudioClipEditorPartEdit, BothAreGreyedOverAGap) {

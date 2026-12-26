@@ -736,7 +736,7 @@ as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status me
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
 playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
 `MainComponent::showTimelineMessage`: plain over the timeline while it is on screen (docked, in the main area or popped
-out), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
+out; while the audio clip editor is open it sits higher, above the place of the editor's selection strip), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
 state). One key shows one toast.
 
 **A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off

@@ -14,7 +14,6 @@ namespace synth::ui {
 
 namespace {
 constexpr int kRepaintMargin = 2; // the edge lines straddle the rectangle
-constexpr int kStripFootGap = 6;  // the strip stands on the lower part of the waveform, clear of the handles on top
 } // namespace
 
 AudioClipEditorSelection::AudioClipEditorSelection(juce::Component& owner, Host host,
@@ -180,7 +179,7 @@ void AudioClipEditorSelection::relayout() {
     if (shown.isEmpty())
         strip_.hide();
     else
-        strip_.showAt(shown, body.withTrimmedBottom(kStripFootGap));
+        strip_.showAt(shown, body.withTrimmedBottom(AudioClipEditorStrip::kFootGap));
 }
 
 void AudioClipEditorSelection::paint(juce::Graphics& g) {

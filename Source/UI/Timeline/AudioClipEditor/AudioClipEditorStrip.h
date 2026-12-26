@@ -28,6 +28,7 @@ public:
     static constexpr int kSidePad = 5;
     static constexpr int kGap = 4;
     static constexpr float kCornerRadius = 9.0f;
+    static constexpr int kFootGap = 6; // it stands on the lower part of the waveform, clear of the handles on top
 
     explicit AudioClipEditorStrip(std::vector<Action> actions);
     ~AudioClipEditorStrip() override;

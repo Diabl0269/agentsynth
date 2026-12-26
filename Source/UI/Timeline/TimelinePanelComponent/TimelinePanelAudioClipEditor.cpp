@@ -4,6 +4,7 @@
 
 #include "TimelinePanelComponent.h"
 #include "Transport/TransportService.h"
+#include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
@@ -11,6 +12,18 @@
 namespace synth::ui {
 
 AudioClipEditorComponent& TimelinePanelComponent::getAudioClipEditor() const noexcept { return audioEditor_->editor; }
+
+// Kept clear for as long as the editor is open, not only while the strip shows: a toast already up is not moved when
+// a part is selected under it.
+juce::Rectangle<int> TimelinePanelComponent::toastArea() const {
+    auto area = getLocalBounds();
+    const auto& editor = audioEditor_->editor;
+    if (!editor.isOpen())
+        return area;
+    const int stripTop = getLocalArea(&editor, editor.getLocalBounds()).getBottom() - editor.stripFootRoom();
+    const int bottom = stripTop - ToastComponent::kSlidePx + ToastComponent::kBottomMargin;
+    return area.withBottom(std::min(area.getBottom(), bottom));
+}
 
 // Called from wireDrumMachine(), so the constructor's order (added after the roll and drum machine, before the leaving
 // picture and the playhead) holds without a line in the constructor.
