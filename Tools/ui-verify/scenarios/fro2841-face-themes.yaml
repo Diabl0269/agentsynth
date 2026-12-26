@@ -70,6 +70,11 @@ steps:
   - wait: {settleMs: 400}
   - expect: {id: "macroCard:Wobble Bass", faceWidthStep: 1}
   - screenshot: {name: narrowest-edge-focused}
+  - wheel: {id: window, x: 1300, y: 700, dy: -2.0}
+  - wait: {settleMs: 700}
+  - screenshot: {name: narrowest-lower-half}
+  - wheel: {id: window, x: 1300, y: 700, dy: 2.0}
+  - wait: {settleMs: 700}
   - mouseDown: {id: "Card width"}
   - mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 560, y: 120}
   - wait: {settleMs: 200}

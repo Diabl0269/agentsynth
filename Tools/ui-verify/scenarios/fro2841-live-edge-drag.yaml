@@ -6,6 +6,8 @@
 # again and presses Esc before letting go.
 record: true
 motion: true
+# The scenario undoes by itself; an undo and redo added after the release would scroll the canvas to the changed card.
+pop_check: {undo: false}
 save_project: "FRO2841 live edge"
 settings:
   themeId: obsidian
@@ -42,6 +44,7 @@ steps:
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 700}
   - screenshot: {name: released, instant: "the same picture as while held"}
+  - mark: {check: 3, name: release-moves-nothing}
   - expect: {id: "macroCard:Wobble Bass", faceWidthStep: 1.5}
   - glide: {name: undo, frames: 26, do: {key: {keys: cmd+z}}}
   - hover: {id: statusBarStrip}
