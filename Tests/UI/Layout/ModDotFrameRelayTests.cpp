@@ -248,7 +248,8 @@ TEST_F(FrameRelay, NoButtonTipComesUpWhileACanvasPickRuns) {
     panel->stopPick();
     EXPECT_TRUE(tips->getTipFor(*button).isNotEmpty());
     panel->startPick();
-    closeAllFrames();
+    EXPECT_TRUE(synth::ui::AppTooltipWindow::hoverTipsBlocked());
+    frame->close(); // the fade out is still to run
     EXPECT_FALSE(synth::ui::AppTooltipWindow::hoverTipsBlocked()) << "a panel closed mid-pick keeps every tip blocked";
 }
 

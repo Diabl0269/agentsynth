@@ -166,6 +166,7 @@ void ModDotPanelFrame::close() {
     if (closing_)
         return;
     closing_ = true;
+    pickTipBlock_.set(false); // a pick ends with its panel, not with the end of the fade
     stopTimer();
     juce::Component::SafePointer<ModDotPanelFrame> self(this);
     PopupMotion::dismiss(*this, [self] {
