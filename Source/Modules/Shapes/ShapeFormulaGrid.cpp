@@ -8,6 +8,15 @@ namespace synth::shapes {
 
 namespace {
 constexpr size_t kBlock = 64; // x values at a time: the kept parts of the longest formula stay under a few MB
+
+enum Depends : unsigned { nothing = 0, onX = 1, onW = 2, onBoth = 3 };
+
+// Not inside split(): MSVC cannot make a vector of a local struct whose initialisers use local constants.
+struct Part {
+    unsigned depends = nothing;
+    double number = 0.0;
+    unsigned parentDepends = onBoth; // the whole formula ends in bothSteps_
+};
 } // namespace
 
 // A stack of columns, one value per x of the block. An entry is a pointer, so a kept part is read where it lies.
@@ -60,12 +69,6 @@ ShapeFormulaGrid::ShapeFormulaGrid(const ShapeFormula& formula) { split(formula)
 // goes to the list of what it depends on, in the order it came, so every list is postfix again. Where a part meets one
 // that depends on more, its value is kept in a slot that the other list reads. The order of the sums never changes.
 void ShapeFormulaGrid::split(const ShapeFormula& formula) {
-    enum : unsigned { nothing = 0, onX = 1, onW = 2, onBoth = 3 };
-    struct Part {
-        unsigned depends = nothing;
-        double number = 0.0;
-        unsigned parentDepends = onBoth; // the whole formula ends in bothSteps_
-    };
     const auto& steps = formula.steps_;
     std::vector<Part> parts(steps.size());
     std::vector<size_t> open;
