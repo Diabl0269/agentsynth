@@ -469,7 +469,8 @@ through the shared `launchInFrame`, which grows out of the jack and shrinks back
   list, stop picking, clear the search, return to the list, close). Every control has a name and a tooltip.
 
 Code: `Source/UI/Graph/PortPanel/` (`PortPanelController`, `PortConnectionsPanel`, `PortConnectionRow`,
-`PortConnectionList`, `PortTargetList`, `PortTargetSearchPage`, `PortConnector`); the card hands a jack release and a jack double-click to the controller from
+`PortConnectionList`, `PortTargetList`, `PortTargetSearchPage`, `PortConnector`, `PortModuleMatch`, `CableCardDrop`),
+with the pick's pointer label, choice list and veil in `Source/UI/Graph/CanvasPick/`; the card hands a jack release and a jack double-click to the controller from
 `ModuleComponentInteraction.cpp`. Motion: [animation](animation.md#motion-rules) (Port connections panel row).
 
 ## Connecting to a whole module

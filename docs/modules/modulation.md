@@ -695,9 +695,8 @@ the arrows keep working.
   macro ports are minted where a macro boundary is crossed. The new routing starts at +25 percent
   (`kModDotNewSourceDepth`); the cable, its depth and any ports are ONE undo step. The list folds and the new row grows
   in selected (and chosen for a later dot drag).
-* **Pick on canvas.** The right half puts the [shared pick layer](../layout/cables.md#picking-on-the-canvas) over the canvas
-  (`ModDotCanvasPicker`; `PickTargetOverlay` is keyed to MIDI controls and parented on the main window, so it does not
-  fit). A press on an output jack adds that output as the source. A press on a module adds its only free output, or its
+* **Pick on canvas.** The right half puts the [shared pick layer](../layout/cables.md#picking-on-the-canvas) over the
+  canvas (`ModDotCanvasPicker`). A press on an output jack adds that output as the source. A press on a module adds its only free output, or its
   only free modulation output; a module that leaves a choice opens a list of its outputs at the pointer. The new source
   starts at +25 percent, one undo step, and its row comes in selected; the panel stays open. The knob's own card and
   sources already on the knob cannot be picked, and a press on them leaves the mode on. Esc, the half again or the
@@ -728,8 +727,8 @@ the arrows keep working.
   "Automate" makes it (`automateParameter`, one undo step); the view scrolls to the lane row, not to the single
   modulator row under it. A MIDI clip open in the timeline (piano roll) is closed first, so the lanes are showing.
 * **Closing and keys.** A press outside closes it, the edits already applied. Esc steps back: it closes a
-  row's curve box, then the pick's choice list, stops a canvas pick, then clears the search, then folds the list, then closes; focus moves into the panel on open and back to the dot's
-  button on close. Up and Down walk the rows, the split button and (with the list open) the group headers and source
+  row's curve box, then the pick's choice list, stops a canvas pick, clears the search, folds the list, then closes;
+  focus moves into the panel on open and back to the dot's button on close. Up and Down walk the rows, the split button and (with the list open) the group headers and source
   rows; Left and Right on an amount bar step 1 percent (Shift 10), each key press one undo step; on a group header Left
   folds, Right unfolds, Return toggles.
 * **Accessibility.** Every control has a keyboard stop with the accent focus ring, a name and a tooltip: the bar is a
@@ -740,7 +739,8 @@ the arrows keep working.
   `Tests/UI/Accessibility/AccessibilityCoverageTests.cpp`.
 * **Where it lives.** The panel and its parts are `ModDotPopover` (+ `ModDotPanelFrame`, `ModDotPanelGeometry`),
   `ModDotSourcesPage` (+ `ModDotSourceRow`, `ModDotAmountBar`; the shared `SplitButton`), `ModDotAddSourcePage` (+
-  `ModDotAddSourceParts`) and `ModDotCanvasPicker`; `ModDotController` opens it (`popoverLauncher` is the seam a
+  `ModDotAddSourceParts`) and `ModDotPopoverPick`, which runs the canvas pick (`ModDotCanvasPicker` with the shared
+  `CanvasPick/` pointer label, choice list and veil); `ModDotController` opens it (`popoverLauncher` is the seam a
   headless test uses instead of a real window) and follows the graph with it open on the editor's tick. Motion:
   [animation.md](../layout/animation.md#what-moves-and-how).
 
