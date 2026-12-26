@@ -23,10 +23,10 @@ struct TakeTime {
 /** The crossfade between two comp stretches, in beats, split across the seam. */
 inline constexpr double kCompCrossfadeBeats = 1.0 / 64.0;
 
-struct BeatSpan {
+struct LitSpan {
     double startBeat = 0.0;
     double endBeat = 0.0;
-    bool operator==(const BeatSpan&) const = default;
+    bool operator==(const LitSpan&) const = default;
 };
 
 /** Makes `played` (a track's clips) play the audio `lane` has in [fromBeat, toBeat); where the lane is empty nothing
@@ -35,7 +35,7 @@ bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double f
               const TakeTime& time, const std::function<ClipId()>& freshId);
 
 /** The stretches of `clip`, a clip of `lane`, that the track plays now. */
-std::vector<BeatSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time);
+std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time);
 
 /** True when a lane of the track holds the clip's file in the same bars (it needs no tempo, so a tempo change made
  *  after comping does not matter). */

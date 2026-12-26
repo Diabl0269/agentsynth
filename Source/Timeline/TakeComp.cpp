@@ -174,15 +174,15 @@ bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double f
     return changed;
 }
 
-std::vector<BeatSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time) {
+std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time) {
     if (track.soloLane.isValid())
-        return lane.id == track.soloLane && !clip.muted ? std::vector<BeatSpan>{{clip.startBeat, endOf(clip)}}
-                                                        : std::vector<BeatSpan>{};
-    std::vector<BeatSpan> out;
+        return lane.id == track.soloLane && !clip.muted ? std::vector<LitSpan>{{clip.startBeat, endOf(clip)}}
+                                                        : std::vector<LitSpan>{};
+    std::vector<LitSpan> out;
     for (const auto& played : track.clips) {
         if (played.muted || !overlaps(played, clip))
             continue;
-        const BeatSpan span{std::max(played.startBeat, clip.startBeat), std::min(endOf(played), endOf(clip))};
+        const LitSpan span{std::max(played.startBeat, clip.startBeat), std::min(endOf(played), endOf(clip))};
         if (!samePlace(played, clip, span.startBeat, time))
             continue;
         if (!out.empty() && span.startBeat <= out.back().endBeat + kEps)

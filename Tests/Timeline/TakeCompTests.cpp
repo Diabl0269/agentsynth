@@ -96,7 +96,7 @@ protected:
     TakeLaneId lane(size_t index) const { return vox().takeLanes.at(index).id; }
     const Clip& laneClip(size_t index) const { return vox().takeLanes.at(index).clips.at(0); }
     // To the nearest 1/32 beat, so a seam's crossfade reads as the bar line it sits on.
-    std::vector<BeatSpan> lit(size_t index, double secondsPerBeat = kSpb) const {
+    std::vector<LitSpan> lit(size_t index, double secondsPerBeat = kSpb) const {
         auto spans = litSpansOf(vox(), vox().takeLanes.at(index), laneClip(index), {secondsPerBeat});
         for (auto& span : spans)
             span = {std::round(span.startBeat * 32.0) / 32.0, std::round(span.endBeat * 32.0) / 32.0};
@@ -135,7 +135,7 @@ TEST_F(TakeCompDocTest, EachPassGetsALaneOfItsOwnAndTheTrackPlaysTheLatest) {
     EXPECT_EQ(vox().takeLanes[0].name, "Take 1");
     EXPECT_EQ(vox().takeLanes[3].name, "Take 4");
     EXPECT_EQ(shapesOf(vox().clips), (Shapes{"Audio/take-4.wav@0+8"}));
-    EXPECT_EQ(lit(3), (std::vector<BeatSpan>{{0.0, 8.0}}));
+    EXPECT_EQ(lit(3), (std::vector<LitSpan>{{0.0, 8.0}}));
     EXPECT_TRUE(lit(0).empty());
 }
 
@@ -162,8 +162,8 @@ TEST_F(TakeCompDocTest, ASwipePlaysThatLaneThereAndTheOthersGiveWay) {
     record();
     ASSERT_TRUE(swipe(0, 2.0, 4.0));
     EXPECT_EQ(shapesOf(vox().clips), (Shapes{"Audio/take-4.wav@0+2", "Audio/take-1.wav@2+2", "Audio/take-4.wav@4+4"}));
-    EXPECT_EQ(lit(0), (std::vector<BeatSpan>{{2.0, 4.0}}));
-    EXPECT_EQ(lit(3), (std::vector<BeatSpan>{{0.0, 2.0}, {4.0, 8.0}}));
+    EXPECT_EQ(lit(0), (std::vector<LitSpan>{{2.0, 4.0}}));
+    EXPECT_EQ(lit(3), (std::vector<LitSpan>{{0.0, 2.0}, {4.0, 8.0}}));
     EXPECT_FALSE(swipe(0, 2.0, 4.0)) << "the same stretch again changes nothing";
     ASSERT_TRUE(swipe(3, 0.0, 8.0));
     EXPECT_EQ(shapesOf(vox().clips), (Shapes{"Audio/take-4.wav@0+8"})) << "pieces of one take join up again";
@@ -197,7 +197,7 @@ TEST_F(TakeCompDocTest, MovingOrDeletingWhatTheTrackPlaysMovesTheLitStretches) {
     ASSERT_TRUE(doc.moveClip(id, 0.0));
     EXPECT_EQ(lit(3).size(), 1u);
     ASSERT_TRUE(doc.resizeClip(id, 3.0));
-    EXPECT_EQ(lit(3), (std::vector<BeatSpan>{{0.0, 3.0}})) << "a trimmed clip lights what is left of it";
+    EXPECT_EQ(lit(3), (std::vector<LitSpan>{{0.0, 3.0}})) << "a trimmed clip lights what is left of it";
     ASSERT_TRUE(doc.removeClip(id));
     EXPECT_TRUE(lit(3).empty());
 }
@@ -206,7 +206,7 @@ TEST_F(TakeCompDocTest, MovingOrDeletingWhatTheTrackPlaysMovesTheLitStretches) {
 TEST_F(TakeCompDocTest, ASoloedLaneIsTheOnlyLitOne) {
     record();
     ASSERT_TRUE(toggleSoloLane(doc, lane(1)));
-    EXPECT_EQ(lit(1), (std::vector<BeatSpan>{{0.0, 8.0}}));
+    EXPECT_EQ(lit(1), (std::vector<LitSpan>{{0.0, 8.0}}));
     EXPECT_TRUE(lit(3).empty());
     ASSERT_TRUE(toggleSoloLane(doc, lane(1)));
     EXPECT_TRUE(lit(1).empty());
@@ -334,7 +334,7 @@ TEST_F(TakeCompDocTest, AProjectSavedWithTakeSetsOpensWithItsTakesOnLanesAndTheS
     EXPECT_NE(lanes[0].clips[0].id, lanes[1].clips[0].id);
     ASSERT_TRUE(toggleSoloLane(loaded, lanes[0].id));
     EXPECT_EQ(litSpansOf(*loaded.getTrack(track), lanes[1], lanes[1].clips[0], {kSpb}),
-              (std::vector<BeatSpan>{{0.0, 8.0}}));
+              (std::vector<LitSpan>{{0.0, 8.0}}));
 }
 
 TEST_F(TakeCompDocTest, TakesNotPlayedStayVisibleToTheAssetBookkeeping) {
@@ -426,9 +426,9 @@ TEST_F(TakeCompDocTest, ADuplicatedTrackHasItsOwnCopyOfEveryLane) {
 // there.
 TEST_F(TakeCompDocTest, AfterATempoChangeOnlyWhatStillPlaysTheSameMomentIsLit) {
     record();
-    EXPECT_EQ(lit(3, 0.25), (std::vector<BeatSpan>{{0.0, 8.0}}));
+    EXPECT_EQ(lit(3, 0.25), (std::vector<LitSpan>{{0.0, 8.0}}));
     ASSERT_TRUE(swipe(0, 4.0, 8.0));
-    EXPECT_EQ(lit(3, 0.25), (std::vector<BeatSpan>{{0.0, 4.0}}));
+    EXPECT_EQ(lit(3, 0.25), (std::vector<LitSpan>{{0.0, 4.0}}));
     EXPECT_TRUE(lit(0, 0.25).empty());
-    EXPECT_EQ(lit(0), (std::vector<BeatSpan>{{4.0, 8.0}})) << "and back at the old tempo it is lit again";
+    EXPECT_EQ(lit(0), (std::vector<LitSpan>{{4.0, 8.0}})) << "and back at the old tempo it is lit again";
 }
