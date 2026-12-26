@@ -10,9 +10,9 @@
 // ends it without this file being told, and every selection-based verb acts on it unchanged.
 
 #include "PianoRollComponent.h"
-
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/PianoRoll/NoteGlide.h"
 
@@ -157,6 +157,13 @@ void PianoRollComponent::initHeaderChips() {
     viewSwitch_->setComponentID("pianoRollViewSwitch");
     viewSwitch_->setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");
     viewSwitch_->setArrowsSelect(false);
+    viewSwitch_->setGlidesSelection(true);
+    viewSwitch_->setSegmentGlyph(0, synth::theme::Glyph::ViewDrumGrid);
+    viewSwitch_->setSegmentGlyph(1, synth::theme::Glyph::ViewNotes);
+    moreButton_ = std::make_unique<HeaderMoreButton>();
+    addChildComponent(*moreButton_);
+    moreButton_->setComponentID("pianoRollHeaderMore");
+    moreButton_->fill = [this](juce::PopupMenu& menu) { fillMoreMenu(menu); };
     viewSwitch_->setSelectedIndex(1, juce::dontSendNotification);
     viewSwitch_->onChange = [this](int index) {
         if (index == 0 && onDrumMachineRequested && clipId_.isValid())
@@ -174,6 +181,7 @@ void PianoRollComponent::initHeaderChips() {
         stops.push_back(viewSwitch_.get()); // hidden, so no stop, off a Drum Kit track
         stops.push_back(&clipLoop_->button());
         stops.push_back(&hearNotes_->button());
+        stops.push_back(moreButton_.get());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
         for (auto* stop : velocityLane_->tabStops()) // per lane: its chip, remove (add on the last) and plot
