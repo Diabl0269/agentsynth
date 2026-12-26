@@ -408,12 +408,12 @@ juce::String ModDotSourcesPage::titleText() const {
 void ModDotSourcesPage::focusEntry() {
     for (auto& e : entries_)
         if (!e.leaving && e.row->isSelected()) {
-            e.row->bar().grabKeyboardFocus();
+            e.row->barComponent().grabKeyboardFocus();
             return;
         }
     for (auto& e : entries_)
         if (!e.leaving) {
-            e.row->bar().grabKeyboardFocus();
+            e.row->barComponent().grabKeyboardFocus();
             return;
         }
     if (heading_ != nullptr)
@@ -432,7 +432,7 @@ void ModDotSourcesPage::focusFirst() {
 void ModDotSourcesPage::focusLast() {
     for (auto e = entries_.rbegin(); e != entries_.rend(); ++e)
         if (!e->leaving) {
-            e->row->bar().grabKeyboardFocus();
+            e->row->barComponent().grabKeyboardFocus();
             return;
         }
     focusFirst();
@@ -449,7 +449,7 @@ void ModDotSourcesPage::navigate(juce::Component* from, int step) {
         stops.push_back({heading_.get(), heading_.get()});
     for (auto& e : entries_)
         if (!e.leaving)
-            stops.push_back({&e.row->bar(), e.row.get()});
+            stops.push_back({&e.row->barComponent(), e.row.get()});
     if (heading_ == nullptr)
         stops.push_back({&split_.leftHalf(), &split_});
     if (disconnectFade_.to > 0.0f)

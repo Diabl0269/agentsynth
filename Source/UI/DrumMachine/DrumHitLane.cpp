@@ -361,7 +361,12 @@ void DrumHitLane::applyPoint(int x, int y) {
 
 void DrumHitLane::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
-    if (e.mods.isPopupMenu() || hits_.empty() || e.x < mapping_.gutterWidth)
+    if (hits_.empty() || e.x < mapping_.gutterWidth)
+        return;
+    for (int i = 0; i < (int)hits_.size(); ++i)
+        if (mapping_.stepRange(hits_[(size_t)i].step).contains(e.x))
+            setFocusedHit(i);
+    if (e.mods.isPopupMenu())
         return;
     dragging_ = false;
     applyPoint(e.x, e.y);

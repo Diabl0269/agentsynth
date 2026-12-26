@@ -27,6 +27,8 @@ public:
 
     /** The click, as the mouse or an assistive technology's press makes it. */
     std::function<void()> onPick;
+    /** Either button went down on the row, before any pick or drag. */
+    std::function<void()> onPress;
     std::function<void(DragPhase, juce::Point<int> screenPosition)> onDrag;
 
     void paintButton(juce::Graphics&, bool highlighted, bool down) override;

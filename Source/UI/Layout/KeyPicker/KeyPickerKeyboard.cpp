@@ -83,6 +83,8 @@ int KeyPickerKeyboard::pitchClassAt(juce::Point<int> p) const {
 }
 
 void KeyPickerKeyboard::mouseDown(const juce::MouseEvent& e) {
+    if (e.mods.isPopupMenu())
+        return;
     const int pc = pitchClassAt(e.getPosition());
     if (pc >= 0 && onRootClicked)
         onRootClicked(pc);

@@ -56,6 +56,7 @@ public:
     bool keyPressed(const juce::KeyPress& key) override;
     // Moves the keyboard off the bar; false when it could not, so the key bubbles on. Set by the owner.
     std::function<bool()> onLeave;
+    void mouseDown(const juce::MouseEvent& e) override;
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
 
