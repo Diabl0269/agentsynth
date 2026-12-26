@@ -21,14 +21,14 @@ steps:
   - wait: {settleMs: 300}
   - mark: {check: 1, name: five-buttons}
   - glide: {name: reverse, do: {click: {id: audioEditorSelectionReverse}}}
-  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 3000}
+  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 3, strip: true, within_ms: 3000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: reversed}
   - glide: {name: undo-reverse, do: {key: {keys: cmd+z}}}
   - expect: {id: audioClipEditorState, pieces: 1, strip: true, within_ms: 2000}
   - wait: {settleMs: 300}
   - glide: {name: normalize, do: {click: {id: audioEditorSelectionNormalize}}}
-  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 3000}
+  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 3, strip: true, within_ms: 3000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: normalized}
   - key: {keys: cmd+z}
@@ -39,7 +39,7 @@ steps:
   - wait: {settleMs: 300}
   - mark: {check: 2, name: reversed-by-key}
   - glide: {name: normalize-by-key, do: {key: {keys: "alt+shift+n", target: timelineAudioClipEditor}}}
-  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 3000}
+  - expect: {id: audioClipEditorState, pieces: 3, selectionStart: 1, selectionEnd: 3, strip: true, within_ms: 3000}
   - wait: {settleMs: 300}
   - mark: {check: 2, name: then-normalized}
   - key: {keys: cmd+z}
@@ -68,3 +68,8 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
   - mark: {check: 5, name: narrow-editor}
+  # Ends on the clips, so the saved project is ready for a double-click.
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}

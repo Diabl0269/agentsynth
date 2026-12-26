@@ -41,7 +41,9 @@ steps:
   - expect: {id: audioClipEditorState, fitted: true, within_ms: 2000}
   - wait: {settleMs: 300}
   - mark: {check: 1, name: fitted-again}
-  # Follow: zoomed in on one beat, Space plays and the view goes with the playhead.
+  # Follow: F switches Follow on; zoomed in, Space plays and the view pages with the playhead.
+  - key: {keys: f, instant: "the Follow button only changes its look"}
+  - expect: {id: timelineFollowPlayheadToggle, toggleState: true, within_ms: 1500}
   - key: {keys: "cmd+=", target: timelineAudioClipEditor}
   - key: {keys: "cmd+=", target: timelineAudioClipEditor}
   - key: {keys: "cmd+=", target: timelineAudioClipEditor}
