@@ -206,8 +206,6 @@ TEST_F(FrameRelay, EscStillClosesThePanel) {
     EXPECT_TRUE(frame->isClosing());
 }
 
-// A window put on the desktop with showOnDesktop() outside ModDotPanelFrame itself is registered here with its relay:
-// a new one fails by name until its keys reach the app (launchInFrame wires the relay for every caller of it).
 // Regression test for FRO1668: the press that made a canvas pick closed the panel, since the pick was over by the time
 // the panel's outside-press check saw it.
 TEST_F(FrameRelay, APressOnTheCanvasPickLayerNeverClosesThePanel) {
@@ -227,6 +225,35 @@ TEST_F(FrameRelay, APressOnTheCanvasPickLayerNeverClosesThePanel) {
     EXPECT_FALSE(frame->isClosing());
 }
 
+// Regression test for FRO1668: the Pick on canvas button's tip came up after the press and stayed over the panel once
+// the pointer had moved on to the canvas.
+TEST_F(FrameRelay, NoButtonTipComesUpWhileACanvasPickRuns) {
+    openJackPanel();
+    auto* frame = findFrame();
+    ASSERT_NE(frame, nullptr);
+    auto* panel = dynamic_cast<synth::ui::PortConnectionsPanel*>(editor_->getPortPanel().getPanel());
+    ASSERT_NE(panel, nullptr);
+    auto* tips = frame->tooltipWindow();
+    ASSERT_NE(tips, nullptr);
+    tips->setAppInFrontForTest(true);
+    juce::Component* button = nullptr;
+    for (auto* stop : synth::ui::focusableDescendants(*frame))
+        if (auto* client = dynamic_cast<juce::TooltipClient*>(stop);
+            client != nullptr && client->getTooltip().contains("Esc stops"))
+            button = stop;
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(tips->getTipFor(*button).isNotEmpty());
+    panel->startPick();
+    EXPECT_TRUE(tips->getTipFor(*button).isEmpty());
+    panel->stopPick();
+    EXPECT_TRUE(tips->getTipFor(*button).isNotEmpty());
+    panel->startPick();
+    closeAllFrames();
+    EXPECT_FALSE(synth::ui::AppTooltipWindow::hoverTipsBlocked()) << "a panel closed mid-pick keeps every tip blocked";
+}
+
+// A window put on the desktop with showOnDesktop() outside ModDotPanelFrame itself is registered here with its relay:
+// a new one fails by name until its keys reach the app (launchInFrame wires the relay for every caller of it).
 TEST(FrameRelayScan, EveryFramedWindowGetsTheAppShortcutRelay) {
     using synth::test::source_scan::mentionsAny;
     using synth::test::source_scan::sourceTexts;

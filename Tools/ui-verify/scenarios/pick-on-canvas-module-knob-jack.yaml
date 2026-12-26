@@ -6,7 +6,8 @@
 #   3. Clicks the LFO's CV jack, presses Pick on canvas and clicks the Compressor's body: a small list asks which
 #      input. Esc closes the list, Esc again stops picking, the popup is still there.
 #   4. Picks again and chooses Key with Down and Return.
-#   5. Clicks the Cutoff dot, presses Pick on canvas and clicks the Oscillator: it becomes a second source.
+#   5. Clicks the Cutoff dot, presses Pick on canvas and clicks the Oscillator: a small list asks which
+#      output, Return takes Audio L and it becomes a second source.
 motion: true
 pop_check: {undo: false}
 record: true
@@ -58,7 +59,8 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: "card:Compressor", x: 150, y: 14}
   - expect: {id: pickChoiceList, showing: true, within_ms: 1500}
-  - click: {id: "pickChoice:Key"}
+  - key: {keys: down}
+  - key: {keys: return}
   - wait: {settleMs: 700}
   - expect: {id: portConnectionsPanel, showing: true}
   - expect: {id: "portConnectionsPanel > Remove connection to Compressor · Key", showing: true, within_ms: 2000}
@@ -70,7 +72,9 @@ steps:
   - wait: {settleMs: 500}
   - click: {id: "modDotPopover > Pick on canvas"}
   - wait: {settleMs: 400}
-  - glide: {name: oscillator-picked, frames: 16, do: {click: {id: "card:Oscillator", x: 150, y: 14}}}
+  - glide: {name: source-list-opens, frames: 16, do: {click: {id: "card:Oscillator", x: 150, y: 14}}}
+  - expect: {id: pickChoiceList, showing: true, within_ms: 1500}
+  - key: {keys: return}
   - expect: {id: "Cutoff modulation, 2 sources", exists: true, within_ms: 2000}
   - expect: {id: modDotPopover, showing: true}
   - wait: {settleMs: 600}

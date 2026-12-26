@@ -514,7 +514,8 @@ says) and does the edit; the marks, the label and the press all come from that o
 - **Look.** What can be picked wears a thin accent outline and the rest of the cards fade back. The card under the
   pointer is outlined in full with each jack and knob that can be picked marked.
 - **Under the panel.** While picking, the panel's window fades back and passes the pointer through (`PickThroughVeil`), so
-  what it covers can be picked too; only its own Pick button stays a button.
+  what it covers can be picked too; only its own Pick button stays a button. No tooltip comes up meanwhile (`HoverTipBlock`): the label is the one
+  readout, and juce would leave the button's tip up once the pointer is over another window.
 - **Ending.** One pick ends it. So do Esc (after an open list), the button again and the canvas being rebuilt. The
   wheel still scrolls the canvas. The press that made the pick never closes the panel: `ModDotPanelFrame` ignores a press
   that landed on the layer.

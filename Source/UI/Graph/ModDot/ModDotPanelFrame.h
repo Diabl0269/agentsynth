@@ -12,6 +12,7 @@
 #include "ModDotPanelGeometry.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Theme/PopoverTheme.h"
 #include <functional>
@@ -115,6 +116,7 @@ private:
     std::unique_ptr<PickThroughVeil> veil_;        // up only while a canvas pick runs
     std::unique_ptr<PickThroughVeil> retiredVeil_; // parked: a press on it can end the pick
     FadeAmount fadedBack_{*this};
+    HoverTipBlock pickTipBlock_; // held while a canvas pick runs: its label by the pointer is the one readout
     std::unique_ptr<AppTooltipWindow> tooltipWindow_;
     bool closing_ = false;
     bool listening_ = false;

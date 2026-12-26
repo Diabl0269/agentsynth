@@ -223,6 +223,11 @@ void ModDotPanelFrame::beginPickThrough(ModDotCanvasPicker& picker, juce::Compon
     veil_ = std::make_unique<PickThroughVeil>(picker, button);
     addAndMakeVisible(*veil_);
     veil_->setBounds(getLocalBounds());
+    // juce leaves a tip up once the pointer moves on to another window, so the button's own would lie over the canvas
+    // and then over the panel for good.
+    pickTipBlock_.set(true);
+    if (tooltipWindow_ != nullptr)
+        tooltipWindow_->hideTip();
     fadedBack_.setShown(true);
     body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value());
 }
@@ -232,6 +237,7 @@ void ModDotPanelFrame::endPickThrough() {
         return;
     removeChildComponent(veil_.get());
     retiredVeil_ = std::move(veil_);
+    pickTipBlock_.set(false);
     fadedBack_.setShown(false);
     body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value());
 }
