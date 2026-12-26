@@ -14,6 +14,8 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
+#include "UI/Graph/CardWidgets/NoteLengthSteps.h"
 #include <set>
 
 namespace synth {
@@ -46,6 +48,8 @@ bool isEditedElsewhere(juce::AudioProcessor& module, const juce::RangedAudioPara
         return true;
     if (MacroControlModule::isBipolarParamId(id) && dynamic_cast<const MacroControlModule*>(&module) != nullptr)
         return true; // each Macros knob's polarity is set in Edit Layout's per-control panel
+    if (id == "morph3d" && (typeOf(module) == ModuleType::Filter || typeOf(module) == ModuleType::LFO))
+        return true; // the 3D pill of the morph map's card section
     if (isAdsr(module)) {
         if (id == "attackCurve" || id == "decayCurve" || id == "releaseCurve")
             return true;
@@ -675,6 +679,21 @@ CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamReso
     return plan;
 }
 
+bool cardBodyIsSteppingKnob(const CardBodyItem& item) {
+    const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(item.param);
+    return choice != nullptr && item.kind == CardBodyItem::Kind::KnobLarge &&
+           synth::ui::NoteLengthSteps::of(choice->choices).has_value();
+}
+
+int cardBodyFeelRoom(const CardBodyPlan& plan, int group, int item) {
+    const auto steps = [&plan](int i) { return i >= 0 && cardBodyIsSteppingKnob(plan.items[(size_t)i]); };
+    bool any = steps(item);
+    if (group >= 0)
+        for (int member : plan.swapGroups[(size_t)group].members)
+            any = any || steps(member);
+    return any ? synth::ui::kNoteFeelPickerGap + synth::ui::kNoteFeelPickerHeight : 0;
+}
+
 juce::StringArray cardBodySegmentLabels(const juce::RangedAudioParameter& param) {
     if (const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(&param))
         return choice->choices;
@@ -699,7 +718,10 @@ std::optional<CardBodyItem::Kind> cardBodyKindFor(const juce::RangedAudioParamet
     case CardWidget::Knob:
         return continuous ? Kind::Knob : automatic;
     case CardWidget::KnobLarge:
-        return continuous ? Kind::KnobLarge : automatic;
+        // A note-division choice is a stepping knob (NoteLengthKnob), the sibling of its free time's large knob.
+        return continuous || (choice != nullptr && synth::ui::NoteLengthSteps::of(choice->choices).has_value())
+                   ? Kind::KnobLarge
+                   : automatic;
     case CardWidget::FaderV:
         return continuous ? Kind::FaderV : automatic;
     case CardWidget::FaderVLong:
@@ -752,14 +774,6 @@ int CardBodyPlan::findParam(const juce::String& paramId, const juce::String& fac
             items[(size_t)i].faceNode == faceNode)
             return i;
     return -1;
-}
-
-// The Macros knob named `paramId` ("macro3" is 3), or -1.
-int macroIndexOf(const juce::String& paramId) {
-    if (!paramId.startsWith("macro") || !paramId.substring(5).containsOnly("0123456789") || paramId.length() <= 5)
-        return -1;
-    const int number = paramId.substring(5).getIntValue();
-    return number >= 1 && number <= MacroControlModule::kMaxMacros ? number - 1 : -1;
 }
 
 int xyPadHeight(const CardBodyItem& item) {

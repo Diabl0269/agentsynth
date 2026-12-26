@@ -3,6 +3,9 @@
 
 #include "DrumRowLabels.h"
 
+#include "Modules/DrumKit/DrumKitPads.h"
+#include "Modules/DrumKit/DrumPadHits.h"
+#include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -17,6 +20,7 @@ constexpr int kToggleGap = 2;
 constexpr int kRightPad = 4;
 constexpr float kDimmedAlpha = 0.45f;
 constexpr int kNameLeft = kDotLeft + kDotDiameter + 6;
+constexpr int kNameInset = 4;  // the focus ring clears the first letter
 constexpr int kNameRowGap = 1; // the name buttons of two rows never touch
 
 // The drum's name as a button: it draws the text itself (accent colour while selected) and the focus ring.
@@ -47,12 +51,93 @@ public:
         const auto& theme = synth::theme::themeOf(*this);
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
         g.setColour((getToggleState() ? theme.colors.accent : theme.colors.textPrimary).withAlpha(alpha));
-        g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centredLeft, true);
+        g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(kNameInset), juce::Justification::centredLeft,
+                   true);
         if (hasKeyboardFocus(false))
             paintFocusRing(g, getLocalBounds().toFloat(), *this, theme.metrics.cornerRadiusSmall);
     }
 };
+// A one-pixel, click-through child, so test mode can read the light without this header carrying its interface.
+class RowLightsState
+    : public juce::Component
+    , public synth::testmode::StateSource {
+public:
+    explicit RowLightsState(const DrumRowLabels& labels)
+        : labels_(labels) {
+        setComponentID("drumRowLights");
+        setInterceptsMouseClicks(false, false);
+        setAccessible(false);
+    }
+    void addTestModeState(juce::DynamicObject& into) const override { labels_.addTestModeState(into); }
+
+private:
+    const DrumRowLabels& labels_;
+};
+
 } // namespace
+
+DrumRowLabels::DrumRowLabels()
+    : testState_(std::make_unique<RowLightsState>(*this)) {
+    addAndMakeVisible(*testState_);
+    testState_->setBounds(0, 0, 1, 1);
+    lights_.read = [this](const HitLights::Emit& emit) {
+        // Every pad, shown or not, so a pad shown again does not light for hits struck while it was hidden.
+        if (padHits_)
+            for (int pad = 0; pad < synth::drums::kMaxPads; ++pad)
+                emit(pad, padHits_(pad));
+    };
+    lights_.onChanged = [this](int pad) {
+        for (const auto& [index, note] : padNotes_)
+            if (index == pad)
+                for (const auto& row : rows_)
+                    if (row.lane.pitch == note)
+                        repaint(0, row.top, getWidth(), row.height);
+    };
+}
+
+// The rows are rebuilt on every kit read, so only another kit counts as new: its counters are old news.
+void DrumRowLabels::setKit(const KitRows* kit) {
+    const void* source = kit != nullptr ? kit->hitSource : nullptr;
+    const bool changed = source != hitSource_;
+    hitSource_ = source;
+    padHits_ = kit != nullptr ? kit->padHits : nullptr;
+    padNotes_.clear();
+    if (kit != nullptr)
+        for (const auto& pad : kit->pads)
+            if (pad.shown)
+                padNotes_.emplace_back(pad.index, pad.note);
+    if (changed) {
+        lights_.rebaseline();
+        repaint();
+    }
+}
+
+float DrumRowLabels::lightLevel(int pitch) const {
+    float level = 0.0f;
+    for (const auto& [pad, note] : padNotes_)
+        if (note == pitch)
+            level = std::max(level, lights_.level(pad));
+    return level;
+}
+
+void DrumRowLabels::addTestModeState(juce::DynamicObject& into) const {
+    juce::StringArray lit, hits;
+    for (const auto& row : rows_)
+        if (lightLevel(row.lane.pitch) > 0.0f)
+            lit.add(juce::String(row.lane.pitch));
+    for (const auto& [pad, note] : padNotes_)
+        if (const auto count = padHits_ ? synth::drums::padHitCount(padHits_(pad)) : 0u; count > 0)
+            hits.add(juce::String(note) + ":" + juce::String(count));
+    into.setProperty("litRows", lit.joinIntoString(","));
+    into.setProperty("rowHits", hits.joinIntoString(","));
+}
+
+void DrumRowLabels::nameToggles(Controls& controls, const juce::String& name) {
+    controls.mute->setTitle("Mute " + name);
+    controls.mute->setTooltip("Mute " + name + ": silence this drum without deleting its hits");
+    controls.solo->setTitle("Solo " + name);
+    controls.solo->setTooltip("Solo " + name + ": hear only the soloed drums");
+}
 
 DrumRowLabels::Controls& DrumRowLabels::controlsFor(const DrumLane& lane) {
     auto& controls = controls_[lane.pitch];
@@ -80,19 +165,16 @@ DrumRowLabels::Controls& DrumRowLabels::controlsFor(const DrumLane& lane) {
         addChildComponent(*button);
     }
     controls.mute->setComponentID("drumRowMute" + juce::String(pitch));
-    controls.mute->setTitle("Mute " + lane.name);
-    controls.mute->setTooltip("Mute " + lane.name + ": silence this drum without deleting its hits");
     controls.mute->onClick = [this, pitch] {
         if (onMuteToggled)
             onMuteToggled(pitch, controls_[pitch].mute->getToggleState());
     };
     controls.solo->setComponentID("drumRowSolo" + juce::String(pitch));
-    controls.solo->setTitle("Solo " + lane.name);
-    controls.solo->setTooltip("Solo " + lane.name + ": hear only the soloed drums");
     controls.solo->onClick = [this, pitch] {
         if (onSoloToggled)
             onSoloToggled(pitch, controls_[pitch].solo->getToggleState());
     };
+    nameToggles(controls, lane.name);
     applyThemeColours();
     return controls;
 }
@@ -104,6 +186,8 @@ void DrumRowLabels::setRows(std::vector<Row> rows) {
         controls.mute->setToggleState(row.muted, juce::dontSendNotification);
         controls.solo->setToggleState(row.soloed, juce::dontSendNotification);
         controls.name->setToggleState(row.selected, juce::dontSendNotification);
+        controls.name->setButtonText(row.lane.name); // a pad takes its sound's name when the sound is swapped
+        nameToggles(controls, row.lane.name);
         controls.name->setTitle(row.lane.name + " row" + row.detail);
         controls.name->setTooltip("Select " + row.lane.name +
                                   ": the lanes under the grid edit this drum's hits. Right-click or Shift+F10 for "
@@ -135,6 +219,18 @@ juce::Button* DrumRowLabels::getNameButton(int pitch) const {
     return it == controls_.end() ? nullptr : it->second.name.get();
 }
 
+std::optional<DrumRowLabels::ControlRef> DrumRowLabels::controlOf(const juce::Component* component) const {
+    for (const auto& [pitch, controls] : controls_)
+        for (int column = 0; column < 3; ++column)
+            if (component != nullptr && getControl(pitch, column) == component)
+                return ControlRef{pitch, column};
+    return std::nullopt;
+}
+
+juce::Button* DrumRowLabels::getControl(int pitch, int column) const {
+    return column == 0 ? getNameButton(pitch) : column == 1 ? getMuteButton(pitch) : getSoloButton(pitch);
+}
+
 void DrumRowLabels::layoutControls() {
     for (const auto& row : rows_) {
         auto& controls = controls_[row.lane.pitch];
@@ -150,7 +246,7 @@ void DrumRowLabels::layoutControls() {
         controls.mute->setVisible(whole);
         controls.solo->setVisible(whole);
         const auto nameArea = juce::Rectangle<int>(0, row.top, getWidth(), row.height)
-                                  .withTrimmedLeft(kNameLeft)
+                                  .withTrimmedLeft(kNameLeft - kNameInset)
                                   .withTrimmedRight(2 * kToggleWidth + kToggleGap + kRightPad + 2)
                                   .withTrimmedBottom(kNameRowGap);
         controls.name->setBounds(nameArea);
@@ -181,9 +277,18 @@ void DrumRowLabels::paint(juce::Graphics& g) {
             continue;
         const auto bounds = juce::Rectangle<int>(0, row.top, getWidth(), row.height);
         const float alpha = (row.dimmed ? kDimmedAlpha : 1.0f) * row.alpha;
+        const auto dot = juce::Rectangle<float>((float)kDotLeft, (float)bounds.getCentreY() - kDotDiameter * 0.5f,
+                                                (float)kDotDiameter, (float)kDotDiameter);
+        if (const float lit = lightLevel(row.lane.pitch) * alpha; lit > 0.0f) {
+            // The selected row's name is drawn in the accent, and its focus ring is accent too.
+            const auto words = row.selected ? theme.colors.accent : theme.colors.textPrimary;
+            paintHitLight(g, bounds.toFloat().reduced(1.0f), theme.metrics.cornerRadiusSmall, theme.colors.surface,
+                          row.lane.colour, {words, theme.colors.textPrimary}, lit);
+            g.setColour(theme.colors.surface);
+            g.fillEllipse(dot.expanded(1.5f));
+        }
         g.setColour(row.lane.colour.withAlpha(alpha));
-        g.fillEllipse(juce::Rectangle<float>((float)kDotLeft, (float)bounds.getCentreY() - kDotDiameter * 0.5f,
-                                             (float)kDotDiameter, (float)kDotDiameter));
+        g.fillEllipse(dot);
     }
     g.setColour(theme.colors.border);
     g.drawVerticalLine(getWidth() - 1, 0.0f, (float)getHeight());

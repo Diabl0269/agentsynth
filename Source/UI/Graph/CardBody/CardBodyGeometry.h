@@ -39,8 +39,8 @@ inline constexpr int kXYPadHeight = 120;       // the pad and the readout under 
 inline constexpr int kXYPadStripsHeight = 156; // a Macros pad: an axis strip either side (CardXYPad::kStripsHeight)
 inline constexpr int kFaderHHeight = 28;       // a horizontal fader, cap, modulation bar and text box
 inline constexpr int kWaveformHeight = 72;
-inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown
-inline constexpr int kFilterPictureStripHeight = 24; // what is left of it while hidden: room for its icon toggles
+inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown (without the strip)
+inline constexpr int kFilterPictureStripHeight = 28; // the row of icon toggles above the picture, always there
 inline constexpr int kPanelGap = 6;                  // between the controls and a response or scope panel under them
 // The one gap between a button row and the map or curve under it, between neighbouring map/curve blocks, and between
 // a control row and the captioned row under it: wide enough that Edit Layout's outlines, which keep clear room round
@@ -65,13 +65,8 @@ inline constexpr int kFooterGap = 15;        // between footer items and a mode 
 inline constexpr int kFooterRowGap = 13;     // between wrapped footer rows, and the body and the first row
 inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or combo gets
 
-// The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's
-// words are synth::ui::actiontext::kShowSpectrum (UI/Layout/ActionTexts.h), shared with the windows.
-inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
+// Show Response's words; Show Spectrum's and Show Envelope Graph's are in UI/Layout/ActionTexts.h.
 inline constexpr const char* kShowResponseText = "Show Response";
-
-// A lane's Sync button: the one small button with the word Sync at the end of the caption of the control it syncs.
-inline constexpr const char* kSyncTooltip = "Sync to tempo";
 
 // The tooltip every Out lane output control carries (Level, Output, Makeup, Gain, Ceiling): one sentence, so the four
 // names read as the one job they are (docs: module-card-layout.md#lane-presentation).
@@ -123,6 +118,7 @@ struct GridCell {
     CaptionedWidget widgets;
     int cellHeight = 0;
     int widgetWidth = 0;
+    int below = 0; ///< room kept under the widget (a length knob's S | T | D picker); the widget is not made taller
 };
 /** Cells of different grid kinds (knobs, large knobs, faders) in one `columns` grid: row r holds cells
  *  r * columns ..., each placed as layoutGridRun places a cell of its own height and width, and a row is as tall as

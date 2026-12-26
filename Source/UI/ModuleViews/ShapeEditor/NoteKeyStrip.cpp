@@ -53,18 +53,7 @@ NoteKeyStrip::NoteKeyStrip() {
 
 NoteKeyStrip::~NoteKeyStrip() = default;
 
-bool NoteKeyStrip::isBlack(int semitone) noexcept {
-    switch (((semitone % 12) + 12) % 12) {
-    case 1:
-    case 3:
-    case 6:
-    case 8:
-    case 10:
-        return true;
-    default:
-        return false;
-    }
-}
+bool NoteKeyStrip::isBlack(int semitone) noexcept { return pianokeys::isBlackPitchClass(((semitone % 12) + 12) % 12); }
 
 void NoteKeyStrip::setKeys(const std::array<int8_t, 128>& keys, const juce::StringArray& shapeNames,
                            const std::vector<std::optional<juce::uint32>>& shapeColours,
@@ -208,7 +197,7 @@ void NoteKeyStrip::paint(juce::Graphics& g) {
 
 /** The ring follows the focused key while the strip holds focus. */
 void NoteKeyStrip::paintOverChildren(juce::Graphics& g) {
-    if (hasKeyboardFocus(false))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, getKeyBounds(base_ + focused_).toFloat(), *this, 2.0f);
 }
 

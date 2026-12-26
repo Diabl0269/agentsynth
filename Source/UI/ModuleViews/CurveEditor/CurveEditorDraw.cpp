@@ -28,7 +28,7 @@ void CurveEditorComponent::setDrawPen(std::optional<DrawShape> pen) {
     repaint();
 }
 
-CurveEditorComponent::~CurveEditorComponent() = default;
+CurveEditorComponent::~CurveEditorComponent() { removeCurveMarkerStyleListener(this); }
 
 juce::MouseCursor CurveEditorComponent::getMouseCursor() {
     if (const auto pen = draw_.getPen()) {

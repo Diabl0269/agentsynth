@@ -24,10 +24,12 @@ TEST(BounceExporterTest, BouncedAudioClipIsWholeFromItsFirstFrame) {
 
     constexpr int kClipSamples = 2 * kBeatSamples;
     ASSERT_GE(wav.lengthInSamples, (juce::int64)kClipSamples);
+    // The file goes on past the clip, so the last 4 ms are the automatic edge ramp, not a copy.
+    constexpr int kWholeSamples = kClipSamples - 192;
 
     for (int channel = 0; channel < kNumChannels; ++channel) {
         int firstBad = -1;
-        const int bad = countClipMismatches(wav.audio, channel, /*sourceOffset=*/0, kClipSamples, &firstBad);
+        const int bad = countClipMismatches(wav.audio, channel, /*sourceOffset=*/0, kWholeSamples, &firstBad);
         EXPECT_EQ(bad, 0) << "channel " << channel << ": first mismatch at sample " << firstBad
                           << " — the head of a bounced clip must not be silence";
     }

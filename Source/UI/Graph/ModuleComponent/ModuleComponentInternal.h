@@ -22,6 +22,11 @@
 
 namespace detail {
 
+// The 0-based pad a "pad<N><Field>" parameter id names.
+inline int padIndexOf(const juce::String& paramId) {
+    return paramId.substring(3).initialSectionContainingOnly("0123456789").getIntValue() - 1;
+}
+
 /** The instance serial of a ModuleBase, 0 for any other processor (the pointer alone then names it). `p` must be alive.
  */
 inline std::uint64_t serialOf(const juce::AudioProcessor* p) noexcept {

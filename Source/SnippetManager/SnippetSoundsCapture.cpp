@@ -184,7 +184,7 @@ bool slotIsEmpty(const ModuleBase& module, const SavedSound& saved) {
         const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(
             findParameterByID(const_cast<WavetableOscillatorModule*>(table), "table"));
         return (choice == nullptr || choice->getIndex() == WavetableOscillatorModule::kLoadedTableChoice) &&
-               table->getWavetableFile() == juce::File();
+               table->getWavetableFile() == juce::File() && table->getFormulaText().isEmpty();
     }
     return false;
 }
@@ -202,6 +202,8 @@ juce::var soundsOf(const juce::String& type, const ModuleBase& module, Referrer&
             referInstrument(*state, *sounds, refs);
         } else if (type == fk::kWavetableType) {
             referFile(*state, fk::kWavetableFile, *sounds, refs);
+            if (state->hasProperty(fk::kWavetableFormula))
+                sounds->setProperty(fk::kWavetableFormula, state->getProperty(fk::kWavetableFormula));
         } else {
             referInstrument(*state, *sounds, refs);
             referPads(*state, *sounds, refs);

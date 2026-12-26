@@ -1,6 +1,6 @@
-// NoteLengthChoiceTests.cpp -- the note-length choices of a built-in card (the ADSR stage divisions, the Delay's
-// time division, the LFO's sync rate) are a NoteLengthBox bound to their parameter like any combo, and every other
-// choice stays a plain combo box.
+// NoteLengthChoiceTests.cpp -- which control each note-length choice of a built-in card gets (the ADSR stage
+// divisions a length fader, the Delay time and LFO sync rate a length knob), and that other choices stay plain
+// combo boxes.
 
 #include "CardBodyTestHelpers.h"
 #include "Modules/ADSRModule.h"
@@ -8,6 +8,7 @@
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -30,7 +31,7 @@ NoteLengthBox* boxOf(ModuleComponent& card, const juce::String& id) {
 
 } // namespace
 
-TEST(NoteLengthChoice, EveryNoteLengthParameterGetsTheBoxBoundToItsChoices) {
+TEST(NoteLengthChoice, TheDelayTimeAndLfoRateDefaultToTheKnobOthersKeepTheBox) {
     CardCanvas canvas;
     const auto delay = canvas.add(std::make_unique<DelayModule>(), 600, 0);
     const auto lfo = canvas.add(std::make_unique<LFOModule>(), 1200, 0);
@@ -45,35 +46,16 @@ TEST(NoteLengthChoice, EveryNoteLengthParameterGetsTheBoxBoundToItsChoices) {
         SCOPED_TRACE(c.param);
         auto* card = canvas.card(c.node);
         ASSERT_NE(card, nullptr);
-        auto* box = boxOf(*card, c.param);
-        ASSERT_NE(box, nullptr) << "a note length is a NoteLengthBox";
         auto* param = choice(*canvas.processor(c.node), c.param);
         ASSERT_NE(param, nullptr);
-        EXPECT_EQ(box->getChoices(), param->choices);
-        EXPECT_EQ(box->getCurrentName(), param->getCurrentChoiceName()) << "it shows the parameter's value";
-        EXPECT_EQ(box->getText(), param->getCurrentChoiceName());
-        EXPECT_EQ(card->findMidiLearnableParamForTest(box), param) << "MIDI Learn works on it as on a combo";
-        EXPECT_FALSE(box->getTitle().isEmpty()) << "a screen reader gets the parameter's name";
+        auto* knob = dynamic_cast<synth::ui::NoteLengthKnob*>(card->getCardBody()->findWidget(c.param));
+        ASSERT_NE(knob, nullptr) << "the default layout draws the synced time as a length knob";
+        EXPECT_EQ(knob->getTextFromValue(knob->getValue()), param->getCurrentChoiceName());
+        EXPECT_EQ(card->findMidiLearnableParamForTest(knob), param) << "MIDI Learn works on it as on a knob";
+        EXPECT_EQ(card->findMidiLearnableParamForTest(&knob->getPicker()), param);
+        // A layout that names no widget for it (an older custom one) still gets the NoteLengthBox.
+        EXPECT_EQ(synth::cardBodyKindFor(*param, synth::CardWidget::Auto), synth::CardBodyItem::Kind::Choice);
     }
-}
-
-TEST(NoteLengthChoice, APickWritesTheParameterAndAnAutomationWriteMovesTheBox) {
-    CardCanvas canvas;
-    const auto delay = canvas.add(std::make_unique<DelayModule>(), 0, 0);
-    canvas.editor.updateComponents();
-    auto* card = canvas.card(delay);
-    ASSERT_NE(card, nullptr);
-    auto* box = boxOf(*card, "timeDiv");
-    auto* param = choice(*canvas.processor(delay), "timeDiv");
-    ASSERT_NE(box, nullptr);
-    ASSERT_NE(param, nullptr);
-
-    box->setCurrentName("1/8D", juce::sendNotificationSync);
-    EXPECT_EQ(param->getCurrentChoiceName(), "1/8D");
-
-    const int target = param->choices.indexOf("1/16T");
-    card->reflectParameterValue(param, param->convertTo0to1((float)target));
-    EXPECT_EQ(box->getCurrentName(), "1/16T") << "automation, undo and presets reach the box through the card";
 }
 
 TEST(NoteLengthChoice, OtherChoicesStayPlainComboBoxes) {

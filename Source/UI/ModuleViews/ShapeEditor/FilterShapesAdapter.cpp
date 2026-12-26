@@ -47,10 +47,12 @@ int FilterShapesAdapter::getMaxShapes() const { return CustomFilterShapes::kMaxS
  * filter does now. */
 ShapeItem FilterShapesAdapter::makeShapeAt(float x, float y) const {
     const auto blend = customfilter::blendedGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
-                                                   filter_.getModulatedMorphY());
+                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ());
     ShapeItem item;
     item.curve = customfilter::curveFromGridDb(blend, 16);
     item.position = {x, y};
+    if (const auto z = filter_.getDisplayMorphZ())
+        item.position.push_back(*z); // it sits where its sound was heard
     return item;
 }
 
@@ -91,10 +93,10 @@ const std::vector<float>* FilterShapesAdapter::updateSpectrum() {
 /** The card's Show response curve: the shapes blended at the morph cursor, shifted, scaled and given the resonant
     bell, from the module's live (modulated) values. */
 std::vector<float> FilterShapesAdapter::responseDb() const {
-    return synth::customfilter::responseGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
-                                               filter_.getModulatedMorphY(), filter_.getModulatedShift(),
-                                               filter_.getModulatedDepth(), filter_.getCurrentCutoff(),
-                                               filter_.getModulatedResonance(), filter_.getResonanceMode());
+    return synth::customfilter::responseGridDb(
+        filter_.getCustomShapes(), filter_.getModulatedMorphX(), filter_.getModulatedMorphY(),
+        filter_.getModulatedShift(), filter_.getModulatedDepth(), filter_.getCurrentCutoff(),
+        filter_.getModulatedResonance(), filter_.getResonanceMode(), filter_.getDisplayMorphZ());
 }
 
 std::vector<ShapeStartFrom> FilterShapesAdapter::getStartFrom() const {

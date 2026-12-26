@@ -2,6 +2,7 @@
 // point counts per cycle, where each shape starts, the saw's drop, the square's holds, partial cycles and
 // the closing point.
 
+#include "Modules/Shapes/ShapeFormula.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h"
 #include <gtest/gtest.h>
@@ -112,7 +113,8 @@ TEST(LaneShapeGeneratorTest, TheEstimateIsAnUpperBoundAndNeedsNoGeneration) {
 
 TEST(LaneShapeGeneratorTest, DrawShapeStepsWrapAndKeysAreShiftDigitsInStripOrder) {
     EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Free), DrawShape::Line);
-    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Square), DrawShape::Free);
+    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Square), DrawShape::Noise);
+    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Noise), DrawShape::Free);
     EXPECT_EQ(synth::ui::drawShapeKeyDigit(DrawShape::Sine), 3);
     EXPECT_FALSE(synth::ui::isPeriodicShape(DrawShape::Line));
     EXPECT_TRUE(synth::ui::isPeriodicShape(DrawShape::Saw));
@@ -131,4 +133,46 @@ TEST(LaneShapeGenerator, ASineCanBeThinnedToFewerPointsPerCycleAndTheEstimateFol
     EXPECT_EQ(generateShapePoints(DrawShape::Triangle, 0.0, 2.0, 1.0, 0.0, 1.0, 4).size(),
               generateShapePoints(DrawShape::Triangle, 0.0, 2.0, 1.0, 0.0, 1.0).size())
         << "only a Sine reads it";
+}
+
+namespace {
+synth::LfoCustomWave formulaWave(const char* text) {
+    return synth::shapes::waveFromFormula(*synth::shapes::ShapeFormula::parse(text).formula);
+}
+} // namespace
+
+TEST(LaneShapeGenerator, AFormulaThatEndsElsewhereThanItStartsDropsLikeTheSaw) {
+    const auto formula = generateShapePoints(DrawShape::Formula, 0.0, 2.5, 1.0, 0.0, 1.0, 16, {}, formulaWave("x"));
+    const auto saw = generateShapePoints(DrawShape::Saw, 0.0, 2.5, 1.0, 0.0, 1.0);
+    ASSERT_EQ(formula.size(), saw.size());
+    for (size_t i = 0; i < saw.size(); ++i) {
+        EXPECT_NEAR(formula[i].beat, saw[i].beat, 1e-9) << i;
+        EXPECT_NEAR(formula[i].value, saw[i].value, 1e-6) << i;
+        EXPECT_EQ(formula[i].curve, saw[i].curve) << i;
+    }
+}
+
+TEST(LaneShapeGenerator, AFormulasStepsKeepEveryBeatUniqueAtAnyCycleLength) {
+    for (const char* text : {"x", "sign(x)", "floor(2*x+2)/1.5-1", "sin(3*pi*x)*x", "sign(sin(90*x))", "0"})
+        for (const double cycle : {4.0, 1.0, 1.0 / 32.0})
+            for (const double end : {4.0, 3.3}) {
+                const auto wave = formulaWave(text);
+                const auto pts = generateShapePoints(DrawShape::Formula, 0.0, end, cycle, 10.0, 20.0, 16, {}, wave);
+                ASSERT_FALSE(pts.empty()) << text;
+                expectStrictlySorted(pts);
+                EXPECT_GE(estimateShapePointCount(DrawShape::Formula, 0.0, end, cycle, 16, 0.0, wave),
+                          (long long)pts.size())
+                    << text;
+                EXPECT_DOUBLE_EQ(pts.back().beat, end);
+                for (const auto& p : pts) {
+                    EXPECT_GE(p.value, 10.0);
+                    EXPECT_LE(p.value, 20.0);
+                }
+            }
+}
+
+TEST(LaneShapeGenerator, FormulaWithoutOneGeneratesNothing) {
+    EXPECT_TRUE(generateShapePoints(DrawShape::Formula, 0.0, 4.0, 1.0, 0.0, 1.0).empty());
+    EXPECT_EQ(estimateShapePointCount(DrawShape::Formula, 0.0, 4.0, 1.0), 0);
+    EXPECT_EQ(synth::ui::nextDrawShape(DrawShape::Formula), DrawShape::Free);
 }

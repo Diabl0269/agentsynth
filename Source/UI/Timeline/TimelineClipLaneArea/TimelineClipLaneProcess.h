@@ -8,11 +8,22 @@
 #include "UI/Timeline/TimelineClipLaneArea/WaveformMorph.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <vector>
 
 namespace synth::ui {
 
 class TimelineClipLaneArea;
+
+// Reverse's and Normalize's rebindable keys, shared with the audio clip editor's selected part.
+namespace clipprocess {
+inline constexpr const char* kReverseActionId = "timelineClipReverse";
+inline constexpr const char* kNormalizeActionId = "timelineClipNormalize";
+inline const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
+                                             0);
+inline const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
+                                               0);
+} // namespace clipprocess
 
 class ClipProcess {
 public:
@@ -23,6 +34,25 @@ public:
     std::function<void(std::vector<synth::ClipId>)> onReverse;
     std::function<void(std::vector<synth::ClipId>)> onNormalize;
 
+    /** The same two on parts of clips, for the audio clip editor. `parts` are the clips as cut to the part; `cut` makes
+     *  the cuts and returns those pieces in the same order. The host calls it inside its one undo step, or not at all
+     *  when it refuses. */
+    using PartHandler = std::function<void(const std::vector<synth::Clip>& parts,
+                                           const std::function<std::vector<synth::ClipId>()>& cut)>;
+    PartHandler onReversePart;
+    PartHandler onNormalizePart;
+
+    /** Where the audio of `assetRef` crosses zero nearest `seconds` into it, within 10 ms and inside [from, to];
+     *  empty when it does not, or the audio cannot be read. Reads a cached block, never the whole file. */
+    std::optional<double> zeroCrossingNear(const juce::String& assetRef, double seconds, double fromSeconds,
+                                           double toSeconds);
+
+    /** Forgets the sample rate read for the last asset: the files or their resolver changed. */
+    void forgetSampleRate() noexcept {
+        rateRef_ = {};
+        rate_ = 0.0;
+    }
+
     /** The selected audio clips (not on a frozen track); false, with nothing fired, when there are none. */
     bool reverseSelected();
     bool normalizeSelected();
@@ -31,8 +61,10 @@ public:
     void addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked);
     bool handleKey(const juce::KeyPress& key);
 
-    /** An audio clip's waveform at its drawn gain, the old shape fading out over it while one morphs. */
-    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
+    /** An audio clip's waveform at its drawn gain, the old shape fading out over it while one morphs. `rect` is where
+     *  the clip is drawn, `restingRect` where it rests: a trimmed left edge gliding between them uncovers the audio. */
+    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                       juce::Rectangle<int> restingRect, juce::Colour onLane);
     /** After a document change: starts the fade of every clip whose waveform changed. */
     void sync();
 
@@ -40,11 +72,14 @@ public:
     WaveformMorph& morph() noexcept { return morph_; }
 
 private:
+    synth::Clip drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Rectangle<int> restingRect) const;
     std::vector<synth::ClipId> processable(const std::vector<synth::ClipId>& ids) const;
     bool run(bool reverse, const std::vector<synth::ClipId>& ids);
 
     TimelineClipLaneArea& lane_;
     WaveformMorph morph_;
+    juce::String rateRef_; // the asset whose sample rate was last asked for: asking reads its header
+    double rate_ = 0.0;
 };
 
 } // namespace synth::ui

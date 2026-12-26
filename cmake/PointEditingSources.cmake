@@ -16,6 +16,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/KeyGlide/RestoredColourGlide.cpp
     Source/UI/Layout/KeyGlide/KeyedColourTween.h
     Source/UI/Layout/KeyGlide/KeyedPointTween.h
+    Source/UI/Layout/KeyGlide/RestoreGlidingSlider.h
+    Source/UI/Layout/KeyGlide/SliderValueGlide.h
+    Source/UI/Layout/KeyGlide/SliderValueGlide.cpp
     Source/UI/Layout/KeyGlide/RestoredColourGlide.h
     Source/UI/ModuleViews/EQCurveGlide.cpp
     Source/UI/ModuleViews/EQCurveHoldState.h
@@ -55,6 +58,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabDuplicatePoints.cpp
     Source/UI/Timeline/AutomationLaneEditorKeyGlide.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorKeyGlide.cpp
+    Source/UI/ModuleViews/CurveEditor/CurveMarkerStyle.cpp
+    Source/UI/ModuleViews/CurveEditor/PlayheadFollower.cpp
     Source/UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h
     Source/UI/Layout/KeyGlide/RestoreWatch.h
     Source/UI/ModuleViews/MorphMap/MorphMapRestoreGlide.cpp
@@ -66,4 +71,5 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h
     Source/UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h
     Source/UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/ClipRowShift.h
 )

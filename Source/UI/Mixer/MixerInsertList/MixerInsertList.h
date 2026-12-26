@@ -55,6 +55,7 @@ namespace synth::ui {
 
 struct MixerRowLook;
 class MixerRowLookGlide;
+class MixerRowReveal;
 
 class MixerInsertList
     : public juce::Component
@@ -90,6 +91,11 @@ public:
      *  MixerColumnComponent::unbindFromGraph() already covers for graph-replacing restores) must
      *  unbind from here instead, or its own later destruction dereferences freed memory. */
     std::function<void(juce::AudioProcessorGraph::NodeID)> onBeforeNodeRemoved;
+    /** Fired as a press lands on the list, before any menu or picker it opens, with the row (-1: no row, or the gap
+     *  "+"), and before a row's own button rebuilds the list. */
+    std::function<void(int row)> onRowPressed;
+    /** The row at `position` in this list's coordinates ("+ Insert" included), or -1. */
+    int rowIndexAt(juce::Point<int> position) const;
 
     /** Fired by a drop or a keyboard move just before it commits, with the moved row's final index and where it was
      *  drawn (this list's coordinates). The commit normally rebuilds the mixer and destroys this list, so the panel
@@ -248,6 +254,10 @@ public:
     TrackShowModuleButton* getShowButtonForTest(int rowIndex) const noexcept {
         return rowIndex >= 0 && rowIndex < (int)showButtons_.size() ? showButtons_[(size_t)rowIndex].get() : nullptr;
     }
+    juce::Button* getRemoveButtonForTest(int rowIndex) const;
+    /** Where the row's name ends (truncated there), and how far its icons are out, 0 to 1. */
+    int getRowNameRightForTest(int rowIndex) const;
+    float getRowRevealForTest(int rowIndex) const;
     MixerIconButton* getBypassButtonForTest(int rowIndex) const noexcept {
         return rowIndex >= 0 && rowIndex < (int)bypassButtons_.size() ? bypassButtons_[(size_t)rowIndex].get()
                                                                       : nullptr;
@@ -319,9 +329,8 @@ private:
         }
     };
 
-    /** The width a row's buttons take at its right edge: bypass, and "Show on canvas" for a module. */
+    /** The width a row's buttons take at its right edge while they are all out. */
     int rowButtonsWidth(const synth::MixerInsertEntry& entry) const noexcept;
-    int rowIndexAt(juce::Point<int> position) const;
     /** Whether a dragged run of rows `first..last` has a not-connected row between two of its rows. */
     bool danglingWithin(int first, int last) const noexcept;
     void paintDangling(juce::Graphics& g, int index);
@@ -355,6 +364,10 @@ private:
     void commitRowDrag(int pressedRow);
     void paintRow(juce::Graphics& g, int rowIndex, float lift);
     void placeRows();
+    /** How far from the right edge the row's name stops now: at rest only what a state keeps out, else all. */
+    int rowNameTrim(int rowIndex) const;
+    void addRowButtons(int rowIndex, const synth::MixerInsertEntry& entry);
+    void pressFromButton(int rowIndex);
     bool canAddAtEnd() const noexcept;
     bool isEmptyBusChain() const noexcept;
     AddTarget endTarget() const;
@@ -430,6 +443,9 @@ private:
     std::vector<std::unique_ptr<MixerIconButton>> bypassButtons_;
     // Parallel to bypassButtons_; null on a split or dry-path row, which have no single module to show.
     std::vector<std::unique_ptr<TrackShowModuleButton>> showButtons_;
+    // Parallel too: the delete cross of a removable row, else null.
+    std::vector<std::unique_ptr<juce::Button>> removeButtons_;
+    std::unique_ptr<MixerRowReveal> reveal_;
 
     // Drag-reorder gesture: pressedRow_ is armed on a name-area press and stays set for the whole press; the
     // animator's keys are run offsets (row - dragRunFirst_) and its slots the run's static places.

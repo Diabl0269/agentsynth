@@ -30,7 +30,9 @@ class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutMa
 
 namespace synth {
 class TransportService; // Forward declaration (Source/Transport/TransportService.h)
-}
+struct ClipEdgeRamps;
+struct SongTempo;
+} // namespace synth
 
 // TimelineClipLaneArea — the clip-lane region of the timeline panel (below the ruler, filling
 // TimelinePanelComponent::getLanesBounds() minus the ruler strip), with drag/trim/split/duplicate
@@ -61,14 +63,14 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // Waveform painting is driven off assetRef (the MIDI-vs-audio discriminator); a committed clip's peaks are cached by
 // assetRef (peaksCache_) and cleared on any doc change. A live take paints a growing strip from RecordTapModule.
 //
-// Authoring gestures (double-click empty space, OS file drop) create content directly; an audio row hands the file
-// OUTWARDS through onAudioFileDropped, as this class owns no AssetManager and no bundle knowledge.
+// Authoring gestures (double-click, file drop) create content; an audio row hands the file out (onAudioFileDropped).
 namespace synth::ui {
 
 template <typename T>
 class KeyedTween;
 using KeyedRectTween = KeyedTween<juce::Rectangle<float>>;
 class ClipLaneEnterExit;
+class ClipRowShift;
 class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
@@ -230,8 +232,7 @@ public:
     // The text drawn on a clip during an edge drag ("75%" while stretching), empty when none (test hook).
     juce::String getSizingReadoutForTest() const { return sizingReadout(); }
 
-    // The clip the Glue tool (and the "Glue with next" menu item) would join `id` into. Returns an
-    // invalid ClipId when there is no doc, no such clip, or nothing after it.
+    // The clip the Glue tool and "Glue with next" would join `id` into; invalid with nothing after it.
     synth::ClipId findGlueTarget(synth::ClipId id) const;
     // The key the clip uses (its own, else the transport's song key); nullopt when there is none.
     std::optional<synth::MusicalScale> resolvedKeyFor(const synth::Clip& clip) const;
@@ -265,6 +266,7 @@ public:
     void clearRange();
     // Seconds per beat at the transport's tempo (120 bpm with no transport) — what range edits pass the doc.
     double secondsPerBeat() const;
+    synth::SongTempo songTempo() const; // with the tempo map, for an edit that moves through a clip's audio
     // The range verbs the context menu and Delete/Shift+Delete apply.
     enum class RangeChoice { SplitAtEdges, Delete, DeleteCloseGap, MakeSection };
     // Applies one verb as ONE recordTimelineChange. False when there is no range or nothing changed.
@@ -298,35 +300,31 @@ public:
     // dropped on the empty space under the last track: the OWNER makes a new audio track holding the clip. Unset: that
     // space takes no drop and shows no hint.
     std::function<void(double startBeat, juce::File)> onAudioFileDroppedBelowTracks;
+    std::function<void(std::optional<synth::TrackId>, double startBeat, juce::File)> onMidiFileDropped;
+    // A .mid's drop, its parts' places (for the highlight), and the rows they fill from `first` down.
+    std::function<std::vector<int>(const juce::File&)> midiFileParts;
+    std::vector<synth::TrackId> midiLandingTracks(synth::TrackId first) const;
+    // Selects the clips an import or a paste just added; those in `growing` grow in as an undo's returning clips do.
+    void showArrivedClips(const std::vector<synth::ClipId>& added, const std::vector<synth::ClipId>& growing);
 
-    // ---- juce::FileDragAndDropTarget: dropping audio files from the OS ----
-    // Interested when at least one dragged file has an extension a juce::AudioFormatManager can
-    // read (extension only — nothing here opens a dragged file).
+    // ---- juce::FileDragAndDropTarget: audio and MIDI files from the OS, taken by extension ----
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
-    // Highlights the AUDIO row under the cursor, repainting ONLY on a row change (and only the two
-    // rows involved) — no row is highlighted over a Midi/Automation row or below the last row, and
-    // a drop there is refused.
     void fileDragMove(const juce::StringArray& files, int x, int y) override;
     void fileDragExit(const juce::StringArray& files) override;
-    // The FIRST readable audio file only, reported through onAudioFileDropped. Multi-file drops
-    // deliberately import one clip rather than fanning out.
+    // The first droppable file only.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
     bool takesStretchedLoops() const override { return true; }
 
-    // The track row currently highlighted for a file drop, or -1. Test hook (the drop highlight is
-    // otherwise only observable as pixels).
+    // The track row under the cursor highlighted for a file drop, or -1. Test hook.
     int getFileDropRowForTest() const noexcept { return fileDropRow_; }
-    // True while the "New audio track" strip under the last track is highlighted for a drop. Test hook.
+    // Test hooks: whether the new-track strip is lit, and where it is.
     bool isBelowTracksHintForTest() const noexcept { return belowTracksHint_; }
-    // The strip under the last track that marks where a new audio track would be made. Test hook.
     juce::Rectangle<int> getBelowTracksStripForTest() const { return belowTracksStrip(); }
     // ---- Empty-row hint ----
-    // The hint line an EMPTY row of this kind paints (empty String for Automation — nothing to
-    // author there). Pure: the exact strings paint() draws, so a test pins the text without
-    // decoding pixels.
+    // The exact hint line an EMPTY row of this kind paints, so a test pins the text without decoding pixels. Empty for
+    // Automation: nothing to author there.
     static juce::String emptyRowHintFor(synth::TrackKind kind);
-    // Same, resolved against the doc: the hint the row at `trackIndex` paints, or an empty String
-    // when that row has clips (or does not exist).
+    // Same, resolved against the doc: the hint row `trackIndex` paints; empty when it has clips or does not exist.
     juce::String getEmptyRowHintForTest(int trackIndex) const;
 
     // A Stretch edge drop on an AUDIO clip, with its new span; the owner records it. Unset: the clip resizes instead.
@@ -341,13 +339,15 @@ public:
     std::function<void(const juce::String&)> onClipCappedBySection; // a clip trimmed or held at its section's edge
     // The panel's frozen-track state: frozen clips paint dimmed and refuse gestures (TimelineClipLaneFrozen.cpp).
     void setFreezeUi(TrackFreezeUi* ui) { freezeUi_ = ui; }
-    // ---- Render to audio track (see TimelineClipLaneRenderToAudio.cpp) ----
-    // Which of these tracks have a mixer channel to render from. Unset means the menu items are never offered.
+    TrackFreezeUi* getFreezeUi() const noexcept { return freezeUi_; }
+    // Render to audio track (TimelineClipLaneRenderToAudio.cpp): tracks with a mixer channel; unset hides the menu.
     std::function<std::vector<synth::TrackId>(const std::vector<synth::TrackId>&)> renderableTracks;
-    // Fired by either menu item and by the shortcut with the spans to render; the host refuses or renders them.
+    // Fired by the menu items and the shortcut with the spans to render; the host refuses or renders them.
     std::function<void(std::vector<RenderSpan>)> onRenderToAudioRequested;
-    // The shortcut's body: the live range, else the selected clips. False when there is neither.
-    bool renderSelectionToAudio();
+    bool renderSelectionToAudio(); // the shortcut: live range, else selected clips; false when neither
+    // "Make a sound" (TimelineClipLaneMakeSound.cpp): menu item and key hand the clip and its screen area up.
+    std::function<void(synth::ClipId, juce::Rectangle<int> screenArea)> onMakeSoundRequested;
+    bool makeSoundForKey(const juce::KeyPress& key);
 
     // Panel-scoped Delete/Escape/P. Grabs focus on mouseDown, so pressing Delete right after a
     // click lands here rather than on whichever panel had focus before. Returns false when there
@@ -432,27 +432,23 @@ public:
     void refreshKitRows();
     // ---- Waveform peaks (committed clips) ----
 
-    // Non-owning; may be unset (paint() then simply never draws a waveform). Installing a new
-    // resolver invalidates the cache (a different resolver may resolve the same ref differently).
-    // See TimelineClipLaneArea.cpp for what MainComponent wires this to.
+    // May be unset (no waveform is drawn). Installing one invalidates the cache.
     void setPeaksResolver(std::function<juce::File(const juce::String& assetRef)> resolver);
 
-    // Drops every cached synth::PeaksFile::Data and repaints. Called automatically by
-    // refreshFromDoc(); public so a caller that knows only a peaks FILE changed underneath an
-    // unchanged assetRef can still force a re-read without waiting for a doc mutation.
+    // Drops every cached file read and repaints (refreshFromDoc() does too); for a file changed under its ref.
     void invalidatePeaksCache();
 
     // Asset ref -> the file's header sample rate (0 = unknown); see TimelineClipLaneArea.cpp.
     void setAssetSampleRateResolver(std::function<double(const juce::String& assetRef)> resolver);
+    void setAssetSecondsResolver(std::function<double(const juce::String&)> resolver);
+    synth::ClipEdgeRamps clipEdgeRamps(const synth::Track& track, const synth::Clip& clip);
 
     void setAssetSamplesResolver(
         std::function<bool(const juce::String&, std::int64_t, int, juce::AudioBuffer<float>&)> resolver);
     WaveformSource getLastWaveformSourceForTest() const noexcept { return lastWaveformSource_; }
     // ---- Missing-asset placeholder ----
 
-    // Non-owning; may be unset (paint() then assumes every non-empty assetRef resolves). Installing
-    // a new resolver invalidates both this cache and the peaks one, same as setPeaksResolver. See
-    // TimelineClipLaneArea.cpp for what MainComponent wires this to.
+    // May be unset (every non-empty assetRef then resolves). Installing one invalidates the caches.
     void setAssetExistsResolver(std::function<bool(const juce::String& assetRef)> resolver);
 
     // ---- The live-recording strip ----
@@ -530,10 +526,10 @@ public:
     // Where a linked clip painted at `clipRect` draws its link mark (empty when too narrow for one).
     static juce::Rectangle<int> linkMarkBounds(juce::Rectangle<int> clipRect);
 
-    // Applies one context-menu choice. `pointerBeat` is in absolute (doc) beats, UNSNAPPED — the
-    // split case snaps it internally. One recordTimelineChange mutation, same as every other
-    // doc-mutating gesture here.
+    // Applies one context-menu choice in one undo step. `pointerBeat` is in absolute (doc) beats, UNSNAPPED: the
+    // split case snaps it itself.
     void applyClipContextChoice(synth::ClipId id, ClipContextChoice choice, double pointerBeat);
+    void glueClips(synth::ClipId id, synth::ClipId target); // exactly these two, in one undo step
     void addVariationOfPart(synth::ClipId id);
 
     // ---- Pure geometry (no doc, no component state) — what GeometryMapsBeatsAndRows tests ----
@@ -577,18 +573,16 @@ public:
     // False over a track's automation lanes and over the Automation track's section row.
     bool hitTest(int x, int y) override;
 
-    // The live rect for a clip id, using its CURRENT doc geometry (never a mid-drag preview) —
-    // what tests use to compute where to synthesize a mouse event. Returns an empty rect if the id
-    // does not resolve (doc null, or no such clip).
+    void setRowsMovingByKey(bool on); // on around a move-key edit: its clips glide with their rows
+    // The live rect for a clip id from its CURRENT doc geometry (never a mid-drag preview): where a test aims a mouse
+    // event. Empty if the id does not resolve (doc null, or no such clip).
     juce::Rectangle<int> getClipRect(synth::ClipId id) const;
 
     bool isMarqueeActiveForTest() const noexcept { return dragMode_ == DragMode::Marquee; }
 
     // ---- Tool-gesture test hooks (preview state is otherwise only observable as pixels) ----
 
-    // The Split tool's hover preview: the hovered clip and the SNAPPED beat the line is drawn at,
-    // or nullopt when nothing is previewed. The pair is the repaint gate — see
-    // requestToolPreviewRepaint.
+    // The Split tool's hovered clip and SNAPPED beat; the pair is the repaint gate (requestToolPreviewRepaint).
     struct SplitPreview {
         synth::ClipId clip;
         double beat = 0.0;
@@ -720,13 +714,12 @@ private:
     void requestAudioFileFor(synth::TrackId track, double startBeat);
     // The real async chooser audioFileChooser_ defaults to (see setAudioFileChooser).
     void launchAudioFileChooser(std::function<void(const juce::File&)> onChosen);
-    // True when `file`'s EXTENSION is one audioFormats_ can read. No file is ever opened.
     bool isReadableAudioFile(const juce::File& file) const;
-    // The first file in `files` isReadableAudioFile() accepts, or an invalid File.
-    juce::File firstAudioFileIn(const juce::StringArray& files) const;
-    // The audio row `x, y` would drop onto, or -1 (no audio row there, or nothing droppable).
+    juce::File firstDroppableFileIn(const juce::StringArray& files) const;
+    // The row `x, y` would drop onto, or -1.
     int dropRowFor(const juce::StringArray& files, int x, int y) const;
-    void setFileDropRow(int row);
+    void setFileDropRows(int row, std::vector<int> others);
+    const std::vector<int>& partsOfDraggedMidi(const juce::File& file);
 
     // ---- Tool gestures (everything below is inert while EditTool::Select is active) ----
     // One press with a non-Select tool. Split/Glue/Erase/Mute act immediately on press; Draw
@@ -830,11 +823,11 @@ private:
     void paintFileDropHighlight(juce::Graphics& g, juce::Rectangle<int> bounds);
     // The faint outline of an audio row that would take the Sound being dragged.
     void paintSoundDropOutline(juce::Graphics& g, juce::Rectangle<int> bounds);
-    // The "New audio track" strip under the last track: faint while a Sound is dragged, full while a drop would land.
+    // The new-track strip under the last track: faint while a Sound is dragged, full while a drop would land.
     void paintBelowTracksStrip(juce::Graphics& g);
     juce::Rectangle<int> belowTracksStrip() const;
     bool isBelowTracks(juce::Point<int> pos) const;
-    void setBelowTracksHint(bool on);
+    void setBelowTracksHint(bool on, bool midi);
     // The backdrops of the rows that are not clip rows: a track's automation lanes, the Automation
     // track's section row.
     void paintAutomationRows(juce::Graphics& g, const TimelineRowLayout& layout);
@@ -852,6 +845,7 @@ private:
     using NoteStartsById = std::map<std::int64_t, std::vector<synth::ClipNoteStart>>;
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
+    void glideFolderPreviews(const ClipRowShift& rows, double glideMs);
     // The notes' relative starts at the same sync, and how a restore's glide moves each clip's notes (ClipNoteGlide).
     std::map<std::int64_t, std::vector<synth::ClipNoteStart>> clipNoteStarts_;
     std::map<std::int64_t, synth::ClipNoteGlide> noteGlide_;
@@ -978,6 +972,9 @@ private:
     // ---- Asset-existence cache (see setAssetExistsResolver) ----
     std::function<bool(const juce::String& assetRef)> assetExistsResolver_;
     std::map<juce::String, bool> assetExistsCache_;
+    double assetSeconds(const juce::String& assetRef); // cached like assetExistsCache_
+    std::function<double(const juce::String&)> assetSecondsResolver_;
+    std::map<juce::String, double> assetSecondsCache_;
     std::map<std::int64_t, int> linkGroupSizes_; // rebuilt at the top of every paint()
 
     // ---- The live-recording strip ----
@@ -992,7 +989,10 @@ private:
     AudioFileChooser audioFileChooser_;
     std::unique_ptr<juce::FileChooser> fileChooser_; // kept alive for the duration of launchAsync
     int fileDropRow_ = -1;                           // -1 = nothing highlighted
-    bool belowTracksHint_ = false;                   // a drop would make a new audio track
+    std::vector<int> fileDropOtherRows_;             // further rows a multi-part .mid would fill
+    juce::File draggedMidi_;                         // the dragged .mid, read once per drag
+    std::vector<int> draggedMidiParts_;
+    bool belowTracksHint_ = false, belowTracksMidi_ = false; // a drop would make a new (MIDI) track
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimelineClipLaneArea)
 };

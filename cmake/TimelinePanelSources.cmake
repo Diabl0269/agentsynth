@@ -8,6 +8,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelKeyAudition.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelStrips.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelShapes.cpp
+    Source/UI/Timeline/TimelinePanelComponent/TimelineShapePopups.h
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelClipClipboard.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelShortcuts.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelCursorGlide.cpp
@@ -17,7 +18,14 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackHeaders.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackDrag.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelFolders.cpp
+    Source/UI/Timeline/EditToolStrip.h
+    Source/UI/Timeline/EditToolStrip.cpp
     Source/UI/Timeline/TrackFolderFold.h
+    Source/UI/Timeline/TrackFolderIndent.h
+    Source/UI/Timeline/TrackDropPlan.cpp
+    Source/UI/Timeline/TrackDropPlan.h
+    Source/UI/Timeline/TrackDropPreview.cpp
+    Source/UI/Timeline/TrackDropPreview.h
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTakes.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.h
@@ -30,15 +38,23 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TrackFreezeUi.cpp
     Source/UI/Timeline/TrackFreezeButton.h
     Source/UI/Timeline/TrackFreezeButton.cpp
+    Source/UI/Timeline/TrackTakesButton.h
+    Source/UI/Timeline/TrackTakesButton.cpp
     Source/UI/Timeline/FrozenTrackLook.h
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentFolder.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentHeightHandle.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentTakes.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentMenu.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentActivity.cpp
+    Source/UI/Timeline/TrackActivityDot.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackListMotion.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackHeight.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelWheelScroll.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelViewFit.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelSidePane.cpp
-    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTopBarKeys.cpp
+    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTopBar.cpp
+    Source/UI/Timeline/TransportRowFold.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAutomation.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAddAutomation.cpp
     Source/UI/Timeline/TimelinePanelComponent/AddTrackPicker.cpp
@@ -47,6 +63,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h
     Source/UI/Timeline/TimelineSectionStrip/SectionDropPlan.h
     Source/UI/Timeline/TimelineSectionStrip/SectionDeleteSurvivor.h
+    Source/UI/Timeline/TimelineSectionStrip/SelectedSections.h
     Source/UI/Timeline/TimelineSectionStrip/SectionStripGeometry.h
     Source/UI/Timeline/TimelineSectionStrip/SectionStripSettings.h
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.cpp
@@ -61,6 +78,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/SectionLimitHint.h
     Source/UI/Timeline/SectionLimitHint.cpp
     Source/UI/Timeline/TimelineRulerEdgeScroll.cpp
+    Source/UI/Timeline/TimelineRulerPunch.cpp
     Source/UI/Timeline/TimelineRulerTempo.cpp
     Source/UI/Timeline/TimelineViewStateMeter.cpp
     Source/UI/Timeline/TempoChangeEditor.h

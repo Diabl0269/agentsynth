@@ -5,6 +5,7 @@
 // next to this one.
 #include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
+#include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentInternal.h"
@@ -14,8 +15,13 @@
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
+#include "MainComponentProjectTemplates.h"
+#include "MainComponentReviewChat.h"
+#include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
 #include "Timeline/AssetManager.h"
+#include "UI/Chrome/SaveTemplateDialog.h"
+#include "UI/Layout/PopupMotion.h"
 #include "UserSettings.h"
 
 namespace {
@@ -52,11 +58,16 @@ bool MainComponent::saveToFile(const juce::File& file) {
         // history (see synth::AssetManager::adoptRecordingsAssets's own comment). Safe to call
         // every save, including a resave with nothing left to adopt (a no-op — see that method).
         const auto recordingsRoot = synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName);
-        synth::AssetManager::adoptRecordingsAssets(timelineDoc, recordingsRoot, file);
+        // A take still rolling writes into the old bundle, so it ends here and its file comes along with the rest.
+        if (isRecordingActive() && currentBundleDir_ != juce::File() && file != currentBundleDir_)
+            handleRecordToggle(false);
+        const auto timelineBeforeSave = timelineDoc.toVar();
+        const auto revisionBeforeSave = timelineDoc.getRevision();
         // Save As to a different bundle: bring the clips' Audio/ + Peaks/ along, or the new project
-        // would point at files that only exist in the old one. Old files are never deleted.
-        if (synth::ProjectBundle::isBundle(currentBundleDir_))
-            synth::AssetManager::carryAssetsToBundle(timelineDoc, currentBundleDir_, file);
+        // would point at files that only exist in the old one. Old files are never deleted. BEFORE the
+        // adoption: an adopted take has an "Audio/" ref too, and must not be looked up in the old bundle.
+        synth::AssetManager::carryAssetsToBundle(timelineDoc, assetBundleDir(), file);
+        synth::AssetManager::adoptRecordingsAssets(timelineDoc, recordingsRoot, file);
 
         // The bundle carries the graph, timeline AND macros; PatchDocument comes from the graph
         // editor so the unknown-top-level-key stash a plain preset load filled is re-merged here too.
@@ -67,12 +78,16 @@ bool MainComponent::saveToFile(const juce::File& file) {
             midiRemoteDoc, audioEngine.getMixerPanLaw(), &bottomDock.getMixerPanel().getViewDoc(),
             &audioEngine.getTransport().getDocumentState(), &canvasView, &knowledgeDoc);
         if (!result.ok) {
+            // The document did not become this bundle, so its refs go back to the files they still play from.
+            if (timelineDoc.getRevision() != revisionBeforeSave && timelineDoc.fromVar(timelineBeforeSave))
+                reconcileTimelineAfterGraphChange();
             statusBar.showMessage("Save failed: " + result.message);
             return false;
         }
         // From here on this document IS a bundle, so the next take is written into it
         // (Audio/ + Peaks/) rather than into app data.
         currentBundleDir_ = file;
+        assetSourceDir_ = juce::File();
         refreshAssetRoots(); // Clip playback resolves against the bundle we just became
         // A fresh explicit save supersedes any pending autosave sidecar — project.json now carries
         // everything the sidecar would have offered to recover.
@@ -89,7 +104,10 @@ bool MainComponent::saveToFile(const juce::File& file) {
     }
 
     // Plain preset save — byte-identical to what it has always written.
-    graphEditor.savePreset(file);
+    if (!graphEditor.savePreset(file)) {
+        statusBar.showMessage("Save failed: could not write " + file.getFileName());
+        return false;
+    }
     markDocumentClean();
     setCurrentPatchName(file.getFileNameWithoutExtension());
     statusBar.showMessage("Saved: " + file.getFileNameWithoutExtension());
@@ -114,7 +132,8 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
         // don't pre-seed a sidecar, so this branch changes nothing about any existing synchronous
         // assertion — new autosave-recovery tests drive autosaveRecoveryPrompt directly instead, the
         // same idiom promptUnsavedChanges's own tests already use.
-        if (synth::ProjectBundle::hasAutosave(file)) {
+        // A bundle whose unsaved work was just discarded is not asked about again: loading it deletes that autosave.
+        if (synth::ProjectBundle::hasAutosave(file) && file != discardedAutosaveDir_) {
             juce::Component::SafePointer<MainComponent> safeThis(this);
             promptAutosaveRecovery([safeThis, file](AutosaveRecoveryChoice choice) {
                 if (auto* self = safeThis.getComponent())
@@ -147,7 +166,10 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
     // A legacy patch is not a bundle, so the document that is now open has no bundle to resave to;
     // leaving the previous bundle's path installed would make the next Cmd+S overwrite a project
     // this patch was never part of, timeline included. (The .agsproj branch above already sets
-    // currentBundleDir_ = file, so only this plain-preset tail needs the reset.)
+    // currentBundleDir_ = file, so only this plain-preset tail needs the reset.) The timeline stays,
+    // so its audio files are still in that bundle.
+    if (currentBundleDir_ != juce::File())
+        assetSourceDir_ = currentBundleDir_;
     currentBundleDir_ = juce::File();
     refreshAssetRoots();
     startFreshUndoHistory(); // opening replaces the document
@@ -165,7 +187,12 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
 // The actual bundle load (graph + timeline from `<bundleDir>/project.json`), extracted out of
 // openFromFile's bundle branch so the autosave-recovery continuation below can also reach it on
 // the Discard arm without duplicating the load/reconcile/markDocumentClean sequence.
-bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
+//
+// `asTemplate` opens the bundle as a new, untitled project (New from Template): it is read from the template folder
+// but never becomes the open bundle, so a save asks where to go and autosave never writes into the template; it is not
+// a recent project, and the audio of kept clips is copied to the unsaved-project Recordings/ so it plays and the
+// first save adopts it.
+bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTemplate) {
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // "Open without it" covers this load only
     // On screen the open comes to life as it loads: the audio gate closes, samples and wavetables decode off the
@@ -213,9 +240,16 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
         projectLoad_->graphBuilt(false);
         return false;
     }
+    assetSourceDir_ = juce::File(); // the timeline came from this bundle too
     // The engine's own pan law follows the just-loaded bundle -- absent means Balance
     // (an existing project's mix is never changed underfoot), never left at whatever the
     // previously open document happened to have.
+    if (asTemplate) {
+        synth::ProjectTemplates::stageClipAudio(
+            timelineDoc, bundleDir, synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName));
+        currentBundleDir_ = juce::File();
+        refreshAssetRoots();
+    }
     audioEngine.setMixerPanLaw(loadedPanLaw);
     // Likewise the mixer's pinned / hidden channels: absent means every column scrolling and shown. The
     // mixer is rebuilt from this by reconcileTimelineAfterGraphChange() below.
@@ -232,9 +266,10 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     // own copy (and the module cards' MIDI Learn badges) must follow before the reconcile below
     // re-resolves targets against it.
     midiLearnController_.publishAssignments();
-    // Lanes saved on the shared Automation track move to the track that plays their module, before the
+    // Lanes saved unassigned go to where their module sits, before the
     // reconcile below so it republishes (and rebinds the recorder against) the final layout.
-    moveLanesToOwningTracks();
+    timelinePanel.getAutomationLanes().forgetPlacedBlocks(); // a load is drawn in place, not glided to
+    laneHomes_->moveUnassignedLanesHome();
     // A project saved with LFO sections plays them as amount lanes from now on (once, here, not an undo step).
     migrateSectionsToAmountLanes();
     // A bus saved with its sends on the strip gets them moved onto its chain head (once, here, not an undo step).
@@ -244,10 +279,13 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory();
     markDocumentClean();
-    recentProjects.addProject(bundleDir);
-    saveRecentProjects();
-    setCurrentPatchName(bundleDir.getFileNameWithoutExtension());
-    statusBar.showMessage("Loaded: " + bundleDir.getFileNameWithoutExtension());
+    if (!asTemplate) {
+        recentProjects.addProject(bundleDir);
+        saveRecentProjects();
+    }
+    setCurrentPatchName(asTemplate ? juce::String("Untitled") : bundleDir.getFileNameWithoutExtension());
+    statusBar.showMessage(asTemplate ? "New project from template: " + bundleDir.getFileNameWithoutExtension()
+                                     : "Loaded: " + bundleDir.getFileNameWithoutExtension());
     // Covers both the welcome screen's "Open an existing project" bundle path AND its
     // recent-project rows (both go through openFromFile -> here).
     hideWelcomeScreen();
@@ -255,6 +293,8 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     MainComponentAudioImport::backfillMissingPeaks(*this);
     countUsage(synth::telemetry::Feature::ProjectOpened); // a user opened a project bundle (not during startup wiring)
     projectLoad_->graphBuilt(true); // last: the view is restored, so the reveal starts where the user will look
+    if (!asTemplate)
+        MainComponentReviewChat::showFrom(*this, bundleDir);
     return true;
 }
 
@@ -295,6 +335,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
         projectLoad_->graphBuilt(false);
         return false;
     }
+    assetSourceDir_ = juce::File();
     // Same "follows the just-loaded state" rule as loadBundleFromFile.
     audioEngine.setMixerPanLaw(loadedPanLaw);
     bottomDock.getMixerPanel().getViewDoc() = std::move(loadedMixerView);
@@ -306,8 +347,9 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     remoteEngine.resetActivePages();
     // loadAutosave just replaced midiRemoteDoc wholesale, same as loadBundleFromFile above.
     midiLearnController_.publishAssignments();
-    moveLanesToOwningTracks();      // same load-time lane move as loadBundleFromFile
-    migrateSectionsToAmountLanes(); // same load-time migration as loadBundleFromFile
+    timelinePanel.getAutomationLanes().forgetPlacedBlocks(); // a load is drawn in place, not glided to
+    laneHomes_->moveUnassignedLanesHome();                   // same load-time lane move as loadBundleFromFile
+    migrateSectionsToAmountLanes();                          // same load-time migration as loadBundleFromFile
     synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory(); // after the load mutations; the dirty flag below is set directly, not from the serial
@@ -317,7 +359,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     // rather than through the usual recompute-from-serial path.
     isDirty_ = true;
     // Rebase both autosave baselines to this instant: the in-memory state now exactly matches what
-    // the (about to be discarded) sidecar held, so nothing "new" exists to autosave yet — the next
+    // the sidecar holds, so nothing "new" exists to autosave yet — the next
     // autosave should only fire once the user edits further, same as right after an explicit save.
     lastAutosavedEditSerial_ = undoManager.getEditSerial();
     lastAutosaveMs_ = juce::Time::getMillisecondCounter();
@@ -333,6 +375,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     hideWelcomeScreen();
     countUsage(synth::telemetry::Feature::ProjectOpened); // a user restored a project from its autosave
     projectLoad_->graphBuilt(true);
+    MainComponentReviewChat::showFrom(*this, bundleDir);
     return true;
 }
 
@@ -340,19 +383,17 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
 // async autosaveRecoveryPrompt's answer.
 void MainComponent::applyAutosaveRecoveryAnswer(AutosaveRecoveryChoice choice, const juce::File& bundleDir) {
     if (choice == AutosaveRecoveryChoice::Restore) {
-        // A corrupt/invalid sidecar must not strand the user on whatever was open before, nor
-        // silently destroy the only copy of the data it held: on failure, fall back to the normal
-        // load and keep the sidecar so the user isn't left with neither the restore nor the file.
-        if (loadAutosaveFromFile(bundleDir))
-            synth::ProjectBundle::discardAutosave(bundleDir);
-        else
+        // The sidecar stays: until the next save it is the only copy on disk of the work just
+        // recovered. A corrupt/invalid one must not strand the user on whatever was open before, so
+        // that falls back to the normal load.
+        if (!loadAutosaveFromFile(bundleDir))
             loadBundleFromFile(bundleDir);
         return;
     }
-    // Discard: the sidecar is stale/unwanted either way, so it goes before the normal load runs —
-    // a load failure here must not leave a discarded-but-still-on-disk sidecar behind.
-    synth::ProjectBundle::discardAutosave(bundleDir);
-    loadBundleFromFile(bundleDir);
+    // Discard: the sidecar goes once the saved project is really open. If that load fails, the
+    // sidecar may be the only readable copy left, and the next open offers it again.
+    if (loadBundleFromFile(bundleDir))
+        synth::ProjectBundle::discardAutosave(bundleDir);
 }
 
 // The real dialog behind the has-autosave branch of openFromFile, same async/test-hook shape as
@@ -550,6 +591,12 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
         return;
     }
 
+    // A running take is unsaved work of THIS document: it ends and becomes a clip before anything asks or
+    // replaces, or it would be lost, or land in the document that opens next.
+    if (isRecordingActive())
+        handleRecordToggle(false);
+    discardedAutosaveDir_ = juce::File(); // an earlier Discard whose action never went ahead
+
     // Wrapped ONCE here so every arm below that actually goes ahead (not-dirty,
     // Discard, Save-succeeded) bumps documentGeneration_ right before replacing the document — never
     // on Cancel, a failed Save, or a cancelled Save chooser, all of which return without calling
@@ -560,7 +607,8 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
         proceed();
     };
 
-    if (!isDirty_) {
+    // isDirty_ follows an async broadcast, so an edit made just now (the take above) shows in the serial first.
+    if (!isDirty_ && undoManager.getEditSerial() == savedEditSerial_) {
         proceedAndBumpGeneration();
         return;
     }
@@ -620,11 +668,10 @@ void MainComponent::applyUnsavedChangesAnswer(UnsavedChangesChoice choice, std::
     case UnsavedChangesChoice::Cancel:
         return;
     case UnsavedChangesChoice::Discard:
-        // The user just explicitly said to throw these changes away — a pending autosave sidecar
-        // holds exactly that same discarded content, so leaving it behind would prompt to "recover"
-        // it again next time this bundle is opened. discardAutosave() is a safe no-op when
-        // currentBundleDir_ is empty (never-yet-saved project) or has no sidecar.
-        synth::ProjectBundle::discardAutosave(currentBundleDir_);
+        // The autosave sidecar holds the discarded content, so it must go or the next open would offer
+        // it again. Not yet, though: `proceed` may only open a chooser, and cancelling that keeps this
+        // document. dropDiscardedAutosave() runs once the document is replaced.
+        discardedAutosaveDir_ = currentBundleDir_;
         proceed();
         return;
     case UnsavedChangesChoice::Save:
@@ -636,4 +683,100 @@ void MainComponent::applyUnsavedChangesAnswer(UnsavedChangesChoice choice, std::
         });
         return;
     }
+}
+
+// Deletes the autosave the user gave up by answering Discard; only once its document is replaced or gone.
+void MainComponent::dropDiscardedAutosave() {
+    if (discardedAutosaveDir_ == juce::File())
+        return;
+    synth::ProjectBundle::discardAutosave(discardedAutosaveDir_);
+    discardedAutosaveDir_ = juce::File();
+}
+
+// ---- Project templates: Save as Template and New from Template (the list is in MainComponentAddList.cpp) ----
+// A save never touches the open document (no bundle path, no recent entry, no clean flag, no clip rewrite); the new
+// project is loaded through the same bundle load an Open uses, then cut loose from the template folder.
+
+bool MainComponentProjectTemplates::available(const MainComponent& mc) { return mc.ownedAudioEngine != nullptr; }
+
+synth::TemplateSaveResult MainComponentProjectTemplates::saveNow(MainComponent& mc, const juce::File& dir,
+                                                                 const juce::String& name, bool keepClips,
+                                                                 bool replace) {
+    const synth::ViewDoc canvasView = mc.graphEditor.getViewDoc();
+    const synth::KnowledgeProjectDoc knowledgeDoc = mc.aiChatComponent.getKnowledgeStore().projectDoc();
+    const synth::TemplateSource source{mc.audioEngine.getGraph(),
+                                       mc.timelineDoc,
+                                       mc.graphEditor.getPatchDocument(),
+                                       mc.graphEditor.getMacros(),
+                                       mc.midiRemoteDoc,
+                                       mc.audioEngine.getMixerPanLaw(),
+                                       &mc.bottomDock.getMixerPanel().getViewDoc(),
+                                       &mc.audioEngine.getTransport().getDocumentState(),
+                                       &canvasView,
+                                       &knowledgeDoc,
+                                       mc.assetBundleDir(),
+                                       synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName)};
+    return synth::ProjectTemplates::save(dir, name, keepClips, replace, source);
+}
+
+namespace {
+void reportSave(MainComponent& mc, const synth::TemplateSaveResult& result) {
+    if (result.ok())
+        mc.getStatusBar().showMessage("Saved template \"" + result.name + "\"");
+    else
+        mc.getStatusBar().showMessage("Template not saved - " + result.message);
+}
+
+// A taken name asks before it replaces; Cancel leaves the old template alone.
+void askReplace(juce::Component::SafePointer<MainComponent> safe, juce::String name, bool keepClips) {
+    auto* window = new juce::AlertWindow("Replace template?", "A template named \"" + name + "\" already exists.",
+                                         juce::AlertWindow::NoIcon);
+    window->addButton("Replace", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    synth::ui::PopupMotion::attach(*window);
+    window->enterModalState(true, juce::ModalCallbackFunction::create([safe, window, name, keepClips](int result) {
+                                const std::unique_ptr<juce::AlertWindow> owned(window);
+                                if (result != 1 || safe == nullptr)
+                                    return;
+                                reportSave(*safe, MainComponentProjectTemplates::saveNow(
+                                                      *safe, synth::ProjectTemplates::getDefaultTemplatesDirectory(),
+                                                      name, keepClips, true));
+                            }),
+                            false);
+}
+} // namespace
+
+void MainComponentProjectTemplates::saveAsTemplate(MainComponent& mc) {
+    if (!available(mc))
+        return;
+    const auto current = mc.currentPatchName_;
+    const juce::String suggested =
+        (current.isEmpty() || current == "Untitled" || current == "Default") ? juce::String("My template") : current;
+    auto built = std::make_shared<synth::ui::SaveTemplateWindow>(synth::ui::buildSaveTemplateWindow(suggested));
+    juce::Component::SafePointer<MainComponent> safe(&mc);
+    synth::ui::PopupMotion::attach(*built->window);
+    built->window->enterModalState(true, juce::ModalCallbackFunction::create([safe, built](int result) {
+                                       const bool keepClips = built->wantsClips();
+                                       const auto typed = built->window->getTextEditorContents("name");
+                                       const std::unique_ptr<juce::AlertWindow> closing(std::move(built->window));
+                                       if (result != 1 || safe == nullptr)
+                                           return;
+                                       const auto dir = synth::ProjectTemplates::getDefaultTemplatesDirectory();
+                                       const auto saved = saveNow(*safe, dir, typed, keepClips, false);
+                                       if (saved.status == synth::TemplateSaveStatus::NameTaken)
+                                           askReplace(safe, saved.name, keepClips);
+                                       else
+                                           reportSave(*safe, saved);
+                                   }),
+                                   false);
+}
+
+void MainComponentProjectTemplates::newFromTemplate(MainComponent& mc, const juce::File& bundle) {
+    if (!available(mc))
+        return;
+    juce::Component::SafePointer<MainComponent> safe(&mc);
+    mc.guardUnsavedChanges("New from template", [safe, bundle] {
+        if (safe != nullptr)
+            safe->loadBundleFromFile(bundle, /*asTemplate=*/true);
+    });
 }

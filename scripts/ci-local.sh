@@ -37,6 +37,8 @@
 #      strict ratchet baseline, run directly (not just its unit test).
 #   5c2. scripts/check-block-loops.sh against the real tree -- the Lint job's "Check block loops" step: DSP
 #      tests that step a signal in whole blocks without clamping the last one, plus a shrink-only baseline.
+#   5c3. scripts/check-child-mouse-listeners.sh against the real tree -- the Lint job's "Check child mouse
+#      listeners" step: a mouse handler that reads a child's event in a class never added as its listener.
 #   5d. scripts/check-header-reach.sh against the real tree -- the Lint job's "Check header reach"
 #      step: how many .cpp files reach each header, capped per header + strict ratchet baseline,
 #      run directly (not just its unit test).
@@ -236,7 +238,7 @@ for arg in "$@"; do
     esac
 done
 
-CORES="$( (command -v nproc >/dev/null 2>&1 && nproc) || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+CORES="$( (command -v nproc >/dev/null 2>&1 && nproc) || sysctl -n hw.ncpu 2>/dev/null || /usr/sbin/sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 
 step() {
     end_step
@@ -371,8 +373,9 @@ step "Guards: UTF-8 literals, file sizes, cache budget, function sizes, header c
 SLOW_GUARDS=" check-docs check-doc-paths check-tests-in-cmake check-incomplete-unique-ptr check-unity-clashes "
 guard_specs=()
 for g in utf8-literal-check check-file-sizes check-unity-clashes ci-cache-budget check-function-sizes \
-    check-header-comments check-comment-provenance check-fixed-waits check-block-loops check-header-reach \
-    check-incomplete-unique-ptr check-wording check-docs check-doc-paths check-tests-in-cmake check-timer-gates; do
+    check-header-comments check-comment-provenance check-fixed-waits check-block-loops check-child-mouse-listeners \
+    check-header-reach check-incomplete-unique-ptr check-wording check-docs check-doc-paths check-tests-in-cmake \
+    check-timer-gates; do
     if [ "$FAST" = true ] && [[ "$SLOW_GUARDS" == *" $g "* ]]; then continue; fi
     guard_specs+=("$g::bash scripts/$g.sh")
 done
@@ -461,6 +464,12 @@ step "Configure ($BUILD_DIR)"
 # Linux job does, for compile coverage). This is the pre-push gate, so catching a harness that
 # stopped compiling BEFORE the push is worth the extra targets; ccache makes repeat runs cheap.
 cmake_args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DENABLE_AI_HARNESS=ON -DAGENTSYNTH_AUTOMATION=ON)
+# A removed SDK (Xcode update) in a cached configure fails the juceaide build (FRO3200).
+# shellcheck source=scripts/lib/stale-sdk.sh
+source "$REPO_ROOT/scripts/lib/stale-sdk.sh"
+for dir in "$BUILD_DIR" "$BUILD_DIR-ci-flags"; do
+    stale_sdk_drop_cache "$dir"
+done
 # Only pick a generator on the FIRST configure. Once build-ci-local/CMakeCache.txt exists, CMake
 # is locked to whatever generator created it -- re-passing -G Ninja against an existing Makefiles
 # (or vice versa) cache is a hard "does not match the generator used previously" error with no

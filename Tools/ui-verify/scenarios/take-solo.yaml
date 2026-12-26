@@ -1,0 +1,40 @@
+# Feature FRO2867: each take lane has an S that plays only that take; press it again for the composite.
+#
+# What a user does:
+#   1. Opens a project whose Vocal track holds three loop-recording passes (the composite plays take 3) and opens the
+#      take lanes from the Takes button in the track header.
+#   2. Presses the S on the Take 2 lane: the S lights in the solo yellow, the track plays only take 2 and the composite
+#      clip on the track row reads "Take 2 (solo)".
+#   3. Presses the S on Take 2 again: it goes plain and the composite plays again.
+# Never run take-comping-swipe.yaml for this: it overwrites a folder a project was saved in.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: take-solo
+steps:
+  - copyFixture: {name: take-comping-3.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - click: {id: "Show takes of Vocal, 3 takes"}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Solo Take 2 of Vocal", visible: true, within_ms: 3000}
+  - expect: {id: timelineClipPitches, clipPlayed: "Vocal:Audio/take-3.wav,0.000,8.000", clipLabels: "Take 3", within_ms: 2000}
+  - screenshot: {name: lanes-open-composite}
+  - glide: {name: solo-take-2, do: {click: {id: "Solo Take 2 of Vocal"}}}
+  - wait: {}
+  - mark: {check: 1, name: take-2-soloed}
+  - expect: {id: "Solo Take 2 of Vocal", toggleState: true, within_ms: 3000}
+  - expect: {id: timelineClipPitches, clipPlayed: "Vocal:Audio/take-2.wav,0.000,8.000", clipLabels: "Take 2 (solo)", within_ms: 2000}
+  - screenshot: {name: take-2-soloed}
+  - glide: {name: unsolo-take-2, do: {click: {id: "Solo Take 2 of Vocal"}}}
+  - wait: {}
+  - mark: {check: 2, name: take-unsoloed}
+  - expect: {id: "Solo Take 2 of Vocal", toggleState: false, within_ms: 3000}
+  - expect: {id: timelineClipPitches, clipPlayed: "Vocal:Audio/take-3.wav,0.000,8.000", clipLabels: "Take 3", within_ms: 2000}
+  - screenshot: {name: take-unsoloed}

@@ -294,7 +294,7 @@ mixed, 2 of 3 modules", with the module names after it when there are three or f
 module it switches with its state and what a click does ("Poly: Oscillator on, Filter off. Click to switch both on";
 a long list is cut to "and N more"). The card header's Edit button ("Edit Layout", a pencil) is the last Tab stop on
 the face, opens the same Edit Layout as the menu item and is reached from the card by the Open Card Editor key
-(E, rebindable); the expand chevron's tooltip reads "Show the modules inside". Add control rows read "<name>, <module>,
+(E, rebindable; on a focused Macros knob the key opens [that controller's settings](../layout/macro-controller-settings.md)); the expand chevron's tooltip reads "Show the modules inside". Add control rows read "<name>, <module>,
 N of M". The app's accessibility coverage check passes with no new exemption.
 
 ## Docs updates (when built)

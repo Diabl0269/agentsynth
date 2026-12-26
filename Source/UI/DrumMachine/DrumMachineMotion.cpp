@@ -2,10 +2,11 @@
 // the playing playhead reaches it, and rows grow in or out when "Show all drums" changes them. All of it is
 // time-bounded (an AnimationDriver that stops itself), lands in its final state at once when the grid is not on screen
 // or Animations is Off, and under Reduce Motion becomes a plain 80 ms fade. docs/layout/animation.md#motion-rules.
-// The velocity glide (an undo or redo easing a hit's fill and accent tick, 160 ms, on the shared KeyedPointTween) is at
-// the end of this file: a live edit never glides, Reduce Motion fades, Animations Off lands plain.
+// The glides of a hit's block (its loudness after an undo, its place on another grid) are in DrumMachineBlocks.cpp.
 
+#include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
+#include "DrumSelectionState.h"
 
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
@@ -33,24 +34,25 @@ juce::Rectangle<int> DrumMachineComponent::rectForKey(drumgrid::CellKey key) con
 }
 
 // `delayMs` holds a growing hit back (the left-to-right stagger of an idea); it draws nothing until its time.
-void DrumMachineComponent::beginHitMotion(drumgrid::CellKey key, bool growing, int velocity, double delayMs) {
+void DrumMachineComponent::beginHitMotion(drumgrid::CellKey key, bool growing, const drumgrid::CellHits& hits,
+                                          double delayMs) {
     if (!motionAllowed())
         return;
-    hitMotions_[key] = {nowMs() + delayMs, growing, velocity};
+    hitMotions_[key] = {nowMs() + delayMs, growing, hits};
     staggerTailMs_ = std::max(staggerTailMs_, delayMs);
     startMotionClock();
 }
 
-void DrumMachineComponent::startLeavingHits(const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous,
-                                            double stepBeats) {
+// Only the cells none of whose notes is left: a note the new grid still shows slides there instead (glideBlocks).
+void DrumMachineComponent::startLeavingHits(const CellIndex& previous, double stepBeats) {
     if (!motionAllowed())
         return;
+    const auto kept = drumgrid::noteIds(cells_);
     for (const auto& [key, hits] : previous) {
         const int pitch = static_cast<int>(key / 1000000);
-        if (hits.velocity <= 0 || rowOfPitch(pitch) < 0)
+        if (hits.velocity <= 0 || rowOfPitch(pitch) < 0 || drumgrid::holdsAny(hits, kept))
             continue;
-        leavingHits_.push_back(
-            {pitch, static_cast<double>(key % 1000000) * stepBeats, stepBeats, hits.velocity, nowMs()});
+        leavingHits_.push_back({pitch, static_cast<double>(key % 1000000) * stepBeats, stepBeats, hits, nowMs()});
     }
     if (!leavingHits_.empty())
         startMotionClock();
@@ -115,6 +117,10 @@ float DrumMachineComponent::hitScaleAt(drumgrid::CellKey key, float& alphaOut) c
         return 1.0f;
     const float p = juce::jlimit(0.0f, 1.0f, static_cast<float>((nowMs() - it->second.startMs) / hitMotionDuration()));
     const bool growing = it->second.growing;
+    if (it->second.settling) {
+        alphaOut = 0.55f + 0.45f * p;
+        return 1.0f;
+    }
     if (prefersReducedMotion()) {
         alphaOut = growing ? p : 1.0f - p;
         return 1.0f;
@@ -158,8 +164,17 @@ void DrumMachineComponent::finishMotionsForTest() {
     ghostFades_.clear();
     changed_.clear();
     changeAnim_.stop(vblank_);
+    selection_->fade.stop(vblank_);
+    selection_->previewFade.stop(vblank_);
+    if (gesture_.kind != Gesture::Kind::CopyDrag)
+        selection_->preview.clear();
+    selection_->leaving.clear();
+    selection_->alpha = selection_->previewAlpha = 1.0f;
     velocityTween_.completeForTest();
+    blockTween_.completeForTest();
+    focusStepIn_.completeForTest();
     laneAnim_.completeForTest();
+    laneScroller_->finishMotionForTest();
     rowAnim_.completeForTest();
     if (edgeAnim_.isRunning()) {
         edgeAnim_.completeForTest();
@@ -193,59 +208,6 @@ void DrumMachineComponent::finishRowMotion() {
             focus_.row = static_cast<int>(i);
     layoutRows();
     repaint();
-}
-
-//==============================================================================
-// What a hit is drawn from: x its velocity (the fill's height), y how strongly the accent tick shows (0 or 1 at rest).
-juce::Point<float> DrumMachineComponent::drawnHit(drumgrid::CellKey key, int velocity) const {
-    const juce::Point<float> resting{static_cast<float>(velocity), drumgrid::isAccent(velocity) ? 1.0f : 0.0f};
-    auto drawn = velocityTween_.drawnAt(key, resting);
-    drawn.y = juce::jlimit(0.0f, 1.0f, drawn.y);
-    return drawn;
-}
-
-// Called by rebuildCells on the same grid, with the cells as they were. Only a restore glides a changed velocity; any
-// other change lands at once (and forgets a glide still running on that cell).
-void DrumMachineComponent::glideChangedVelocities(
-    const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous) {
-    for (const auto& [key, hits] : cells_) {
-        const auto old = previous.find(key);
-        if (old == previous.end() || old->second.velocity == hits.velocity)
-            continue; // new cells grow in (hit motion); an unchanged one keeps any glide it is in
-        if (!glideRestore_ || old->second.velocity <= 0 || hits.velocity <= 0) {
-            velocityTween_.erase(key);
-            continue;
-        }
-        const auto from = velocityTween_.drawnAt(
-            key, {static_cast<float>(old->second.velocity), drumgrid::isAccent(old->second.velocity) ? 1.0f : 0.0f});
-        velocityTween_.retarget(
-            key, from, {static_cast<float>(hits.velocity), drumgrid::isAccent(hits.velocity) ? 1.0f : 0.0f}, true);
-    }
-    for (const auto& [key, hits] : previous)
-        if (cells_.count(key) == 0)
-            velocityTween_.erase(key);
-}
-
-float DrumMachineComponent::drawnVelocityForTest(int row, int step) const {
-    if (slotIndexForRow(row) < 0)
-        return 0.0f;
-    const auto key = drumgrid::cellKey(slots_[static_cast<size_t>(row)].lane.pitch, step);
-    const auto found = cells_.find(key);
-    return found == cells_.end() ? 0.0f : drawnHit(key, found->second.velocity).x;
-}
-
-float DrumMachineComponent::velocityAlphaForTest(int row, int step) const {
-    return slotIndexForRow(row) < 0
-               ? 1.0f
-               : velocityTween_.alphaFor(drumgrid::cellKey(slots_[static_cast<size_t>(row)].lane.pitch, step));
-}
-
-float DrumMachineComponent::accentTickForTest(int row, int step) const {
-    if (slotIndexForRow(row) < 0)
-        return 0.0f;
-    const auto key = drumgrid::cellKey(slots_[static_cast<size_t>(row)].lane.pitch, step);
-    const auto found = cells_.find(key);
-    return found == cells_.end() ? 0.0f : drawnHit(key, found->second.velocity).y;
 }
 
 } // namespace synth::ui

@@ -1,5 +1,8 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AI/AccountUsage.h"
+#include "AI/PlanRejectionReasons.h"
+#include "AIChatComponentEditWatch.h"
+#include "AIChatComponentSteer.h"
 
 namespace synth {
 
@@ -32,7 +35,10 @@ mcp::AgentAskTarget& AIChatComponent::agentAskTarget() { return *agentAsks_; }
 
 // Not every replacement goes through the project load (setProjectLoading): New and a preset replace the document at
 // once, so MainComponent's unsaved-changes gate tells the chat here too.
-void AIChatComponent::documentReplacing() { agentAsks_->cleared(); }
+void AIChatComponent::documentReplacing() {
+    agentAsks_->cleared();
+    steer_->leave();
+}
 
 // The reasons a request is not sent. Busy covers a song plan waiting for Build too: the chat reads any new message as a
 // change to that plan, which would re-plan (and then build) a song the agent never asked for.
@@ -149,8 +155,18 @@ void AIChatComponent::AgentAsks::answered(std::optional<size_t> answer, const AI
         finish(State::done, text);
         return;
     }
+    // Nobody is there to press Recalculate, so an answer the person's own edit got in the way of ends here.
+    const auto endedByEdit = [&] {
+        if (!EditWatch::offers(data))
+            return false;
+        finish(State::failed, data.planEdits->changed +
+                                  " changed while the AI was working, so nothing was applied. Send the request again.");
+        return true;
+    };
+    if (endedByEdit())
+        return;
     if (!data.planOk) {
-        finish(State::failed, data.text.isNotEmpty() ? data.text : data.planPreviewLines.joinIntoString(" "));
+        finish(State::failed, (data.text + " " + data.planPreviewLines.joinIntoString(" ")).trim());
         return;
     }
     auto lines = data.planPreviewLines.joinIntoString("; ").trim();
@@ -158,6 +174,8 @@ void AIChatComponent::AgentAsks::answered(std::optional<size_t> answer, const AI
         lines << '.';
     const bool spent = chat.aiService.isCurrentProviderHosted();
     if (!chat.applyEditPlan(*answer)) {
+        if (endedByEdit())
+            return;
         finish(State::failed, chat.messages.back().text);
         return;
     }
@@ -206,7 +224,7 @@ void AIChatComponent::AgentAsks::songFinished(const SongSession& session,
         finish(State::done,
                "Built the song \"" + session.reply.plan.title + "\" into the project as one undo step (" +
                    juce::String(tracks) + (tracks == 1 ? " track)." : " tracks)."),
-               session.reply.units);
+               session.steering != nullptr ? session.steering->usesSpent() : session.reply.units);
         return;
     }
     case Kind::quotaExceeded:
@@ -220,9 +238,12 @@ void AIChatComponent::AgentAsks::songFinished(const SongSession& session,
         finish(State::failed, "Cancelled in the AI chat.");
         return;
     case Kind::rejected:
-        finish(State::failed, "The song was built but could not be applied to the project: " + outcome.message);
+        finish(State::failed,
+               planrejection::couldNot("The song was built but could not be applied to the project", outcome.message));
         return;
     case Kind::failed:
+    case Kind::superseded:
+    case Kind::held:
         break;
     }
     finish(State::failed, outcome.message.isNotEmpty() ? outcome.message : juce::String("The build could not finish."));

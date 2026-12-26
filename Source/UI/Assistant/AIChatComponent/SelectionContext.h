@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Transport/BarSpan.h"
 #include <cmath>
 #include <juce_core/juce_core.h>
 #include <optional>
@@ -8,31 +9,66 @@
 
 namespace synth::selectionctx {
 
-/** The kinds of selection a message can carry (`pinned`: a part the user asked about by name, a knob or a strip;
- * `point`: a numbered box the user drew over the project, up to three, in number order; `preset`, `sample`: one the
- * user added from the + menu, in the order added; `project`: the whole project), in the order their chips and block
- * lines appear. */
-enum class Kind { cards, clips, bars, tracks, notes, pinned, point, preset, sample, project };
+/** The kinds of selection a message can carry (`automation`: selected points of automation lanes; `marker`: the
+ * timeline marker pressed last; `control`: the knob, fader or switch touched last, which follows the user until it is
+ * sent or removed; `pinned`: a part the user asked about by name, a knob or a strip; `point`: a numbered box the user
+ * drew over the project, up to nine, in number order; `preset`, `sample`: one the user added from the + menu, in the
+ * order added; `project`: the whole project), in the order their chips and block lines appear. */
+enum class Kind {
+    cards,
+    clips,
+    bars,
+    tracks,
+    notes,
+    automation,
+    sections,
+    marker,
+    control,
+    pinned,
+    point,
+    preset,
+    sample,
+    project
+};
 
 /** True for what the user adds from the + menu (a preset, a sample, the whole project): outside the live selection. */
 constexpr bool isAdded(Kind kind) { return kind == Kind::preset || kind == Kind::sample || kind == Kind::project; }
 
 /** How many points one message carries. */
-constexpr int kMaxPoints = 3;
+constexpr int kMaxPoints = 9; // one digit each: a reply links "7" to the seventh box
 
 /** One kind of selection: `full` is everything it names on one line ("Filter, Reverb", "9-16 on Bass, Lead");
- *  `number` is a point's 1..3 and 0 for every other kind; `detail` is the extra words only the block carries (a
- *  preset's modules, a sample's length), empty for most kinds. */
+ *  `number` is a point's 1..9 and 0 for every other kind; `detail` is the extra words only the block carries (a
+ *  preset's modules, a sample's length), empty for most kinds; `id` says which control or marker it is whatever it is
+ *  called now, and never leaves the app. */
 struct Part {
     Kind kind = Kind::cards;
     juce::String full;
     int number = 0;
     juce::String detail;
+    juce::String id = {};
+    /** A live part naming several things: each on its own, with its id, so one of them can be left out of the chip. */
+    std::vector<Part> items = {};
     bool operator==(const Part& other) const {
-        return kind == other.kind && full == other.full && number == other.number && detail == other.detail;
+        return kind == other.kind && full == other.full && number == other.number && detail == other.detail &&
+               id == other.id && items == other.items;
     }
     bool operator!=(const Part& other) const { return !(*this == other); }
+    /** The same thing selected, whatever its name is now: what hides a chip that was sent or removed. */
+    bool isStill(const Part& other) const {
+        return id.isNotEmpty() || other.id.isNotEmpty() ? kind == other.kind && id == other.id : *this == other;
+    }
 };
+
+/** Which thing a part is, whatever it is called now: its id, else (no project thing behind it) its kind and words. */
+inline juce::String keyOf(const Part& part) {
+    return part.id.isNotEmpty() ? part.id : juce::String((int)part.kind) + ":" + part.full;
+}
+
+/** The ids of a clip's, a track's and a card's (by its node's uuid) live item and pin. */
+inline juce::String clipKey(std::int64_t id) { return "clip:" + juce::String(id); }
+inline juce::String trackKey(std::int64_t id) { return "track:" + juce::String(id); }
+inline juce::String cardKey(const juce::String& nodeUuid) { return "node:" + nodeUuid; }
 
 /** What is selected in the project: at most one part per kind, in Kind order. Empty: nothing is selected. */
 struct Snapshot {
@@ -66,6 +102,14 @@ inline juce::String headOf(Kind kind) {
         return "Tracks: ";
     case Kind::notes:
         return "Notes: ";
+    case Kind::automation:
+        return "Automation: ";
+    case Kind::sections:
+        return "Sections: ";
+    case Kind::marker:
+        return "Marker: ";
+    case Kind::control:
+        return "Control: ";
     case Kind::pinned:
         return "About: ";
     case Kind::point:
@@ -96,14 +140,14 @@ inline const juce::String& endMarker() {
 
 // ---- Building parts from what the app holds (pure: the app reads the names, these word them).
 
-/** The bars a beat span covers, counted from 1 ("9-16"): the bar the start falls in to the bar holding the last beat.
- */
-inline std::pair<int, int> barSpan(double startBeat, double endBeat, double beatsPerBar) {
-    const double perBar = beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-    const int first = (int)std::floor(startBeat / perBar + 1.0e-9) + 1;
-    const int last = juce::jmax(first, (int)std::ceil(endBeat / perBar - 1.0e-9));
-    return {first, last};
+/** The bars a beat span covers, counted from 1 ("9-16"): the bar the start falls in to the bar holding the last beat,
+ * through the song's time signature changes (`meter` null = 4/4). */
+inline std::pair<int, int> barSpan(double startBeat, double endBeat, const TempoMapData* meter) {
+    return {(int)bars::numberAt(meter, startBeat), (int)bars::lastNumber(meter, startBeat, endBeat)};
 }
+
+/** The bar `beat` falls in, counted from 1 (`meter` null = 4/4). */
+inline int barOf(double beat, const TempoMapData* meter) { return (int)bars::numberAt(meter, beat); }
 
 inline juce::String barsText(std::pair<int, int> span) {
     return span.first == span.second ? juce::String(span.first)
@@ -153,12 +197,54 @@ inline std::optional<Part> tracksPart(const juce::StringArray& tracks) {
     return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::tracks, full});
 }
 
-inline std::optional<Part> notesPart(int count, const juce::String& clipName) {
+/** The selected notes of the open clip: "4 notes in Bass", and one alone by its pitch, "C3 note in Bass" (`onlyNote`,
+ *  empty when it is not known), with `id` telling it from another note of that pitch. */
+inline std::optional<Part> notesPart(int count, const juce::String& clipName, const juce::String& onlyNote = {},
+                                     const juce::String& id = {}) {
     if (count <= 0)
         return std::nullopt;
     const auto clip = oneLine(clipName);
-    return Part{Kind::notes, juce::String(count) + (count == 1 ? " note" : " notes") +
-                                 (clip.isEmpty() ? juce::String() : " in " + clip)};
+    const bool named = count == 1 && onlyNote.isNotEmpty();
+    return Part{Kind::notes,
+                (named ? onlyNote + " note" : juce::String(count) + (count == 1 ? " note" : " notes")) +
+                    (clip.isEmpty() ? juce::String() : " in " + clip),
+                0,
+                {},
+                named ? id : juce::String()};
+}
+
+/** "3 points in Cutoff on Filter, bars 5-6": what is selected in one automation lane. */
+inline juce::String pointsText(int count, const juce::String& laneName, std::pair<int, int> bars) {
+    const auto lane = oneLine(laneName);
+    return juce::String(count) + (count == 1 ? " point" : " points") +
+           (lane.isEmpty() ? juce::String() : " in " + lane) + (bars.first == bars.second ? ", bar " : ", bars ") +
+           barsText(bars);
+}
+
+inline std::optional<Part> automationPart(const juce::StringArray& lanes) {
+    return lanes.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::automation, lanes.joinIntoString("; ")});
+}
+
+inline std::optional<Part> sectionsPart(const std::vector<ClipRef>& sections) {
+    juce::StringArray each;
+    for (const auto& section : sections) {
+        const auto name = oneLine(section.name);
+        each.add((name.isEmpty() ? juce::String("Section") : name) + ", bars " + barsText(section.bars));
+    }
+    return each.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::sections, each.joinIntoString("; ")});
+}
+
+/** The timeline marker pressed last; `id` stays the same when it is renamed or moved. */
+inline std::optional<Part> markerPart(const juce::String& name, int bar, const juce::String& id) {
+    const auto text = oneLine(name);
+    return Part{
+        Kind::marker, (text.isEmpty() ? juce::String("Marker") : text) + ", bar " + juce::String(bar), 0, {}, id};
+}
+
+/** The control touched last, by the words a pinned one has ("Cutoff on Filter"). None when it has none. */
+inline std::optional<Part> controlPart(const juce::String& label, const juce::String& id) {
+    const auto full = oneLine(label);
+    return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::control, full, 0, {}, id});
 }
 
 /** A part the user asked about by right-clicking it: `name` ("Cutoff on Filter"), on one line. None when it is empty.
@@ -168,7 +254,7 @@ inline std::optional<Part> pinnedPart(const juce::String& name) {
     return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::pinned, full});
 }
 
-/** A point the user drew a box for: `number` 1..3, `name` on one line ("Filter, Reverb, cable"). None when it is empty
+/** A point the user drew a box for: `number` 1..9, `name` on one line ("Filter, Reverb, cable"). None when it is empty
  * or the number is out of range. */
 inline std::optional<Part> pointPart(int number, const juce::String& name) {
     const auto full = oneLine(name);
@@ -222,7 +308,14 @@ inline juce::String chipText(const Part& part) {
     case Kind::tracks:
         return (several ? "Tracks: " : "Track: ") + part.full;
     case Kind::notes:
+    case Kind::automation:
         return part.full;
+    case Kind::sections:
+        return (part.full.contains("; ") ? "Sections: " : "Section: ") + part.full;
+    case Kind::marker:
+        return "Marker: " + part.full;
+    case Kind::control:
+        return "Control: " + part.full;
     case Kind::pinned:
         return "About: " + part.full;
     case Kind::point:
@@ -244,12 +337,16 @@ inline juce::String chipShortText(const Part& part) {
     case Kind::cards:
     case Kind::clips:
     case Kind::tracks:
+    case Kind::sections:
+    case Kind::marker:
+    case Kind::control:
     case Kind::pinned:
     case Kind::preset:
     case Kind::sample:
         return part.full;
     case Kind::bars:
     case Kind::notes:
+    case Kind::automation:
     case Kind::point:
     case Kind::project:
         return {};
@@ -269,7 +366,14 @@ inline juce::String fullText(const Part& part) {
     case Kind::tracks:
         return "Selected tracks: " + part.full;
     case Kind::notes:
+    case Kind::automation:
         return "Selected " + part.full;
+    case Kind::sections:
+        return (part.full.contains("; ") ? "Selected sections: " : "Selected section: ") + part.full;
+    case Kind::marker:
+        return "Marker clicked last: " + part.full;
+    case Kind::control:
+        return "Control used last: " + part.full;
     case Kind::pinned:
         return "Asked about: " + part.full;
     case Kind::point:
@@ -309,7 +413,7 @@ inline juce::String build(const Snapshot& snapshot, const juce::String& field) {
     return block + field;
 }
 
-/** One block line "Point 2: Bass, bars 33-48" as its part; none for any other line (or a number outside 1..3). */
+/** One block line "Point 2: Bass, bars 33-48" as its part; none for any other line (or a number outside 1..9). */
 inline std::optional<Part> parsePoint(const juce::String& line) {
     if (!line.startsWith(headOf(Kind::point)))
         return std::nullopt;
@@ -352,8 +456,9 @@ inline std::optional<Parsed> parse(const juce::String& text) {
             parsed.snapshot.parts.push_back(*point);
             continue;
         }
-        for (const auto kind : {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes, Kind::pinned,
-                                Kind::preset, Kind::sample, Kind::project})
+        for (const auto kind :
+             {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes, Kind::automation, Kind::sections,
+              Kind::marker, Kind::control, Kind::pinned, Kind::preset, Kind::sample, Kind::project})
             if (line.startsWith(headOf(kind))) {
                 auto rest = line.substring(headOf(kind).length());
                 juce::String detail;

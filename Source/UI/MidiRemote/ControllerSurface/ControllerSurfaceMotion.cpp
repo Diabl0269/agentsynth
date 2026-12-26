@@ -37,57 +37,82 @@ ControllerSurfaceComponent::pictureDepartures(const std::vector<CellModel>& keep
 
 void ControllerSurfaceComponent::startCellMotion(std::vector<Departure> departures,
                                                  const std::vector<juce::String>& previousIds, bool animate) {
-    arriving_.clear();
     if (!animate) {
         landMotion();
         return;
     }
     motionReduced_ = prefersReducedMotion();
+    const double now = juce::Time::getMillisecondCounterHiRes();
     for (auto& departure : departures) {
         auto* ghost = ghosts_.add(
             new cm::ShrinkGhost(std::move(departure.image), departure.bounds, departure.axis, motionReduced_));
+        ghostStartMs_.push_back(now);
         content_.addAndMakeVisible(ghost);
+        motionStartMs_ = now;
     }
-    for (auto* cell : cells_)
-        if (std::find(previousIds.begin(), previousIds.end(), cell->getControlId()) == previousIds.end())
-            arriving_.emplace_back(cell);
-    if (ghosts_.isEmpty() && arriving_.empty())
+    // Entrances already running keep their start: a rebuild (the next detected control) must not cut them.
+    std::map<juce::String, Arrival> arrivals;
+    for (auto* cell : cells_) {
+        const auto id = cell->getControlId();
+        if (const auto running = arrivals_.find(id); running != arrivals_.end()) {
+            arrivals.insert(*running);
+        } else if (std::find(previousIds.begin(), previousIds.end(), id) == previousIds.end()) {
+            arrivals[id] = {now, 0.0f};
+            motionStartMs_ = now;
+        }
+    }
+    arrivals_ = std::move(arrivals);
+    if (ghosts_.isEmpty() && arrivals_.empty())
         return;
 
-    motionStartMs_ = juce::Time::getMillisecondCounterHiRes();
-    applyMotionFrame(0.0f);
+    applyMotionFrame(now);
+    const int duration = motionReduced_ ? cm::kReducedMs : cm::kGrowMs;
+    const int remaining = juce::jmax(1, duration - juce::roundToInt(now - motionStartMs_));
     motionPump_.run(
-        motionReduced_ ? cm::kReducedMs : cm::kGrowMs,
-        [this] { applyMotionFrame((float)(juce::Time::getMillisecondCounterHiRes() - motionStartMs_)); },
-        [this] { landMotion(); });
+        remaining, [this] { applyMotionFrame(juce::Time::getMillisecondCounterHiRes()); }, [this] { landMotion(); });
 }
 
-// One frame, `elapsedMs` into the motion: arrivals grow over kGrowMs, each ghost shrinks over its own duration.
-void ControllerSurfaceComponent::applyMotionFrame(float elapsedMs) {
-    const float t = juce::jlimit(0.0f, 1.0f, elapsedMs / (float)(motionReduced_ ? cm::kReducedMs : cm::kGrowMs));
-    for (auto& cell : arriving_) {
-        if (cell == nullptr)
-            continue;
-        cell->setAlpha(juce::jlimit(0.0f, 1.0f, easeOutCubic(t)));
-        cell->setTransform(motionReduced_ ? juce::AffineTransform()
-                                          : cm::scaleAbout(cell->getBounds(), cm::growScale(t), cm::Axis::both));
-    }
+// One frame at `nowMs`: each arrival grows over kGrowMs from its own start, each ghost shrinks over its own.
+void ControllerSurfaceComponent::applyMotionFrame(double nowMs) {
+    const double duration = motionReduced_ ? cm::kReducedMs : cm::kGrowMs;
+    for (auto& [id, arrival] : arrivals_)
+        arrival.progress = (float)juce::jlimit(0.0, 1.0, (nowMs - arrival.startMs) / duration);
+    for (auto* cell : cells_)
+        if (arrivals_.count(cell->getControlId()) != 0)
+            poseCell(*cell);
     for (int i = ghosts_.size(); --i >= 0;) {
         auto* ghost = ghosts_[i];
-        ghost->setProgress(elapsedMs / (float)ghost->durationMs());
-        if (ghost->progress() >= 1.0f)
+        ghost->setProgress((float)(nowMs - ghostStartMs_[(size_t)i]) / (float)ghost->durationMs());
+        if (ghost->progress() >= 1.0f) {
             ghosts_.remove(i);
+            ghostStartMs_.erase(ghostStartMs_.begin() + i);
+        }
     }
+}
+
+void ControllerSurfaceComponent::poseCell(ControllerSurfaceCell& cell) {
+    const auto id = cell.getControlId();
+    const auto offset = moveTween_->offsetFor(id.hashCode64());
+    float alpha = moveTween_->alphaFor(id.hashCode64());
+    juce::AffineTransform transform;
+    if (const auto arrival = arrivals_.find(id); arrival != arrivals_.end()) {
+        const float t = arrival->second.progress;
+        alpha *= juce::jlimit(0.0f, 1.0f, easeOutCubic(t));
+        if (!motionReduced_)
+            transform = cm::scaleAbout(cell.getBounds(), cm::growScale(t), cm::Axis::both);
+    }
+    cell.setAlpha(alpha);
+    cell.setTransform(transform.translated(offset.getX(), offset.getY()));
 }
 
 void ControllerSurfaceComponent::landMotion() {
     ghosts_.clear();
-    for (auto& cell : arriving_)
-        if (cell != nullptr) {
-            cell->setAlpha(1.0f);
-            cell->setTransform({});
-        }
-    arriving_.clear();
+    ghostStartMs_.clear();
+    const auto landed = std::move(arrivals_);
+    arrivals_.clear();
+    for (auto* cell : cells_)
+        if (landed.count(cell->getControlId()) != 0)
+            poseCell(*cell);
 }
 
 bool ControllerSurfaceComponent::isMoveGlidingForTest() const noexcept { return moveTween_->isAnimating(); }
@@ -142,8 +167,7 @@ void ControllerSurfaceComponent::applyMoveGlide() {
             movingKeys_.insert(key);
         else if (movingKeys_.erase(key) == 0)
             continue; // never touched by the glide: arrivals keep their own transform and opacity
-        cell->setTransform(juce::AffineTransform::translation(offset.getX(), offset.getY()));
-        cell->setAlpha(alpha);
+        poseCell(*cell);
     }
 }
 
@@ -163,7 +187,7 @@ void ControllerSurfaceComponent::stepMotionForTest(float t) {
         landMotion();
         return;
     }
-    applyMotionFrame(t * (float)(motionReduced_ ? cm::kReducedMs : cm::kGrowMs));
+    applyMotionFrame(motionStartMs_ + t * (double)(motionReduced_ ? cm::kReducedMs : cm::kGrowMs));
 }
 
 } // namespace synth::ui

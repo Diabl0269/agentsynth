@@ -5,6 +5,7 @@
 #include "Music/MusicalScale.h"
 #include "StepGridComponent.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PianoKeyShape.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 #include <vector>
@@ -18,10 +19,7 @@ namespace {
 constexpr float kLabelFont = 9.5f;
 constexpr float kWrittenOutlineWidth = 1.5f; ///< The solid outline of a written note a scale moved.
 
-bool isBlackKey(int pitch) {
-    const int pc = pitch % 12;
-    return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-}
+bool isBlackKey(int pitch) { return pianokeys::isBlackPitchClass(pitch % 12); }
 
 const synth::theme::Colors& colorsOf(const juce::Component& comp) { return theme::themeOf(comp).colors; }
 
@@ -204,7 +202,7 @@ void StepGridComponent::paintGutter(juce::Graphics& g, const StepGridLayout& lay
         const auto box = layout.visibleLane(lane);
         if (box.getHeight() < 10)
             continue;
-        g.setColour(lane == focusLane_ && hasKeyboardFocus(false) ? c.textPrimary : c.textMuted);
+        g.setColour(lane == focusLane_ && showsFocusRing(*this) ? c.textPrimary : c.textMuted);
         g.drawText(laneName(lane), box.withWidth(kGutterWidth - 4), juce::Justification::centredRight);
     }
     g.setColour(c.textMuted);

@@ -116,6 +116,7 @@ void GraphEditor::syncMacroCards() {
         const bool shown = macro.collapsed && macros.isVisible(macro.id);
         card->setVisible(shown);
         card->refreshPortRows(wasShown && shown); // a row that came or went fades; a fold or expand just takes them
+        card->settleFaceGrowth(wasShown && shown);
     }
 
     // 3. A member's own ModuleComponent is hidden exactly while any macro in its owner chain is

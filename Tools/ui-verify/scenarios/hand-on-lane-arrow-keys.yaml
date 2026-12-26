@@ -1,0 +1,43 @@
+# Feature: the arrow keys on a focused knob are a hand too. The lane that plays the knob waits for as long as you keep
+# pressing, shows the hand, and takes over again a moment after the last press.
+#
+# What a user does: opens a project whose Filter Cutoff lane holds 2000 Hz (fixture lane-hold.agsproj), presses Play,
+# holds the Up key on the focused Cutoff knob (the key repeats, as it does under a finger) and lets go.
+record: true
+motion: true
+save_project: hand-on-lane-keys
+steps:
+  - openProject: {path: "${FIXTURES}/lane-hold.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}   # setup: room for the Filter card above the whole lane
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 640, steps: 20}
+  - wait: {settleMs: 600}
+  - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 700, fromY: 150, toX: 700, toY: -50}
+  - wait: {}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 3000}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - keyDown: {keys: up, target: "card:Filter > Cutoff"}
+  - wait: {settleMs: 1200}   # far longer than the lane's wait: the key is still down
+  - expect: {id: laneHandLine, showing: true, amount: 1.0, within_ms: 1000}
+  - expect: {id: "card:Filter > Cutoff", above: {value: 2050}}
+  - mark: {check: 3, name: key-held}
+  - glide: {crop: {x: 0, y: 790, w: 480, h: 170}, name: keys-glide-back, frames: 16, do: {keyUp: {}}}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 4000}
+  - expect: {id: laneHandLine, phase: none, amount: 0.0, within_ms: 2000}
+  - expect: {id: automationLaneState, points: 1}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: key-released}

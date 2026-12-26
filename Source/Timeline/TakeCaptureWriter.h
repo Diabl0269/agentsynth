@@ -1,7 +1,9 @@
 #pragma once
 
 #include "PeaksFile.h"
+#include <array>
 #include <atomic>
+#include <functional>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
@@ -31,7 +33,8 @@ public:
 
     /** What a finished take amounts to. `lengthSamples` is exactly the WAV's length; `overran` means samples
      *  were dropped; the capture-start fields are the transport sample of frame 0, valid only when
-     *  `captureStartValid` (see RecordTapModule for the full contract). */
+     *  `captureStartValid` (see RecordTapModule for the full contract). `ok` is about the audio: a take was stopped,
+     *  whether or not its peaks file could be written. */
     struct TakeResult {
         bool ok = false;
         juce::int64 lengthSamples = 0;
@@ -39,7 +42,10 @@ public:
         bool captureStartValid = false;
         juce::int64 captureStartTimelineSample = 0;
         int captureStartBlockOffset = 0;
+        bool writeFailed = false; // the disk refused audio: the file holds only the `lengthSamples` before that
+        std::vector<juce::int64> loopToggleFrames; // where the loop went off, on, off...; it counts as on at frame 0
     };
+    static constexpr int kMaxLoopToggles = 64; // later ones are not kept
 
     /** `allocateRingNow` false defers the ring to the first start(), so an idle writer costs no memory. */
     TakeCaptureWriter(juce::TimeSliceThread& writerThread, int ringCapacityFrames = kDefaultRingCapacityFrames,
@@ -52,11 +58,10 @@ public:
     /** MESSAGE THREAD. A no-op returning `ok == false` when not capturing. */
     TakeResult stop();
 
-    /** AUDIO THREAD. A null or missing channel records silence; does nothing unless capturing. */
+    /** AUDIO THREAD. A null or missing channel records silence; does nothing unless capturing. `loopOn` is whether the
+     *  transport loops during this block. */
     void push(const float* const* channels, int numChannels, int numSamples, juce::int64 blockStartTimelineSample,
-              bool anchorValid) noexcept;
-    /** AUDIO THREAD helper: whether the next push() still needs a frame-0 anchor. */
-    bool needsAnchor() const noexcept { return !captureStartValid_.load(std::memory_order_relaxed); }
+              bool anchorValid, bool loopOn = true) noexcept;
 
     /** Any thread except the audio thread: stops pushes for good when `sampleRate` differs from the take's. */
     void latchHaltIfRateDiffers(double sampleRate) noexcept;
@@ -73,6 +78,9 @@ public:
      * given, gets the matching per-slot RMS values (same length as `out`). */
     void copyLivePeaks(std::vector<std::pair<float, float>>& out, std::vector<float>* rmsOut = nullptr) const;
 
+    /** Test seam: opens the WAV's stream in place of a plain file stream. Set before start(). */
+    std::function<std::unique_ptr<juce::OutputStream>(const juce::File&)> openStreamForTest;
+
 private:
     struct WriterClient : public juce::TimeSliceClient {
         explicit WriterClient(TakeCaptureWriter& o)
@@ -82,8 +90,10 @@ private:
     };
 
     void writeToRing(const float* const* channels, int numChannels, int numSamples,
-                     juce::int64 blockStartTimelineSample, bool anchorValid) noexcept;
+                     juce::int64 blockStartTimelineSample, bool anchorValid, bool loopOn) noexcept;
+    void noteLoopState(bool loopOn) noexcept;
     bool drainOnce();
+    juce::int64 framesOnDisk() const;
     bool writePeaksFile() const;
 
     juce::TimeSliceThread& writerThread_;
@@ -103,7 +113,12 @@ private:
     std::atomic<bool> captureStartValid_{false};
     std::atomic<juce::int64> captureStartTimelineSample_{0};
     std::atomic<int> captureStartBlockOffset_{0};
+    std::array<std::atomic<juce::int64>, kMaxLoopToggles> loopToggles_{};
+    std::atomic<int> loopToggleCount_{0};
+    std::atomic<bool> writeFailed_{false};
 
+    juce::File wavFile_;
+    juce::int64 wavHeaderBytes_ = 0;
     juce::File peaksFile_;
     std::unique_ptr<juce::AudioFormatWriter> writer_;
     mutable juce::CriticalSection peaksLock_;

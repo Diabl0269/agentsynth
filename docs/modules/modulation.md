@@ -43,7 +43,7 @@ Two consequences worth stating explicitly:
 
 The timeline shows this layering directly: every CV routing into an automated parameter's jack is a
 **modulator row** under its automation lane, and the lane's "..." menu adds an LFO cabled into that
-jack in one step ([timeline/automation.md](../timeline/automation.md#modulators)).
+jack in one step ([timeline/modulators.md](../timeline/modulators.md#modulators)).
 
 ### Recording a knob
 
@@ -527,7 +527,7 @@ The drag itself goes through `GraphEditor::beginModAmountGesture()` /
 `adjustModAmount(attenuverterNodeID, delta)` / `commitModAmountGesture()`
 (`GraphEditorModAmount.cpp`) — the SAME path the cable's own midpoint amount knob
 (`docs/layout/cables.md`) has always used, so the two gestures can never diverge: same delta/clamp
-math, same undo shape (`captureBeforeState` on the first mouseDown, `pushSnapshotFromCapture` on
+math, same undo shape (`beginGesture` on the first mouseDown, `endGesture` on
 mouseUp).
 
 ### A target binds to its parameter, never to a label
@@ -935,7 +935,7 @@ static float modulateNormalised(const juce::RangedAudioParameter&, float base, f
 modulated this way rings exactly as far as it moves, and a bipolar LFO through a full-depth
 attenuverter swings the knob across its whole travel. `base` is the module's current base value:
 the smoothed value for a parameter the module ramps (Compressor Threshold, Chorus Centre Delay),
-`*param` for one it does not.
+`*param` for one it does not. Some knobs sweep by a law of their own: [CV laws](modulation-cv-laws.md).
 
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a
@@ -954,7 +954,7 @@ The surfaces that expose a routing's depth, and what each one does:
 
 - **The timeline's amount lane.** Under an automation lane, a modulator row's band sets the same
   attenuverter `amount` (a vertical drag or Up/Down while it has no lane) or draws how it changes over the
-  song as an ordinary automation lane on that `amount` ([amount lane](../timeline/automation.md#amount-lane)).
+  song as an ordinary automation lane on that `amount` ([amount lane](../timeline/modulators.md#amount-lane)).
 - **Smart cables.** Every mono CV cable (an `AttenuverterChain` routing) renders a circular knob at
   the midpoint of its bezier curve. Drag up/down to sweep depth from -100% to +100%; double-click to
   delete the connection.

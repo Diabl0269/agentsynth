@@ -13,6 +13,7 @@ namespace synth {
 struct AIChatComponent::KnowledgeParts {
     synth::ui::KnowledgeSwitch songSwitch; // "Use Knowledge" for the open song, saved with the project
     synth::ui::PopoverSlot slot;
+    std::unique_ptr<juce::FileChooser> chooser; // Import...: kept here, so an import lands if the card has closed
     KnowledgeStore store;
     struct Listener : public juce::ChangeListener {
         explicit Listener(AIChatComponent& o)

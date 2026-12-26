@@ -9,6 +9,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -79,7 +80,8 @@ void OutputFoldLine::paintButton(juce::Graphics& g, bool highlighted, bool down)
     constexpr float glyph = 8.0f;
     constexpr float gap = 6.0f;
 
-    const auto ink = (highlighted || down || hasKeyboardFocus(false)) ? colours.textPrimary : colours.textMuted;
+    const auto ink = (highlighted || down || (hasKeyboardFocus(false) && focusMarksShown())) ? colours.textPrimary
+                                                                                             : colours.textMuted;
     g.setColour(ink);
     g.setFont(font);
     const float textLeft = area.getRight() - 2.0f - textWidth;

@@ -8,6 +8,7 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
+#include <cmath>
 #include <utility>
 
 namespace synth::ui {
@@ -62,6 +63,36 @@ juce::String EQChipIconButton::getTooltip() {
 // nothing shifts when it moves on.
 void EQChipIconButton::paintButton(juce::Graphics& g, bool, bool) {
     paintFocusRing(g, getLocalBounds().toFloat(), *this, (float)getHeight() * 0.5f);
+}
+
+EQChipDeleteCross::EQChipDeleteCross()
+    : juce::Button("Delete band") {
+    setWantsKeyboardFocus(false);
+    setMouseClickGrabsKeyboardFocus(false);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    setTooltip("Delete this band (Delete or Backspace)");
+}
+
+// Hover and press thicken the stroke, as the icons inside the chip do; nothing fills behind them.
+void EQChipDeleteCross::paintButton(juce::Graphics& g, bool over, bool down) {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const auto disc = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(colors.surface);
+    g.fillEllipse(disc);
+    g.setColour(colors.textMuted);
+    g.drawEllipse(disc, 1.0f);
+    paintCrossGlyph(g, disc.reduced(3.0f), colors.textPrimary, down ? 1.35f : over ? 1.2f : 1.0f);
+}
+
+// A double-click's second press must not delete the band that has just taken this place.
+void EQChipDeleteCross::mouseDown(const juce::MouseEvent& e) {
+    repeatClick_ = e.getNumberOfClicks() > 1;
+    juce::Button::mouseDown(e);
+}
+
+void EQChipDeleteCross::clicked() {
+    if (!std::exchange(repeatClick_, false) && onDelete)
+        onDelete();
 }
 
 EQBandChip::EQBandChip(int band)
@@ -182,6 +213,18 @@ juce::Point<float> EQBandChip::badgeCentre() const {
     return corner + juce::Point<float>(radius * kDiagonal, -radius * kDiagonal);
 }
 
+namespace {
+constexpr float kDashOn = 3.0f;
+constexpr float kDashOff = 2.5f;
+} // namespace
+
+std::pair<float, float> eqChipDashPattern(float outlineLength) {
+    const float period = kDashOn + kDashOff;
+    const float periods = juce::jmax(1.0f, std::round(outlineLength / period));
+    const float scale = outlineLength / (periods * period);
+    return {kDashOn * scale, kDashOff * scale};
+}
+
 // Off: the body at kOffAlpha with a dashed outline, selected or not, so an off band reads as off wherever it is.
 void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
     const auto& theme = synth::theme::themeOf(*this);
@@ -201,7 +244,8 @@ void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
         juce::Path outline;
         outline.addRoundedRectangle(area, radius);
         juce::Path dashed;
-        const float dashes[] = {3.0f, 2.5f};
+        const auto [dashOn, dashOff] = eqChipDashPattern(outline.getLength());
+        const float dashes[] = {dashOn, dashOff};
         juce::PathStrokeType(thickness).createDashedStroke(dashed, outline, dashes, 2);
         g.fillPath(dashed);
     }
@@ -311,9 +355,21 @@ void EQBandChip::mouseDown(const juce::MouseEvent& e) {
         onContextMenu();
 }
 
-void EQBandChip::mouseDoubleClick(const juce::MouseEvent& e) {
-    if (!e.mods.isPopupMenu() && onDoubleClick)
-        onDoubleClick();
+void EQBandChip::focusGained(FocusChangeType cause) {
+    juce::Button::focusGained(cause);
+    if (onFocusChanged)
+        onFocusChanged();
+}
+
+void EQBandChip::focusLost(FocusChangeType cause) {
+    juce::Button::focusLost(cause);
+    if (onFocusChanged)
+        onFocusChanged();
+}
+
+void EQBandChip::focusOfChildComponentChanged(FocusChangeType) {
+    if (onFocusChanged)
+        onFocusChanged();
 }
 
 juce::String EQBandChip::getTooltip() { return liveTooltip ? liveTooltip() : juce::Button::getTooltip(); }

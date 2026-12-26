@@ -50,7 +50,7 @@ juce::String MixerPanelComponent::mutedByFolderFor(const synth::MixerColumn& col
         const auto* track = doc_->getTrack(trackId);
         if (track == nullptr || !synth::isMutedByFolderOnly(*doc_, *track))
             return {};
-        folderName = synth::folderOf(*doc_, *track)->name;
+        folderName = synth::mutingFolderOf(*doc_, *track)->name;
     }
     return folderName;
 }
@@ -111,6 +111,9 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->setColumn(column, sources);
     widget->setMutedByFolder(mutedByFolderFor(column));
     widget->setCreateBusProvider([this] { return createBus(); });
+    widget->aroundSwitch = [this, column = widget.get()](TrackSwitch which, const std::function<void()>& actHere) {
+        switchOnSelection(column, which, actHere);
+    };
     widget->setMoveSendRowProvider([this](juce::AudioProcessorGraph::NodeID stripNodeId, int fromRow, int toRow) {
         // The move's undo step wakes the structure-changed catch-up, which would rebuild the mixer and free the
         // send list that is still committing this drag; the list's onMutated() does the one rebuild afterwards.
@@ -169,6 +172,9 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->eqBypassShortcutText = [this] { return eqBypassShortcutText(); };
     wireInsertReorder(widget->getInsertList(), column.nodeId);
     widget->getSendList().bypassShortcutText = [this] { return bypassShortcutText(); };
+    widget->getSendList().onRowPressed = [this, list = &widget->getSendList()](int row) {
+        pressRow(*list, MixerRowKind::Send, row);
+    };
     content_.addAndMakeVisible(*widget);
     // Only the scrolling group reorders: a pinned column stays where the zone puts it.
     if (state.zone == synth::MixerZone::Scrolling)
@@ -182,6 +188,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
 // row -1, which clears a settle that nothing will play. A null `columnNode` is Master's list, whose node is read when
 // the settle is queued.
 void MixerPanelComponent::wireInsertReorder(MixerInsertList& list, juce::AudioProcessorGraph::NodeID columnNode) {
+    list.onRowPressed = [this, &list](int row) { pressRow(list, MixerRowKind::Insert, row); };
     list.holdRebuild = [this](int delta) { rebuildHoldDepth_ += delta; };
     list.onSettlePending = [this, columnNode](int finalRow, float fromY) {
         const auto node = columnNode != juce::AudioProcessorGraph::NodeID{} || masterColumn_ == nullptr

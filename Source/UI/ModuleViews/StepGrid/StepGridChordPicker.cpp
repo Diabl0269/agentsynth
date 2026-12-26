@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -101,7 +102,7 @@ void StepGridChordPicker::resized() { layoutAll(); }
 
 void StepGridChordPicker::paint(juce::Graphics& g) {
     const auto& c = theme::themeOf(*this).colors;
-    g.fillAll(c.surfaceHi);
+    theme::fillPopoverContent(g, *this);
     g.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
     g.setColour(c.textMuted);
     g.drawText(content_.header, juce::Rectangle<int>(kPad, kPad, kWidth - 2 * kPad, kHeaderHeight),
@@ -128,7 +129,7 @@ void StepGridChordPicker::paint(juce::Graphics& g) {
     }
 
     g.setFont(theme::AppLookAndFeel::uiFont(kFont));
-    const bool focused = hasKeyboardFocus(false);
+    const bool focused = showsFocusRing(*this);
     for (const auto& p : placed_) {
         const auto& chip = content_.rows[(size_t)p.row].chips[(size_t)p.chip];
         const bool isCurrent = chip.chord == current_;

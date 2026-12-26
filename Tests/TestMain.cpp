@@ -8,6 +8,7 @@
 #include "TestWait.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -19,6 +20,27 @@
 #include <juce_events/juce_events.h>
 #include <string>
 #include <vector>
+#if !JUCE_WINDOWS
+#include <unistd.h>
+#endif
+
+#if !JUCE_WINDOWS
+// The scan child of PluginScanTest.CancellingAScanDoesNotWaitForAProcessThePluginLeftBehind: it hangs, and a process of
+// its own that inherited its stdout outlives it for a few seconds. "Loading" is the file the test waits for.
+static bool runHeldPipeScanChild(const juce::StringArray& args) {
+    const int flag = args.indexOf(synth::PluginScanService::kScanArgvFlag);
+    if (flag < 0 || args[flag + 1] != "TestHeldPipe")
+        return false;
+    constexpr unsigned kHoldSeconds = 10;
+    if (fork() == 0) {
+        sleep(kHoldSeconds);
+        _exit(0);
+    }
+    juce::File(args[flag + 2]).create();
+    sleep(kHoldSeconds);
+    return true;
+}
+#endif
 
 // Drain pending async messages after each test to prevent cross-test pollution from callAsync/timer callbacks. It
 // runs every message already queued, not a fixed slice: a test that builds hundreds of cards (CardBodyOverlap) leaves
@@ -30,6 +52,7 @@ class MessageQueueDrainer : public ::testing::EmptyTestEventListener {
         if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
             if (!synth::test::flushMessageQueue(kDrainLimitMs))
                 std::cout << "MessageQueueDrainer: the queue did not drain in " << kDrainLimitMs << " ms" << std::endl;
+        synth::ui::resetFocusVisibleForTest(); // a test that pressed the mouse last leaves every focus ring hidden
     }
     static constexpr int kDrainLimitMs = 300000;
 };
@@ -216,6 +239,10 @@ int main(int argc, char** argv) {
         juce::StringArray args;
         for (int i = 0; i < argc; ++i)
             args.add(juce::String::fromUTF8(argv[i]));
+#if !JUCE_WINDOWS
+        if (runHeldPipeScanChild(args))
+            return 1;
+#endif
         juce::String scanXml;
         if (const auto exitCode = synth::runPluginScanChildMode(args, scanXml, /*suppressCrashDialog=*/true)) {
             if (scanXml.isNotEmpty())

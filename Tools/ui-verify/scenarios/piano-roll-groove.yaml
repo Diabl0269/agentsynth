@@ -3,8 +3,8 @@
 #
 # What a user does: opens a clip of straight eighths in the piano roll on the 1/8 grid, presses Shift+Q (the Groove
 # menu opens at the chip), picks Swing 60% and the off-beats shuffle later (check 1); undoes; picks Timing drift 100%
-# and every note moves a hair (check 2); undoes; picks Feel of another clip > Shuffle and the notes take that clip's
-# off-beat lateness (check 3); Cmd+Z puts them back.
+# and every note moves a hair (check 2); undoes; opens Feel of another clip, whose panel sits under the chip, and Apply gives the
+# notes that clip's off-beat lateness (check 3); Cmd+Z puts them back; a lower Amount shuffles less (check 4); Cancel changes nothing.
 record: true
 settings:
   timelineSnap: 5 # Snap::Eighth
@@ -50,15 +50,48 @@ steps:
   - mark: {check: 2, name: timing-drift}
   - key: {keys: cmd+z}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
-  # Check 3: Feel of another clip > Track 1: Shuffle.
+  # Check 3: Feel of another clip opens a small panel under the chip; Apply copies the shuffle.
   - click: {id: timelinePianoRoll, x: 396, y: 9}
   - wait: {settleMs: 400}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: right}
   - wait: {settleMs: 300}
-  - screenshot: {name: feel-submenu}
+  - screenshot: {name: feel-item-highlighted}
   - key: {keys: return}
+  - wait: {settleMs: 600}
+  - screenshot: {name: feel-panel-open}
+  - screenshot: {id: screen, name: feel-panel-under-chip}
+  - mark: {check: 5, name: feel-panel-open}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 1000}
+  - click: {id: grooveFeelApply}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
   - mark: {check: 3, name: feel-of-shuffle}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
+  # Check 4: a lower Amount gives a lighter shuffle (halfway along the slider), and Cancel leaves the notes alone.
+  - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: grooveFeelAmount, x: 64}
+  - wait: {settleMs: 300}
+  - screenshot: {name: feel-panel-half}
+  - click: {id: grooveFeelApply}
+  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
+  - mark: {check: 4, name: feel-half-amount}
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
+  - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: grooveFeelCancel}
+  - wait: {settleMs: 400}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 1000}

@@ -30,7 +30,8 @@ juce::Point<float> MorphMap::getDrawnCursor() const { return moveTween_.drawnAt(
     nothing leaves them running. */
 void MorphMap::startMoveGlide(const std::vector<Dot>& before, bool glideMoved) {
     const auto same = [](const Dot& a, const Dot& b) {
-        return a.name == b.name && a.x == b.x && a.y == b.y && a.colour == b.colour && a.colourSlot == b.colourSlot;
+        return a.name == b.name && a.x == b.x && a.y == b.y && a.z == b.z && a.colour == b.colour &&
+               a.colourSlot == b.colourSlot;
     };
     if (before.size() == dots_.size() && std::equal(before.begin(), before.end(), dots_.begin(), same))
         return;
@@ -42,11 +43,17 @@ void MorphMap::startMoveGlide(const std::vector<Dot>& before, bool glideMoved) {
     for (int i = glide ? shared : 0; i < (int)std::max(before.size(), dots_.size()); ++i) {
         moveTween_.erase(i);
         colourTween_.erase(i);
+        depthTween_.erase(i);
     }
     if (!glide)
         return;
     moveTween_.forceAnimateForTest(animatesOffScreenForTest());
     colourTween_.forceAnimateForTest(animatesOffScreenForTest());
+    depthTween_.forceAnimateForTest(animatesOffScreenForTest());
+    for (int i = 0; i < shared; ++i)
+        if (before[(size_t)i].z != dots_[(size_t)i].z)
+            depthTween_.retarget(i, depthTween_.drawnAt(i, {before[(size_t)i].z, 0.0f}), {dots_[(size_t)i].z, 0.0f},
+                                 true);
     for (int i = 0; i < shared; ++i) {
         const auto was = TweenColour::from(resolvedDotColour(before[(size_t)i], i));
         const auto now = TweenColour::from(resolvedDotColour(dots_[(size_t)i], i));

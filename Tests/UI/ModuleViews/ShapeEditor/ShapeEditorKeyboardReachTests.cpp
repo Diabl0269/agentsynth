@@ -358,7 +358,7 @@ TEST(ShapeEditorToolKeys, TheDrawTooltipNamesEveryToolsKeyAndSelectMatchesTheTim
     // Bug kind action-drift: Select is one verb on both surfaces. The shapes differ on purpose (no Shift here).
     ShortcutManager shortcuts;
     EXPECT_EQ(shortcuts.getBinding("shapeEditorToolSelect"), shortcuts.getBinding("timelineToolSelect"));
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         EXPECT_EQ(shortcuts.getBinding(ShapeToolKeys::actionId(shape)), ShapeToolKeys::defaultKey(shape));
 }
 
@@ -375,6 +375,7 @@ TEST(ShapeEditorToolKeys, TheFlyoutListsSelectFirstLitWhileThePenIsOffAndFocusSt
     EXPECT_EQ(select->getTitle(), "Select tool");
     EXPECT_EQ(flyout->getHeight(), DrawShapeFlyout::kRowHeight * 7);
     EXPECT_EQ(flyout->getRow(DrawShape::Free)->getY(), DrawShapeFlyout::kRowHeight);
+    EXPECT_EQ(flyout->getRow(DrawShape::Noise), nullptr) << "the shape windows' pen has no Noise";
     EXPECT_EQ(flyout->getFocusedShape(), DrawShape::Sine) << "Return still brings the last pen back";
 }
 
@@ -398,8 +399,8 @@ TEST(ShapeEditorToolKeys, TheOpenFlyoutPicksByArrowsReturnAndDigits) {
 TEST(ShapeEditorToolKeys, TheTimelineFlyoutHasNoSelectRow) {
     DrawShapeFlyout flyout(DrawShape::Free, nullptr, [](DrawShape) {});
     EXPECT_EQ(flyout.getSelectRow(), nullptr);
-    EXPECT_EQ(flyout.getNumChildComponents(), 6);
-    EXPECT_EQ(flyout.getHeight(), DrawShapeFlyout::kRowHeight * 6);
+    EXPECT_EQ(flyout.getNumChildComponents(), 7);
+    EXPECT_EQ(flyout.getHeight(), DrawShapeFlyout::kRowHeight * 7);
 }
 
 TEST(ShapeEditorToolKeys, ARightClickOnTheLitDrawButtonOpensTheListAndAClickStillLeavesDrawMode) {

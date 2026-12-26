@@ -9,6 +9,37 @@
 // document model. TimelineDoc.h includes this.
 namespace synth {
 
+enum class NoteKind; // Modules/Envelope/NoteLength.h
+
+// One cell of a clip's drum grid as a note length: 1/`denominator`, straight, triplet or dotted. Unset (denominator 0)
+// means the clip's grid is a bar cut into Clip::stepsPerBar cells.
+struct DrumStep {
+    NoteKind kind{};
+    int denominator = 0; // 8, 16, 32 or 64 when set
+
+    constexpr bool isSet() const noexcept { return denominator != 0; }
+    constexpr bool operator==(const DrumStep&) const = default;
+    double beats() const noexcept; // 0 when unset
+    juce::String name() const;     // "1/16T"; empty when unset
+    // Reads a name written by name(); false (and `out` untouched) for a length the drum grid does not offer.
+    static bool fromName(const juce::String& name, DrumStep& out);
+    static bool isValid(const DrumStep& step) noexcept; // unset is valid
+};
+
+// The grid a drum setting measured in steps was written on: a clip's grid at that moment, either kind (a bar cut into
+// `stepsPerBar` cells, or `step`). Changing the clip's grid later is a view change and never touches it, so it never
+// changes the sound. A setting away from its default always carries one; a default setting carries none.
+struct OwnStep {
+    int stepsPerBar = 0;
+    DrumStep step;
+
+    constexpr bool isSet() const noexcept { return stepsPerBar != 0 || step.isSet(); }
+    constexpr bool operator==(const OwnStep&) const = default;
+    double beats(double beatsPerBar) const noexcept; // 0 when unset
+    juce::String name() const;                       // "1/16T", or the cells per bar ("32"); empty when unset
+    static bool fromName(const juce::String& name, OwnStep& out);
+};
+
 namespace detail {
 
 // Strongly-typed timeline id. Tagged so a ClipId can never be passed where a TrackId is
@@ -48,6 +79,40 @@ using NoteId = detail::TimelineId<detail::NoteIdTag>;
 using MarkerId = detail::TimelineId<detail::MarkerIdTag>;
 using SectionId = detail::TimelineId<detail::SectionIdTag>;
 using PlacementId = detail::TimelineId<detail::PlacementIdTag>;
+
+// One note inside a clip. startBeat is CLIP-RELATIVE (offset from the clip's own startBeat),
+// so moving a clip moves its notes with it and never rewrites them. `id` is a stable,
+// doc-assigned handle — never reused, and it survives a toVar/fromVar round trip the
+// same way Track/Clip/Lane ids do.
+struct MidiNote {
+    NoteId id;
+    double startBeat = 0.0;
+    double lengthBeats = 1.0;
+    int pitch = 60;
+    int velocity = 100;
+    int channel = 1;
+
+    // Skipped when the clip is flattened; keeps its id and fields. Additive: absent in a file loads as false.
+    bool muted = false;
+
+    // Per-hit drum settings, named and ranged like the Poly Sequencer's step settings. Applied only when the
+    // snapshot is built (and by Track In), never written into the notes' timing. Additive; each is saved only
+    // when not its default.
+    static constexpr bool isValidChance(int chance) noexcept { return chance >= 0 && chance <= 100; }
+    static constexpr bool isValidRepeat(int repeat) noexcept { return repeat >= 1 && repeat <= 8; }
+    static constexpr bool isValidNudge(double nudge) noexcept { return nudge >= -0.5 && nudge <= 0.5; }
+    static constexpr bool isValidCondition(int hit, int of) noexcept {
+        return of >= 1 && of <= 8 && hit >= 1 && hit <= of;
+    }
+    int chance = 100;   // percent chance the hit plays, rolled per pass
+    int repeat = 1;     // hits spread evenly over one step of repeatStep (a roll / ratchet)
+    bool flam = false;  // a softer grace hit just before the hit, measured in repeatStep too
+    double nudge = 0.0; // of one step of nudgeStep; negative = early
+    int condHit = 1;    // plays on pass condHit of every condOf passes; 1/1 = always
+    int condOf = 1;
+    OwnStep repeatStep; // set while repeat or flam is
+    OwnStep nudgeStep;  // set while nudge is
+};
 
 // Serialised as an int, so these numbers are format. Values 4..15 are reserved for future
 // kinds; a file carrying one is rejected by fromVar rather than coerced into a kind this
@@ -191,6 +256,7 @@ struct TakeSet {
     int id = 0;
     std::vector<Take> takes;
     std::vector<CompSegment> comp;
+    int soloTake = -1; // -1: the composite plays; else the one take (index) that plays alone in its place
     double startBeat() const noexcept {
         double v = takes.empty() ? 0.0 : takes.front().startBeat;
         for (const auto& t : takes)

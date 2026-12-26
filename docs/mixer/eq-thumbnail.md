@@ -39,7 +39,7 @@ for only the first one in signal order**, Cubase's own single-slot idiom and a d
 ## Bypassing the EQ from the strip
 
 A bypass button sits beside the curve, always visible while the strip has a curve: the insert rows' own
-`MixerIconButton` with `Icon::ModuleBypass`, in the same rightmost column as theirs, the curve and its badge giving up
+`MixerIconButton` with `Icon::ModuleBypass`, in the rows' rightmost column (their delete cross), the curve and its badge giving up
 that width. It binds the same EQ as the curve (the first in signal order) and presses that EQ's insert row's
 `toggleBypassForRow()`, so it is one undo step and the row, the canvas card and the curve always agree; an EQ inside a
 folded split has no row, and the column makes the same `setBypassed` bracket itself. Pressing it opens nothing.

@@ -1,0 +1,35 @@
+# Check 1 in the four themes: the offer after a deleted module, one still per theme on the same card.
+# The answer takes 20 s: a filmed step on a busy machine takes seconds, and the edit must land before the answer.
+record: true
+motion: true
+test_account: true
+save_project: fro2994 offer in four themes
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show AI"}
+  - wait: {settleMs: 600}
+  - aiServer: {delayMs: 20000, text: '{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the filter darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Filter", x: 20, y: 10}
+  - key: {keys: delete}
+  - expect: {id: recalculateButton, showing: true, within_ms: 40000}
+  - expect: {id: recalculatePrice, title: "Free"}
+  - hover: {id: "Message to the AI assistant"}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: themes-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-daylight}

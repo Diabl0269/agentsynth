@@ -41,12 +41,13 @@ juce::Colour iconButtonGlyphColour(const Theme& theme, const synth::ui::IconButt
 
 // Paints a synth::ui::ToolbarButton (ground, group chip, glyph, caption, focus ring) from `theme`.
 void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
+// The same for a neutral one (AppLookAndFeelNeutralButton.cpp), with its chip and its glyph's place; the functions
+// here call them for a button with that look.
+void paintNeutralButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
+juce::Rectangle<float> neutralChipBounds(const synth::ui::ToolbarButton& button);
+juce::AffineTransform neutralIconTransform(const synth::ui::ToolbarButton& button);
 // The chip a toolbar button's icon sits on, in the button's coordinates, before any press squash.
 juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button);
-// The chip of an icon-only inline toolbar button standing in `full` (its local bounds): centred both ways, the size
-// every transport-bar chip has. toolbarChipBounds uses it, and so does any other button that draws that chip itself
-// (the timeline's Follow button), so they stay the same height and in the same rows.
-juce::Rectangle<float> toolbarIconChipIn(juce::Rectangle<float> full);
 // The colour (with its alpha) the chip is filled with right now: the group colour at the rest / hover tint, easing to
 // the group's solid lit fill as the toggle lights. The menu notch derives its ink from this, over the bar it sits on.
 juce::Colour toolbarChipColour(const synth::ui::ToolbarButton& button, const Theme& theme);
@@ -56,8 +57,9 @@ juce::Colour toolbarGroundColour(const synth::ui::ToolbarButton& button, const T
 // Maps the 24-unit icon grid onto the 19 px glyph centred on that chip, before any lift or squash.
 juce::AffineTransform toolbarIconTransform(const synth::ui::ToolbarButton& button);
 
-// The theme `comp` paints with: its AppLookAndFeel's, or a default-constructed Theme when it sits
-// outside any (a bare test fixture). The shared controls below never fall back to colour literals.
+// The theme `comp` paints with: its AppLookAndFeel's (the popover's own inside a popover, PopoverTheme.h), or a
+// default-constructed Theme when it sits outside any (a bare test fixture). The shared controls below never fall back
+// to colour literals.
 const Theme& themeOf(const juce::Component& comp);
 
 // The opaque colour a top-level window of `theme` is backed with (page colour under the surface).
@@ -128,6 +130,8 @@ public:
     // The system alert beep, except in an automation run (the Tests binary, the test-mode app), which stays silent.
     void playAlertSound() override;
     const Theme& getTheme() const noexcept { return theme; }
+    // The theme inside a popover (PopoverTheme.h); painters reach it through themeOf().
+    const Theme& getPopoverTheme() const noexcept { return popoverTheme_; }
     // The Depth look (Flat, Soft, Rich) the applied theme carries; ThemeManager stamps it into every theme.
     DepthLevel getDepthLevel() const noexcept { return theme.treatment.depth; }
     // Unique per applyTheme() across all look-and-feels; a picture cached from the theme's look must re-render when it
@@ -215,6 +219,7 @@ public:
     juce::Colour getLastAlertIconColour() const noexcept { return lastAlertIconColour_; }
     juce::Range<float> getLastAlertTitleSpan() const noexcept { return lastAlertTitleSpan_; }
     int getCallOutBoxBorderSize(const juce::CallOutBox&) override;
+    void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics&, const juce::Path&, juce::Image&) override;
     void drawPopupMenuBackground(juce::Graphics&, int width, int height) override;
     void drawPopupMenuItem(juce::Graphics&, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
                            bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
@@ -353,6 +358,10 @@ public:
     // A pill holding both words draws the off one and the on one cross-faded by how lit it is, not its button text.
     static constexpr const char* kPillOffWordProperty = "pillOffWord";
     static constexpr const char* kPillOnWordProperty = "pillOnWord";
+    // A pill holding (int)Glyph draws that glyph where its word would stand; the word stays the button's text.
+    static constexpr const char* kPillGlyphProperty = "pillGlyph";
+    // A pill whose properties hold kPillChipProperty = true is a square chip among a timeline row's chips.
+    static constexpr const char* kPillChipProperty = "pillChip";
     static constexpr const char* kDimmedProperty = "dimmed";
     // role are unchanged. A text button whose properties hold kTextInsetRightProperty = n (px) keeps its label clear of
     // the n px at its right edge (a child icon there); the label is centred and ellipsised in what is left.
@@ -366,6 +375,10 @@ public:
     static constexpr const char* kStripSegmentProperty = "stripSegment";
     // The rectangle `button` draws its label in (its own insets taken off), for the paint and for a test.
     static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button);
+    /** The same area once the button is `width` wide. */
+    static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button, int width);
+    /** The colour a text button's label is drawn in now (its on, ring and dimmed states, mid-ease included). */
+    static juce::Colour textButtonInk(const juce::TextButton& button);
     // True when `component` paints greyed out: disabled, or it or its parent carries kDimmedProperty.
     static bool paintsDimmed(const juce::Component& component);
     static constexpr float kTogglePillFontHeight = 12.0f;
@@ -403,6 +416,7 @@ private:
     static constexpr int kComboTextRightInset = 22; // closed combo: room kept for the chevron
 
     Theme theme{}; // active theme copy
+    Theme popoverTheme_{};
     juce::Rectangle<int> lastAlertIconBounds_;
     juce::Colour lastAlertIconColour_;
     juce::Range<float> lastAlertTitleSpan_;

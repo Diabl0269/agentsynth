@@ -3,9 +3,13 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "ToastHost.h"
 #include "Transport/MarkerJump.h"
+#include "Transport/PunchCommands.h"
+#include "Transport/TransportService.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TransportReadout.h"
 
 namespace {
 // The current marker beats, for jumpToAdjacentMarker (MarkerJump.h) -- getMarkers() is
@@ -35,6 +39,107 @@ void sayAfterClick(MainComponent& m, const juce::String& what, std::function<boo
         if (safe != nullptr)
             safe->toastHiddenTimeline(what + (isOn() ? " on" : " off"));
     });
+}
+
+// What Set Punch Range to Selection reads, as Set Loop to Selection does: a live range, else the selected clips' span.
+synth::PunchSelection punchSelectionOf(MainComponent& m) {
+    auto& lanes = m.getTimelinePanel().getClipLaneArea();
+    if (const auto range = lanes.getRangeSpan())
+        return std::make_pair(range->startBeat, range->endBeat);
+    return lanes.getSelectedClipSpan();
+}
+
+// Applies a punch edit: the transport takes the range (the ruler's flags glide to it, one undo step follows from the
+// transport poll) and the line says what happened, on the status bar and, with the timeline closed, as a toast.
+bool applyPunchEdit(MainComponent& m, const synth::PunchEdit& edit) {
+    if (edit.changed)
+        m.getAudioEngine().getTransport().setPunch(edit.after.punchStartBeat, edit.after.punchEndBeat,
+                                                   edit.after.punchEnabled);
+    m.getStatusBar().showMessage(edit.message);
+    m.toastHiddenTimeline(edit.message);
+    return true;
+}
+
+// The punch rows (docs/timeline/punch.md), a template over MainComponent's private row type so MainComponent.h
+// stays at its size cap.
+template <class Spec>
+std::vector<Spec> buildPunchRows() {
+    return {
+        {AppCommands::transportTogglePunch,
+         "Toggle Punch In/Out",
+         "Record only inside the punch range; switching on with no range starts from the loop, the selection or the "
+         "bar",
+         "Transport",
+         "transportTogglePunch",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::togglePunch(transport.getDocumentState(), punchSelectionOf(m),
+                                                         transport.getPositionSnapshot().ppq, transport.getTempoMap()));
+         }},
+        {AppCommands::transportPunchToLoop,
+         "Set Punch Range to Loop",
+         "Make the punch range the loop's range and switch punch on",
+         "Transport",
+         "transportPunchToLoop",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::punchToLoop(transport.getDocumentState(), transport.getTempoMap()));
+         }},
+        {AppCommands::transportPunchToSelection,
+         "Set Punch Range to Selection",
+         "Make the punch range the selected range, or the selected clips' span, and switch punch on",
+         "Transport",
+         "transportPunchToSelection",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::punchToSelection(transport.getDocumentState(), punchSelectionOf(m),
+                                                              transport.getTempoMap()));
+         }},
+        {AppCommands::transportClearPunch,
+         "Clear Punch Range",
+         "Forget the punch range and switch punch off",
+         "Transport",
+         "transportClearPunch",
+         {},
+         [](MainComponent& m) {
+             return applyPunchEdit(m, synth::clearPunch(m.getAudioEngine().getTransport().getDocumentState()));
+         }},
+    };
+}
+
+// Tap tempo and the time display cycle (docs/timeline/transport.md), a template over the private row type like the
+// punch rows. Both work with the timeline closed, where they say what they did.
+template <class Spec>
+std::vector<Spec> buildTapAndTimeRows() {
+    return {
+        {AppCommands::transportTapTempo,
+         "Tap Tempo",
+         "Tap in time with the song: the tempo follows the taps",
+         "Transport",
+         "transportTapTempo",
+         {},
+         [](MainComponent& m) {
+             const int key = m.getShortcutManager().getBinding("transportTapTempo").getKeyCode();
+             if (const auto bpm = m.getTimelinePanel().getTransportBar().tapTempoFromKey(key))
+                 m.toastHiddenTimeline("Tempo " + juce::String(*bpm, 1) + " BPM");
+             return true;
+         }},
+        {AppCommands::transportCycleTimeDisplay,
+         "Cycle Time Display",
+         "Switch the position readout and the ruler between bars, minutes and seconds, and both",
+         "Transport",
+         "transportCycleTimeDisplay",
+         {},
+         [](MainComponent& m) {
+             auto& bar = m.getTimelinePanel().getTransportBar();
+             bar.cycleTimeDisplayMode();
+             m.toastHiddenTimeline("Time display: " + synth::ui::timeDisplayModeName(bar.getTimeDisplayMode()));
+             return true;
+         }},
+    };
 }
 
 } // namespace
@@ -88,6 +193,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportStop",
          {},
          [](MainComponent& m) {
+             if (m.timelinePanel.stopClipLoopIfRunning())
+                 return true;
              auto& transport = m.audioEngine.getTransport();
              if (transport.getPositionSnapshot().playing)
                  transport.stop();
@@ -254,19 +361,31 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          {},
          openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTempoLane().toggleOpen(); })},
     };
+    const auto punchRows = buildPunchRows<MainComponent::CommandSpec>();
+    rows.insert(rows.end(), punchRows.begin(), punchRows.end());
+    const auto tapRows = buildTapAndTimeRows<MainComponent::CommandSpec>();
+    rows.insert(rows.end(), tapRows.begin(), tapRows.end());
     return rows;
 }
 
 // ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
 // (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
+// A popped-out timeline is on screen in its own window, so it is told plainly like a docked one.
+void MainComponent::showTimelineMessage(const juce::String& message) {
+    if (!isTimelineReachable() && !bottomDock.getTimelineHost().isDetached())
+        toastHiddenTimeline(message);
+    else if (toast_)
+        toast_->show(synth::ToastSurface::timeline, message);
+}
+
 void MainComponent::toastHiddenTimeline(const juce::String& message) {
-    if (isTimelineReachable() || !toast_)
+    if (isTimelineReachable() || bottomDock.getTimelineHost().isDetached() || !toast_)
         return;
     toast_->show(
         synth::ToastSurface::canvas, message, "Show timeline",
         [safe = juce::Component::SafePointer(this)] {
             if (safe != nullptr)
-                safe->ensureBottomDockOpen();
+                safe->showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline);
         },
         "Open the timeline");
 }

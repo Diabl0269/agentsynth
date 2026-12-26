@@ -59,7 +59,7 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
             const auto rest =
                 computeClipRect(viewState_, layout, effectiveRowFor(id, row), geometry.start, geometry.length);
             const auto preview = resizePreviewFor(clip);
-            const auto& notes = preview ? preview->notes : clip.notes;
+            const auto& notes = preview ? preview->notes : enterExit_->notesToDraw(clip, clipGlide_->isAnimating());
             if (index < 0 || index >= (int)notes.size())
                 return 0.0;
             return glidedNoteX(id, viewState_.beatToX(geometry.start + notes[(size_t)index].startBeat), rest);
@@ -67,10 +67,29 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
     return 0.0;
 }
 
-// Runs at the end of every refresh from the doc. A restore (see RestoreWatch), a finished section edit (move, place,
-// delete with its bars) and a repeat stamp move the clips they changed: glideChangedClips. Any other change lands at
-// once. A refresh between the steps of a section edit keeps the last sync, so the edit's last step is compared with
-// the state before its first and a moved clip glides instead of leaving and coming back.
+// An edit that is not a restore lands at once, so the clips an import or a paste adds are grown here, on the same tween
+// an undo's returning clips use (Reduce Motion: a fade; Animations Off: at once).
+void TimelineClipLaneArea::showArrivedClips(const std::vector<synth::ClipId>& added,
+                                            const std::vector<synth::ClipId>& growing) {
+    if (doc_ == nullptr)
+        return;
+    refreshFromDoc();
+    const auto layout = getRowLayout();
+    const auto& tracks = doc_->getTracks();
+    for (int row = 0; row < (int)tracks.size(); ++row)
+        for (const auto& clip : tracks[(size_t)row].clips) {
+            if ((int)growing.size() > ClipLaneEnterExit::kMaxEnterExit ||
+                std::find(growing.begin(), growing.end(), clip.id) == growing.end())
+                continue;
+            const auto to = computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats).toFloat();
+            noteGlide_[clip.id.value] = synth::ClipNoteGlide::Scale;
+            clipGlide_->retarget(clip.id.value, to.withWidth(0.0f), to, true, KeyedRectTween::kMs);
+        }
+    clearRange(); // a selection never coexists with a range
+    selection_.setSelection(added);
+    repaint();
+}
+
 void TimelineClipLaneArea::setChannelLinkSurface(TrackChannelLinkSurface* link) noexcept { clipColours_->link = link; }
 
 // A clip's body colour as drawn now: its track's, dimmed by the drawn-muted rule, along its glide. The audio clip
@@ -81,7 +100,16 @@ juce::Colour TimelineClipLaneArea::drawnClipColour(const synth::Track& track, in
         clip.id.value, drawnTrackColour(track, trackIndex, clipColours_->muteStates.clipMuted(track.id, clip)));
 }
 
+void TimelineClipLaneArea::setRowsMovingByKey(bool on) { enterExit_->setRowsMovingByKey(on); }
+
+// Runs at the end of every refresh from the doc. A restore (see RestoreWatch), a finished section edit (move, place,
+// delete with its bars), a repeat stamp and a move key on the track rows glide the clips they changed
+// (glideChangedClips); any other change lands at once. A refresh between the steps of a section edit keeps the last
+// sync, so the edit's last step is compared with the state before its first and a moved clip glides instead of leaving
+// and coming back.
 void TimelineClipLaneArea::glideRestoredClips() {
+    if (!clipGlide_->isAnimating())
+        enterExit_->dropTrimmedNotes(); // the edges landed: a later glide must not bring old notes back
     bool restored = false;
     if (undoManager_ != watchedUndo_) {
         watchedUndo_ = undoManager_;
@@ -135,6 +163,10 @@ void TimelineClipLaneArea::glideRestoredClips() {
 
     if (change.animates)
         glideChangedClips(change, now, noteStartsNow);
+    else if (doc_ != nullptr && !change.replaced)
+        enterExit_->coverSplitClips(*doc_, [&](const synth::Clip& clip, int row) {
+            return computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats);
+        });
     std::erase_if(noteGlide_, [&](const auto& kv) { return now.find(kv.first) == now.end(); });
     clipPlaces_ = std::move(now);
     clipNoteStarts_ = std::move(noteStartsNow);

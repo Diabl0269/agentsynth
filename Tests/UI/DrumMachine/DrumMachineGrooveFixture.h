@@ -77,6 +77,12 @@ struct GrooveFixture {
     }
 };
 
+/** A lane's bounds in the grid's coordinates (the lanes sit in a scrolling window under it). */
+inline juce::Rectangle<int> laneInGrid(DrumMachineComponent& grid, DrumLaneKind kind) {
+    auto& lane = grid.getLane(kind);
+    return grid.getLocalArea(&lane, lane.getLocalBounds());
+}
+
 /** A point in a lane over hit `hitIndex`, `fractionFromBottom` of the way up its bars area. */
 inline juce::Point<float> inLane(DrumHitLane& lane, int hitIndex, float fractionFromBottom) {
     const auto bar = lane.barBounds(hitIndex);

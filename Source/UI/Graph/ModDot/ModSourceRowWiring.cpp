@@ -21,11 +21,18 @@ void applyModAmount(GraphEditor& editor, juce::AudioProcessorGraph::NodeID atten
 void wireModSourceRow(ModDotSourceRow& row, GraphEditor& editor, juce::AudioProcessorGraph::NodeID card,
                       int destChannel, std::function<void()> afterTypedAmount) {
     wireModCurveChip(row.curveChip(), editor, row.attenuverterId(), row.source().spokenName());
-    row.onGestureBegin = [&editor](ModDotSourceRow&) { editor.beginModAmountGesture(); };
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the row if its end never comes
+    row.onGestureBegin = [&editor, gesture](ModDotSourceRow&) {
+        if (auto* undo = editor.getUndoManager())
+            *gesture = undo->beginGesture(editor.getAudioEngine().getGraph());
+    };
     row.onAmountDragged = [&editor](ModDotSourceRow& r, float amount) {
         applyModAmount(editor, r.attenuverterId(), amount);
     };
-    row.onGestureEnd = [&editor](ModDotSourceRow&) { editor.commitModAmountGesture(); };
+    row.onGestureEnd = [&editor, gesture](ModDotSourceRow&) {
+        if (auto* undo = editor.getUndoManager())
+            undo->endGesture(editor.getAudioEngine().getGraph(), *gesture);
+    };
     row.onAmountTyped = [&editor, after = std::move(afterTypedAmount)](ModDotSourceRow& r, float amount) {
         editor.beginModAmountGesture();
         applyModAmount(editor, r.attenuverterId(), amount);

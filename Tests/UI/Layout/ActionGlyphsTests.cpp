@@ -2,6 +2,7 @@
 // one action is drawn by one painter on every surface, so these tests compare the surfaces' pixels with the painter's,
 // and fail when a second painter for the same action appears in Source/.
 #include "../SourceScan.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h"
@@ -10,6 +11,7 @@
 #include <vector>
 
 namespace {
+using synth::test::source_scan::mentionsAny;
 
 juce::Image render(int size, const std::function<void(juce::Graphics&)>& draw) {
     juce::Image image(juce::Image::ARGB, size, size, true);
@@ -89,15 +91,18 @@ TEST(ActionGlyphs, ThereIsOneShowOnCanvasPainterInSource) {
     const std::regex oldChipPainter(R"(\bpaintCanvas\s*\()");
     const std::regex call(R"(paintShowOnCanvasGlyph\s*\()");
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
-        if (std::regex_search(text, ellipse) && std::regex_search(text, tick))
+        if (mentionsAny(text, {"drawEllipse", "addEllipse"}) && std::regex_search(text, ellipse) &&
+            mentionsAny(text, {"tick"}) && std::regex_search(text, tick))
             found.insert(file);
-        if (file != "Source/UI/Layout/ActionGlyphs.cpp" && file != "Source/UI/Layout/ActionGlyphs.h") {
+        if (file != "Source/UI/Layout/ActionGlyphs.cpp" && file != "Source/UI/Layout/ActionGlyphs.h" &&
+            mentionsAny(text, {"paintShowOnCanvasGlyph"})) {
             const auto n =
                 (int)std::distance(std::sregex_iterator(text.begin(), text.end(), call), std::sregex_iterator());
             if (n > 0)
                 callers[file] = n;
         }
-        EXPECT_FALSE(std::regex_search(text, oldChipPainter)) << file << " keeps the old lane-chip canvas painter";
+        EXPECT_FALSE(mentionsAny(text, {"paintCanvas"}) && std::regex_search(text, oldChipPainter))
+            << file << " keeps the old lane-chip canvas painter";
     }
     for (const auto& file : found)
         EXPECT_TRUE(allowed.count(file) > 0) << file << " draws a ring with ticks: call paintShowOnCanvasGlyph";
@@ -150,8 +155,11 @@ TEST(ActionGlyphs, TheAlertBoxAndTheToastDrawTheSameSeverityDisc) {
     const std::regex call(R"(paintSeverityDisc\s*\()");
     const std::regex ownGlyph(R"(kWarningGlyph|kInfoGlyph|kQuestionGlyph|paintSeverityGlyph)");
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
-        EXPECT_FALSE(std::regex_search(text, ownGlyph)) << file << " draws its own severity glyph";
-        if (file != "Source/UI/Layout/ActionGlyphs.cpp" && file != "Source/UI/Layout/ActionGlyphs.h") {
+        EXPECT_FALSE(mentionsAny(text, {"kWarningGlyph", "kInfoGlyph", "kQuestionGlyph", "paintSeverityGlyph"}) &&
+                     std::regex_search(text, ownGlyph))
+            << file << " draws its own severity glyph";
+        if (file != "Source/UI/Layout/ActionGlyphs.cpp" && file != "Source/UI/Layout/ActionGlyphs.h" &&
+            mentionsAny(text, {"paintSeverityDisc"})) {
             const auto n =
                 (int)std::distance(std::sregex_iterator(text.begin(), text.end(), call), std::sregex_iterator());
             if (n > 0)
@@ -232,7 +240,8 @@ TEST(ActionGlyphs, ThereIsOneEqBandTypeGlyphPainterInSource) {
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file == "Source/UI/Layout/ActionGlyphs.cpp" || file.rfind("Source/UI/", 0) != 0)
             continue;
-        EXPECT_FALSE(std::regex_search(text, cases) && std::regex_search(text, stroke))
+        EXPECT_FALSE(mentionsAny(text, {"BandType::Notch"}) && std::regex_search(text, cases) &&
+                     mentionsAny(text, {"strokePath", "drawLine"}) && std::regex_search(text, stroke))
             << file << " draws per-band-type shapes: call paintEqBandTypeGlyph";
     }
 }

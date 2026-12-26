@@ -46,6 +46,8 @@ without ever redeeming a refresh token twice:
   more, buffered or streamed (a stream only when no byte arrived yet). A refresh that returns nothing, or a retry
   refused again, ends as an `Auth` error reading "Your session ended. Sign in again to keep using the AI." (a 401
   only when an account token was sent; a 403 keeps the generic text). Never a second retry.
+- **The account's own worker calls** (entitlement check, prompt-learning read and change) do the same through
+  `AccountService::retryingOn401`: one refresh, one more send.
 - **Callers that start a request from the message thread** use `accessTokenForRequest()` (the current token, after
   queueing a refresh when it is near expiry) instead of `getAccessToken()`: the Account tab's requests, feedback
   sync, message ratings and history. `CloudHistorySource` takes a token provider function and reads it per call, not a
@@ -54,7 +56,7 @@ without ever redeeming a refresh token twice:
 
 Guard for the bug kind (session-expiry): `Tests/Account/AccountServiceRefreshTests.cpp` (a fake token server issuing
 numbered pairs, a test clock, two parallel 401s making one refresh call, `invalid_grant` ending SignedOut with the
-message, the provider retrying once).
+message, the provider and the account's own calls retrying once).
 
 ### Where the refresh token lives per platform
 

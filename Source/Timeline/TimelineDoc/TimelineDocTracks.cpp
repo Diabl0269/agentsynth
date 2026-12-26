@@ -1,4 +1,5 @@
 // Concern: tracks.
+#include "Timeline/TrackFolderNesting.h"
 #include "TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -63,8 +64,9 @@ bool TimelineDoc::removeTrack(TrackId id) {
 
     return applyMutation([&] {
         forgetTrackInVariations(id);
+        handMembersToParent(id); // a removed folder row leaves its members where they are, one level up
         tracks.erase(tracks.begin() + (track - tracks.data()));
-        settleFolderMembership(); // a removed folder row sets its members free
+        settleFolderMembership();
         return true;
     });
 }
@@ -149,30 +151,19 @@ bool TimelineDoc::moveTrack(TrackId id, int newIndex) {
 
     if (track->kind == TrackKind::Automation)
         return true; // pinned after every other track: never moves, and nothing moves below it
-    // A folder row moves with its members, as one block (TimelineDocFolders.cpp).
-    if (track->kind == TrackKind::Folder)
-        return moveFolderBlock(id, newIndex);
-    const int oldIndex = (int)(track - tracks.data());
-    // The other tracks stay above the Automation track(s), so the last index they may take is the
-    // last non-Automation slot.
-    const int movable = (int)std::count_if(tracks.begin(), tracks.end(),
-                                           [](const Track& t) { return t.kind != TrackKind::Automation; });
-    const int clampedIndex = juce::jlimit(0, std::max(0, movable - 1), newIndex);
-    if (clampedIndex == oldIndex)
+    // A folder row moves with everything it holds, as one block. Taking the block out and putting it back AT the index
+    // (not adjusted for what was taken out) is deliberate: the index is where the track ends up, in both directions.
+    const auto rows = trackRowsOf(tracks);
+    const auto block = movedBlock(rows, {id});
+    std::vector<TrackId> order;
+    for (const auto& row : rows) // an Automation track is no slot: it stays last
+        if (row.kind != TrackKind::Automation && std::find(block.begin(), block.end(), row.id) == block.end())
+            order.push_back(row.id);
+    const int at = juce::jlimit(0, static_cast<int>(order.size()), newIndex);
+    if (at == static_cast<int>(track - tracks.data()))
         return true; // already there: no revision bump, no notification
-
-    return applyMutation([&] {
-        // Erase-then-insert AT clampedIndex (not adjusted for the erase) is deliberate: removing
-        // the track from oldIndex never changes where an index BELOW oldIndex points, and inserting
-        // at clampedIndex in the now-shorter vector already lands one slot earlier than it would
-        // have pre-erase, which is exactly the compensation a target index ABOVE oldIndex needs.
-        Track moved = std::move(tracks[(size_t)oldIndex]);
-        moved.folder = {}; // where it lands decides, not where it came from
-        tracks.erase(tracks.begin() + oldIndex);
-        tracks.insert(tracks.begin() + clampedIndex, std::move(moved));
-        settleFolderMembership(); // dropped strictly inside a folder's block = a member now; anywhere else, not
-        return true;
-    });
+    order.insert(order.begin() + at, block.begin(), block.end());
+    return setTrackOrder(order, {id}); // where it lands decides its folder, not where it came from
 }
 
 bool TimelineDoc::setTrackName(TrackId id, const juce::String& name) {

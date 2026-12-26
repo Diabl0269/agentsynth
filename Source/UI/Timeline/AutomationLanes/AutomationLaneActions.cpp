@@ -92,7 +92,7 @@ bool setModulatorHeightScaleUndoable(synth::TimelineDoc& doc, AppUndoManager* un
     const auto* current = doc.getLane(lane);
     if (current == nullptr || key.isEmpty() || !std::isfinite(scale) ||
         current->modulatorRowScale(key) ==
-            std::clamp(scale, synth::AutomationLane::kMinHeightScale, synth::AutomationLane::kMaxHeightScale))
+            std::clamp(scale, synth::AutomationLane::kMinModulatorHeightScale, synth::AutomationLane::kMaxHeightScale))
         return false;
     synth::TimelineDoc* target = &doc;
     return applyEdit(doc, undo,
@@ -137,17 +137,24 @@ std::vector<synth::TrackId> laneMoveTargets(const synth::TimelineDoc& doc, synth
 }
 
 // The same fallbacks the lane picker always used: a node the graph can't name shows its uuid's
-// first 8 characters, a parameter it can't name (a hosted plugin's opaque id) shows the raw id.
+// first 8 characters, a parameter it can't name (a hosted plugin's opaque id) shows the raw id. A lane whose module
+// was deleted is kept (docs/timeline/tracks.md), so it says so instead.
 LaneLabels laneLabelsFor(const synth::AutomationLane& lane, TrackHeaderHost* host) {
     LaneLabels labels;
     if (host != nullptr) {
         labels.parameter = host->getParameterDisplayName(lane.nodeUuid, lane.paramId);
         labels.module = host->getNodeDisplayName(lane.nodeUuid);
     }
-    if (labels.parameter.isEmpty())
+    if (labels.parameter.isEmpty()) {
         labels.parameter = lane.paramId;
+        if (lane.orphaned && labels.parameter.isNotEmpty()) {
+            const auto first =
+                juce::CharacterFunctions::toUpperCase(labels.parameter[0]); // not-ui-text: first letter only
+            labels.parameter = juce::String::charToString(first) + labels.parameter.substring(1);
+        }
+    }
     if (labels.module.isEmpty())
-        labels.module = lane.nodeUuid.substring(0, 8);
+        labels.module = lane.orphaned ? juce::String("Missing module") : lane.nodeUuid.substring(0, 8);
     return labels;
 }
 

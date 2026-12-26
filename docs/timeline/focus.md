@@ -230,12 +230,14 @@ wants keyboard focus is never reached by Tab. Each clip editor's grid owns a `sy
   grid. The next Tab from the grid leaves through the region cycle, while a Shift+Tab there goes back to the last stop.
   Shift+Tab walks the other way in the same manner. Rebinding Focus Next
   Region or Focus Previous Region moves the walk too (`resolveFocusCycleKeyPress`).
-- **Arrows (FRO1549):** a bar of controls takes Left/Right, a panel of controls takes Up/Down, and Tab stays the walk. Left/Right on a focused header stop step along the same stops as Tab; past either end they return to the grid. A stop that keeps the plain arrows for itself (a slider or knob, the Swing field, the piano roll's velocity box) takes Alt+Left/Right instead, so every stop can be entered and left by arrows (`EditorTabWalk::watch`). Shift, Cmd and Ctrl arrows are not the header's.
+- **Arrows (FRO1549):** a bar of controls takes Left/Right, a panel of controls takes Up/Down, and Tab stays the walk. Left/Right on a focused header stop step along the same stops as Tab; past either end they return to the grid (the audio clip editor's selection strip goes round instead, [bars](../development/accessibility.md#arrows-go-round-in-a-bar)). A stop that keeps the plain arrows for itself (a slider or knob, the Swing field, the piano roll's velocity box) takes Alt+Left/Right instead, so every stop can be entered and left by arrows (`EditorTabWalk::watch`). Shift, Cmd and Ctrl arrows are not the header's.
 - A hidden, disabled or empty stop is skipped (the drum machine's Show all with a kit and nothing hidden).
 - The walk starts again when the editor opens a clip and when the grid loses focus to anything else.
-- **Drum machine** stops, in screen order: Clips (back), View switch, Play clip, Show all drums, Steps per bar, Swing, Humanise,
-  Ideas. Opening the editor focuses the grid. A key bubbling up from a focused stop never edits the grid's focus cell:
-  only Escape (close) and Play clip (Space) still work from there.
+- **Drum machine** stops, in screen order: Clips (back), View switch, Play clip, Show all drums, Grid, Swing, Humanise,
+  Ideas, each drum's name, M and S, the open lanes, the lane chips. Opening the editor focuses the grid. A key bubbling
+  up from a focused stop never edits the grid's focus cell: only Escape (close), Play clip (Space), the drum length keys
+  (rows, lanes, chips) and Up/Down between drums still work from there. A drum's name keeps Alt+Left/Right for its
+  length (`EditorTabWalk::setStopKeepsKey`). A row that goes while focused hands the keyboard back to the grid.
 - **Piano roll** stops: Play clip (Shift+Space works from the grid and every stop), then the header chips left to right (on a Drum Kit clip the View switch comes right after Clips; Return on it opens the drum machine and focus stays on that view's switch, as it does the other way round; plain Left/Right walk the header), the velocity Set box, the velocity strip.
 
 Each stop has the accent focus ring, a `setTitle` name and a tooltip naming its shortcut, if any.

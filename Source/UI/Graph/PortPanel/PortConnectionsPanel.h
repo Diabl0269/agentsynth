@@ -21,6 +21,7 @@
 
 #include "PortConnectionList.h"
 #include "PortConnectionRow.h"
+#include "PortPanelController.h"
 #include "PortTargetSearchPage.h"
 #include "UI/Graph/ModDot/ModDotAddSourceParts.h"
 #include "UI/Graph/ModDot/ModDotCanvasPicker.h"
@@ -32,7 +33,6 @@
 
 namespace synth::ui {
 
-class PortPanelController;
 class PortAllCablesRow;
 
 class PortConnectionsPanel final
@@ -155,7 +155,7 @@ private:
     void ensureFocusInside();
 
     GraphEditor& editor_;
-    PortPanelController* controller_;
+    juce::WeakReference<PortPanelController> controller_; // null once the controller is gone
     PortRef port_;
     juce::String ownTitle_;
     std::vector<Entry> entries_;

@@ -45,6 +45,7 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ThemeManager.h"
@@ -211,6 +212,9 @@ bool isPairable(const juce::Component& c) {
     // A toolbar button carries its own caption: no label above or beside it names it (the Add Track chip, which fills
     // its strip so its focus ring has room, sits just under the transport bar's labels).
     if (dynamic_cast<const synth::ui::ToolbarButton*>(&c) != nullptr)
+        return false;
+    // A list row's icon belongs to the row's painted name, never to a label above the list.
+    if (c.getProperties()[synth::mixer_columns::kRowIconProperty])
         return false;
     return dynamic_cast<const juce::Slider*>(&c) != nullptr || dynamic_cast<const juce::ComboBox*>(&c) != nullptr ||
            dynamic_cast<const juce::Button*>(&c) != nullptr || dynamic_cast<const juce::TextEditor*>(&c) != nullptr;
@@ -502,19 +506,13 @@ protected:
         mc_->resized();
     }
 
-    // The Undo History is judged in a pass of its own: open beside the Library and the AI panel at this width it leaves
-    // the main view narrower than the Timeline's transport bar can lay out in (a known gap of that bar, listed on its
-    // ticket), so the other regions are judged with it closed.
+    // Every region with the Undo History open beside the Library and the AI panel: the narrowest the main view gets at
+    // this width, which the Timeline's transport row answers by folding.
     void checkRegions(Findings& findings, const std::string& suffix, int token) {
         const auto regions = openRegions();
-        setUndoHistoryOpen(false);
-        for (const auto& region : regions)
-            if (region.id != "undoHistory")
-                checkRegion(findings, region, suffix, token);
         setUndoHistoryOpen(true);
         for (const auto& region : regions)
-            if (region.id == "undoHistory")
-                checkRegion(findings, region, suffix, token);
+            checkRegion(findings, region, suffix, token);
     }
 
     void setUndoHistoryOpen(bool open) {

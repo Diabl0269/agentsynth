@@ -5,6 +5,7 @@
 
 #include "EQKeyCap.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -42,10 +43,7 @@ void EQKeyList::paint(juce::Graphics& g) {
     const auto& colors = theme.colors;
     // An opaque panel of its own: the call-out's bubble behind it is a translucent dark one in every theme.
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour(synth::theme::windowBackgroundFor(theme));
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(colors.border);
-    g.drawRoundedRectangle(bounds.reduced(0.5f), theme.metrics.cornerRadius, 1.0f);
+    synth::theme::fillPopoverContent(g, *this);
     auto area = getLocalBounds().reduced(kListPad);
     for (const auto& section : sections_) {
         g.setFont(juce::Font(kListTextPt, juce::Font::bold));

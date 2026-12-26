@@ -4,6 +4,7 @@
 #include "SongCardBase.h"
 #include "SongCardSummary.h"
 #include "SongCardThumbs.h"
+#include "SongChangeOffer.h"
 #include "SongDetailsRows.h"
 #include "SongPlayButton.h"
 #include "SongSession.h"
@@ -43,6 +44,8 @@ public:
         std::function<bool()> melodyClipPresent;
         std::function<bool()> onShowMelodyClip;
         std::function<void(bool open)> onListToggled;
+        // A press on the change offered under the steps; `serial` names the question it answers.
+        std::function<void(int serial, SongChangeOfferView::Action)> onOffer;
         // A thumbs pick (1 up, 2 down, 0 none) or a sent comment on the built song.
         std::function<void(int rating, const juce::String& comment)> onRate;
     };
@@ -92,6 +95,8 @@ public:
     ThumbButton& thumbForTesting(bool up) { return up ? thumbsUpButton : thumbsDownButton; }
     juce::Component& commentFieldForTesting() { return commentField; }
     juce::Component& cancelButtonForTesting() { return cancelButton; }
+    SongChangeOffer& offerForTesting() { return offer; }
+    bool offerShownForTesting() const { return offerFade_.isShown(); }
     void pressThumbForTesting(bool up) { (up ? thumbsUpButton : thumbsDownButton).onClick(); }
 
 private:
@@ -120,6 +125,7 @@ private:
     juce::Label titleLabel, metaLabel, headerLabel, clockLabel, nowLabel, subLabel, outcomeLabel;
     synth::ui::StepIconView nowIconView;
     StepBlockBox box;
+    SongChangeOffer offer; // under the steps: a change to the song, asked for while it builds
     synth::ui::FoldSectionHeader stepsFold{"Steps"};
     synth::ui::StopButton cancelButton{"Cancel"};
     // Once built: the song can go in again; the line under it says what that did.
@@ -130,6 +136,9 @@ private:
     void showApplyAgainMode(bool undoMode);
     void pressApplyAgainOrUndo();
     int conflictSlot(int width) const;
+    int offerSlot(int width);
+    void refreshOffer(bool canShow);
+    juce::String stepLabel(const songsteps::StepInfo& step) const;
     float progressShown = 0.0f;
     juce::Rectangle<int> barBounds, ledBounds, nowRowBounds;
     SongPlayButton playButton;
@@ -147,6 +156,7 @@ private:
     synth::ui::FadeVisibility applyAgainNoteFade_{&applyAgainNote};
     synth::ui::FadeVisibility statusFade_{&statusLabel};
     synth::ui::FadeVisibility conflictFade_{&conflict};
+    synth::ui::FadeVisibility offerFade_{&offer};
 
     // Once built: the Details fold, and under it the thumbs row, which fades in when the build ends; the comment row
     // and the details panel open with a fade and a height tween, like the edit-plan card's.

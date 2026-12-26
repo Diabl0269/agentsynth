@@ -1,4 +1,4 @@
-// The drum machine step grid: cell mapping, editing gestures as undo steps, rows, steps per bar, the panel hosting
+// The drum machine step grid: cell mapping, editing gestures as undo steps, rows, the grid step, the panel hosting
 // and the keyboard and screen-reader paths.
 
 #include "../PianoRoll/PianoRollTestHelpers.h"
@@ -140,17 +140,19 @@ TEST(DrumMachineGridTest, ShowAllDrumsAddsTheRestOfTheKit) {
     EXPECT_GE(f.grid.rowOfPitch(51), 0);
 }
 
-TEST(DrumMachineGridTest, StepsPerBarChangeKeepsNotesWhereTheyAreInTime) {
+TEST(DrumMachineGridTest, AGridChangeKeepsNotesWhereTheyAreInTime) {
     DrumFixture f;
     f.doc.addNote(f.clip, makeNote(1.0, 36, 0.25));
     f.grid.refreshFromDoc();
     f.undo.clearUndoHistory();
-    f.grid.getStepsCombo().setSelectedId(1, juce::sendNotificationSync); // 8 per bar
-    EXPECT_EQ(f.c().stepsPerBar, 8);
+    EXPECT_EQ(f.grid.getStepsCombo().getCurrentName(), "1/16");
+    f.grid.getStepsCombo().setCurrentName("1/8", juce::sendNotificationSync);
+    EXPECT_DOUBLE_EQ(f.grid.getStepBeats(), 0.5);
     EXPECT_DOUBLE_EQ(f.c().notes[0].startBeat, 1.0);
     EXPECT_EQ(f.grid.getStepCount(), 16);
-    EXPECT_EQ(f.grid.getCellVelocity(f.grid.rowOfPitch(36), 2), 100) << "beat 1 is step 2 of 8 per bar";
+    EXPECT_EQ(f.grid.getCellVelocity(f.grid.rowOfPitch(36), 2), 100) << "beat 1 is step 2 of an eighth-note grid";
     f.undo.undo();
+    EXPECT_FALSE(f.c().drumStep.isSet());
     EXPECT_EQ(f.c().stepsPerBar, 16);
 }
 
@@ -173,7 +175,7 @@ TEST(DrumMachineGridTest, KeyboardTogglesHitAccentAndLoudness) {
     EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0)));
     EXPECT_EQ(f.c().notes[0].velocity, 127);
     EXPECT_TRUE(f.grid.getAccessibilityValueText().endsWith("accent"));
-    EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0)));
     EXPECT_EQ(f.c().notes[0].velocity, 117);
     EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_TRUE(f.c().notes.empty());
@@ -191,178 +193,6 @@ TEST(DrumMachineGridTest, ArrowKeysMoveTheFocusCellAndEscapeCloses) {
     EXPECT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     EXPECT_FALSE(f.grid.isOpen());
     EXPECT_TRUE(closed);
-}
-
-namespace {
-// Tab and Shift+Tab as they reach the grid's walk: from the focused control's KeyListener chain on the grid.
-struct HeaderWalk {
-    DrumFixture& f;
-    juce::Component* focused;
-    juce::StringArray visited;
-
-    explicit HeaderWalk(DrumFixture& fixture)
-        : f(fixture)
-        , focused(&fixture.grid) {
-        f.grid.getTabWalk().setFocusHooksForTest({[this] { return focused; },
-                                                  [this](juce::Component& to) {
-                                                      focused = &to;
-                                                      visited.add(to.getComponentID());
-                                                  }});
-    }
-    bool press(bool forward) {
-        return f.grid.getTabWalk().keyPressed(
-            juce::KeyPress(juce::KeyPress::tabKey,
-                           forward ? juce::ModifierKeys::noModifiers : juce::ModifierKeys::shiftModifier, 0),
-            &f.grid);
-    }
-    // An arrow that reached the grid's listener because the focused stop did not use it (or, with Alt, a stop that
-    // does).
-    bool arrow(bool right, int mods = juce::ModifierKeys::noModifiers) {
-        return f.grid.getTabWalk().keyPressed(
-            juce::KeyPress(right ? juce::KeyPress::rightKey : juce::KeyPress::leftKey, juce::ModifierKeys(mods), 0),
-            &f.grid);
-    }
-};
-const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip", "drumHearNotes",
-                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",    "drumHumanise",
-                                     "drumIdeas",    "drumMachineGrid"};
-} // namespace
-
-// Regression test for FRO1047: Tab from the grid jumped to the next region, so no header control was reachable.
-TEST(DrumMachineGridTest, TabFromTheGridWalksTheHeaderInScreenOrderThenLeaves) {
-    DrumFixture f;
-    f.grid.setComponentID("drumMachineGrid");
-    HeaderWalk walk(f);
-    for (int i = 0; i < kHeaderOrder.size(); ++i)
-        ASSERT_TRUE(walk.press(true)) << "Tab " << i + 1 << " is claimed";
-    EXPECT_EQ(walk.visited, kHeaderOrder);
-    EXPECT_EQ(walk.focused, &f.grid);
-    EXPECT_FALSE(walk.press(true)) << "the Tab after a full walk goes on to the next region";
-    EXPECT_TRUE(walk.press(true)) << "and the walk is ready again for the next visit";
-}
-
-// Regression test for FRO1549: the header is a bar of controls, so Left and Right step along it like the Timeline's and
-// the Mixer's top bars.
-TEST(DrumMachineGridTest, RightAndLeftOnAHeaderStopStepAlongTheHeaderAndTheEndsReturnToTheGrid) {
-    DrumFixture f;
-    f.grid.setComponentID("drumMachineGrid");
-    HeaderWalk walk(f);
-    EXPECT_FALSE(walk.arrow(true)) << "on the grid the arrows keep moving the focus cell";
-    ASSERT_TRUE(walk.press(true)); // Clips, the first stop
-    for (int i = 1; i < kHeaderOrder.size() - 1; ++i) {
-        ASSERT_TRUE(walk.arrow(true, i % 2 == 0 ? juce::ModifierKeys::noModifiers : juce::ModifierKeys::altModifier));
-        EXPECT_EQ(walk.visited.strings.getLast(), kHeaderOrder[i]) << "Right (or Alt+Right) steps to the next stop";
-    }
-    ASSERT_TRUE(walk.arrow(true));
-    EXPECT_EQ(walk.focused, &f.grid) << "Right past Ideas hands focus back to the grid";
-    EXPECT_TRUE(walk.press(true)) << "and the next Tab enters the header again, as after a fresh visit";
-    EXPECT_EQ(walk.visited.strings.getLast(), "drumBackChip");
-    ASSERT_TRUE(walk.arrow(false));
-    EXPECT_EQ(walk.focused, &f.grid) << "Left before the first stop hands focus back to the grid";
-}
-
-// The drum/piano roll switch is a mode, not a value: the arrows on it walk the header (they used to select
-// Piano roll and open it), and Return picks the other view.
-TEST(DrumMachineGridTest, RightOnTheViewSwitchStepsAlongTheHeaderAndOnlyReturnOpensThePianoRoll) {
-    DrumFixture f;
-    f.grid.setComponentID("drumMachineGrid");
-    int pianoRollRequests = 0;
-    f.grid.onPianoRollRequested = [&](synth::ClipId) { ++pianoRollRequests; };
-    HeaderWalk walk(f);
-    ASSERT_TRUE(walk.press(true)); // Clips
-    ASSERT_TRUE(walk.press(true));
-    ASSERT_EQ(walk.visited.strings.getLast(), "drumViewSwitch");
-    auto& sw = f.grid.getViewSwitch();
-    for (const auto code : {juce::KeyPress::rightKey, juce::KeyPress::leftKey, juce::KeyPress::downKey,
-                            juce::KeyPress::upKey, juce::KeyPress::endKey}) {
-        EXPECT_FALSE(sw.keyPressed(juce::KeyPress(code))) << "the switch leaves the arrows to the header";
-        EXPECT_EQ(sw.getSelectedIndex(), 0);
-    }
-    EXPECT_EQ(pianoRollRequests, 0);
-    ASSERT_TRUE(walk.arrow(true)) << "the arrow the switch left steps to the next stop";
-    EXPECT_EQ(walk.visited.strings.getLast(), "drumPlayClip");
-    EXPECT_TRUE(sw.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
-    EXPECT_EQ(pianoRollRequests, 1) << "Return on the switch opens the piano roll";
-    EXPECT_FALSE(sw.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space stays the transport's";
-}
-
-TEST(DrumMachineGridTest, LeftFromAHeaderStopStepsBackAndShiftedArrowsAreNotTheHeadersKeys) {
-    DrumFixture f;
-    f.grid.setComponentID("drumMachineGrid");
-    HeaderWalk walk(f);
-    for (int i = 0; i < 3; ++i)
-        ASSERT_TRUE(walk.press(true)); // view switch, Play clip, Show all (skipped when greyed: then Steps per bar)
-    const auto at = walk.visited.strings.getLast();
-    ASSERT_TRUE(walk.arrow(false));
-    EXPECT_NE(walk.visited.strings.getLast(), at);
-    EXPECT_EQ(walk.visited.strings.getLast(), kHeaderOrder[kHeaderOrder.indexOf(at) - 1]);
-    EXPECT_FALSE(walk.arrow(true, juce::ModifierKeys::shiftModifier)) << "Shift+arrow is another action's chord";
-}
-
-TEST(DrumMachineGridTest, ShiftTabAfterAFullWalkGoesBackIntoTheHeader) {
-    DrumFixture f;
-    f.grid.setComponentID("drumMachineGrid");
-    HeaderWalk walk(f);
-    for (int i = 0; i < kHeaderOrder.size(); ++i)
-        ASSERT_TRUE(walk.press(true));
-    ASSERT_EQ(walk.focused, &f.grid);
-    EXPECT_TRUE(walk.press(false)) << "Shift+Tab undoes the last Tab, it does not leave";
-    EXPECT_EQ(walk.visited.strings.getLast(), "drumIdeas");
-}
-
-TEST(DrumMachineGridTest, ShiftTabFromTheGridWalksTheHeaderBackwards) {
-    DrumFixture f;
-    f.grid.setComponentID("drumMachineGrid");
-    HeaderWalk walk(f);
-    for (int i = 0; i < kHeaderOrder.size(); ++i)
-        ASSERT_TRUE(walk.press(false));
-    juce::StringArray backwards;
-    for (int i = kHeaderOrder.size() - 2; i >= 0; --i)
-        backwards.add(kHeaderOrder[i]);
-    backwards.add("drumMachineGrid");
-    EXPECT_EQ(walk.visited, backwards);
-    EXPECT_FALSE(walk.press(false));
-}
-
-TEST(DrumMachineGridTest, EveryHeaderStopHasANameAndATooltip) {
-    DrumFixture f;
-    const auto stops = f.grid.getTabWalk().getStops();
-    ASSERT_EQ((int)stops.size(), kHeaderOrder.size() - 1) << "the grid is the walk's last entry";
-    for (auto* stop : stops) {
-        SCOPED_TRACE(stop->getComponentID().toStdString());
-        EXPECT_TRUE(stop->getTitle().isNotEmpty());
-        auto* tip = dynamic_cast<juce::TooltipClient*>(stop);
-        ASSERT_NE(tip, nullptr);
-        EXPECT_TRUE(tip->getTooltip().isNotEmpty());
-    }
-    auto* play = stops[2];
-    EXPECT_TRUE(dynamic_cast<juce::TooltipClient*>(play)->getTooltip().contains("Space")) << "names its shortcut";
-}
-
-TEST(DrumMachineGridTest, ReturnAndDeleteOnAFocusedHeaderControlDoNotEditTheGrid) {
-    DrumFixture f;
-    f.grid.setFocusCell({f.grid.rowOfPitch(38), 3});
-    ASSERT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
-    ASSERT_EQ(f.c().notes.size(), 1u);
-    HeaderWalk walk(f);
-    ASSERT_TRUE(walk.press(true)); // on the view switch
-    EXPECT_FALSE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
-    EXPECT_FALSE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
-    EXPECT_EQ(f.c().notes.size(), 1u) << "the focus cell's hit is untouched";
-}
-
-TEST(DrumMachineGridTest, OpeningAClipOrLosingFocusStartsTheWalkAgain) {
-    DrumFixture f;
-    HeaderWalk walk(f);
-    for (int i = 0; i < kHeaderOrder.size(); ++i)
-        ASSERT_TRUE(walk.press(true));
-    f.grid.openClip(f.clip);
-    EXPECT_TRUE(walk.press(true)) << "a newly opened clip's first Tab enters the header";
-    for (int i = 1; i < kHeaderOrder.size(); ++i)
-        ASSERT_TRUE(walk.press(true));
-    ASSERT_EQ(walk.focused, &f.grid) << "a full walk again";
-    f.grid.focusLost(juce::Component::focusChangedDirectly);
-    EXPECT_TRUE(walk.press(true)) << "coming back to the grid, the first Tab enters the header";
 }
 
 TEST(DrumMachineGridTest, AHitGrowsInAndShrinksOutThenLandsWhenAnimationIsOffScreen) {
@@ -517,8 +347,7 @@ TEST(DrumMachinePanelTest, SwitchingToPianoRollAndBackKeepsTheSameClip) {
     EXPECT_EQ(rollViewSwitch(f.panel)->getSelectedIndex(), 1) << "every open lights Piano roll again";
 }
 
-// A drum header too narrow to give the clip name the Clips chip's width puts its switch where the roll has that chip;
-// there the roll keeps the switch just after Clips.
+// Also where the drum header is too narrow to show the clip name and its switch starts where the name would.
 TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
     std::set<int> sharedSpots;
     for (int width = 800; width <= 1700; width += 20) {
@@ -529,11 +358,7 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
             auto& grid = f.panel.getDrumMachine();
             const auto inPanel = [&](juce::Component& c) { return f.panel.getLocalArea(&c, c.getLocalBounds()); };
             juce::Rectangle<int> inRoll, inGrid;
-            int afterClips = 0;
-            const auto readRoll = [&] {
-                inRoll = inPanel(*rollViewSwitch(f.panel));
-                afterClips = f.panel.getLocalPoint(&roll, juce::Point<int>(64, 0)).x;
-            };
+            const auto readRoll = [&] { inRoll = inPanel(*rollViewSwitch(f.panel)); };
             if (rollFirst) {
                 f.panel.openPianoRoll(f.drumClip);
                 readRoll();
@@ -548,13 +373,38 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
                 readRoll();
             }
             ASSERT_EQ(inGrid.getWidth(), 184);
-            EXPECT_EQ(inRoll, inGrid.withX(std::max(inGrid.getX(), afterClips)))
-                << "panel width " << width << (rollFirst ? ", roll opened first" : "");
-            if (inGrid.getX() >= afterClips)
-                sharedSpots.insert(inGrid.getX());
+            EXPECT_EQ(inRoll, inGrid) << "panel width " << width << (rollFirst ? ", roll opened first" : "");
+            sharedSpots.insert(inGrid.getX());
         }
     }
     EXPECT_GT(sharedSpots.size(), 2u) << "the sweep covers widths where the switch's x follows the toolbar's width";
+}
+
+TEST(DrumMachinePanelTest, TheClipsChipAndNameSitInTheSameSpotInBothViews) {
+    // Narrow headers shrink the chip to its triangle in both views; wide ones keep the word in both.
+    bool sawCompact = false, sawFull = false;
+    for (int width = 500; width <= 1700; width += 4) {
+        PanelFixture f;
+        f.panel.setSize(width, 360);
+        auto& roll = f.panel.getPianoRoll();
+        auto& grid = f.panel.getDrumMachine();
+        f.panel.openDrumMachine(f.drumClip);
+        const auto gridChip = grid.getBackButtonBounds();
+        f.panel.openPianoRoll(f.drumClip);
+        ASSERT_EQ(roll.getBackButtonBounds(), gridChip) << "panel width " << width;
+        (gridChip.getWidth() < 40 ? sawCompact : sawFull) = true;
+    }
+    EXPECT_TRUE(sawCompact && sawFull) << "the sweep crosses the threshold";
+
+    // Resizing with the roll already open (drum view hidden) follows the new width too.
+    PanelFixture f;
+    f.panel.setSize(1700, 360);
+    f.panel.openPianoRoll(f.drumClip);
+    for (const int width : {600, 1700}) {
+        f.panel.setSize(width, 360);
+        const auto rollChip = f.panel.getPianoRoll().getBackButtonBounds();
+        EXPECT_EQ(rollChip.getWidth() < 40, width == 600) << "panel width " << width;
+    }
 }
 
 TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClippingTheValueBox) {
@@ -802,8 +652,8 @@ TEST(DrumMachineHeaderTest, ASwitchToAnyOtherThemeLaysTheCaptionsOutAgain) {
 
 // Platform-font guard: the captions use the system's own monospaced face where no theme face resolves, and some are a
 // fifth wider (Windows). With larger type standing in for them, an 800 px header still keeps every field and the Ideas
-// button: the first caption shortens to "Steps" to make the room, and keeps its full wording in a wide header.
-TEST(DrumMachineHeaderTest, WiderFontsShortenTheStepsCaptionBeforeAnyFieldIsLost) {
+// button, and the grid box is wide enough for its longest choice.
+TEST(DrumMachineHeaderTest, WiderFontsKeepEveryFieldAtEightHundredPixels) {
     juce::MessageManager::getInstance();
     for (auto theme : synth::theme::builtInThemes()) {
         theme.type.value *= 1.1f;
@@ -817,9 +667,8 @@ TEST(DrumMachineHeaderTest, WiderFontsShortenTheStepsCaptionBeforeAnyFieldIsLost
         EXPECT_GE(f.grid.getHumaniseField().getWidth(), 18) << what;
         EXPECT_GE(f.grid.getIdeasButton().getWidth(), 18) << what;
         EXPECT_LE(f.grid.getIdeasButton().getRight(), 800) << what;
-        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps") << what;
-        f.grid.setSize(1400, 320);
-        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Steps per bar") << what;
+        EXPECT_EQ(f.grid.headerCaptionsForTest().front().text, "Grid") << what;
+        EXPECT_GE(f.grid.getStepsCombo().getWidth(), laf.comboBoxWidthToFitItems(f.grid.getStepsCombo())) << what;
         f.grid.setLookAndFeel(nullptr);
     }
 }
@@ -854,6 +703,8 @@ TEST(DrumMachineHeaderTest, NarrowHeaderShrinksItsGroupGapsBeforeAnyFieldIsDropp
                     << what << ": gap " << gap;
                 if (captions[2].rect.isEmpty() || f.grid.getIdeasButton().getBounds().isEmpty()) {
                     EXPECT_EQ(gap, kFloorGap) << what << ": a field was dropped while a gap could still shrink";
+                    EXPECT_TRUE(f.grid.getStepsCombo().isCompact())
+                        << what << ": a field was dropped while the Grid box could still shrink";
                     ++squeezed;
                 }
             }

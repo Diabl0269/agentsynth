@@ -8,7 +8,9 @@
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/MotionOrigin.h"
+#include "UI/Layout/ReorderDrag/ReorderDragAnimator.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowShift.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -22,18 +24,31 @@ using namespace detail;
 // clip's section), so its clips still come and go with motion. A clip that arrives exactly where one left (a repeat
 // rewritten with new ids) is the same clip to the eye, so neither of the pair moves. When clips leave, the ones that
 // move glide over the exit's time, so a clip closing up behind a shrinking one keeps step with it, as the blocks do.
+// A clip starts where its track's row stood (ClipRowShift): rows that change places take their clips, and a folder row
+// its preview (a move key over the header rows' own time), and rows that come or go carry their clips in the list's
+// motion.
 void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                                              const NoteStartsById& noteStartsNow) {
     const auto layout = getRowLayout();
     const auto rectOf = [&](const ClipPlace& p) {
         return computeClipRect(viewState_, layout, p.row, p.start, p.length).toFloat();
     };
+    const ClipRowShift rows(enterExit_->trackOrder(), doc_->getTracks(), layout);
+    const auto stoodAt = [&](std::int64_t id, const ClipPlace& p) {
+        const auto* was = enterExit_->remembered(id);
+        const auto row = was != nullptr ? rows.rowOf(was->track) : std::nullopt;
+        return row ? rectOf({p.start, p.length, *row}).translated(0.0f, (float)rows.offsetOf(was->track)) : rectOf(p);
+    };
     const auto anchorX = [&](double beat) { return (float)TimelineViewState::pixelOf(viewState_.beatToX(beat)); };
     const auto& tracks = doc_->getTracks();
     const bool anyLeaving = std::any_of(clipPlaces_.begin(), clipPlaces_.end(), [&](const auto& kv) {
         return now.find(kv.first) == now.end() && change.covers(kv.second.start);
     });
-    const double glideMs = anyLeaving ? ClipLaneEnterExit::kExitMs : KeyedRectTween::kMs;
+    const double glideMs = anyLeaving                      ? ClipLaneEnterExit::kExitMs
+                           : enterExit_->rowsMovingByKey() ? ReorderDragAnimator::kSettleMs
+                                                           : KeyedRectTween::kMs;
+    if (rows.rowsMoved())
+        glideFolderPreviews(rows, glideMs);
     std::vector<std::int64_t> arriving;
     int survivors = 0;
     // A clip a drop put down glides only from where its drag drew it (dropShown_), so it stays where it was let go. A
@@ -67,13 +82,19 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
             continue;
         }
         ++survivors;
-        if (was->second == place || !change.covers(place.start) || fromDrop(id, place, false))
+        const auto from = stoodAt(id, was->second);
+        const bool still = was->second.start == place.start && was->second.length == place.length;
+        if (still && from == rectOf(place) && rows.rowsCameOrWent())
+            clipGlide_->erase(id); // a glide still running would be caught in the picture of the moving rows
+        if ((still && from == rectOf(place)) || !change.covers(place.start) || fromDrop(id, place, false))
             continue;
+        if (const auto* clip = doc_->getClip(synth::ClipId{id}))
+            enterExit_->keepTrimmedNotes(*clip);
         const auto starts = noteStartsNow.find(id);
         noteGlide_[id] = synth::classifyClipNoteGlide(
             was->second.length, place.length, clipNoteStarts_[id],
             starts != noteStartsNow.end() ? starts->second : std::vector<synth::ClipNoteStart>{});
-        clipGlide_->retarget(id, clipGlide_->drawnAt(id, rectOf(was->second)), rectOf(place), true, glideMs);
+        clipGlide_->retarget(id, clipGlide_->drawnAt(id, from), rectOf(place), true, glideMs);
     }
     if (change.replaced && !change.restored && survivors == 0)
         return;
@@ -88,13 +109,14 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
         if (ghost == nullptr || doc_->getTrack(ghost->track) == nullptr)
             continue;
         leaving.push_back(*ghost);
-        leaving.back().rect = rectOf(place).toNearestInt();
+        leaving.back().rect = stoodAt(id, place).toNearestInt();
+        leaving.back().row = *rows.rowOf(ghost->track);
         leaving.back().from = enterExit_->leavingScale(id);
         if (const auto* block = change.sections.exitAt(place.start)) {
             leaving.back().origin = block->origin;
             leaving.back().anchorX = anchorX(block->beat);
         }
-        leftFrom.push_back(place);
+        leftFrom.push_back({place.start, place.length, leaving.back().row});
     }
     std::erase_if(arriving, [&](std::int64_t id) {
         const auto& place = now.at(id);
@@ -121,6 +143,20 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
         }
     if ((int)leaving.size() <= ClipLaneEnterExit::kMaxEnterExit)
         enterExit_->startExits(std::move(leaving));
+}
+
+// A folder row has no clips, so its preview glides under a key no clip has: the track's id, negative.
+void TimelineClipLaneArea::glideFolderPreviews(const ClipRowShift& rows, double glideMs) {
+    const auto layout = getRowLayout();
+    for (const auto& track : doc_->getTracks()) {
+        const int offset = rows.offsetOf(track.id);
+        if (track.kind != synth::TrackKind::Folder || offset == 0)
+            continue;
+        const auto rest = rowBounds(layout, *rows.rowOf(track.id)).toFloat();
+        clipGlide_->retarget(-track.id.value,
+                             clipGlide_->drawnAt(-track.id.value, rest.translated(0.0f, (float)offset)), rest, false,
+                             glideMs);
+    }
 }
 
 // The leaving clips, drawn by the same paintClip as a live one, scaled toward their origin (or faded, under Reduce

@@ -15,12 +15,24 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumRowLabels.cpp
     Source/UI/DrumMachine/DrumIdeas.h
     Source/UI/DrumMachine/DrumIdeas.cpp
+    Source/UI/DrumMachine/DrumIdeasInternal.h
+    Source/UI/DrumMachine/DrumIdeasCounts.h
+    Source/UI/DrumMachine/DrumIdeasCounts.cpp
+    Source/UI/DrumMachine/DrumIdeasState.h
+    Source/UI/DrumMachine/DrumIdeasState.cpp
+    Source/UI/DrumMachine/DrumIdeasParts.h
+    Source/UI/DrumMachine/DrumIdeasParts.cpp
+    Source/UI/DrumMachine/DrumIdeasSliderRow.h
+    Source/UI/DrumMachine/DrumIdeasSliderRow.cpp
+    Source/UI/DrumMachine/DrumIdeasPanelView.cpp
     Source/UI/DrumMachine/DrumIdeasPanel.h
     Source/UI/DrumMachine/DrumIdeasPanel.cpp
     Source/UI/DrumMachine/DrumCellBorder.h
     Source/UI/DrumMachine/DrumCellMarks.h
     Source/UI/DrumMachine/DrumLaneSpec.h
     Source/UI/DrumMachine/DrumLaneSpec.cpp
+    Source/UI/DrumMachine/DrumHitBlocks.h
+    Source/UI/DrumMachine/DrumHitBlocks.cpp
     Source/UI/DrumMachine/DrumHitLane.h
     Source/UI/DrumMachine/DrumHitLane.cpp
     Source/UI/DrumMachine/DrumMachineComponent.h
@@ -29,8 +41,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineGeometry.cpp
     Source/UI/DrumMachine/DrumMachineGroove.cpp
     Source/UI/DrumMachine/DrumMachineLanes.cpp
+    Source/UI/DrumMachine/DrumLaneScroller.h
+    Source/UI/DrumMachine/DrumLaneScroller.cpp
     Source/UI/DrumMachine/DrumMachineKit.cpp
     Source/UI/DrumMachine/DrumMachineMarks.cpp
+    Source/UI/DrumMachine/DrumMachineBlocks.cpp
     Source/UI/DrumMachine/DrumMachineIdeas.cpp
     Source/UI/DrumMachine/DrumMachineEdit.cpp
     Source/UI/DrumMachine/DrumMachineMotion.cpp
@@ -38,7 +53,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineMouse.cpp
     Source/UI/DrumMachine/DrumMachineEdgeScroll.cpp
     Source/UI/DrumMachine/DrumMachineStroke.cpp
+    Source/UI/DrumMachine/DrumMachineLink.cpp
     Source/UI/DrumMachine/DrumMachineKeys.cpp
+    Source/UI/DrumMachine/DrumSelectionState.h
+    Source/UI/DrumMachine/DrumMachineSelection.cpp
+    Source/UI/DrumMachine/DrumMachineClipboard.cpp
     Source/UI/DrumMachine/DrumMachinePreview.cpp
     Source/UI/DrumMachine/DrumMachineAccessibility.cpp
     Source/UI/DrumMachine/DrumMachineRowLength.cpp

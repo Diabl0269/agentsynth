@@ -31,8 +31,8 @@ struct CustomLfoPlan {
     int divisionIndex = 0; // index into synth::lfoRateDivisions()
     double divisionBeats = 0.0;
     synth::LfoCustomWave wave;
-    double level = 0.0; // Level knob (a whole step of it): at least the drawn movement's height in the parameter's
-                        // normalised range, which the wave's own height makes up exactly
+    double level = 0.0; // Level knob (a whole step of it): at least the CV the drawn movement needs, which the wave's
+                        // own height makes up exactly
     double phaseDegrees =
         0.0; // Phase offset, so the cycle starts at the range's first beat under the song-locked phase
 
@@ -48,12 +48,13 @@ struct CustomLfoPlan {
     bool ok() const noexcept { return blocker == CustomLfoBlocker::None; }
 };
 
-/** Maps a parameter value (its own units) into the parameter's normalised 0..1 range. Must be monotonic. */
-using ValueNormaliser = std::function<double(double)>;
+/** The CV on the parameter's modulation input that moves it from `base` to `value`, both in its own units
+    (ModuleBase::cvForModulatedValue). Must rise with `value` and be 0 at `value == base`. */
+using CvForValue = std::function<double(double base, double value)>;
 
 /** Plans the conversion of `lane` over [startBeat, endBeat]; `blocker` says why it cannot be done, if so. */
 CustomLfoPlan planCustomLfoFromRange(const synth::AutomationLane& lane, double startBeat, double endBeat,
-                                     const ValueNormaliser& normalise);
+                                     const CvForValue& cvFor);
 
 /** The lane menu item's text for a blocker, "Create custom LFO (range is flat)" and so on; plain text when None. */
 juce::String customLfoMenuText(CustomLfoBlocker blocker);

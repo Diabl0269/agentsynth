@@ -8,6 +8,7 @@
 #include "EQKeyCap.h"
 #include "EQKeyList.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -41,7 +42,8 @@ int textWidth(const juce::Font& font, const juce::String& text) {
 
 EQHintLine::EQHintLine(EQCurveComponent& curve)
     : curve_(curve)
-    , link_(std::make_unique<TextLinkButton>("All keys", juce::Justification::centred, TextLinkRole::Secondary)) {
+    , link_(std::make_unique<TextLinkButton>("All keys", juce::Justification::centred, TextLinkRole::Secondary))
+    , keyList_(std::make_unique<PopoverSlot>()) {
     setComponentID("eqWindowHint");
     setInterceptsMouseClicks(false, true);
     link_->setComponentID("eqWindowAllKeys");
@@ -58,9 +60,9 @@ EQHintLine::~EQHintLine() {
     curve_.removeListener(this);
     if (watched_ != nullptr)
         watched_->removeChangeListener(this);
-    if (auto* box = keyList_.box())
+    if (auto* box = keyList_->box())
         box->removeKeyListener(this);
-    keyList_.close(); // the list leaves with its fade, not with the window's pop
+    keyList_->close(); // the list leaves with its fade, not with the window's pop
 }
 
 void EQHintLine::followShortcuts() {
@@ -75,7 +77,29 @@ void EQHintLine::followShortcuts() {
 
 void EQHintLine::changeListenerCallback(juce::ChangeBroadcaster*) { eqCurveChanged(); }
 
-void EQHintLine::eqCurveChanged() { show(hintFor(curve_)); }
+void EQHintLine::eqCurveChanged() {
+    if (!(said_ == EqHint())) {
+        show(said_);
+        return;
+    }
+    if (notice_.isEmpty()) {
+        show(hintFor(curve_));
+        return;
+    }
+    EqHint noticed;
+    noticed.parts.push_back({{}, notice_});
+    show(std::move(noticed));
+}
+
+void EQHintLine::say(EqHint hint) {
+    said_ = std::move(hint);
+    eqCurveChanged();
+}
+
+void EQHintLine::setNotice(const juce::String& notice) {
+    notice_ = notice;
+    eqCurveChanged();
+}
 
 void EQHintLine::show(EqHint next) {
     if (next == shown_)
@@ -111,10 +135,10 @@ void EQHintLine::show(EqHint next) {
 void EQHintLine::openKeyList() {
     PopoverOptions options;
     options.trigger = link_.get();
-    const auto result = keyList_.open([this] { return std::make_unique<EQKeyList>(curve_.getShortcutManager()); },
-                                      link_->getScreenBounds(), nullptr, options);
-    if (result == PopoverSlot::Result::Opened && keyList_.box() != nullptr)
-        keyList_.box()->addKeyListener(this);
+    const auto result = keyList_->open([this] { return std::make_unique<EQKeyList>(curve_.getShortcutManager()); },
+                                       link_->getScreenBounds(), nullptr, options);
+    if (result == PopoverSlot::Result::Opened && keyList_->box() != nullptr)
+        keyList_->box()->addKeyListener(this);
 }
 
 // The list is a window of its own: undo, redo and play still reach the app through the EQ window. Escape is the

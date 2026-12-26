@@ -2,6 +2,9 @@
 // character per sixteenth: X an accent, x a hit, o a ghost, . nothing.
 
 #include "DrumIdeas.h"
+#include "DrumGrid.h"
+#include "DrumIdeasInternal.h"
+#include "Modules/Envelope/NoteLength.h"
 
 #include <algorithm>
 #include <cmath>
@@ -195,10 +198,6 @@ int cellOfNote(const synth::MidiNote& note, double stepBeats) {
 bool isKick(int pitch) noexcept { return pitch == 35 || pitch == 36; }
 bool isSnare(int pitch) noexcept { return pitch == 38 || pitch == 40; }
 
-int Grid::stepsPerBar() const noexcept {
-    return std::max(1, static_cast<int>(std::lround(beatsPerBar / std::max(kEpsilon, stepBeats))));
-}
-
 juce::String styleName(Style style) {
     static const char* const names[] = {"House", "Techno", "Hip hop", "Trap",      "Drum and bass", "Breakbeat",
                                         "Rock",  "Funk",   "Disco",   "Reggaeton", "Afrobeat",      "Lo-fi"};
@@ -276,6 +275,9 @@ std::vector<synth::MidiNote> fillHits(Fill fill, double barStart, double barEnd)
                 kRollFirstVelocity + (count > 1 ? (kRollLastVelocity - kRollFirstVelocity) * i / (count - 1) : 0);
             auto note = makeHit(start, kSixteenthBeats, kSnare, velocity);
             note.repeat = i >= count - 2 ? 2 : 1;
+            // A roll divides its own sixteenth, whatever grid is on screen when it is added.
+            if (note.repeat > 1)
+                note.repeatStep = {0, {synth::NoteKind::straight, kFillDenominator}};
             hits.push_back(note);
         } else {
             hits.push_back(makeHit(start, kSixteenthBeats, kTomPitches[std::min(3, i / 2)], kTomVelocity));
@@ -338,7 +340,7 @@ struct VaryState {
     // A random step of the clip that is not a bar's first beat or a backbeat, as a start in beats; negative when none.
     double randomOffStep() {
         for (int attempt = 0; attempt < 12; ++attempt) {
-            const int total = std::max(1, static_cast<int>(std::lround(grid.lengthBeats / grid.stepBeats)));
+            const int total = drumgrid::stepCount(grid.lengthBeats, grid.stepBeats);
             const double start = rng.nextInt(total) * grid.stepBeats;
             const double fraction = barFraction(start, grid);
             if (!nearFraction(fraction, 0.0) && !nearFraction(fraction, 0.25) && !nearFraction(fraction, 0.75) &&
@@ -452,65 +454,87 @@ struct VaryState {
 
 namespace {
 
-bool sameHit(const synth::MidiNote& a, const synth::MidiNote& b) {
-    return a.pitch == b.pitch && std::abs(a.startBeat - b.startBeat) < kEpsilon;
-}
-
 // Whether `start` lies on a step of the clip's own grid.
 bool onStep(double start, const Grid& grid) {
     const double steps = start / std::max(kEpsilon, grid.stepBeats);
     return std::abs(steps - std::round(steps)) < kEpsilon;
 }
 
-// Pulls a take toward `style`: up to 1 + round(amount * 5) of the style's hits the take lacks are added and up to half
-// that many hits the style does not have, in the drums the style plays, are dropped. Only hits on a step of the clip's
-// own grid are added (a coarser grid skips the finer hits), and what vary protects stays as it is unless Wild.
-void leanToward(std::vector<synth::MidiNote>& notes, const Grid& grid, Style style, double amount, juce::Random& rng,
-                bool wild) {
+// A drum and a start, rounded well below a step, so two hits can be matched by key.
+std::pair<int, long long> hitKey(const synth::MidiNote& note) {
+    return {note.pitch, std::llround(note.startBeat * 1.0e5)};
+}
+
+std::set<std::pair<int, long long>> hitKeys(const std::vector<synth::MidiNote>& notes) {
+    std::set<std::pair<int, long long>> keys;
+    for (const auto& note : notes)
+        keys.insert(hitKey(note));
+    return keys;
+}
+
+// Pulls a take toward `style`: per bar, up to 1 + round(amount * 5) of the style's hits are added and up to half that
+// many hits the style does not have, in the drums the style plays, are dropped. A hit of the `source` pattern is never
+// added, so a take cannot get back what it just took out. Only hits on a step of the clip's own grid are added (a
+// coarser grid skips the finer hits), and what vary protects stays as it is unless Wild.
+void leanToward(std::vector<synth::MidiNote>& notes, const std::vector<synth::MidiNote>& source, const Grid& grid,
+                Style style, double amount, int bars, juce::Random& rng, bool wild) {
     const auto target = starter(style, grid);
     std::set<int> lanes;
     for (const auto& hit : target)
         lanes.insert(hit.pitch);
-    const auto has = [](const std::vector<synth::MidiNote>& list, const synth::MidiNote& hit) {
-        return std::any_of(list.begin(), list.end(), [&](const auto& n) { return sameHit(n, hit); });
-    };
+    const auto targetKeys = hitKeys(target);
+    const auto sourceKeys = hitKeys(source);
+    const auto noteKeys = hitKeys(notes);
     std::vector<synth::MidiNote> missing;
     for (const auto& hit : target)
-        if (onStep(hit.startBeat, grid) && (wild || !isProtected(hit, grid)) && !has(notes, hit))
+        if (onStep(hit.startBeat, grid) && (wild || !isProtected(hit, grid)) && noteKeys.count(hitKey(hit)) == 0 &&
+            sourceKeys.count(hitKey(hit)) == 0)
             missing.push_back(hit);
-    const int adds = 1 + static_cast<int>(std::lround(amount * 5.0));
+    const int adds = (1 + static_cast<int>(std::lround(amount * 5.0))) * bars;
     for (int i = 0; i < adds && !missing.empty(); ++i) {
         const auto at = static_cast<std::ptrdiff_t>(rng.nextInt(static_cast<int>(missing.size())));
         notes.push_back(missing[(size_t)at]);
         missing.erase(missing.begin() + at);
     }
-    for (int i = 0; i < adds / 2; ++i) {
-        std::vector<size_t> extra;
-        for (size_t n = 0; n < notes.size(); ++n)
-            if (lanes.count(notes[n].pitch) > 0 && (wild || !isProtected(notes[n], grid)) && !has(target, notes[n]))
-                extra.push_back(n);
-        if (extra.empty())
-            break;
-        notes.erase(notes.begin() + static_cast<std::ptrdiff_t>(extra[(size_t)rng.nextInt((int)extra.size())]));
+    std::vector<size_t> extra;
+    for (size_t n = 0; n < notes.size(); ++n)
+        if (lanes.count(notes[n].pitch) > 0 && (wild || !isProtected(notes[n], grid)) &&
+            targetKeys.count(hitKey(notes[n])) == 0)
+            extra.push_back(n);
+    std::vector<bool> dropped(notes.size(), false);
+    for (int i = 0; i < adds / 2 && !extra.empty(); ++i) {
+        const auto at = static_cast<size_t>(rng.nextInt(static_cast<int>(extra.size())));
+        dropped[extra[at]] = true;
+        extra[at] = extra.back();
+        extra.pop_back();
     }
+    size_t index = 0;
+    notes.erase(std::remove_if(notes.begin(), notes.end(), [&](const auto&) { return dropped[index++]; }), notes.end());
 }
 
 } // namespace
 
-Variation vary(const std::vector<synth::MidiNote>& notes, const Grid& grid, double amount, int seed,
-               std::optional<Style> style) {
+std::vector<synth::MidiNote> detail::varyNotes(const std::vector<synth::MidiNote>& notes, const Grid& grid,
+                                               double amount, int seed, std::optional<Style> style) {
     amount = std::clamp(amount, 0.0, 1.0);
     juce::Random rng(seed);
-    Variation result;
-    result.notes = notes;
-    VaryState state{result.notes, grid, rng, amount >= kWildAmount};
-    const int changes = 1 + static_cast<int>(std::lround(amount * 10.0));
+    auto result = notes;
+    VaryState state{result, grid, rng, amount >= kWildAmount};
+    const int bars = state.bars();
+    const int changes = (1 + static_cast<int>(std::lround(amount * 10.0))) * bars;
     for (int i = 0; i < changes; ++i)
         state.applyOne();
     state.humanise(amount);
     if (style)
-        leanToward(result.notes, grid, *style, amount, rng, state.wild);
-    sortNotes(result.notes);
+        leanToward(result, notes, grid, *style, amount, bars, rng, state.wild);
+    sortNotes(result);
+    return result;
+}
+
+Variation vary(const std::vector<synth::MidiNote>& notes, const Grid& grid, double amount, int seed,
+               std::optional<Style> style) {
+    Variation result;
+    result.notes = detail::varyNotes(notes, grid, amount, seed, style);
     result.changed = changedCells(notes, result.notes, grid.stepBeats);
     return result;
 }
@@ -518,14 +542,7 @@ Variation vary(const std::vector<synth::MidiNote>& notes, const Grid& grid, doub
 //==============================================================================
 namespace {
 
-struct RowOdds {
-    int pitch;
-    double downbeat;  ///< chance at the start of a bar
-    double beat;      ///< on the other quarter notes
-    double eighth;    ///< on the off-beat eighths
-    double sixteenth; ///< on the remaining sixteenths
-    int velocity;
-};
+using detail::RowOdds;
 
 // Chances at density 0 and 1 for each drum; the odds between them are interpolated.
 double lerp(double a, double b, double t) { return a + (b - a) * t; }
@@ -554,6 +571,30 @@ bool kept(int pitch) { return isKick(pitch) || isSnare(pitch); }
 
 } // namespace
 
+std::vector<RowOdds> detail::randomRows(double density, bool keepKickAndSnare) {
+    std::vector<RowOdds> rows;
+    if (!keepKickAndSnare) {
+        rows.push_back(kickOdds(density));
+        rows.push_back(snareOdds(density));
+    }
+    for (const int pitch : {kClap, kClosedHat, kOpenHat, kTom, kCymbal, kCowbell})
+        rows.push_back(oddsFor(pitch, density));
+    return rows;
+}
+
+double detail::stepChance(const RowOdds& row, const Grid& grid, double startBeat, double density) {
+    const double fraction = barFraction(startBeat, grid) * kSixteenths; // sixteenths into the bar
+    const bool downbeat = nearFraction(fraction / kSixteenths, 0.0);
+    const bool backbeat = std::abs(fraction - 4.0) < 1.0e-3 || std::abs(fraction - 12.0) < 1.0e-3;
+    const bool beat = std::abs(std::fmod(fraction, 4.0)) < 1.0e-3;
+    const bool eighth = std::abs(std::fmod(fraction, 4.0) - 2.0) < 1.0e-3;
+    if (row.pitch == kSnare && backbeat)
+        return 0.92;
+    if (row.pitch == kClap && backbeat)
+        return lerp(0.25, 0.5, density);
+    return downbeat ? row.downbeat : beat ? row.beat : eighth ? row.eighth : row.sixteenth;
+}
+
 Variation randomize(const std::vector<synth::MidiNote>& notes, const Grid& grid, double density, bool keepKickAndSnare,
                     int seed) {
     density = std::clamp(density, 0.0, 1.0);
@@ -564,30 +605,17 @@ Variation randomize(const std::vector<synth::MidiNote>& notes, const Grid& grid,
             if (kept(note.pitch))
                 result.notes.push_back(note);
 
-    std::vector<RowOdds> rows;
-    if (!keepKickAndSnare) {
-        rows.push_back(kickOdds(density));
-        rows.push_back(snareOdds(density));
-    }
-    for (const int pitch : {kClap, kClosedHat, kOpenHat, kTom, kCymbal, kCowbell})
-        rows.push_back(oddsFor(pitch, density));
+    const auto rows = detail::randomRows(density, keepKickAndSnare);
 
-    const int total = std::max(1, static_cast<int>(std::lround(grid.lengthBeats / grid.stepBeats)));
+    const int total = drumgrid::stepCount(grid.lengthBeats, grid.stepBeats);
     for (int step = 0; step < total; ++step) {
         const double start = step * grid.stepBeats;
         if (start >= grid.lengthBeats - kEpsilon)
             break;
-        const double fraction = barFraction(start, grid) * kSixteenths; // sixteenths into the bar
-        const bool downbeat = nearFraction(fraction / kSixteenths, 0.0);
+        const double fraction = barFraction(start, grid) * kSixteenths;
         const bool backbeat = std::abs(fraction - 4.0) < 1.0e-3 || std::abs(fraction - 12.0) < 1.0e-3;
-        const bool beat = std::abs(std::fmod(fraction, 4.0)) < 1.0e-3;
-        const bool eighth = std::abs(std::fmod(fraction, 4.0) - 2.0) < 1.0e-3;
         for (const auto& row : rows) {
-            double chance = downbeat ? row.downbeat : beat ? row.beat : eighth ? row.eighth : row.sixteenth;
-            if (row.pitch == kSnare && backbeat)
-                chance = 0.92;
-            if (row.pitch == kClap && backbeat)
-                chance = lerp(0.25, 0.5, density);
+            const double chance = detail::stepChance(row, grid, start, density);
             if (rng.nextDouble() >= chance)
                 continue;
             const bool ghost = row.pitch == kSnare && !backbeat;

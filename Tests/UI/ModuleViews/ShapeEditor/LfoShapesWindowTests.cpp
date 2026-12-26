@@ -9,7 +9,9 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
@@ -81,6 +83,120 @@ std::vector<MorphMap::Dot> dots(std::initializer_list<std::pair<const char*, flo
     for (const auto& [name, x] : list)
         out.push_back({name, x, x, {}, -1});
     return out;
+}
+
+constexpr float kRingDepth = 0.8f;
+
+/** A card on a Custom Filter or LFO whose shapes have x, y, a depth and one further position value. */
+template <class Module>
+struct DepthRig {
+    AudioEngine engine;
+    Module* module = nullptr;
+    juce::AudioProcessorGraph::Node::Ptr node;
+    GraphEditor editor{engine};
+    AppUndoManager undo;
+    std::unique_ptr<ModuleComponent> card;
+
+    DepthRig(int count, bool threeD) {
+        module = new Module();
+        node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(module));
+        auto list = module->getCustomShapes();
+        const auto seed = list.shapes.front();
+        list.shapes.clear();
+        for (int i = 0; i < count; ++i) {
+            auto shape = seed;
+            const float t = 0.1f + 0.1f * (float)i;
+            shape.name = "s" + juce::String(i);
+            shape.position = {t, t, t + 0.05f, t + 0.15f};
+            shape.colourIndex = i;
+            list.shapes.push_back(shape);
+        }
+        module->setCustomShapes(list);
+        set("morph3d", threeD ? 1.0f : 0.0f);
+        set("morphZ", kRingDepth);
+        card = std::make_unique<ModuleComponent>(module, node->nodeID, editor, &undo);
+        if constexpr (std::is_same_v<Module, LFOModule>)
+            set("shape", (float)LFOModule::kCustomShapeIndex);
+        else
+            set("filterType", (float)FilterModule::kCustomTypeIndex);
+        card->timerCallback();
+    }
+
+    juce::RangedAudioParameter& parameter(const char* id) {
+        return *dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(module, id));
+    }
+    void set(const char* id, float plain) { parameter(id).setValueNotifyingHost(parameter(id).convertTo0to1(plain)); }
+    float get(const char* id) { return parameter(id).convertFrom0to1(parameter(id).getValue()); }
+    MorphShapesCard& morph() { return *card->getMorphCard(); }
+    auto shapes() { return module->getCustomShapes().shapes; }
+};
+
+/** Everything after x and y. */
+std::vector<float> pastXY(const std::vector<float>& position) {
+    return position.size() > 2 ? std::vector<float>(position.begin() + 2, position.end()) : std::vector<float>{};
+}
+
+template <class Module>
+void expectFourCornersKeepsTheRestOfEachPosition(int count, bool threeD) {
+    SCOPED_TRACE(juce::String(count) + (threeD ? " shapes, 3D on" : " shapes, 3D off"));
+    DepthRig<Module> rig(count, threeD);
+    const auto before = rig.shapes();
+    rig.morph().fourCorners();
+    const auto after = rig.shapes();
+    ASSERT_EQ((int)after.size(), juce::jmax(4, count));
+    for (int i = 0; i < count; ++i) {
+        const auto& was = before[(size_t)i].position;
+        const auto& now = after[(size_t)i].position;
+        ASSERT_EQ(now.size(), was.size()) << i;
+        EXPECT_EQ(pastXY(now), pastXY(was)) << i;
+        if (i < 4) {
+            EXPECT_EQ(now[0], kCorners[i][0]) << i;
+            EXPECT_EQ(now[1], kCorners[i][1]) << i;
+        } else {
+            EXPECT_TRUE(after[(size_t)i] == before[(size_t)i]) << "past the fourth nothing changes: " << i;
+        }
+    }
+    for (int i = count; i < 4; ++i) {
+        const auto& added = after[(size_t)i].position;
+        ASSERT_EQ(added.size(), threeD ? 3u : 2u) << i;
+        if (threeD) {
+            EXPECT_NEAR(added[2], kRingDepth, 1.0e-4f) << i;
+        }
+    }
+    EXPECT_NEAR(rig.get("morphZ"), kRingDepth, 1.0e-4f);
+}
+
+template <class Module>
+void expectOneUndoRestoresEverything(int count, bool threeD) {
+    SCOPED_TRACE(juce::String(count) + (threeD ? " shapes, 3D on" : " shapes, 3D off"));
+    DepthRig<Module> rig(count, threeD);
+    rig.set("morphX", 0.2f);
+    rig.set("morphY", 0.7f);
+    const auto before = rig.module->getCustomShapes();
+    const int serial = rig.undo.getEditSerial();
+    rig.morph().fourCorners();
+    ASSERT_EQ(rig.undo.getEditSerial(), serial + 1);
+    ASSERT_TRUE(rig.undo.undo());
+    EXPECT_TRUE(rig.module->getCustomShapes() == before) << "shapes and whole positions";
+    EXPECT_NEAR(rig.get("morphX"), 0.2f, 1.0e-4f);
+    EXPECT_NEAR(rig.get("morphY"), 0.7f, 1.0e-4f);
+    EXPECT_NEAR(rig.get("morphZ"), kRingDepth, 1.0e-4f);
+}
+
+template <class Module>
+void expectDeletingBelowFourLeavesTheRestInPlace(bool threeD) {
+    SCOPED_TRACE(threeD ? "3D on" : "3D off");
+    DepthRig<Module> rig(6, threeD);
+    rig.morph().fourCorners();
+    auto expected = rig.shapes();
+    while (expected.size() > 1) {
+        rig.morph().getMap().onDeleteDot(1);
+        expected.erase(expected.begin() + 1);
+        const auto now = rig.shapes();
+        ASSERT_EQ(now.size(), expected.size());
+        for (size_t i = 0; i < now.size(); ++i)
+            EXPECT_EQ(now[i].position, expected[i].position) << now.size() << " shapes left, " << i;
+    }
 }
 
 } // namespace
@@ -226,4 +342,132 @@ TEST_F(ModuleComponentTest, FourCornersDotsGlideAndNewOnesGrowAndUndoGoesBack) {
     map.setDots(dots({{"x", 0.1f}, {"y", 0.9f}}), true);
     EXPECT_FALSE(map.isMoveGliding()) << "a different list lands at once";
     MorphMap::setAnimateOffScreenForTest(false);
+}
+
+TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidDepthDragLeavesTheNextUndoStepAlone) {
+    LfoWindowRig rig;
+    auto& graph = rig.engine.getGraph();
+    const auto depth = [&rig] { return findParameterByID(rig.lfo, "morphZ")->getValue(); };
+    auto adapter = std::make_unique<LfoShapesAdapter>(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    adapter->beginDepthGesture();
+    adapter->setCursorDepth(0.9f);
+    ASSERT_NEAR(depth(), 0.9f, 0.01f);
+    adapter.reset(); // the window closed under the drag, so no end arrives
+
+    LfoShapesAdapter reopened(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    reopened.setCursorDepth(0.2f);
+    ASSERT_NEAR(depth(), 0.2f, 0.01f);
+    ASSERT_TRUE(rig.undo.canUndo());
+    ASSERT_TRUE(rig.undo.undo());
+    EXPECT_NEAR(depth(), 0.9f, 0.01f);
+}
+
+TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidCursorDragLeavesTheNextUndoStepAlone) {
+    LfoWindowRig rig;
+    auto& graph = rig.engine.getGraph();
+    auto adapter = std::make_unique<LfoShapesAdapter>(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    adapter->beginCursorGesture();
+    adapter->setCursor({0.9f, 0.8f});
+    adapter.reset(); // the window closed under the drag, so no end arrives
+
+    LfoShapesAdapter reopened(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    reopened.beginCursorGesture();
+    reopened.setCursor({0.2f, 0.3f});
+    reopened.endCursorGesture();
+    ASSERT_TRUE(rig.undo.undo());
+    EXPECT_NEAR(rig.lfo->getCurrentMorphX(), 0.9f, 0.01f);
+    EXPECT_NEAR(rig.lfo->getCurrentMorphY(), 0.8f, 0.01f);
+}
+
+TEST_F(ModuleComponentTest, TheLfoWindowsShapeListOpensTheFormulaBoxAndUseIsOneUndoStep) {
+    LfoWindowRig rig;
+    auto& editor = rig.open(0);
+    const auto before = rig.lfo->getCustomWave();
+    const int serial = rig.undo.getEditSerial();
+
+    std::unique_ptr<DrawShapeFlyout> flyout;
+    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+    std::unique_ptr<juce::Component> opened;
+    test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> c, juce::Rectangle<int>) {
+        opened = std::move(c);
+        return nullptr;
+    };
+    editor.getDrawPenButton().onOpenMenu();
+    ASSERT_NE(flyout, nullptr);
+    ASSERT_NE(flyout->getRow(DrawShape::Formula), nullptr);
+    EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
+    EXPECT_EQ(flyout->getFocusedShape(), DrawShape::Formula) << "the last row";
+    EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    test_hooks::popoverLauncherForTest() = nullptr;
+
+    auto* box = dynamic_cast<FormulaPanel*>(opened.get());
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(rig.undo.getEditSerial(), serial) << "opening changes nothing";
+    box->setText("sin(3*pi*x");
+    box->use();
+    EXPECT_TRUE(rig.lfo->getCustomWave() == before) << "nor does a mistake";
+
+    box->setText("sin(3*pi*x)*x");
+    box->use();
+    const auto wave = rig.lfo->getCustomWave();
+    EXPECT_FALSE(wave == before);
+    EXPECT_NEAR(wave.evaluate(0.5f), 0.5f, 0.01f);
+    EXPECT_NEAR(wave.evaluate(0.75f), 0.25f, 0.01f) << "sin(1.5 pi) * 0.5";
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
+    rig.undo.undo();
+    EXPECT_TRUE(rig.lfo->getCustomWave() == before);
+}
+
+// Four corners moves dots in x and y only, with 3D on and off.
+TEST_F(ModuleComponentTest, FourCornersKeepsEveryDotsDepthAndLaterPositionValues) {
+    for (const bool threeD : {false, true})
+        for (const int count : {1, 3, 4, 6}) {
+            expectFourCornersKeepsTheRestOfEachPosition<LFOModule>(count, threeD);
+            expectFourCornersKeepsTheRestOfEachPosition<FilterModule>(count, threeD);
+        }
+}
+
+TEST_F(ModuleComponentTest, FourCornersUndoRestoresWholePositionsAndTheCursor) {
+    for (const bool threeD : {false, true})
+        for (const int count : {1, 6}) {
+            expectOneUndoRestoresEverything<LFOModule>(count, threeD);
+            expectOneUndoRestoresEverything<FilterModule>(count, threeD);
+        }
+}
+
+TEST_F(ModuleComponentTest, DeletingShapesAfterFourCornersLeavesTheOtherDotsWhereTheyAre) {
+    for (const bool threeD : {false, true}) {
+        expectDeletingBelowFourLeavesTheRestInPlace<LFOModule>(threeD);
+        expectDeletingBelowFourLeavesTheRestInPlace<FilterModule>(threeD);
+    }
+}
+
+TEST_F(ModuleComponentTest, FourCornersSelectsNoneOfTheDotsItAdds) {
+    for (const int count : {1, 3})
+        for (const int selected : {-1, 0}) {
+            SCOPED_TRACE(juce::String(count) + " shapes, selected " + juce::String(selected));
+            DepthRig<LFOModule> rig(count, true);
+            auto& map = rig.morph().getMap();
+            map.setSelected(selected);
+            rig.morph().fourCorners();
+            EXPECT_EQ(map.getSelected(), selected);
+            if (selected < 0) {
+                EXPECT_NEAR(map.getShownDepth(), kRingDepth, 1.0e-4f) << "the ring's depth, not an added dot's";
+            }
+
+            std::unique_ptr<ShapeListEditor> window;
+            DepthRig<LFOModule> other(count, true);
+            test_hooks::shapeEditorWindowHookForTest() = [&window](std::unique_ptr<ShapeListEditor> e) {
+                window = std::move(e);
+            };
+            other.card->openShapesWindow(0);
+            test_hooks::shapeEditorWindowHookForTest() = nullptr;
+            ASSERT_NE(window, nullptr);
+            window->getMap().setSelected(selected);
+            juce::PopupMenu menu;
+            window->getMap().extendMenu(menu);
+            ASSERT_TRUE(runFourCorners(menu));
+            EXPECT_EQ(window->getMap().getSelected(), selected) << "window";
+        }
 }

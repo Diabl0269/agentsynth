@@ -17,6 +17,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/MenuSwitchRow.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
@@ -942,4 +943,48 @@ TEST(MixerOutputChipTest, ReturnOnTheOutputRowOpensItsMenuAndAPickIsOneNamedUndo
 
     ASSERT_TRUE(rig.mc.getUndoManager().getUndoManager().undo());
     EXPECT_TRUE(rig.firstColumn().describeOutput().contains("output, Main 1/2"));
+}
+
+// A picked pair that is switched off keeps its short name (the menu does not widen); the row's tooltip says where the
+// channel plays instead, and goes once the pair is back on.
+TEST(MixerOutputChipTest, APickedPairThatIsOffSaysSoInItsRowsTooltip) {
+    AudioEngine engine; // the silent test device with four outputs; MainComponent's rig has no device
+    engine.setSilentAudioDevice(true);
+    engine.setSilentDeviceState(juce::parseXML("<DEVICESETUP deviceType=\"Silent\" "
+                                               "audioOutputDeviceName=\"Silent test output\" silentOutputs=\"4\" "
+                                               "audioDeviceOutChans=\"11\"/>"));
+    engine.initialise();
+    auto& graph = engine.getGraph();
+    AppUndoManager undoManager;
+    GraphEditor editor(engine, &undoManager);
+    const synth::OutputPair k34{2, 2};
+    auto node = graph.addNode(std::make_unique<ChannelStripModule>());
+    static_cast<ChannelStripModule*>(node->getProcessor())->setOutputPair(k34);
+    synth::MixerColumn model;
+    model.nodeId = node->nodeID;
+
+    synth::ui::MixerColumnComponent column;
+    column.configure(graph, undoManager, editor.getMacros(), editor, engine);
+    column.setColumn(model, "");
+
+    juce::PopupMenu menu;
+    column.setShowOutputMenuHookForTest([&](juce::PopupMenu& built) { menu = built; });
+    column.showOutputMenu();
+    synth::ui::MenuSwitchRow* row = nullptr;
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == "3/4")
+            row = dynamic_cast<synth::ui::MenuSwitchRow*>(it.getItem().customComponent.get());
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->isTicked());
+    EXPECT_FALSE(row->getState().on);
+    EXPECT_EQ(row->getRowName(), "3/4");
+    EXPECT_EQ(row->getTooltip(), "Off in Audio settings: playing on Main 1/2");
+    EXPECT_TRUE(column.describeOutput().contains("3/4, not available, playing on Main 1/2"));
+
+    row->flipSwitch();
+    EXPECT_TRUE(row->getState().on);
+    EXPECT_TRUE(row->getTooltip().isEmpty());
+    EXPECT_FALSE(column.describeOutput().contains("playing on Main 1/2"));
+    column.unbindFromGraph();
+    engine.shutdown();
 }

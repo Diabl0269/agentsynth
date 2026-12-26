@@ -10,7 +10,8 @@
 // Asserted for each stop that paints a ring itself:
 // 1. Thickness. Across the middle of each of the ring's four sides the accent's coverage adds up to
 //    synth::ui::focusRingThickness(theme), within kThicknessTolerance.
-// 2. Gap. The ring's outer edge is flush with the control's bounds (kFlushInset), or stands off by exactly the shared
+// 2. Gap. The ring's outer edge is flush with the control's bounds (its visible chip, for a neutral toolbar button)
+//    within kFlushInset, or stands off by exactly the shared
 //    kFocusRingGap for a control that draws a stand-off ring. Anything else is its own gap.
 // 3. Centred. The ring's box is centred on the control's bounds, within one pixel on each axis.
 // 4. Clear of text. No two pixels of the ring lie on pixels of the control's text (a Button's text, a Label's, a
@@ -44,6 +45,7 @@
 #include "KeyboardSweepShell.h"
 #include "TogglePillInk.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRegion.h"
@@ -374,6 +376,10 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
         ++census.litMeasured;
 
     const float want = synth::ui::focusRingThickness(theme);
+    // A neutral toolbar button's ring runs along its visible chip, which may be shorter than the button.
+    auto home = stop.getLocalBounds();
+    if (const auto* button = dynamic_cast<synth::ui::ToolbarButton*>(&stop); button != nullptr && button->isNeutral())
+        home = synth::theme::toolbarChipBounds(*button).toNearestInt();
     const int w = stop.getWidth(), h = stop.getHeight();
     const auto& box = m->box;
     const std::string numbers = theme.id.toStdString() + ": thickness " + std::to_string(m->thickness[0]) + "/" +
@@ -392,8 +398,8 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
 
     // The control sits at (kMargin, kMargin) in the images: an inset is the ring's outer edge's distance inside the
     // control's bounds, negative where the ring stands off outside them.
-    const int insets[4] = {box.getX() - kMargin, box.getY() - kMargin, w + kMargin - box.getRight(),
-                           h + kMargin - box.getBottom()};
+    const int insets[4] = {box.getX() - kMargin - home.getX(), box.getY() - kMargin - home.getY(),
+                           home.getRight() + kMargin - box.getRight(), home.getBottom() + kMargin - box.getBottom()};
     const bool flush = *std::max_element(insets, insets + 4) <= kFlushInset;
     bool standOff = true, standOffOutside = true;
     for (const int inset : insets) {
@@ -402,7 +408,11 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
         standOffOutside =
             standOffOutside && std::abs((float)inset + want + synth::ui::kFocusFillGap) <= kStandOffTolerance;
     }
-    if (!flush && !standOff && !standOffOutside)
+    // A card chip's ring is the chip's own edge, inside the larger component by its room (CardChipPaint.h).
+    bool onChipEdge = stop.getProperties()[synth::ui::kCardChipProperty];
+    for (const int inset : insets)
+        onChipEdge = onChipEdge && std::abs(inset - synth::ui::kCardChipRoom) <= 1;
+    if (!flush && !standOff && !standOffOutside && !onChipEdge)
         f.add(surface, name, "its ring is not flush with the control or at the shared gap", numbers);
 
     if (std::abs(insets[0] - insets[2]) > 1 || std::abs(insets[1] - insets[3]) > 1)
@@ -411,7 +421,9 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
     if (lit) {
         // In the middle of the band just inside the ring's stroke, at a quarter, the middle and three quarters of each
         // side, the pixel is the surface and not the accent fill. A glyph in the way hides a sample or two, never most.
-        const int depth = (int)std::floor(want + synth::ui::kFocusFillGap * 0.5f);
+        const float gap =
+            stop.getProperties()[synth::ui::kCardChipProperty] ? synth::ui::kCardChipFillGap : synth::ui::kFocusFillGap;
+        const int depth = (int)std::floor(want + gap * 0.5f);
         int hidden = 0, samples = 0;
         for (const float along : {0.25f, 0.5f, 0.75f}) {
             const int x = box.getX() + (int)((float)(box.getWidth() - 1) * along);
@@ -644,6 +656,7 @@ TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRi
     }
     census.print();
     EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
+    EXPECT_TRUE(census.plotClasses.count("DrumPadGrid") > 0) << "the sweep is not reaching the drum pads";
     findings.expectOnlyKnownGaps();
 }
 
@@ -653,7 +666,7 @@ TEST(FocusRingTogglePillText, LabelWithADescenderStaysInsideTheRingAndTheLitBody
     for (const auto& theme : synth::theme::builtInThemes()) {
         synth::theme::AppLookAndFeel lnf;
         lnf.applyTheme(theme);
-        for (const char* text : {"Sync", "Gy", "Poly", "Show Envelope Graph"}) {
+        for (const char* text : {"Sync", "Gy", "Poly", "Show Morph Map"}) {
             // The footer row's width and the narrower one of a lane's Sync button (the words and 6 px each side).
             const int footer = synth::theme::AppLookAndFeel::togglePillWidth(text);
             for (const int width : {footer, footer - 8}) {

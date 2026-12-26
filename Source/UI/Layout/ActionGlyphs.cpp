@@ -1,5 +1,6 @@
 // Concern: the shared painters for actions drawn on several surfaces (see ActionGlyphs.h).
 #include "UI/Layout/ActionGlyphs.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
@@ -130,6 +131,24 @@ void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
     g.strokePath(curve, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+// Attack up to a peak, decay to a held level, then the release.
+void paintEnvelopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    juce::Path outline;
+    outline.startNewSubPath(at(0.75f, 10.5f));
+    outline.lineTo(at(3.75f, 1.5f));
+    outline.lineTo(at(6.25f, 5.5f));
+    outline.lineTo(at(8.75f, 5.5f));
+    outline.lineTo(at(11.25f, 10.5f));
+    g.setColour(ink);
+    g.strokePath(outline, juce::PathStrokeType(kRingThickness * unit * strokeScale, juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
+}
+
 // Four bars of different heights standing on a baseline.
 void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
     const auto glyph = squareIn(area);
@@ -189,6 +208,19 @@ void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour
     g.setColour(ink);
     g.drawLine({at(6.0f, 2.2f), at(6.0f, 9.8f)}, thickness);
     g.drawLine({at(2.2f, 6.0f), at(9.8f, 6.0f)}, thickness);
+}
+
+// Three stacked lines (full, 70%, 85% of the width). The outer lines sit flush with the square's top and bottom, so the
+// ink's vertical extent is the whole square and its centre is the square's centre.
+void paintTakesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+    const auto glyph = squareIn(area);
+    const float thickness = std::max(1.0f, glyph.getHeight() * 0.18f);
+    const float widths[3] = {1.0f, 0.7f, 0.85f};
+    g.setColour(ink);
+    for (int row = 0; row < 3; ++row) {
+        const float top = glyph.getY() + (glyph.getHeight() - thickness) * (float)row * 0.5f;
+        g.fillRoundedRectangle(glyph.getX(), top, glyph.getWidth() * widths[row], thickness, thickness * 0.4f);
+    }
 }
 
 // The lit disc: a radial light from the top left (38% to 10% of `ink`), a 1 px rim at

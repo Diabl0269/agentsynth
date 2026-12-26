@@ -49,6 +49,7 @@ class AgentAskTarget;
 struct CardUndoState;
 struct CardUndoHooks;
 enum class CardPhase : int;
+enum class SongOfferAction : int;
 
 class AIChatTitleBar;
 class AccountSignIn;
@@ -96,9 +97,8 @@ public:
     void parentHierarchyChanged() override { applyChatColours(); }
     void paintOverChildren(juce::Graphics& g) override; // the focus outline, over children
 
-    // Escape cancels an in-flight request. Reached by bubbling: while waiting, the read-only
-    // inputField holds focus and does not consume Escape, so the press walks up to us.
     bool keyPressed(const juce::KeyPress& key) override;
+    bool handleEscape(); // closes one thing (docs/ai/chat-component.md); false when nothing was open or running
 
     // The title bar and its three keys (New chat, History, Export chat), acting while focus is anywhere in this panel;
     // MainComponent hands over its manager so rebinding reaches the tooltips.
@@ -129,11 +129,12 @@ public:
     SelectionChips& selectionChips() { return *selection_; } // the app wires Point through it
     struct EditVersions; // editing a sent message, and its versions (AIChatComponentEditVersions.h)
     EditVersions& editVersionsForTesting() { return *editVersions_; }
+    struct SavedChat; // the chat as a saved conversation, and inside a project (AIChatComponentSavedChat.h)
     /** Where the project's selection is read from (the app); unset, no selection chip shows. */
     void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     /** The ask-about-selection key and the "Ask Synthy about this" item: the chips show again and the keys go to the
-     *  request field; `pinned` (a Kind::pinned part) adds a chip naming one control or strip. */
-    void askAboutSelection(const std::optional<selectionctx::Part>& pinned);
+     *  request field; `pins` are added to the chat and stay (ChatPins.h). */
+    void askAboutSelection(const std::vector<selectionctx::Part>& pins);
     void refreshModels();
     void sendButtonClicked();
     void triggerSend() { sendButtonClicked(); }
@@ -157,9 +158,8 @@ public:
         return {};
     }
 
-    // Whether an outgoing message asks for an edit plan (a real module/effect type or a generic edit or arrangement
-    // word) rather than a free-text answer. Pure. `moduleTypeNames` is normally
-    // AIStateMapper::moduleFactoryTypeNames(), passed in so a test can supply a synthetic registry.
+    // Whether an outgoing message asks for an edit plan (a module type or an edit word) rather than words. Pure;
+    // `moduleTypeNames` is AIStateMapper::moduleFactoryTypeNames(), or a test's own registry.
     static bool shouldUseStructuredOutput(const juce::String& text, const juce::StringArray& moduleTypeNames);
 
     // Whether a message asks for a whole new song (the hosted song plan and steps, docs/ai/song-steps.md) rather than
@@ -167,13 +167,14 @@ public:
     /** True when an edit plan builds two or more tracks: the answer is a song, whatever route asked for it. */
     static bool isSongShapedPlan(const juce::var& plan);
     static bool shouldPlanSong(const juce::String& text, const juce::StringArray& moduleTypeNames);
+    // The same for this project: the name of one of its sounds, or knobs for a sound, asks for no new song.
+    bool wantsNewSong(const juce::String& text) const;
 
     // The follow-up suggestions a reply's `suggestions` list offers (cleaned, at most three, none that would start a
-    // song), removed from `envelope` so it is never applied or saved.
-    static std::vector<juce::String> takeFollowUps(juce::var& envelope);
+    // song; `soundNames` are not read as song words), removed from `envelope` so it is never applied or saved.
+    static std::vector<juce::String> takeFollowUps(juce::var& envelope, const juce::StringArray& soundNames = {});
 
-    // Testing hooks for the song cards: the session of the newest message that has one (null when none), and the
-    // message count.
+    // Testing hook for the song cards: the session of the newest message that has one, or null.
     std::shared_ptr<SongSession> getLastSongSessionForTesting() const {
         for (auto it = messages.rbegin(); it != messages.rend(); ++it)
             if (it->song)
@@ -652,6 +653,7 @@ private:
         std::vector<PlanChangeRow> planRows;
         int planPatchLines = 0;
         std::shared_ptr<CardUndoState> cardUndo;
+        std::shared_ptr<struct PlanEdits> planEdits; // why it was refused, and an edit made meanwhile (EditWatch)
 
         // The follow-up suggestions this reply carries; session-only like the rating state.
         std::vector<juce::String> followUps;
@@ -675,7 +677,8 @@ private:
         juce::String replyTitle;           // that card's title, as it read when the reply was sent
         std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
         std::shared_ptr<const selectionctx::Snapshot> selection;         // the selection it carried (SelectionChips)
-        bool fromAgent = false; // sent by an outside agent (AgentAsks): the bubble says so
+        bool fromAgent = false;            // sent by an outside agent (AgentAsks): the bubble says so
+        std::shared_ptr<PlaceState> place; // where the plan's new part goes (Placing)
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -711,17 +714,13 @@ private:
     void updateExportButton();
 
     // -- Song steps (AIChatComponentSong.cpp)
-    // -------------------------------------------------------------------------- Sends `text` as a hosted song plan;
-    // the user bubble and waiting state are already set up by the caller.
+    // Sends `text` as a hosted song plan; the caller has set up the user bubble and the waiting state.
     void startSongPlan(const juce::String& text, size_t pendingPlanIndex);
     void handleSongPlan(const juce::String& text, const std::shared_ptr<SongSession>& previous,
                         const AIIntegrationService::SongPlanOutcome& outcome);
     void replanSong(size_t index, int lengthIndex, int detailIndex, const juce::String& changeText,
                     const juce::String& noticeAfter);
     void buildSongAt(size_t index);
-    void handleSongEvent(const std::shared_ptr<SongSession>& session, const songsteps::StreamEvent& event);
-    void handleSongFinished(size_t index, const std::shared_ptr<SongSession>& session,
-                            const AIIntegrationService::SongBuildOutcome& outcome);
     void dismissSong(size_t index);
     // Saving a built song with the chat and putting it in again (AIChatComponentSongReapply.cpp).
     // The marker saved after a built song's plan, so a reopened chat shows its song card; "" for anything else.
@@ -737,13 +736,15 @@ private:
     // Index of the newest message whose song card is waiting to be built; -1 when none.
     int pendingSongPlanIndex() const;
     bool refreshSongBubble(size_t index);
-    // What the song cards ask of the chat, bound to one message's index (makeSongHooks, beside MessageBubble). Each
+    // What the song cards ask of the chat, bound to one message's index (makeSongHooks). Each
     // runs on a later message-loop turn, because the redraw it causes deletes the card that called it.
     struct SongHooks {
         std::function<void()> onBuild, onCancelPlan, onCancelBuild, onPlay, onApplyAgain;
         std::function<std::vector<planrevert::Conflict>()> probeUndo;
         std::function<void(bool keepMine)> onUndo;
+        std::function<void(int serial, SongOfferAction)> onOffer;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
+        std::function<void(planplace::Choice)> onPlace;
         std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
         std::function<bool()> melodyClipPresent;                                     // the Details' Show clip
         std::function<bool()> onShowMelodyClip;
@@ -772,7 +773,7 @@ private:
     void accountChanged();
     bool needsSignIn() const;
     void startSignIn();
-    bool askToSignInForSong(const juce::String& text);
+    bool askToSignInFirst(const juce::String& text, bool question);
     bool holdBuildForSignIn(const std::shared_ptr<SongSession>& session);
     void resumeAfterSignIn();
     std::shared_ptr<ChatNotice> noticeFor(const AIProvider::AIError& error) const;
@@ -794,20 +795,28 @@ private:
     std::unique_ptr<EditVersions> editVersions_;
     struct PlanRetry; // a refused hosted plan asked for once more with the reason (AIChatComponentPlanRetry.h)
     std::unique_ptr<PlanRetry> planRetry_;
+    struct EditWatch; // edits the user makes while the AI is working (AIChatComponentEditWatch.h)
+    std::unique_ptr<EditWatch> editWatch_;
     struct AgentAsks; // an outside agent's requests, sent as chat messages (AIChatComponentAgentAsk.h)
     std::unique_ptr<AgentAsks> agentAsks_;
+    struct Placing; // where a plan's new part goes, and plans that apply by themselves (AIChatComponentPlacement.h)
+    std::unique_ptr<Placing> placing_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
-    // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
-    int songBuildIndex = -1;
+    struct Steer; // a song's builds and the changes asked for while it runs (AIChatComponentSteer.h)
+    std::unique_ptr<Steer> steer_;
+    int songBuildIndex = -1; // the song being built (an index into messages), or -1
 
     // The answer to a sent message, on the message thread: one bubble, plus the edit-plan card when
     // the answer carries a plan. `wantsPlan` says the request asked for structured output, so a
     // response that is all JSON is read as a plan rather than shown as text.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
-    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson.
-    void attachPlanPreview(MessageData& data, const juce::var& plan);
+    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson. True
+    // when the plan applies and would change nothing.
+    bool attachPlanPreview(MessageData& data, const juce::var& plan);
+    // An answer's words and its plan's card (AIChatComponentAnswer.cpp): a plan with no edit in it becomes plain text.
+    void presentPlan(MessageData& data, juce::var& plan, bool live);
 
     // The card's Apply for messages[index]; false when nothing was applied.
     bool applyEditPlan(size_t index);
@@ -949,14 +958,9 @@ private:
     // opened on local or cached rows). Does nothing once the list has closed.
     void refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
 
-    // Fetches the full conversation (from whichever backend showHistoryPopup() was built
-    // against) and replays it into `messages` via replayMessagesFrom(). Also clears aiService's
-    // own chatHistory (aiService.clearHistory()) and adopts `id` as currentLocalConversationId, so
-    // subsequent exchanges in this session continue THIS conversation locally; for a cloud (Pro)
-    // restore, also calls aiService.setConversationId(id) so the server continues the same thread.
-    // Deliberately does NOT attempt to re-seed aiService's chatHistory with the restored turns
-    // (there is no API for that — see docs/ai/history.md#restoring), so the
-    // model has no memory of the restored conversation until new turns accumulate.
+    // Fetches the full conversation (from whichever backend showHistoryPopup() was built against), replays it, gives
+    // the model its turns back and adopts `id`, so the next exchanges continue THIS conversation; for a cloud (Pro)
+    // restore the server's thread too (docs/ai/history.md#restoring).
     void restoreConversation(const juce::String& id, bool isCloud);
 
     // "Clear my history" — shows an AlertWindow confirmation (mirrors ShortcutsSettingsTab's

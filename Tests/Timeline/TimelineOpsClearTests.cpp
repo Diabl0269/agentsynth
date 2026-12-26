@@ -4,6 +4,9 @@
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineOps.h"
+#include "Timeline/TimelineOpsClear.h"
+#include "Timeline/TimelineOpsSections.h"
+#include "Transport/TempoMap.h"
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -143,4 +146,14 @@ TEST_F(TimelineOpsClearTest, BadFieldsRejectTheWholeBatchUntouched) {
 TEST_F(TimelineOpsClearTest, AnAutomationTrackIsNotAClearTarget) {
     ASSERT_TRUE(apply(R"([{"op": "addTrack", "kind": "automation", "name": "Auto"}])").ok);
     EXPECT_FALSE(validate(R"([{"op": "clearRange", "tracks": ["Auto"], "startBeat": 0, "endBeat": 8}])").ok);
+}
+
+TEST_F(TimelineOpsClearTest, ThePreviewNamesTheRulersBarsInThreeFour) {
+    const synth::TempoMapData threeFour(120.0, 3, 4);
+    const auto ops = juce::JSON::parse(R"({"op": "clearRange", "tracks": ["Lead"], "startBeat": 12, "endBeat": 24})");
+    juce::String preview;
+    ASSERT_TRUE(synth::runClearRangeOp(*ops.getDynamicObject(), doc, preview, &threeFour).isEmpty());
+    EXPECT_TRUE(preview.startsWith("clears bars 5-8 on 1 track (Lead)")) << preview;
+    EXPECT_EQ(synth::describeMadeSections({{"Chorus", 12.0, 24.0}}, &threeFour), "makes section Chorus (bars 5-8)");
+    EXPECT_EQ(synth::describePlacedSections({{"Chorus", 24.0}}, &threeFour), "places Chorus at bar 9");
 }

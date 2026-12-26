@@ -1,6 +1,7 @@
 // ShapeDrawing.cpp -- lane draw shapes as shape curves: drawOnCurve and the strokes the mouse and the keyboard make.
 #include "ShapeDrawing.h"
 #include "Timeline/AutomationRecorder.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/CustomLfoWaveFit.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h"
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,11 @@ namespace {
 constexpr double kEps = 1e-9;
 /** Generating more than this many points is never worth it: the curve holds LfoCustomWave::kMaxPoints. */
 constexpr long long kGenerateLimit = 4096;
+
+/** The least height a freehand stroke is measured against (of the plot): the fit's tolerance is a share of the
+    drawn height, and on a nearly flat stroke that would turn hand jitter into peaks and valleys. At a quarter of the
+    plot, two pixels of jitter in a 300 px plot stay under the fit's 3%. */
+constexpr double kMinFitHeight = 0.25;
 
 using Point = LfoCustomWave::Point;
 
@@ -48,6 +54,72 @@ std::vector<Point> freehandPoints(const ShapeDrawStroke& s, double epsilon) {
     std::vector<Point> out;
     for (const auto& p : thinned)
         out.push_back({(float)p.beat, (float)p.value, 0.0f});
+    return out;
+}
+
+/** The stroke as the fitter reads it, left to right: one entry per x, `before` and `after` differing where the pen
+    moved straight up or down. A later pass over an x replaces the earlier one. */
+std::vector<LaneBreak> freehandReadings(const std::vector<Point>& samples) {
+    if (samples.empty())
+        return {};
+    const bool leftwards = samples.back().x < samples.front().x;
+    std::vector<LaneBreak> runs; // in time order: consecutive samples at one x
+    for (const auto& p : samples) {
+        const double x = (double)p.x;
+        const double y = (double)p.y;
+        if (runs.empty() || std::abs(runs.back().beat - x) >= kEps)
+            runs.push_back({x, y, y});
+        else
+            (leftwards ? runs.back().before : runs.back().after) = y;
+    }
+    std::stable_sort(runs.begin(), runs.end(), [](const LaneBreak& a, const LaneBreak& b) { return a.beat < b.beat; });
+    std::vector<LaneBreak> out;
+    for (const auto& r : runs) {
+        if (!out.empty() && std::abs(out.back().beat - r.beat) < kEps)
+            out.back() = r;
+        else
+            out.push_back(r);
+    }
+    return out;
+}
+
+/** The stroke fitted to at most `maxPoints` points and bends, the way "Create custom LFO" reads a lane. */
+std::vector<Point> fittedPoints(const ShapeDrawStroke& s, int maxPoints) {
+    const auto readings = freehandReadings(s.freehand);
+    if (readings.size() < 2)
+        return {};
+    double low = readings.front().after;
+    double high = low;
+    for (const auto& r : readings) {
+        low = std::min({low, r.before, r.after});
+        high = std::max({high, r.before, r.after});
+    }
+    const double height = std::max(high - low, kMinFitHeight);
+    const auto heightOf = [&](double y) { return (y - low) / height; };
+
+    RangeCurve curve;
+    curve.freehand = true;
+    curve.start = readings.front().beat;
+    curve.end = readings.back().beat;
+    curve.startHeight = heightOf(readings.front().after);
+    curve.endHeight = heightOf(readings.back().after);
+    for (size_t i = 1; i + 1 < readings.size(); ++i)
+        curve.breaks.push_back({readings[i].beat, heightOf(readings[i].before), heightOf(readings[i].after)});
+    curve.heightAt = [&](double x) {
+        const auto next = std::upper_bound(readings.begin(), readings.end(), x,
+                                           [](double at, const LaneBreak& r) { return at < r.beat; });
+        if (next == readings.begin())
+            return heightOf(readings.front().after);
+        if (next == readings.end())
+            return heightOf(readings.back().after);
+        const auto& a = *(next - 1);
+        const double t = (x - a.beat) / (next->beat - a.beat);
+        return heightOf(a.after + (next->before - a.after) * t);
+    };
+
+    std::vector<Point> out;
+    for (const auto& p : fitWavePoints(curve, maxPoints))
+        out.push_back({(float)p.beat, (float)(low + p.height * height), p.bend});
     return out;
 }
 
@@ -122,6 +194,8 @@ std::vector<Point> peakedPoints(const ShapeDrawStroke& s, const std::vector<doub
             break;
         case DrawShape::Free:
         case DrawShape::Line:
+        case DrawShape::Noise:   // a lane shape only (kWindowDrawShapes)
+        case DrawShape::Formula: // replaces the whole curve from its box, never a stroke
             break;
         }
     }
@@ -139,16 +213,25 @@ LfoCustomWave spliced(const LfoCustomWave& current, const std::vector<Point>& dr
     return out;
 }
 
+/** `wave` as the outcome of a stroke over `current`: sanitised, and unchanged when it says the same. */
+ShapeDrawResult finished(const LfoCustomWave& current, LfoCustomWave wave, double cycles) {
+    ShapeDrawResult result;
+    wave.sanitise();
+    result.changed = !(wave == current);
+    result.curve = result.changed ? wave : current;
+    result.cycles = cycles;
+    return result;
+}
+
 } // namespace
 
 ShapeDrawResult drawOnCurve(const LfoCustomWave& current, const ShapeDrawStroke& s) {
     ShapeDrawResult result;
     result.curve = current;
     const auto finish = [&](LfoCustomWave wave, double cycles) {
-        wave.sanitise();
-        result.changed = !(wave == current);
-        result.curve = result.changed ? wave : current;
-        result.cycles = cycles;
+        const int peaks = result.peaks;
+        result = finished(current, std::move(wave), cycles);
+        result.peaks = peaks;
         return result;
     };
     const auto tooMany = [&] {
@@ -224,6 +307,26 @@ ShapeDrawResult drawOnCurve(const LfoCustomWave& current, const ShapeDrawStroke&
         }
     }
     return tooMany();
+}
+
+ShapeDrawResult commitOnCurve(const LfoCustomWave& current, const ShapeDrawStroke& s) {
+    // The thinned line decides whether there is anything to draw and whether it fits, as the preview showed.
+    auto thinned = drawOnCurve(current, s);
+    if (s.shape != DrawShape::Free || !thinned.changed)
+        return thinned;
+    const auto ends = std::minmax_element(s.freehand.begin(), s.freehand.end(),
+                                          [](const Point& a, const Point& b) { return a.x < b.x; });
+    const double x0 = (double)ends.first->x;
+    const double x1 = (double)ends.second->x;
+    const int kept = (int)spliced(current, {}, x0, x1).points.size();
+    const int room = LfoCustomWave::kMaxPoints - kept;
+    if (room < 2)
+        return thinned;
+    auto wave = spliced(current, fittedPoints(s, room), x0, x1);
+    // A stroke of nothing but corners can fit no shorter than it thins.
+    if ((int)wave.points.size() > LfoCustomWave::kMaxPoints || wave.points.size() > thinned.curve.points.size())
+        return thinned;
+    return finished(current, std::move(wave), 0.0);
 }
 
 int maxDrawableCycles(const LfoCustomWave& current, const ShapeDrawStroke& stroke) {

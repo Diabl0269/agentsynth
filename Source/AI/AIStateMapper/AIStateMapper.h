@@ -214,11 +214,13 @@ public:
      *        detach UI that points into exactly those processors (GraphEditor::detachModuleComponentsFor).
      *        It is NOT called when the restore removes no nodes, which is exactly when the UI has
      *        nothing to detach from and can keep its components.
+     * @param restorePluginStateOf uuids of the plugins whose own state is restored too; others keep theirs.
      *
      * @return true if the snapshot was applied; false if the caller must fall back (graph untouched).
      */
     static bool applySnapshotPreservingNodes(const juce::var& snapshot, juce::AudioProcessorGraph& graph,
-                                             NodeRemovalHook beforeNodeRemoval = {});
+                                             NodeRemovalHook beforeNodeRemoval = {},
+                                             const std::set<juce::String>& restorePluginStateOf = {});
 
     /**
      * @brief Validates a patch JSON without applying it, returning a reason on failure.
@@ -276,8 +278,8 @@ public:
      */
     static juce::var getPatchSchemaWithTimelineOps();
 
-    /** @brief getPatchSchemaWithTimelineOps() plus the optional "song" layout. */
-    static juce::var getProjectEditSchema();
+    /** @brief getPatchSchemaWithTimelineOps() plus the optional "song", and "quickControls" when asked for. */
+    static juce::var getProjectEditSchema(bool quickControls = false);
 
     /** getProjectEditSchema() with "song" required and no note-object clip ops: a local whole-song request. */
     static juce::var getLocalSongSchema();

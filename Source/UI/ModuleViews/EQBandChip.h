@@ -5,8 +5,13 @@
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <utility>
 
 namespace synth::ui {
+
+/** The dash and gap lengths for a switched-off chip's outline of the given length: scaled so a whole number of
+ *  dash-gap periods fits around it, so the seam where the path closes lands on a dash, not on a longer gap. */
+std::pair<float, float> eqChipDashPattern(float outlineLength);
 
 /** The power or headphones button inside the selected EQ band chip. The chip paints the icon; this paints only its
  *  focus ring (hover thickens the chip's icon), so the button can move from chip to chip as the selection does. A right
@@ -19,6 +24,27 @@ public:
     /** Asked at hover time, so a tooltip that names a key follows a rebind. */
     std::function<juce::String()> liveTooltip;
     juce::String getTooltip() override;
+};
+
+/** The small round cross on the top left corner of a band chip; a click deletes that chip's band. The strip owns one
+ * and moves it to the chip under the pointer or holding the keyboard focus. Never a keyboard stop: Delete on the chip
+ * is the keyboard path. */
+class EQChipDeleteCross : public juce::Button {
+public:
+    static constexpr int kSize = 14;
+
+    EQChipDeleteCross();
+    /** A click: one per press, never the second click of a double-click. */
+    std::function<void()> onDelete;
+
+    void paintButton(juce::Graphics& g, bool over, bool down) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+
+protected:
+    void clicked() override;
+
+private:
+    bool repeatClick_ = false;
 };
 
 /** One band's chip under an EQ curve (or the + chip, band -1): its number then its type's response-curve glyph,
@@ -34,10 +60,11 @@ public:
     std::function<juce::String()> liveTooltip;
     /** Left/Right on this chip (true for Right); the strip walks focus in the order the chips are shown. */
     std::function<void(bool)> onArrow;
-    /** Double-click and right-click on a band's chip (the + chip sets neither). */
-    std::function<void()> onDoubleClick;
+    /** Delete or Backspace, and right-click, on a band's chip (the + chip sets neither). */
     std::function<void()> onDelete;
     std::function<void()> onContextMenu;
+    /** The keyboard focus came to or left this chip or a button it hosts. */
+    std::function<void()> onFocusChanged;
     /** A press (click, Space, a screen reader's press): select the band, or add one on the + chip. Set this, never
      *  onClick. */
     std::function<void()> onPress;
@@ -96,7 +123,9 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseDown(const juce::MouseEvent& e) override;
-    void mouseDoubleClick(const juce::MouseEvent& e) override;
+    void focusGained(FocusChangeType cause) override;
+    void focusLost(FocusChangeType cause) override;
+    void focusOfChildComponentChanged(FocusChangeType cause) override;
     juce::String getTooltip() override;
 
 protected:

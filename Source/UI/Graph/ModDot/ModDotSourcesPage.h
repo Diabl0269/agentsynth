@@ -29,7 +29,8 @@ class ModDotSourcesPage final : public ModDotPage {
 public:
     static constexpr int kTitleHeight = 30;
     static constexpr int kSplitRowHeight = 32;
-    static constexpr double kGrowMs = 160.0; // a source the user adds
+    static constexpr int kHeadingHeight = 26; // a group's heading (useAsGroup)
+    static constexpr double kGrowMs = 160.0;  // a source the user adds
 
     ModDotSourcesPage(GraphEditor& editor, ModDotController& controller, juce::AudioProcessorGraph::NodeID card,
                       int destChannel, KnobModTarget target);
@@ -37,6 +38,15 @@ public:
 
     int preferredHeight() const override;
     void focusEntry() override;
+
+    /** One knob's group inside a tab dot's panel: the title row is a heading button naming the knob (`onHeading`
+     *  runs on a click or Return), with no "Add source" row and no "Disconnect all". */
+    void useAsGroup(std::function<void()> onHeading);
+    /** Up past a group's heading (-1) or Down past its last row (+1): the panel moves to the next group. */
+    std::function<void(int step)> onNavigateOut;
+    void focusFirst();
+    void focusLast();
+    juce::Button* headingButton() const noexcept;
 
     /** A slot knob's channel moved (claimed or freed): the rows follow it on the next sync(). */
     void setDestChannel(int destChannel) noexcept { destChannel_ = destChannel; }
@@ -100,6 +110,7 @@ private:
     bool followsSameSources(const std::vector<KnobModSource>& sources) const;
     void navigate(juce::Component* from, int step);
     void disconnectEverything();
+    int firstRowY() const noexcept { return heading_ != nullptr ? kHeadingHeight : kTitleHeight; }
     float disconnectTarget() const;
 
     GraphEditor& editor_;
@@ -110,6 +121,7 @@ private:
     std::vector<Entry> entries_;
     SplitButton split_;
     std::unique_ptr<ModDotLinkButton> disconnectAll_;
+    std::unique_ptr<juce::Button> heading_;
     Fade disconnectFade_;
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver anim_;

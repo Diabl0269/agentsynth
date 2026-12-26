@@ -6,6 +6,7 @@
 #include "MixerPanelComponent.h"
 #include "MixerPanelInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/TrackFolderNesting.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -70,6 +71,7 @@ void MixerPanelComponent::beginColumnDrag(const juce::String& uuid, const juce::
     if (pressed == columnEntries_.end())
         return;
     reorderingBuses_ = pressed->feedingTracks.empty();
+    reorderingAll_ = false;
     std::vector<ReorderDragAnimator::Slot> slots;
     int pressedKey = -1;
     for (const auto& entry : columnEntries_) {
@@ -91,7 +93,7 @@ void MixerPanelComponent::beginColumnDrag(const juce::String& uuid, const juce::
 
 bool MixerPanelComponent::inActiveReorderGroup(const ColumnEntry& entry) const {
     return entry.kind == ColumnEntry::Kind::Strip && entry.zone == synth::MixerZone::Scrolling &&
-           entry.feedingTracks.empty() == reorderingBuses_;
+           (reorderingAll_ || entry.feedingTracks.empty() == reorderingBuses_);
 }
 
 // The pointer is read in desktop coordinates before anything moves: the event comes from the dragged column's own
@@ -131,7 +133,10 @@ void MixerPanelComponent::startColumnFramesIfNeeded() {
         return;
     columnGenerationSeen_ = columnReorder_.getTweenGeneration();
     if (columnReorder_.needsFrames())
-        columnFrames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { onColumnReorderFrame(); });
+        columnFrames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+            columnReorder_.paceTo(elapsedMs);
+            onColumnReorderFrame();
+        });
 }
 
 void MixerPanelComponent::onColumnReorderFrame() {
@@ -385,6 +390,22 @@ void MixerPanelComponent::selectFromStripPress(const juce::MouseEvent& e, int in
     selectionHost().select(track, e.mods);
 }
 
+void MixerPanelComponent::switchOnSelection(const juce::Component* column, TrackSwitch which,
+                                            const std::function<void()>& actHere) {
+    const auto& host = selectionHost();
+    for (const auto& entry : columnEntries_) {
+        if (entry.component != column)
+            continue;
+        const auto track = singleTrackOf(entry.feedingTracks, entry.kind == ColumnEntry::Kind::Strip);
+        if (track.isValid() && host.switchSelected && host.isSelected && host.isSelected(track) && host.selected &&
+            host.selected().size() > 1) {
+            host.switchSelected(track, which, actHere);
+            return;
+        }
+    }
+    actHere();
+}
+
 // The arrow keys walk the strips and the selection follows the focused one, as the timeline's rows do.
 void MixerPanelComponent::selectFocusedStripTrack() {
     if (!selectionHost().select || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
@@ -409,7 +430,7 @@ bool MixerPanelComponent::toggleFocusedTrackSelection() {
 // A strip's track becomes the mixer's own selection when it is not part of one yet (a row picked on the timeline is no
 // selection of the strips), so a delete or move from the strip acts on what the strips show.
 void MixerPanelComponent::claimTrackSelection(synth::TrackId track) {
-    if (selectionHost().select && !(selectionHost().isSelected && selectionHost().isSelected(track)))
+    if (track.isValid() && selectionHost().select && !(selectionHost().isSelected && selectionHost().isSelected(track)))
         selectionHost().select(track, juce::ModifierKeys());
 }
 
@@ -451,51 +472,28 @@ bool MixerPanelComponent::deleteFocusedTracks() {
     return true;
 }
 
-// The timeline's track order after the set (the selection, or the focused strip's track when it is not in it) moves
-// one place: each run of selected tracks swaps past the unselected track next to it, a run at the edge stays. Empty
-// when nothing would move.
-std::vector<synth::TrackId> MixerPanelComponent::trackOrderAfterMove(int direction) const {
-    if (doc_ == nullptr || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
+// What Option+Left / Right moves: the selection, or the focused strip's track when it is not in it. Empty when the
+// focused strip has no single track.
+std::vector<synth::TrackId> MixerPanelComponent::tracksToMove() const {
+    if (!juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
         return {};
     const auto& focused = columnEntries_[(size_t)focusedColumnIndex_];
-    const auto focusedTrack = singleTrackOf(focused.feedingTracks, focused.kind == ColumnEntry::Kind::Strip);
-    if (!focusedTrack.isValid())
+    const auto track = singleTrackOf(focused.feedingTracks, focused.kind == ColumnEntry::Kind::Strip);
+    if (!track.isValid())
         return {};
-    std::set<synth::TrackId> moving;
-    if (selectionHost().selected)
-        for (const auto id : selectionHost().selected())
-            moving.insert(id);
-    if (moving.count(focusedTrack) == 0)
-        moving = {focusedTrack};
-
-    std::vector<synth::TrackId> order;
-    for (const auto& track : doc_->getTracks())
-        order.push_back(track.id);
-    const auto before = order;
-    const int count = static_cast<int>(order.size());
-    if (direction < 0) {
-        for (int i = 1; i < count; ++i)
-            if (moving.count(order[(size_t)i]) != 0 && moving.count(order[(size_t)i - 1]) == 0)
-                std::swap(order[(size_t)i], order[(size_t)i - 1]);
-    } else {
-        for (int i = count - 2; i >= 0; --i)
-            if (moving.count(order[(size_t)i]) != 0 && moving.count(order[(size_t)i + 1]) == 0)
-                std::swap(order[(size_t)i], order[(size_t)i + 1]);
-    }
-    return order == before ? std::vector<synth::TrackId>{} : order;
+    const auto selected = selectionHost().selected ? selectionHost().selected() : std::vector<synth::TrackId>{};
+    return std::find(selected.begin(), selected.end(), track) != selected.end() ? selected
+                                                                                : std::vector<synth::TrackId>{track};
 }
 
 // Option+Left / Option+Right. The key is swallowed on any track strip, even at the edge where nothing moves. The move
 // is the timeline's own (one undo step through the host), shown with the column drag's motion: the animator starts
 // with every strip of the track group where it stands and release() glides each to the slot the rebuilt panel gives it.
 bool MixerPanelComponent::moveSelectedStrips(int direction) {
-    if (!selectionHost().reorderTracks || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
+    const auto moving = tracksToMove();
+    if (!selectionHost().moveTracks || doc_ == nullptr || moving.empty())
         return false;
-    const auto& focused = columnEntries_[(size_t)focusedColumnIndex_];
-    if (!singleTrackOf(focused.feedingTracks, focused.kind == ColumnEntry::Kind::Strip).isValid())
-        return false;
-    const auto order = trackOrderAfterMove(direction);
-    if (order.empty())
+    if (!synth::planTrackStep(synth::trackRowsOf(doc_->getTracks()), moving, direction, /*pastTracks=*/true))
         return true;
 
     columnFrames_.stop();
@@ -504,6 +502,7 @@ bool MixerPanelComponent::moveSelectedStrips(int direction) {
     reorderUuids_.clear();
     reorderFirstTracks_.clear();
     reorderingBuses_ = false;
+    reorderingAll_ = false;
     std::vector<ReorderDragAnimator::Slot> slots;
     for (const auto& entry : columnEntries_) {
         if (!inActiveReorderGroup(entry))
@@ -520,7 +519,7 @@ bool MixerPanelComponent::moveSelectedStrips(int direction) {
 
     const bool hadKeyboard = hasKeyboardFocus(true);
     committingColumnDrag_ = true;
-    selectionHost().reorderTracks(order);
+    selectionHost().moveTracks(moving, direction);
     rebuild(); // the host's own rebuild is idempotent; this makes the new slots real before the glide starts
     settleColumnsAfterMove(reorderUuids_);
     committingColumnDrag_ = false;
@@ -555,6 +554,48 @@ void MixerPanelComponent::settleColumnsAfterMove(const std::vector<juce::String>
     startColumnFramesIfNeeded();
     placeColumns(content_.getHeight(), false);
     content_.repaint();
+}
+
+std::vector<MixerPanelComponent::StripPlace> MixerPanelComponent::stripPlaces() const {
+    std::vector<StripPlace> places;
+    for (const auto& entry : columnEntries_)
+        if (entry.kind == ColumnEntry::Kind::Strip && entry.zone == synth::MixerZone::Scrolling)
+            places.push_back(
+                {entry.uuid, static_cast<float>(entry.zoneIndex * kColumnPitch), entry.feedingTracks.empty()});
+    return places;
+}
+
+// The same strips in another order glide from where they stood, like a keyboard move: after an undo or redo, and after
+// an edit that moves a strip between the track and bus groups (Delete track with Keep macro). Strips that came or went
+// are the column motion's (MixerPanelColumnMotion.cpp) and are left to it.
+void MixerPanelComponent::glideReorderedStrips(const std::vector<StripPlace>& before) {
+    if (before.empty() || prefersReducedMotion() || columnReorder_.isDragging())
+        return;
+    std::vector<juce::String> was, now;
+    std::vector<ReorderDragAnimator::Slot> slots;
+    for (const auto& place : before) {
+        was.push_back(place.uuid);
+        slots.push_back({place.x, static_cast<float>(kMixerColumnWidth)});
+    }
+    bool regrouped = false;
+    for (const auto& place : stripPlaces()) {
+        now.push_back(place.uuid);
+        for (const auto& old : before)
+            regrouped = regrouped || (old.uuid == place.uuid && old.trackless != place.trackless);
+    }
+    if (!restoredRebuild_ && !regrouped)
+        return;
+    if (was.size() < 2 || was == now || !std::is_permutation(was.begin(), was.end(), now.begin(), now.end()))
+        return;
+    columnFrames_.stop();
+    columnReorder_.cancel();
+    liftedUuid_ = {};
+    reorderingAll_ = true;
+    reorderUuids_ = was;
+    reorderFirstTracks_.clear();
+    columnReorder_.begin(slots, 0, 0.0f, slots[0].start - 2.0f * ReorderDragAnimator::kDragThresholdPx, true);
+    columnReorder_.dragTo(slots[0].start); // nothing is lifted
+    settleColumnsAfterMove(was);
 }
 
 } // namespace synth::ui

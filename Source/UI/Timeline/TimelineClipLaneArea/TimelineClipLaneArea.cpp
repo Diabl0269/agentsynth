@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "Timeline/TakeComp.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/FrozenTrackLook.h"
@@ -153,7 +154,9 @@ void TimelineClipLaneArea::refreshFromDoc() {
     // Same policy, same reasoning, for the asset-existence cache and the raw-sample blocks (a re-recorded or
     // replaced file must show its new wave).
     assetExistsCache_.clear();
+    assetSecondsCache_.clear();
     sampleCache_->clear();
+    process_->forgetSampleRate();
     glideRestoredClips();
     if (doc_ != nullptr)
         process_->sync();
@@ -184,9 +187,11 @@ void TimelineClipLaneArea::setAssetSamplesResolver(
 void TimelineClipLaneArea::invalidatePeaksCache() {
     peaksCache_.clear();
     sampleCache_->clear();
+    process_->forgetSampleRate();
     // Cleared alongside — see setAssetExistsResolver's comment for why the two caches share
     // every clear point.
     assetExistsCache_.clear();
+    assetSecondsCache_.clear();
     repaint();
 }
 
@@ -451,8 +456,6 @@ TimelineClipLaneArea::Geometry TimelineClipLaneArea::effectiveGeometryFor(const 
             }
     } else if (dragMode_ == DragMode::ResizeRight && activeClip_ == clip.id) {
         return {resizeOriginalStart_, previewLength_};
-    } else if (dragMode_ == DragMode::ResizeLeft && activeClip_ == clip.id) {
-        return {previewStart_, previewLength_};
     } else if (const auto preview = resizePreviewFor(clip)) {
         return {preview->startBeat, preview->lengthBeats}; // a copy linked to the clip being resized
     }
@@ -494,7 +497,8 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
         const auto bounds = rowBounds(layout, trackIndex);
         // Both of these paint UNDER the row's clips (a drop highlight is a backdrop, and a hint
         // only ever shows on a row that has none).
-        if (trackIndex == fileDropRow_)
+        if (trackIndex == fileDropRow_ ||
+            std::find(fileDropOtherRows_.begin(), fileDropOtherRows_.end(), trackIndex) != fileDropOtherRows_.end())
             paintFileDropHighlight(g, bounds);
         else if (isShowingSoundOutline() && track.kind == synth::TrackKind::Audio)
             paintSoundDropOutline(g, bounds);
@@ -579,7 +583,8 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
     if (!clip.assetRef.isEmpty()) {
         if (assetExists(clip.assetRef)) {
-            process_->paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
+            process_->paintWaveform(g, clip, rect, restingRect,
+                                    synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
             paintMissingAssetPlaceholder(g, clip, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
@@ -590,7 +595,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         // During an edge drag the notes are the ones the drop will leave (the sizing rule), never the stored ones.
         const auto preview = resizePreviewFor(clip);
         const auto kitRows = noteRowsFor(track, clip); // a Drum Kit track draws its shown pads, not the pitch scale
-        for (const auto& note : preview ? preview->notes : clip.notes) {
+        for (const auto& note : preview ? preview->notes : enterExit_->notesToDraw(clip, clipGlide_->isAnimating())) {
             const double noteStartBeat = geometry.start + note.startBeat; // notes are clip-relative
             const double x0 = glidedNoteX(clip.id, viewState_.beatToX(noteStartBeat), restingRect);
             const double x1 = glidedNoteX(clip.id, viewState_.beatToX(noteStartBeat + note.lengthBeats), restingRect);
@@ -625,7 +630,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         nameArea.removeFromLeft(handles_->nameInset(rect, selected, clip)); // clear of the fade-in handle
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
-        g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
+        g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));
@@ -702,7 +707,7 @@ void TimelineClipLaneArea::paintBelowTracksStrip(juce::Graphics& g) {
     g.drawRoundedRectangle(strip.toFloat().reduced(0.5f), radius, belowTracksHint_ ? 2.0f : theme.metrics.borderWidth);
     g.setColour(belowTracksHint_ ? theme.colors.textPrimary : theme.colors.textMuted);
     g.setFont(juce::Font{juce::FontOptions(kHintFontHeight)});
-    g.drawText("New audio track", strip, juce::Justification::centred, false);
+    g.drawText(belowTracksMidi_ ? "New MIDI track" : "New audio track", strip, juce::Justification::centred, false);
 }
 
 void TimelineClipLaneArea::paintMarquee(juce::Graphics& g) {

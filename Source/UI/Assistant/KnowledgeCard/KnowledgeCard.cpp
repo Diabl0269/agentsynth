@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -18,7 +19,9 @@ constexpr int kTitleHeight = 24;
 constexpr int kSubtitleHeight = 32;
 constexpr int kGap = 8;
 constexpr int kAddHeight = 28;
-constexpr int kSummaryHeight = 32;
+constexpr int kSummaryHeight = 46; // three lines: the longest wording, with the reasons and the first-8 parts
+constexpr int kImportWidth = 72;
+constexpr double kRevealMs = 200.0;
 constexpr int kAddChipWidth = 96;
 constexpr int kAddButtonWidth = 64;
 constexpr int kMasterHeight = 24;
@@ -93,6 +96,17 @@ KnowledgeCard::KnowledgeCard(KnowledgeStore& store)
     search_.onEscapeKey = [this] { closeHostingWindow(*this); };
     addAndMakeVisible(search_);
 
+    importButton_.setComponentID("knowledgeImport");
+    importButton_.setTitle("Import notes");
+    importButton_.setTooltip("Add notes from a file: a small .json list of notes, each with an optional reason");
+    importButton_.setWantsKeyboardFocus(true);
+    importButton_.setMouseClickGrabsKeyboardFocus(false);
+    importButton_.onClick = [this] {
+        if (onImport)
+            onImport();
+    };
+    addAndMakeVisible(importButton_);
+
     viewport_.setViewedComponent(&content_, false);
     viewport_.setScrollBarsShown(true, false);
     viewport_.setWantsKeyboardFocus(false);
@@ -104,7 +118,7 @@ KnowledgeCard::KnowledgeCard(KnowledgeStore& store)
     emptyMessage_.setFont(synth::theme::AppLookAndFeel::uiFont(12.5f));
     emptyMessage_.setInterceptsMouseClicks(false, false);
     emptyMessage_.setMinimumHorizontalScale(1.0f);
-    content_.addChildComponent(emptyMessage_);
+    addChildComponent(emptyMessage_); // over the list, not in it: it fades while the first row grows in under it
 
     // The same keys as the row's editor: Enter is a new line, Cmd+Enter adds the note. The field grows with its lines.
     addField_.setTextToShowWhenEmpty("Add a note...", juce::Colours::grey);
@@ -141,6 +155,8 @@ KnowledgeCard::KnowledgeCard(KnowledgeStore& store)
     summary_.setMinimumHorizontalScale(1.0f);
     summary_.setComponentID("knowledgeSummary");
     addAndMakeVisible(summary_);
+    toast_.setComponentID("knowledgeToast");
+    addChildComponent(toast_);
 
     setSize(kWidth, kPad * 2 + kTitleHeight + 4 + kSubtitleHeight + kGap + SearchPillField::kHeight + kGap +
                         kVisibleRows * KnowledgeCardRow::kHeight + kGap + kAddHeight + kGap + kSummaryHeight);
@@ -181,18 +197,7 @@ void KnowledgeCard::applyTheme() {
 void KnowledgeCard::lookAndFeelChanged() { applyTheme(); }
 void KnowledgeCard::parentHierarchyChanged() { applyTheme(); }
 
-void KnowledgeCard::paint(juce::Graphics& g) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    // A theme's surface can be translucent; the card sits over the panel, so it first covers it with the opaque window
-    // colour.
-    g.setColour(synth::theme::windowBackgroundFor(theme));
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.surface);
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.border);
-    g.drawRoundedRectangle(bounds, theme.metrics.cornerRadius, 1.0f);
-}
+void KnowledgeCard::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void KnowledgeCard::resized() {
     auto area = getLocalBounds().reduced(kPad);
@@ -204,7 +209,10 @@ void KnowledgeCard::resized() {
     area.removeFromTop(4);
     subtitle_.setBounds(area.removeFromTop(kSubtitleHeight));
     area.removeFromTop(kGap);
-    search_.setBounds(area.removeFromTop(SearchPillField::kHeight));
+    auto searchRow = area.removeFromTop(SearchPillField::kHeight);
+    importButton_.setBounds(searchRow.removeFromRight(kImportWidth));
+    searchRow.removeFromRight(6);
+    search_.setBounds(searchRow);
     area.removeFromTop(kGap);
     summary_.setBounds(area.removeFromBottom(kSummaryHeight));
     area.removeFromBottom(kGap);
@@ -217,6 +225,7 @@ void KnowledgeCard::resized() {
     add.removeFromRight(6);
     addField_.setBounds(add);
     viewport_.setBounds(area);
+    toast_.placeIn(area.expanded(kPad, 0));
     layoutRows();
 }
 
@@ -224,15 +233,21 @@ void KnowledgeCard::layoutRows() {
     if (layingOut_)
         return;
     const juce::ScopedValueSetter<bool> guard(layingOut_, true);
-    const int width = viewport_.getMaximumVisibleWidth();
-    int y = 0;
-    for (auto* row : rows_) {
-        row->layoutAt(width, true);
-        row->setBounds(0, y, width, row->currentHeight());
-        y += row->getHeight();
+    int width = 0;
+    // The scrollbar comes or goes with the list's height and takes its width from the rows, so that needs a second
+    // pass.
+    for (int pass = 0; pass < 2 && width != viewport_.getMaximumVisibleWidth(); ++pass) {
+        width = viewport_.getMaximumVisibleWidth();
+        int y = 0;
+        for (auto* row : rows_) {
+            row->layoutAt(width, true);
+            row->setBounds(0, y, width, row->currentHeight());
+            y += row->getHeight();
+        }
+        content_.setSize(width, std::max(y, viewport_.getHeight()));
     }
-    content_.setSize(width, std::max(y, viewport_.getHeight()));
-    emptyMessage_.setBounds(0, 0, width, std::min(viewport_.getHeight(), 3 * KnowledgeCardRow::kHeight));
+    emptyMessage_.setBounds(viewport_.getX(), viewport_.getY(), width,
+                            std::min(viewport_.getHeight(), 3 * KnowledgeCardRow::kHeight));
 }
 
 // A row's height moved a step (its editor opened, grew a line, or its text changed): the rows below follow, and a row
@@ -262,12 +277,13 @@ void KnowledgeCard::finishGlidesForTest() {
 
 bool KnowledgeCard::matchesSearch(const Note& note) const {
     const auto query = search_.getText().trim();
-    return query.isEmpty() || note.text.containsIgnoreCase(query);
+    return query.isEmpty() || note.text.containsIgnoreCase(query) || note.why.containsIgnoreCase(query);
 }
 
+// Where the rows stand in the view now (a row scrolled off the top starts below zero).
 std::vector<ExitEnterListRow> KnowledgeCard::rowRects() const {
     std::vector<ExitEnterListRow> out;
-    float y = 0.0f;
+    float y = -(float)viewport_.getViewPositionY();
     for (auto* row : rows_) {
         out.push_back({row->noteId(), y, (float)row->getHeight()});
         y += (float)row->getHeight();
@@ -277,7 +293,19 @@ std::vector<ExitEnterListRow> KnowledgeCard::rowRects() const {
 
 bool KnowledgeCard::canAnimateRows() const {
     return (FadeVisibility::canAnimateIn(this) || motionForced_) && !animationsOff() &&
-           !viewport_.getBounds().isEmpty() && viewport_.getViewPositionY() == 0;
+           !viewport_.getBounds().isEmpty();
+}
+
+// The list as it looks now, without the empty message: that one fades by itself above the moving rows.
+juce::Image KnowledgeCard::listPicture(float& scaleOut) {
+    const float alpha = emptyMessage_.getAlpha();
+    const bool toastUp = toast_.isVisible();
+    emptyMessage_.setAlpha(0.0f);
+    toast_.setVisible(false);
+    auto picture = ExitEnterListMotion::pictureOf(*this, viewport_.getBounds(), scaleOut);
+    toast_.setVisible(toastUp);
+    emptyMessage_.setAlpha(alpha);
+    return picture;
 }
 
 // Brings the card up to date with the store: rows come and go to match the notes the search lets through, the
@@ -301,9 +329,12 @@ void KnowledgeCard::refresh(bool allowMotion) {
     juce::Image beforePicture;
     float beforeScale = 1.0f;
     const auto beforeRows = rowRects();
-    const bool motionPossible = allowMotion && !rows_.isEmpty() && canAnimateRows();
-    if (motionPossible)
-        beforePicture = ExitEnterListMotion::pictureOf(*this, viewport_.getBounds(), beforeScale);
+    const bool motionPossible = allowMotion && canAnimateRows();
+    if (motionPossible) {
+        if (motion_ != nullptr)
+            motion_->finishNow(); // the picture is of the list, not of a movement still running over it
+        beforePicture = listPicture(beforeScale);
+    }
     const int focusedIndex = [&] {
         for (int i = 0; i < rows_.size(); ++i)
             if (rows_[i]->hasKeyboardFocus(true))
@@ -364,7 +395,10 @@ void KnowledgeCard::refresh(bool allowMotion) {
                                   : "No notes match your search.",
                               juce::dontSendNotification);
     }
-    emptyMessage_.setVisible(rows_.isEmpty());
+    if (allowMotion)
+        emptyFade_.setShown(rows_.isEmpty());
+    else
+        emptyFade_.snapTo(rows_.isEmpty());
     if (std::none_of(rows_.begin(), rows_.end(), [this](KnowledgeCardRow* r) { return r->noteId() == activeId_; }))
         activeId_ = rows_.isEmpty() ? juce::String() : rows_[0]->noteId();
     syncRoving();
@@ -408,7 +442,7 @@ void KnowledgeCard::playRowMotion(juce::Image before, float beforeScale,
         job.pictureScale = beforeScale;
         job.items = ExitEnterListPlan::forRemoval(beforeRows, after, extent);
     } else {
-        job.picture = ExitEnterListMotion::pictureOf(*this, area, job.pictureScale);
+        job.picture = listPicture(job.pictureScale);
         job.items = ExitEnterListPlan::forInsertion(after, added, extent);
         job.otherPicture = std::move(before); // a note pushed out of view slides out of it
         job.otherRows = beforeRows;
@@ -416,6 +450,41 @@ void KnowledgeCard::playRowMotion(juce::Image before, float beforeScale,
     if (notesChanged) // a search that shows or hides rows is no add
         ExitEnterListPlan::moveWithSpace(job.items, arrivals_.newKeys());
     motion_->start(std::move(job));
+    emptyMessage_.toFront(false);
+    toast_.toFront(false);
+}
+
+// Brings a row that is cut off or out of view into it, gliding there. An imported set goes to the top: more of it
+// shows, and the toast at the list's foot does not cover its first note.
+void KnowledgeCard::revealRow(const juce::String& id, bool atTop) {
+    auto* row = rowForIdForTest(id);
+    if (row == nullptr)
+        return;
+    const int from = viewport_.getViewPositionY();
+    const int lowest = std::max(0, content_.getHeight() - viewport_.getHeight());
+    const int to =
+        atTop ? std::min(row->getY(), lowest)
+              : juce::jlimit(std::min(row->getY(), row->getBottom() - viewport_.getHeight()), row->getY(), from);
+    if (to == from)
+        return;
+    if (motion_ != nullptr)
+        motion_->finishNow(); // its picture stands still while the list scrolls
+    // The list stands on whole pixels; the glide keeps the exact place, or a rounded frame reads as the end of the
+    // list.
+    const auto at = std::make_shared<double>((double)from);
+    const auto read = [this, at](int axis) {
+        const int y = viewport_.getViewPositionY();
+        return axis != 1 ? 0.0 : juce::roundToInt(*at) == y ? *at : (double)y;
+    };
+    const auto scroll = [this, at](int axis, double delta) {
+        if (axis != 1)
+            return;
+        *at += delta;
+        viewport_.setViewPosition(0, juce::roundToInt(*at));
+    };
+    if (prefersReducedMotion() || animationsOff() ||
+        !scrollFly_.flyBy(*this, 0.0, (double)(to - from), kRevealMs, read, scroll))
+        viewport_.setViewPosition(0, to);
 }
 
 // One list stop at a time takes Tab: the row last used.
@@ -467,10 +536,27 @@ void KnowledgeCard::addNote() {
     const auto id = store_.addNote(text, addReach_);
     addField_.clear();
     addTextChanged();
-    if (auto* row = rowForIdForTest(id)) {
-        const auto b = row->getBounds();
-        viewport_.setViewPosition(0, std::max(0, b.getBottom() - viewport_.getHeight()));
+    revealRow(id, false);
+}
+
+void KnowledgeCard::showImportOutcome(const KnowledgeImportOutcome& outcome) {
+    const bool added = !outcome.addedIds.isEmpty();
+    if (added) {
+        if (search_.getText().isNotEmpty()) { // a note you import shows, whatever the search was
+            search_.setText({}, false);
+            refresh();
+        }
+        if (auto* row = rowForIdForTest(outcome.addedIds[0])) {
+            activeId_ = row->noteId();
+            syncRoving();
+            row->grabKeyboardFocus();
+            revealRow(row->noteId(), true);
+        }
     }
+    toast_.show(outcome.message, added ? "Undo" : juce::String(),
+                added ? [this] { store_.undoLastEdit(); } : std::function<void()>(),
+                added ? "Take the imported notes out again" : juce::String(),
+                outcome.warning ? ToastComponent::Severity::warning : ToastComponent::Severity::info);
 }
 
 juce::Button& KnowledgeCard::addButtonForTest() noexcept { return *addButton_; }

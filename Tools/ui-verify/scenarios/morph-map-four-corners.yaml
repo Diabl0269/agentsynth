@@ -68,3 +68,6 @@ steps:
   - expect: {id: morphDot3, showing: true}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - mark: {check: 4, name: edit-shapes}
+  - key: {keys: cmd+z}                                          # leave the project as check 4 starts
+  - wait: {settleMs: 800}
+  - expect: {id: morphMap, visible: false, within_ms: 3000}

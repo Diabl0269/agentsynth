@@ -27,11 +27,14 @@ class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutMa
 
 namespace synth {
 class TransportService;
-}
+struct HandOnLane;
+} // namespace synth
 
 namespace synth::ui {
 
 struct TrackHeaderHost;
+struct PatchSection;
+class PatchHeadingRow;
 
 // The automation lanes that fold out under their tracks in the timeline panel: which tracks are
 // open, the row geometry that adds to the track layout, and one lane header (header column) plus
@@ -82,6 +85,24 @@ public:
     /** Several tracks at once: one sync and one layout change, so their lanes animate together. */
     void setExpanded(const std::vector<synth::TrackId>& tracks, bool expanded);
 
+    // ---- The Patch section's headings (TimelineAutomationLanesPatch.cpp) ----
+    /** Where the headings come from; unset (or empty) lists the Automation track's lanes flat. */
+    std::function<std::vector<PatchSection>()> patchSectionsSource;
+    /** For each lane of a module other tracks use too, their names; marks those lanes' headers. */
+    std::function<std::map<synth::LaneId, juce::String>()> sharedUsersSource;
+    bool isSectionCollapsed(const juce::String& key) const { return collapsedSections_.count(key) > 0; }
+    void setSectionCollapsed(const juce::String& key, bool collapsed);
+    /** Opens the heading that holds `lane`, if one does. */
+    void openSectionOf(synth::LaneId lane);
+    /** The voices heading the Automation track's lanes; 0 for any other track. */
+    int voiceCountOf(synth::TrackId track) const;
+    /** The `index`th heading row on screen, in drawn order, or nullptr. */
+    PatchHeadingRow* headingRow(int index) const;
+    /** True while a lane or heading is gliding to a new home. */
+    bool isLaneTravelAnimating() const noexcept { return !travel_.empty(); }
+    /** Call before a load moves lanes to their homes: nothing on screen counts as having moved. */
+    void forgetPlacedBlocks();
+
     // ---- Doc sync and geometry ----
     /** Re-derives the pools and the row geometry from the doc. Call on every doc notification. */
     void sync();
@@ -99,8 +120,11 @@ public:
     /** The height the add button adds to `track`'s fold-out: a row's, or 0 when it is the compact "+". */
     int addRowHeightFor(const synth::Track& track) const;
 
-    /** Places the lane headers of `track` with their first row at content y `firstRowY`. */
-    void placeHeadersFor(synth::TrackId track, int firstRowY, int width);
+    /** Places the lane headers of `track` with their first row at content y `firstRowY`, across `across` (they start in
+     *  from the left as far as the track's own row does). */
+    void placeHeadersFor(synth::TrackId track, int firstRowY, juce::Range<int> across);
+    /** -1 or +1 for the keys that move the focused lane, modulator or track row up or down, 0 for any other. */
+    int laneMoveDirection(const juce::KeyPress& key) const;
     /** Places every visible editor from `layout`, offset by the vertical scroll. */
     void placeBodies(const TimelineRowLayout& layout);
     /** The lane's row in content coordinates (before scroll); empty when it is not visible. */
@@ -108,6 +132,8 @@ public:
 
     // ---- Lane access ----
     AutomationLaneEditor* editorFor(synth::LaneId lane) const;
+    /** The lane by its parameter and module ("Cutoff on Filter"); empty for an unknown lane. */
+    juce::String laneName(synth::LaneId lane) const;
     /** The lane editor that holds keyboard focus, or nullptr; the edit commands (Cmd+A/C/X/V) act on it. */
     AutomationLaneEditor* focusedEditor() const;
     /** The lane whose editor OR header holds keyboard focus, or an invalid id; the lane commands (Duplicate) act on it.
@@ -134,6 +160,10 @@ public:
 
     /** Re-evaluates readouts of headers inside content rows [visibleTop, visibleBottom) at `beat`. */
     void tickReadouts(double beat, int visibleTop, int visibleBottom);
+    /** What a hand is doing to a lane now (false: nothing to mark); the app answers from the recorder. May be null. */
+    std::function<bool(synth::LaneId, synth::HandOnLane&)> handProbe;
+    /** Shows each lane's hand as handProbe reports it. Rides the playhead's frames and the transport poll. */
+    void tickHands();
 
     // ---- Modulator rows (derived from the graph through the host; TimelineAutomationLanesModulators.cpp) ----
     /** Re-derives every visible lane's modulator rows. Call after any graph change. */
@@ -149,10 +179,9 @@ public:
         TimelineAutomationLanes& lanes_;
         JUCE_DECLARE_NON_COPYABLE(ModulatorHold)
     };
-    /** The lane's `index`th modulator row's full (three line) height at the current zoom and its own height scale, px.
-     */
+    /** The lane's `index`th modulator row's height at the current zoom and its own height scale, px. */
     int modulatorRowHeight(synth::LaneId lane, int index) const;
-    /** The height of the lane's `index`th modulator row now: full, one line when folded, between mid-tween. */
+    /** The height of the lane's `index`th modulator row now: less than the above only while it grows in. */
     int modulatorRowHeightFor(synth::LaneId lane, int index) const;
     /** Re-reads the live values of modulator rows inside content rows [visibleTop, visibleBottom). */
     void tickModulatorValues(int visibleTop, int visibleBottom);
@@ -175,18 +204,7 @@ public:
     /** How many of `track`'s lanes are shown as amount bands rather than as lane rows. */
     int hiddenLaneCount(synth::TrackId track) const;
 
-    // ---- Folding and ordering modulator rows (TimelineAutomationLanesModulatorFold.cpp) ----
-    /** Fold state of a routing's row, by ModulatorInfo::key(). Runtime-only, never saved; it follows a routing replaced
-     *  in place (Change source, Change parameter, their undo) to the routing that took its slot. */
-    bool isModulatorCollapsed(const juce::String& key) const;
-    bool isModulatorCollapsed(synth::LaneId lane, int index) const;
-    /** Folds the row to its title line, or opens it, tweening the height unless the panel is not showing or Reduce
-     *  Motion is on (then it lands at once). */
-    void setModulatorCollapsed(const juce::String& key, bool collapsed);
-    /** Steps the fold tweens in flight by hand (t is the eased progress 0..1; 1 lands them): no VBlank reaches an
-     *  off-screen component. */
-    void stepModulatorFoldForTest(float t);
-    bool isModulatorFoldAnimating() const noexcept { return !foldTweens_.empty(); }
+    // ---- Ordering modulator rows (TimelineAutomationLanesModulatorOrder.cpp) ----
     /** Moves the lane's modulator row stored under `orderKey` (modulatorOrderKey) to `newIndex` among the lane's rows
      *  as one undo step; the one write the keyboard move (and later a drag) goes through. False when it does not
      *  change the order. */
@@ -265,6 +283,11 @@ public:
 
     // ---- Draw shapes and the lane range (TimelineAutomationLanesShapes.cpp) ----
     void setDrawShape(DrawShape shape);
+    /** The Noise shape's Smooth (0 to 1), fanned out like the shape. */
+    void setNoiseSmooth(double smooth);
+    double getNoiseSmooth() const noexcept { return noiseSmooth_; }
+    /** One cycle of what the Formula shape stamps, fanned out like the shape. */
+    void setFormula(const FormulaWave& wave);
     /** The one lane range across every lane. */
     LaneRangeSelection& getLaneRange() noexcept { return laneRange_; }
     /** True while a lane range with width sits on a lane or a modulator band that is on screen. */
@@ -380,26 +403,53 @@ private:
     };
     LeavingSweep leavingSweep_;
 
-    // A lane block that left an open track (deleted, moved to another track, undone), shrinking away after `after` (the
-    // lane above it that stayed; invalid for the top).
+    // A block that left an open track (deleted, moved, undone), shrinking away after `after` (the block above it that
+    // stayed; empty for the top). Keys are laneMotionKey or headingMotionKey.
     struct LeavingLane {
-        synth::LaneId lane;
+        juce::String key;
         synth::TrackId track;
-        synth::LaneId after;
+        juce::String after;
         int height = 0;
         FoldTween presence{1.0f, 0.0f, 1.0f};
         std::unique_ptr<BlockPicture> header; // in the header column
         std::unique_ptr<BlockPicture> body;   // in the lanes region
     };
-    // One block of a track's fold-out in order: a lane (`lane`) or a leaving block (`leaving`), and its height now.
+    // One block of a track's fold-out in order: a lane, a heading or a leaving block, and its height now.
     struct BlockRef {
         const synth::AutomationLane* lane = nullptr;
         const LeavingLane* leaving = nullptr;
         int height = 0;
+        const PatchSection* heading = nullptr;
     };
+    // What a track's fold-out lists, top to bottom: `lane` or `heading`.
+    struct Entry {
+        const synth::AutomationLane* lane = nullptr;
+        const PatchSection* heading = nullptr;
+    };
+    std::vector<Entry> entriesOf(const synth::Track& track) const;
+    // The lanes of `track` with a place on screen (a closed heading hides its own), in drawn order.
+    std::vector<const synth::AutomationLane*> displayLanes(const synth::Track& track) const;
+    const PatchSection* sectionOf(synth::LaneId lane) const;
+    const std::vector<PatchSection>& sections() const;
+    bool refreshPatchSections();
+    void syncHeadingRows();
+    int headingHeight(const PatchSection& section) const;
+    int placeHeadingRow(const PatchSection& section, int y, int height, int width);
+    static juce::String headingMotionKey(const juce::String& sectionKey);
+    // Which track and heading each block belongs to: a block whose home changes is shown where it goes.
+    std::map<juce::String, juce::String> blockHomes() const;
+    std::map<synth::TrackId, std::vector<juce::String>> blockOrder() const;
+    std::map<juce::String, bool> prepareTravel(); // key of each block that glides -> it changed home
+    void startTravel(const std::map<juce::String, bool>& movers);
+    void raiseRehomedBlocks();
+    void tintTravellingLanes(); // each gliding lane's colour, as far along as the lane is
+    void notePlacedColours();   // what a later move blends from; not read while an undo is still restoring
+    // Draws one lane's surfaces `progress` of the way from `from` to their own colour; no `from` ends the blend.
+    void followLaneColour(synth::LaneId lane, std::optional<juce::Colour> from, float progress);
+    int travelledY(const juce::String& key, int slotY);
+    void settleRestore();
     std::vector<BlockRef> blocksOf(const synth::Track& track) const;
     bool canAnimateBlocks() const;
-    void easeRowCrowd(ModulatorRow& row);
     float arrivingPresence(const juce::String& key) const;
     static juce::String laneMotionKey(synth::LaneId lane);
     static juce::String rowMotionKey(synth::LaneId lane, const juce::String& routingKey);
@@ -408,7 +458,11 @@ private:
     void frameBlockMotion(float t);
     void landBlockMotion();
     void noteLaneBlockChanges(const std::map<synth::TrackId, std::vector<synth::LaneId>>& shown);
-    void retireLaneBlock(synth::LaneId lane, synth::TrackId track, synth::LaneId after);
+    void retireBlock(const juce::String& key, juce::Component* header, juce::Component* body, int height,
+                     synth::TrackId track, const juce::String& after);
+    void noteHeadingChanges(const std::map<synth::TrackId, std::vector<juce::String>>& order, bool animate);
+    juce::String blockAfter(synth::TrackId track, const juce::String& key,
+                            const std::map<synth::TrackId, std::vector<juce::String>>& order) const;
     void placeLeavingLaneHeader(const LeavingLane& leaving, int y, int width);
     void placeLeavingLaneBodies(const TimelineRowLayout& layout);
     int leavingRowsHeightAt(synth::LaneId lane, int slot) const;
@@ -416,8 +470,7 @@ private:
     int leavingRowOffset(const LeavingModulator& leaving) const;
     int placeLeavingRows(synth::LaneId lane, int slot, int y, int width);
     void placeLeavingBands(const TimelineRowLayout& layout, int scroll);
-    std::map<juce::String, FoldTween> arriving_;    // lane blocks (laneMotionKey) and rows (rowMotionKey) growing in
-    std::map<juce::String, FoldTween> crowdTweens_; // mod rows easing into or out of the one-line look, by routing key
+    std::map<juce::String, FoldTween> arriving_; // lane blocks (laneMotionKey) and rows (rowMotionKey) growing in
     std::vector<LeavingLane> leavingLanes_;
     std::map<synth::TrackId, std::vector<synth::LaneId>> shownBlocks_; // each open track's lane blocks, last synced
     std::map<synth::LaneId, int> placedBlockHeights_;                  // each lane block's height as last placed
@@ -432,15 +485,10 @@ private:
     int modulatorGlideOffset(const juce::String& key) const;
     void frameModulatorGlide(float t);
     void landModulatorGlide();
-    float modulatorOpenness(const juce::String& key) const;
     int modulatorOffset(synth::LaneId lane, int count) const;
-    void applyModulatorFold();
-    void frameModulatorFold(float t);
-    void landModulatorFold();
     bool handleModulatorKey(synth::LaneId lane, const ModulatorInfo& info, const juce::KeyPress& key);
     bool moveModulatorToNeighbourLane(synth::LaneId lane, const ModulatorInfo& info, int delta);
     bool modulatorHasKeyboardFocus(synth::LaneId lane, const juce::String& key) const;
-    int laneMoveDirection(const juce::KeyPress& key) const;
     void permuteModulators(LaneModulators& entry, const std::vector<ModulatorInfo>& infos);
     void wireModulatorDrag(ModulatorRow& row, synth::LaneId lane);
     void beginModulatorDrag(synth::LaneId lane, const ModulatorInfo& info, int screenY);
@@ -493,7 +541,6 @@ private:
     void landDragGaps();
     float pointerAtDragOrigin() const;
     void settleMovedRow(const Landing& landing);
-    int modulatorRowFoldHeight(synth::LaneId lane, int index) const;
     int modulatorRowDrawHeight(synth::LaneId lane, int index) const;
     void runModulatorGlide();
     void retireModulatorRows(LaneModulators& entry, synth::LaneId lane, const std::set<juce::String>& staying);
@@ -504,6 +551,13 @@ private:
     bool handleLaneHeightKey(synth::LaneId lane, const juce::KeyPress& key);
     bool handleRowHeightKey(const RowKey& row, const juce::KeyPress& key);
     bool stepRowHeight(const RowKey& row, int direction);
+    bool setModulatorSmallest(synth::LaneId lane, const ModulatorInfo& info, bool smallest);
+    bool commitRowHeight(const RowKey& row, double scale);
+    bool drawnAtSmallest(const RowKey& row, double scale) const;
+    double heightScaleToStore(const RowKey& row, double scale) const;
+    double storedHeightScale(const RowKey& row) const;
+    double smallestHeightScale(const RowKey& row) const;
+    bool controlTakesClick(const RowKey& row, juce::Point<int> point) const;
     double rowHeightScale(const RowKey& row) const;
     int rowFullHeight(const RowKey& row) const;
     void placeHeightHandle(const RowKey& row, const juce::String& name, int rowBottom, int width, bool visible);
@@ -542,10 +596,12 @@ private:
     void discardLaneDrag();
     void onLaneDragFrame();
     float laneDragPointerY(int screenY) const;
-    std::vector<synth::LaneId> shownLanesOf(const synth::Track& track) const;
+    // The rows a drag of `lane` may reorder among: its track's, or in the Patch section its heading's.
+    std::vector<synth::LaneId> shownLanesOf(const synth::Track& track, synth::LaneId lane) const;
     std::vector<float> laneStartsFor(const synth::Track& track, const std::vector<synth::LaneId>& ids) const;
     void syncAddRows();
     void refreshPooled();
+    void refreshSharedMarks();
     void updateSelectedReadout(synth::LaneId lane);
     juce::Colour unassignedColour() const;
     void laneRangeChanged();
@@ -559,12 +615,31 @@ private:
     synth::TransportService* transport_ = nullptr;
     EditTool editTool_ = EditTool::Select;
     DrawShape drawShape_ = DrawShape::Free;
+    double noiseSmooth_ = 0.0;
+    FormulaWave formulaWave_;
     LaneRangeSelection laneRange_;
     LanePointClipboard pointClipboard_; // Cmd+C/X/V across every lane editor
 
-    LaneControlSet laneControls_;                  // outlives the headers and rows whose strips listen to it
-    std::set<synth::TrackId> expanded_;            // MIDI/Audio tracks the user opened
-    std::set<synth::TrackId> collapsedUnassigned_; // Automation tracks the user closed
+    LaneControlSet laneControls_;       // outlives the headers and rows whose strips listen to it
+    std::set<synth::TrackId> expanded_; // MIDI/Audio tracks the user opened
+    std::unique_ptr<std::vector<PatchSection>> patchSections_; // the Automation track's headings, as last derived
+    std::set<juce::String> collapsedSections_;                 // headings the user closed, by PatchSection::key
+    std::map<juce::String, std::unique_ptr<PatchHeadingRow>> headingRows_; // by PatchSection::key
+    std::map<synth::TrackId, std::vector<juce::String>> shownOrder_;       // each open track's block keys
+    std::map<juce::String, juce::String> blockHomes_; // each block's track and heading, when last settled
+    std::map<synth::TrackId, std::vector<juce::String>> settledOrder_; // each open track's blocks, when last settled
+    std::map<juce::String, int> restY_;                                // each block's header y, as last placed
+    // A block gliding from the y it stood at to its slot.
+    struct Travel {
+        int from = 0;
+        bool rehomed = false;                   // changed track or heading: drawn over the blocks it only displaces
+        std::optional<juce::Colour> fromColour; // a lane's colour when it set off, blended on the same clock
+        FoldTween tween{0.0f, 1.0f, 0.0f};
+    };
+    std::map<juce::String, Travel> travel_;
+    std::map<juce::String, juce::Colour> placedColour_; // each lane's colour after the last settled sync
+    std::map<synth::LaneId, int> travelShift_;          // how far from its slot each gliding lane was last placed
+    std::set<synth::TrackId> collapsedUnassigned_;      // Automation tracks the user closed
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneEditor>> editors_;
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneHeaderComponent>> headers_;
     std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_; // bottom edge of each lane and modulator row
@@ -572,9 +647,8 @@ private:
     std::map<RowKey, double> shownHeightScales_; // each row's scale as last laid out, the start of its next ease
     std::map<synth::TrackId, std::unique_ptr<AddAutomationRow>> addRows_; // one per track with open lanes
     std::map<synth::LaneId, LaneModulators> modulators_;                  // one per visible lane
-    std::set<juce::String> collapsedMods_;                                // routing keys of the folded modulator rows
+    std::map<juce::String, double> openScales_;     // the last height scale above the smallest, by routing key
     std::map<juce::String, FoldTween> glideTweens_; // rows sliding into a new slot: y offset left to travel, by key
-    std::map<juce::String, FoldTween> foldTweens_;  // folds in flight, by routing key
     std::map<synth::LaneId, std::vector<ModulatorInfo>> routings_; // what the graph routes into each open lane
     std::map<synth::LaneId, std::vector<ModulatorInfo>>
         shownRoutings_;                            // each lane's routings in row order, last derived
@@ -585,8 +659,7 @@ private:
     std::set<synth::LaneId> amountLanes_;          // lanes drawn as a modulator's amount band
     double lastReadoutBeat_ = -1.0;
     ShortcutManager* shortcuts_ = nullptr;
-    juce::VBlankAnimatorUpdater foldUpdater_; // drives the fold tween; declared before the driver that uses it
-    AnimationDriver foldDriver_;
+    juce::VBlankAnimatorUpdater foldUpdater_; // drives every tween here; declared before the drivers that use it
     AnimationDriver glideDriver_;
     AnimationDriver blockDriver_; // the grow / shrink of lane blocks and modulator rows
 
@@ -619,7 +692,9 @@ private:
     AnimationDriver dropDriver_;
     float dropFromY_ = 0.0f;
     float dropToY_ = 0.0f;
-    int rowWidth_ = 0;
+    int rowWidth_ = 0;                      // the header column's
+    std::map<synth::TrackId, int> rowLeft_; // where each open track's lane rows start, as last placed
+    int placingLeft_ = 0;                   // the same, of the track whose rows are being placed
 
     // The height drag: the row (its lane and modulatorOrderKey, empty for the lane's own row), its full height and
     // scale at press, and the scale shown while it runs. The doc is written once, on release.

@@ -64,9 +64,8 @@ struct AIChatComponent::WordReplies {
     std::vector<WordMark> marksFor(std::int64_t id) const;
     void refreshMarks();
 
-    /** The height the chat reserves above the request box for the card quote and the chips, and placing them. */
     /** The height the chat reserves above the request box for the quote and every chip, laid out `width` wide: one or
-     *  two rows, eased from one to the other. */
+     *  two rows (more when the points need them), eased from one count to the other. */
     int slotHeight(int width);
     void placeRow(juce::Rectangle<int> area);
 

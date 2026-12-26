@@ -63,11 +63,11 @@ inline bool walkRowsTo(synth::ui::MixerPanelComponent& panel, juce::Component& c
 /** Whether the column holding `control` (a strip, Direct or Master) paints the keyboard focus. */
 inline bool columnOfIsFocused(juce::Component& control) {
     if (auto* strip = control.findParentComponentOfClass<synth::ui::MixerColumnComponent>())
-        return strip->isKeyboardFocusedForTest();
+        return strip->isKeyboardFocusRingShown();
     if (auto* master = control.findParentComponentOfClass<synth::ui::MixerMasterColumn>())
-        return master->isKeyboardFocusedForTest();
+        return master->isKeyboardFocusRingShown();
     if (auto* direct = control.findParentComponentOfClass<synth::ui::MixerDirectColumn>())
-        return direct->isKeyboardFocusedForTest();
+        return direct->isKeyboardFocusRingShown();
     return false;
 }
 

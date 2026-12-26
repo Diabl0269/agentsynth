@@ -1,4 +1,5 @@
 #include "ThemeLoader.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::theme {
 
@@ -164,6 +165,9 @@ struct OptionalColourKey {
     juce::Colour Colors::* member;
 };
 static constexpr OptionalColourKey kOptionalColourKeys[] = {
+    {"popoverGround", &Colors::popoverGround},
+    {"popoverHover", &Colors::popoverHover},
+    {"popoverEdge", &Colors::popoverEdge},
     {"knobSkirt", &Colors::knobSkirt},
     {"knobCapHighlight", &Colors::knobCapHighlight},
     {"hueAmber", &Colors::hueAmber},
@@ -214,6 +218,14 @@ static bool parseOptionalPaletteColours(const juce::var& colorsVar, const Colors
     // Likewise the change outline follows the theme's own accent rather than Obsidian's.
     if (colorsVar.getProperty("changeOutline", {}).isVoid())
         colors.changeOutline = colors.accent.interpolatedWith(colors.textPrimary, 0.6f);
+    // And a popover stands out from the theme's own cards, never on Obsidian's grey.
+    const auto derived = derivePopoverColours(colors);
+    if (colorsVar.getProperty("popoverGround", {}).isVoid())
+        colors.popoverGround = derived.ground;
+    if (colorsVar.getProperty("popoverHover", {}).isVoid())
+        colors.popoverHover = derived.hover;
+    if (colorsVar.getProperty("popoverEdge", {}).isVoid())
+        colors.popoverEdge = derived.edge;
     return true;
 }
 
@@ -526,6 +538,9 @@ juce::var ThemeLoader::themeToJson(const Theme& theme) {
         colors->setProperty("surface", colourToHex(c.surface));
         colors->setProperty("surfaceHi", colourToHex(c.surfaceHi));
         colors->setProperty("border", colourToHex(c.border));
+        colors->setProperty("popoverGround", colourToHex(c.popoverGround));
+        colors->setProperty("popoverHover", colourToHex(c.popoverHover));
+        colors->setProperty("popoverEdge", colourToHex(c.popoverEdge));
         colors->setProperty("accent", colourToHex(c.accent));
         colors->setProperty("accent2", colourToHex(c.accent2));
         colors->setProperty("audioWire", colourToHex(c.audioWire));

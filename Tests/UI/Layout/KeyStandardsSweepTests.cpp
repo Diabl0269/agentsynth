@@ -30,15 +30,19 @@
 #include "PopupTestCleanup.h"
 #include "RealKeyDelivery.h"
 #include "ShortcutManager/AppCommands.h"
+#include "ShortcutManager/ShortcutScope.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
+#include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTransportBar.h"
 #if defined(__GNUG__)
 #include <cxxabi.h>
 #endif
@@ -482,8 +486,12 @@ const std::set<std::string> kPlainTransportMoves = {
     "transportReturnToStart", "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar",
     "transportNudgeForwardBar", "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker",
     "transportJumpToPreviousMarker",
+    // Each says what it did in its own sentence ("Punch on: bars 3 to 4"); PunchCommandsTest pins the wording.
+    "transportTogglePunch", "transportPunchToLoop", "transportPunchToSelection", "transportClearPunch",
     // Opens the timeline itself, like setSongKey.
-    "transportEditTempoAtPlayhead", "transportToggleTempoLane"};
+    "transportEditTempoAtPlayhead", "transportToggleTempoLane",
+    // Each says what it did on a closed timeline: TheTapAndCycleKeysSayWhatTheyDidOnAClosedTimeline.
+    "transportTapTempo", "transportCycleTimeDisplay"};
 
 bool isTimelineOnly(const std::string& category, const std::string& actionId) {
     return category == "Timeline" || actionId == "selectNextTrack" || actionId == "selectPreviousTrack";
@@ -537,6 +545,15 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
     EXPECT_EQ(toggles, 3);
     EXPECT_GE(timelineOnly, 20); // the snap grid values and cycle, and the two track steps
     EXPECT_EQ(plain, (int)kPlainTransportMoves.size());
+}
+
+TEST_F(HiddenTimelineToast, TheTapAndCycleKeysSayWhatTheyDidOnAClosedTimeline) {
+    EXPECT_EQ(pressAndRead(keyFor("transportCycleTimeDisplay")), "Time display: Minutes and seconds");
+    double nowMs = 10000.0;
+    mc_->getTimelinePanel().getTransportBar().setTapClockForTest([&nowMs] { return nowMs; });
+    EXPECT_EQ(pressAndRead(keyFor("transportTapTempo")), "") << "one tap is no tempo";
+    nowMs += 600.0;
+    EXPECT_EQ(pressAndRead(keyFor("transportTapTempo")), "Tempo 100.0 BPM");
 }
 
 // Regression test for FRO2699: no command waits for the timeline to open before it works (a closed timeline once
@@ -596,6 +613,74 @@ TEST_F(HiddenTimelineToast, UndoAndRedoOfALoopSwitchSayWhatTheyDidOnAClosedTimel
     EXPECT_FALSE(toast().isToastShown()) << "the open bar already shows the loop";
 }
 
+// Regression test for FRO2833: a key the timeline's own handler answers (Snap on/off, follow) toasted without the
+// "Show timeline" action while the timeline was closed. Every global surface key is walked with its area closed, with
+// each of the dock's last tabs, so a new key has to show the button of its area.
+TEST_F(HiddenTimelineToast, EveryGlobalSurfaceKeyOfAClosedAreaShowsOneToastWithThatAreasButton) {
+    // Keys that say nothing: a held cursor glide (the readout shows the move) and the AI panel's, which open the panel.
+    const std::set<std::string> silent = {"timelineGlideBack", "timelineGlideForward"};
+    // P (loop the selection) acts only with a clip selected.
+    mc_->simulateAddMidiTrackClick();
+    auto& doc = mc_->getTimelineDoc();
+    ASSERT_FALSE(doc.getTracks().empty());
+    const auto clip = doc.addClip(doc.getTracks().back().id, 0.0, 4.0, "A");
+    mc_->getTimelinePanel().getClipLaneArea().setKeyboardClip(clip);
+    synth::test::flushMessageQueue();
+    for (const Tab lastTab : {Tab::Timeline, Tab::Mixer}) {
+        for (const auto& action : synth::taggedSurfaceActions()) {
+            const auto scope = synth::shortcutScopeOf(action);
+            if (!scope || scope->scope != synth::KeyScope::global || scope->owner == synth::KeyOwner::aiPanel)
+                continue;
+            SCOPED_TRACE(action.toStdString() +
+                         (lastTab == Tab::Mixer ? " (dock last on Mixer)" : " (dock last on Timeline)"));
+            mc_->getBottomDock().setActiveTab(lastTab);
+            ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
+            const auto& roll = mc_->getTimelinePanel().getPianoRoll();
+            // The roll answers its own keys only with a clip open in it; an open clip editor keeps some timeline keys.
+            if (action.startsWith("pianoRoll"))
+                mc_->getTimelinePanel().openPianoRoll(clip);
+            else
+                mc_->getTimelinePanel().closePianoRoll();
+            SCOPED_TRACE(roll.isOpen() ? "roll open" : "roll closed");
+            const auto key = keyFor(action);
+            ASSERT_TRUE(key.isValid());
+            SCOPED_TRACE(key.getTextDescription().toStdString());
+            const int before = mc_->toastShownCountForTest();
+            const auto message = pressAndRead(key);
+            const int shown = mc_->toastShownCountForTest() - before;
+            if (silent.count(action.toStdString()) != 0) {
+                EXPECT_EQ(shown, 0) << message;
+                continue;
+            }
+            ASSERT_EQ(shown, 1) << message;
+            const juce::String label = scope->owner == synth::KeyOwner::mixer          ? "Show mixer"
+                                       : scope->owner == synth::KeyOwner::soundBrowser ? "Show Sounds"
+                                                                                       : "Show timeline";
+            EXPECT_EQ(toast().getActionButton().getButtonText(), label) << message;
+        }
+    }
+}
+
+// Regression test for FRO2833: "Show timeline" opened the dock on whatever tab was last there.
+TEST_F(HiddenTimelineToast, ShowTimelineOpensTheTimelineWhenTheDockWasLastOnTheMixer) {
+    mc_->getBottomDock().setActiveTab(Tab::Mixer);
+    EXPECT_FALSE(pressAndRead(keyFor("timelineSnapToggle")).isEmpty());
+    toast().getActionButton().triggerClick();
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(mc_->isBottomDockConfiguredVisible());
+    EXPECT_EQ(mc_->getBottomDock().getActiveTab(), Tab::Timeline);
+}
+
+TEST_F(HiddenTimelineToast, APoppedOutTimelineCountsAsShowing) {
+    mc_->getBottomDock().getTimelineHost().setDetached(true);
+    ASSERT_TRUE(mc_->getBottomDock().getTimelineHost().isDetached());
+    ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
+    pressAndRead(keyFor("transportToggleLoop"));
+    EXPECT_FALSE(toast().getActionButton().isVisible()) << toast().getMessageForTest();
+    pressAndRead(keyFor("timelineSnapToggle"));
+    EXPECT_FALSE(toast().getActionButton().isVisible()) << toast().getMessageForTest();
+}
+
 TEST_F(HiddenTimelineToast, NothingIsToastedWhileTheTimelineShows) {
     mc_->toggleBottomPanelFromShortcut();
     ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());
@@ -627,3 +712,129 @@ TEST_F(HiddenTimelineToast, TheShowTimelineActionOpensTheTimeline) {
     synth::test::flushMessageQueue();
     EXPECT_TRUE(mc_->isBottomDockConfiguredVisible());
 }
+
+// Space against a clip's Play clip loop, through real key presses: one Space never leaves something playing that was
+// playing before it, in both clip editors.
+namespace {
+
+class SpaceOnAClipLoop : public synth::test::keyboard_sweep::KeyboardDesktopShell {
+protected:
+    void open(bool drum) {
+        drum_ = drum;
+        mc_->simulateAddMidiTrackClick();
+        auto& doc = mc_->getTimelineDoc();
+        const auto clip = doc.addClip(doc.getTracks().back().id, 4.0, 4.0, "Beat 1");
+        if (!mc_->isBottomDockConfiguredVisible())
+            mc_->toggleBottomPanelFromShortcut();
+        transport().prepare(48000.0, 512);
+        if (drum)
+            panel().openDrumMachine(clip);
+        else
+            panel().openPianoRoll(clip);
+        poll();
+    }
+    synth::ui::TimelinePanelComponent& panel() { return mc_->getTimelinePanel(); }
+    synth::TransportService& transport() { return mc_->getAudioEngine().getTransport(); }
+    synth::ui::ClipLoopPreview& loop() {
+        return drum_ ? panel().getDrumMachine().getClipLoop() : panel().getPianoRoll().getClipLoop();
+    }
+    // One audio block, then the panel's transport poll: how the app sees time pass.
+    void poll() {
+        transport().tick(512);
+        panel().updateFromTransport(transport().getPositionSnapshot(), 0.0);
+    }
+    void settle() {
+        synth::test::flushMessageQueue();
+        poll();
+        poll();
+    }
+    void space() {
+        auto& canvas = mc_->getGraphEditor();
+        ASSERT_TRUE(synth::test::real_keys::takeFocus(canvas));
+        synth::test::real_keys::deliver(canvas, synth::test::real_keys::kSpace);
+        settle();
+    }
+    void command(juce::CommandID id) {
+        ASSERT_TRUE(mc_->getCommandManager().invokeDirectly(id, false));
+        settle();
+    }
+    void playClip() {
+        loop().button().onClick();
+        settle();
+    }
+    void mousePlay() {
+        panel().getTransportBar().getPlayStopButton().onClick();
+        settle();
+    }
+    bool songPlaying() { return transport().getPositionSnapshot().playing; }
+    bool nothingPlaying() {
+        return !songPlaying() && !loop().isPlaying() && !loop().isWaitingForSongStop() && !loop().isLoopRunning();
+    }
+    // The song plays and Play clip has just been pressed: its stop is asked, not yet applied.
+    void pressPlayClipOverThePlayingSong() {
+        mousePlay();
+        ASSERT_TRUE(songPlaying());
+        loop().button().onClick();
+        ASSERT_TRUE(loop().isWaitingForSongStop());
+    }
+
+    bool drum_ = false;
+};
+
+// Regression test for FRO2843: with a clip looping, Space started the song instead of stopping what played.
+TEST_F(SpaceOnAClipLoop, OneSpaceStopsWhateverPlaysInEveryStateOfBothClipEditors) {
+    for (const bool drum : {false, true}) {
+        SCOPED_TRACE(drum ? "drum machine" : "piano roll");
+        open(drum);
+        space();
+        EXPECT_TRUE(songPlaying()) << "stopped: Space plays the song";
+        space();
+        EXPECT_TRUE(nothingPlaying()) << "song playing: Space stops it";
+
+        playClip();
+        ASSERT_TRUE(loop().isLoopRunning());
+        space();
+        EXPECT_TRUE(nothingPlaying()) << "clip looping: Space stops the loop and starts no song";
+        loop().stop();
+        transport().stop();
+        settle();
+
+        pressPlayClipOverThePlayingSong();
+        space();
+        EXPECT_TRUE(nothingPlaying()) << "waiting for the song to stop: Space drops the loop too";
+        loop().stop();
+        transport().stop();
+        settle();
+    }
+}
+
+TEST_F(SpaceOnAClipLoop, TheStopCommandEndsAClipLoopAndAWaitingOne) {
+    open(false);
+    playClip();
+    command(AppCommands::transportStop);
+    EXPECT_TRUE(nothingPlaying());
+    loop().stop();
+    pressPlayClipOverThePlayingSong();
+    command(AppCommands::transportStop);
+    EXPECT_TRUE(nothingPlaying());
+}
+
+TEST_F(SpaceOnAClipLoop, AControllersPlayStopEndsAClipLoop) {
+    open(true);
+    playClip();
+    command(AppCommands::getCommandForAction("transportTogglePlayStop"));
+    EXPECT_TRUE(nothingPlaying());
+}
+
+// The mouse Play button keeps starting the song over a loop; a Space right behind it, before any poll, stops the song.
+TEST_F(SpaceOnAClipLoop, ASpaceRightAfterTheMousePlayButtonStopsTheSong) {
+    open(false);
+    playClip();
+    panel().getTransportBar().getPlayStopButton().onClick();
+    transport().tick(512);
+    ASSERT_TRUE(songPlaying());
+    space();
+    EXPECT_TRUE(nothingPlaying());
+}
+
+} // namespace

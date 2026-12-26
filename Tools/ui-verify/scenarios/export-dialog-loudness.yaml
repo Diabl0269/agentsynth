@@ -1,0 +1,39 @@
+# Feature: a finished export says how loud the file is ("Loudness: -14.2 LUFS"), and never disturbs the live number.
+#
+# What a user does:
+#   1. Opens a project whose track plays notes, opens the Mixer, plays a moment and stops: "Whole song" holds a number.
+#   2. Opens Export Audio (Cmd+K, "Export Audio", Return), clicks Export and moves the pointer away.
+#   3. When the render is done, the page shows the file's loudness, and "Whole song" in the mixer still reads the same.
+motion: true
+record: true
+save_project: export-dialog-loudness
+skip_reopen_check: "the check is a dialog, not project state"
+steps:
+  - openProject: {path: "${FIXTURES}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+2}
+  - wait: {}
+  - key: {keys: space}
+  - expect: {id: masterLoudness, above: {integratedLufs: -40}, within_ms: 6000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - remember: {id: masterLoudness, field: integratedLufs, as: live}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: export audio}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: "Format", exists: true, within_ms: 3000}
+  - wait: {}
+  - expect: {id: exportLoudness, showing: false}
+  - glide: {name: export-loudness-fades-in, frames: 24, do: {click: {id: "Export"}}, then: {hover: {id: window, x: 1200, y: 740}}}
+  - expect: {id: exportLoudness, showing: true, contains: {text: "LUFS"}, within_ms: 10000}
+  - wait: {}
+  - mark: {check: 7, name: export-loudness}
+  - expect: {id: masterLoudness, integratedLufs: {remembered: live}}
+  - key: {keys: escape}
+  - expect: {id: exportLoudness, exists: false, within_ms: 2000}
+  - mark: {check: 7, name: export-left-live-number}

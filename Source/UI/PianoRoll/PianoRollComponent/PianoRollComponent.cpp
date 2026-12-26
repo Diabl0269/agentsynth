@@ -59,6 +59,7 @@
 
 #include "PianoRollComponent.h"
 #include "AppUndoManager.h"
+#include "PianoRollGrooveState.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
 #include "Transport/TransportService.h"
@@ -270,6 +271,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     syncHeaderChipStates();
     refreshAccessibilityValue();
     velocityLane_->syncVelocities(clip->notes, false); // the baseline the first undo glides from
+    noteGlide_->presence().clear();                    // another clip's notes do not shrink over this one
     noteGlide_->sync(clip->notes, false);              // and the notes' first glide
     velocityLane_->syncController();
     repaint();
@@ -288,6 +290,7 @@ void PianoRollComponent::closeRoll() {
     clearVelocityPreview();
     clipId_ = {};
     selection_.clear();
+    noteGlide_->presence().clear();
     dragMode_ = DragMode::None;
     pendingEmptyClick_ = false;
     resizeNotes_.clear();
@@ -341,12 +344,13 @@ void PianoRollComponent::refreshFromDoc() {
         undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     const auto returned = restored ? returnedIds(knownNotes_, alive) : std::vector<synth::NoteId>{};
     knownNotes_ = alive;
+    noteGlide_->presence().rememberSelection([this](synth::NoteId id) { return selection_.contains(id); });
     selection_.retainOnly(alive);
     if (!returned
              .empty()) { // an undo put notes back: they are selected, so the keys act on them (one is the focused note)
         selection_.setSelection(returned);
         if (const auto* first = doc_->getNote(returned.front()))
-            scrollNoteIntoView(*first);
+            scrollNoteIntoView(*first, true);
     }
     // Same pruning for the hovered cut: a Split click removes nothing, but an undo (or another
     // view's edit) can delete the note the preview line is drawn on.
@@ -367,7 +371,7 @@ void PianoRollComponent::refreshFromDoc() {
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
     const bool glides = restored || noteGlide_->isArmed();
-    noteGlide_->sync(clip->notes, glides); // an undo, redo or Functions pick eases the notes to their new place
+    noteGlide_->sync(clip->notes, restored); // an undo, redo or Functions pick eases notes; undo and redo grow them
     velocityLane_->syncVelocities(clip->notes, glides); // an undo or redo eases the sticks and the notes' colour
     velocityLane_->syncController();
     repaint();

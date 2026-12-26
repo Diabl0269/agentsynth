@@ -1,0 +1,29 @@
+# New: "Feel of another clip" does not depend on the roll's Snap setting. With the grid on its default quarter note the
+# shuffled clip's feel still shuffles straight eighths (before: pairs of notes landed on the same time).
+#
+# What a user does: opens the straight-eighths clip in the piano roll with the grid left on 1/4, opens Groove > Feel of
+# another clip, and Apply gives the same shuffled starts as on 1/8 (check 1).
+record: true
+save_project: "piano roll groove feel quarter grid"
+steps:
+  - openProject: {path: "${FIXTURES}/quantize-groove.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 3000}
+  - screenshot: {name: straight-on-quarter-grid}
+  - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - screenshot: {name: feel-panel-on-quarter-grid}
+  - click: {id: grooveFeelApply}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
+  - mark: {check: 1, name: feel-on-quarter-grid}

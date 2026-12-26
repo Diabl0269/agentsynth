@@ -369,3 +369,21 @@ TEST(DrumIdeasVaryTest, OnlyHitsOnTheClipsOwnStepGridAreAdded) {
                 EXPECT_NEAR(steps, std::round(steps), 1.0e-6) << "pitch " << n.pitch << " at " << n.startBeat;
         }
 }
+
+// A one-bar clip with no style gives the take it gave before the changes were scaled by the clip's length.
+TEST(DrumIdeasVaryTest, AOneBarClipKeepsItsTakePerSeed) {
+    const Grid oneBar{4.0, 4.0, 0.25};
+    const auto base = starter(Style::Rock, oneBar);
+    // Amounts 0, 0.4 and 1, each with seeds 1 to 3.
+    const juce::int64 expected[] = {3824516007324355798LL,  -5369196530222188163LL, -2387564366580579652LL,
+                                    3328084639800176589LL,  85822062140127161LL,    1737510207079078192LL,
+                                    -4111145797749361377LL, -7214971635681647045LL, -7416247040669929627LL};
+    size_t at = 0;
+    for (const double amount : {0.0, 0.4, 1.0})
+        for (int seed = 1; seed <= 3; ++seed) {
+            juce::String all;
+            for (const auto& n : vary(base, oneBar, amount, seed).notes)
+                all << n.pitch << ':' << juce::roundToInt(n.startBeat * 1000.0) << ':' << n.velocity << ';';
+            EXPECT_EQ(all.hashCode64(), expected[at++]) << amount << " seed " << seed;
+        }
+}

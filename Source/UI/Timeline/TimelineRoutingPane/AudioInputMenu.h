@@ -47,15 +47,24 @@ struct AudioInputRowText {
 AudioInputRowText describeAudioInput(const synth::AudioInputChoice& choice, const synth::AudioInputStatus& status,
                                      const std::vector<AudioInputTrackSource>& sources = {});
 
+/** What the menu's on/off switches work through. `status` is asked again while the menu is open. */
+struct AudioInputSwitches {
+    std::function<synth::AudioInputStatus()> status;
+    std::function<void(int firstJack, int numJacks, bool used)> set;
+};
+
 /** The combo's menu (ids in AudioInputMenuIds): No input; the device's mono inputs (a turned-off one is greyed and
  *  reads "(off)", with "Turn on all its inputs" under the header), then its stereo pairs (or, with its inputs off, a
  *  line saying so and "Turn on its inputs"); "Another track" with one row per source (one with no mixer channel is
- *  disabled); the whole mix; "Audio settings..." (not Hosted). Every disabled row says why in its own text. */
+ *  disabled); the whole mix; "Audio settings..." (not Hosted). Every disabled row says why in its own text.
+ *  With `switches` (not Hosted), each input the engine can turn on is a switch row (UI/Layout/MenuSwitchRow.h): a
+ *  turned-off one is listed by its plain name, muted, and can be switched on in place, also with every input off. */
 juce::PopupMenu buildAudioInputMenu(const synth::AudioInputChoice& choice, const synth::AudioInputStatus& status,
-                                    const std::vector<AudioInputTrackSource>& sources = {});
+                                    const std::vector<AudioInputTrackSource>& sources = {},
+                                    const AudioInputSwitches* switches = nullptr);
 
-/** What a menu id asks for. A Pick carries the new choice; anything unknown, or the ticked not-connected entry, is
- *  Nothing. */
+/** What a menu id asks for. A Pick carries the new choice; anything unknown, a turned-off input, or the ticked
+ *  not-connected entry, is Nothing. */
 struct AudioInputMenuAction {
     enum class Kind { Nothing, Pick, TurnOnInputs, OpenAudioSettings };
     Kind kind = Kind::Nothing;

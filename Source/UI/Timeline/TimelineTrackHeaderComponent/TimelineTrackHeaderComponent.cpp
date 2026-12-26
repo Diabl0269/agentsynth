@@ -8,6 +8,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/KeyboardTip.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/RenameKey.h"
@@ -18,11 +19,13 @@
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
+#include "UI/Timeline/TrackActivityDot.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFolderAction.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackRoutingMenus.h"
+#include "UI/Timeline/TrackTakesButton.h"
 
 namespace synth::ui {
 
@@ -48,9 +51,10 @@ const juce::KeyPress kGroupKey('g', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kUngroupKey('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
 const juce::KeyPress kFreezeKey(
     'f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kIncreaseHeightKey('=', juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kDecreaseHeightKey('-', juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kResetHeightKey('0', juce::ModifierKeys::altModifier, 0);
+using detail::kDecreaseHeightKey;
+using detail::kIncreaseHeightKey;
+using detail::kResetHeightKey;
+const juce::KeyPress kMakeSoundKey('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0);
 // Pixel distance a background mouseDrag must cross before it commits to a track-reorder
 // drag rather than staying a plain click-to-select — small enough to feel immediate, large enough
 // that an ordinary click's jitter never starts one.
@@ -278,22 +282,6 @@ void TimelineTrackHeaderComponent::performEdit(const std::function<void()>& muta
         mutation();
 }
 
-void TimelineTrackHeaderComponent::toggleArmed() {
-    const auto* t = track();
-    if (t == nullptr || t->kind == synth::TrackKind::Folder)
-        return; // a folder plays nothing, so there is nothing to arm
-    const bool next = !t->armed;
-    performEdit([this, next] { doc_.setTrackArmed(trackId_, next); });
-}
-
-void TimelineTrackHeaderComponent::toggleMonitor() {
-    const auto* t = track();
-    if (t == nullptr || t->kind != synth::TrackKind::Audio)
-        return;
-    const auto next = nextMonitorMode(t->monitorMode);
-    performEdit([this, next] { doc_.setTrackMonitorMode(trackId_, next); });
-}
-
 std::unique_ptr<synth::ui::ColourPickerPopup> TimelineTrackHeaderComponent::buildColourPicker() {
     juce::ApplicationProperties* props = host_ != nullptr ? host_->getAppProperties() : nullptr;
     juce::Component::SafePointer<TimelineTrackHeaderComponent> safeThis(this);
@@ -383,9 +371,9 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // and what dims the row's colour. An unlinked track reads its own doc flags, exactly as before.
     const bool showMuted = channelInfo_.linked ? channelInfo_.channelMuted : t->muted;
     const bool showSoloed = channelInfo_.linked ? channelInfo_.channelSoloed : t->soloed;
-    // Muted by its folder: the M is ringed and says so (the mixer strip's M reads the same way, FolderMuteLook.h).
-    const auto* folder = synth::folderOf(doc_, *t);
-    const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr && folder->muted ? folder->name : "");
+    // Muted by a folder around it: the M is ringed and says so (the mixer strip's M reads the same, FolderMuteLook.h).
+    const auto* folder = synth::mutingFolderOf(doc_, *t);
+    const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr ? folder->name : "");
     muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
     // The stripe and swatch dim by the one drawn-muted rule. An undo or redo, or a change of that state, eases them
     // from the colour drawn now; a picker preview or another edit lands at once (RestoredColourGlide, DrawnMuted.h).
@@ -441,11 +429,10 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // Every track has the arrow (open, an empty track shows just "+ Add automation..."); the Unassigned
     // section only while it holds lanes.
     setControlShown(foldArrowFade_, !isSectionHeader() || !t->lanes.empty(), arriving_);
-    foldArrow_.setState(automationExpanded_, isSectionHeader() ? juce::String("Unassigned") : t->name,
-                        shownLaneCount());
+    foldArrow_.setState(automationExpanded_, isSectionHeader() ? juce::String("Patch") : t->name, shownLaneCount());
 
-    // The Automation track is the "Unassigned automation" section header: it hosts lanes no single
-    // track owns, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
+    // The Automation track is the "Patch" section header: it hosts lanes no
+    // track plays, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
     if (isSectionHeader()) {
         bindingChipFade_.setShown(false);
         for (juce::Component* hidden :
@@ -455,11 +442,11 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
               static_cast<juce::Component*>(&showModuleButton_), static_cast<juce::Component*>(&drumButton_),
               static_cast<juce::Component*>(freezeButton_.get()), static_cast<juce::Component*>(pluginOffBadge_.get())})
             hidden->setVisible(false);
-        nameLabel_.setText("Unassigned automation", juce::dontSendNotification);
-        setTitle("Unassigned automation");
+        nameLabel_.setText("Patch", juce::dontSendNotification);
+        setTitle("Patch");
         setTooltip("Right-click, Shift+F10 or Return for the menu");
         nameLabel_.setEditable(false, false, false);
-        nameLabel_.setTooltip("Automation lanes no single track plays");
+        nameLabel_.setTooltip("Automation of modules no track plays");
     } else {
         bindingChipFade_.setShown(true);
 
@@ -485,6 +472,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
 
     applyThemeDerivedColours();
     resized(); // the fold arrow and the lane badge come and go with the lanes
+    tickInputActivity();
     repaint();
 }
 
@@ -498,10 +486,11 @@ int TimelineTrackHeaderComponent::shownLaneCount() const {
     return t != nullptr ? std::max(0, (int)t->lanes.size() - hiddenLaneCount_) : 0;
 }
 
-void TimelineTrackHeaderComponent::setHiddenLaneCount(int count) {
-    if (hiddenLaneCount_ == count)
+void TimelineTrackHeaderComponent::setHiddenLaneCount(int count, int patchVoices) {
+    if (hiddenLaneCount_ == count && patchVoiceCount_ == patchVoices)
         return;
     hiddenLaneCount_ = count;
+    patchVoiceCount_ = patchVoices;
     refreshFromDoc();
 }
 
@@ -582,10 +571,10 @@ bool TimelineTrackHeaderComponent::matchesAction(const juce::KeyPress& key, cons
 }
 
 bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
-    // Up/Down move focus to the previous/next row — this component owns neither the sibling list
-    // nor the shared scroll state, so it just reports the direction (see onFocusMoveRequested's own
-    // comment). Deliberately NOT a ShortcutManager action (arrow-key row navigation isn't rebindable
-    // anywhere else in this app either — see ModuleLibraryComponent's row navigation).
+    if (key == juce::KeyPress::escapeKey && keyboardTip_ != nullptr && keyboardTip_->hide())
+        return true;
+    // Up/Down move focus to the previous/next row, which this component only reports (onFocusMoveRequested).
+    // Deliberately not a ShortcutManager action: arrow-key row navigation is rebindable nowhere else either.
     // Shift+Up/Down grows the selection a row at a time; Cmd/Ctrl+Space toggles this row in or out of it.
     const auto mods = key.getModifiers();
     const bool shiftOnly = mods.isShiftDown() && !mods.isCommandDown() && !mods.isAltDown() && !mods.isCtrlDown();
@@ -765,8 +754,6 @@ std::unique_ptr<juce::AccessibilityHandler> TimelineTrackHeaderComponent::create
     return std::make_unique<TrackRowAccessibilityHandler>(*this);
 }
 
-void TimelineTrackHeaderComponent::focusGained(juce::Component::FocusChangeType) { repaint(); }
-void TimelineTrackHeaderComponent::focusLost(juce::Component::FocusChangeType) { repaint(); }
 void TimelineTrackHeaderComponent::focusOfChildComponentChanged(juce::Component::FocusChangeType) { repaint(); }
 
 //==============================================================================
@@ -817,58 +804,25 @@ void TimelineTrackHeaderComponent::showBindingMenu() {
     });
 }
 
-void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
-    if (onFolderActionRequested &&
-        (menuId == kGroupTracksMenuId || menuId == kUngroupFolderMenuId || menuId == kToggleFolderMenuId ||
-         (menuId == kDeleteTrackMenuId && isFolderHeader()))) {
-        onFolderActionRequested(menuId == kGroupTracksMenuId    ? FolderAction::Group
-                                : menuId == kToggleFolderMenuId ? FolderAction::ToggleCollapsed
-                                                                : FolderAction::Ungroup,
-                                trackId_);
-        return;
-    }
-    if (menuId == kFreezeTrackMenuId && onFreezeRequested) {
-        onFreezeRequested(trackId_);
-        return;
-    }
-    if (host_ == nullptr)
-        return;
-    if (menuId == kDeleteTrackMenuId && bulkTargets().size() > 1)
-        host_->deleteTrackAfterConfirm(trackId_); // every selected track, after one question
-    else if (menuId == kDeleteTrackMenuId)
-        host_->deleteTrackFromMenu(trackId_);
-    else if (menuId == kDuplicateTrackMenuId)
-        host_->duplicateTrack(trackId_);
-    else if (menuId == kMakeChannelMenuId && host_->canMakeChannelForTrack(trackId_))
-        host_->makeChannelForTrack(trackId_);
-    else if (menuId == kSaveTrackPresetMenuId && host_->canSaveTrackPresetForTrack(trackId_))
-        host_->saveTrackAsPreset(trackId_);
-    else if (menuId == kSetTrackPresetDefaultMenuId && host_->canSaveTrackPresetForTrack(trackId_))
-        host_->setTrackPresetAsDefault(trackId_);
-    else if (menuId == kAddAutomationMenuId && onAddAutomationRequested)
-        onAddAutomationRequested(trackId_);
-    else if (menuId == kIncreaseHeightMenuId && onHeightStepRequested)
-        onHeightStepRequested(trackId_, 1);
-    else if (menuId == kDecreaseHeightMenuId && onHeightStepRequested)
-        onHeightStepRequested(trackId_, -1);
-    else if (menuId == kResetHeightMenuId && onHeightStepRequested)
-        onHeightStepRequested(trackId_, 0);
-}
-
 juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu menu;
     const auto* self = track();
+    const auto addGroupItem = [this](juce::PopupMenu& to) {
+        juce::PopupMenu::Item group("Group Tracks into Folder");
+        group.itemID = kGroupTracksMenuId;
+        group.shortcutKeyDescription = bindingText("timelineGroupTracks", kGroupKey);
+        to.addItem(std::move(group));
+    };
     if (isFolderHeader()) { // a folder has no source: its menu is its own few verbs
         menu.addItem(kToggleFolderMenuId, self->collapsed ? "Expand Folder" : "Collapse Folder");
+        addGroupItem(menu);
         juce::PopupMenu::Item ungroup("Ungroup Folder");
         ungroup.itemID = kUngroupFolderMenuId;
         ungroup.shortcutKeyDescription = bindingText("timelineUngroupFolder", kUngroupKey);
         menu.addItem(std::move(ungroup));
         return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
     }
-    const bool inFolder = self != nullptr && self->folder.isValid();
-    // Disabled rather than hidden once the track has a channel, so the row sits in
-    // a stable place (the canvas menu's "Locate Master" idiom).
+    // Disabled rather than hidden once the track has a channel, so the row sits in a stable place.
     menu.addItem(kMakeChannelMenuId, "Make Channel", host_ != nullptr && host_->canMakeChannelForTrack(trackId_));
     // Same disabled-not-hidden precedent, gated on the track already having a
     // channel of its own (canSaveTrackPresetForTrack).
@@ -885,11 +839,8 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         duplicate.itemID = kDuplicateTrackMenuId;
         duplicate.shortcutKeyDescription = bindingText("timelineDuplicateFocusedTrack", kDuplicateKey);
         menu.addItem(std::move(duplicate));
-        juce::PopupMenu::Item group("Group Tracks into Folder");
-        group.itemID = kGroupTracksMenuId;
-        group.shortcutKeyDescription = bindingText("timelineGroupTracks", kGroupKey);
-        menu.addItem(std::move(group));
-        if (inFolder)
+        addGroupItem(menu);
+        if (self != nullptr && self->folder.isValid())
             menu.addItem(kUngroupFolderMenuId, "Ungroup Folder");
         if (self != nullptr && freezeButton_->isVisible()) {
             juce::PopupMenu::Item freeze(freezeMenuText(self->freeze.active()));
@@ -897,6 +848,7 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
             freeze.shortcutKeyDescription = bindingText("timelineFreezeTrack", kFreezeKey);
             menu.addItem(std::move(freeze));
         }
+        detail::addMakeSoundItem(menu, self, bindingText("timelineMakeSound", kMakeSoundKey), makeSoundChoice());
         menu.addSeparator();
     }
     // The keyboard path to the row height, each item naming its rebindable shortcut.
@@ -950,40 +902,6 @@ void TimelineTrackHeaderComponent::showContextMenu(std::optional<juce::Rectangle
         if (auto* self = safeThis.getComponent())
             self->applyContextMenuChoice(result);
     });
-}
-
-// The strip along the row's bottom edge resizes this track only. Mouse-only (the row itself is the
-// Tab stop); the keyboard path is the three height actions on the focused row and the menu items.
-void TimelineTrackHeaderComponent::initHeightHandle() {
-    heightHandle_.setComponentID("trackHeightHandle");
-    heightHandle_.onDragStarted = [this] {
-        if (onHeightDragStarted)
-            onHeightDragStarted(trackId_);
-    };
-    heightHandle_.onDragged = [this](int delta) {
-        if (onHeightDragged)
-            onHeightDragged(trackId_, delta);
-    };
-    heightHandle_.onDragEnded = [this] {
-        if (onHeightDragEnded)
-            onHeightDragEnded(trackId_);
-    };
-    heightHandle_.onResetRequested = [this] {
-        if (onHeightStepRequested)
-            onHeightStepRequested(trackId_, 0);
-    };
-    addAndMakeVisible(heightHandle_);
-    refreshHeightHandleText();
-}
-
-void TimelineTrackHeaderComponent::refreshHeightHandleText() {
-    const auto* t = track();
-    const juce::String name = t != nullptr ? t->name : juce::String("track");
-    heightHandle_.setTitle("Resize " + name);
-    heightHandle_.setTooltip("Drag to resize " + name + "; double-click for the default height. Keys on the track: " +
-                             bindingText("timelineIncreaseTrackHeight", kIncreaseHeightKey) + " taller, " +
-                             bindingText("timelineDecreaseTrackHeight", kDecreaseHeightKey) + " shorter, " +
-                             bindingText("timelineResetTrackHeight", kResetHeightKey) + " default.");
 }
 
 juce::String TimelineTrackHeaderComponent::bindingText(const juce::String& actionId,

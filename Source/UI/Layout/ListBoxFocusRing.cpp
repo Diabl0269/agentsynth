@@ -1,6 +1,7 @@
 #include "UI/Layout/ListBoxFocusRing.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include <algorithm>
 
 // Concern: finding a stock component's list boxes and drawing the selected row's focus ring over each
@@ -107,7 +108,8 @@ void ListBoxFocusRing::rescan() {
 }
 
 bool ListBoxFocusRing::isFocused(const juce::ListBox& list) const {
-    return forcedFocus_.getComponent() == &list || list.hasKeyboardFocus(true);
+    return forcedFocus_.getComponent() == &list ||
+           (list.hasKeyboardFocus(true) && focusMarksShownOn(juce::Component::getCurrentlyFocusedComponent()));
 }
 
 void ListBoxFocusRing::setFocusedListForTest(juce::ListBox* list) {

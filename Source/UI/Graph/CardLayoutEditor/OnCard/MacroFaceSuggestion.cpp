@@ -17,17 +17,6 @@ namespace synth::ui {
 
 namespace {
 
-bool drawable(const juce::RangedAudioParameter& param, const ModuleBase& module) {
-    if (param.paramID == "poly" || !cardBodyKindFor(param, CardWidget::Auto).has_value())
-        return false;
-    // A Macros module has 16 knobs' worth of parameters; only the ones it shows are controls.
-    if (const auto* macros = dynamic_cast<const MacroControlModule*>(&module)) {
-        const int index = macroIndexOf(param.paramID);
-        return index >= 0 && index < macros->getMacroCount();
-    }
-    return true;
-}
-
 std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& module) {
     std::vector<FaceControl> controls;
     const auto* body = card != nullptr ? card->getCardBody() : nullptr;
@@ -35,7 +24,7 @@ std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& mod
         std::vector<std::pair<int, FaceControl>> bySection;
         for (const auto& item : body->getPlan().items) {
             if (item.param == nullptr || item.consumed || item.widgetAsked == CardWidget::Sync ||
-                !drawable(*item.param, module))
+                !macroFaceDraws(module, *item.param))
                 continue;
             FaceControl control;
             control.param = item.param;
@@ -55,7 +44,7 @@ std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& mod
     } else {
         for (auto* parameter : module.getParameters())
             if (auto* param = dynamic_cast<juce::RangedAudioParameter*>(parameter);
-                param != nullptr && drawable(*param, module))
+                param != nullptr && macroFaceDraws(module, *param))
                 controls.push_back({param, param->getName(100), CardWidget::Auto, std::nullopt, true});
     }
     return controls;

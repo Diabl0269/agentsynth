@@ -17,6 +17,7 @@
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
+#include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 
@@ -114,6 +115,16 @@ TEST(MixerColumnMidiLearnTests, RightClickFaderShowsUnmappedMidiLearnItem) {
 
     const auto menu = rightClickChild(fixture.column, fixture.column.getFaderForTest().getSlider());
     EXPECT_TRUE(menuContains(menu, "MIDI Learn 'Gain'..."));
+}
+
+TEST(MixerColumnMidiLearnTests, AStripsFaderIsAControlOfThatStripForTheAiPanel) {
+    ColumnFixture f;
+    const auto found = synth::ui::asksynthy::controlAt(&f.column.getFaderForTest().getSlider());
+    ASSERT_TRUE(found.has_value());
+    EXPECT_EQ(found->owner, synth::ui::asksynthy::ControlRef::Owner::strip);
+    EXPECT_EQ(found->canvas, &f.editor);
+    EXPECT_TRUE(found->label().endsWith(" on Test Strip")) << found->label();
+    EXPECT_FALSE(synth::ui::asksynthy::controlAt(&f.column).has_value()) << "the strip itself is no control";
 }
 
 TEST(MixerColumnMidiLearnTests, RightClickPanShowsUnmappedMidiLearnItem) {

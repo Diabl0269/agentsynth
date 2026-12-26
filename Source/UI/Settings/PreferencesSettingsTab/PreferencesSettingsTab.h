@@ -148,6 +148,7 @@ public:
     // Where Smooth follow pins the playhead, 10-90 percent of the visible width (a digits-only field), applied live.
     int getFollowPointPercent() const;
     void setFollowPointPercent(int percent);
+    void setHandWaitSeconds(double seconds); // "Automation: take the knob back after", 0-2 s, applied live
     bool isNaturalScrollingEnabled() const;
     void setNaturalScrollingEnabled(bool enabled);
     bool isZoomScrollUpZoomsInEnabled() const;
@@ -226,6 +227,7 @@ public:
     // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
     bool isShowFollowUpSuggestionsEnabled() const;
     void setShowFollowUpSuggestionsEnabled(bool enabled);
+    juce::ToggleButton& applyPlansToggleForTesting() { return applyPlansToggle; }
     bool isAgentServerEnabled() const;
     void setAgentServerEnabled(bool enabled); // as a click on the switch: starts or stops the server, saves the choice
     juce::ToggleButton& agentServerToggleForTest();
@@ -447,6 +449,7 @@ private:
     void initTimelineEditingToggles();
     void setupDuplicatePointsControls();
     void setupToolHintDurationControls(); // ...ToolHint.cpp
+    void setupHandWaitControls();
     void persistDuplicatePlacement(synth::ui::DuplicatePlacement placement);
     void persistNaturalScrolling(bool enabled);
     void persistZoomScrollUpZoomsIn(bool enabled);
@@ -471,6 +474,7 @@ private:
     void persistShareUsageStats(bool enabled);
     void persistShowFollowUpSuggestions(bool enabled);
     void syncFollowUpSuggestionsFromSettings();
+    void syncKeepAddedContextFromSettings();
     void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
     void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
     // The agent server rows (...AgentServer.cpp), chained from setupAiControls() and layoutAiGroup().
@@ -706,6 +710,7 @@ private:
     juce::ToggleButton showShapedOutputsToggle{"Show shaped outputs"};
     juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
+    juce::ToggleButton padTargetCableToggle; // named by kPadTargetCableName
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
     // button below shares this row (see resized()) rather than stacking under it — the two are one
@@ -756,6 +761,9 @@ private:
     juce::Label followPointLabel;
     juce::TextEditor followPointEditor;
     juce::Label followPointUnitLabel;
+    juce::Label handWaitLabel;
+    juce::TextEditor handWaitEditor;
+    juce::Label handWaitUnitLabel;
     juce::ToggleButton naturalScrollingToggle{"Natural scrolling"};
     // The one preference whose label needs a second line to explain WHICH surfaces it touches — a
     // bare "Natural scrolling" toggle in an app that also has a pannable canvas would read as
@@ -833,6 +841,8 @@ private:
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
+    juce::ToggleButton applyPlansToggle{"Apply plans by themselves"};
+    juce::ToggleButton keepAddedContextToggle{"Keep added context after sending"};
     std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
     juce::Label agentServerPlainLine, agentServerStatusLabel;
     juce::TextButton agentServerCopyButton{"Copy setup"};

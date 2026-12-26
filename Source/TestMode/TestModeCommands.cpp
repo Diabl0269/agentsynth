@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeCommands.h"
 #include "MainComponent/MainComponent.h"
+#include "MainComponent/MainComponentReviewChat.h"
 #include "MainComponent/MainComponentSnippetShareSeams.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -11,11 +12,13 @@
 #include "TestMode/TestModeAudioPump.h"
 #include "TestMode/TestModeComponents.h"
 #include "TestMode/TestModeFeedVisual.h"
+#include "TestMode/TestModeFileDrop.h"
 #include "TestMode/TestModeInput.h"
 #include "TestMode/TestModeMidiInject.h"
 #include "TestMode/TestModePopWatch.h"
 #include "TestMode/TestModePresentedFrame.h"
 #include "TestMode/TestModeScreenFrame.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -501,6 +504,13 @@ StepResult cmdSaveProject(const juce::var& args, Scratch&, int) {
         return StepResult::failed("no main window");
     if (!bundle.hasFileExtension(".agsproj"))
         return StepResult::failed("not a project bundle path: " + bundle.getFullPathName());
+    if (args["chat"]) { // the open conversation goes with it (docs/ai/history.md#a-chat-inside-a-project)
+        int messages = 0;
+        const auto problem = MainComponentReviewChat::save(*mc, bundle, messages);
+        return problem.isEmpty()
+                   ? StepResult::done(object({{"path", bundle.getFullPathName()}, {"messages", messages}}))
+                   : StepResult::failed(problem);
+    }
     return mc->saveProjectForTest(bundle) ? StepResult::done(object({{"path", bundle.getFullPathName()}}))
                                           : StepResult::failed("could not save " + bundle.getFullPathName());
 }
@@ -520,6 +530,18 @@ StepResult cmdSnippetFilePick(const juce::var& args, Scratch&, int) {
     synth::snippetShareSeams().exportPrompt = [file](const juce::String&,
                                                      std::function<void(const juce::File&)> onFile) { onFile(file); };
     synth::snippetShareSeams().importPrompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
+}
+
+// What picking a file in the Knowledge card's Import... dialog does, without the dialog: it answers `path` until the
+// command is sent again with no path.
+StepResult cmdKnowledgeFilePick(const juce::var& args, Scratch&, int) {
+    const juce::String path = args.getProperty("path", {}).toString();
+    synth::ui::knowledgeImportSeams() = {};
+    if (path.isEmpty())
+        return StepResult::done(object({{"path", juce::String()}}));
+    const juce::File file(path);
+    synth::ui::knowledgeImportSeams().prompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
     return StepResult::done(object({{"path", file.getFullPathName()}}));
 }
 
@@ -667,6 +689,7 @@ CommandTable CommandTable::standard() {
     table.add("openProject", {cmdOpenProject});
     table.add("saveProject", {cmdSaveProject});
     table.add("snippetFilePick", {cmdSnippetFilePick});
+    table.add("knowledgeFilePick", {cmdKnowledgeFilePick});
     table.add("skipPluginForNextLoad", {cmdSkipPluginForNextLoad});
     table.add("systemWillSleep", {cmdSystemWillSleep});
     table.add("systemDidWake", {cmdSystemDidWake});
@@ -679,6 +702,7 @@ CommandTable CommandTable::standard() {
     registerMidiInjectCommands(table);
     registerAiAnswerCommands(table);
     registerFeedVisualCommands(table);
+    registerFileDropCommands(table);
     table.add("slowMotion", {cmdSlowMotion});
     table.add("quit", {cmdQuit});
     table.add("requestQuit", {cmdRequestQuit});

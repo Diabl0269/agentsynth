@@ -43,7 +43,7 @@ A control the layout renames shows the new name as its caption (a toggle's text)
 parameter name as the caption's tooltip; its component ID stays the parameter's own name.
 
 Around the body, `layoutDefaultContent(bool apply)` adds the card's chrome (Sampler and Wavetable
-rows above it; the LFO wave editor, Show Envelope Graph / Response / Spectrum / Scope rows below it;
+rows above it; the LFO wave editor and the open scope and response panels below it;
 the More row last). It runs twice per size change: once with `apply = false` to measure the
 height, once with `apply = true` from `resized()` to position the children, and the card body's
 own `layout(apply)` follows the same rule. A long card function such as `layoutDefaultContent` gets a new step by extracting a named sibling function first, never by growing the function itself.
@@ -228,11 +228,8 @@ layout adds it.
   widget. A fader, combo, switch or stepper carries its caption inline on its left, in the pill's
   12 px text; the pills keep their width and the rest share what is left. Items that do not fit wrap
   onto another row, 28 px tall each.
-- **Chrome toggles join it.** On a lane card with a mode row they are pills at that row's right end instead
-  ([lane presentation](module-card-layout.md#lane-presentation)). On a card whose layout has a footer, Show Envelope Graph (the ADSR)
-  and the Filter's morph pills are pills at the end
-  of the row instead of full-width
-  rows; the panels they open sit above the row. **Poly** is card chrome too: a footer card puts the
+- **Picture toggles never join it**: they are icons over their picture
+  ([lane presentation](module-card-layout.md#lane-presentation)). **Poly** is card chrome too: a footer card puts the
   `poly` toggle in the footer unless the layout places it elsewhere or hides it, so a default layout
   never lists it. The Poly pill is the one pill that does not toggle itself: a click switches the module's whole
   voice graph as one undo step ([`modulation.md`](../modules/modulation.md#the-poly-toggle)), and the pill then
@@ -357,7 +354,17 @@ out as its own run, by the same measure-and-apply walk:
   Sync flip never changes the card's height). Both write the one division parameter: the picker keeps the length, the
   fader keeps the feel, a key step stops at the ends of the feel. The picker is its own Tab stop, right after its fader, named after its stage to a screen reader ("Attack feel"). Nothing is saved but that parameter. A horizontal
   fader on a division has no picker and steps over all 24 values.
-- **Segmented switch.** (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
+- **The note-division knob and its S | T | D picker.** A large knob on a note-division choice (`NoteLengthKnob`,
+  `CardWidgets/NoteLengthKnob.h`; the synced LFO Rate and Delay Time in the default layouts) has exactly the bounds
+  of the free knob it swaps with, and a three-segment picker under it. The picker is a sibling component placed under
+  the knob, and the cell keeps its room for both members of the swap, so a Sync flip moves nothing and changes no card
+  size. The knob steps the lengths of the current feel, the picker the feel; both write the one choice parameter, so
+  one pick, key or drag is one undo step and nothing new is saved. A length has the same place on the dial in every
+  feel (`NoteLengthSteps`, shared with the fader). The LFO's "2/1", "4/1" and "8/1" exist only straight: there T and D
+  are dimmed with the tooltip "Triplet and dotted stop at 1/1", and while T or D is picked the knob stops at 1/1. On
+  the knob Up/Down (and the wheel) step the length and Left/Right move the feel; the picker is its own Tab stop, after
+  the knob. Synced and free values are separate parameters, so each is remembered.
+- **Segmented switch.** `setSegmentEnabled` dims one segment and keeps clicks and keys off it. (`setArrowsSelect(false)` for a switch that changes a view, not a value: arrows and Home/End are left to the bar it sits in, Return picks the next segment; the view switch in the drum machine's and the piano roll's headers.) Joined `TextButton` segments (the look the ADSR's old MS|BPM switch had); a
   bool parameter draws as two segments, its off and on texts (the ADSR's Sync reads "Free" and
   "Sync"); the switch
   is the one Tab stop and the segments take no clicks themselves (the switch hit-tests them), so a
@@ -484,9 +491,9 @@ accent fill with a page-coloured glyph while on), centred on the 24 px header (c
 touches the card's top edge; the chips step 24 px from the right edge less 10, so the Delete chip's rounded corner stands `kFocusFillGap` clear of the card's rounded corner (the roundest theme's 16 px included)). A card draws one outline, a selected one a 1.5 px accent stroke with its halo and no lighter ring inside it, so the chips and jacks have clear space from it. Show Scope is a `CardIconToggle` (placement `inHeader`); the others are `DrawableButton`s
 marked with `kCardChipProperty`, which `AppLookAndFeel::drawDrawableButton` paints through `paintCardChipButton` (every
 other drawable button keeps its pill). Delete is not a toggle and keeps its red glyph. Each chip component is 28 px square
-(the chip plus `kCardChipRoom` on every side) so the focus ring has permanent room: it stands at the chip plus
-`kFocusFillGap` plus the ring's stroke, the lit fill never steps in when a click gives the chip focus, and the glyph does
-not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
+(the chip plus `kCardChipRoom` on every side, for the hit area). The focus ring is the chip's own edge: no gap while unlit,
+and a lit fill steps in from it by the ring's stroke plus `kCardChipFillGap` (1 px; `focusSteppedFill`), a narrower band than
+other filled controls use, so the ring never reaches past the chip to the card's border; the glyph does not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
 slots do not overlap. Glyphs are `withViewBoxBounds` copies of the icon (bounds are the SVG viewBox, 24 x 24, not the
 ink), set with `setCardChipImages`: muted at rest, primary on hover, the page colour while on. `packHeaderButtons()`
 (`ModuleComponentPaint.cpp`, called from `resized()`) packs them from the right edge in 24 px steps through
@@ -503,8 +510,10 @@ header buttons (its mute and bypass are painted badges) and the macro-port widge
 | `dualIOButton` | one slot left of whatever precedes it | Stereo-capable modules only — every type in `AIStateMapper::dualIOCapableModuleTypes()` (the FX, Voice Mixer and Ring Modulator outputs, and the split-block voice modules). Splits or merges the stereo jack pair; the tooltip names Dual I/O. |
 
 `CardHeaderChipSweepTest` (`CardDepthTests.cpp`) renders every chip in every built-in theme at Soft and Rich, unlit, lit,
-hovered and focused by a click and by key: one painted square, centred on the header, its glyph centred and clear of the
-border, the lit fill the same box with and without focus, and no light row along the card's top at Rich.
+hovered and focused by a click and by key: one painted square (focused too), centred on the header, its glyph centred and clear of the
+border, a lit fill that steps in from the ring while focused, and no light row along the card's top at Rich.
+`AFocusedChipsRingIsItsOwnEdgeAndClearOfTheCardBorderInEveryThemeAndSelection` measures the painted ring, selected and
+not, at least 1 px clear of the border on every side.
 `ChipsTrashAndJacksStandClearOfTheCardOutline` holds every chip, the Delete corner and the jack dots at least `kFocusFillGap` inside the outline (stroke included) in every theme and depth, and `CardDepthTest.ASelectedCardPaintsOneBorderOnly` holds the pixels just inside a selected card's outline to the unselected card's.
 
 `requestDeleteModule(NodeID)` is the canonical delete entry point; `deleteButton.onClick` delegates
@@ -838,3 +847,7 @@ and Filter on Custom (Edit shapes), Drum Kit with a track (Drum machine), Hosted
 Editor). The button's tooltip names the other two routes and follows a rebind (`CardEditorKeyButton`). A new card
 editor button joins `cardEditorButton()`; `CardPopOutRoutesTests` fails an "Open ..." or "Edit ..." card button that
 does not (its one exception is Edit Layout..., which edits the card in place).
+
+With focus on a Macros controller (a knob, fader, button or XY pad, on the Macros card or a folded macro's face), E opens
+[that controller's settings](macro-controller-settings.md) instead; elsewhere on a folded macro it opens
+Edit Layout.

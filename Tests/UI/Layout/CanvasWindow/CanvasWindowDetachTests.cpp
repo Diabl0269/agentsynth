@@ -11,6 +11,7 @@
 #include "UI/Graph/ProjectLoad/LoadStageLine.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
+#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include <gtest/gtest.h>
 #include <vector>
 

@@ -36,6 +36,7 @@ struct SamplerModule::SampleBlock {
     float grainNorm = 1.0f;
     float cloudNorm = 1.0f; // grainNorm's Granular value in any mode: chord voices fading out after a mode switch
     double baseIncrement = 1.0;
+    float releaseStep = 1.0f; // Granular envelope fall per sample (the one cloud and the chord voices)
     float modulatedStart = 0.0f;
     double lastRegionEnd = 0.0; // the region at the block's last sample, for the playhead readout
     double lastRegionLength = 0.0;
@@ -155,6 +156,7 @@ SamplerModule::SampleBlock SamplerModule::beginSampleBlock(const SampleData& sam
     // because grains sum incoherently.
     b.cloudNorm = 1.0f / std::sqrt(juce::jmax(1.0f, b.baseDensity * b.baseGrainMs * 0.001f));
     b.grainNorm = b.granular ? b.cloudNorm : 1.0f;
+    b.releaseStep = (float)(1.0 / (synth::sampler::kGranularReleaseSeconds * currentSampleRate));
 
     // Pitch only varies per sample when pitch CV is patched, so the common case pays for one std::pow per block
     // instead of one per sample.
@@ -241,8 +243,11 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
             advanceForward(increment, regionStart, regionEnd, b.looping, b.sampleFrames);
     }
 
-    // --- click-free start/stop ramp ---
-    advanceEnvelope();
+    // --- click-free start/stop ramp; a Granular note releases more slowly than it starts ---
+    if (b.granular && envelope > envelopeTarget)
+        envelope = juce::jmax(envelopeTarget, envelope - b.releaseStep);
+    else
+        advanceEnvelope();
     const float gain = envelope * level;
     if (chordEnvelopes > 0.0f) {
         // Held notes sum incoherently: 1/sqrt of the summed envelopes is exactly 1 for one voice and continuous as
@@ -311,7 +316,7 @@ float SamplerModule::densityAt(const SampleBlock& b, int idx) const {
                         b.baseDensity + (patched.density ? densityCache[idx] * kDensitySpan : 0.0f));
 }
 
-// Scan moves the read centre at that fraction of the recorded speed while the gate is open; 0 holds it wherever it
+// Scan moves the read centre at that fraction of the recorded speed while the note sounds; 0 holds it wherever it
 // got to. The offset restarts at each note.
 double SamplerModule::scanStepAt(const SampleBlock& b, int idx) const {
     const float scan = patched.scan ? modulateNormalised(*scanParam, b.baseScan, scanCache[idx]) : b.baseScan;
@@ -320,7 +325,8 @@ double SamplerModule::scanStepAt(const SampleBlock& b, int idx) const {
 
 void SamplerModule::renderGranularFrame(const SampleBlock& b, synth::sampler::GrainSpawn next, int idx,
                                         double increment, bool emptyRegion, float& left, float& right) {
-    if (envelopeTarget > 0.0f && !emptyRegion) {
+    const bool sounding = envelopeTarget > 0.0f || envelope > 0.0f; // grains spawn under a release too
+    if (sounding && !emptyRegion) {
         next.increment = b.reverse ? -increment : increment;
         next.scanOffset = scanOffset;
         grainCloud->tick(next, densityAt(b, idx), currentSampleRate, random, motionRandom);
@@ -348,6 +354,7 @@ float SamplerModule::renderChordFrame(const SampleBlock& b, const synth::sampler
     frame.reverse = b.reverse;
     frame.emptyRegion = emptyRegion || !b.granular;
     frame.scanStep = scanStepAt(b, idx);
+    frame.releaseStep = b.releaseStep;
     return chordVoices->render(frame, random, motionRandom, left, right);
 }
 

@@ -29,6 +29,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/ModDot/ModDotPopover.h
     Source/UI/Graph/ModDot/ModDotSourceRow.h
     Source/UI/Graph/ModDot/ModDotSourcesPage.h
+    Source/UI/Graph/ModDot/ModDotTabPanel.h
+    Source/UI/Graph/ModDot/ModDotTabPanel.cpp
     Source/UI/Graph/ModDot/ModSourceRowWiring.h
     Source/UI/Graph/ModDot/ModSourceCatalog.h
     Source/UI/Graph/ModDot/ModDotAddSourcePage.cpp

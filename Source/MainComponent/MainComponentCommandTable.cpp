@@ -5,6 +5,8 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponent/MainComponentUndoHistory.h"
+#include "MainComponentMidiImport.h"
+#include "MainComponentProjectTemplates.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -12,6 +14,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/RenameKey.h"
 #include "UI/Library/LibrarySidebarSwitch.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/TimelineSnapNames.h"
 #include <algorithm>
 #include <iterator>
@@ -64,6 +67,11 @@ bool MainComponent::performSelectAllModules() {
             statusBar.showMessage("Nothing to select - the arrangement has no clips");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            if (drum.selectAllCells())
+                statusBar.showMessage("Selected every step in the clip");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().selectAllNotes())
             statusBar.showMessage("Selected every note in the clip");
         else
@@ -77,6 +85,9 @@ bool MainComponent::performSelectAllModules() {
             statusBar.showMessage("Nothing to select - the lane has no points");
         return true;
     }
+    case EditSurface::AudioEditor:
+        statusBar.showMessage("Nothing to select - the audio editor shows one clip's audio");
+        return true;
     case EditSurface::Mixer:
         // No "select all" meaning on the mixer -- no-op, rather than falling through to Graph below.
         statusBar.showMessage("Nothing to select - Select All has no effect on the mixer");
@@ -111,6 +122,10 @@ bool MainComponent::performCopySelection() {
             statusBar.showMessage("Nothing to copy - select one or more clips first");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.copySelection() ? "Copied drum hits" : "Nothing to copy - select a hit first");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().copySelectedNotes())
             statusBar.showMessage("Copied the selected notes");
         else
@@ -124,6 +139,7 @@ bool MainComponent::performCopySelection() {
             statusBar.showMessage("Nothing to copy - select one or more points first");
         return true;
     }
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // isEditSurfaceCommandActive() reports Mixer inactive -- belt-and-suspenders
     case EditSurface::Graph:
@@ -146,6 +162,12 @@ bool MainComponent::performPasteSelection(bool growSection) {
             statusBar.showMessage("Nothing to paste - copy some clips first");
         return true;
     case EditSurface::PianoRoll:
+        // The drum grid pastes at its focused step, not at the playhead.
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.pasteSelection() ? "Pasted drum hits at the focused step"
+                                                        : "Nothing to paste - copy some drum hits first");
+            return true;
+        }
         // PRIMING, not a side effect: the roll anchors a paste on the last beat something
         // PUSHED into it via setPlayheadBeat, and a stopped transport never pushes one (the
         // playhead only animates while playing). Read the transport's live position here -- the
@@ -166,6 +188,7 @@ bool MainComponent::performPasteSelection(bool growSection) {
             statusBar.showMessage("Nothing to paste - copy some points first");
         return true;
     }
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // see performCopySelection's Mixer case
     case EditSurface::Graph:
@@ -189,6 +212,11 @@ bool MainComponent::performDuplicateSelection() {
             statusBar.showMessage("Nothing to duplicate - select one or more clips first");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.duplicateSelection() ? "Duplicated drum hits"
+                                                            : "Nothing to duplicate - no room or no hit selected");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().duplicateSelectedNotes())
             statusBar.showMessage("Duplicated the selected notes");
         else
@@ -203,6 +231,7 @@ bool MainComponent::performDuplicateSelection() {
         if (!timelinePanel.getAutomationLanes().requestDuplicateLane(activeLane()))
             statusBar.showMessage("Nothing to duplicate - focus an automation lane first");
         return true;
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // see performCopySelection's Mixer case
     case EditSurface::Graph:
@@ -230,6 +259,10 @@ bool MainComponent::performCutSelection() {
             statusBar.showMessage("Nothing to cut - select one or more clips first");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.cutSelection() ? "Cut drum hits" : "Nothing to cut - select a hit first");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().cutSelectedNotes())
             statusBar.showMessage("Cut notes");
         else
@@ -243,6 +276,7 @@ bool MainComponent::performCutSelection() {
             statusBar.showMessage("Nothing to cut - select one or more points first");
         return true;
     }
+    case EditSurface::AudioEditor: // its own keys act on its pieces
     case EditSurface::Mixer:
         return true; // see performCopySelection's Mixer case
     case EditSurface::Graph:
@@ -315,6 +349,12 @@ bool MainComponent::applyZoomCommand(juce::CommandID commandID) {
     const double factor = zoomIn ? kZoomInFactor : kZoomOutFactor;
 
     switch (resolveEditSurface()) {
+    case EditSurface::AudioEditor:
+        if (!vertical) {
+            timelinePanel.getAudioClipEditor().zoomHorizontal(factor);
+            statusBar.showMessage("Audio editor: zoom");
+        }
+        return true;
     case EditSurface::PianoRoll:
         if (timelinePanel.getDrumMachine().isOpen()) {
             timelinePanel.getDrumMachine().zoomHorizontal(vertical ? 1.0 : factor);
@@ -433,6 +473,17 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildGeneralCommandRows()
          {},
          [](MainComponent& m) {
              m.promptExportMidi();
+             return true;
+         }},
+        // Rebindable, unbound by default.
+        {AppCommands::importMidi,
+         "Import MIDI...",
+         "Bring a Standard MIDI File (.mid) onto the timeline as clips",
+         "General",
+         "importMidi",
+         {},
+         [](MainComponent& m) {
+             MainComponentMidiImport::prompt(m);
              return true;
          }},
         // Menu-only; greyed out while a collect/zip or a render is running.
@@ -688,10 +739,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildEditAndGraphCommandR
          {},
          [](MainComponent& m) {
              // Reuses the transport bar's own play/stop choke point (reads the transport's CURRENT
-             // playing state at click time) rather than re-deciding play-vs-stop here, so the bar's
-             // button visual and a Space-bar toggle can never disagree -- same triggerClick() idiom
-             // as toggleModMatrix/toggleMinimap/toggleAiPanel above.
-             m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
+             // playing state at click time), so the bar's button visual and a Space-bar toggle can
+             // never disagree -- same triggerClick() idiom as toggleModMatrix/toggleAiPanel above.
+             if (!m.timelinePanel.stopClipLoopIfRunning()) // a clip editor's loop ends first
+                 m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
              return true;
          }},
     };
@@ -893,6 +944,25 @@ const std::vector<MainComponent::CommandSpec>& MainComponent::commandTable() con
                                            MainComponentUndoHistory::toggle(m);
                                            return true;
                                        }});
+        // New from Template and Save as Template follow New Patch (standalone app only).
+        const auto newPatchRow =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::newPatch; });
+        t.insert(newPatchRow + 1,
+                 {CommandSpec{AppCommands::newFromTemplate, "New from Template...",
+                              "Start a new project from a template", "General", "newFromTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::openPicker(m, m.newButton, true);
+                                  return true;
+                              }},
+                  CommandSpec{AppCommands::saveProjectAsTemplate, "Save as Template...",
+                              "Save the open project as a template that new projects can start from", "General",
+                              "saveProjectAsTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::saveAsTemplate(m);
+                                  return true;
+                              }}});
         return t;
     }();
     return table;

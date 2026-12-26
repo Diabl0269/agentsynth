@@ -2,7 +2,10 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlacement.h"
+#include "AIChatComponentSavedChat.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
@@ -62,6 +65,7 @@ void AIChatComponent::updateDowngradeStrip() {
 }
 
 void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::String, juce::String>>& roleContentPairs) {
+    steer_->leave();
     messages.clear();
     transcript.clear();
     cardReply_->clear();
@@ -91,7 +95,8 @@ juce::String AIChatComponent::reconstructMessageContent(const MessageData& data)
     if (data.planJson.isEmpty())
         return text + took;
     return data.text + "\n```json\n" + data.planJson + "\n```" +
-           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + took;
+           (data.planApplied ? kPlanAppliedMarker : juce::String()) + songMarkerFor(data) + Placing::markerFor(data) +
+           took;
 }
 
 int AIChatComponent::takeDurationMarker(juce::String& content) {
@@ -141,21 +146,11 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.id = currentLocalConversationId;
     conversation.createdAt = currentLocalConversationCreatedAt;
     conversation.updatedAt = juce::Time::getCurrentTime().toISO8601(true);
-    conversation.title = deriveConversationTitle();
-    conversation.titleSource = currentTitleSource;
     conversation.pinned = currentPinned;
     conversation.projectName = savedProjectName;
     conversation.projectPath = savedProjectPath;
     conversation.cloudId = aiService.getConversationId();
-
-    for (size_t i = 0; i < messages.size(); ++i) {
-        const auto& m = messages[i];
-        if ((m.role != "user" && m.role != "assistant") || m.notice)
-            continue;
-        conversation.hasSong = conversation.hasSong || songMarkerFor(m).isNotEmpty();
-        conversation.messages.push_back(editVersions_->toLocal(messages, i, conversation.updatedAt));
-        conversation.hasVersions = conversation.hasVersions || !conversation.messages.back().versions.empty();
-    }
+    SavedChat::capture(*this, conversation);
 
     const int retentionDays =
         appProperties.getUserSettings()->getIntValue("historyRetentionDays", LocalHistoryStore::kDefaultRetentionDays);
@@ -369,25 +364,7 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             if (self == nullptr || !ok)
                 return;
 
-            std::vector<std::pair<juce::String, juce::String>> pairs;
-            for (const auto& m : conversation.messages)
-                pairs.push_back({m.role, m.content});
-            self->agentAsks_->cleared();
-            self->resetFollowUps(localId);
-            self->replayMessagesFrom(pairs);
-            self->editVersions_->restoreAll(conversation.messages);
-            // The model never sees the saved time or the saved song card.
-            for (auto& pair : pairs) {
-                takeDurationMarker(pair.second);
-                takeSongMarker(pair.second);
-            }
-
-            // The model gets the restored turns back, verbatim: a stored assistant answer keeps
-            // its fenced json block unsplit, exactly as the service's own history holds it.
-            std::vector<AIProvider::Message> turns;
-            for (const auto& pair : pairs)
-                turns.push_back({pair.first, pair.second});
-            self->aiService.setHistory(turns);
+            SavedChat::replay(*self, conversation, localId);
 
             // Adopt the restored id so subsequent local (and, for a Pro restore, cloud) saves
             // continue THIS conversation instead of starting a new one.

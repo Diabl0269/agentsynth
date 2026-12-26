@@ -81,13 +81,13 @@ The group tabs and the Recorded switches are gone from the card (layout revision
 
 - **Grid.**
   - Four pads a row, pad 1 top left. Pads are 44 px tall up to 16 pads, 38 px above.
-  - Each pad shows a colour dot (`drumLaneForPitch`, the drum machine's lane colours) and a kind mark in the accent: a
+  - Each pad shows its [colour](#a-pads-colour) as a dot and a kind mark in the accent: a
     wave for a file, piano keys for an instrument (both 12 px wide, at the same place).
   - The pad's name sits under them, cut with an ellipsis.
   - The picked pad has an accent ring that slides 120 ms to a new pick. A sound dropped on a pad does not slide it: the
     drop target's outline (same rectangle and 2 px stroke as the ring) becomes the ring in place.
 - **Mouse and keys.**
-  - A click plays the pad (a 120 ms flash) and picks it.
+  - A click plays the pad (it [lights](#hit-light)) and picks it.
   - Shift+click and the arrow keys pick it without a sound. The caption then says "Closed hat picked (no sound)" for
     about two seconds.
   - Home/End go to the first and last pad. Space and Return play the picked pad.
@@ -99,7 +99,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
     play this sound" over a pad.
   - Otherwise a one-line hint: "Click to play, right-click for a sound".
 - **Controls.**
-  - The picked pad's dot, name and **Plays on**: a note field (`CardStepper`, id `drumPadNote`) with the MIDI note that
+  - The picked pad's dot, name and **Trigger key**: a note field (`CardStepper`, id `drumPadNote`) with the MIDI note that
     triggers the pad, as a drum map's input note, e.g. "D1 (38)". It is the key a keyboard, a clip or a controller
     sends to strike the pad, never the pitch the drum makes (Tune does that). Up/Down/Left/Right step it, a double-click
     or Return types a note ("C1", "c#2" or "38"; text that is no note changes nothing), Cmd-click resets it to the pad's
@@ -107,7 +107,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
     `DrumKitPadsSection::setPadNoteUndoably`, `synth::drums::parseNote`.
   - The **Sound** row: what the pad plays ("Snare, built-in", "kick.wav, audio file", "Pluck 1, instrument") on a
     button that opens the Sound menu, plus Open for an instrument pad. See [A pad's sound](#a-pads-sound).
-  - Then Level, Tune and Decay, plus Start for a file pad or Plays pitch for an instrument pad. The panel's height is
+  - Then Level, Tune and Decay, plus Start for a file pad or Sound's pitch for an instrument pad. The panel's height is
     the same for every pad.
   - Decay dims while the pad plays a recording or an instrument.
   - The last row is the **Tune scale** (`FollowKeyField`, id `drumPadTuneScale`): the key Tune lands on, "No scale · own" by
@@ -124,7 +124,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
     `easeOutCubic`; the parameter itself is final at once. A second pick or an undo mid-glide goes on from the value
     drawn. No in-between or old value is ever written to a parameter: a press, wheel turn or value key on a knob
     mid-glide first lands it on the parameter's value, so the gesture works from the real value. Level, Tune and Decay slide sideways when the new
-    pad's kind changes the column widths (a file pad has a fourth column); Start, Plays pitch and Open fade in and out
+    pad's kind changes the column widths (a file pad has a fourth column); Start, Sound's pitch and Open fade in and out
     in place (160 ms in, 110 ms out). The picked pad's mod ring fades in as the old pad's fades out and follows the
     glide. Under Reduce Motion the values land at once and the knobs fade in over 80 ms from a floor of 20%; with
     Animations Off, or off screen, everything is instant. Undo and redo of a knob change glide the same way
@@ -140,16 +140,62 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - A pick announces "Snare picked".
   - The panel is the group "Snare controls", and its knobs read "Level: Snare".
   - Escape on a knob returns focus to the grid.
-  - Plays on is a stepper like Pads, named "Plays on key for Snare"; the Tune scale field is named "Tune scale, own key" or
-    "Tune scale, following song key". Both are Tab stops with the shared focus ring (Tab goes Plays on, Sound, the knobs,
+  - Trigger key is a stepper like Pads, named "Trigger key for Snare"; the Tune scale field is named "Tune scale, own key" or
+    "Tune scale, following song key". Both are Tab stops with the shared focus ring (Tab goes Trigger key, Sound, the knobs,
     Show on card, then Tune scale).
   - The Sound button reads "Sound for Snare, Pluck 1, instrument"; Return or Space opens its menu. Open reads "Open
-    Pluck 1 on the canvas". Plays pitch is a stepper like Pads.
+    Pluck 1 on the canvas". Sound's pitch is a stepper like Pads.
   - Shift+F10 (or the context-menu key) on the grid opens the picked pad's menu.
 - **Test mode.** The grid (`drumPads`) reports `padCount`, `pickedPad`, `lastPlayedPad` (1-based, 0 for none),
   `pickedName`, `pickedKind`, `pickedSound`, `visiblePads` (the shown ones), `soundOutline` (a sound drag is over the card) and `dropTargetPad`.
-  The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Plays pitch is `drumPadPitch`, Plays on is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
-  The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`.
+  `padHits` ("1:4,3:1": pad and how often it has been struck) and `litPads` follow the [hit light](#hit-light); the
+  drum machine's `drumRowLights` reports `rowHits` and `litRows` by note.
+  The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Sound's pitch is `drumPadPitch`, Trigger key is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
+  The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`, `drum-kit-follow-key.yaml`. The grid also reports `padNotes` ("2:F#1*": pad, note, * where the key moved it); the switch is `drumFollowSongKey`, the tick `drumPadFollowKey`, the Root field `drumPadRoot`.
+
+## Following the song key
+
+The **Follow song key** switch (parameter `followSongKey`) makes each tonal pad play the note of the song key nearest
+its own, halfway going down, with the same `MusicalScale::snapPitch` the sequencers and Fit to key use.
+
+- **What moves.** An instrument pad (its Sound's pitch plus Tune), the built-in drums with a clear fundamental (kick,
+  toms, snare body) and a file pad that has a **Root** note. Rim, clap, hats, cymbals, cowbell and recorded kit sounds
+  stay put. A file pad's Root is filled from a note in the file's name ("vox A#3") when the file is chosen.
+- **Per hit, nothing is written.** The shift is added when the pad is struck; the stored pitch and Tune never change, so
+  switching off brings every note back. An instrument pad's note-off uses the pitch its strike sent, so a key change
+  while it rings still ends it. With no song key every pad plays its own note.
+- **Defaults.** On for a kit that is added (by hand or by AI); off for any saved kit without the value (a project,
+  preset, snippet or undo state from before), so old work renders the same.
+- **Per pad.** **Follow key** (the card or the pad menu) opts a pad out; saved only when off.
+- **On the card.** The switch row above the pads names the key ("No key", or "Off" with the switch off) and glows once
+  when the key changes. A following tile shows the note it sounds, in the accent when the key moved it. The picked pad
+  reads "F3 → E3", or why it stays put ("No pitch", "Recorded", "Set root"). The Tune scale row dims while the song key
+  decides the picked pad's note. The caption names two instrument pads the key put on one note.
+
+## Hit light
+
+A pad that is struck lights in its dot colour, and so does its row name in the drum machine. Every way of striking a
+pad counts: a clip, a keyboard or controller, a click, and pads that play a built-in drum, a file, a recording or an
+instrument module.
+
+- **Brightness** follows velocity (a soft hit still shows). The light is full at once and fades over 200 ms. It follows
+  the hit, not the sound: a long cymbal does not stay lit, and nothing is lit after Stop.
+- **Settings.** Reduce Motion: held 60 ms, faded over 80 ms. Animations Off: flat for 150 ms, no fade (the light is
+  information, so it is not switched off).
+- **A click** lights at once; the sound's own hit a moment later keeps the brighter level, so there is no second blink.
+- **Readability.** The fill goes only as far toward the pad's colour as keeps the name readable; a rim in the pad's
+  colour carries the rest, and a band of the pad's surface keeps the picked ring apart from the light.
+- **Hidden pads** light the caption softly while it speaks of them ("4 hidden pads keep their sounds", "2 hidden").
+- **The drum machine** lights the row name of every shown pad on the struck note. The Sampler has no pads and no light.
+- **Counters.** The audio thread publishes one lock-free word per pad, hit count and velocity together
+  (`DrumPadHits.h`), written where every strike passes (`DrumKitModule::triggerPad`). A muted or bypassed kit counts
+  nothing.
+- **UI.** `HitLights` (`UI/Layout/HitLight.h`) reads those words once per display frame while its component is on
+  screen, takes what it finds first as already seen (opening a project lights nothing) and repaints only the pad or row
+  whose light changed. Tests: `DrumKitPadHitTests.cpp`, `DrumKitPadLightTests.cpp`; scenarios `drum-hit-light*.yaml`.
+
+The grid stands 6 px out of its pads on every side (`DrumPadGrid::kRingRoom`), so its keyboard focus ring goes round
+the pads instead of over them.
 
 ## Mod cables
 
@@ -179,10 +225,28 @@ glides the ends between the knob and that place, starting when the panel's knobs
 under Reduce Motion, at once under Animations Off).
 Scenario: `Tools/ui-verify/scenarios/drum-kit-pad-cable.yaml`.
 
+## A pad's colour
+
+A pad's colour belongs to the pad, never to its sound. Until the person picks one it is the colour of the drum its slot
+holds in a new kit (`synth::ui::defaultPadColour`), so swapping the Snare's sound, loading a kit or Reset to kit sound
+leaves it. The card's dot, the picked pad's swatch and the drum machine's row all read one function,
+`synth::ui::padColour`.
+
+- **Change it** with the swatch beside the picked pad's name, **Change colour...** in the pad menu or the drum machine's
+  row menu, or the recolour key (Alt+C) with focus on the pads, the pad's controls or a row
+  ([Recolour Focused Item](../control/recolour-focused-item.md)). The shared colour picker previews live; closing it is
+  one undo step, and closing on the colour it opened with records nothing. A row edit colours every shown pad on the
+  row's note; a row with two such pads shows the first one's colour.
+- **Use the default colour** (both menus) goes back.
+- Only a picked colour is saved (`"colour"` on the pad). A project saved before pads had colours therefore opens with
+  each pad in its slot's colour, including a pad whose sound had been swapped.
+- An undo or redo eases the dot, the swatch and the row to the restored colour.
+
 ## A pad's sound
 
 The Sound row's button opens the **Sound menu** (`DrumPadSoundMenu`). Right-click on a pad, or Shift+F10 on the grid,
-opens the **pad menu**: Play, Replace from file..., Reset to kit sound, Hide pad (H; Show pad when the pad is hidden),
+opens the **pad menu**: Play, Replace from file..., Reset to kit sound, [Change colour... and Use the default
+colour](#a-pads-colour), Hide pad (H; Show pad when the pad is hidden),
 Show all pads (enabled while a pad is hidden; "Hide the 3 again" while the Show all chip is lit), then the same groups
 inline. The current choice
 has a tick.
@@ -224,7 +288,7 @@ drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
 An instrument pad sends a note to its module instead of playing a sound of its own. Choosing "Note only" was
 deliberate: the graph does not change, and the module plays wherever its cables already go.
 
-- **The note.** Pitch is the pad's Plays pitch (default C3, 60) plus Tune rounded to semitones; velocity is Level
+- **The note.** Pitch is the pad's Sound's pitch (default C3, 60) plus Tune rounded to semitones; velocity is Level
   times the hit's velocity. Decay does not apply. The note-off is sent when the hit's note ends, or 0.25 s after a
   click on the card (`kAuditionHoldSeconds`). A second hit releases the first note before it starts.
 - **Delivery.** Each module has a `NoteInbox` (`Source/Modules/NoteInbox.h`): a lock-free FIFO that
@@ -249,17 +313,27 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   and the pad is silent.
 - **Open** selects the module's card and centres the canvas on it (or on its collapsed macro).
 - **The link shows on the canvas.** While the pointer is on an instrument pad, or the pad was reached with the arrow
-  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets an accent ring:
-  2 px on the card's own corners with a faint wash outside it (`PadTargetMark`, on the canvas beside the card, so it
+  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets a glowing accent ring: a 2 px line round the card's edge, on its own corners, with a 4 px
+  wash at 0.25 alpha spreading outward, the same painter (`paintAccentGlow`, `UI/Graph/AccentGlow.h`) as the folded macro's cable-drop
+  hint (`PadTargetMark`, on the canvas beside the card, so it
   follows zoom and pan; it takes no clicks and is not in the accessibility tree, since the pad's name already says what
   it plays). A module in a folded macro rings that macro's card. The ring fades in (160 ms) and out (110 ms) with
   `FadeVisibility`, 80 ms under Reduce Motion, at once with Animations Off; it never slides: pointing from one
   instrument pad to another whose module is elsewhere fades one ring out while the other fades in. Pointing does not
-  select the card or move the canvas; only Open does. Why a ring and no cable: Reason and VCV Rack draw a gate cable
+  select the card or move the canvas; only Open does. Why a ring and no cable by default: Reason and VCV Rack draw a gate cable
   because they are racks of jacks; Ableton's Drum Rack, Bitwig's Drum Machine and Maschine show what a pad plays by its
   name or a chooser. The pad keeps the note link (no cable, so the track's whole chain still hears it) and the ring
   shows where it goes. Tests: `DrumKitPadsCardTests` (pointer, keys, folded macro, fades); scenario
   `drum-kit-pad-rings-its-instrument.yaml`.
+- **A cable instead of only the ring (optional).** The preference "Drum Kit: draw a cable from a pad to its
+  instrument" (Preferences, Graph behaviour; also by name in Cmd+K; setting `drumPadTargetCable`, off by default)
+  adds a cable from the pad's right edge to the card's left edge whenever the ring shows; the glow stays. It is a
+  picture, not a patch connection: nothing is added to the graph, the project or undo, and it takes no clicks. It
+  wears the colour a MIDI cable from the kit would, draws out and pulls back with the motion of every other cable
+  (`CableRetractAnimator`, so Animations and Reduce Motion rule it), follows a moved card, and ends on the folded
+  macro's card when the module is folded away. Turning the preference off while pointing pulls it back. A canvas
+  scrolled so that the pad or the card is out of view shows the part of the cable in view. Code:
+  `DrumKitPads/PadTargetCable.{h,cpp}`; tests: `DrumKitPadsCardTests`; scenario `drum-kit-pad-target-cable.yaml`.
 - Bypass, stop and all-notes-off release every held instrument note.
 
 ### Dropping a sound on a pad

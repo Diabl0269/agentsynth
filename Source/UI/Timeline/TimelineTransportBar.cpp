@@ -1,33 +1,42 @@
 #include "TimelineTransportBar.h"
 #include "Transport/Metronome.h"
 #include "Transport/MetronomeOptions.h"
+#include "Transport/TapTempo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
+#include "UI/Timeline/TransportReadout.h"
+#include "UI/Timeline/TransportRowFold.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
 
 namespace {
-// 26 (was 22): timeline-panel button-size sweep, paired with growing
-// Metrics::timelineTransportBarHeight (28->34) so the glyphs actually render larger instead of
-// being clamped straight back down by resized()'s `min(kButtonSize, bounds.getHeight())`.
-constexpr int kButtonSize = 26;
-// Inter-control spacing. Widened from 4 px: the row read as one dense block of glyphs rather than
-// four separate buttons. Group separations are kGap * 2.
-constexpr int kGap = 7;
-// The bar's own padding inside its strip. This is plain breathing room — kept tight vertically so
-// the square buttons get as much of the 34 px strip as possible.
+// Every button is a neutral chip (neutralChipSpec) with this much between two of a group; groups stand kGroupGap apart.
+constexpr int kButtonGap = 4;
+constexpr int kGroupGap = 12;
+constexpr int kGap = 7; // between the readouts
+// The bar's own padding inside its strip.
 constexpr int kEdgePaddingX = 4;
 constexpr int kEdgePaddingY = 2;
 constexpr int kBpmLabelWidth = 52;
 constexpr int kTimeSigLabelWidth = 40;
 constexpr int kSongKeyFieldWidth = 132;
-constexpr int kReadoutWidth = 92;
+// Wide enough for the clock line ("00:10.3 / 03:25") in every mode, so switching the display moves nothing beside it.
+constexpr int kReadoutWidth = 124;
+// How long the Tap button stays lit after a tap: one short flash, however fast the taps come.
+constexpr int kTapFlashMs = 160;
+// How often a tap key that is still down is checked for its release.
+constexpr int kTapKeyPollMs = 15;
+// The tempo digits ease to a tapped value over this long.
+constexpr double kBpmEaseMs = 160.0;
 // The design system's space unit: the gap a label keeps to the control it names.
 constexpr int kCaptionGap = 6;
 // The tempo and time signature labels stop this far above the bar's bottom edge, which with the 2 px inset of the
@@ -53,32 +62,42 @@ double beatsPerBarFrom(int numerator, int denominator) noexcept {
 
 //==============================================================================
 TimelineTransportBar::GlyphButton::GlyphButton(const juce::String& name, Glyph glyph)
-    : synth::ui::midilearn::RightClickSafeButton<synth::ui::IconButton>(name, synth::theme::Glyph::Play,
-                                                                        synth::ui::IconButton::Style::Framed)
+    : synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>>(name)
     , glyph_(glyph) {
-    using synth::theme::Glyph;
-    switch (glyph) {
-    case GlyphButton::Glyph::PlayStop:
-        setGlyph(Glyph::Play);
-        setGlyphWhenOn(Glyph::Stop);
-        break;
-    case GlyphButton::Glyph::Record:
-        setGlyph(Glyph::RecordIdle);
-        setGlyphWhenOn(Glyph::RecordOn);
-        // Record is the exception to "lit == accent": engaged is always kRecordRedArgb, whatever the
-        // theme says.
-        setOnColour(juce::Colour(kRecordRedArgb));
-        break;
-    case GlyphButton::Glyph::Loop:
-        setGlyph(Glyph::Loop);
-        break;
-    case GlyphButton::Glyph::Metronome:
-        setGlyph(Glyph::Metronome);
-        break;
-    case GlyphButton::Glyph::ReturnToStart:
-        setGlyph(Glyph::ReturnToStart);
-        break;
+    setCaption({});
+    setLook(ToolbarButtonLook::Neutral);
+    setLayout(ToolbarButtonLayout::Inline);
+    // Record is the exception to "lit == accent": engaged is always kRecordRedArgb, whatever the theme says.
+    if (glyph == Glyph::Record)
+        setLitColour(juce::Colour(kRecordRedArgb));
+}
+
+void TimelineTransportBar::GlyphButton::paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink,
+                                                      bool lit) const {
+    using Shape = synth::theme::Glyph;
+    if (glyph_ == Glyph::Tap) {
+        g.setColour(ink);
+        g.setFont(theme::AppLookAndFeel::uiSemiBoldFont(neutralChipSpec(ToolbarButtonLayout::Inline).captionSize));
+        g.drawText("Tap", cell, juce::Justification::centred, false);
+        return;
     }
+    const auto shape = [this, lit] {
+        switch (glyph_) {
+        case Glyph::PlayStop:
+            return lit ? Shape::Stop : Shape::Play;
+        case Glyph::Record:
+            return lit ? Shape::RecordOn : Shape::RecordIdle;
+        case Glyph::Loop:
+            return Shape::Loop;
+        case Glyph::Metronome:
+            return Shape::Metronome;
+        case Glyph::ReturnToStart:
+        case Glyph::Tap:
+            break;
+        }
+        return Shape::ReturnToStart;
+    }();
+    synth::theme::paintGlyph(g, shape, cell, ink);
 }
 
 //==============================================================================
@@ -105,7 +124,9 @@ void TimelineTransportBar::BpmDragLabel::mouseDrag(const juce::MouseEvent& e) {
 TimelineTransportBar::~TimelineTransportBar() = default;
 
 TimelineTransportBar::TimelineTransportBar()
-    : metronomeOptions_(std::make_unique<MetronomeOptions>()) {
+    : readout_(std::make_unique<TransportReadout>())
+    , tapEstimator_(std::make_unique<synth::TapTempo>())
+    , metronomeOptions_(std::make_unique<MetronomeOptions>()) {
     addAndMakeVisible(returnToStartButton_);
     returnToStartButton_.setComponentID("timelineTransportReturnToStart");
     returnToStartButton_.setTitle("Return to Start");
@@ -139,7 +160,7 @@ TimelineTransportBar::TimelineTransportBar()
     recordButton_.setTitle("Record");
     recordButton_.setComponentID("timelineTransportRecord");
     recordButton_.setClickingTogglesState(false); // the owner is authoritative — see setRecordingState
-    recordButton_.setTooltip("Record (arms the first armed track; implies Play)");
+    recordButton_.setTooltip("Record (records onto the armed tracks; implies Play)");
     recordButton_.onClick = [this] {
         if (onRecordToggled)
             onRecordToggled(!recordButton_.getToggleState());
@@ -159,8 +180,8 @@ TimelineTransportBar::TimelineTransportBar()
 
     // The bar's own mouseDown() is the right-click MIDI Learn menu (TimelineTransportBarMidiLearn.cpp): it only hears
     // a glyph button's click when it is registered on the button, or no menu opens.
-    for (GlyphButton* button :
-         std::initializer_list<GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
+    for (GlyphButton* button : std::initializer_list<GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_,
+                                                                   &metronomeButton_, &tapButton_})
         button->addMouseListener(this, false);
 
     addAndMakeVisible(metronomeButton_);
@@ -183,7 +204,9 @@ TimelineTransportBar::TimelineTransportBar()
     addAndMakeVisible(bpmLabel_);
     bpmLabel_.setComponentID("timelineTransportBpmLabel");
     bpmLabel_.setJustificationType(juce::Justification::centred);
-    bpmLabel_.setTooltip("Tempo at the playhead (double-click to type, drag to scrub - hold Shift for fine)");
+    bpmLabel_.setTitle("Tempo");
+    bpmLabel_.setTooltip("Tempo at the playhead (double-click or Space to type, Return to tap, drag to scrub - hold "
+                         "Shift for fine)");
     bpmLabel_.setEditable(false, true, false); // double-click to edit, same idiom as the track-name label
     bpmLabel_.setText(formatBpm(120.0), juce::dontSendNotification);
     bpmLabel_.onTextChange = [this] {
@@ -193,6 +216,7 @@ TimelineTransportBar::TimelineTransportBar()
 
     addAndMakeVisible(timeSigLabel_);
     timeSigLabel_.setComponentID("timelineTransportTimeSigLabel");
+    timeSigLabel_.setTitle("Time signature");
     timeSigLabel_.setJustificationType(juce::Justification::centred);
     timeSigLabel_.setTooltip("Time signature at the playhead (double-click to type as N/D)");
     timeSigLabel_.setEditable(false, true, false);
@@ -220,12 +244,54 @@ TimelineTransportBar::TimelineTransportBar()
         }
     };
 
-    addAndMakeVisible(songKeyField_);
+    addAndMakeVisible(tapButton_);
+    tapButton_.setComponentID("timelineTransportTap");
+    tapButton_.setTitle("Tap tempo");
+    tapButton_.setDescription("Tap in time with the song to set the tempo");
+    tapButton_.setClickingTogglesState(false); // the toggle state is the one-shot flash after a tap
+    tapButton_.setMouseClickGrabsKeyboardFocus(false);
+    tapButton_.setTriggeredOnMouseDown(true); // a tap is timed from the press, not from how long it was held
+    tapButton_.onClick = [this] { tapTempo(); };
+    refreshTapTooltip();
 
-    // The labels and buttons are centred in the strip at different heights, which would sort them by top edge.
-    synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                     &metronomeButton_, &bpmLabel_, &timeSigLabel_, &songKeyField_});
+    addAndMakeVisible(songKeyField_);
+    songKeyField_.popupAnchor = [this] { return foldedAnchor ? foldedAnchor() : nullptr; };
+
+    addAndMakeVisible(*readout_);
+    readout_->onClick = [this] { cycleTimeDisplayMode(); };
+    readout_->setDescription("Shows the playhead position. Press to switch between bars, clock time and both");
+    refreshReadoutTooltip();
+
+    // An editor opened mid-ease starts from the tempo itself, and the ease must not write under it.
+    bpmLabel_.onEditorShow = [this] {
+        if (!bpmAnim_.isRunning())
+            return;
+        bpmAnim_.stop();
+        if (auto* editor = bpmLabel_.getCurrentTextEditor())
+            editor->setText(formatBpm(currentBpmForDrag()), false);
+    };
+
+    applyReadingOrder();
     refreshMetronomeTooltip();
+}
+
+void TimelineTransportBar::setFollowButton(juce::Component& button) {
+    followButton_ = &button;
+    addAndMakeVisible(button);
+    applyReadingOrder();
+    resized();
+}
+
+// The labels and buttons are centred in the strip at different heights, which would sort them by top edge.
+void TimelineTransportBar::applyReadingOrder() {
+    if (auto* follow = followButton_.getComponent())
+        synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                         &metronomeButton_, follow, &bpmLabel_, &tapButton_, &timeSigLabel_,
+                                         &songKeyField_, readout_.get()});
+    else
+        synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                         &metronomeButton_, &bpmLabel_, &tapButton_, &timeSigLabel_, &songKeyField_,
+                                         readout_.get()});
 }
 
 //==============================================================================
@@ -236,6 +302,7 @@ double TimelineTransportBar::currentBpmForDrag() const noexcept {
 void TimelineTransportBar::applyDraggedBpm(double anchorBpm, float deltaY) {
     if (transport_ == nullptr)
         return;
+    bpmAnim_.stop(); // the drag is the digits' own feedback
     const double newBpm = anchorBpm + (double)(deltaY / kBpmDragPixelsPerStep);
     transport_->setBpmAt(transport_->getPositionSnapshot().ppq, newBpm);
     const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, newBpm);
@@ -265,6 +332,10 @@ void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties*
     auto* settings = appProperties_->getUserSettings();
     pendingMetronomeEnabled_ = settings->getBoolValue(kMetronomeEnabledKey, false);
     countInBars_ = juce::jlimit(0, 2, settings->getIntValue(kCountInBarsKey, 0));
+    timeDisplayMode_ = timeDisplayModeFromString(settings->getValue(kTimeDisplayModeKey, "bars"));
+    refreshReadoutTooltip();
+    if (onTimeDisplayModeChanged)
+        onTimeDisplayModeChanged(timeDisplayMode_);
 
     metronomeButton_.setToggleState(pendingMetronomeEnabled_, juce::dontSendNotification);
     refreshMetronomeTooltip();
@@ -315,8 +386,14 @@ void TimelineTransportBar::updateFromTransport(const synth::TransportService::Po
     // Never stomp on an in-progress edit: juce::Label::setText() unconditionally discards any open
     // editor's contents (see Label::hideEditor's call site), so a poll landing mid-keystroke would
     // otherwise fight the user's own typing.
-    if (!bpmLabel_.isBeingEdited())
-        bpmLabel_.setText(formatBpm(snapshot.bpm), juce::dontSendNotification);
+    // A tempo that moved by a whole BPM or more under the label (an undo or redo, a tap series, a MIDI mapping) eases
+    // there; a drag moves the label itself, and a smaller change just lands.
+    if (!bpmLabel_.isBeingEdited() && !bpmAnim_.isRunning()) {
+        if (!bpmLabel_.isMouseButtonDown() && std::abs(bpmLabel_.getText().getDoubleValue() - snapshot.bpm) >= 1.0)
+            easeBpmTo(snapshot.bpm);
+        else
+            bpmLabel_.setText(formatBpm(snapshot.bpm), juce::dontSendNotification);
+    }
     if (!timeSigLabel_.isBeingEdited())
         timeSigLabel_.setText(formatTimeSig(snapshot.timeSigNumerator, snapshot.timeSigDenominator),
                               juce::dontSendNotification);
@@ -331,14 +408,142 @@ void TimelineTransportBar::updateFromTransport(const synth::TransportService::Po
     repaintArmedMidiLearnOutline();
 }
 
+// The clock line reads the tempo map (so a tempo change or ramp keeps it true), the song length is the end of the last
+// clip. A readout that shows bars alone never touches the map.
+juce::StringArray TimelineTransportBar::linesFor(TimeDisplayMode mode,
+                                                 const synth::TransportService::PositionSnapshot& snapshot) const {
+    const auto bars = formatBarBeat(snapshot.ppq, snapshot.timeSigNumerator, snapshot.timeSigDenominator,
+                                    snapshot.barStartPpq, snapshot.barIndex);
+    double positionSeconds = 0.0;
+    double lengthSeconds = 0.0;
+    if (mode != TimeDisplayMode::Bars && transport_ != nullptr) {
+        const auto& map = transport_->getTempoMap();
+        positionSeconds = map.secondsFromBeat(std::max(0.0, snapshot.ppq));
+        if (songEndBeat)
+            lengthSeconds = map.secondsFromBeat(std::max(0.0, songEndBeat()));
+    }
+    return readoutLinesFor(mode, bars, positionSeconds, lengthSeconds);
+}
+
 void TimelineTransportBar::refreshReadout(const synth::TransportService::PositionSnapshot& snapshot) {
-    const juce::String text = formatBarBeat(snapshot.ppq, snapshot.timeSigNumerator, snapshot.timeSigDenominator,
-                                            snapshot.barStartPpq, snapshot.barIndex);
-    if (text == lastReadoutText_)
+    if (readout_->setLines(linesFor(timeDisplayMode_, snapshot)))
+        ++readoutRepaintCount_;
+}
+
+void TimelineTransportBar::setTimeDisplayMode(TimeDisplayMode mode) {
+    if (mode == timeDisplayMode_)
         return;
-    lastReadoutText_ = text;
+    timeDisplayMode_ = mode;
+    if (appProperties_ != nullptr && appProperties_->getUserSettings() != nullptr) {
+        appProperties_->getUserSettings()->setValue(kTimeDisplayModeKey, timeDisplayModeToString(mode));
+        appProperties_->saveIfNeeded();
+    }
+    readout_->switchLines(linesFor(mode, transport_ != nullptr ? transport_->getPositionSnapshot()
+                                                               : synth::TransportService::PositionSnapshot{}));
     ++readoutRepaintCount_;
-    repaint(readoutBounds_);
+    refreshReadoutTooltip();
+    if (onTimeDisplayModeChanged)
+        onTimeDisplayModeChanged(mode);
+}
+
+void TimelineTransportBar::setReadoutShortcut(const juce::String& key) {
+    readoutKey_ = key;
+    refreshReadoutTooltip();
+}
+
+void TimelineTransportBar::refreshReadoutTooltip() {
+    readout_->setTitle("Position display: " + timeDisplayModeName(timeDisplayMode_));
+    readout_->setTooltip(
+        formatShortcutHint("Position: " + timeDisplayModeName(timeDisplayMode_).toLowerCase() + ". Click to show " +
+                               timeDisplayModeName(nextTimeDisplayMode(timeDisplayMode_)).toLowerCase(),
+                           readoutKey_));
+}
+
+//=======================================================================}
+
+//==============================================================================
+std::optional<double> TimelineTransportBar::tapTempo() {
+    const double nowMs = tapClock_ ? tapClock_() : juce::Time::getMillisecondCounterHiRes();
+    const auto estimate = tapEstimator_->tap(nowMs);
+    if (tapEstimator_->tookTapAt(nowMs))
+        flashTapButton(); // every tap that counts, the first of a series included
+    if (!estimate.has_value() || transport_ == nullptr)
+        return std::nullopt;
+    const double bpm =
+        std::round(juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, *estimate) * 10.0) /
+        10.0;
+    const auto before = transport_->getDocumentState();
+    transport_->setBpmAt(transport_->getPositionSnapshot().ppq, bpm);
+    // Only a tap that changed something leaves a step to fold: an unclaimed id would catch a later edit.
+    if (!(transport_->getDocumentState() == before))
+        unclaimedTapSeries_ = tapEstimator_->seriesId();
+    easeBpmTo(bpm);
+    return bpm;
+}
+
+void TimelineTransportBar::cycleTimeDisplayMode() { setTimeDisplayMode(nextTimeDisplayMode(timeDisplayMode_)); }
+
+juce::String TimelineTransportBar::getReadoutTextForTest() const { return readout_->getText(); }
+
+// A held key auto-repeats, which would read as a tempo of its own: one tap per press.
+std::optional<double> TimelineTransportBar::tapTempoFromKey(int keyCode) {
+    const auto held = [this](int code) { return keyDownProbe_ ? keyDownProbe_(code) : synth::ui::isKeyDown(code); };
+    if (keyCode != 0 && keyCode == heldTapKey_ && held(keyCode))
+        return std::nullopt;
+    heldTapKey_ = keyCode != 0 && held(keyCode) ? keyCode : 0;
+    if (heldTapKey_ != 0)
+        tapKeyRelease_.startTimer(kTapKeyPollMs);
+    return tapTempo();
+}
+
+void TimelineTransportBar::pollHeldTapKey() {
+    if (keyDownProbe_ ? keyDownProbe_(heldTapKey_) : synth::ui::isKeyDown(heldTapKey_))
+        return;
+    heldTapKey_ = 0;
+    tapKeyRelease_.stopTimer();
+}
+
+bool TimelineTransportBar::isTapSeriesActive() const {
+    return tapEstimator_->isSeriesActive(tapClock_ ? tapClock_() : juce::Time::getMillisecondCounterHiRes());
+}
+
+void TimelineTransportBar::setTapShortcut(const juce::String& key) {
+    tapKey_ = key;
+    refreshTapTooltip();
+}
+
+void TimelineTransportBar::refreshTapTooltip() {
+    setGlyphTooltip(tapButton_, formatShortcutHint("Tap tempo: tap in time with the song", tapKey_));
+}
+
+// One short flash per tap: the button lights (its own eased on-state), and goes dark again kTapFlashMs later unless a
+// later tap re-lit it, so a run of taps never leaves it stuck on.
+void TimelineTransportBar::flashTapButton() {
+    tapButton_.setToggleState(true, juce::dontSendNotification);
+    const int generation = ++tapFlashGeneration_;
+    juce::Timer::callAfterDelay(kTapFlashMs,
+                                [safe = juce::Component::SafePointer<TimelineTransportBar>(this), generation] {
+                                    if (safe != nullptr && safe->tapFlashGeneration_ == generation)
+                                        safe->tapButton_.setToggleState(false, juce::dontSendNotification);
+                                });
+}
+
+// The digits ease from what the label shows to the new tempo; the poll leaves the label alone until they land.
+void TimelineTransportBar::easeBpmTo(double bpm) {
+    bpmAnim_.stop();
+    if (bpmLabel_.isBeingEdited())
+        return;
+    const double from = bpmLabel_.getText().getDoubleValue();
+    if (!FadeVisibility::canAnimateIn(this) || std::abs(from - bpm) < 0.05) {
+        bpmLabel_.setText(formatBpm(bpm), juce::dontSendNotification);
+        return;
+    }
+    bpmAnim_.start(
+        bpmUpdater_, motionMs(kBpmEaseMs, FadeVisibility::kReducedMs), easeOutCubic,
+        [this, from, bpm](float t) {
+            bpmLabel_.setText(formatBpm(from + (bpm - from) * (double)t), juce::dontSendNotification);
+        },
+        [this, bpm] { bpmLabel_.setText(formatBpm(bpm), juce::dontSendNotification); });
 }
 
 //==============================================================================
@@ -383,66 +588,84 @@ juce::String TimelineTransportBar::formatBarBeat(double ppq, int tsNumerator, in
 }
 
 //==============================================================================
+int TimelineTransportBar::getFixedWidth() const {
+    const int cell = (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell;
+    return 2 * kEdgePaddingX + cell + kGroupGap + kBpmLabelWidth + kCaptionGap + kGap + kTimeSigLabelWidth;
+}
+
+int TimelineTransportBar::getFoldWidth(const juce::Component& control) const {
+    if (&control == &songKeyField_)
+        return kCaptionGap + kSongKeyFieldWidth;
+    if (&control == readout_.get())
+        return 2 * kGap + kReadoutWidth;
+    if (&control == &tapButton_)
+        return (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell;
+    return (int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell + kButtonGap;
+}
+
+std::vector<juce::Component*> TimelineTransportBar::getFoldableControls() const {
+    auto* self = const_cast<TimelineTransportBar*>(this);
+    std::vector<juce::Component*> controls{&self->returnToStartButton_, &self->recordButton_, &self->loopButton_,
+                                           &self->metronomeButton_,     &self->tapButton_,    &self->songKeyField_,
+                                           self->readout_.get()};
+    if (followButton_ != nullptr)
+        controls.push_back(followButton_.getComponent());
+    return controls;
+}
+
 void TimelineTransportBar::resized() {
     auto bounds = getLocalBounds().reduced(kEdgePaddingX, kEdgePaddingY);
 
-    // Buttons stay SQUARE and centred in their slot: the glyphs are drawn inside a square, and a
-    // wide-but-short slot is exactly what squashed them before. Never taller than the strip allows.
-    const int buttonSize = std::min(kButtonSize, bounds.getHeight());
-    auto placeButton = [&bounds, buttonSize](juce::Component& button) {
-        button.setBounds(bounds.removeFromLeft(buttonSize).withSizeKeepingCentre(buttonSize, buttonSize));
+    // A control arriving or leaving takes only its present part of the room, gap included, and the others follow.
+    const auto presence = [this](const juce::Component& c) { return foldPresence ? foldPresence(c) : 1.0f; };
+    // Whole or not at all: a very narrow bar drops what no longer fits, last first, rather than cutting it.
+    const auto take = [&bounds](int width) {
+        if (bounds.getWidth() >= width)
+            return bounds.removeFromLeft(width);
+        bounds.removeFromLeft(bounds.getWidth());
+        return bounds;
+    };
+    const auto centred = [](juce::Rectangle<int> slot, int height) {
+        return slot.withSizeKeepingCentre(slot.getWidth(), height);
     };
 
-    placeButton(returnToStartButton_);
-    bounds.removeFromLeft(kGap);
-    placeButton(playStopButton_);
-    bounds.removeFromLeft(kGap);
-    placeButton(recordButton_);
-    bounds.removeFromLeft(kGap);
-    placeButton(loopButton_);
-    bounds.removeFromLeft(kGap * 2);
-
-    // The metronome stands alone (its options and the count-in are under its corner menu), a group gap either side.
-    placeButton(metronomeButton_);
-    bounds.removeFromLeft(kGap * 2);
+    // The playback buttons: what the song does while it plays. The metronome's options and count-in are under its
+    // corner menu; Follow is the panel's, borrowed.
+    const auto spec = neutralChipSpec(ToolbarButtonLayout::Inline);
+    const int buttonHeight = std::min((int)spec.height, getHeight());
+    const int buttonY = (getHeight() - buttonHeight) / 2;
+    for (juce::Component* button :
+         std::initializer_list<juce::Component*>{&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                                 &metronomeButton_, followButton_.getComponent()}) {
+        if (button == nullptr)
+            continue;
+        const float p = presence(*button);
+        const auto slot = take(foldPart((int)spec.iconCell, p)).withY(buttonY).withHeight(buttonHeight);
+        placeInFoldSlot(*button, slot, (int)spec.iconCell, p);
+        bounds.removeFromLeft(foldPart(kButtonGap, p));
+    }
+    bounds.removeFromLeft(kGroupGap - kButtonGap);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
-    bpmLabel_.setBounds(bounds.removeFromLeft(kBpmLabelWidth).withSizeKeepingCentre(kBpmLabelWidth, labelHeight));
-    bounds.removeFromLeft(kGap);
-    timeSigLabel_.setBounds(
-        bounds.removeFromLeft(kTimeSigLabelWidth).withSizeKeepingCentre(kTimeSigLabelWidth, labelHeight));
+    bpmLabel_.setBounds(centred(take(kBpmLabelWidth), labelHeight));
     bounds.removeFromLeft(kCaptionGap);
-    // The field takes what a short bar has left rather than overlapping the time signature.
-    const auto songKeySlot = bounds.removeFromLeft(kSongKeyFieldWidth);
-    songKeyField_.setBounds(
-        songKeySlot.withSizeKeepingCentre(songKeySlot.getWidth(), std::min(24, bounds.getHeight())));
-    bounds.removeFromLeft(kGap * 2);
-
-    readoutBounds_ = bounds.removeFromLeft(kReadoutWidth);
+    const float tap = presence(tapButton_);
+    placeInFoldSlot(tapButton_, take(foldPart((int)spec.iconCell, tap)).withY(buttonY).withHeight(buttonHeight),
+                    (int)spec.iconCell, tap);
+    bounds.removeFromLeft(kGap);
+    timeSigLabel_.setBounds(centred(take(kTimeSigLabelWidth), labelHeight));
+    const float key = presence(songKeyField_);
+    bounds.removeFromLeft(foldPart(kCaptionGap, key));
+    placeInFoldSlot(songKeyField_, centred(take(foldPart(kSongKeyFieldWidth, key)), std::min(24, bounds.getHeight())),
+                    kSongKeyFieldWidth, key);
+    const float position = presence(*readout_);
+    bounds.removeFromLeft(foldPart(kGap * 2, position));
+    placeInFoldSlot(*readout_, take(foldPart(kReadoutWidth, position)), kReadoutWidth, position);
 }
 
 //==============================================================================
-void TimelineTransportBar::paint(juce::Graphics& g) {
-    using namespace synth::theme;
-
-    juce::Colour textMuted;
-    float monoSize = 11.0f;
-    if (auto* lf = dynamic_cast<AppLookAndFeel*>(&getLookAndFeel())) {
-        textMuted = lf->getTheme().colors.textMuted;
-        monoSize = lf->getTheme().type.value + 1.0f;
-    } else {
-        textMuted = juce::Colours::lightgrey;
-    }
-
-    if (readoutBounds_.getWidth() > 0) {
-        g.setColour(textMuted);
-        g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), monoSize, juce::Font::plain));
-        g.drawText(lastReadoutText_, readoutBounds_, juce::Justification::centredLeft, false);
-    }
-}
-
-// The four glyph buttons are children, so the badge/armed-outline overlay must paint OVER
-// them -- paint() above runs BEFORE children paint (ModuleComponent/MixerColumnComponent's own
+// The glyph buttons are children, so the badge/armed-outline overlay must paint OVER
+// them -- paint() runs BEFORE children paint (ModuleComponent/MixerColumnComponent's own
 // overlay is the same paintOverChildren() split, for the same reason).
 void TimelineTransportBar::paintOverChildren(juce::Graphics& g) { paintMidiLearnOverlays(g); }
 
