@@ -11,7 +11,7 @@ namespace synth::ui {
 // engine needs nothing new: the automation applier plays it like any other lane. A routing with no amount
 // lane plays the Attenuverter's own knob value. The lane is only ever created by an edit that also gives it
 // points: an EMPTY lane would make the applier write its range default (0) every block while playing.
-// No GUI in here. docs/timeline/automation.md#amount-lane
+// No GUI in here. docs/timeline/modulators.md#amount-lane
 
 /** The Attenuverter parameter an amount lane drives. */
 inline const juce::String kAmountParamId = "amount";

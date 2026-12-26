@@ -97,7 +97,7 @@ int CustomFilterVoiceCursors::pickShape(const Voice& v, int note, const Settings
     block. The target is read every block, so dragging the shape (or Morph X/Y, for a note with no shape) moves a
     held note with it. A shape index that no longer exists (the shape was deleted) aims at the shared cursor. */
 void CustomFilterVoiceCursors::update(const VoiceInput* in, int numVoices, int numSamples, const Settings& settings,
-                                      const ShapeMap& map, float sharedX, float sharedY) noexcept {
+                                      const ShapeMap& map, float sharedX, float sharedY, float sharedZ) noexcept {
     const double glideSamples =
         (double)juce::jlimit(0.0f, 1.0f, settings.smoothness) * CustomFilterPerNote::kMaxGlideSeconds * sampleRate_;
     for (int i = 0; i < juce::jmin(numVoices, kMaxVoices); ++i) {
@@ -108,10 +108,12 @@ void CustomFilterVoiceCursors::update(const VoiceInput* in, int numVoices, int n
             if (!v.engaged) {
                 v.x = sharedX;
                 v.y = sharedY;
+                v.z = sharedZ;
             }
             v.shape = pickShape(v, note, settings, map);
             v.startX = v.x;
             v.startY = v.y;
+            v.startZ = v.z;
             v.elapsed = 0.0;
             v.engaged = true;
             v.noteStarted = true;
@@ -119,15 +121,18 @@ void CustomFilterVoiceCursors::update(const VoiceInput* in, int numVoices, int n
         if (!v.engaged) {
             v.x = sharedX;
             v.y = sharedY;
+            v.z = sharedZ;
             continue;
         }
         v.elapsed += numSamples;
         const bool onShape = v.shape >= 0 && v.shape < map.count;
         const float tx = onShape ? map.x[v.shape] : sharedX;
         const float ty = onShape ? map.y[v.shape] : sharedY;
+        const float tz = onShape ? (map.z != nullptr ? map.z[v.shape] : 0.5f) : sharedZ;
         const float t = glideSamples <= 0.0 ? 1.0f : (float)juce::jmin(1.0, v.elapsed / glideSamples);
         v.x = v.startX + (tx - v.startX) * t;
         v.y = v.startY + (ty - v.startY) * t;
+        v.z = v.startZ + (tz - v.startZ) * t;
     }
 }
 

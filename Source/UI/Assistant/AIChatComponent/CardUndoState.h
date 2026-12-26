@@ -7,6 +7,8 @@
 
 namespace synth {
 
+class TempoMapData; // Transport/TempoMap.h
+
 // Concern: what an assistant card (edit plan or built song) needs to take its change back and put it back.
 
 /** The live project around one apply, kept with the message for this session. Dropped when a project is opened,
@@ -25,6 +27,7 @@ struct CardUndoHooks {
     std::function<std::vector<planrevert::Conflict>()> probe; // what an Undo would overwrite right now
     std::function<bool(bool keepMine)> undo;                  // true when the project was changed back
     std::function<bool()> applyAgain;                         // true when the change is in the project again
+    const TempoMapData* meter = nullptr;                      // the song's bar lines, for the preview's bar numbers
 };
 
 } // namespace synth

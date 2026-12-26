@@ -5,6 +5,8 @@
 // sees this class. See docs/timeline/piano-roll.md#velocity-strip.
 
 #include "PianoRollComponent.h"
+
+#include "UI/PianoRoll/NoteGlide.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "AppUndoManager.h"
@@ -70,8 +72,22 @@ void PianoRollComponent::initVelocityControls() {
             const bool selected = selection_.contains(note.id);
             const int x = (int)std::llround(beatToX(clip->startBeat + geom.startBeat)) - laneX;
             const auto colour = resolveNoteColourFor(geom.pitch, geom.velocity, selected, note.muted).fill;
-            sticks.push_back({note.id, x, geom.velocity, selected, colour});
+            const auto look = noteGlide_->presence().lookFor(note.id);
+            sticks.push_back({note.id, x, geom.velocity, selected, colour, look.scale, look.alpha});
         }
+        return sticks;
+    };
+    host.leaving = [this] {
+        std::vector<PianoRollVelocityLane::Stick> sticks;
+        const auto* clip = (doc_ != nullptr && clipId_.isValid()) ? doc_->getClip(clipId_) : nullptr;
+        if (clip == nullptr)
+            return sticks;
+        noteGlide_->presence().forEachLeaving([&](const synth::MidiNote& note, bool selected) {
+            const int x = (int)std::llround(beatToX(clip->startBeat + note.startBeat)) - velocityLane_->getX();
+            const auto colour = resolveNoteColourFor(note.pitch, note.velocity, selected, note.muted).fill;
+            const auto look = noteGlide_->presence().lookFor(note.id);
+            sticks.push_back({note.id, x, note.velocity, selected, colour, look.scale, look.alpha});
+        });
         return sticks;
     };
     host.gutterWidth = [this] { return leftGutterWidth(); };

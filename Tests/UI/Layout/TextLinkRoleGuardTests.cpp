@@ -38,12 +38,12 @@ std::string withSibling(const std::map<std::string, std::string>& texts, const s
 } // namespace
 
 TEST(TextLinkRoleGuard, EveryTextButtonNamesARoleUnlessItIsATrueLink) {
-    const auto texts = scan::sourceTexts();
+    const auto& texts = scan::sourceTexts();
     std::set<std::string> seenTrueLinks;
     for (const auto& [file, text] : texts) {
         if (file.rfind("Source/UI/Layout/TextLinkButton", 0) == 0)
             continue;
-        if (!std::regex_search(text, declaration()))
+        if (!scan::mentionsAny(text, {"TextLinkButton"}) || !std::regex_search(text, declaration()))
             continue;
         if (trueLinkFiles().count(file) > 0) {
             seenTrueLinks.insert(file);

@@ -139,6 +139,13 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::editTempoAtPlayhead,
     AppCommands::transportMetronomeOptions,
     AppCommands::toggleTempoLane,
+    // Punch In/Out, appended after the rows above.
+    AppCommands::transportTogglePunch,
+    AppCommands::transportPunchToLoop,
+    AppCommands::transportPunchToSelection,
+    AppCommands::transportClearPunch,
+    AppCommands::transportTapTempo,
+    AppCommands::transportCycleTimeDisplay,
     // buildSelectionStepCommandRows(), appended after the transport rows.
     AppCommands::selectNextModule,
     AppCommands::selectPreviousModule,

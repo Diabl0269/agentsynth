@@ -462,14 +462,17 @@ TEST_F(AudioRenderingTest, SnapshotExternalMidiToOscillator) {
     int oscCh = std::max(osc.getTotalNumInputChannels(), osc.getTotalNumOutputChannels());
     int totalSamples = static_cast<int>(kSampleRate * 0.5);
 
-    // Push MIDI to ExternalMidiModule
+    // Stamped with the current time, as a MIDI driver does: when more than a block passes before the next drain, the
+    // module drops a message stamped before the last one.
     auto midiMsg = juce::MidiMessage::noteOn(1, 60, 1.0f);
+    midiMsg.setTimeStamp(juce::Time::getMillisecondCounterHiRes() * 0.001);
     midiModule.pushMidiMessage(midiMsg);
 
     juce::AudioBuffer<float> result(oscCh, totalSamples);
     result.clear();
 
     int rendered = 0;
+    int noteOns = 0;
     while (rendered < totalSamples) {
         int n = std::min(kBlockSize, totalSamples - rendered);
 
@@ -479,14 +482,23 @@ TEST_F(AudioRenderingTest, SnapshotExternalMidiToOscillator) {
         juce::MidiBuffer outputMidi;
         midiModule.processBlock(midiBuf, outputMidi);
 
+        // Where in the block the note lands depends on the wall clock; the reference starts it at sample 0.
+        juce::MidiBuffer oscMidi;
+        for (const auto metadata : outputMidi) {
+            noteOns += metadata.getMessage().isNoteOn() ? 1 : 0;
+            oscMidi.addEvent(metadata.getMessage(), 0);
+        }
+
         // Feed generated MIDI to Oscillator
         juce::AudioBuffer<float> oscBuf(oscCh, n);
         oscBuf.clear();
-        osc.processBlock(oscBuf, outputMidi);
+        osc.processBlock(oscBuf, oscMidi);
 
         result.copyFrom(0, rendered, oscBuf, 0, 0, n);
         rendered += n;
     }
+
+    ASSERT_EQ(noteOns, 1) << "the module passes the note on exactly once";
 
     // Compare against the reference sine wave at C4
     auto refPath = getReferencePath("osc_sine_c4.raw");

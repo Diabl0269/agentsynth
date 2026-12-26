@@ -50,6 +50,8 @@ public:
         std::function<void(double)> refreshCeiling;               // set the zoom ceiling for the tempo at a beat
         std::function<void()> viewChanged;                        // repaint, and stop following the playhead
         std::function<void(const juce::String&)> say;             // a toast
+        // The view that fits a span, for a surface that does not use viewFitting()'s margins; empty: viewFitting().
+        std::function<std::optional<TimelineViewState::View>(const BeatSpan&)> target = {};
     };
 
     /** `owner` supplies the vblank and must outlive this. */
@@ -58,6 +60,15 @@ public:
 
     /** Runs the fit, or says why there is nothing to fit. Always true: the key was answered. */
     bool run(ViewFitKind kind);
+
+    /** Glides (or lands) at `target`, leaving "previous zoom" as it is: a zoom step by key. */
+    void glideTo(const TimelineViewState::View& target);
+    /** Where the view is heading: the glide's end, or the view as it stands. */
+    TimelineViewState::View targetView();
+    /** Ends a glide where it is drawn; the hand has taken the view. */
+    void stop();
+    /** Drops "previous zoom": the view is now of something else. */
+    void forgetPrevious() noexcept { previous_.reset(); }
 
     /** The view the next "previous zoom" goes back to; none before the first fit. */
     std::optional<TimelineViewState::View> previousView() const { return previous_; }

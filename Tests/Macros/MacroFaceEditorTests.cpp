@@ -18,6 +18,7 @@
 #include "ProjectBundle.h"
 #include "TestPaths.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutAddPanel.h"
@@ -286,6 +287,12 @@ TEST(MacroFaceEditor, RenamingAKnobOnTheFaceIsOneStepAndUndoPutsTheCaptionBack) 
         return label != nullptr ? label->getText() : juce::String();
     };
     EXPECT_EQ(captionOf(), "Wobble");
+    const auto* widget = rig.card()->getCardBody()->findWidget(knob);
+    ASSERT_NE(widget, nullptr);
+    const auto asked = rig.card()->controlAt(*widget);
+    ASSERT_TRUE(asked.has_value());
+    EXPECT_TRUE(asked->label().startsWith("Wobble on "))
+        << "the AI panel calls it what its menu does: " << asked->label();
     ASSERT_TRUE(rig.undoOnce());
     EXPECT_NE(captionOf(), "Wobble");
 }

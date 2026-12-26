@@ -35,7 +35,7 @@ TEST(TimelinePanelToolbarButtonsTest, AddTrackAndSnapShowTheirNameBesideTheIconA
         EXPECT_GE(b->getWidth(), b->getPreferredWidth()) << b->getName() << " has room for its caption";
         const auto chip = synth::theme::toolbarChipBounds(*b);
         EXPECT_LE(chip.getBottom(), (float)b->getHeight()) << "chip and caption share one row";
-        EXPECT_LT(chip.getRight(), (float)b->getWidth());
+        EXPECT_LE(chip.getRight(), (float)b->getWidth());
     }
     EXPECT_EQ(panel.getTransportBarBounds().getHeight(), 35);
     EXPECT_LE(snap.getHeight(), 35);

@@ -1,5 +1,7 @@
 // BluetoothInputTests.cpp: a Bluetooth microphone is never opened by itself. The engine's own paths against the silent
 // device's fake microphones, the remembered pick, and the guard that nothing else picks a default input.
+#include "../FakeAudioIODevice.h"
+#include "../TestWait.h"
 #include "../UI/SourceScan.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/DeviceInputEnable.h"
@@ -10,6 +12,37 @@ namespace {
 
 constexpr const char* kSetup = R"(<DEVICESETUP deviceType="Silent" audioOutputDeviceName="Silent test output" )"
                                R"(silentInputs="Test AirPods|bluetooth;Test built-in|builtin"/>)";
+
+// An interface, the headphones' microphone (the system default input) and the built-in one.
+class UnpluggableType : public juce::AudioIODeviceType {
+public:
+    // The manager reports an open device's own type name, so this one must match FakeAudioIODevice's.
+    UnpluggableType()
+        : AudioIODeviceType("Test") {}
+
+    void scanForDevices() override {}
+    juce::StringArray getDeviceNames(bool wantInputs) const override {
+        juce::StringArray names =
+            wantInputs ? juce::StringArray{"Pods", "Built-in Mic"} : juce::StringArray{"Speakers"};
+        if (plugged_)
+            names.add("Interface");
+        return names;
+    }
+    int getDefaultDeviceIndex(bool) const override { return 0; }
+    int getIndexOfDevice(juce::AudioIODevice*, bool) const override { return 0; }
+    bool hasSeparateInputsAndOutputs() const override { return true; }
+    juce::AudioIODevice* createDevice(const juce::String&, const juce::String& inputName) override {
+        const int inputs = inputName == "Interface" ? 8 : inputName.isEmpty() ? 0 : 1;
+        return new synth::test::FakeAudioIODevice(inputs, 2);
+    }
+    void unplug() {
+        plugged_ = false;
+        callDeviceChangeListeners();
+    }
+
+private:
+    bool plugged_ = true;
+};
 
 struct SilentRig {
     SilentRig() {
@@ -85,10 +118,44 @@ TEST(BluetoothInputTest, OnlyTheChooserPicksADefaultInput) {
                                   R"(|initialiseWithDefaultDevices\s*\((?!\s*0\b))"
                                   R"(|[Dd]eviceManager\w*(?:\(\))?\s*\.\s*initialise\s*\((?!\s*0\b))"
                                   R"(|getDefaultInputDevice|kAudioHardwarePropertyDefaultInputDevice)");
-    const auto found = synth::test::source_scan::countCallSites(defaultInput, "");
+    const auto found = synth::test::source_scan::countCallSites(
+        defaultInput, "",
+        {"getDefaultDeviceIndex", "initialise", "getDefaultInputDevice", "kAudioHardwarePropertyDefaultInputDevice"});
     for (const auto& [file, count] : found)
         if (file != "Source/AudioEngine/DeviceInputEnable.cpp")
             ADD_FAILURE() << file << " picks a default input device: use synth::chooseInputDeviceOf "
                           << "(AudioEngine/DeviceInputEnable.h)";
     EXPECT_EQ(found.count("Source/AudioEngine/DeviceInputEnable.cpp"), 1u) << "the pattern no longer matches anything";
+}
+
+// Unplugging the interface in use must not let the fallback open the headphones' microphone.
+// Regression test for FRO3279: unplugging the interface opened the headphones' microphone.
+TEST(BluetoothInputTest, UnpluggingTheInterfaceDoesNotOpenTheBluetoothMicrophone) {
+    AudioEngine engine;
+    engine.initialise();
+    engine.getDeviceTransports().isBluetooth = [](const juce::String& name) { return name == "Pods"; };
+    engine.getDeviceTransports().isBuiltIn = [](const juce::String& name) { return name == "Built-in Mic"; };
+
+    auto& manager = engine.getDeviceManager();
+    auto owned = std::make_unique<UnpluggableType>();
+    auto* type = owned.get();
+    manager.addAudioDeviceType(std::move(owned));
+    manager.setCurrentAudioDeviceType("Test", true);
+    auto setup = manager.getAudioDeviceSetup();
+    setup.outputDeviceName = "Interface";
+    setup.inputDeviceName = "Interface";
+    setup.sampleRate = synth::test::kFakeDeviceSampleRate;
+    setup.bufferSize = synth::test::kFakeDeviceBlockSize;
+    setup.useDefaultInputChannels = false;
+    setup.inputChannels.clear();
+    setup.inputChannels.setRange(0, 8, true);
+    ASSERT_TRUE(manager.setAudioDeviceSetup(setup, true).isEmpty());
+    ASSERT_EQ(manager.getAudioDeviceSetup().inputDeviceName, "Interface");
+
+    type->unplug();
+    EXPECT_TRUE(synth::test::flushMessageQueue()); // the manager's change message reaches the engine
+
+    ASSERT_NE(manager.getCurrentAudioDevice(), nullptr) << "playback falls back to another device";
+    EXPECT_NE(manager.getAudioDeviceSetup().inputDeviceName, "Pods");
+    engine.shutdown();
 }

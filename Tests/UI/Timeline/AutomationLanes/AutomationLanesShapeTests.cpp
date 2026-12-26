@@ -13,6 +13,7 @@
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h"
+#include "UI/Timeline/EditToolStrip.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
 #include <map>
@@ -57,7 +58,9 @@ struct ShapeLane : LanesPanel {
     }
     synth::ui::DrawPenButton& pen() { return panel.getDrawPenButton(); }
     // A point in the pen's lower-right press corner, where the menu notch sits.
-    juce::Point<float> penCorner() { return {(float)pen().getWidth() - 3.0f, (float)pen().getHeight() - 3.0f}; }
+    juce::Point<float> penCorner() {
+        return synth::theme::toolbarChipBounds(pen()).getBottomRight().translated(-3, -3);
+    }
     void pressPen(juce::Point<float> at) {
         auto& comp = static_cast<juce::Component&>(pen());
         comp.mouseDown(makeClickEvent(comp, at, leftButton()));
@@ -250,7 +253,8 @@ TEST(AutomationLanesShapeTest, ThePensOneTipNamesTheWaysToOpenMoreShapesAndTheKe
 // The pen is as wide as the other tool buttons: the icon is centred in the whole button.
 TEST(AutomationLanesShapeTest, ThePenIsAsWideAsItsNeighbourTool) {
     ShapeLane f;
-    EXPECT_EQ(f.pen().getWidth(), f.panel.getToolButton(EditTool::Mute)->getWidth());
+    EXPECT_EQ(synth::theme::toolbarChipBounds(f.pen()).getWidth(),
+              synth::theme::toolbarChipBounds(f.panel.getToolStrip().getButton(EditTool::Mute)).getWidth());
 }
 
 TEST(AutomationLanesShapeTest, TheCornerPressOpensTheFlyoutAndDoesNotPickTheTool) {
@@ -424,11 +428,11 @@ TEST(AutomationLanesShapeTest, TheFlyoutKeysMoveWrapPickAndClose) {
     auto& fly = *f.flyout;
     ASSERT_EQ(fly.getFocusedShape(), DrawShape::Free);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
-    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Square) << "Up wraps from the first row to the last";
+    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Formula) << "Up wraps from the first row to the last";
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
     EXPECT_EQ(fly.getFocusedShape(), DrawShape::Free) << "Down wraps back";
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
-    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Square);
+    EXPECT_EQ(fly.getFocusedShape(), DrawShape::Formula);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::homeKey)));
     EXPECT_EQ(fly.getFocusedShape(), DrawShape::Free);
     EXPECT_TRUE(fly.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
@@ -558,9 +562,9 @@ TEST(AutomationLanesShapeTest, TheDrawKeyAgainStepsToTheNextShapeAndWraps) {
     EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Free) << "the first press only picks Draw";
     EXPECT_TRUE(f.panel.keyPressed(eight));
     EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Line);
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 6; ++i)
         f.panel.keyPressed(eight);
-    EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Free) << "wraps after Square";
+    EXPECT_EQ(f.panel.getDrawShape(), DrawShape::Free) << "wraps after Noise";
 }
 
 //==============================================================================
@@ -745,7 +749,8 @@ double penGlyphContrast(synth::ui::TimelinePanelComponent& panel, juce::Rectangl
         juce::Graphics g(img);
         panel.paintEntireComponent(g, true);
     }
-    const auto pen = panel.getDrawPenButton().getBounds();
+    auto& button = panel.getDrawPenButton();
+    const auto pen = panel.getLocalArea(&button, button.getLocalBounds());
     std::map<juce::uint32, int> histogram;
     for (int y = pen.getY(); y < pen.getBottom(); ++y)
         for (int x = pen.getX(); x < pen.getRight(); ++x)

@@ -32,6 +32,18 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Set Song Key";
     if (actionId == "transportMetronomeOptions")
         return "Metronome Options";
+    if (actionId == "transportTogglePunch")
+        return "Toggle Punch In/Out";
+    if (actionId == "transportPunchToLoop")
+        return "Set Punch Range to Loop";
+    if (actionId == "transportPunchToSelection")
+        return "Set Punch Range to Selection";
+    if (actionId == "transportClearPunch")
+        return "Clear Punch Range";
+    if (actionId == "transportTapTempo")
+        return "Tap Tempo";
+    if (actionId == "transportCycleTimeDisplay")
+        return "Cycle Time Display";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";
@@ -86,6 +98,14 @@ juce::String drumMachineActionName(const juce::String& actionId) {
         return "Carry the Focused Cell's Hit Right";
     if (actionId == "drumMachineCarryLeft")
         return "Carry the Focused Cell's Hit Left";
+    if (actionId == "drumMachineSelectLeft")
+        return "Extend Step Selection Left";
+    if (actionId == "drumMachineSelectRight")
+        return "Extend Step Selection Right";
+    if (actionId == "drumMachineSelectUp")
+        return "Extend Step Selection Up";
+    if (actionId == "drumMachineSelectDown")
+        return "Extend Step Selection Down";
     if (actionId == "drumMachinePlayClip")
         return "Play or Stop the Clip";
     if (actionId == "drumMachineRowShorter")
@@ -137,8 +157,10 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Show or Hide Mixer Sends";
     if (actionId == "mixerToggleEq")
         return "Show or Hide Mixer EQ";
+    if (actionId == "mixerResetLoudness")
+        return "Reset Whole-Song Loudness";
     if (actionId == "mixerEnterRows")
-        return "Enter Mixer Insert, Send and EQ Rows";
+        return "Enter Mixer Insert, Send, EQ and Loudness Rows";
     if (actionId == "mixerOpenEq")
         return "Open Mixer EQ";
     if (actionId == "mixerOpenColour")
@@ -302,6 +324,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select Take Lane Below";
     if (actionId == "timelineSoloTake")
         return "Solo Focused Take";
+    if (actionId == "timelineMakeSound")
+        return "Make a Sound";
     if (actionId == "timelineCompBar")
         return "Swipe Bar into Composite";
     if (actionId == "timelineKeepComposite")
@@ -334,6 +358,8 @@ juce::String drawShapeActionName(const juce::String& actionId) {
         return "Saw Shape";
     if (actionId == "timelineShapeSquare")
         return "Square Shape";
+    if (actionId == "timelineShapeNoise")
+        return "Noise Shape";
     if (actionId == "timelineShapeMenu")
         return "Open shape menu";
     return {};
@@ -475,6 +501,8 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Reverse Selected Audio Clips";
     if (actionId == "timelineClipNormalize")
         return "Normalize Selected Audio Clips";
+    if (actionId == "timelineClipKeepSelection")
+        return "Keep Only the Selected Part of the Clip";
     if (actionId == "timelineRenderToAudioTrack")
         return "Render Range or Selected Clips to Audio Track";
     return {};
@@ -643,9 +671,9 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
     if (const auto clip = clipKeyboardActionName(actionId); clip.isNotEmpty())
         return clip;
     if (actionId == "timelineMoveLaneUp")
-        return "Move Automation Lane Up";
+        return "Move Track or Lane Up";
     if (actionId == "timelineMoveLaneDown")
-        return "Move Automation Lane Down";
+        return "Move Track or Lane Down";
     // Labelled with the same note values the snap combo shows ("1", "1/2", …) rather than
     // "Whole"/"Half", so the shortcut list and the selector name the grid identically.
     if (actionId == "snapSetWhole")

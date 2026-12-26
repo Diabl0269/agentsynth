@@ -120,10 +120,14 @@ void ModuleComponent::createMorphShapesCard() {
     };
     host.appProperties = [this] { return owner.getModDot().host.appProperties; };
     host.shortcuts = [this] { return owner.getCardKeyboard().getShortcutManager(); };
+    host.learnable = [this](juce::Component& control, juce::RangedAudioParameter* param) {
+        registerMidiLearnable(control, param);
+    };
     auto& graph = owner.getAudioEngine().getGraph();
     // The pills sit in their own row under Edit shapes on every card, in the footer's pill style.
     const auto stylePill = [this] {
         synth::ui::setTogglePillStyle(morphCard_->getToggle(), true);
+        synth::ui::setTogglePillStyle(morphCard_->get3DToggle(), true);
         if (morphCard_->hasCurveView())
             synth::ui::setTogglePillStyle(morphCard_->getCurveToggle(), true);
     };
@@ -140,9 +144,9 @@ void ModuleComponent::createMorphShapesCard() {
         if (auto* cutoff = dynamic_cast<synth::ui::CardKnobSlider*>(sliders[sliderParams.indexOf(
                 dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(module, "cutoff")))]))
             synth::ui::cutoffsnap::wire(*cutoff, *filter, songKey);
-        morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(std::move(host), *filter, std::move(adapter),
-                                                                  FilterModule::kMorphXCVChannel,
-                                                                  FilterModule::kMorphYCVChannel);
+        morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
+            std::move(host), *filter, std::move(adapter), FilterModule::kMorphXCVChannel,
+            FilterModule::kMorphYCVChannel, FilterModule::kMorphZCVChannel);
         freqResponseComponent->onCustomDoubleClick = [this] {
             if (morphCard_ != nullptr)
                 morphCard_->openEditor(morphCard_->nearestShapeToCursor());
@@ -154,7 +158,7 @@ void ModuleComponent::createMorphShapesCard() {
     morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
         std::move(host), *lfo,
         std::make_shared<synth::ui::LfoShapesAdapter>(*lfo, undoManager, graph, nodeId, cardTitle()),
-        LFOModule::kMorphXChannel, LFOModule::kMorphYChannel);
+        LFOModule::kMorphXChannel, LFOModule::kMorphYChannel, LFOModule::kMorphZChannel);
     stylePill();
 }
 

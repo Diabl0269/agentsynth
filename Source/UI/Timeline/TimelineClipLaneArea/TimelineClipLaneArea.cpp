@@ -154,7 +154,9 @@ void TimelineClipLaneArea::refreshFromDoc() {
     // Same policy, same reasoning, for the asset-existence cache and the raw-sample blocks (a re-recorded or
     // replaced file must show its new wave).
     assetExistsCache_.clear();
+    assetSecondsCache_.clear();
     sampleCache_->clear();
+    process_->forgetSampleRate();
     glideRestoredClips();
     if (doc_ != nullptr)
         process_->sync();
@@ -185,9 +187,11 @@ void TimelineClipLaneArea::setAssetSamplesResolver(
 void TimelineClipLaneArea::invalidatePeaksCache() {
     peaksCache_.clear();
     sampleCache_->clear();
+    process_->forgetSampleRate();
     // Cleared alongside — see setAssetExistsResolver's comment for why the two caches share
     // every clear point.
     assetExistsCache_.clear();
+    assetSecondsCache_.clear();
     repaint();
 }
 
@@ -452,8 +456,6 @@ TimelineClipLaneArea::Geometry TimelineClipLaneArea::effectiveGeometryFor(const 
             }
     } else if (dragMode_ == DragMode::ResizeRight && activeClip_ == clip.id) {
         return {resizeOriginalStart_, previewLength_};
-    } else if (dragMode_ == DragMode::ResizeLeft && activeClip_ == clip.id) {
-        return {previewStart_, previewLength_};
     } else if (const auto preview = resizePreviewFor(clip)) {
         return {preview->startBeat, preview->lengthBeats}; // a copy linked to the clip being resized
     }
@@ -581,7 +583,8 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
     if (!clip.assetRef.isEmpty()) {
         if (assetExists(clip.assetRef)) {
-            process_->paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
+            process_->paintWaveform(g, clip, rect, restingRect,
+                                    synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
             paintMissingAssetPlaceholder(g, clip, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {

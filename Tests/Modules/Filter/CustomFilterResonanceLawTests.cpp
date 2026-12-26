@@ -211,7 +211,10 @@ HeardPeak heardPeak(customfilter::ResonanceMode mode, float resonance, const std
 }
 } // namespace
 
+// Not a check: prints the heard peak per resonance, with AGENTSYNTH_PRINT_MEASUREMENTS set.
 TEST(CustomFilterResonanceLaw, PrintWhatIsHeardOnALowPassInBothModes) {
+    if (juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_PRINT_MEASUREMENTS", {}).isEmpty())
+        GTEST_SKIP() << "set AGENTSYNTH_PRINT_MEASUREMENTS to print the table";
     const auto freqs = logFrequencies(40.0f, 10000.0f, 1801); // 1/240 octave apart
     CustomFilterEngine engine;
     engine.setShapes(lowPassShape());

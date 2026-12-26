@@ -1,10 +1,10 @@
-# A Drum Kit pad's Sound row: an instrument pad (pad 1 plays the Pluck on the canvas) shows Plays pitch and Open, Open
+# A Drum Kit pad's Sound row: an instrument pad (pad 1 plays the Pluck on the canvas) shows Sound's pitch and Open, Open
 # selects the Pluck's card, a sound dragged from the Sounds view lands on the pad under the pointer only, and Undo takes
 # the drop back.
 #
 # What a user does:
 #   1. Opens a project whose Drum Kit pad 1 plays "Pluck 1" (fixture drum-kit-instrument-pad.agsproj).
-#   2. Looks at pad 1's Sound row: "Pluck 1, instrument", Plays pitch C3 (60), Open, Decay dimmed.
+#   2. Looks at pad 1's Sound row: "Pluck 1, instrument", Sound's pitch C3 (60), Open, Decay dimmed.
 #   3. Clicks Open: the Pluck card is selected.
 #   4. Switches the sidebar to Sounds, finds the fixture loop and drags it onto pad 2 (first row, second column).
 #   5. Presses Cmd+Z: pad 2 plays its snare again.

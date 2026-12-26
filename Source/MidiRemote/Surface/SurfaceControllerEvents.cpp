@@ -139,8 +139,10 @@ void SurfaceController::endGesture(Gesture& gesture) {
 // slow sweep is still one undo step. A held touch never expires.
 void SurfaceController::expireIdleGestures(Unit& unit, double nowMs) {
     for (auto& gesture : unit.gestures)
-        if (gesture.active && !gesture.touched && nowMs - gesture.lastMoveMs > kGestureIdleMs)
+        if (gesture.active && !gesture.touched && nowMs - gesture.lastMoveMs > kGestureIdleMs) {
+            engine_.reportStillGesture(stripParameter(gesture.node, "gain"), nowMs - gesture.lastMoveMs);
             endGesture(gesture);
+        }
 }
 
 } // namespace synth::midi

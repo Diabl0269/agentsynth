@@ -14,6 +14,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/ModuleViews/EQCompare/EqCompareSource.h"
 
 namespace {
 
@@ -47,6 +48,12 @@ ModuleComponent* findCard(GraphEditor& editor, juce::AudioProcessorGraph::NodeID
 CanvasCardKeyboard::CanvasCardKeyboard(GraphEditor& editor, AppUndoManager* undoManager)
     : editor_(editor)
     , undo_(undoManager) {}
+
+CanvasCardKeyboard::~CanvasCardKeyboard() = default;
+
+void CanvasCardKeyboard::setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source) {
+    eqCompare_ = std::move(source);
+}
 
 // Strict once a manager is installed (a cleared binding means no key), the default key without
 // one -- the same contract as PianoRollComponent::matchesAction.

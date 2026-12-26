@@ -479,18 +479,14 @@ std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEdi
                 std::find(owned.begin(), owned.end(), component) == owned.end())
                 out.emplace_back(kItemKey + juce::String(i) + suffix, component, items[(size_t)i].section);
     }
-    // The chrome toggles (Show Envelope Graph...) a footer row holds belong to the card, not to a plan
-    // item.
+    // The card's own buttons a face's footer row holds belong to the card, not to a plan item.
     int footerSection = -1;
     for (int i = 0; i < (int)body->getPlan().sections.size(); ++i)
         if (body->getPlan().sections[(size_t)i].footer)
             footerSection = i;
-    int toggleIndex = 0;
-    for (auto* toggle : surface()->footerChromeToggles(/*visibleOnly*/ true))
-        if (!toggle->getBounds().isEmpty() && body->getPlan().hasFooter())
-            out.emplace_back(kItemKey + "t" + juce::String(toggleIndex++), toggle, footerSection);
+    int extraIndex = 0;
     for (auto* extra : surface()->footerExtras())
-        out.emplace_back(kItemKey + "e" + juce::String(toggleIndex++), extra, footerSection);
+        out.emplace_back(kItemKey + "e" + juce::String(extraIndex++), extra, footerSection);
     // A row section's title and the line left of its column.
     for (int i = 0; i < (int)body->getPlan().sections.size(); ++i) {
         const auto& s = body->getPlan().sections[(size_t)i];

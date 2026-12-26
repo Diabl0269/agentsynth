@@ -3,8 +3,8 @@
 // and theme-sweep.
 #include "../../../TestWait.h"
 #include "../../Layout/MainPopoverKeys.h"
+#include "../../Theme/ThemeSweep/ThemeSweepRoot.h"
 #include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
-#include "../../Theme/ThemeSweep/ThemeSweepToolbarHelpers.h"
 #include "AIChatComponentTestFixture.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Theme/IconGlyphs.h"
@@ -148,7 +148,7 @@ TEST(AIChatTitleBarGlyphs, NewGlyphsDrawInkInsideTheirSquare) {
     using synth::theme::Glyph;
     juce::MessageManager::getInstance();
     for (const auto icon : {Glyph::Plus, Glyph::Clock, Glyph::Export, Glyph::Send, Glyph::Person, Glyph::Retry,
-                            Glyph::Note, Glyph::Reply, Glyph::ReplyAdd, Glyph::Edit}) {
+                            Glyph::Note, Glyph::Reply, Glyph::ReplyAdd, Glyph::Edit, Glyph::Sync}) {
         juce::Image image(juce::Image::ARGB, 14, 14, true, juce::SoftwareImageType());
         {
             juce::Graphics g(image);

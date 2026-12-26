@@ -103,11 +103,14 @@ void SongKeyField::openPicker() {
     };
 
     openPicker_ = picker.get();
-    const auto area = getScreenBounds();
+    juce::Component* anchor = this;
+    if (!isVisible() && popupAnchor && popupAnchor() != nullptr)
+        anchor = popupAnchor();
+    const auto area = anchor->getScreenBounds();
     if (pickerLauncher)
         pickerLauncher(std::move(picker), area);
     else
-        synth::ui::launchPopover(std::move(picker), area, this);
+        synth::ui::launchPopover(std::move(picker), area, anchor);
 }
 
 // The key is set on the transport's document state; the transport poll in MainComponent records it as one undo step,

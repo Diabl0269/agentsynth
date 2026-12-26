@@ -9,6 +9,7 @@
 #include "MacroSet.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineOps.h"
+#include "Timeline/TimelineOpsClear.h"
 #include <optional>
 #include <vector>
 
@@ -76,6 +77,31 @@ public:
         return macros.add(macro).isNotEmpty();
     }
 
+    bool applyQuickControls(const juce::String& macroId, const juce::String& name,
+                            const std::vector<juce::String>& memberUuids, const MacroFace& face) override {
+        ++quickControlApplies;
+        if (failQuickControls)
+            return false;
+        if (macroId.isEmpty()) {
+            Macro macro;
+            macro.name = name;
+            macro.members = memberUuids;
+            macro.collapsed = true;
+            macro.face = face;
+            return macros.add(macro).isNotEmpty();
+        }
+        macros.setFace(macroId, MacroFaceRef(face));
+        macros.find(macroId)->collapsed = true;
+        return true;
+    }
+
+    bool canDuplicateTracks() const override { return duplicatesTracks; }
+    bool duplicateTrackSound(TrackId source, const juce::String& name) override {
+        ++duplicates;
+        const auto copy = doc.duplicateTrack(source, name, 0xff808080, {});
+        return copy.isValid() && emptyCopiedTrack(doc, copy);
+    }
+
     std::vector<MusicalScale> songKeys; // every setSongKey the plan applied, in order
     std::vector<double> tempos;         // every setTempo the plan applied, in order
     TimelineDoc& doc;
@@ -85,6 +111,10 @@ public:
     int builds = 0, batches = 0, failOnBuild = 0;
     bool buildsModules = false, failModuleBuild = false; // custom modules: offered at all, and whether a build fails
     int moduleBuilds = 0;
+    int quickControlApplies = 0;
+    bool failQuickControls = false;
+    bool duplicatesTracks = false; // a second track with the same sound: offered at all
+    int duplicates = 0;
     bool withoutEnvelope = false; // builds report no envelope node, as a host that could not make one would
 
 private:

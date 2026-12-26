@@ -1,10 +1,12 @@
 #pragma once
 
 #include "DrumLanes.h"
+#include "UI/Layout/HitLight.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth::ui {
@@ -14,7 +16,7 @@ namespace synth::ui {
  *  name selects the row the lanes under the grid edit, and the selected one is drawn in the accent colour. */
 class DrumRowLabels : public juce::Component {
 public:
-    DrumRowLabels() = default;
+    DrumRowLabels();
 
     struct Row {
         DrumLane lane;
@@ -37,6 +39,22 @@ public:
     std::function<void(int pitch, juce::Point<int> screenPoint)> onRowContextMenu;
 
     void setRows(std::vector<Row> rows);
+    /** Which row control `component` is: the row's pitch and its column (0 name, 1 mute, 2 solo). */
+    struct ControlRef {
+        int pitch = 0;
+        int column = 0;
+    };
+    std::optional<ControlRef> controlOf(const juce::Component* component) const;
+    /** The row's control in `column`, or null when `pitch` has no row. */
+    juce::Button* getControl(int pitch, int column) const;
+    /** The kit whose hits light the rows: each shown pad lights the row on its note. No kit puts every light out. */
+    void setKit(const KitRows* kit);
+    /** How brightly the row on `pitch` is lit, 0 to 1. */
+    float lightLevel(int pitch) const;
+    /** Test seam: the watcher, to step without VBlank frames. */
+    HitLights& lightsForTest() noexcept { return lights_; }
+    /** Test mode: the lit rows and each row's hit count. */
+    void addTestModeState(juce::DynamicObject& into) const;
     /** The row's toggle, or null when `pitch` has no row. */
     juce::Button* getMuteButton(int pitch) const;
     juce::Button* getSoloButton(int pitch) const;
@@ -60,6 +78,11 @@ private:
 
     std::vector<Row> rows_;
     std::map<int, Controls> controls_;
+    std::vector<std::pair<int, int>> padNotes_; // shown pad index, its note
+    std::function<std::uint32_t(int)> padHits_;
+    const void* hitSource_ = nullptr;
+    HitLights lights_{*this};
+    std::unique_ptr<juce::Component> testState_; // "drumRowLights": what test mode reads about the light
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumRowLabels)
 };

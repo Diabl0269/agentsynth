@@ -6,6 +6,7 @@
 
 #include "UI/Timeline/ListSelectionModel.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDeleteSurvivor.h"
+#include "UI/Timeline/TimelineSectionStrip/SelectedSections.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include <algorithm>
 
@@ -32,6 +33,10 @@ synth::PlacementId TimelineSectionStrip::getSelectedPlacement() const {
 
 std::vector<synth::PlacementId> TimelineSectionStrip::getSelectedPlacements() const {
     return selection_->ordered(docOrder(doc_));
+}
+
+std::vector<synth::PlacementId> selectedSections(const TimelineSectionStrip& strip) {
+    return strip.getSelectedPlacements();
 }
 
 bool TimelineSectionStrip::isPlacementSelected(synth::PlacementId id) const { return selection_->contains(id); }

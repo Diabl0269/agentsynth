@@ -36,3 +36,13 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/ModuleRequestTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp
 )
+
+# Knobs for a sound the project has: the request's sounds, the "quickControls" gate, the service and the real host, the
+# chat's card, and the row growing on a card that is folded already (docs/ai/quick-controls.md).
+target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/ProjectSoundsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/QuickControlsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServiceQuickControlsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardFaceGrowthTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentQuickControlsTests.cpp
+)

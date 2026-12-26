@@ -42,7 +42,6 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     /** Where a lane control may be placed freely; empty for a face, which has no lanes. */
     juce::Rectangle<int> freePlaceArea() const;
-    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly) const;
     /** The buttons a face's footer row holds that are the card's own (the voices button). */
     std::vector<juce::Component*> footerExtras() const;
     /** The card's layout unit on the canvas ("n:<node>" or "m:<macro>"), and its macro (empty for a module card). */

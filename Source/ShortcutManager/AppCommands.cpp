@@ -198,12 +198,24 @@ static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
         return transportMetronomeOptions;
     if (actionId == "toggleUndoHistory")
         return toggleUndoHistory;
+    if (actionId == "transportTogglePunch")
+        return transportTogglePunch;
+    if (actionId == "transportPunchToLoop")
+        return transportPunchToLoop;
+    if (actionId == "transportPunchToSelection")
+        return transportPunchToSelection;
+    if (actionId == "transportClearPunch")
+        return transportClearPunch;
     if (actionId == "transportToggleTempoLane")
         return toggleTempoLane;
     if (actionId == "saveProjectAsTemplate")
         return saveProjectAsTemplate;
     if (actionId == "newFromTemplate")
         return newFromTemplate;
+    if (actionId == "transportTapTempo")
+        return transportTapTempo;
+    if (actionId == "transportCycleTimeDisplay")
+        return transportCycleTimeDisplay;
     return kNoCommand;
 }
 

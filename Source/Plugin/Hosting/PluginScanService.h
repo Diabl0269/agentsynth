@@ -102,6 +102,14 @@ public:
     using ChildLauncher = std::function<bool(const juce::String& formatName, const juce::String& fileOrIdentifier,
                                              int timeoutMs, juce::String& xmlOut)>;
 
+    /** Scan thread. True once the scan is being cancelled. */
+    using CancelCheck = std::function<bool()>;
+    /** A ChildLauncher that polls `isCancelled` and returns false promptly once it is true; that candidate is not
+     *  blacklisted. */
+    using CancellableChildLauncher =
+        std::function<bool(const juce::String& formatName, const juce::String& fileOrIdentifier, int timeoutMs,
+                           juce::String& xmlOut, const CancelCheck& isCancelled)>;
+
     /** Every fileOrIdentifier worth probing for `formatName`, in scan order. */
     using CandidateSource = std::function<juce::StringArray(const juce::String& formatName)>;
 
@@ -207,7 +215,9 @@ public:
     // Seam installation (message thread, and never mid-scan)
     //==============================================================================
 
+    /** cancelScan() waits for a plain launcher to return by itself. */
     void setChildLauncher(ChildLauncher launcher);
+    void setChildLauncher(CancellableChildLauncher launcher);
     void setCandidateSource(CandidateSource source);
     void setScanTimeoutMs(int timeoutMs);
     int getScanTimeoutMs() const noexcept;
@@ -261,17 +271,17 @@ public:
 
     bool isScanning() const noexcept { return scanning_.load(std::memory_order_acquire); }
 
-    /** Asks the scan to stop after the candidate in flight and waits for the thread. Safe to call
-     *  when nothing is running. */
+    /** Stops the scan, giving up on the candidate in flight (it is probed again next time), and waits for the thread.
+     *  Safe to call when nothing is running. */
     void cancelScan();
 
     //==============================================================================
     // The default seams — public so the child-mode entry point and tests can reach them
     //==============================================================================
 
-    /** The default ChildLauncher: re-launches this executable with `--scan-plugin`. */
+    /** The default launcher: re-launches this executable with `--scan-plugin`. */
     static bool launchScanChildProcess(const juce::String& formatName, const juce::String& fileOrIdentifier,
-                                       int timeoutMs, juce::String& xmlOut);
+                                       int timeoutMs, juce::String& xmlOut, const CancelCheck& isCancelled);
 
     /** The default CandidateSource: the format's own default locations, searched recursively. */
     static juce::StringArray defaultCandidatesForFormat(const juce::String& formatName);
@@ -326,7 +336,7 @@ private:
     mutable std::mutex mutex_;
     juce::KnownPluginList knownPlugins_;
 
-    ChildLauncher childLauncher_;
+    CancellableChildLauncher childLauncher_;
     CandidateSource candidateSource_;
     int scanTimeoutMs_ = kDefaultScanTimeoutMs;
 

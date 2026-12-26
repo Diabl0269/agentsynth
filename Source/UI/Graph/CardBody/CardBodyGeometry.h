@@ -65,13 +65,8 @@ inline constexpr int kFooterGap = 15;        // between footer items and a mode 
 inline constexpr int kFooterRowGap = 13;     // between wrapped footer rows, and the body and the first row
 inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or combo gets
 
-// The card chrome toggles' text; the size estimate measures the footer pills from the same strings. Show Spectrum's
-// words are synth::ui::actiontext::kShowSpectrum (UI/Layout/ActionTexts.h), shared with the windows.
-inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
+// Show Response's words; Show Spectrum's and Show Envelope Graph's are in UI/Layout/ActionTexts.h.
 inline constexpr const char* kShowResponseText = "Show Response";
-
-// A lane's Sync button: the one small button with the word Sync at the end of the caption of the control it syncs.
-inline constexpr const char* kSyncTooltip = "Sync to tempo";
 
 // The tooltip every Out lane output control carries (Level, Output, Makeup, Gain, Ceiling): one sentence, so the four
 // names read as the one job they are (docs: module-card-layout.md#lane-presentation).
@@ -123,6 +118,7 @@ struct GridCell {
     CaptionedWidget widgets;
     int cellHeight = 0;
     int widgetWidth = 0;
+    int below = 0; ///< room kept under the widget (a length knob's S | T | D picker); the widget is not made taller
 };
 /** Cells of different grid kinds (knobs, large knobs, faders) in one `columns` grid: row r holds cells
  *  r * columns ..., each placed as layoutGridRun places a cell of its own height and width, and a row is as tall as

@@ -3,6 +3,7 @@
 // dot as in the list. One parameterised sweep over every list-changing path of the shape window, on a four-shape
 // list saved without colour slots (an older project) and on one whose slots are no longer in list order.
 #include "Modules/Shapes/MorphShapes.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/Library/SoundBrowser/ShapeDragPayload.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"

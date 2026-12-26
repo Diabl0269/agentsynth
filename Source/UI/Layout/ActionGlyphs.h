@@ -48,6 +48,9 @@ void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
 
 void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
+/** Show Envelope Graph: an envelope's outline, up, down to a held level, and away. */
+void paintEnvelopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
 /** "Edit this" -- a pencil on the diagonal. A Knowledge note's edit button draws it. */
 void paintPencilGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 

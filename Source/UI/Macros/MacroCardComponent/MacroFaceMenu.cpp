@@ -44,6 +44,22 @@ bool MacroFaceBodyHost::showControlMenu(juce::Component* from, std::optional<juc
     return false;
 }
 
+std::optional<ui::asksynthy::ControlRef> MacroFaceBodyHost::controlAt(const juce::Component& within) const {
+    for (const auto* c = &within; c != nullptr && c != &card_; c = c->getParentComponent())
+        for (const auto& [uid, m] : members_)
+            if (const auto* entry = m.registry.find(c); entry != nullptr && entry->param != nullptr) {
+                ui::asksynthy::ControlRef ref;
+                ref.canvas = &editor_;
+                ref.node = uid;
+                ref.ownerName = ui::midilearn::nodeOwnerName(editor_, m.node);
+                ref.control = entry->paramId;
+                const auto name = ui::midilearn::paramNameNow(editor_, m.node, entry->paramId);
+                ref.name = name.isNotEmpty() ? name : entry->param->getName(100);
+                return ref;
+            }
+    return std::nullopt;
+}
+
 // Knobs, faders, combos and pills all ignore a popup press themselves, so it starts no value gesture.
 void MacroFaceBodyHost::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu())
@@ -51,3 +67,7 @@ void MacroFaceBodyHost::mouseDown(const juce::MouseEvent& e) {
 }
 
 } // namespace synth
+
+std::optional<synth::ui::asksynthy::ControlRef> MacroCardComponent::controlAt(const juce::Component& within) const {
+    return faceHost_ != nullptr ? faceHost_->controlAt(within) : std::nullopt;
+}

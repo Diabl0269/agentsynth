@@ -31,6 +31,8 @@ struct TimelineViewState {
     // This instance's zoom-in ceiling. Only the timeline raises it (TimelineZoomDepth.h); the piano roll and the drum
     // machine keep the default.
     double maxPixelsPerBeat = kMaxPixelsPerBeat;
+    // This instance's zoom-out floor. Only the audio clip editor lowers it, so a long recording fits its width.
+    double minPixelsPerBeat = kMinPixelsPerBeat;
 
     double beatToX(double beat) const noexcept { return (beat - firstVisibleBeat) * pixelsPerBeat; }
     double xToBeat(double x) const noexcept { return firstVisibleBeat + x / pixelsPerBeat; }
@@ -45,7 +47,7 @@ struct TimelineViewState {
         const double anchorBeat = xToBeat(anchorX);
         // A tempo change can lower the ceiling under a zoom already past it: that zoom stays until zoomed out.
         const double ceiling = std::max(maxPixelsPerBeat, pixelsPerBeat);
-        pixelsPerBeat = std::clamp(pixelsPerBeat * factor, kMinPixelsPerBeat, ceiling);
+        pixelsPerBeat = std::clamp(pixelsPerBeat * factor, minPixelsPerBeat, ceiling);
         firstVisibleBeat = std::max(0.0, anchorBeat - anchorX / pixelsPerBeat);
     }
 
@@ -59,7 +61,7 @@ struct TimelineViewState {
     // Sets the view through the same clamps as every zoom and scroll (zoom within [min, ceiling], origin >= 0).
     void setView(const View& v) noexcept {
         // As zoomAroundX: a zoom already past a lowered ceiling may stay, never grow.
-        pixelsPerBeat = std::clamp(v.pixelsPerBeat, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, pixelsPerBeat));
+        pixelsPerBeat = std::clamp(v.pixelsPerBeat, minPixelsPerBeat, std::max(maxPixelsPerBeat, pixelsPerBeat));
         firstVisibleBeat = std::max(0.0, v.firstVisibleBeat);
     }
     // The view that shows [startBeat, endBeat] across `widthPx` with `marginPx` of air each side. The zoom is clamped
@@ -68,15 +70,15 @@ struct TimelineViewState {
     View viewFitting(double startBeat, double endBeat, double widthPx, double marginPx = kFitMarginPx) const noexcept {
         const double span = std::max(endBeat - startBeat, 1.0e-6);
         const double usable = std::max(widthPx - 2.0 * marginPx, 1.0);
-        const double zoom = std::clamp(usable / span, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, kMinPixelsPerBeat));
+        const double zoom = std::clamp(usable / span, minPixelsPerBeat, std::max(maxPixelsPerBeat, minPixelsPerBeat));
         const double centre = 0.5 * (startBeat + endBeat);
         const double first = centre - widthPx / (2.0 * zoom);
-        if (first >= 0.0 || zoom <= kMinPixelsPerBeat)
+        if (first >= 0.0 || zoom <= minPixelsPerBeat)
             return {zoom, std::max(0.0, first)};
         // A span that starts at the very beginning cannot be given air on its left (the origin stops at beat 0): the
         // margin goes to the right edge only, so it still fills the width.
         const double fromZero = std::max(widthPx - marginPx, 1.0) / std::max(endBeat, 1.0e-6);
-        return {std::clamp(fromZero, kMinPixelsPerBeat, std::max(maxPixelsPerBeat, kMinPixelsPerBeat)), 0.0};
+        return {std::clamp(fromZero, minPixelsPerBeat, std::max(maxPixelsPerBeat, minPixelsPerBeat)), 0.0};
     }
     static constexpr double kFitMarginPx = 12.0;
 

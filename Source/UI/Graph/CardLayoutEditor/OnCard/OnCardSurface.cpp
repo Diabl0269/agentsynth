@@ -35,10 +35,6 @@ juce::Rectangle<int> OnCardSurface::freePlaceArea() const {
     return module_ != nullptr ? module_->freePlaceArea() : juce::Rectangle<int>();
 }
 
-std::vector<juce::ToggleButton*> OnCardSurface::footerChromeToggles(bool visibleOnly) const {
-    return module_ != nullptr ? module_->footerChromeToggles(visibleOnly) : std::vector<juce::ToggleButton*>();
-}
-
 std::vector<juce::Component*> OnCardSurface::footerExtras() const {
     if (macro_ != nullptr && macro_->getPolyPill() != nullptr && macro_->getPolyPill()->isVisible())
         return {macro_->getPolyPill()};

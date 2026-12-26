@@ -39,8 +39,7 @@ DrawnMuteStates DrawnMuteStates::read(const synth::TimelineDoc& doc, TrackChanne
         TrackSilence s;
         const auto& o = own[track.id.value];
         s.own = o.muted;
-        if (const auto* folder = synth::folderOf(doc, track))
-            s.folder = folder->muted;
+        s.folder = synth::mutingFolderOf(doc, track) != nullptr;
         s.soloElsewhere = anySoloed && playsSound(track) && !o.soloed;
         states.silence_[track.id.value] = s;
     }

@@ -21,11 +21,16 @@ using namespace song_chat_rig;
 TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
     const juce::StringArray modules{"Filter", "Reverb", "Delay"};
     using synth::AIChatComponent;
-    for (const char* text : {"dark drum and bass", "make a song about rain", "write me a lofi tune", "acid techno",
-                             "create an instrumental from scratch", "give me a 174 bpm dnb track",
-                             "make me a chill track", "write a 2 minute house tune with drums, bass and chords",
-                             "compose a lofi banger", "schreib mir ein Lied", "make a 3-minute disco jam",
-                             "I want a slow experimental track", "a dark cinematic piece", "slow experimental track"})
+    for (const char* text :
+         {"dark drum and bass", "make a song about rain", "write me a lofi tune", "acid techno",
+          "create an instrumental from scratch", "give me a 174 bpm dnb track", "make me a chill track",
+          "write a 2 minute house tune with drums, bass and chords", "compose a lofi banger", "schreib mir ein Lied",
+          "make a 3-minute disco jam", "I want a slow experimental track", "a dark cinematic piece",
+          "slow experimental track",
+          // Near misses: a request worded like a question is still a request.
+          "could you make a song about rain?", "why don't you write me a lofi tune?", "how about a dark techno tune?",
+          "what about a lofi song", "what if it was a techno song", "is it possible to write a song about rain?",
+          "what key is this song in? write me a new song in that key"})
         EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8(text), modules)) << text;
     EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8("genera una canci\xC3\xB3n triste"), modules));
     for (const char* text :
@@ -34,7 +39,12 @@ TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
           "add a house kick between the snare and the hat", "add a track", "new track with a bass",
           "make a bassline in A minor", "add a slow track", "make the dark track louder",
           "change this to F dominant Phrygian", "replace the drop with something calmer", "replace the chorus",
-          "replace the intro pads", "redo the second verse with a softer lead"})
+          "replace the intro pads", "redo the second verse with a softer lead",
+          // Questions: the words "song" and "drum and bass" name what is asked about, not a thing to make.
+          "tell me about the fx in our song", "tell me about my effects", "what key is this song in?",
+          "why does the drop sound thin?", "how does the sidechain work here", "explain what this patch does",
+          "what is drum and bass?", "is this song too long?", "can you explain what this track does",
+          "hey synthy, which chords are in the song?"})
         EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text;
 }
 
@@ -571,6 +581,13 @@ void build(SongRig& rig) {
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2 && rig.buildCard() != nullptr; });
 }
 
+void reopen(SongRig& rig) {
+    const auto saved = synth::LocalHistoryStore::list(rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    rig.chat->simulateRestoreConversationForTesting(saved.front().id, false);
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr; });
+}
+
 juce::StringArray trackNames(SongRig& rig) {
     juce::StringArray names;
     for (const auto& track : rig.doc.getTracks())
@@ -627,6 +644,46 @@ TEST_F(AIChatComponentTest, AReopenedChatShowsTheSongCardAndItsApplyAgainStillWo
     rig.buildCard()->applyAgainButtonForTesting().onClick();
     synth::test::waitUntil([&] { return rig.doc.getTracks().size() == 2; });
     EXPECT_EQ(trackNames(rig), (juce::StringArray{"Bass", "Lead"}));
+}
+
+// The saved card keeps the plan, so its sections open with the same lines; it starts closed.
+TEST_F(AIChatComponentTest, AReopenedSongCardOpensTheSameSectionDetails) {
+    SongRig rig;
+    build(rig);
+    auto open = [&rig] {
+        auto& summary = rig.buildCard()->summaryForTesting();
+        summary.sectionStrip().toggleOpen(0);
+        return summary.sectionDetails().rowTexts();
+    };
+    const auto before = open();
+    ASSERT_FALSE(before.isEmpty());
+    reopen(rig);
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.buildCard()->summaryForTesting().sectionStrip().openIndex(), -1);
+    EXPECT_EQ(open(), before);
+}
+
+// A saved card whose sections carry only names, lengths and levels keeps the tip: a click opens nothing.
+TEST_F(AIChatComponentTest, AReopenedSongCardWithoutSectionDataKeepsTheTipOnly) {
+    SongRig rig;
+    rig.provider->planAnswers = {
+        R"({"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"",)"
+        R"("sections":[{"name":"Intro","bars":16,"energy":1},{"name":"Drop","bars":32,"energy":5}],)"
+        R"("tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"x"}],"lanes":[]},)"
+        R"("price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"track:Kit","kind":"track","label":"Kit"}],)"
+        R"("token":"tok"})"};
+    build(rig);
+    reopen(rig);
+
+    ASSERT_NE(rig.buildCard(), nullptr);
+    auto& summary = rig.buildCard()->summaryForTesting();
+    summary.sectionStrip().setOpen(0);
+    EXPECT_EQ(summary.sectionStrip().openIndex(), -1);
+    EXPECT_FALSE(summary.sectionDetails().isVisible());
+    auto* tip = dynamic_cast<juce::TooltipClient*>(summary.sectionStrip().block(0));
+    ASSERT_NE(tip, nullptr);
+    EXPECT_FALSE(tip->getTooltip().isEmpty());
 }
 
 // A song from a reopened chat has no snapshots; its tracks may still be in the project. The engine keeps refusing a

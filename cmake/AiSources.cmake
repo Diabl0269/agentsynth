@@ -2,8 +2,15 @@
 # file-size cap. SoundShapeChecks reads only a parsed response (no graph, no provider), so it is
 # also what Tools/AIEvalHarness and the tests score a model's answer with.
 target_sources(Core PRIVATE
+    Source/AI/RemoteProviderRoutes.cpp
+    Source/AI/RemoteProviderSideLanes.h
     Source/AI/ModuleRequest.h
     Source/AI/ModuleRequest.cpp
+    Source/AI/ProjectSounds.h
+    Source/AI/ProjectSounds.cpp
+    Source/AI/QuickControls.h
+    Source/AI/QuickControls.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServiceQuickControls.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditKeepStages.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditInsertCuts.cpp
     Source/AI/AIStateMapper/AIStateMapperMidiWiring.cpp
@@ -24,8 +31,13 @@ target_sources(Core PRIVATE
     Source/AI/ChatTranscript.h
     Source/AI/ChatTranscript.cpp
     Source/AI/SongSteps/SongSteps.h
+    Source/AI/SongSteps/LineSplitter.h
     Source/AI/SongSteps/SongSteps.cpp
     Source/AI/SongSteps/SongStepsMelody.cpp
+    Source/AI/SongSteps/SongChange.h
+    Source/AI/SongSteps/SongChange.cpp
+    Source/AI/SongSteps/SongBuildChain.h
+    Source/AI/SongSteps/SongBuildChain.cpp
     Source/AI/SongSteps/SongDetailsText.h
     Source/AI/SongSteps/SongDetailsText.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceSongSteps.cpp
@@ -42,4 +54,16 @@ target_sources(Core PRIVATE
     Source/AI/PlanRevert/PlanRevert.cpp
     Source/AI/PlanRevert/PlanTrackRename.h
     Source/AI/PlanRevert/PlanTrackRename.cpp
+    Source/AI/PlanRevert/PlanEditCheck.h
+    Source/AI/PlanRevert/PlanEditCheck.cpp
+    Source/AI/PlanRejectionReasons.h
+    Source/AI/PlanRejectionReasons.cpp
+    Source/AI/JsonDepth.h
+    Source/AI/ReviewChatFile.h
+    Source/AI/ReviewChatFile.cpp
+    Source/AI/PlanRevert/PlanPlacement.h
+    Source/AI/PlanRevert/PlanPlacement.cpp
+    Source/AI/PlanRevert/PlanPlacementModules.cpp
+    Source/AI/PlanRevert/PlanPlacementText.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServicePlacement.cpp
 )

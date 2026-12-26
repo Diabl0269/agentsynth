@@ -1,4 +1,5 @@
 // SamplerModuleState.cpp -- the Sampler's parameters, jacks, saved state and sample publication.
+#include "Modules/ModulationLaws.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/SamplerModule.h"
@@ -53,6 +54,13 @@ void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
         *chordsParam = false;
 }
 
+// Fine's CV adds semitones (kFineCVCh in both render paths) to a knob held in cents.
+float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    if (&param == fineParam)
+        return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
+    return ModuleBase::cvForModulatedValue(param, base, value);
+}
+
 std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
     // Trigger (ch 0) is deliberately absent: a gate must arrive un-attenuated, so it must not be auto-wrapped in an
     // attenuverter.
@@ -99,9 +107,12 @@ LogicalPort SamplerModule::mapInputChannel(int raw) const {
 }
 
 // A file still decoding (a project opening) is what the module holds: a save or undo snapshot taken before it lands
-// keeps it. The sample file and the instrument are both held; the play mode picks which one sounds.
+// keeps it. So is a restored file that could not be read (an unplugged drive): saving must not forget it. The sample
+// file and the instrument are both held; the play mode picks which one sounds.
 juce::var SamplerModule::getExtraState() const {
-    const juce::String path = pendingPath.isNotEmpty() ? pendingPath : loadedPath;
+    const juce::String path = pendingPath.isNotEmpty()   ? pendingPath
+                              : missingPath.isNotEmpty() ? missingPath
+                                                         : loadedPath;
     const auto& source = instrumentSlot.sourceToSave();
     if (path.isEmpty() && source.kind == synth::sampler::InstrumentSource::Kind::None)
         return {};
@@ -117,7 +128,7 @@ void SamplerModule::setExtraState(const juce::var& state) {
     const auto path = obj ? obj->getProperty(synth::module_file_keys::kSampleFile).toString() : juce::String();
     if (path.isNotEmpty() && !deferSampleLoad(juce::File(path)))
         loadSampleFile(juce::File(path), /*fromRestoredState=*/true);
-    else if (path.isEmpty() && (loadedPath.isNotEmpty() || pendingPath.isNotEmpty()))
+    else if (path.isEmpty() && (loadedPath.isNotEmpty() || pendingPath.isNotEmpty() || missingPath.isNotEmpty()))
         clearSample(); // a state with no file: undo of the first load drops the sample
     if (obj)
         instrumentSlot.restore(synth::sampler::readInstrumentState(*obj));
@@ -155,6 +166,7 @@ void SamplerModule::publishSample(SampleData::Ptr newSample) {
         activeSample = newSample;
     }
 
+    missingPath.clear();
     loadedPath = newSample != nullptr ? newSample->filePath : juce::String();
     loadedName = newSample != nullptr ? newSample->fileName : juce::String();
     sampleGeneration.fetch_add(1);
@@ -173,12 +185,13 @@ bool SamplerModule::deferSampleLoad(const juce::File& file) {
     juce::WeakReference<SamplerModule> self(this);
     loads->enqueue(synth::DeferredAssetLoads::Kind::Sample, this, [self, serial, file] {
         auto decoded = decodeSampleFile(file);
-        return synth::DeferredAssetLoads::Install([self, serial, decoded] {
+        return synth::DeferredAssetLoads::Install([self, serial, decoded, file] {
             auto* module = self.get();
             if (module == nullptr || module->fileLoadSerial != serial)
                 return;
             module->pendingPath.clear();
-            module->installSample(decoded, /*fromRestoredState=*/true);
+            if (!module->installSample(decoded, /*fromRestoredState=*/true))
+                module->missingPath = file.getFullPathName();
         });
     });
     return true;

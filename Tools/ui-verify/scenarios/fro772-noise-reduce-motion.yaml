@@ -1,0 +1,32 @@
+# Feature: with Reduce Motion chosen (Preferences > Animations: Reduced) the shape list and its Smooth bar are there
+# at once, and a Noise box previews and lands without easing.
+#
+# What a user does (fixture lane-rows.agsproj): picks Noise from the shape list, opens the list again and draws a box.
+motion: true
+pop_check: {off: "reduced motion is on in this scenario, so changes land at once by design"}
+record: true
+save_project: fro772-noise-reduce-motion
+settings:
+  animationMode: "reduced"
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw, button: right}
+  - wait: {}
+  - click: {id: timelineShapeRowNoise}
+  - wait: {}
+  - click: {id: timelineToolDraw, button: right}
+  - wait: {}
+  - screenshot: {id: screen, name: list-at-once}
+  - mark: {check: 7, name: reduce-motion-list-at-once}
+  - click: {id: timelineShapeRowNoise}
+  - wait: {}
+  - drag: {from: automationLaneEditor, fromX: 20, fromY: 30, to: automationLaneEditor, toX: 700, toY: 8, steps: 12}
+  - screenshot: {name: drawn-at-once}
+  - mark: {check: 7, name: reduce-motion-drawn-at-once}

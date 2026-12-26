@@ -1,8 +1,9 @@
 // ShapeListEditorLibrary.cpp -- how the shape window meets the shape library: the Pick shape menu that lists it, a
 // library shape dropped on a chip, and Save shape.
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "ShapeListEditor.h"
 #include "ShapePicker.h"
-#include "ShapeSavePrompts.h"
+#include "ShapeSaveFlow.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -118,46 +119,11 @@ void ShapeListEditor::dropLibraryShape(const LibraryShape& shape, int dot, juce:
 }
 
 void ShapeListEditor::saveSelectedShape() {
-    if (shapes_.empty() || !libraryKind().has_value())
-        return;
-    juce::Component::SafePointer<ShapeListEditor> safe(this);
-    const auto curve = shapes_[(size_t)selected_].curve;
-    askShapeName(shapes_[(size_t)selected_].name, {}, [safe, curve](juce::String typed) {
-        if (safe != nullptr)
-            safe->finishSave(typed, curve);
-    });
-}
-
-// An empty name asks again rather than saving nothing; a name already saved asks before it is replaced.
-void ShapeListEditor::finishSave(const juce::String& typed, const LfoCustomWave& curve) {
     const auto kind = libraryKind();
-    const auto name = ShapeLibrary::sanitiseName(typed);
-    juce::Component::SafePointer<ShapeListEditor> safe(this);
-    if (name.isEmpty()) {
-        askShapeName({}, "Give the shape a name.", [safe, curve](juce::String again) {
-            if (safe != nullptr)
-                safe->finishSave(again, curve);
-        });
+    if (shapes_.empty() || !kind.has_value())
         return;
-    }
-    if (kind.has_value() && ShapeLibrary::shared().exists(*kind, name)) {
-        askShapeReplace(name, [safe, name, curve](bool replace) {
-            if (replace && safe != nullptr)
-                safe->writeShape(name, curve, true);
-        });
-        return;
-    }
-    writeShape(name, curve, false);
-}
-
-void ShapeListEditor::writeShape(const juce::String& name, const LfoCustomWave& curve, bool replace) {
-    const auto kind = libraryKind();
-    if (!kind.has_value())
-        return;
-    const auto result = ShapeLibrary::shared().save(*kind, name, curve, replace);
-    const bool ok = result == ShapeLibrary::SaveResult::Saved || result == ShapeLibrary::SaveResult::Replaced;
-    juce::AccessibilityHandler::postAnnouncement(ok ? "Saved shape " + name : "Could not save shape " + name,
-                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+    const auto& shape = shapes_[(size_t)selected_];
+    saveShapeAskingForName(*kind, shape.name, shape.curve);
 }
 
 } // namespace synth::ui

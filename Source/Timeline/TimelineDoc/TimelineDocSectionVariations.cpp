@@ -115,6 +115,55 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
     });
 }
 
+// The one list of places an audio file ref can sit. A new kind of asset is added here and in remapAssetRefs, and every
+// pass that copies, adopts or cleans files then covers it.
+void TimelineDoc::forEachAssetRef(const std::function<void(const juce::String&)>& visit) const {
+    const auto visitClip = [&](const Clip& clip) {
+        if (clip.assetRef.isNotEmpty())
+            visit(clip.assetRef);
+        // A stretched clip keeps its original: the next stretch and undo both read it.
+        if (clip.stretchOrigin && clip.stretchOrigin->assetRef.isNotEmpty())
+            visit(clip.stretchOrigin->assetRef);
+    };
+    for (const auto& track : tracks) {
+        for (const auto& clip : track.clips)
+            visitClip(clip);
+        if (track.freeze.active())
+            visit(track.freeze.assetRef);
+    }
+    forEachStoredVariationClip(visitClip);
+}
+
+// Writes the fields directly: setClipAsset refuses a clip on a frozen track, and a file that moved is not an edit.
+bool TimelineDoc::remapAssetRefs(const std::map<juce::String, juce::String>& rewrite) {
+    const NotificationBatch batch(*this);
+    bool changed = remapStoredAssetRefs(rewrite);
+    const auto matches = [&](const juce::String& ref) { return rewrite.count(ref) != 0; };
+    const bool anyPlayed = std::any_of(tracks.begin(), tracks.end(), [&](const Track& track) {
+        return matches(track.freeze.assetRef) ||
+               std::any_of(track.clips.begin(), track.clips.end(), [&](const Clip& clip) {
+                   return matches(clip.assetRef) || (clip.stretchOrigin && matches(clip.stretchOrigin->assetRef));
+               });
+    });
+    if (!anyPlayed)
+        return changed;
+    const auto remap = [&](juce::String& ref) {
+        if (const auto it = rewrite.find(ref); it != rewrite.end())
+            ref = it->second;
+    };
+    applyMutation([&] {
+        for (auto& track : tracks) {
+            remap(track.freeze.assetRef);
+            for (auto& clip : track.clips) {
+                remap(clip.assetRef);
+                if (clip.stretchOrigin)
+                    remap(clip.stretchOrigin->assetRef);
+            }
+        }
+    });
+    return true;
+}
+
 // ------------------------------------------------------------------ the music --
 
 // Re-captures each variation's stored music from a placement that plays it; a track no placement plays keeps what it
@@ -247,23 +296,21 @@ int TimelineDoc::addVariationForTrack(ClipId clip) {
 }
 
 bool TimelineDoc::setPlacementVariation(PlacementId id, int letter) {
-    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
-        return false;
     const auto* placement = getPlacement(id);
     if (placement == nullptr || placement->variation == letter || getVariation(placement->section, letter) == nullptr)
+        return false;
+    if (refuseTimeEdit())
         return false;
     return applyMutation([&] { return switchPlacementVariation(id, letter); });
 }
 
 bool TimelineDoc::playVariationEverywhere(SectionId id, int letter) {
-    if (hasFrozenTrack()) // time and section moves would leave frozen audio behind (docs/timeline/freeze.md#locking)
-        return false;
     if (getVariation(id, letter) == nullptr)
         return false;
     const auto ids = placementsOf(id);
     const bool anyToSwitch =
         std::any_of(ids.begin(), ids.end(), [&](PlacementId p) { return getPlacement(p)->variation != letter; });
-    if (!anyToSwitch)
+    if (!anyToSwitch || refuseTimeEdit())
         return false;
     return applyMutation([&] {
         for (const auto placement : ids)

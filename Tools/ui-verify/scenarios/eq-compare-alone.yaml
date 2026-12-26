@@ -1,0 +1,20 @@
+# Compare in the EQ window of a project with one track.
+#
+# What a user does: opens the Guitar's EQ window and presses Compare; the list says there is nothing to compare with.
+record: true
+save_project: eq-compare-alone
+steps:
+  - copyFixture: {name: eq-compare-alone.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-alone.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - expect: {id: "eqCompareRow:Playing at the same time", exists: false}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: no-other-tracks}
+  - key: {keys: escape, target: eqCompareList}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - expect: {id: eqWindowCurve, exists: true}

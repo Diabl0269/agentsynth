@@ -10,6 +10,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -239,14 +240,7 @@ void HostedOutputsPanel::footerAction(int index) {
     refresh(true);
 }
 
-void HostedOutputsPanel::paint(juce::Graphics& g) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(theme.colors.surface);
-    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
-    g.setColour(theme.colors.border);
-    g.drawRoundedRectangle(bounds, theme.metrics.cornerRadius, 1.0f);
-}
+void HostedOutputsPanel::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 void HostedOutputsPanel::resized() {
     auto area = getLocalBounds().reduced(kPad);

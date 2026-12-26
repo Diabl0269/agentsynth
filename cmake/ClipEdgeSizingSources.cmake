@@ -7,6 +7,8 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/ClipEdgeSizing.h
     Source/Timeline/AudioClipProcess.cpp
     Source/Timeline/AudioClipProcess.h
+    Source/Timeline/ZeroCrossing.cpp
+    Source/Timeline/ZeroCrossing.h
 )
 target_sources(AppUI PRIVATE
     Source/UI/Timeline/ClipSizingButton.cpp

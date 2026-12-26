@@ -1,6 +1,8 @@
 #include "PlanPreset.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/PatchEval.h"
+#include "AI/PlanRejectionReasons.h"
+#include "Project/SafeFileWrite.h"
 #include "SnippetManager.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -36,8 +38,10 @@ int nodeCountOf(const juce::var& patch) {
     return 0;
 }
 
+// Shown in the chat, so in plain words; the validator's own message goes to the log.
 juce::String firstProblem(const synth::PatchValidationResult& validation) {
-    return validation.message.isNotEmpty() ? validation.message : juce::String("The patch failed validation.");
+    juce::Logger::writeToLog("Save as preset refused: " + validation.message);
+    return planrejection::couldNot("Its patch cannot stand on its own", validation.message);
 }
 
 // A new node's column is its longest signal path from a source; rows follow node order inside a column. Cycles
@@ -165,7 +169,7 @@ Result saveAs(const juce::File& folder, const juce::String& rawName, const juce:
         result.message = "The preset folder could not be created.";
         return result;
     }
-    if (!file.replaceWithText(juce::JSON::toString(result.preset))) {
+    if (!writeTextSafely(file, juce::JSON::toString(result.preset))) {
         result.ok = false;
         result.message = "The preset file could not be written.";
         return result;

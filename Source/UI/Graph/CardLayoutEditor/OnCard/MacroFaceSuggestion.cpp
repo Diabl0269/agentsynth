@@ -8,7 +8,6 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
-#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
@@ -18,17 +17,6 @@
 namespace synth::ui {
 
 namespace {
-
-bool drawable(const juce::RangedAudioParameter& param, const ModuleBase& module) {
-    if (param.paramID == "poly" || !cardBodyKindFor(param, CardWidget::Auto).has_value())
-        return false;
-    // A Macros module has 16 knobs' worth of parameters; only the ones it shows are controls.
-    if (const auto* macros = dynamic_cast<const MacroControlModule*>(&module)) {
-        const int index = macroIndexOf(param.paramID);
-        return index >= 0 && index < macros->getMacroCount();
-    }
-    return true;
-}
 
 // Whether the member's card shows this control now, or would in its place show the one it trades with. Read from the
 // parameters: a folded macro's cards are hidden and their widgets keep whatever visibility they last had.
@@ -95,7 +83,7 @@ std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& mod
     if (body == nullptr || body->getPlan().items.empty()) {
         for (auto* parameter : module.getParameters())
             if (auto* param = dynamic_cast<juce::RangedAudioParameter*>(parameter);
-                param != nullptr && drawable(*param, module))
+                param != nullptr && macroFaceDraws(module, *param))
                 controls.push_back({param, param->getName(100), CardWidget::Auto, std::nullopt, true, std::nullopt,
                                     (int)controls.size()});
         return controls;
@@ -104,7 +92,7 @@ std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& mod
     std::vector<Listed> units;
     std::map<int, size_t> unitOfSwap;
     for (const auto& item : plan.items) {
-        if (item.param == nullptr || item.consumed || item.isLaneSync(plan) || !drawable(*item.param, module))
+        if (item.param == nullptr || item.consumed || item.isLaneSync(plan) || !macroFaceDraws(module, *item.param))
             continue;
         const auto swap = item.swapGroup >= 0 ? unitOfSwap.find(item.swapGroup) : unitOfSwap.end();
         if (swap != unitOfSwap.end()) {

@@ -2,6 +2,7 @@
 // both, and the hit's tooltip says so. Display only: the notes, and every path that writes them, keep reading `cells_`.
 // docs/timeline/drum-machine.md#lanes-under-the-grid.
 
+#include "DrumHitBlocks.h"
 #include "DrumMachineComponent.h"
 
 #include "ShortcutManager/ShortcutManager.h"
@@ -19,7 +20,7 @@ drumgrid::CellHits DrumMachineComponent::shownHits(int pitch, int step) const {
         return {};
     auto hits = it->second;
     if (gesture_.kind == Gesture::Kind::Velocity && gesture_.pitch == pitch && gesture_.cell.step == step)
-        hits.velocity = gesture_.previewVelocity;
+        drumgrid::shiftLoudness(hits, gesture_.previewVelocity);
     if (pitch == selectedPitch_)
         for (const auto& band : bands_)
             if (const auto value = band.lane->previewAt(step))
@@ -41,25 +42,27 @@ void DrumMachineComponent::showLanePreview() {
     for (const auto& band : bands_)
         for (const auto& hit : band.lane->getHits())
             if (band.lane->previewAt(hit.step))
-                velocityTween_.erase(drumgrid::cellKey(selectedPitch_, hit.step));
+                forgetVelocityGlides(drumgrid::cellKey(selectedPitch_, hit.step));
     repaint(gridRegion());
 }
 
-// A folded cell says how many notes it holds; its loudness is the loudest's, and a drag sets them all.
+// A cell of several hits says how many and how loud each is; a drag moves them all.
 juce::String DrumMachineComponent::describeHitTooltip(Cell cell) const {
     const int stacked = getStackedHitCount(cell.row, cell.step);
-    const auto count = stacked > 1 ? juce::String(stacked) + " hits here. " : juce::String();
+    const auto text = stacked > 1 ? juce::String(stacked) + " hits here, loudness " +
+                                        drumblocks::loudnessList(shownHits(getLanePitch(cell.row), cell.step))
+                                  : "Loudness " + juce::String(getCellVelocity(cell.row, cell.step));
     const auto louder = shortcutHintFor(shortcuts_, "drumMachineLouder",
                                         juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
     const auto softer = shortcutHintFor(shortcuts_, "drumMachineSofter",
                                         juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0));
-    return formatShortcutHint(count + "Loudness " + juce::String(getCellVelocity(cell.row, cell.step)) +
-                                  ". Drag up or down to change it",
+    return formatShortcutHint(text + ". Drag up or down to change it",
                               louder.isNotEmpty() && softer.isNotEmpty() ? louder + " / " + softer : juce::String());
 }
 
 // The handle's tooltip while the pointer is on it, naming the two step actions' keys; over a hit, its loudness and the
-// drag that changes it (after "2 hits here" when the cell holds more than one note); the grid's own otherwise.
+// drag that changes it ("2 hits here, loudness 100 and 60" when the cell holds more than one note); the grid's own
+// otherwise.
 juce::String DrumMachineComponent::getTooltip() {
     if (hoverEdgeRow_ < 0) {
         const auto cell = hoverPos_ ? cellAt(*hoverPos_) : std::nullopt;

@@ -4,6 +4,7 @@
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
 #include <cmath>
@@ -100,12 +101,14 @@ std::vector<int> TimelineAutomationLanes::rowHeightOverrides() const {
 // track's lane headers travel with it rather than with the static layout. While a lane of THIS track is
 // being reordered its blocks take their y from the animator (matched by lane id, so the placement survives the
 // doc change a drop makes); `staticY` keeps the static layout, which is what the compact "+" and the add row follow.
-void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRowY, int width) {
+void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRowY, juce::Range<int> across) {
     const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
     if (t == nullptr || !isVisibleLane(*t))
         return;
     rowOrigin_[track] = firstRowY;
-    rowWidth_ = width;
+    rowWidth_ = across.getEnd();
+    rowLeft_[track] = placingLeft_ = across.getStart();
+    const int width = across.getLength();
     const bool reordering = laneDrag_.isReordering() && track == dragTrack_;
     int staticY = firstRowY;
     int lastLaneY = -1;
@@ -153,7 +156,7 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
             return growing ? std::clamp(blockBottom - top, 0, height) : height;
         };
         if (auto* header = headerFor(lane.id)) {
-            header->setBounds(0, y, width, fit(y, rowHeight));
+            header->setBounds(placingLeft_, y, width, fit(y, rowHeight));
             header->setLift(lift);
             lastLaneY = staticY;
             lastRowHeight = rowHeight;
@@ -165,15 +168,15 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
             modY += placeLeavingRows(lane.id, i, modY, width);
             auto* row = modulatorRowFor(lane.id, i);
             const int height = modulatorRowHeightFor(lane.id, i);
-            row->setTitleLineHeight(modulatorRowHeight(lane.id, i) / 3, false);
-            easeRowCrowd(*row);
+            row->setFullHeight(modulatorRowHeight(lane.id, i));
             const auto& key = row->getInfo().key();
             if (lane.id == dragModLane_ && key == dragModInfo_.key())
                 draggedRowRestY_ = modY;
             const auto pose = modulatorDragPose(lane.id, i, modY);
             const int rowY = modY + modulatorGlideOffset(key) + pose.shift;
             const bool travelling = travellingRows_.count(key) > 0;
-            row->setBounds(0, rowY, width, travelling ? modulatorRowDrawHeight(lane.id, i) : fit(rowY, height));
+            row->setBounds(placingLeft_, rowY, width,
+                           travelling ? modulatorRowDrawHeight(lane.id, i) : fit(rowY, height));
             row->setLift(pose.lift);
             if (pose.lift > 0.0f || travelling)
                 row->toFront(false);
@@ -197,11 +200,11 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
         if (compact) {
             // The empty gutter left of the last lane's colour stripe, centred on that lane's own row.
             const int size = std::min(AddAutomationRow::kCompactSize, lastRowHeight);
-            row->placeAs(true, {AutomationLaneHeaderComponent::kIndent - size - 1,
+            row->placeAs(true, {placingLeft_ + AutomationLaneHeaderComponent::kIndent - size - 1,
                                 lastLaneY + (lastRowHeight - size) / 2, size, size});
             row->toFront(false);
         } else {
-            row->placeAs(false, {0, staticY, width, addRowHeightFor(*t)}); // cut while a last lane leaves
+            row->placeAs(false, {placingLeft_, staticY, width, addRowHeightFor(*t)}); // cut while a last lane leaves
         }
     }
 }
@@ -304,9 +307,22 @@ void TimelineAutomationLanes::tickReadouts(double beat, int visibleTop, int visi
     }
 }
 
+void TimelineAutomationLanes::tickHands() {
+    if (!handProbe)
+        return;
+    for (auto& [id, header] : headers_) {
+        synth::HandOnLane hand;
+        const bool marked = handProbe(id, hand);
+        const auto& mark = header->getHandMark();
+        if (marked || mark.phase() != synth::HandOnLane::Phase::None || mark.amount() > 0.0f)
+            header->setHand(hand, editorFor(id));
+    }
+}
+
 // The header's slot shows the keyboard-cursor point's value when that point is selected, else the
-// first selected point's. Read from the doc (a drag commits on release), when the selection or the
-// doc changed; a selection that empties and refills within one doc notification repaints nothing.
+// first selected point's; with several selected it reads "3 points". Read from the doc (a drag commits on release),
+// when the selection or the doc changed; a selection that empties and refills within one doc notification repaints
+// nothing.
 void TimelineAutomationLanes::updateSelectedReadout(synth::LaneId lane) {
     auto* header = headerFor(lane);
     if (header == nullptr)
@@ -314,7 +330,9 @@ void TimelineAutomationLanes::updateSelectedReadout(synth::LaneId lane) {
     std::optional<juce::String> text;
     const auto* editor = editorFor(lane);
     const auto* data = doc_ != nullptr ? doc_->getLane(lane) : nullptr;
-    if (editor != nullptr && data != nullptr) {
+    if (editor != nullptr && data != nullptr && editor->getPointSelection().size() > 1) {
+        text = juce::String(editor->getPointSelection().size()) + " points";
+    } else if (editor != nullptr && data != nullptr) {
         const auto& selection = editor->getPointSelection();
         const auto cursor = selection.getCursor();
         const auto chosen =

@@ -2,6 +2,7 @@
 // binding lives in MixerFader itself) and the column-click-selects-macro gesture.
 #include "MixerColumnComponent.h"
 #include "MixerIconColumns.h"
+#include "MixerTrackSelectionHost.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
@@ -424,6 +425,20 @@ void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, Chan
 }
 
 void MixerColumnComponent::toggleMuted() {
+    if (aroundSwitch)
+        aroundSwitch(TrackSwitch::Mute, [this] { toggleOwnMuted(); });
+    else
+        toggleOwnMuted();
+}
+
+void MixerColumnComponent::toggleSoloed() {
+    if (aroundSwitch)
+        aroundSwitch(TrackSwitch::Solo, [this] { toggleOwnSoloed(); });
+    else
+        toggleOwnSoloed();
+}
+
+void MixerColumnComponent::toggleOwnMuted() {
     if (graph_ == nullptr || undoManager_ == nullptr)
         return;
     auto* n = graph_->getNodeForId(nodeId_);
@@ -441,7 +456,7 @@ void MixerColumnComponent::toggleMuted() {
         onLiveStateChanged();
 }
 
-void MixerColumnComponent::toggleSoloed() {
+void MixerColumnComponent::toggleOwnSoloed() {
     if (graph_ == nullptr || undoManager_ == nullptr || audioEngine_ == nullptr)
         return;
     auto* n = graph_->getNodeForId(nodeId_);

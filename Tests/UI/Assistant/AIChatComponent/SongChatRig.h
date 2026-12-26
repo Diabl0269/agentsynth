@@ -31,8 +31,10 @@ public:
                          std::function<void(const juce::String&)> = {}) override {
         return {};
     }
-    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var&, CompletionCallback cb) override {
+    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var& body,
+                                    CompletionCallback cb) override {
         capabilityCalls.push_back(capability);
+        capabilityPrompts.add(body["userPrompt"].toString());
         AIResponse response;
         response.success = failure.kind == AIErrorKind::None;
         response.content = capabilityContent;
@@ -46,6 +48,8 @@ public:
     }
     RequestId sendRouteRequest(const juce::String& route, const juce::var& body, CompletionCallback cb) override {
         routes.push_back(route);
+        if (route == "/v1/song/change")
+            return answerChange(body, std::move(cb));
         planBodies.push_back(body);
         if (holdPlans) { // the network is slow: the answer arrives when the test says
             heldPlan = std::move(cb);
@@ -70,6 +74,11 @@ public:
     RequestId streamRouteRequest(const juce::String& route, const juce::var& body, StreamLineCallback onLine,
                                  CompletionCallback onFinished) override {
         routes.push_back(route);
+        if (route == "/v1/song/change/build") {
+            changes.push_back(std::make_shared<ChangeStream>(
+                ChangeStream{kFirstChangeStream + changes.size(), body, std::move(onLine), std::move(onFinished)}));
+            return {changes.back()->id};
+        }
         buildBody = body;
         this->onLine = std::move(onLine);
         this->onFinished = std::move(onFinished);
@@ -77,6 +86,11 @@ public:
     }
     void cancel(RequestId id) override {
         cancelled.push_back(id.value);
+        if (id.value == kChangeRequest)
+            cancelCallback(heldChange);
+        for (const auto& change : changes)
+            if (change->id == id.value)
+                cancelCallback(change->onFinished);
         if (id.value == 9 && onFinished) {
             AIResponse response;
             response.error.kind = AIErrorKind::Cancelled;
@@ -91,14 +105,46 @@ public:
     int getRequestTimeoutMs() const override { return 240000; }
     bool isHosted() const override { return hosted; }
 
-    void line(const juce::String& json) { onLine(json); }
+    // A cancelled stream says nothing more, as over the network.
+    void line(const juce::String& json) {
+        if (onFinished)
+            onLine(json);
+    }
     void end(bool ok = true) {
         synth::AIProvider::AIResponse response;
         response.success = ok;
-        auto cb = std::move(onFinished);
-        onFinished = nullptr;
-        cb(response);
+        if (auto cb = std::exchange(onFinished, nullptr))
+            cb(response);
     }
+
+    // A change to a song that builds: its question, and its own stream beside the first one.
+    static constexpr uint64_t kChangeRequest = 11, kFirstChangeStream = 20;
+    struct ChangeStream {
+        uint64_t id = 0;
+        juce::var body;
+        StreamLineCallback onLine;
+        CompletionCallback onFinished;
+        void line(const juce::String& json) {
+            if (onFinished)
+                onLine(json);
+        }
+        void end(bool ok = true, int httpStatus = 0, const juce::String& code = {}) {
+            AIResponse response;
+            response.success = ok;
+            if (!ok)
+                response.error.kind = AIErrorKind::Server;
+            response.error.httpStatus = httpStatus;
+            response.error.code = code;
+            if (auto cb = std::exchange(onFinished, nullptr))
+                cb(response);
+        }
+    };
+    std::vector<std::shared_ptr<ChangeStream>> changes;
+    std::vector<juce::var> changeBodies;
+    juce::String changeAnswer;
+    AIError changeFailure; // set a kind and the question is refused with it
+    bool holdChange = false;
+    CompletionCallback heldChange;
 
     bool hosted = true;
     AIError failure; // set a kind and every request fails with it
@@ -112,11 +158,33 @@ public:
     int planStatus = 200;
     std::vector<juce::String> planAnswers;
     std::vector<juce::String> routes, capabilityCalls;
+    juce::StringArray capabilityPrompts; // each request's text as the model reads it
     std::vector<juce::var> planBodies;
     juce::var buildBody;
     std::vector<uint64_t> cancelled;
     StreamLineCallback onLine;
     CompletionCallback onFinished;
+
+private:
+    RequestId answerChange(const juce::var& body, CompletionCallback cb) {
+        changeBodies.push_back(body);
+        if (holdChange) {
+            heldChange = std::move(cb);
+            return {kChangeRequest};
+        }
+        AIResponse response;
+        response.success = changeFailure.kind == AIErrorKind::None;
+        response.content = changeAnswer;
+        response.error = changeFailure;
+        cb(response);
+        return {kChangeRequest};
+    }
+    static void cancelCallback(CompletionCallback& held) {
+        AIResponse response;
+        response.error.kind = AIErrorKind::Cancelled;
+        if (auto cb = std::exchange(held, nullptr))
+            cb(response);
+    }
 };
 
 struct SongRig {

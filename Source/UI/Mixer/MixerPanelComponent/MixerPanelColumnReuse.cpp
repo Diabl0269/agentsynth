@@ -50,7 +50,7 @@ juce::String MixerPanelComponent::mutedByFolderFor(const synth::MixerColumn& col
         const auto* track = doc_->getTrack(trackId);
         if (track == nullptr || !synth::isMutedByFolderOnly(*doc_, *track))
             return {};
-        folderName = synth::folderOf(*doc_, *track)->name;
+        folderName = synth::mutingFolderOf(*doc_, *track)->name;
     }
     return folderName;
 }
@@ -111,6 +111,9 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->setColumn(column, sources);
     widget->setMutedByFolder(mutedByFolderFor(column));
     widget->setCreateBusProvider([this] { return createBus(); });
+    widget->aroundSwitch = [this, column = widget.get()](TrackSwitch which, const std::function<void()>& actHere) {
+        switchOnSelection(column, which, actHere);
+    };
     widget->setMoveSendRowProvider([this](juce::AudioProcessorGraph::NodeID stripNodeId, int fromRow, int toRow) {
         // The move's undo step wakes the structure-changed catch-up, which would rebuild the mixer and free the
         // send list that is still committing this drag; the list's onMutated() does the one rebuild afterwards.

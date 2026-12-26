@@ -4,6 +4,7 @@
 // ClipFadeGainHandlesPaint.cpp.
 
 #include "ClipFadeGainHandles.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
@@ -49,6 +50,9 @@ public:
         return lane_.drawnClipRect(id, lane_.getClipRect(id));
     }
     synth::ClipId keyTarget() const override { return lane_.keyboardVerbTarget(); }
+    synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override {
+        return lane_.clipEdgeRamps(track, clip);
+    }
     bool keyMatches(const juce::KeyPress& key, const char* action, const juce::KeyPress& fallback) const override {
         return lane_.matchesClipAction(key, action, fallback);
     }
@@ -206,14 +210,15 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
     return false;
 }
 
-void ClipFadeGainHandles::drag(const juce::MouseEvent& e) {
+void ClipFadeGainHandles::drag(const juce::MouseEvent& e) { dragTo(e.getPosition()); }
+
+void ClipFadeGainHandles::dragTo(juce::Point<int> pos) {
     const auto* clip = clipWithHandles(clip_);
     if (active_ == Handle::None || clip == nullptr)
         return;
-    const double beat = host_.snappedBeatAtX(e.getPosition().x - grabDx_);
-    preview_ =
-        dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, (double)(e.getPosition().y - pressY_));
-    host_.dragMoved(e.getPosition());
+    const double beat = host_.snappedBeatAtX(pos.x - grabDx_);
+    preview_ = dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, (double)(pos.y - pressY_));
+    host_.dragMoved(pos);
     host_.surface().repaint();
 }
 

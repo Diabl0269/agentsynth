@@ -38,6 +38,7 @@ namespace synth::ui {
 class FineDrag; // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
 
 class ModDotPopover;
+class ModDotTabPanel;
 class ModDotPanelFrame;
 
 /** The amount a source added from the dot's panel starts at: a quarter way, clearly audible with room both ways. */
@@ -78,6 +79,11 @@ public:
                      const KnobModTarget& slotKnob = {});
     /** The open panel, or null. */
     ModDotPopover* getPopover() const;
+    /** A click on the dot of a closed tab or pad tile (`slot`: ModuleComponent::parkedCableSlot): opens its panel
+     *  (ModDotTabPanel), or closes it when it is the one open. */
+    void toggleTabPanel(juce::AudioProcessorGraph::NodeID card, int slot, juce::Component& anchor);
+    /** The open tab dot panel, or null. */
+    ModDotTabPanel* getTabPanel() const;
     void closePopover();
     /** Stops the open panel's "Pick on canvas" mode, if it is on (the canvas is about to lose its cards). */
     void endCanvasPick();
@@ -151,6 +157,8 @@ public:
     ModDotTooltip& getTooltip() noexcept { return tooltip_; }
 
 private:
+    void endUndoGesture(std::shared_ptr<void>& undo);
+
     struct Gesture {
         juce::AudioProcessorGraph::NodeID card;
         int destChannel = 0;
@@ -161,7 +169,8 @@ private:
         std::shared_ptr<synth::ui::FineDrag> fine; // Shift slows the amount drag
         float startAmount = 0.0f;
         bool started = false;
-        bool doubleClick = false; // handled on the press; the rest of the press does nothing
+        std::shared_ptr<void> undo; // AppUndoManager::Gesture, open once `started`
+        bool doubleClick = false;   // handled on the press; the rest of the press does nothing
     };
 
     ModDotPanelFrame* launchPopoverFrame(std::unique_ptr<juce::Component> content, juce::Component& anchor);
@@ -173,6 +182,7 @@ private:
 
     GraphEditor& editor_;
     juce::Component::SafePointer<juce::Component> popover_;
+    juce::Component::SafePointer<juce::Component> tabPanel_;
     juce::Component::SafePointer<juce::Component> frame_; // the window the panel sits in (null with a test launcher)
     ModDotTooltip tooltip_;
     std::map<std::pair<juce::uint32, int>, juce::uint32> lastChosen_;

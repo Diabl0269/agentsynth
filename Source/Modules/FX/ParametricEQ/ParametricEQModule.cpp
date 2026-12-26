@@ -2,6 +2,8 @@
 // band maths in ParametricEQFilterDesign.cpp. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
+#include "Modules/ModulationLaws.h"
 #include "Modules/ParameterText.h"
 
 #include <algorithm>
@@ -56,9 +58,10 @@ void setChoice(juce::AudioParameterChoice* param, int index) {
 // everything this module grew is appended after Pan: bands 5-24's On/Freq/Gain/Q (band by band), then every band's
 // Type and Slope (band1Type, band1Slope, band2Type, ...). An old patch has none of the appended keys, so each keeps
 // its default: slots 1-4 default to the types they always had, so the old patch loads and sounds the same.
+// Inputs: 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan.
 ParametricEQModule::ParametricEQModule()
-    : ModuleBase("Parametric EQ", kTotalInputChannels,
-                 2) { // 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan
+    : ModuleBase("Parametric EQ", kTotalInputChannels, 2)
+    , preview(std::make_unique<synth::eq::EqPreview>()) {
     for (int b = 0; b < kOriginalBands; ++b)
         addBandParameters(b);
     addParameter(outputGainParam = new juce::AudioParameterFloat("outputGain", "Output", gainRange(), 0.0f,
@@ -79,6 +82,15 @@ ParametricEQModule::~ParametricEQModule() {
     for (auto& band : bands)
         band.on->removeListener(this);
 }
+
+bool ParametricEQModule::setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bandsToTry,
+                                    float amount) {
+    return preview->set(owner, bandsToTry, amount);
+}
+
+void ParametricEQModule::clearPreview(const void* owner) { preview->clear(owner); }
+
+bool ParametricEQModule::isPreviewShowing() const noexcept { return preview->isShowing(); }
 
 // The on/off parameter's display name doubles as the card's row label ("1 Low Shelf", not "Band 1 On").
 void ParametricEQModule::addBandParameters(int b) {
@@ -137,6 +149,18 @@ juce::String ParametricEQModule::getInputPortLabel(int i) const {
         return "B" + juce::String(kOriginalBands + 1 + slot / kBandCvFields) + " " + kField[slot % kBandCvFields];
     }
     return stereoInputLabel(i, kNumCvInputs, cv);
+}
+
+// The two bell bands sweep with their own laws (applyFreqCV, applyGainCV); every other knob follows the default.
+float ParametricEQModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    for (const int band : kBellBandIndex) {
+        const auto hz = [](float v) { return juce::jlimit(kMinFreq, kMaxFreq, v); };
+        if (&param == bands[(size_t)band].freq)
+            return synth::modlaw::exponentialSweepCv(hz(base), hz(value), kMinFreq, kMaxFreq);
+        if (&param == bands[(size_t)band].gain)
+            return synth::modlaw::offsetCv(base, value, kMaxGainDb);
+    }
+    return ModuleBase::cvForModulatedValue(param, base, value);
 }
 
 // A band's Freq, Gain and Q are reached through the knobs of the card's selected-band row (and the pop-out window's),
@@ -392,9 +416,7 @@ float ParametricEQModule::applyFreqCV(float base, float cv) noexcept {
     cv = juce::jlimit(-1.0f, 1.0f, cv);
     if (cv == 0.0f)
         return base;
-    if (cv > 0.0f)
-        return juce::jlimit(kMinFreq, kMaxFreq, base * std::pow(kMaxFreq / base, cv));
-    return juce::jlimit(kMinFreq, kMaxFreq, base * std::pow(kMinFreq / base, -cv));
+    return juce::jlimit(kMinFreq, kMaxFreq, synth::modlaw::exponentialSweep(base, cv, kMinFreq, kMaxFreq));
 }
 
 float ParametricEQModule::applyGainCV(float baseDb, float cv) noexcept {
