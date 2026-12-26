@@ -2,8 +2,9 @@
 
 // ShapeFormula.h -- a line of maths that describes a shape: "sin(3*pi*x)*x". A small parser of its own that knows
 // numbers, + - * / ^, brackets, a fixed list of functions, pi, x and (for a wavetable) w, and nothing else: there is no
-// way to name, call or read anything outside it. The text compiles once to a short list of steps, which evaluate()
-// runs. Message thread: a formula is always drawn into points or a table before the audio thread sees it.
+// way to name, call or read anything outside it. The text compiles once to a list of steps, which evaluate() runs for
+// one point and ShapeFormulaGrid for many. Never the audio thread: a formula is always drawn into points or a table
+// first.
 #include <juce_core/juce_core.h>
 #include <optional>
 #include <vector>
@@ -15,8 +16,8 @@ namespace synth::shapes {
 
 class ShapeFormula {
 public:
-    static constexpr int kMaxLength = 200; ///< characters
-    static constexpr int kMaxDepth = 24;   ///< brackets, signs and powers inside one another
+    static constexpr int kMaxLength = 50000; ///< characters
+    static constexpr int kMaxDepth = 24;     ///< brackets, signs and powers inside one another
 
     enum class Variables {
         x,    ///< a shape: x runs from -1 to 1 across it
@@ -36,6 +37,7 @@ public:
 
 private:
     friend class ShapeFormulaParser;
+    friend class ShapeFormulaGrid;
 
     enum class Op {
         number,
@@ -63,6 +65,14 @@ private:
         Op op = Op::number;
         double number = 0.0;
     };
+    static constexpr bool isValue(Op op) { return op == Op::number || op == Op::x || op == Op::w; }
+    static constexpr bool takesTwo(Op op) {
+        return (op >= Op::add && op <= Op::power) || op == Op::min || op == Op::max;
+    }
+    static double applyOne(Op op, double value) noexcept;
+    static double applyTwo(Op op, double left, double right) noexcept;
+    static float limited(double value) noexcept;
+
     static constexpr int kMaxStack = 4 * (kMaxDepth + 2);
 
     juce::String text_;

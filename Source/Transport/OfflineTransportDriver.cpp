@@ -1,6 +1,7 @@
 #include "OfflineTransportDriver.h"
 
 #include "AudioEngine/AudioEngine.h"
+#include "Modules/FinishesInBackground.h"
 #include <cmath>
 
 namespace synth {
@@ -34,6 +35,7 @@ OfflineTransportDriver::OfflineTransportDriver(AudioEngine& engineToUse, double 
     // Released first: the graph only prepares a node that is not already prepared, so without this a render at the
     // format the graph already has would start from whatever state the previous pass left in its modules.
     engine.releaseOffline();
+    finishBackgroundWork(engine.getGraph());
     engine.prepareOffline(sampleRate, blockSize, 0, numChannels);
 }
 

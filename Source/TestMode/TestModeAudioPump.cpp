@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "MainComponent/MainComponent.h"
+#include "Modules/FinishesInBackground.h"
 #include "Modules/MidiKeyboardModule.h"
 #include "TestMode/TestModeComponents.h"
 #include "TestMode/TestModeFeedVisual.h"
@@ -56,6 +57,7 @@ std::vector<LevelReading> measureVelocities(AudioEngine& engine, int note, const
     const int previousIn = graph.getTotalNumInputChannels();
     const int previousOut = graph.getTotalNumOutputChannels();
     const bool wasAttached = engine.suspendDeviceCallback();
+    synth::finishBackgroundWork(engine.getGraph());
     engine.prepareOffline(kLevelSampleRate, kLevelBlockSize, 0, 2);
 
     juce::AudioBuffer<float> buffer(2, kLevelBlockSize);

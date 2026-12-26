@@ -1,5 +1,6 @@
 // Concern: the sounds a saved snippet brings back: pack sounds by pack and name, the user's recordings copied beside
 // the library or named when left out, and nothing at all added to a snippet that holds no sounds.
+#include "../../SoundBrowser/LongFormula.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/SequencerModule.h"
 #include "Modules/Shapes/ShapeFormula.h"
@@ -170,7 +171,8 @@ TEST_F(SnippetSoundsTest, AWavetableFileTravelsToo) {
 
 TEST_F(SnippetSoundsTest, AWavetableFormulaTravelsWithOrWithoutRecordings) {
     using synth::shapes::ShapeFormula;
-    const auto formula = ShapeFormula::parse("sin(pi*x*(1+w))", ShapeFormula::Variables::xAndW).formula;
+    const auto text = synth::test::longFormula(ShapeFormula::kMaxLength);
+    const auto formula = ShapeFormula::parse(text, ShapeFormula::Variables::xAndW).formula;
     ASSERT_TRUE(formula.has_value());
     for (const bool withRecordings : {true, false}) {
         juce::AudioProcessorGraph graph;
@@ -181,7 +183,7 @@ TEST_F(SnippetSoundsTest, AWavetableFormulaTravelsWithOrWithoutRecordings) {
         ASSERT_TRUE(SnippetSounds::attach(snippet, graph, library, withRecordings, error)) << error;
         juce::AudioProcessorGraph into;
         EXPECT_TRUE(drop(snippet, into).isEmpty());
-        EXPECT_EQ(dropped<WavetableOscillatorModule>(into)->getFormulaText(), "sin(pi*x*(1+w))");
+        EXPECT_EQ(dropped<WavetableOscillatorModule>(into)->getFormulaText(), text);
     }
 }
 
