@@ -344,7 +344,7 @@ TEST_F(AudioClipEditorPartEdit, AToastSitsAboveTheStripNotOnIt) {
     openClip();
     select(1.0, 3.0);
     auto& panel = mc->getTimelinePanel();
-    ToastComponent toast;
+    synth::ui::ToastComponent toast;
     panel.addChildComponent(toast);
     toast.placeIn(panel.toastArea());
     toast.show("Snap off");
