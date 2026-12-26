@@ -13,9 +13,8 @@ namespace {
 
 using namespace cardlayout;
 
-constexpr int kRevision = 2;         // the lane grid (earlier: a Free/Sync switch, rows of faders, footers)
-constexpr int kEnvelopeRevision = 3; // the ADSR family: Sync on the Time lane's title, the graph's toggle above it
-constexpr int kTitledRevision = 3;   // the Envelope Follower and Sample & Hold: the first lane is titled by its control
+constexpr int kRevision = 2;       // the lane grid (earlier: a Free/Sync switch, rows of faders, footers)
+constexpr int kTitledRevision = 3; // the Envelope Follower and Sample & Hold: the first lane is titled by its control
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
     CardLayout layout;
@@ -69,7 +68,7 @@ CardLayout sampleHoldLayout() {
 
 void registerEnvelopeCardLayouts(DefaultCardLayouts& defaults) {
     for (const char* type : {"ADSR", "Amp Env", "Filter Env"})
-        defaults.add(type, adsrLayout(), kEnvelopeRevision);
+        defaults.add(type, adsrLayout(), kRevision);
     // A VCA, a Voice Mixer and a Math card have one control group, so each is one lane (a VCA and a Voice Mixer: only
     // Out).
     defaults.add("VCA", layoutOf({modeRow({param("poly")}), outLane({param("gain")})}), kRevision);

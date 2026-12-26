@@ -68,8 +68,11 @@ LaneChromeRects laneChromeRectsOf(const LaneGridPlace& place, int index, bool ti
     if (titled)
         out.titleRule = {usable.getX(), y + place.titleBand - kLaneTitleGap - kLaneRuleWidth, usable.getWidth(),
                          kLaneRuleWidth};
-    if (syncWidth > 0)
+    if (syncWidth > 0) {
         out.titleSync = {usable.getRight() - syncWidth, y + kLaneTitleButtonTop, syncWidth, kLaneTitleButtonHeight};
+        // The same room off both ends, so the words stay centred over the lane and never run under the button.
+        out.header.reduce(kTitleSyncClear + syncWidth, 0);
+    }
     return out;
 }
 

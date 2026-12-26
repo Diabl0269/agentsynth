@@ -222,7 +222,7 @@ TEST(SyncCaptionButton, FlippingSyncOpensNoGapAndKeepsTheCardsSize) {
     }
 }
 
-TEST(SyncCaptionButton, TabReachesTheButtonJustAfterTheControlItSyncs) {
+TEST(SyncCaptionButton, TabReachesTheEnvelopesTitleButtonJustBeforeItsFirstStage) {
     for (const auto& c : kSyncCases) {
         if (juce::String(c.type) != "ADSR")
             continue; // a length knob's cell reads Sync first (NoteLengthKnobTests)
@@ -238,8 +238,8 @@ TEST(SyncCaptionButton, TabReachesTheButtonJustAfterTheControlItSyncs) {
         const auto at = std::find(stops.begin(), stops.end(), static_cast<juce::Component*>(button));
         ASSERT_NE(at, stops.end()) << "the card's Tab walk includes the Sync button";
         auto* host = card->getCardBody()->findWidget(c.shownHostId);
-        ASSERT_NE(at, stops.begin());
-        EXPECT_EQ(*(at - 1), host) << "Sync comes right after the control it syncs";
+        ASSERT_NE(at + 1, stops.end());
+        EXPECT_EQ(*(at + 1), host) << "Sync is on the lane's title, over the stages";
     }
 }
 
