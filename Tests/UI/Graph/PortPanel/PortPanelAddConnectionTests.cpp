@@ -190,7 +190,7 @@ TEST_F(GraphEditorTest, TheListHoldsOnlyCompatibleTargetsAndNeverTheSameModule) 
         EXPECT_NE(m.node, f.extMidi) << "it has no audio input";
         for (const auto& t : m.targets) {
             EXPECT_FALSE(t.jack.isMidi) << t.label().toStdString();
-            EXPECT_TRUE(t.jack.isInput);
+            EXPECT_TRUE(t.kind == synth::ui::PortTarget::Kind::Knob || t.jack.isInput) << t.label().toStdString();
         }
     }
     // An input jack lists output jacks.

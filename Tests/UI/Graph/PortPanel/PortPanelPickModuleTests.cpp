@@ -38,6 +38,7 @@ struct ModuleFixture {
         editor = std::make_unique<GraphEditor>(engine, &undo);
         undo.setGraphEditor(editor.get());
         editor->setSize(2600, 1400);
+        editor->setVisible(true); // a cable lands only on what shows
         editor->getPortPanel().panelLauncher = [this](std::unique_ptr<juce::Component> content, juce::Component&,
                                                       juce::Rectangle<int>) { held = std::move(content); };
         editor->setShowCanvasContextMenuHookForTest([this](juce::PopupMenu&) { ++menus; });
@@ -180,10 +181,15 @@ TEST_F(GraphEditorTest, AnAudioOutputPicksAKnobAsModulationAndAJackAsAFullCable)
     ASSERT_EQ(panel->rowCount(), 1);
     EXPECT_TRUE(panel->rowAt(0)->isSelected());
 
+    const auto jacks = f.card(comp)->drawnInputJackIndices();
     // A jack pressed directly is the target, whatever the module's own match would have been.
     panel->startPick();
     picker = panel->canvasPicker();
-    const auto key = f.card(comp)->localPointToGlobal(f.card(comp)->getPortCenter(1, true));
+    const auto keyJack = std::find_if(jacks.begin(), jacks.end(), [&](int jack) {
+        return synth::ui::jackName(*f.editor, PortRef{comp, jack, true, false}) == "Key";
+    });
+    ASSERT_NE(keyJack, jacks.end());
+    const auto key = f.card(comp)->localPointToGlobal(f.card(comp)->getPortCenter(*keyJack, true));
     f.hover(*picker, key);
     EXPECT_EQ(picker->labelText(), "Connect to Key, full level");
     f.press(*picker, key);
