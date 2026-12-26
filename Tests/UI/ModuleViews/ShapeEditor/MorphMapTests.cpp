@@ -954,7 +954,7 @@ TEST(MorphMap, UndoAndRedoOfADotMoveGlideItBackAndForth) {
     EXPECT_TRUE(rig.map.isMoveGliding()) << "redo glides too";
 }
 
-// A count change drops the running glides, and each dropped one asks to lay the stops out while the stops still number
+// A removed dot drops its running glide, and the dropped one asks to lay the stops out while the stops still number
 // the old dots (ASAN reads past the dot list here).
 TEST(MorphMap, RemovingADotWhileAnUndoGlideRunsLaysOutOnlyTheDotsThatRemain) {
     ModeScope scope(AnimationMode::full);
@@ -967,7 +967,7 @@ TEST(MorphMap, RemovingADotWhileAnUndoGlideRunsLaysOutOnlyTheDotsThatRemain) {
     ASSERT_TRUE(rig.map.isMoveGliding());
     dots.pop_back();
     rig.map.setDots(dots, true);
-    EXPECT_FALSE(rig.map.isMoveGliding()) << "a count change lands at once";
+    EXPECT_TRUE(rig.map.isMoveGliding()) << "the dots that remain keep gliding";
     EXPECT_EQ(rig.map.getDots().size(), dots.size());
 }
 
