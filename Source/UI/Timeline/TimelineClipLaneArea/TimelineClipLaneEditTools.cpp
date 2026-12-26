@@ -198,7 +198,7 @@ void TimelineClipLaneArea::beginDrawGesture(const juce::MouseEvent& e) {
     if (!row)
         return;
 
-    const auto& track = doc_->getTracks()[(std::size_t)row->track];
+    const auto& track = *row->track;
     if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
         return;
     if (track.kind == synth::TrackKind::Audio) // a pencil cannot draw a recording, on a track or a take lane
