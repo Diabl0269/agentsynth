@@ -44,6 +44,8 @@ target_sources(Core PRIVATE
     Source/AI/PlanRevert/PlanTrackRename.cpp
     Source/AI/PlanRevert/PlanEditCheck.h
     Source/AI/PlanRevert/PlanEditCheck.cpp
+    Source/AI/RequestTracks.h
+    Source/AI/RequestTracks.cpp
     Source/AI/PlanRejectionReasons.h
     Source/AI/PlanRejectionReasons.cpp
     Source/AI/JsonDepth.h

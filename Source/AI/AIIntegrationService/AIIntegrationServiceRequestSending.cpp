@@ -7,6 +7,7 @@
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
+#include "RequestTracks.h"
 #include <algorithm>
 #include <set>
 
@@ -375,28 +376,6 @@ void AIIntegrationService::setHistory(const std::vector<AIProvider::Message>& tu
 // ---- Scoping what a request shows the model --------------------------------------------------------------------
 namespace {
 
-bool isWordChar(juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit(c); }
-
-// True when `name` appears in `request` as its own word(s), ignoring case: "bass" in "make the bass wobble", not in
-// "bassoon".
-bool requestNames(const juce::String& request, const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    int from = 0;
-    for (;;) {
-        const int at = request.indexOfIgnoreCase(from, trimmed);
-        if (at < 0)
-            return false;
-        const int end = at + trimmed.length();
-        const bool startOk = at == 0 || !isWordChar(request[at - 1]);
-        const bool endOk = end >= request.length() || !isWordChar(request[end]);
-        if (startOk && endOk)
-            return true;
-        from = at + 1;
-    }
-}
-
 void addWithRelatives(const MacroSet& macros, const juce::String& id, std::set<juce::String>& out) {
     for (const auto& ancestor : macros.ancestorChain(id))
         out.insert(ancestor);
@@ -457,7 +436,8 @@ juce::String describeIdRanges(const std::set<int>& ids) {
 } // namespace
 
 // Channel macros only: a loose node and a plain group always stay as they are. A macro is expanded when the request
-// names it, when a selected node is in it, or when it is an ancestor or descendant of one that is.
+// names it, when it is the only track of a role the request asks for ("the bass"), when a selected node is in it, or
+// when it is an ancestor or descendant of one that is.
 juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& graphJson,
                                                                  const juce::String& request) const {
     lastContextCollapsed_ = false;
@@ -471,8 +451,14 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
 
     std::set<juce::String> expanded;
     for (const auto& macro : macros.getAll())
-        if (requestNames(request, macro.name))
+        if (requesttracks::namesTrack(request, macro.name))
             addWithRelatives(macros, macro.id, expanded);
+    std::vector<requesttracks::Track> tracks;
+    for (const auto& macro : macros.getAll())
+        if (isChannelMacro(macro, audioGraph))
+            tracks.push_back({macro.id, macro.name, macros.ancestorChain(macro.id)});
+    for (const auto& id : requesttracks::tracksMeantByRole(request, tracks))
+        addWithRelatives(macros, id, expanded);
     if (scopeSelection_)
         for (const auto& id : scopeSelection_())
             if (auto* node = audioGraph.getNodeForId(id))
