@@ -23,8 +23,11 @@ public:
     /** The height the text needs at the field's width: a whole number of lines, one to kMaxLines. */
     int idealHeight();
 
+    void resized() override;
+
 private:
     int textLines() const;
+    void keepCaretInView();
 
     juce::Colour textColour_; // of the text in the field; transparent until the first setTextColour()
 

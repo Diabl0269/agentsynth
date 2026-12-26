@@ -106,6 +106,17 @@ TEST(FormulaField, AFullFieldScrolledToItsEndKeepsRoomBelowTheText) {
     EXPECT_GE(field.getCaretRectangle().getY(), 4);
 }
 
+// The bar narrows the text, which can add lines below the one the field had scrolled to.
+TEST(FormulaField, TheCaretStaysInViewWhenTheHeightOrTheBarChanges) {
+    Box box(FormulaTarget::Wavetable, "x");
+    auto& field = box.panel.getField();
+    for (const int length : {5000, 200, 260, 300, 340, 380, 420, 1000, 20000, 60, 2000}) {
+        box.panel.setText(longFormula(length));
+        EXPECT_GE(field.getCaretRectangle().getY(), 1) << length;
+        EXPECT_LE(field.getCaretRectangle().getBottom(), field.getHeight() - 4) << length;
+    }
+}
+
 // A new theme's look and feel has the new colour before the text does.
 TEST(FormulaField, AThemeChangeRecoloursTheTextThatIsThere) {
     juce::LookAndFeel_V4 theme;

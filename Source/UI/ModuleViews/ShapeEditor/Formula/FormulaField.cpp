@@ -78,11 +78,32 @@ int FormulaField::textLines() const {
     return 1 + juce::roundToInt((float)(last.getY() - first.getY()) / (float)juce::jmax(1, first.getHeight()));
 }
 
+void FormulaField::resized() {
+    TextEditor::resized();
+    keepCaretInView();
+}
+
+// The editor scrolls to the caret when it moves, but not when a new height or the bar moves the lines under it.
+void FormulaField::keepCaretInView() {
+    const auto caret = getCaretRectangle();
+    const int above = getBorder().getTop() - caret.getY();
+    const int below = caret.getBottom() - (getHeight() - getBorder().getBottom());
+    const int by = below > 0 ? below : juce::jmin(0, -above);
+    if (by == 0)
+        return;
+    for (auto* child : getChildren())
+        if (auto* view = dynamic_cast<juce::Viewport*>(child))
+            view->setViewPosition(view->getViewPosition().translated(0, by));
+}
+
 // The bar is there only for more lines than the field shows. It narrows the text, so with it there is never less to
 // scroll, and the height cannot flip between two values.
 int FormulaField::idealHeight() {
     const int lines = textLines();
-    setScrollbarsShown(lines > kMaxLines);
+    if (const bool bar = lines > kMaxLines; bar != areScrollbarsShown()) {
+        setScrollbarsShown(bar);
+        keepCaretInView();
+    }
     return kOneLineHeight + (juce::jlimit(1, kMaxLines, lines) - 1) * getCaretRectangleForCharIndex(0).getHeight();
 }
 
