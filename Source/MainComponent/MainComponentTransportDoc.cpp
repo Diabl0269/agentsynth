@@ -41,6 +41,14 @@ void MainComponent::pollTransportEdits(juce::uint32 nowMs) {
 // restore is not seen by the next poll as a fresh edit. A loop switched by undo or redo says so on a closed
 // timeline, as the Loop key does: the bar is off screen, so the restore would otherwise change nothing anyone sees.
 void MainComponent::recordTransportStep(const synth::TransportDoc& cur) {
+    // Taps come about half a second apart, longer than the debounce, so each would be a step of its own. A step from
+    // the series whose step is still the latest one joins it instead: one Cmd+Z undoes the whole series.
+    const int tapSeries = timelinePanel.getTransportBar().takeTapSeriesId();
+    auto tempoOnly = committedTransport_;
+    tempoOnly.bpm = cur.bpm;
+    tempoOnly.changes = cur.changes;
+    const bool joinTapSeries = tapSeries != 0 && tapSeries == lastTapStep_.first &&
+                               undoManager.getEditSerial() == lastTapStep_.second && tempoOnly == cur;
     undoManager.recordTransportChange(
         [this](const synth::TransportDoc& doc) {
             const bool loopWas = audioEngine.getTransport().getDocumentState().loopEnabled;
@@ -50,8 +58,10 @@ void MainComponent::recordTransportStep(const synth::TransportDoc& cur) {
             committedTransport_ = doc;
             pendingTransport_ = doc;
         },
-        committedTransport_, cur);
+        committedTransport_, cur, joinTapSeries);
     committedTransport_ = cur;
+    lastTapStep_.first = tapSeries;
+    lastTapStep_.second = undoManager.getEditSerial();
 }
 
 // An AI edit's tempo: applied and recorded at once (no debounce) as a transport undo step, inside the edit's

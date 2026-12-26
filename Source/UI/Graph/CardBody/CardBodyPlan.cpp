@@ -15,6 +15,7 @@
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CardBody/MacroIndex.h"
+#include "UI/Graph/CardWidgets/NoteLengthSteps.h"
 #include <set>
 
 namespace synth {
@@ -678,6 +679,21 @@ CardBodyPlan CardBodyPlan::forFace(const CardLayout& layout, const FaceParamReso
     return plan;
 }
 
+bool cardBodyIsSteppingKnob(const CardBodyItem& item) {
+    const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(item.param);
+    return choice != nullptr && item.kind == CardBodyItem::Kind::KnobLarge &&
+           synth::ui::NoteLengthSteps::of(choice->choices).has_value();
+}
+
+int cardBodyFeelRoom(const CardBodyPlan& plan, int group, int item) {
+    const auto steps = [&plan](int i) { return i >= 0 && cardBodyIsSteppingKnob(plan.items[(size_t)i]); };
+    bool any = steps(item);
+    if (group >= 0)
+        for (int member : plan.swapGroups[(size_t)group].members)
+            any = any || steps(member);
+    return any ? synth::ui::kNoteFeelPickerGap + synth::ui::kNoteFeelPickerHeight : 0;
+}
+
 juce::StringArray cardBodySegmentLabels(const juce::RangedAudioParameter& param) {
     if (const auto* choice = dynamic_cast<const juce::AudioParameterChoice*>(&param))
         return choice->choices;
@@ -702,7 +718,10 @@ std::optional<CardBodyItem::Kind> cardBodyKindFor(const juce::RangedAudioParamet
     case CardWidget::Knob:
         return continuous ? Kind::Knob : automatic;
     case CardWidget::KnobLarge:
-        return continuous ? Kind::KnobLarge : automatic;
+        // A note-division choice is a stepping knob (NoteLengthKnob), the sibling of its free time's large knob.
+        return continuous || (choice != nullptr && synth::ui::NoteLengthSteps::of(choice->choices).has_value())
+                   ? Kind::KnobLarge
+                   : automatic;
     case CardWidget::FaderV:
         return continuous ? Kind::FaderV : automatic;
     case CardWidget::FaderVLong:

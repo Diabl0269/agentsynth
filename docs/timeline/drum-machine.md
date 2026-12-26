@@ -153,7 +153,7 @@ theme), the blocks of such a cell get a darker one-pixel edge.
 The Loudness lane's bar for the cell splits the same way. The layout is one set of plain functions for both
 (`Source/UI/DrumMachine/DrumHitBlocks.h`); the grid's own part is `DrumMachineBlocks.cpp`.
 
-Every loudness edit of the cell (a drag, Shift+Up and Shift+Down, the Loudness lane, an accent) sets the loudest hit and
+Every loudness edit of the cell (a drag, Cmd+Up and Cmd+Down, the Loudness lane, an accent) sets the loudest hit and
 moves the others by the same amount, and all stop when the first reaches 1 or 127 (`drumgrid::shiftLoudness`), in the
 preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a screen reader hears "Kick, step 5, 2 hits, loudness
 100 and 60". Guard: `DrumMachineStackedHitsTest`; scenario `drum-stacked-hits.yaml`.
@@ -167,7 +167,13 @@ preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a 
 | Press an empty cell and drag | Paints: every empty cell the pointer passes gets a hit (Shift: accents), on any row |
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
 | Press a hit and drag up or down | Sets velocity 1 to 127 (every hit of the cell moves by the same amount), previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
-| Shift+Right / Shift+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
+| Cmd+Right / Cmd+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
+| Cmd-drag | Draws a box and selects every step in it, the empty ones too |
+| Cmd-click a hit | Adds that hit to the selection, or takes it out (the note stays) |
+| Shift+arrows | Extends a box selection from the focused step |
+| Option-drag (Alt-drag off the Mac) | Copies the dragged hit, or the whole selection when the press is inside it |
+
+[Selecting and copying](#selecting-and-copying) has the rules. Shift on a click stays the accent.
 
 **Strokes.** The first cell of a press decides for the whole stroke, as in FL Studio and Ableton's drum grids: started on
 an empty cell it only adds, started on a hit it only removes, so crossing a hit during a paint leaves it alone. On a hit
@@ -317,7 +323,7 @@ undo step, with exactly the values it previewed.
 
 **A hit and its bar are one value** (`DrumMachineLink.cpp`). A drag across any lane shows on the grid before release
 (the fill's height for Loudness, the [marks](#grid-marks) for the others, also on the repeats past a drum's end), and a
-loudness drag on a hit moves its Loudness bar and shows the number, as do Shift+Up and Shift+Down after each press. Only
+loudness drag on a hit moves its Loudness bar and shows the number, as do Cmd+Up and Cmd+Down after each press. Only
 the picked row has bars, so a drag on another row's hit moves no bar and does not change the pick. A live drag never
 eases, and Escape restores both. Hovering a hit says "Loudness 80. Drag up or down to change it" with the two keys; a
 cell holding several says "2 hits here, loudness 100 and 60". The
@@ -396,7 +402,7 @@ undo step; nothing else touches the clip. New hits grow in from left to right, 8
 Reduce Motion).
 
 **Changed-cell outline.** Any pattern change that is not your own click, stroke or velocity drag on the grid outlines the
-cells it changed for 0.8 s in the theme's `changeOutline` colour (a line in the canvas colour just inside parts it from a hit's lane colour, leaving the accent tick clear): undo, redo, ideas, AI edits and presets included. The outline's outer edge is exactly the cell's rounded rectangle, and the hit's fill pulls in under it while it shows, so the lane colour never peeks past it; every border on a cell (resting, stroke preview, this outline) is stroked through `drumcell::strokeBorder` (`DrumCellBorder.h`), one inset rule. The keyboard focus ring on the focused cell (and on a velocity lane's focused bar) goes through the same header, `drumcell::strokeFocusRing`: the theme's ring thickness, concentric with the cell (outer radius = the cell's radius + the ring's reach, square on a dense grid), its inner edge overlapping the cell's edge by half a pixel so no seam or background shows between ring and cell; `ThemeSweepChangeOutline` reads the ring and the tick from painted pixels in every theme at render scales 1 to 3. The grid compares the notes it
+cells it changed for 0.8 s in the theme's `changeOutline` colour (a line in the canvas colour just inside parts it from a hit's lane colour, leaving the accent tick clear): undo, redo, ideas, AI edits and presets included. The outline's outer edge is exactly the cell's rounded rectangle, and the hit's fill pulls in under it while it shows, so the lane colour never peeks past it; every border on a cell (resting, stroke preview, this outline) is stroked through `drumcell::strokeBorder` (`DrumCellBorder.h`), one inset rule. The keyboard focus ring on the focused cell (and on a velocity lane's focused bar) goes through the same header, `drumcell::strokeFocusRing`: the theme's ring thickness, concentric with the cell (outer radius = the cell's radius + the ring's reach, square on a dense grid), its inner edge overlapping the cell's edge by half a pixel so no seam or background shows between an empty cell and its ring (a hit stands in from it, see [Motion](#motion)); `ThemeSweepChangeOutline` reads the ring and the tick from painted pixels in every theme at render scales 1 to 3. The grid compares the notes it
 last showed with the notes it shows now (`outlinePatternChange`, run by every `refreshFromDoc`), so Cmd+Z of a picked
 idea outlines exactly the cells the pick did. After a grid change only cells of the new grid are marked. Reduce
 Motion keeps the fade; Animations Off, or a grid not on screen, lands without it.
@@ -454,11 +460,44 @@ Up and Down step between the popover's controls (the switch and sliders keep Lef
 take without starting the transport, Cmd+Z undoes, and Escape closes it, returning focus to the Ideas button. Each
 result is announced ("Filled with House").
 
+## Selecting and copying
+
+The selection is a set of steps, each one a drum and a column, drawn as one outlined box (per step when the set is not a
+rectangle). It belongs to the view, not the project: no undo step, and it is gone after another clip or grid step is
+shown, after an undo or redo, after a plain click or arrow key, and on Esc (which first cancels a drag, then clears the
+selection, then closes the grid). Removing a drum's row drops its steps from it.
+
+| Keys | Result |
+|---|---|
+| Cmd+A | Selects every step |
+| Cmd+C / Cmd+X | Copies / cuts the selection, else the focused step |
+| Cmd+V | Pastes at the focused step's column, each hit on the drum it came from |
+| Cmd+D | Copies the selection right after itself (the box's whole width, empty steps included) and selects the copy, so pressing again carries on |
+| Delete | Removes the selection's hits, else the focused step's |
+
+Option-drag, paste and Cmd+D place copies the same way (`DrumMachineClipboard.cpp`):
+
+- The sources are read before anything is replaced, so a copy may overlap them.
+- A hit lands in place of what its step held, never on top of it; an empty copied step leaves its target alone.
+- Nothing is written past a drum's end or the clip's end.
+- Every setting of every hit travels (loudness, chance, repeat, flam, nudge, mute, condition, and the step each was set
+  on), even when the Grid was changed between copy and paste.
+- One undo step. A drag that ends where it began writes none.
+
+Whether a drag copies is decided by Option at the press. A preview of the hits follows the pointer with an
+"Option-drag: copy" note, and a box drag or copy drag held at an edge scrolls the grid like a stroke does. The clipboard
+keys do nothing while a header control has the keys. Guards: `DrumMachineSelectionTest`, `DrumMachineCopyTest`,
+scenario `drum-copy-selection.yaml`.
+
+Motion: copies grow in like any new hit (110 ms) and shrink on undo; the selection box fades in and out; a dropped
+drag's preview brightens into the hits instead of growing again, and Esc fades it away. Reduce Motion turns these into
+fades.
+
 ## Keyboard and accessibility
 
 The grid is one Tab stop titled "Drum machine grid". Arrow keys, Home and End move a focus cell (drawn with the
-focus ring), and a cell out of view flies in over 160 ms (at once under Reduce Motion and Animations Off; [motion rules](../layout/animation.md#motion-rules), "View jumps animate"); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
-by 10, Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape closes. Return, Shift+Space (Play clip), Shift+Return, Shift+Up/Down and Alt(+Shift)+Left/Right (a drum's
+focus ring), and a cell out of view flies in over 160 ms (at once under Reduce Motion and Animations Off; [motion rules](../layout/animation.md#motion-rules), "View jumps animate"); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Cmd+Up and Cmd+Down change loudness
+by 10, Cmd+Left and Cmd+Right carry the hit, Shift+arrows extend the [selection](#selecting-and-copying), Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape clears the selection, else closes. Return, Shift+Space (Play clip), Shift+Return, Shift+arrows, Cmd+arrows and Alt(+Shift)+Left/Right (a drum's
 [length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent",
 "Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise and Ideas, each with a name and a
@@ -477,6 +516,12 @@ new grow in, and only cells whose notes are all gone shrink out at their old pla
 also changed the grid and Cmd+Z puts it back. Everything is
 time-bounded, lands in its final state at once when off screen or with Animations off, and becomes a plain 80 ms
 fade under Reduce Motion.
+
+**The focused hit stands clear of its ring.** The ring stays where it is and the hit under it (its fill, stacked parts,
+accent tick and marks; in a velocity lane the bar) steps in 2.5 px (`drumcell::focusInset`), so the empty cell shows
+between them whatever colour the row is. A cell or bar with a side under 8 px keeps its fill and the gap goes outside it
+instead, under a ring that stands that much further out. The ring moves at once; the step in and out follows over 80 ms
+(`drumcell::FocusStepIn`), at once off screen, under Reduce Motion and with Animations off.
 
 ## How it is hosted
 

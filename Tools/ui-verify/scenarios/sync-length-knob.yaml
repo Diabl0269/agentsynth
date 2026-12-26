@@ -1,0 +1,101 @@
+# The synced LFO Rate and Delay Time: a stepping knob with S | T | D under it in the free knob's place. A Sync flip
+# keeps the dial and cross-fades the number and the picker, a pick keeps the length, T and D are dimmed past 1/1, and
+# the four themes draw it.
+record: true
+motion: true
+save_project: sync length knob
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f, instant: "setup: typing in the module search"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "setup: typing in the module search"}
+  - type: {text: "lfo"}
+  - wait: {}
+  - key: {keys: return, instant: "setup: typing in the module search"}
+  - wait: {settleMs: 800}
+  - key: {keys: escape, instant: "setup: typing in the module search"}
+  - expect: {id: "card:LFO", exists: true, within_ms: 3000}
+  - drag: {from: "card:LFO", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -200, toY: 100}
+  - wait: {settleMs: 500}
+  - key: {keys: cmd+f, instant: "setup: typing in the module search"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "setup: typing in the module search"}
+  - type: {text: "delay"}
+  - wait: {}
+  - key: {keys: return, instant: "setup: typing in the module search"}
+  - wait: {settleMs: 800}
+  - key: {keys: escape, instant: "setup: typing in the module search"}
+  - expect: {id: "card:Delay", exists: true, within_ms: 3000}
+  - drag: {from: "card:Delay", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -900, toY: 100}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: cards-added}
+  # A new LFO is synced, so the flip starts by turning Sync off.
+  - mark: {check: 1, name: synced-lfo}
+  - glide: {name: lfo-sync-off, do: {click: {id: "card:LFO > Sync"}}}
+  - expect: {id: "card:LFO > Rate", exists: true, within_ms: 3000}
+  - hover: {id: window, x: 60, y: 700}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: free-knobs}
+  # Sync on: the dial stays put, the number cross-fades and S | T | D fades in under it.
+  - glide: {name: lfo-sync-on, do: {click: {id: "card:LFO > Sync"}}}
+  - wait: {settleMs: 600}
+  - glide: {name: delay-sync-on, do: {click: {id: "card:Delay > Sync"}}}
+  - expect: {id: "card:Delay > Time Div", exists: true, within_ms: 3000}
+  - hover: {id: window, x: 60, y: 700}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: synced-knobs}
+  - glide: {name: lfo-sync-off-again, do: {click: {id: "card:LFO > Sync"}}}
+  - wait: {settleMs: 600}
+  - glide: {name: lfo-sync-undo, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: flip-and-undo}
+  # T and D keep the length; the arrows step the length and keep the feel.
+  - glide: {name: feel-t, do: {click: {id: "card:LFO > feel:rateSync", x: 24, y: 9}}}
+  - expect: {id: "card:LFO > feel:rateSync > T", toggleState: true}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - wait: {settleMs: 500}
+  - glide: {name: feel-d, do: {click: {id: "card:Delay > feel:timeDiv", x: 40, y: 9}}}
+  - expect: {id: "card:Delay > feel:timeDiv > D", toggleState: true}
+  - wait: {settleMs: 500}
+  - glide: {name: lfo-feel-d, do: {click: {id: "card:LFO > feel:rateSync", x: 40, y: 9}}}
+  - expect: {id: "card:LFO > feel:rateSync > D", toggleState: true}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: triplet-and-dotted}
+  # Past 1/1 only the straight lengths exist: T and D are dimmed and say why.
+  - key: {keys: right, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: left, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: left, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: end, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:LFO > feel:rateSync", x: 24, y: 9}
+  - wait: {settleMs: 1200}
+  - mark: {check: 5, name: past-one-bar}
+  - hover: {id: window, x: 60, y: 700}
+  - key: {keys: home, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 700}
+  - mark: {check: 6, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 700}
+  - mark: {check: 6, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 700}
+  - mark: {check: 6, name: theme-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: landed}
+  - expect: {id: "card:LFO > Sync Rate", exists: true, within_ms: 3000}
+  - expect: {id: "card:Delay > Time Div", exists: true, within_ms: 3000}

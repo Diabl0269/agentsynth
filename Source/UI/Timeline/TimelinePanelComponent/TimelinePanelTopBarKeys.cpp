@@ -2,6 +2,7 @@
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TransportReadout.h"
 
 namespace synth::ui {
 
@@ -19,6 +20,15 @@ bool TimelinePanelComponent::focusTransportBar() {
     return topBarKeys_->enterAt(transportBar_.getPlayStopButton());
 }
 
+// Return on the ringed tempo field is a tap (the ring's Space still opens it for typing, as a double-click does).
+bool TimelinePanelComponent::handleTempoTapKey(const juce::KeyPress& key) {
+    if (key != juce::KeyPress(juce::KeyPress::returnKey) || !topBarKeys_->isActive() ||
+        topBarKeys_->getRingedStop() != &transportBar_.getBpmLabel())
+        return false;
+    transportBar_.tapTempoFromKey(key.getKeyCode());
+    return true;
+}
+
 // Every control of the top bar. Add Track is not here: it is the first stop of the track column below, reached with
 // Down.
 std::vector<juce::Component*> TimelinePanelComponent::topBarStops() {
@@ -29,7 +39,8 @@ std::vector<juce::Component*> TimelinePanelComponent::topBarStops() {
     stops.insert(stops.end(),
                  {&transportBar_.getReturnToStartButton(), &transportBar_.getPlayStopButton(),
                   &transportBar_.getRecordButton(), &transportBar_.getLoopButton(), &transportBar_.getMetronomeButton(),
-                  &transportBar_.getBpmLabel(), &transportBar_.getTimeSigLabel(), &transportBar_.getSongKeyField()});
+                  &transportBar_.getBpmLabel(), &transportBar_.getTapButton(), &transportBar_.getTimeSigLabel(),
+                  &transportBar_.getSongKeyField(), &transportBar_.getReadout()});
     return stops;
 }
 

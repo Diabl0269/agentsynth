@@ -106,6 +106,13 @@ bool SliderValueGlide::isHiddenByAncestor() const {
     return false;
 }
 
+void SliderValueGlide::glideFrom(double proportion) {
+    stopTimer();
+    pointerOnly_ = true;
+    hold(juce::jlimit(0.0, 1.0, proportion));
+    start();
+}
+
 void SliderValueGlide::land() {
     if (!isActive())
         return;
@@ -120,10 +127,11 @@ void SliderValueGlide::land() {
 // user is typing in is left alone.
 void SliderValueGlide::frame() {
     const bool active = isActive();
+    pointerOnly_ = pointerOnly_ && active;
     const double value = active ? slider_.proportionOfLengthToValue(drawnProportion()) : slider_.getValue();
     for (auto* child : slider_.getChildren())
         if (auto* box = dynamic_cast<juce::Label*>(child); box != nullptr && !box->isBeingEdited()) {
-            if (active)
+            if (active && !pointerOnly_)
                 box->setText(slider_.getTextFromValue(value), juce::dontSendNotification);
             else
                 slider_.updateText();
@@ -170,6 +178,7 @@ void SliderGlideBracket::hold() {
             continue;
         if (std::abs(*from - slider.valueToProportionOfLength(slider.getValue())) < kMovedBy)
             continue;
+        glide->pointerOnly_ = false;
         glide->hold(*from);
         held_.push_back(glide->id_);
     }

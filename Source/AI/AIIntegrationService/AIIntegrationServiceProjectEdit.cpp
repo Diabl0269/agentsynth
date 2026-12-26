@@ -160,6 +160,7 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
     if (asOf != nullptr) // before the plan is read: where its parts go depends on the project it is read against
         AIStateMapper::applyJSONToGraph(asOf->graph, scratchGraph, /*clearExisting=*/true, /*trusted=*/true);
     projectedit::Plan plan;
+    plan.meter = tempoMap();
     const auto placed = placeWith(plan, placement, scratchDoc, asOf != nullptr ? scratchGraph : audioGraph);
     if (const auto error =
             projectedit::readPlan(root, asOf != nullptr ? savedNodeUids(asOf->graph) : liveNodeUids(audioGraph), plan,
@@ -183,7 +184,7 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
     if (asOf == nullptr)
         replayLiveGraphTrusted(scratchGraph);
 
-    projectedit::StandInHost standIn(scratchDoc, scratchGraph);
+    projectedit::StandInHost standIn(scratchDoc, scratchGraph, tempoMap());
     const auto copied = projectedit::describeCopies(plan.copies, scratchDoc);
     if (const auto error = projectedit::makeCopies(plan.copies, scratchDoc, standIn); error.isNotEmpty())
         return rejected(error);
@@ -231,6 +232,7 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root, 
     if (!preview.ok)
         return preview;
     projectedit::Plan plan;
+    plan.meter = tempoMap();
     placeWith(plan, placement, *doc, audioGraph);
     const auto uidsBefore = liveNodeUids(audioGraph);
     if (const auto error =

@@ -55,6 +55,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineStroke.cpp
     Source/UI/DrumMachine/DrumMachineLink.cpp
     Source/UI/DrumMachine/DrumMachineKeys.cpp
+    Source/UI/DrumMachine/DrumSelectionState.h
+    Source/UI/DrumMachine/DrumMachineSelection.cpp
+    Source/UI/DrumMachine/DrumMachineClipboard.cpp
     Source/UI/DrumMachine/DrumMachinePreview.cpp
     Source/UI/DrumMachine/DrumMachineAccessibility.cpp
     Source/UI/DrumMachine/DrumMachineRowLength.cpp

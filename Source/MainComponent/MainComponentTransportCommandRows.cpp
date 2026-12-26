@@ -9,6 +9,7 @@
 #include "Transport/PunchCommands.h"
 #include "Transport/TransportService.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TransportReadout.h"
 
 namespace {
 // The current marker beats, for jumpToAdjacentMarker (MarkerJump.h) -- getMarkers() is
@@ -105,6 +106,38 @@ std::vector<Spec> buildPunchRows() {
          {},
          [](MainComponent& m) {
              return applyPunchEdit(m, synth::clearPunch(m.getAudioEngine().getTransport().getDocumentState()));
+         }},
+    };
+}
+
+// Tap tempo and the time display cycle (docs/timeline/transport.md), a template over the private row type like the
+// punch rows. Both work with the timeline closed, where they say what they did.
+template <class Spec>
+std::vector<Spec> buildTapAndTimeRows() {
+    return {
+        {AppCommands::transportTapTempo,
+         "Tap Tempo",
+         "Tap in time with the song: the tempo follows the taps",
+         "Transport",
+         "transportTapTempo",
+         {},
+         [](MainComponent& m) {
+             const int key = m.getShortcutManager().getBinding("transportTapTempo").getKeyCode();
+             if (const auto bpm = m.getTimelinePanel().getTransportBar().tapTempoFromKey(key))
+                 m.toastHiddenTimeline("Tempo " + juce::String(*bpm, 1) + " BPM");
+             return true;
+         }},
+        {AppCommands::transportCycleTimeDisplay,
+         "Cycle Time Display",
+         "Switch the position readout and the ruler between bars, minutes and seconds, and both",
+         "Transport",
+         "transportCycleTimeDisplay",
+         {},
+         [](MainComponent& m) {
+             auto& bar = m.getTimelinePanel().getTransportBar();
+             bar.cycleTimeDisplayMode();
+             m.toastHiddenTimeline("Time display: " + synth::ui::timeDisplayModeName(bar.getTimeDisplayMode()));
+             return true;
          }},
     };
 }
@@ -330,6 +363,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
     };
     const auto punchRows = buildPunchRows<MainComponent::CommandSpec>();
     rows.insert(rows.end(), punchRows.begin(), punchRows.end());
+    const auto tapRows = buildTapAndTimeRows<MainComponent::CommandSpec>();
+    rows.insert(rows.end(), tapRows.begin(), tapRows.end());
     return rows;
 }
 

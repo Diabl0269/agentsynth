@@ -7,7 +7,9 @@
 #   3. Return: the drum machine opens on the clip with the grid focused.
 #   4. Tab, Tab, ...: Back to clips, View switch, Play clip, Hear notes while editing, Grid, Swing, Humanise, Ideas (Show all drums is greyed with
 #      nothing hidden, so it is skipped), then back to the grid. Each stop shows the accent focus ring.
-#   5. Shift+Tab from the grid goes back to Ideas; Escape closes the drum machine and focus is back on the clip.
+#   5. Back on the grid, Return adds a hit, Shift+Right twice selects three steps, Escape clears the selection only,
+#      and Cmd+Up makes the hit on the first step louder.
+#   6. Shift+Tab from the grid goes back to Ideas; Escape closes the drum machine and focus is back on the clip.
 record: true
 save_project: keyboard-walk
 steps:
@@ -68,6 +70,29 @@ steps:
   - expect: {id: drumMachineState, contains: {focused: Drum machine}}
   - expect: {id: timelineDrumMachine, hasFocus: true}
   - screenshot: {name: 10-back-to-grid}
+  - key: {keys: return}                                          # a hit on the focused step
+  - wait: {}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - wait: {}
+  - expect: {id: drumMachineState, selectedCount: 3}
+  - screenshot: {name: 10b-selected}
+  - key: {keys: escape}
+  - wait: {}
+  - expect: {id: drumMachineState, selectedCount: 0}
+  - expect: {id: timelineDrumMachine, showing: true}
+  - key: {keys: left}
+  - key: {keys: left}
+  - key: {keys: cmd+up}
+  - wait: {}
+  - expect: {id: drumMachineState, velocities: "36:0=110"}
+  - screenshot: {name: 10c-louder}
+  - key: {keys: shift+tab}                                        # a header control: the clipboard keys do nothing
+  - key: {keys: cmd+d}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Ideas, hitCount: 1}
+  - key: {keys: tab}
+  - wait: {}
   - key: {keys: shift+tab}
   - wait: {}
   - expect: {id: drumMachineState, focused: Ideas}

@@ -875,6 +875,7 @@ private:
 
     // ---- Cursor glide (TimelinePanelCursorGlide.cpp) ----
     bool handleCursorGlideKey(const juce::KeyPress& key);
+    bool handleTempoTapKey(const juce::KeyPress& key); // Return on the ringed tempo field (TopBarKeys.cpp)
     /** Pages the view to show `beat` when it is off screen: the follow-playhead behaviour. */
     void pageViewToShowBeat(double beat);
     synth::ui::TimelineCursorGlide::Host makeCursorGlideHost();

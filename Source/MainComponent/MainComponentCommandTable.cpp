@@ -66,6 +66,11 @@ bool MainComponent::performSelectAllModules() {
             statusBar.showMessage("Nothing to select - the arrangement has no clips");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            if (drum.selectAllCells())
+                statusBar.showMessage("Selected every step in the clip");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().selectAllNotes())
             statusBar.showMessage("Selected every note in the clip");
         else
@@ -113,6 +118,10 @@ bool MainComponent::performCopySelection() {
             statusBar.showMessage("Nothing to copy - select one or more clips first");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.copySelection() ? "Copied drum hits" : "Nothing to copy - select a hit first");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().copySelectedNotes())
             statusBar.showMessage("Copied the selected notes");
         else
@@ -148,6 +157,12 @@ bool MainComponent::performPasteSelection(bool growSection) {
             statusBar.showMessage("Nothing to paste - copy some clips first");
         return true;
     case EditSurface::PianoRoll:
+        // The drum grid pastes at its focused step, not at the playhead.
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.pasteSelection() ? "Pasted drum hits at the focused step"
+                                                        : "Nothing to paste - copy some drum hits first");
+            return true;
+        }
         // PRIMING, not a side effect: the roll anchors a paste on the last beat something
         // PUSHED into it via setPlayheadBeat, and a stopped transport never pushes one (the
         // playhead only animates while playing). Read the transport's live position here -- the
@@ -191,6 +206,11 @@ bool MainComponent::performDuplicateSelection() {
             statusBar.showMessage("Nothing to duplicate - select one or more clips first");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.duplicateSelection() ? "Duplicated drum hits"
+                                                            : "Nothing to duplicate - no room or no hit selected");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().duplicateSelectedNotes())
             statusBar.showMessage("Duplicated the selected notes");
         else
@@ -232,6 +252,10 @@ bool MainComponent::performCutSelection() {
             statusBar.showMessage("Nothing to cut - select one or more clips first");
         return true;
     case EditSurface::PianoRoll:
+        if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
+            statusBar.showMessage(drum.cutSelection() ? "Cut drum hits" : "Nothing to cut - select a hit first");
+            return true;
+        }
         if (timelinePanel.getPianoRoll().cutSelectedNotes())
             statusBar.showMessage("Cut notes");
         else

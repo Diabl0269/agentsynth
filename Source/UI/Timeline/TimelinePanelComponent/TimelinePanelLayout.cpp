@@ -606,11 +606,11 @@ void TimelinePanelComponent::layoutTransportRow() {
         dockBack_->setBounds(row.removeFromRight(chip != nullptr ? chip->getPreferredWidth() : row.getHeight()));
         row.removeFromRight(kGroupGap);
     }
-    // A bar with no room left for the playback buttons takes it from the snap combo first, down to the width at which
-    // its longest value still reads whole.
+    // A bar with no room left for the playback buttons, tempo and time signature takes it from the snap combo first,
+    // down to the width at which its longest value still reads whole.
     const int others = snapToggleButton_.getEasedWidth() + clipSizingButton_->getSlidingWidth() + 2 * kButtonGap +
                        EditToolStrip::kWidth + 2 * kGroupGap;
-    const int missing = transportBar_.getButtonsWidth() - (row.getWidth() - kSnapComboWidth - others);
+    const int missing = transportBar_.getWidthToTimeSignature() - (row.getWidth() - kSnapComboWidth - others);
     int comboWidth = kSnapComboWidth;
     if (missing > 0) {
         const int whole =

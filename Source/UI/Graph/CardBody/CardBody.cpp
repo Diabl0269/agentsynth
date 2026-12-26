@@ -28,6 +28,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -444,7 +445,12 @@ void CardBody::createKeyField(CardBodyItem& item, juce::AudioParameterChoice& pa
 // MIDI Learn; it owns this body, so it outlives every widget here.
 void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param) {
     const bool isFloat = dynamic_cast<juce::AudioParameterFloat*>(&param) != nullptr;
-    auto* knob = new synth::ui::CardKnobSlider();
+    // A knob on a note-division choice is the length knob with the S | T | D picker under it.
+    auto* divisions = dynamic_cast<juce::AudioParameterChoice*>(&param);
+    if (divisions != nullptr && !synth::ui::NoteLengthSteps::of(divisions->choices).has_value())
+        divisions = nullptr;
+    auto* lengths = divisions != nullptr ? new synth::ui::NoteLengthKnob() : nullptr;
+    auto* knob = lengths != nullptr ? lengths : new synth::ui::CardKnobSlider();
     widgets_.add(knob);
     knob->setComponentID(param.getName(100));
     if (isFloat) {
@@ -467,6 +473,11 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     if (isFloat)
         applyAdsrTimeSkew(*knob, param);
     applyLayoutRange(*knob, param, item.range);
+    if (lengths != nullptr) {
+        paramAttachments_.add(lengths->bindTo(*divisions, item.captionText(), widgetsAlive_).release());
+        host_->registerLearnable(lengths->getPicker(), &param, item.node);
+        host_->listenToMouse(lengths->getPicker(), item.node, false); // right click: the control menu
+    }
 
     auto* label = new juce::Label(param.getName(100), item.captionText());
     nameRenamedCaption(*label, item, param);
@@ -583,7 +594,8 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
         paramAttachments_.add(lengths->bindTo(*divisions, widgetsAlive_).release());
         host_->listenToMouse(*lengths, item.node, true); // a right click on the picker opens the control menu too
     }
-    fader->setDoubleClickReturnValue(true, param.convertFrom0to1(param.getDefaultValue()));
+    if (!splitsFeel) // the length fader keeps its own, in the feel it shows
+        fader->setDoubleClickReturnValue(true, param.convertFrom0to1(param.getDefaultValue()));
     host_->addSlider(
         *fader, param,
         *addCaption(item, param, vertical ? juce::Justification::centred : juce::Justification::centredLeft),
@@ -864,7 +876,7 @@ std::optional<CardLaneStop> cardBodyLaneStopOf(const CardBody& body, const juce:
     bool sync = false;
     for (const auto& item : body.getPlan().items)
         sync = sync || (item.sync && item.widget != nullptr && item.widget == component);
-    return CardLaneStop{spot->lane, spot->column, spot->row, spot->gridX, spot->gridY, sync};
+    return CardLaneStop{spot->lane, spot->column, spot->row, spot->gridX, spot->gridY, sync, spot->feelCell};
 }
 
 bool cardBodyIsStaleFor(const CardBody& body, const juce::AudioProcessorGraph::Node& node) {
