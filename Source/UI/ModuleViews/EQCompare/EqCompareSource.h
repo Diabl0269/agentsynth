@@ -25,6 +25,8 @@ public:
         std::vector<synth::ListenChannel> compared; // in the order asked for; a channel that is gone is left out
     };
     virtual Taps tapsFor(const juce::String& eq, const std::vector<juce::String>& strips) = 0;
+    /** The EQ's own finished output, ahead of its channel's fader; null when it is gone. */
+    virtual std::shared_ptr<synth::ListenTap> outputTapFor(const juce::String& eq) = 0;
 
     /** Running as a plugin: the tracks of the host are out of reach. */
     virtual bool isPlugin() const = 0;
