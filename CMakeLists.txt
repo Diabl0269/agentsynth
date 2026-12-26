@@ -387,6 +387,7 @@ add_library(Core STATIC
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModule.h
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModule.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleRender.cpp
+    Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleState.cpp
     Source/Modules/WavetableOscillatorModule/WavetableTableBuilder.h
     Source/Modules/WavetableOscillatorModule/WavetableTableBuilder.cpp
     Source/Modules/SequencerModule.h

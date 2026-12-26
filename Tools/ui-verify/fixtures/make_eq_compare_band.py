@@ -168,7 +168,7 @@ def write_project(bundle, wanted):
         eq = node("Parametric EQ", name, x + 320, y)
         strip = node("Channel Strip", name, x + 920, y)
         port = node("Macro Out", name, x + 1240, y)
-        for a, b in ((source, eq), (eq, strip), (strip, port), (port, bus if name in ("Keys", "Pad") else master)):
+        for a, b in ((source, eq), (eq, strip), (strip, port), (port, bus if bus and name in ("Keys", "Pad") else master)):
             stereo(a, b)
         if name == "Guitar":
             eq["params"].update(band2On=True, band2Freq=180.0, band2Gain=-3.0, band4On=True, band4Freq=9000.0,

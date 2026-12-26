@@ -14,11 +14,12 @@ namespace synth::ui {
 class SmoothRow;
 
 // The pen's shape flyout: a vertical list of Draw shapes (icon, name, shortcut hint; optionally a Select row above
-// them, see setSelectRow, and a Smooth row below them while Noise is current, see setSmoothControl) in a
-// juce::CallOutBox under the Draw button, on an opaque themed panel (the window colour and the theme's border). The
-// current shape's row is lit. Click, Enter or Space picks a row; Up/Down (wrapping), Home/End move; Escape closes (the
-// box that hosts it, see launchPopover). A shape's own chord (Shift+<n>, or its rebinding) picks it; any other
-// Shift+digit closes the menu. Message thread only.
+// them, see setSelectRow, and a Smooth row below them while Noise is current, see setSmoothControl; Formula, where a
+// host lists it last, sits under a rule and reads "Formula...", since picking it opens a box) in a juce::CallOutBox
+// under the Draw button, on an opaque themed panel (the window colour and the theme's border). The current shape's row
+// is lit. Click, Enter or Space picks a row; Up/Down (wrapping), Home/End move; Escape closes (the box that hosts it,
+// see launchPopover). A shape's own chord (Shift+<n>, or its rebinding) picks it; any other Shift+digit closes the
+// menu. Message thread only.
 class DrawShapeFlyout : public juce::Component {
 public:
     static constexpr int kRowHeight = 30;
@@ -75,6 +76,7 @@ private:
     class Row;
     void moveFocus(int index);
     int numRows() const noexcept;
+    int listHeight() const noexcept;
     int numStops() const noexcept;
     int focusedIndex() const noexcept;
     Row* rowAt(int index) const noexcept;
@@ -84,7 +86,7 @@ private:
     DrawShape focused_;
     std::function<void(DrawShape)> onPick_;
     ShapeForKeyFn shapeForKey_;
-    std::array<std::unique_ptr<Row>, kAllDrawShapes.size()> rows_;
+    std::array<std::unique_ptr<Row>, kDrawShapeCount> rows_;
     SelectRow select_;
     std::unique_ptr<Row> selectRow_;
     bool selectFocused_ = false;

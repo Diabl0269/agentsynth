@@ -227,8 +227,11 @@ void DrumMachineComponent::paint(juce::Graphics& g) {
         g.reduceClipRegion(gridRegion());
         paintCells(g);
         paintRowEdges(g);
+        paintCopyPreview(g);
+        paintSelection(g);
         paintPlayhead(g);
     }
+    paintCopyHint(g);
 }
 
 // Row by row: the cells first, then the hits, so a hit on its way to another grid's cell is never covered by the cell

@@ -18,6 +18,7 @@ void spliceRenderRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
                          Entry{"timelineClipReverse", ShortcutCategory::Timeline},
                          Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
+                         Entry{"timelineClipKeepSelection", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 
@@ -53,8 +54,10 @@ void spliceSnapRows(std::vector<Entry>& rows) {
 template <class Entry>
 void spliceDrumRowLengthRows(std::vector<Entry>& rows) {
     std::vector<Entry> lengthRows;
-    for (const char* id : {"drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar",
-                           "drumMachineRowLongerBar", "drumMachineCarryRight", "drumMachineCarryLeft"})
+    for (const char* id :
+         {"drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar", "drumMachineRowLongerBar",
+          "drumMachineCarryRight", "drumMachineCarryLeft", "drumMachineSelectLeft", "drumMachineSelectRight",
+          "drumMachineSelectUp", "drumMachineSelectDown"})
         lengthRows.push_back({id, ShortcutCategory::DrumMachine});
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "drumMachinePlayClip"; });
@@ -78,7 +81,8 @@ void spliceTakeRows(std::vector<Entry>& rows) {
     const std::vector<Entry> takeRows{
         {"timelineToggleTakeLanes", ShortcutCategory::Timeline}, {"timelineTakeLaneUp", ShortcutCategory::Timeline},
         {"timelineTakeLaneDown", ShortcutCategory::Timeline},    {"timelineSoloTake", ShortcutCategory::Timeline},
-        {"timelineCompBar", ShortcutCategory::Timeline},         {"timelineKeepComposite", ShortcutCategory::Timeline}};
+        {"timelineMakeSound", ShortcutCategory::Timeline},       {"timelineCompBar", ShortcutCategory::Timeline},
+        {"timelineKeepComposite", ShortcutCategory::Timeline}};
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineUngroupFolder"; });
     rows.insert(at + 1, takeRows.begin(), takeRows.end());

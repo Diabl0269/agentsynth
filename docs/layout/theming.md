@@ -37,6 +37,9 @@ are also accepted.
 | `surface` | `#FF1B1F26` | Module card / panel fill |
 | `surfaceHi` | `#FF232833` | Raised surface — card top gradient stop, header band |
 | `border` | `#FF2A2F38` | Hairline borders |
+| `popoverGround` | `#FF303743` | The ground of a popover (what opens from a knob, a jack or a button on a card): lighter than the card in the dark themes, white in Daylight (Neon `#341F60`, Warm `#453C31`, Daylight `#FFFFFF`). Drawn opaque |
+| `popoverHover` | `#FF3F4857` | A hovered or raised row on that ground (Neon `#472C80`, Warm `#564B3D`, Daylight `#E9ECEF`) |
+| `popoverEdge` | `#FF717B8B` | The popover's line, a neutral 3:1 or more on a card (Neon `#8068B4`, Warm `#908069`, Daylight `#868E96`); the accent stays for what is picked. A theme file without these three gets them worked out from its own `surface` and `textPrimary` (`derivePopoverColours`) |
 | `accent` | `#FF00D1FF` | Primary accent — selection glow, value arc, active states |
 | `accent2` | `#FF00D1FF` | Secondary accent (Neon: magenta against cyan) |
 | `audioWire` | `#FFE8EDF2` | Audio signal connection wires |
@@ -471,7 +474,7 @@ same content with the same options as the call site, or an exemption with a reas
 ticketed sit in `kKnownGaps` in `ThemeSweepTests.cpp`; the list is shrink-only: a new finding fails, and so does an
 entry that no longer fails ("fixed - remove it from kKnownGaps"). With `AGENTSYNTH_WRITE_THEME_PNG` set the sweep (and
 `ShapeWindowThemeTests`) also writes one PNG per surface and theme to `build-ci-local/theme-sweep/` under the working
-directory. The popovers have their own sweep, `ThemeSweepPopoverTests.cpp`: `ThemeSweepPopovers.EveryPopoverContentIsListed` fails when a content class named in `PopoverRegistry.h` is neither rendered nor exempt with a reason (the exempt list is shrink-only), and the pen's shape flyout is rendered in every theme to check an opaque panel in the theme's window colour and 4.5:1 for each row's name and shortcut. A glyph a control paints in `paint()` is not text, so the text check cannot see it:
+directory. The popovers have their own sweep, `ThemeSweepPopoverTests.cpp`: `ThemeSweepPopovers.EveryPopoverContentIsListed` fails when a content class named in `PopoverRegistry.h` is neither rendered nor exempt with a reason (the exempt list is shrink-only), and the pen's shape flyout is rendered in every theme to check an opaque panel in the popover's ground and 4.5:1 for each row's name and shortcut. It also holds the popover's ground and line against the card ([card-popovers](card-popovers.md#how-it-stands-out-from-the-card)). A glyph a control paints in `paint()` is not text, so the text check cannot see it:
 `ThemeSweepGlyphTests.cpp` renders such controls (today the timeline's clip sizing button, in each of its modes) in every
 built-in theme and requires each mode's icon to differ at one fixed size and its menu-mark notch to stay in the chip's corner.
 A new control that shows its state only as a painted glyph joins that file.

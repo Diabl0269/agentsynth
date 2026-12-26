@@ -664,6 +664,8 @@ private:
     friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
     friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
+    friend struct MainComponentMakeASound;       // Make a sound: the flatten, its panel and the Sampler track it builds
+    std::shared_ptr<void> makeASound_;           // MainComponentMakeASound's panel slot and the file it flattened
     friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings
     friend struct MainComponentUndoHistory;      // the Undo History panel: every step, a click jumps there
     friend struct MainComponentProjectTemplates; // Save as Template and New from Template
@@ -958,13 +960,11 @@ private:
     void reattachCanvas();             // puts the toolbar and canvas back under the dock, at their old z-order
     std::unique_ptr<synth::ui::CanvasWindowController> canvasWindow_; // borrows the canvas: reset first in the dtor
     synth::ui::FocusRegionRegistry focusRegions_;                     // a plain member, not a Desktop-global singleton
-
 #if JUCE_MAC || JUCE_WINDOWS
     synth::update::UpdateManager updateManager;
 #endif
 
     std::function<void(const juce::URL&)> urlOpener_ = [](const juce::URL& u) { u.launchInDefaultBrowser(); };
-
     std::unique_ptr<synth::telemetry::TelemetryService> telemetry_; // null in a plugin build
 
     // ---- Panel slide animations: each panel owns a [0..1] open fraction that resized() derives its size from ----

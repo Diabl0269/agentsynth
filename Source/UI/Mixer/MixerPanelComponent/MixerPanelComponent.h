@@ -65,6 +65,7 @@ class MixerSendList;
 namespace synth::ui {
 
 struct MixerTrackSelectionHost;
+enum class TrackSwitch;
 
 class MixerPanelComponent
     : public juce::Component
@@ -588,6 +589,9 @@ private:
     void selectFromStripPress(const juce::MouseEvent& e, int index);
     bool extendStripSelection(int direction);       // Shift+Left / Shift+Right
     void claimTrackSelection(synth::TrackId track); // the strip's track becomes the mixer's own selection if not yet
+    /** M, S or Arm on the strip `column`: to every selected track when its track is one of them, else `actHere` only.
+     */
+    void switchOnSelection(const juce::Component* column, TrackSwitch which, const std::function<void()>& actHere);
     bool modifiedHeaderPress_ = false; // a Cmd/Ctrl/Shift press on a strip edits the selection, never selects the macro
     void noteKeyboardMoved();          // shows or hides the focused column's ring as the keyboard leaves or returns
     bool handlePanelKey(const juce::KeyPress& key); // keyPressed's body, before the keys come back from a control

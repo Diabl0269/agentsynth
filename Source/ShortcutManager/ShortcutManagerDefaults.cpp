@@ -333,6 +333,9 @@ void ShortcutManager::addClipLevelDefaultBindings() {
         juce::KeyPress('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
     bindings["timelineClipNormalize"] =
         juce::KeyPress('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+    // Shift+Opt+K: the audio clip editor's Keep only this.
+    bindings["timelineClipKeepSelection"] =
+        juce::KeyPress('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 }
 
 namespace {
@@ -375,7 +378,8 @@ void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
 // Takes button in the track header does the same; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord
 // adds Alt), Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from
 // the active lane into the composite, Cmd+Alt+Shift+K keeps the composite and plain T solos the focused lane's take
-// (Ableton's audition key). Plain Up / Down / Left / Right / Enter work inside a lane as well.
+// (Ableton's audition key); Cmd+Alt+M (Ctrl+Alt+O off the Mac) opens Make a sound for the focused track or clip. Plain
+// Up / Down / Left / Right / Enter work inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool isMac) {
     addMetronomeOptionsBinding(bindings);
     addPunchBindings(bindings);
@@ -388,6 +392,8 @@ void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool 
     bindings["timelineTakeLaneUp"] = juce::KeyPress(juce::KeyPress::upKey, takeChord, 0);
     bindings["timelineTakeLaneDown"] = juce::KeyPress(juce::KeyPress::downKey, takeChord, 0);
     bindings["timelineSoloTake"] = juce::KeyPress('t', juce::ModifierKeys(), 0);
+    // Off the Mac Cmd is Ctrl, where Ctrl+Alt+M is Toggle Mod Matrix, so the key is U there.
+    bindings["timelineMakeSound"] = juce::KeyPress(isMac ? 'm' : 'o', takeChord, 0);
     bindings["timelineCompBar"] = juce::KeyPress(juce::KeyPress::returnKey, takeChord, 0);
     bindings["timelineKeepComposite"] = juce::KeyPress('k', takeChord | juce::ModifierKeys::shiftModifier, 0);
 }
@@ -599,10 +605,18 @@ void ShortcutManager::addDrumMachineDefaultBindings() {
     bindings["drumMachineToggleHit"] = juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::noModifiers, 0);
     bindings["drumMachineToggleAccent"] =
         juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0);
-    bindings["drumMachineLouder"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0);
-    bindings["drumMachineSofter"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0);
-    bindings["drumMachineCarryRight"] = juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0);
-    bindings["drumMachineCarryLeft"] = juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0);
+    bindings["drumMachineLouder"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0);
+    bindings["drumMachineSofter"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0);
+    bindings["drumMachineCarryRight"] =
+        juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0);
+    bindings["drumMachineCarryLeft"] = juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::commandModifier, 0);
+    // Shift+arrows select cells from the focus, as in every list and grid; loudness and carry therefore take Cmd.
+    // Cmd+Left/Right is also the timeline's cursor glide: the grid consumes it first while it has the focus.
+    for (const auto& [action, code] : {std::pair<const char*, int>{"drumMachineSelectLeft", juce::KeyPress::leftKey},
+                                       {"drumMachineSelectRight", juce::KeyPress::rightKey},
+                                       {"drumMachineSelectUp", juce::KeyPress::upKey},
+                                       {"drumMachineSelectDown", juce::KeyPress::downKey}})
+        bindings[action] = juce::KeyPress(code, juce::ModifierKeys::shiftModifier, 0);
     // Shift+Space, not Space: plain Space stays the song's play key from every control, as in the Sounds view.
     bindings["drumMachinePlayClip"] = juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0);
     // A drum's own length: Alt+Left / Alt+Right by a step, Alt+Shift by a bar. Conflicts are per category, and the

@@ -98,6 +98,14 @@ juce::String drumMachineActionName(const juce::String& actionId) {
         return "Carry the Focused Cell's Hit Right";
     if (actionId == "drumMachineCarryLeft")
         return "Carry the Focused Cell's Hit Left";
+    if (actionId == "drumMachineSelectLeft")
+        return "Extend Step Selection Left";
+    if (actionId == "drumMachineSelectRight")
+        return "Extend Step Selection Right";
+    if (actionId == "drumMachineSelectUp")
+        return "Extend Step Selection Up";
+    if (actionId == "drumMachineSelectDown")
+        return "Extend Step Selection Down";
     if (actionId == "drumMachinePlayClip")
         return "Play or Stop the Clip";
     if (actionId == "drumMachineRowShorter")
@@ -316,6 +324,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select Take Lane Below";
     if (actionId == "timelineSoloTake")
         return "Solo Focused Take";
+    if (actionId == "timelineMakeSound")
+        return "Make a Sound";
     if (actionId == "timelineCompBar")
         return "Swipe Bar into Composite";
     if (actionId == "timelineKeepComposite")
@@ -491,6 +501,8 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Reverse Selected Audio Clips";
     if (actionId == "timelineClipNormalize")
         return "Normalize Selected Audio Clips";
+    if (actionId == "timelineClipKeepSelection")
+        return "Keep Only the Selected Part of the Clip";
     if (actionId == "timelineRenderToAudioTrack")
         return "Render Range or Selected Clips to Audio Track";
     return {};

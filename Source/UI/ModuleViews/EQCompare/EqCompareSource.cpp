@@ -43,6 +43,10 @@ public:
         return taps;
     }
 
+    std::shared_ptr<synth::ListenTap> outputTapFor(const juce::String& eq) override {
+        return synth::listenTapOf(engine_.getGraph(), nodeFor(eq));
+    }
+
     bool isPlugin() const override { return engine_.isHosted(); }
     std::shared_ptr<synth::ListenHub> hub() const override { return synth::ListenHub::shared(); }
 

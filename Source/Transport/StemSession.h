@@ -12,6 +12,7 @@
 #include <vector>
 
 class AudioEngine;
+class TimelineAudioSourceModule;
 
 namespace synth {
 
@@ -23,6 +24,7 @@ class TimelineDoc; // Forward declaration (Source/Timeline/TimelineDoc.h) — se
 struct MetronomeForceOffGuard;
 struct ExternalMidiSuspendGuard;
 class MasterLoudnessSuspendGuard; // Mixer/MasterLoudness.h
+struct AuditionSuspendGuard;
 
 // One ChannelStrip node found in the graph, paired with the node id that makes the enumeration
 // order well-defined (see collectStemStrips). Free function rather than a StemSession member so
@@ -31,6 +33,7 @@ class MasterLoudnessSuspendGuard; // Mixer/MasterLoudness.h
 struct StemStripEntry {
     juce::AudioProcessorGraph::NodeID nodeId;
     ChannelStripModule* strip = nullptr;
+    TimelineAudioSourceModule* source = nullptr; // an onlySources entry (a "Track Audio" node) in place of a strip
 };
 
 // Every ChannelStripModule node in `graph`, ordered by node id (ascending) — the "else node id"
@@ -102,6 +105,7 @@ private:
     struct StemWriter {
         juce::AudioProcessorGraph::NodeID nodeId;
         ChannelStripModule* strip = nullptr;
+        TimelineAudioSourceModule* source = nullptr; // set instead of `strip` for an onlySources entry
         juce::File finalFile;
         // blockSize x 2, preallocated once in setup — see ChannelStripModule's stem tap contract.
         juce::AudioBuffer<float> tapBuffer;
@@ -123,6 +127,7 @@ private:
     std::unique_ptr<MetronomeForceOffGuard> metronomeGuard_;
     std::unique_ptr<ExternalMidiSuspendGuard> externalMidiGuard_;
     std::unique_ptr<MasterLoudnessSuspendGuard> liveLoudnessGuard_;
+    std::unique_ptr<AuditionSuspendGuard> auditionGuard_;
     std::unique_ptr<OfflineTransportDriver> driver_;
     std::vector<StemWriter> stems_;
 

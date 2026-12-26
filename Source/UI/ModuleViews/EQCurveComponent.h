@@ -105,6 +105,8 @@ public:
     /** Paints over the spectrum and under the grid and curve, in the plot's own coordinates (`w` x `h` at the origin),
      *  clipped to it. Optional. */
     std::function<void(juce::Graphics&, float w, float h)> paintBehindCurve;
+    /** The same over the curve and under the dots. Answers how much it covers the empty curve's prompt, 0 to 1. */
+    std::function<float(juce::Graphics&, float w, float h)> paintOverCurve;
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;

@@ -7,6 +7,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQSavedModelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQResponseTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQHiddenSurfaceTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQSuggestTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQPreviewTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQAuditionExportTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIStateMapper/AIStateMapperEqBandsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqBandRowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqChipOpenTests.cpp
@@ -24,6 +27,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareLabelsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareProjectTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQSuggest/EQSuggestTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQSuggest/EQSuggestGraphTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ListenTapTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ChannelSpectrumTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ClashDetectorTests.cpp

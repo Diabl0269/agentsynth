@@ -131,7 +131,7 @@ buttons.
 
 ## Range menu
 
-Right-clicking inside a Range tool selection opens its menu: **Split at range edges**, **Delete range**, **Delete range and close gap**, **Make section** (Shift+Cmd+J, `timelineMakeSection`; see [sections](sections.md)) and **Render to audio track** (Shift+Cmd+R, `timelineRenderToAudioTrack`, rebindable; greyed with "(no mixer channel)" in its text when no covered track reaches a mixer channel). The render is described in [`render-to-audio.md`](render-to-audio.md).
+Right-clicking inside a Range tool selection opens its menu: **Split at edges**, **Delete**, **Delete and close gap**, **Make section** (Shift+Cmd+J, `timelineMakeSection`; see [sections](sections.md)) and **Render to audio track** (Shift+Cmd+R, `timelineRenderToAudioTrack`, rebindable; greyed with "(no mixer channel)" in its text when no covered track reaches a mixer channel). The render is described in [`render-to-audio.md`](render-to-audio.md).
 
 ## Tool cursors
 
@@ -168,7 +168,7 @@ the arrow, and Split, Glue and Mute keep it too since they do nothing on a lane.
 header are not tool surfaces and keep their own cursors. A new tool or lane surface is one more row in
 `AutomationLanesCursorTest` (the guard for this gap).
 
-Under Draw with a periodic shape (Sine, Triangle, Saw, Square) the pointer over the drawing area carries that
+Under Draw with a periodic shape (Sine, Triangle, Saw, Square, Formula) the pointer over the drawing area carries that
 shape's own icon (`drawShapeIconPath`, the same glyph as the Draw button and the flyout rows) instead of the pen; Free
 and Line keep the pen. `LaneToolCursors::get(owner, tool, shape)` keys the cursor by tool and shape, builds it through
 `registerToolCursor` (the one place a tool cursor is made, so test mode can draw it) and puts the hot spot on the point

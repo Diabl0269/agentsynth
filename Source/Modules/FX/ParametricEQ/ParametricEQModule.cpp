@@ -2,6 +2,7 @@
 // band maths in ParametricEQFilterDesign.cpp. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/ModulationLaws.h"
 #include "Modules/ParameterText.h"
 
@@ -57,9 +58,10 @@ void setChoice(juce::AudioParameterChoice* param, int index) {
 // everything this module grew is appended after Pan: bands 5-24's On/Freq/Gain/Q (band by band), then every band's
 // Type and Slope (band1Type, band1Slope, band2Type, ...). An old patch has none of the appended keys, so each keeps
 // its default: slots 1-4 default to the types they always had, so the old patch loads and sounds the same.
+// Inputs: 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan.
 ParametricEQModule::ParametricEQModule()
-    : ModuleBase("Parametric EQ", kTotalInputChannels,
-                 2) { // 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan
+    : ModuleBase("Parametric EQ", kTotalInputChannels, 2)
+    , preview(std::make_unique<synth::eq::EqPreview>()) {
     for (int b = 0; b < kOriginalBands; ++b)
         addBandParameters(b);
     addParameter(outputGainParam = new juce::AudioParameterFloat("outputGain", "Output", gainRange(), 0.0f,
@@ -80,6 +82,15 @@ ParametricEQModule::~ParametricEQModule() {
     for (auto& band : bands)
         band.on->removeListener(this);
 }
+
+bool ParametricEQModule::setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bandsToTry,
+                                    float amount) {
+    return preview->set(owner, bandsToTry, amount);
+}
+
+void ParametricEQModule::clearPreview(const void* owner) { preview->clear(owner); }
+
+bool ParametricEQModule::isPreviewShowing() const noexcept { return preview->isShowing(); }
 
 // The on/off parameter's display name doubles as the card's row label ("1 Low Shelf", not "Band 1 On").
 void ParametricEQModule::addBandParameters(int b) {

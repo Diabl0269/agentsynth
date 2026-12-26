@@ -4,6 +4,8 @@
 // view move itself. The on/off flag and its persistence live in TimelinePanelLayout.cpp.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -53,6 +55,8 @@ void TimelinePanelComponent::setFollowMode(FollowMode mode) {
     follow_.mode = mode;
     followPlayheadButton_.mode = mode;
     pianoRoll_.setFollowStyle(follow_.mode, follow_.pointPercent);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     persistFollowPlayheadChoice();
     refreshShortcutTooltips();
 }
@@ -64,6 +68,8 @@ void TimelinePanelComponent::setFollowPointPercent(int percent) {
         return;
     follow_.pointPercent = percent;
     pianoRoll_.setFollowStyle(follow_.mode, follow_.pointPercent);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     persistFollowPlayheadChoice();
 }
 

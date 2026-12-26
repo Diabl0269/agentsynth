@@ -164,6 +164,8 @@ TEST(SyncCaptionButton, AClickTogglesTheParameterAndALitButtonMeansSynced) {
 
 TEST(SyncCaptionButton, TheCaptionCarriesTheButtonOnItsRowAfterItsWords) {
     for (const auto& c : kSyncCases) {
+        if (juce::String(c.type) == "ADSR")
+            continue; // it switches four faders, so it stands on the lane's title (EnvelopeSyncOnTitleTests)
         SCOPED_TRACE(c.type);
         CardCanvas canvas;
         const auto id = canvas.add(synth::AIStateMapper::createModule(c.type), 0, 0);
@@ -212,7 +214,7 @@ TEST(SyncCaptionButton, FlippingSyncOpensNoGapAndKeepsTheCardsSize) {
         auto tops = [](const std::vector<juce::Rectangle<int>>& rects) {
             std::vector<int> ys;
             for (const auto& r : rects)
-                ys.push_back(r.getCentreY()); // the one-row division is centred in its dial's cell
+                ys.push_back(r.getCentreY());
             std::sort(ys.begin(), ys.end());
             return ys;
         };
@@ -220,8 +222,10 @@ TEST(SyncCaptionButton, FlippingSyncOpensNoGapAndKeepsTheCardsSize) {
     }
 }
 
-TEST(SyncCaptionButton, TabReachesTheButtonJustAfterTheControlItSyncs) {
+TEST(SyncCaptionButton, TabReachesTheEnvelopesTitleButtonJustBeforeItsFirstStage) {
     for (const auto& c : kSyncCases) {
+        if (juce::String(c.type) != "ADSR")
+            continue; // a length knob's cell reads Sync first (NoteLengthKnobTests)
         SCOPED_TRACE(c.type);
         CardCanvas canvas;
         const auto id = canvas.add(synth::AIStateMapper::createModule(c.type), 0, 0);
@@ -234,8 +238,8 @@ TEST(SyncCaptionButton, TabReachesTheButtonJustAfterTheControlItSyncs) {
         const auto at = std::find(stops.begin(), stops.end(), static_cast<juce::Component*>(button));
         ASSERT_NE(at, stops.end()) << "the card's Tab walk includes the Sync button";
         auto* host = card->getCardBody()->findWidget(c.shownHostId);
-        ASSERT_NE(at, stops.begin());
-        EXPECT_EQ(*(at - 1), host) << "Sync comes right after the control it syncs";
+        ASSERT_NE(at + 1, stops.end());
+        EXPECT_EQ(*(at + 1), host) << "Sync is on the lane's title, over the stages";
     }
 }
 

@@ -53,6 +53,7 @@ class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
+class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
 
@@ -280,8 +281,6 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
-    // The toggles that join a footer row (Show Response, Show Spectrum, Show Scope), in that order.
-    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
     /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
@@ -893,6 +892,7 @@ private:
     // Builds the Wavetable module's frame display, Table selector and load row. No-op for other modules.
     void createWavetableControls();
     void createWavetableTableSelector(juce::AudioParameterChoice& table);
+    void wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table);
 
     // Opens an async file chooser and, on success, loads the chosen file into the
     // Wavetable module and switches its Table parameter to "Loaded File".
@@ -941,6 +941,7 @@ private:
     // Brackets a whole curve drag in one undo step (mirrors wireEqGestureCallbacks) and toggles
     // envelopeCurveGestureActive around it.
     void wireEnvelopeGestureCallbacks();
+    void placeEnvelopeGraphToggle(int bodyTop, int contentX, int contentW);
     // Forward sync: writes the graph's change since envelopeShown (the modulated values it was drawn from) onto the
     // stored stage/sustain/*Curve params, epsilon-gated; installed as onNodeChanged/onBendChanged.
     void writeEnvelopeParamsFromCurve();

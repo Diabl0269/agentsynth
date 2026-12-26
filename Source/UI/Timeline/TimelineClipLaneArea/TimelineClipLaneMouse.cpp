@@ -580,7 +580,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
             // audio clip under Carry contents (or a Stretch with no renderer) moves and resizes, its audio with it.
             const auto mode = dragSizingMode();
             auto mutate = [this, id, newStart, newLength, mode] {
-                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart, &songTempo(transport_))) {
+                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart, &detail::songTempo(transport_))) {
                     doc_->moveClip(id, newStart);
                     doc_->resizeClip(id, newLength);
                 }

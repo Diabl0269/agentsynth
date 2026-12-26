@@ -160,7 +160,7 @@ TimelineTransportBar::TimelineTransportBar()
     recordButton_.setTitle("Record");
     recordButton_.setComponentID("timelineTransportRecord");
     recordButton_.setClickingTogglesState(false); // the owner is authoritative — see setRecordingState
-    recordButton_.setTooltip("Record (arms the first armed track; implies Play)");
+    recordButton_.setTooltip("Record (records onto the armed tracks; implies Play)");
     recordButton_.onClick = [this] {
         if (onRecordToggled)
             onRecordToggled(!recordButton_.getToggleState());

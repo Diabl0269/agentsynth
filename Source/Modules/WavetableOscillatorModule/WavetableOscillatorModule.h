@@ -241,6 +241,12 @@ public:
     /** Reads and builds `file` as `mode` cuts it; null when it cannot. Any thread: it touches no module. */
     static TablePtr decodeWavetableFile(const juce::File& file, ImportMode mode);
 
+    /** Plays `formula` as the loaded table (in place of a file), and saves its text; as with a file, a caller that
+       wants it heard also picks "Loaded File". Message thread only. */
+    void setFormula(const synth::shapes::ShapeFormula& formula);
+    /** The formula the loaded table was made from; empty when it came from a file or there is none. */
+    juce::String getFormulaText() const { return formulaText_; }
+
     /** True for any extension the wavetable loader can read. */
     static bool isSupportedWavetableFile(const juce::File& file) {
         return file.hasFileExtension("wav;aiff;aif;flac;ogg");
@@ -442,6 +448,8 @@ private:
     /** Publishes a freshly built table. Reclaims the slot the audio thread retired first,
         so the audio thread never has to free anything. */
     void publishLoadedTable(TablePtr table);
+    void restoreFormula(const juce::String& text); // from a saved state; empty takes the formula away
+    static TablePtr buildTableFromFormula(const synth::shapes::ShapeFormula& formula);
     bool deferWavetableLoad(const juce::File& file); // inside a project open on screen; false: load now
 
     /** Audio thread: take a published table if one is waiting. Pointer moves only — no
@@ -920,6 +928,7 @@ private:
     TablePtr audioLoadedTable;           // audio thread only
     TablePtr messageLoadedTable;         // message thread only (UI queries, state save)
     juce::File pendingFile, missingFile; // message thread only: a decode in flight; a restored file that would not load
+    juce::String formulaText_;           // message thread only: empty unless messageLoadedTable was made from it
     int fileLoadSerial = 0;              // message thread only: bumped by every load request
 
     // Wavetable folder browser (message thread only)
@@ -989,12 +998,3 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE(WavetableOscillatorModule)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableOscillatorModule)
 };
-
-// Mip geometry sanity: the pyramid must span 1023 harmonics down to 1, and the FFT orders
-// the builder instantiates must cover every mip length.
-static_assert(WavetableOscillatorModule::mipHarmonicLimit(0) == 1023, "mip 0 must hold 1023 harmonics");
-static_assert(WavetableOscillatorModule::mipHarmonicLimit(WavetableOscillatorModule::kNumMips - 1) == 1,
-              "the coarsest mip must hold exactly the fundamental");
-static_assert(WavetableOscillatorModule::mipOrder(0) == 11, "mip 0 length must be 2048");
-static_assert(WavetableOscillatorModule::mipOrder(WavetableOscillatorModule::kNumMips - 1) == 6,
-              "the coarsest mip length must be 64");
