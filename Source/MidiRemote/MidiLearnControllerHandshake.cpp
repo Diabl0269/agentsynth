@@ -24,8 +24,13 @@ void MidiLearnController::setHandshakeFeedbackSink(RemoteFeedbackSink& sink) {
 // Wired from MainComponent's destructor, before remoteFeedbackOutputs_ (the sink) is destroyed --
 // app quit must send `close` while the sink can still open a real juce::MidiOutput.
 void MidiLearnController::shutdownHandshakes() {
-    if (handshakeCoordinator_)
-        handshakeCoordinator_->shutdownAll();
+    if (!handshakeCoordinator_)
+        return;
+    // Everything that lights the device or moves its knobs stops first: after the closing bytes it is its own again.
+    remoteEngine_.setHandshakeFeedbackOutputs({});
+    if (onHandshakeOutputsChanged)
+        onHandshakeOutputsChanged({});
+    handshakeCoordinator_->shutdownAll();
 }
 
 // The shared "profiles_ changed" tail every profile mutation (updateProfile, addProfile,
@@ -69,7 +74,10 @@ void MidiLearnController::reconcileHandshakes() {
     handshakeCoordinator_->reconcile(profiles_, sources, availableOutputs);
     // Feedback rides the same resolved output: the handshake's port is the only one the
     // device listens on in DAW mode.
-    remoteEngine_.setHandshakeFeedbackOutputs(handshakeCoordinator_->getOpenOutputs());
+    const auto outputs = handshakeCoordinator_->getOpenOutputs();
+    remoteEngine_.setHandshakeFeedbackOutputs(outputs);
+    if (onHandshakeOutputsChanged)
+        onHandshakeOutputsChanged(outputs);
 }
 
 juce::String MidiLearnController::getHandshakeIssueForProfile(const juce::String& profileId) const {

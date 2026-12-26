@@ -9,6 +9,8 @@ namespace synth::theme {
 // knob itself is painted by paintKnob() in AppLookAndFeelKnobStyles.cpp.
 
 juce::Colour AppLookAndFeel::knobValueColour(const juce::Component& knob) const {
+    if (const auto& own = knob.getProperties()[synth::theme::kKnobValueColourProperty]; !own.isVoid())
+        return juce::Colour((juce::uint32)(int)own);
     if (!knobAppearance.colourByFamily)
         return theme.colors.accent;
     for (const auto* c = &knob; c != nullptr; c = c->getParentComponent()) {
