@@ -37,6 +37,14 @@ size_t countOwnModuleInserts(const std::vector<synth::InstrumentTrackInsert>& in
     return count;
 }
 
+void splitJacksWhenJoinedHidesTheRightLeg(juce::AudioProcessor& processor) {
+    auto* module = dynamic_cast<ModuleBase*>(&processor);
+    if (module == nullptr || !module->hasSplitBlockStereo() || module->isDualIO())
+        return;
+    if (auto* dual = findParameterByID(&processor, "dualIO"))
+        dual->setValueNotifyingHost(1.0f);
+}
+
 std::vector<juce::String> applyInsertsToChannelStages(juce::AudioProcessorGraph& graph,
                                                       const synth::DefaultChannel& channel,
                                                       const std::vector<synth::InstrumentTrackInsert>& channelInserts) {

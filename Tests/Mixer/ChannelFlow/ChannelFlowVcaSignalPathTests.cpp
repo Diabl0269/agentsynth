@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdio>
 #include <gtest/gtest.h>
+#include <optional>
 
 namespace {
 
@@ -248,6 +249,24 @@ struct StereoTrack {
         mc.getAudioEngine().suspendDeviceCallback();
         mc.getGraphEditor().setDefaultDualIOForNewModules(splitJacks);
         mc.getTimelinePanel().applyAddTrackMenuChoice(menuIdFor(type, poly));
+        findTrackNodes(type);
+    }
+
+    // The same track built the way the assistant's addInstrumentTrack op does, with effect inserts.
+    StereoTrack(const juce::String& type, bool poly, bool splitJacks,
+                const std::vector<synth::InstrumentTrackInsert>& inserts) {
+        mc.setSize(1600, 900);
+        mc.getAudioEngine().suspendDeviceCallback();
+        mc.getGraphEditor().setDefaultDualIOForNewModules(splitJacks);
+        auto& host = mc.getTimelineOpsHostForTest();
+        host.recordBatch([&] { built = host.addInstrumentTrack("Built", type, poly, inserts, {}, {}); });
+        if (built.has_value())
+            findTrackNodes(type);
+    }
+
+    std::optional<synth::InstrumentTrackBuildResult> built;
+
+    void findTrackNodes(const juce::String& type) {
         auto& graph = mc.getAudioEngine().getGraph();
         const auto& macro = mc.getGraphEditor().getMacros().getAll().front();
         for (auto* node : graph.getNodes())
@@ -494,4 +513,94 @@ TEST_F(ChannelFlowTest, EveryAuthorableInstrumentKeepsItsStereoThroughTheTrackBo
                 EXPECT_GT(rms(legs.right), 0.5 * rms(legs.left)) << n << ": nothing is lost on the right";
         }
     }
+}
+
+// ============================================================================
+// Effect inserts on an instrument track (Kinds: jack-raw-mismatch)
+//
+// An insert whose right leg sits on its own channel block (the Filter) shows only its left leg while its jacks are
+// joined. Built joined, the assistant's Filter lost the VCA's right side and played its left on both.
+// ============================================================================
+
+namespace {
+
+const std::vector<std::vector<synth::InstrumentTrackInsert>>& filterInsertChains() {
+    static const std::vector<std::vector<synth::InstrumentTrackInsert>> chains{
+        {{"Filter", {}}},
+        {{"Filter", {}}, {"Distortion", {}}},
+        {{"Chorus", {}}, {"Filter", {}}, {"Delay", {}}},
+        {{"Filter", juce::JSON::parse(R"({"dualIO": false})")}},
+    };
+    return chains;
+}
+
+std::string insertsText(const std::vector<synth::InstrumentTrackInsert>& inserts) {
+    std::string text;
+    for (const auto& insert : inserts)
+        text += " > " + insert.type.toStdString();
+    return text;
+}
+
+} // namespace
+
+TEST_F(ChannelFlowTest, AFilterInsertKeepsTheTracksStereo) {
+    for (const auto& inserts : filterInsertChains())
+        for (const char* type : kSources)
+            for (const bool poly : {false, true})
+                for (const bool split : {false, true}) {
+                    const std::string n = std::string(type) + (poly ? " poly" : " mono") +
+                                          (split ? " split" : " collapsed") + insertsText(inserts);
+                    StereoTrack t(type, poly, split, inserts);
+                    ASSERT_NE(t.instrument, nullptr) << n;
+                    ASSERT_NE(t.trackIn, nullptr) << n;
+                    expectStereoSpread(t, n);
+                }
+}
+
+// Raw cables, each leg on its own: nothing crosses from the left output into the next stage's right input.
+TEST_F(ChannelFlowTest, AFilterInsertIsCabledOnBothSidesWhateverTheJackPreferenceSays) {
+    for (const bool poly : {false, true})
+        for (const bool split : {false, true}) {
+            const std::string n = std::string(poly ? "poly" : "mono") + (split ? " split" : " collapsed");
+            StereoTrack t("Oscillator", poly, split, {{"Filter", {}}, {"Distortion", {}}});
+            ASSERT_TRUE(t.built.has_value()) << n;
+            ASSERT_EQ(t.built->insertUuids.size(), 2u) << n;
+            auto& graph = t.mc.getAudioEngine().getGraph();
+            const auto& macro = t.mc.getGraphEditor().getMacros().getAll().front();
+            auto* vca = findMacroMemberOfTypeCFT(graph, macro, ModuleType::VCA);
+            auto* filter = nodeForUuidCFT(graph, t.built->insertUuids[0]);
+            auto* distortion = nodeForUuidCFT(graph, t.built->insertUuids[1]);
+            ASSERT_NE(vca, nullptr) << n;
+            ASSERT_NE(filter, nullptr) << n;
+            ASSERT_NE(distortion, nullptr) << n;
+            auto* filterModule = dynamic_cast<ModuleBase*>(filter->getProcessor());
+            auto* distortionModule = dynamic_cast<ModuleBase*>(distortion->getProcessor());
+            ASSERT_NE(filterModule, nullptr) << n;
+            ASSERT_NE(distortionModule, nullptr) << n;
+            const int right = filterModule->rightAudioLegChannel();
+
+            EXPECT_TRUE(filterModule->isDualIO()) << n;
+            EXPECT_EQ(distortionModule->isDualIO(), split) << n << ": an effect on ch0/ch1 follows the preference";
+            EXPECT_TRUE(graph.isConnected({{vca->nodeID, 0}, {filter->nodeID, 0}})) << n;
+            EXPECT_TRUE(graph.isConnected({{vca->nodeID, VCAModule::kRightBase}, {filter->nodeID, right}})) << n;
+            EXPECT_TRUE(graph.isConnected({{filter->nodeID, 0}, {distortion->nodeID, 0}})) << n;
+            EXPECT_TRUE(graph.isConnected({{filter->nodeID, right}, {distortion->nodeID, 1}})) << n;
+            EXPECT_FALSE(graph.isConnected({{filter->nodeID, 0}, {distortion->nodeID, 1}})) << n;
+        }
+}
+
+// A source with nothing to spread stays centred through the Filter, sample for sample.
+TEST_F(ChannelFlowTest, AMonoTrackWithAFilterInsertStaysIdenticalOnBothSides) {
+    for (const char* type : {"Oscillator", "Wavetable", "Noise"})
+        for (const bool split : {false, true}) {
+            const std::string n = std::string(type) + (split ? " split" : " collapsed");
+            StereoTrack t(type, false, split, {{"Filter", {}}});
+            ASSERT_NE(t.instrument, nullptr) << n;
+            ASSERT_NE(t.trackIn, nullptr) << n;
+            const Legs legs = t.render();
+            std::printf("[measured] %s > Filter centred: left rms %.6f, right rms %.6f\n", n.c_str(), rms(legs.left),
+                        rms(legs.right));
+            ASSERT_GT(rms(legs.left), 0.01) << n;
+            EXPECT_EQ(legs.left, legs.right) << n;
+        }
 }
