@@ -2,6 +2,7 @@
 // the per-request collapsing of tracks, docs/ai/request-context.md), plus chat-history bookkeeping (trim/clear) that
 // every send path feeds into.
 #include "AI/ProjectSounds.h"
+#include "AI/RequestTracks.h"
 #include "AIIntegrationService.h"
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
@@ -436,7 +437,8 @@ juce::String describeIdRanges(const std::set<int>& ids) {
 } // namespace
 
 // Channel macros only: a loose node and a plain group always stay as they are. A macro is expanded when the request
-// names it, when a selected node is in it, or when it is an ancestor or descendant of one that is.
+// names it, when it is the only track of a role the request asks for ("the bass"), when a selected node is in it, or
+// when it is an ancestor or descendant of one that is.
 juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& graphJson,
                                                                  const juce::String& request) const {
     lastContextCollapsed_ = false;
@@ -453,6 +455,12 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
     for (const auto& macro : macros.getAll())
         if (requestNamesSound(request, macro.name) || requestNamesSound(request, soundNames.at(macro.id)))
             addWithRelatives(macros, macro.id, expanded);
+    std::vector<requesttracks::Track> tracks;
+    for (const auto& macro : macros.getAll())
+        if (isChannelMacro(macro, audioGraph))
+            tracks.push_back({macro.id, macro.name, macros.ancestorChain(macro.id)});
+    for (const auto& id : requesttracks::tracksMeantByRole(request, tracks))
+        addWithRelatives(macros, id, expanded);
     if (scopeSelection_)
         for (const auto& id : scopeSelection_())
             if (auto* node = audioGraph.getNodeForId(id))
