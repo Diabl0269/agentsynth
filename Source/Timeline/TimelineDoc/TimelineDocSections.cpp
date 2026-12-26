@@ -70,10 +70,10 @@ bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, double seco
         });
     }
 
-    for (const auto trackId : trackIds(true)) {
+    for (const auto& row : allRows()) {
         std::vector<ClipId> crossing;
-        if (const auto* track = findTrack(trackId))
-            for (const auto& clip : track->clips)
+        if (const auto* clips = getRowClips(row))
+            for (const auto& clip : *clips)
                 if (clip.startBeat < atBeat && clip.startBeat + clip.lengthBeats > atBeat)
                     crossing.push_back(clip.id);
         for (const auto id : crossing)
@@ -81,8 +81,8 @@ bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, double seco
                 splitClipAtTempo(id, atBeat - clip->startBeat, secondsPerBeat);
 
         std::vector<std::pair<ClipId, double>> later;
-        if (const auto* track = findTrack(trackId))
-            for (const auto& clip : track->clips)
+        if (const auto* clips = getRowClips(row))
+            for (const auto& clip : *clips)
                 if (clip.startBeat >= atBeat)
                     later.emplace_back(clip.id, clip.startBeat);
         for (auto it = later.rbegin(); it != later.rend(); ++it)
@@ -148,7 +148,7 @@ bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, double secon
         beginSectionEdit();
     const double gap = endBeat - startBeat;
     applyMutation([&] { removePlacementsOverlapping(startBeat, endBeat, {}); });
-    deleteRange(trackIds(true), startBeat, endBeat, true, secondsPerBeat);
+    deleteRowRange(allRows(), startBeat, endBeat, true, secondsPerBeat);
 
     applyMutation([&] {
         for (auto& track : tracks)
@@ -267,7 +267,7 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
         deleteTime(old.startBeat, oldEnd, secondsPerBeat); // takes the placement with it; the section stays alive
         insertTime(target, length, secondsPerBeat);
     } else {
-        deleteRange(trackIds(true), old.startBeat, oldEnd, false, secondsPerBeat);
+        deleteRowRange(allRows(), old.startBeat, oldEnd, false, secondsPerBeat);
         applyMutation([&] {
             eraseLanePoints(old.startBeat, oldEnd);
             placements.erase(std::remove_if(placements.begin(), placements.end(),
@@ -275,7 +275,7 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
                              placements.end());
             removePlacementsOverlapping(target, target + length, {});
         });
-        deleteRange(trackIds(true), target, target + length, false, secondsPerBeat);
+        deleteRowRange(allRows(), target, target + length, false, secondsPerBeat);
         applyMutation([&] { eraseLanePoints(target, target + length); });
     }
     applyMutation([&] {
@@ -380,7 +380,7 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
     beginSectionEdit();
     for (const auto& member : members) {
         const double end = member.startBeat + sectionLength(member.section);
-        deleteRange(trackIds(true), member.startBeat, end, false, secondsPerBeat);
+        deleteRowRange(allRows(), member.startBeat, end, false, secondsPerBeat);
         applyMutation([&] {
             eraseLanePoints(member.startBeat, end);
             placements.erase(std::remove_if(placements.begin(), placements.end(),
@@ -392,7 +392,7 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
         const double from = landingBeat + (member.startBeat - firstStart);
         const double to = from + sectionLength(member.section);
         applyMutation([&] { removePlacementsOverlapping(from, to, {}); });
-        deleteRange(trackIds(true), from, to, false, secondsPerBeat);
+        deleteRowRange(allRows(), from, to, false, secondsPerBeat);
         applyMutation([&] { eraseLanePoints(from, to); });
     }
     applyMutation([&] {

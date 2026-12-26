@@ -316,6 +316,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Ungroup Folder";
     if (actionId == "timelineFreezeTrack")
         return "Freeze or Unfreeze Track";
+    if (actionId == "timelineInsertTakeLane")
+        return "Insert Take Lane";
     if (actionId == "timelineToggleTakeLanes")
         return "Show or Hide Take Lanes";
     if (actionId == "timelineTakeLaneUp")

@@ -9,6 +9,7 @@
 
 #include "AppUndoManager.h"
 #include "UI/Timeline/SectionCapMessages.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 namespace synth::ui {
@@ -20,10 +21,8 @@ namespace synth::ui {
 // MainComponent::resolveEditSurface()/perform(), which delegate here exactly the way GraphEditor
 // owns its own module clipboard.
 
-synth::TrackId TimelinePanelComponent::firstTrackOfKind(synth::TrackKind kind) const {
-    if (doc_ == nullptr)
-        return {};
-    for (const auto& track : doc_->getTracks())
+static synth::TrackId firstTrackOfKind(const synth::TimelineDoc& doc, synth::TrackKind kind) {
+    for (const auto& track : doc.getTracks())
         if (track.kind == kind)
             return track.id;
     return {};
@@ -61,11 +60,10 @@ bool TimelinePanelComponent::copySelectedClips() {
     std::vector<ClipboardClip> captured;
     for (auto id : selected) {
         const auto* clip = doc_->getClip(id);
-        const auto* track = doc_->getTrackForClip(id);
-        if (clip == nullptr || track == nullptr)
+        if (clip == nullptr)
             continue;
         ClipboardClip entry;
-        entry.originalTrack = track->id;
+        entry.originalRow = doc_->getRowForClip(id);
         // The payload, not the source row, decides where this can be pasted — see
         // ClipboardClip::requiredKind.
         entry.requiredKind = clip->assetRef.isNotEmpty() ? synth::TrackKind::Audio : synth::TrackKind::Midi;
@@ -104,16 +102,39 @@ bool TimelinePanelComponent::copySelectedClips() {
     return true;
 }
 
-// The target track for each entry is KIND-AWARE: the original track is used only if it still
-// exists AND still plays the clip's payload (an audio clip needs a TrackKind::Audio row, a MIDI
-// clip a Midi one -- TimelineDoc::moveClipToTrack's rule); otherwise the doc's first track of the
-// required kind; otherwise that clip is skipped. Pasting an audio clip onto a MIDI row would park
-// an asset somewhere nothing will ever play it.
+// Where a pasted clip lands. Clips copied from one row go to the row the keyboard is on, when that is a track or take
+// lane that can play them. Otherwise the original row is used if it still exists AND still plays the clip's payload (an
+// audio clip needs a TrackKind::Audio row, a MIDI clip a Midi one -- TimelineDoc::moveClipToTrack's rule), its track
+// when only the lane is gone, then the doc's first track of the required kind; otherwise that clip is skipped. Pasting
+// an audio clip onto a MIDI row would park an asset somewhere nothing will ever play it.
 //
 // Audio fields go back through setClipAsset/setClipGainDb/setClipFades rather than being written
 // into the struct, so the clipboard's assetRef passes the SAME bundle-relative validation a loaded
 // file's does -- a clipboard is only as trustworthy as whatever filled it. The position is snapped
 // via the shared view-state snap and the transport's live time signature.
+static std::vector<synth::ClipRow> pasteRows(const synth::TimelineDoc& doc,
+                                             const std::vector<TimelineClipboardClip>& clips, synth::ClipRow focused) {
+    const auto plays = [&doc](synth::ClipRow row, synth::TrackKind kind) {
+        const auto* track = doc.getTrack(row.track);
+        return track != nullptr && track->kind == kind;
+    };
+    const bool oneRow = std::all_of(clips.begin(), clips.end(), [&clips](const auto& entry) {
+        return entry.originalRow == clips.front().originalRow;
+    });
+    std::vector<synth::ClipRow> rows;
+    rows.reserve(clips.size());
+    for (const auto& entry : clips) {
+        const auto original = entry.originalRow;
+        if (oneRow && plays(focused, entry.requiredKind))
+            rows.push_back(focused);
+        else if (plays(original, entry.requiredKind))
+            rows.push_back(doc.getRowClips(original) != nullptr ? original : synth::ClipRow(original.track));
+        else
+            rows.push_back(firstTrackOfKind(doc, entry.requiredKind));
+    }
+    return rows;
+}
+
 bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
     if (doc_ == nullptr || clipClipboard_.empty())
         return false;
@@ -124,20 +145,10 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
     const double snappedPlayhead = viewState_.snapBeat(playheadBeat, currentBeatsPerBarForPaste());
 
     // Resolved ONCE, before the mutation: the target row for every entry, so the loop below does
-    // no lookups against a doc it is halfway through mutating. The original track only counts if
-    // it still plays this clip's payload (see ClipboardClip::requiredKind); otherwise the first
-    // track of the required kind, and otherwise nothing at all.
-    std::vector<synth::TrackId> targets;
-    targets.reserve(clipClipboard_.size());
-    for (const auto& entry : clipClipboard_) {
-        const auto* original = doc_->getTrack(entry.originalTrack);
-        targets.push_back(original != nullptr && original->kind == entry.requiredKind
-                              ? entry.originalTrack
-                              : firstTrackOfKind(entry.requiredKind));
-    }
-
-    for (const auto target : targets)
-        if (target.isValid() && TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, target))
+    // no lookups against a doc it is halfway through mutating.
+    auto targets = pasteRows(*doc_, clipClipboard_, focusedClipRow());
+    for (const auto& target : targets)
+        if (target.track.isValid() && TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, target.track))
             return false; // a frozen track takes no pasted clips
 
     std::vector<synth::ClipId> newIds;
@@ -148,7 +159,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
             // Option: the section the paste lands in grows to hold every clip whole, in this same undo step.
             std::vector<std::pair<double, double>> spans;
             for (std::size_t i = 0; i < clipClipboard_.size(); ++i)
-                if (targets[i].isValid()) {
+                if (targets[i].track.isValid() && !targets[i].isLane()) {
                     const double start = std::max(0.0, snappedPlayhead + clipClipboard_[i].relativeStartBeat);
                     spans.emplace_back(start, start + clipClipboard_[i].lengthBeats);
                 }
@@ -156,9 +167,10 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
             if (grown.empty() && doc_->hasRefusal())
                 return; // the section cannot grow now: the whole paste is refused
         }
+        settleRows(*doc_, targets);
         for (std::size_t i = 0; i < clipClipboard_.size(); ++i) {
             const auto& entry = clipClipboard_[i];
-            if (!targets[i].isValid())
+            if (!targets[i].track.isValid())
                 continue; // nowhere this clip could play — skip it rather than park it
 
             const double startBeat =
@@ -222,6 +234,9 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
 
     // The pasted clips become the selection, and a selection never coexists with a range (see
     // TimelineClipLaneRange.cpp) — so a paste made from the Range tool drops the range.
+    for (const auto& target : targets)
+        if (target.isLane())
+            takeLanes().setExpanded(target.track, true); // what was pasted is on screen
     clipLaneArea_.showArrivedClips(newIds, newIds);
     return true;
 }
@@ -263,10 +278,20 @@ bool TimelinePanelComponent::selectAllClips() {
     if (doc_ == nullptr)
         return false;
 
+    // On a take lane, that lane's clips; else everything the tracks hold (closed lanes and other takes stay out of it).
     std::vector<synth::ClipId> all;
-    for (const auto& track : doc_->getTracks())
-        for (const auto& clip : track.clips)
-            all.push_back(clip.id);
+    auto row = focusedClipRow();
+    if (!row.isLane())
+        row = doc_->getRowForClip(clipLaneArea_.getKeyboardClip());
+    if (row.isLane()) {
+        if (const auto* clips = doc_->getRowClips(row))
+            for (const auto& clip : *clips)
+                all.push_back(clip.id);
+    } else {
+        for (const auto& track : doc_->getTracks())
+            for (const auto& clip : track.clips)
+                all.push_back(clip.id);
+    }
     if (all.empty())
         return false;
 
@@ -288,7 +313,7 @@ bool TimelinePanelComponent::repeatSelectedClips(int count) {
     // vector, so a Clip pointer (or a re-read of the selection) taken mid-loop would be stale.
     struct Source {
         synth::ClipId id;
-        synth::TrackId track;
+        synth::ClipRow row;
         double startBeat = 0.0;
     };
     std::vector<Source> sources;
@@ -296,12 +321,12 @@ bool TimelinePanelComponent::repeatSelectedClips(int count) {
     double spanStart = 0.0, spanEnd = 0.0;
     for (auto id : clipSelection_.getSelected()) {
         const auto* clip = doc_->getClip(id);
-        const auto* track = doc_->getTrackForClip(id);
-        if (clip == nullptr || track == nullptr)
+        const auto row = doc_->getRowForClip(id);
+        if (clip == nullptr)
             continue;
-        if (TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, track->id))
+        if (TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, row.track))
             return false; // a frozen track's clips are not repeated
-        sources.push_back({id, track->id, clip->startBeat});
+        sources.push_back({id, row, clip->startBeat});
         const double end = clip->startBeat + clip->lengthBeats;
         spanStart = haveSpan ? std::min(spanStart, clip->startBeat) : clip->startBeat;
         spanEnd = haveSpan ? std::max(spanEnd, end) : end;
@@ -322,8 +347,8 @@ bool TimelinePanelComponent::repeatSelectedClips(int count) {
                     continue;
                 // duplicateClip drops the copy one clip-length after its source; moving it to
                 // (its own start + n block lengths) is what tiles the whole selection forward.
-                // Same track by construction, so the kind check never engages.
-                doc_->moveClipToTrack(dup, source.track, source.startBeat + (double)repeat * blockLength);
+                // Same row by construction, so the kind check never engages.
+                doc_->moveClipToTrack(dup, source.row, source.startBeat + (double)repeat * blockLength);
                 trimmed = doc_->capClipToPlacement(dup) || trimmed;
                 newIds.push_back(dup);
             }
@@ -367,16 +392,16 @@ bool TimelinePanelComponent::copyRange() {
     const double spb = clipLaneArea_.secondsPerBeat();
 
     std::vector<ClipboardClip> captured;
-    for (const auto trackId : span->tracks) {
-        const auto* track = doc_->getTrack(trackId);
-        if (track == nullptr)
+    for (const auto& row : span->rows()) {
+        const auto* clips = doc_->getRowClips(row);
+        if (clips == nullptr)
             continue;
-        for (const auto& clip : track->clips) {
+        for (const auto& clip : *clips) {
             const auto fragment = synth::TimelineDoc::clipToRange(clip, span->startBeat, span->endBeat, spb);
             if (!fragment)
                 continue;
             ClipboardClip entry;
-            entry.originalTrack = track->id;
+            entry.originalRow = row;
             entry.requiredKind = fragment->assetRef.isNotEmpty() ? synth::TrackKind::Audio : synth::TrackKind::Midi;
             entry.relativeStartBeat = fragment->startBeat - span->startBeat;
             entry.lengthBeats = fragment->lengthBeats;

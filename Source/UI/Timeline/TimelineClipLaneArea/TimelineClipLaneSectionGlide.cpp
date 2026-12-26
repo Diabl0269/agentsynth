@@ -36,8 +36,9 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
     const ClipRowShift rows(enterExit_->trackOrder(), doc_->getTracks(), layout);
     const auto stoodAt = [&](std::int64_t id, const ClipPlace& p) {
         const auto* was = enterExit_->remembered(id);
-        const auto row = was != nullptr ? rows.rowOf(was->track) : std::nullopt;
-        return row ? rectOf({p.start, p.length, *row}).translated(0.0f, (float)rows.offsetOf(was->track)) : rectOf(p);
+        const auto row = was != nullptr ? rowRefOf(*doc_, was->home) : RowRef();
+        return row.isValid() ? rectOf({p.start, p.length, row}).translated(0.0f, (float)rows.offsetOf(was->home.track))
+                             : rectOf(p);
     };
     const auto anchorX = [&](double beat) { return (float)TimelineViewState::pixelOf(viewState_.beatToX(beat)); };
     const auto& tracks = doc_->getTracks();
@@ -77,7 +78,8 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
         if (was == clipPlaces_.end()) {
             if (fromDrop(id, place, true))
                 continue;
-            if (change.covers(place.start) && enterExit_->knewTrack(tracks[(size_t)place.row].id))
+            if (change.covers(place.start) && layout.rowHeight(place.row) > 0 &&
+                enterExit_->knewTrack(tracks[(size_t)place.row.track].id))
                 arriving.push_back(id);
             continue;
         }
@@ -106,11 +108,11 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
             std::find(landed.begin(), landed.end(), place) != landed.end())
             continue;
         const auto* ghost = enterExit_->remembered(id);
-        if (ghost == nullptr || doc_->getTrack(ghost->track) == nullptr)
+        if (ghost == nullptr || layout.rowHeight(rowRefOf(*doc_, ghost->home)) <= 0)
             continue;
         leaving.push_back(*ghost);
         leaving.back().rect = stoodAt(id, place).toNearestInt();
-        leaving.back().row = *rows.rowOf(ghost->track);
+        leaving.back().row = rowRefOf(*doc_, ghost->home);
         leaving.back().from = enterExit_->leavingScale(id);
         if (const auto* block = change.sections.exitAt(place.start)) {
             leaving.back().origin = block->origin;
@@ -167,9 +169,9 @@ void TimelineClipLaneArea::paintClipGhosts(juce::Graphics& g, const TimelineRowL
     if (ghosts.empty() || doc_ == nullptr || alpha <= 0.01f)
         return;
     for (const auto& ghost : ghosts) {
-        const auto* track = doc_->getTrack(ghost.track);
+        const auto row = clipRowAt(*doc_, ghost.row);
         const float scale = enterExit_->scaleOf(ghost);
-        if (track == nullptr || scale <= 0.01f)
+        if (!row || scale <= 0.01f)
             continue;
         const auto drawn = scaledTowardOrigin(ghost.rect.toFloat(), scale, ghost.origin, ghost.anchor());
         if (!drawn.toNearestInt().expanded(3).intersects(g.getClipBounds()))
@@ -178,7 +180,7 @@ void TimelineClipLaneArea::paintClipGhosts(juce::Graphics& g, const TimelineRowL
         g.addTransform(transformTowardOrigin(ghost.rect.toFloat(), scale, ghost.origin, ghost.anchor()));
         if (alpha < 1.0f)
             g.beginTransparencyLayer(alpha);
-        paintClip(g, ghost.clip, *track, ghost.row, layout);
+        paintClip(g, ghost.clip, *row, layout);
         if (alpha < 1.0f)
             g.endTransparencyLayer();
     }

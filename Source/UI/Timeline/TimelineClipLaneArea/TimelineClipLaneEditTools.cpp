@@ -147,7 +147,7 @@ void TimelineClipLaneArea::handleToolMouseDown(const juce::MouseEvent& e) {
     }
 }
 
-// The clip on the SAME track with the smallest startBeat at or after `id`'s end.
+// The clip in the SAME row with the smallest startBeat at or after `id`'s end.
 // TimelineDoc::joinClips treats a gap as legal (it becomes silence) and rejects an overlap, so
 // "the next clip that does not overlap" is exactly the set of legal targets — picking the abutting
 // clip only would make the tool silently inert on the very arrangement (clips with gaps) where
@@ -170,14 +170,14 @@ synth::ClipId TimelineClipLaneArea::findGlueTarget(synth::ClipId id) const {
     if (doc_ == nullptr)
         return {};
     const auto* clip = doc_->getClip(id);
-    const auto* track = doc_->getTrackForClip(id);
-    if (clip == nullptr || track == nullptr)
+    const auto* row = doc_->getRowClips(doc_->getRowForClip(id));
+    if (clip == nullptr || row == nullptr)
         return {};
 
     const double end = clip->startBeat + clip->lengthBeats;
     synth::ClipId best;
     double bestStart = 0.0;
-    for (const auto& candidate : track->clips) {
+    for (const auto& candidate : *row) {
         if (candidate.id == id || candidate.startBeat < end - 1e-9)
             continue; // itself, anything before it, and anything overlapping it (joinClips refuses)
         if (!best.isValid() || candidate.startBeat < bestStart) {
@@ -193,20 +193,21 @@ synth::ClipId TimelineClipLaneArea::findGlueTarget(synth::ClipId id) const {
 void TimelineClipLaneArea::beginDrawGesture(const juce::MouseEvent& e) {
     if (doc_ == nullptr)
         return;
-    const auto row = trackIndexAt(e.getPosition());
+    const auto row = rowAt(e.getPosition());
     if (!row)
         return;
 
-    const auto& track = doc_->getTracks()[(std::size_t)*row];
+    const auto& track = doc_->getTracks()[(std::size_t)row->track];
     if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
         return;
+    if (track.kind == synth::TrackKind::Audio) // a pencil cannot draw a recording, on a track or a take lane
+        limitHint_->update("Draw makes MIDI clips. Drop an audio file here, or record", e.position);
     if (track.kind != synth::TrackKind::Midi)
-        return; // an audio row's content is an imported asset and an automation row's is
-                // breakpoints — neither is something a pencil can draw
+        return;
 
     dragMode_ = DragMode::Draw;
     drawTrack_ = track.id;
-    drawRow_ = *row;
+    drawRow_ = row->ref.track;
     drawAnchorBeat_ = floorSnappedBeatAt(viewState_.xToBeat((double)e.getPosition().x));
     drawEndBeat_ = drawAnchorBeat_;
     drawDragged_ = false;

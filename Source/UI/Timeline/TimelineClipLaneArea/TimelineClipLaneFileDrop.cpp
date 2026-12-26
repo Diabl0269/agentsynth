@@ -28,16 +28,13 @@ juce::File TimelineClipLaneArea::firstDroppableFileIn(const juce::StringArray& f
 }
 
 // A row takes only its own kind of file (an Automation or Folder row neither), and a frozen one none.
-int TimelineClipLaneArea::dropRowFor(const juce::StringArray& files, int x, int y) const {
+RowRef TimelineClipLaneArea::dropRowFor(const juce::StringArray& files, int x, int y) const {
     const auto file = firstDroppableFileIn(files);
-    if (doc_ == nullptr || file == juce::File())
-        return -1;
-    const auto row = trackIndexAt({x, y});
-    if (!row)
-        return -1;
-    const auto& track = doc_->getTracks()[(std::size_t)*row];
+    const auto row = rowAt({x, y});
+    if (!row || file == juce::File())
+        return {};
     const auto kind = isMidiFile(file) ? synth::TrackKind::Midi : synth::TrackKind::Audio;
-    return track.kind == kind && !track.freeze.active() ? *row : -1;
+    return row->track->kind == kind && !row->track->freeze.active() ? row->ref : RowRef();
 }
 
 std::vector<synth::TrackId> TimelineClipLaneArea::midiLandingTracks(synth::TrackId first) const {
@@ -63,14 +60,14 @@ const std::vector<int>& TimelineClipLaneArea::partsOfDraggedMidi(const juce::Fil
     return draggedMidiParts_;
 }
 
-void TimelineClipLaneArea::setFileDropRows(int row, std::vector<int> others) {
+void TimelineClipLaneArea::setFileDropRows(RowRef row, std::vector<RowRef> others) {
     if (row == fileDropRow_ && others == fileDropOtherRows_)
         return; // repaint ONLY on a change: a drag reports every pixel of movement
     const auto layout = getRowLayout();
     const auto repaintRows = [this, &layout] {
-        if (fileDropRow_ >= 0)
+        if (fileDropRow_.isValid())
             repaint(rowBounds(layout, fileDropRow_));
-        for (const int other : fileDropOtherRows_)
+        for (const auto other : fileDropOtherRows_)
             repaint(rowBounds(layout, other));
     };
     repaintRows();
@@ -112,18 +109,18 @@ void TimelineClipLaneArea::fileDragMove(const juce::StringArray& files, int x, i
     const auto file = firstDroppableFileIn(files);
     const bool midi = isMidiFile(file);
     const bool takes = midi || (file != juce::File() && onAudioFileDroppedBelowTracks);
-    const int row = dropRowFor(files, x, y);
-    std::vector<int> others;
+    const auto row = dropRowFor(files, x, y);
+    std::vector<RowRef> others;
     bool overflows = false;
-    if (midi && row >= 0) {
+    if (midi && row.isValid()) {
         const auto& tracks = doc_->getTracks();
-        const auto landing = midiLandingTracks(tracks[(std::size_t)row].id);
+        const auto landing = midiLandingTracks(tracks[(std::size_t)row.track].id);
         for (const int part : partsOfDraggedMidi(file)) {
             if (part >= (int)landing.size()) {
                 overflows = true; // the strip lights too: this part makes a new track
                 continue;
             }
-            for (int i = row + 1; i < (int)tracks.size(); ++i)
+            for (int i = row.track + 1; i < (int)tracks.size(); ++i)
                 if (tracks[(std::size_t)i].id == landing[(std::size_t)part] && !tracks[(std::size_t)i].freeze.active())
                     others.push_back(i);
         }
@@ -135,7 +132,7 @@ void TimelineClipLaneArea::fileDragMove(const juce::StringArray& files, int x, i
 
 void TimelineClipLaneArea::fileDragExit(const juce::StringArray& files) {
     juce::ignoreUnused(files);
-    setFileDropRows(-1, {});
+    setFileDropRows({}, {});
     setBelowTracksHint(false, false);
     draggedMidi_ = juce::File();
 }
@@ -143,27 +140,25 @@ void TimelineClipLaneArea::fileDragExit(const juce::StringArray& files) {
 void TimelineClipLaneArea::filesDropped(const juce::StringArray& files, int x, int y) {
     const auto file = firstDroppableFileIn(files);
     const bool below = file != juce::File() && isBelowTracks({x, y});
-    const int row = dropRowFor(files, x, y);
-    setFileDropRows(-1, {});
+    const auto row = dropRowFor(files, x, y);
+    setFileDropRows({}, {});
     setBelowTracksHint(false, false);
     draggedMidi_ = juce::File();
     if (file == juce::File() || doc_ == nullptr)
         return;
 
-    if (const auto frozenRow = trackIndexAt({x, y}); frozenRow && !below && row < 0)
-        TrackFreezeUi::refuseEdit(freezeUi_, *doc_,
-                                  doc_->getTracks()[(std::size_t)*frozenRow].id); // says why it ignores the drop
+    const auto under = rowAt({x, y});
+    if (under && !below && !row.isValid())
+        TrackFreezeUi::refuseEdit(freezeUi_, *doc_, under->track->id); // says why it ignores the drop
     const double startBeat = floorSnappedBeatAt(viewState_.xToBeat((double)x));
-    std::optional<synth::TrackId> track;
-    if (row >= 0)
-        track = doc_->getTracks()[(std::size_t)row].id;
-    else if (!below)
+    if (!row.isValid() && !below)
         return;
+    const auto target = row.isValid() ? std::optional<synth::ClipRow>(under->docRow()) : std::nullopt;
     if (isMidiFile(file))
-        onMidiFileDropped(track, startBeat, file);
-    else if (track.has_value() && onAudioFileDropped)
-        onAudioFileDropped(*track, startBeat, file);
-    else if (!track.has_value() && onAudioFileDroppedBelowTracks)
+        onMidiFileDropped(target ? std::optional<synth::TrackId>(target->track) : std::nullopt, startBeat, file);
+    else if (target.has_value() && onAudioFileDropped)
+        onAudioFileDropped(*target, startBeat, file);
+    else if (!target.has_value() && onAudioFileDroppedBelowTracks)
         onAudioFileDroppedBelowTracks(startBeat, file);
 }
 

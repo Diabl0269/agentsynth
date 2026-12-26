@@ -1,4 +1,4 @@
-// Concern: the take lane's header cell and lane row (TakeLaneParts.h): painting, the swipe drag and its keys.
+// Concern: the header cell of a take lane (TakeLaneParts.h): its look, its name editor and what it reports.
 #include "UI/Timeline/TakeLanes/TakeLaneParts.h"
 
 #include "UI/Layout/FocusRing.h"
@@ -6,13 +6,9 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/DrawnMuted.h"
 #include <algorithm>
-#include <cmath>
+#include <utility>
 
 namespace synth::ui {
-
-namespace {
-constexpr double kMinSwipeBeats = 1.0 / 64.0;
-} // namespace
 
 TakeSoloButton::TakeSoloButton()
     : juce::TextButton("S") {
@@ -41,34 +37,66 @@ void TakeSoloButton::focusGained(FocusChangeType type) {
 }
 
 TakeHeader::TakeHeader()
-    : colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
+    : heightHandle_(EdgeResizeHandle::Axis::Vertical)
+    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setComponentID("takeLaneHeader");
+    addAndMakeVisible(name_);
+    name_.setComponentID("takeLaneName");
+    name_.setEditable(false, true, false);
+    name_.setWantsKeyboardFocus(false); // the cell is the stop; Rename opens the editor from it
+    name_.setFont(juce::Font(juce::FontOptions(12.0f)));
+    name_.setBorderSize({});
+    name_.setMinimumHorizontalScale(1.0f);
+    name_.addMouseListener(this, false); // a press on the name is a press on the cell
+    name_.onTextChange = [this] {
+        const auto typed = name_.getText().trim();
+        name_.setText(content_.label, juce::dontSendNotification); // the doc's answer sets the new one
+        if (typed.isNotEmpty() && typed != content_.label && onRenamed)
+            onRenamed(typed);
+    };
     addAndMakeVisible(solo_);
     solo_.onClick = [this] {
         if (onSolo)
             onSolo();
     };
-    setWantsKeyboardFocus(false); // a lane's own stop is its row in the lanes region
-    setMouseClickGrabsKeyboardFocus(false);
-    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    addAndMakeVisible(heightHandle_);
+    heightHandle_.setComponentID("takeLaneHeightHandle");
+    heightHandle_.setTitle("Take lane height");
+    heightHandle_.setTooltip("Drag to make every take lane of this track taller or shorter, double-click for the "
+                             "default height");
+    setWantsKeyboardFocus(true);
 }
 
-void TakeHeader::setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
-                            juce::Colour trackColour, bool playing) {
-    label_ = label;
-    noteTrackColour(*colourGlide_, 0, colour_, trackColour, false); // a mute eases, any other change lands
-    colour_ = trackColour;
-    playing_ = playing;
-    setTitle(title);
-    setTooltip(tooltip);
+TakeHeader::~TakeHeader() { name_.removeMouseListener(this); }
+
+juce::Colour TakeHeader::drawnColour() const { return colourGlide_->drawn(0, content_.trackColour); }
+
+void TakeHeader::setContent(const Content& content) {
+    // A mute eases, any other change lands.
+    noteTrackColour(*colourGlide_, 0, content_.trackColour, content.trackColour, false);
+    content_ = content;
+    if (!name_.isBeingEdited())
+        name_.setText(content.label, juce::dontSendNotification);
+    name_.setEditable(false, !content.empty, false);
+    name_.setTooltip(content.tooltip);
+    solo_.setVisible(!content.empty);
+    setTitle(content.title);
+    setTooltip(content.tooltip);
+    lookAndFeelChanged(); // the lane may be built before it has a parent, so its colours are set whenever it is told
     repaint();
 }
 
 void TakeHeader::setSolo(bool soloed, const juce::String& title, const juce::String& tooltip) {
-    lookAndFeelChanged(); // the lane may be built before it has a parent, so its colours are set whenever it is told
     solo_.setToggleState(soloed, juce::dontSendNotification);
     solo_.setTitle(title);
     solo_.setTooltip(tooltip);
+}
+
+bool TakeHeader::beginRename() {
+    if (content_.empty)
+        return false;
+    name_.showEditor();
+    return true;
 }
 
 // The same on-fill and ink the track header's S takes from the theme.
@@ -76,217 +104,72 @@ void TakeHeader::lookAndFeelChanged() {
     const auto& colors = synth::theme::themeOf(*this).colors;
     solo_.setColour(juce::TextButton::buttonOnColourId, colors.trackSoloOn);
     solo_.setColour(juce::TextButton::textColourOnId, colors.bg0);
+    name_.setColour(juce::Label::textColourId, content_.playing ? colors.textPrimary : colors.textMuted);
 }
 
 void TakeHeader::resized() {
     const int h = std::min(18, std::max(0, getHeight() - 6));
     solo_.setBounds(juce::Rectangle<int>(kSoloWidth, h).withCentre({getWidth() - 4 - kSoloWidth / 2, getHeight() / 2}));
+    name_.setBounds(getLocalBounds()
+                        .withTrimmedLeft(26)
+                        .withTrimmedRight(content_.empty ? 4 : kSoloWidth + 8)
+                        .withSizeKeepingCentre(std::max(0, getWidth() - 26 - (content_.empty ? 4 : kSoloWidth + 8)),
+                                               std::min(getHeight(), 20)));
+    constexpr int kEdge = 5;
+    heightHandle_.setBounds(0, getHeight() - kEdge, getWidth(), kEdge);
 }
 
 void TakeHeader::paint(juce::Graphics& g) {
-    const auto& colors = synth::theme::themeOf(*this).colors;
+    const auto& theme = synth::theme::themeOf(*this);
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour(colors.bg1);
+    g.setColour(theme.colors.bg1);
     g.fillRect(bounds);
-    g.setColour(colors.border);
+    g.setColour(theme.colors.border);
     g.drawHorizontalLine(getHeight() - 1, 0.0f, (float)getWidth());
-    g.setColour(drawnColour().withAlpha(playing_ ? 1.0f : 0.35f));
-    g.fillRoundedRectangle(
-        juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
-    g.setColour(playing_ ? colors.textPrimary : colors.textMuted);
-    g.setFont(juce::Font(juce::FontOptions(12.0f)));
-    g.drawText(label_, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(kSoloWidth + 8),
-               juce::Justification::centredLeft, true);
+    if (!content_.empty) {
+        g.setColour(drawnColour().withAlpha(content_.playing ? 1.0f : 0.35f));
+        g.fillRoundedRectangle(
+            juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
+    }
+    paintFocusRing(g, bounds, *this);
 }
 
+// The press takes the keys first, so a menu it opens acts on the lane the person sees focused.
 void TakeHeader::mouseDown(const juce::MouseEvent& e) {
-    if (!e.mods.isPopupMenu() && onPress)
-        onPress();
-}
-
-TakeBody::TakeBody(TimelineViewState& view, std::function<double()> beatsPerBar, std::function<double()> secondsPerBeat)
-    : view_(view)
-    , beatsPerBar_(std::move(beatsPerBar))
-    , secondsPerBeat_(std::move(secondsPerBeat))
-    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
-    setComponentID("takeLaneBody");
-    setWantsKeyboardFocus(true);
-    setMouseCursor(juce::MouseCursor::IBeamCursor);
-}
-
-TakeHeader::~TakeHeader() = default;
-
-juce::Colour TakeHeader::drawnColour() const { return colourGlide_->drawn(0, colour_); }
-
-TakeBody::~TakeBody() = default;
-
-juce::Colour TakeBody::drawnColour() const { return colourGlide_->drawn(0, model_.colour); }
-
-void TakeBody::setModel(TakeLaneModel model, const juce::String& title) {
-    noteTrackColour(*colourGlide_, 0, model_.colour, model.colour, false); // a mute eases, any other change lands
-    model_ = std::move(model);
-    setTitle(title);
-    repaint();
-}
-
-double TakeBody::unit() const { return std::max(0.25, beatsPerBar_ ? beatsPerBar_() : 4.0); }
-
-double TakeBody::beatAt(int x) const {
-    const double snapped = view_.snapBeat(view_.xToBeat((double)x), unit());
-    return std::clamp(snapped, model_.take.startBeat, model_.take.endBeat());
-}
-
-void TakeBody::paint(juce::Graphics& g) {
-    const auto& colors = synth::theme::themeOf(*this).colors;
-    const auto bounds = getLocalBounds();
-    g.setColour(colors.bg1);
-    g.fillRect(bounds);
-    g.setColour(colors.border);
-    g.drawHorizontalLine(getHeight() - 1, 0.0f, (float)getWidth());
-
-    const auto& take = model_.take;
-    const int x1 = (int)std::floor(view_.beatToX(take.startBeat));
-    const int x2 = (int)std::ceil(view_.beatToX(take.endBeat()));
-    const auto span = juce::Rectangle<int>(x1, 1, x2 - x1, getHeight() - 2).getIntersection(bounds);
-    if (!span.isEmpty()) {
-        g.setColour(drawnColour().withAlpha(0.22f));
-        g.fillRect(span);
-        if (paintWaveform) {
-            Clip clip;
-            clip.assetRef = take.assetRef;
-            const double first = std::max(take.startBeat, view_.xToBeat((double)span.getX()));
-            const double last = std::min(take.endBeat(), view_.xToBeat((double)span.getRight()));
-            clip.startBeat = first;
-            clip.lengthBeats = std::max(0.0, last - first);
-            clip.sourceStartSeconds =
-                take.sourceStartSeconds + takeSecondsBetween(take.startBeat, first,
-                                                             secondsPerBeat_ ? secondsPerBeat_() : 0.5,
-                                                             tempoMap ? tempoMap() : nullptr);
-            paintWaveform(g, clip, span.reduced(0, 2), drawnColour());
-        }
-        // What the comp does not play from this take is dimmed, so the played stretches read as lit.
-        {
-            juce::Graphics::ScopedSaveState state(g);
-            for (const auto& [from, to] : model_.played) {
-                const int a = (int)std::floor(view_.beatToX(from));
-                const int b = (int)std::ceil(view_.beatToX(to));
-                g.excludeClipRegion(juce::Rectangle<int>(a, 0, b - a, getHeight()));
-            }
-            g.setColour(colors.bg1.withAlpha(0.55f));
-            g.fillRect(span);
-        }
-        for (const auto& [from, to] : model_.played) {
-            const int a = (int)std::floor(view_.beatToX(from));
-            const int b = (int)std::ceil(view_.beatToX(to));
-            g.setColour(colors.accent.withAlpha(0.9f));
-            g.drawRect(juce::Rectangle<int>(a, 1, b - a, getHeight() - 2).getIntersection(bounds), 1);
-        }
-    }
-    if (pending_) {
-        const int a = (int)std::floor(view_.beatToX(pending_->first));
-        const int b = (int)std::ceil(view_.beatToX(pending_->second));
-        const auto r = juce::Rectangle<int>(a, 1, std::max(1, b - a), getHeight() - 2);
-        g.setColour(colors.accent.withAlpha(0.3f));
-        g.fillRect(r);
-        g.setColour(colors.accent);
-        g.drawRect(r, 2);
-    }
-    synth::ui::paintFocusRing(g, bounds.toFloat().reduced(1.0f), *this, 0.0f);
-}
-
-void TakeBody::mouseDown(const juce::MouseEvent& e) {
-    if (!e.mods.isLeftButtonDown())
-        return;
     grabKeyboardFocus();
-    anchor_ = beatAt(e.x);
-    dragging_ = true;
-    keyboardRange_ = false;
-    pending_ = std::make_pair(anchor_, anchor_);
-}
-
-void TakeBody::mouseDrag(const juce::MouseEvent& e) {
-    if (!dragging_)
+    if (onFocused)
+        onFocused(); // also when it already had the keys, or cannot take them off screen
+    if (e.mods.isPopupMenu()) {
+        if (onMenu)
+            onMenu();
         return;
-    const double here = beatAt(e.x);
-    pending_ = std::make_pair(std::min(anchor_, here), std::max(anchor_, here));
+    }
+    pressed_ = !content_.empty && e.mods.isLeftButtonDown();
+    if (pressed_ && onDragPress)
+        onDragPress(e.getScreenPosition().y);
+}
+
+void TakeHeader::mouseDrag(const juce::MouseEvent& e) {
+    if (pressed_ && onDragMove)
+        onDragMove(e.getScreenPosition().y);
+}
+
+void TakeHeader::mouseUp(const juce::MouseEvent&) {
+    if (std::exchange(pressed_, false) && onDragRelease)
+        onDragRelease();
+}
+
+bool TakeHeader::keyPressed(const juce::KeyPress& key) {
+    const auto handler = onKey; // a copy: the key may delete this cell
+    return handler && handler(key);
+}
+
+void TakeHeader::focusGained(FocusChangeType) {
     repaint();
-}
-
-void TakeBody::mouseUp(const juce::MouseEvent&) {
-    if (!dragging_)
-        return;
-    dragging_ = false;
-    const auto range = pending_;
-    pending_.reset();
-    repaint();
-    if (range && range->second - range->first >= kMinSwipeBeats && onSwipe)
-        onSwipe(range->first, range->second);
-}
-
-void TakeBody::startKeyboardRange() {
-    const double bar = unit();
-    double at = playheadBeat ? playheadBeat() : model_.take.startBeat;
-    at = std::clamp(at, model_.take.startBeat, std::max(model_.take.startBeat, model_.take.endBeat() - bar));
-    const double from = std::floor(at / bar) * bar;
-    pending_ = std::make_pair(std::max(from, model_.take.startBeat), std::min(from + bar, model_.take.endBeat()));
-    keyboardRange_ = true;
-}
-
-void TakeBody::focusGained(FocusChangeType) {
     if (onFocused)
         onFocused();
-    repaint();
 }
 
-void TakeBody::focusLost(FocusChangeType) {
-    if (keyboardRange_) {
-        keyboardRange_ = false;
-        pending_.reset();
-    }
-    repaint();
-}
-
-// Left and Right slide the bar range, Shift stretches its end, Enter swipes it into the composite, Esc drops it, and
-// Up and Down hand the focus to the next lane. The range starts as the bar under the playhead.
-bool TakeBody::keyPressed(const juce::KeyPress& key) {
-    if (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey)) {
-        if (onMoveFocus)
-            onMoveFocus(key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
-        return true;
-    }
-    const bool left = key.isKeyCode(juce::KeyPress::leftKey);
-    const bool right = key.isKeyCode(juce::KeyPress::rightKey);
-    if (left || right) {
-        if (!keyboardRange_)
-            startKeyboardRange();
-        const double step = unit() * (left ? -1.0 : 1.0);
-        auto range = *pending_;
-        const double lo = model_.take.startBeat;
-        const double hi = model_.take.endBeat();
-        if (key.getModifiers().isShiftDown())
-            range.second = std::clamp(range.second + step, range.first + unit() * 0.25, hi);
-        else if (range.first + step >= lo - 1e-9 && range.second + step <= hi + 1e-9)
-            range = {range.first + step, range.second + step};
-        pending_ = range;
-        repaint();
-        return true;
-    }
-    if (key.isKeyCode(juce::KeyPress::returnKey)) {
-        if (!keyboardRange_)
-            startKeyboardRange();
-        const auto range = *pending_;
-        if (range.second - range.first >= kMinSwipeBeats && onSwipe)
-            onSwipe(range.first, range.second);
-        return true;
-    }
-    if (key.isKeyCode(juce::KeyPress::escapeKey) && pending_) {
-        pending_.reset();
-        keyboardRange_ = false;
-        dragging_ = false;
-        repaint();
-        return true;
-    }
-    return false;
-}
+void TakeHeader::focusLost(FocusChangeType) { repaint(); }
 
 } // namespace synth::ui

@@ -29,9 +29,8 @@ bool AudioClipEditorCutFade::differs(const synth::Track& track, const std::vecto
 }
 
 void AudioClipEditorCutFade::notePaintedGain(synth::ClipId id, double gainDb) noexcept {
-    for (auto& clip : track_.clips)
-        if (clip.id == id)
-            clip.gainDb = gainDb;
+    if (const auto* clip = audiospan::clipIn(track_, id))
+        const_cast<synth::Clip*>(clip)->gainDb = gainDb; // track_ is this class's own copy
 }
 
 void AudioClipEditorCutFade::remember(const synth::Track& track, const std::vector<synth::ClipId>& ids) {

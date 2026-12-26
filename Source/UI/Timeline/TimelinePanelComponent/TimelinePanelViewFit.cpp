@@ -18,8 +18,10 @@ namespace {
 std::optional<BeatSpan> spanOfClips(const synth::TimelineDoc& doc, const std::vector<synth::ClipId>& only,
                                     bool fromSongStart) {
     std::optional<BeatSpan> span;
-    for (const auto& track : doc.getTracks())
-        for (const auto& clip : track.clips) {
+    for (const auto& row : everyClipRowOf(doc))
+        for (const auto& clip : *row.clips) {
+            if (only.empty() && row.ref.isLane())
+                continue; // the song is what the tracks hold; a take lane's clip counts when it is asked for
             if (!only.empty() && std::find(only.begin(), only.end(), clip.id) == only.end())
                 continue;
             const double end = clip.startBeat + clip.lengthBeats;

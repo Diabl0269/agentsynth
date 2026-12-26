@@ -476,9 +476,8 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     // Same division of labour for the authoring gestures: the lane area decides WHICH audio track
     // and WHICH beat (double-click on an empty audio row, or an OS file drop on one), and this owns
     // the import + clip creation, because only it knows the bundle root.
-    timelinePanel.getClipLaneArea().onAudioFileDropped = [this](synth::TrackId track, double startBeat,
-                                                                juce::File file) {
-        importAudioFileToClip(track, startBeat, file, synth::soundbrowser::rememberedLoopTempo(file));
+    timelinePanel.getClipLaneArea().onAudioFileDropped = [this](synth::ClipRow row, double startBeat, juce::File file) {
+        importAudioFileToClip(row, startBeat, file, synth::soundbrowser::rememberedLoopTempo(file));
     };
     // A Stretch edge drag of an audio clip: only this can render and import the stretched copy.
     timelinePanel.getClipLaneArea().onAudioClipStretchRequested = [this](synth::ClipId clip, double startBeat,

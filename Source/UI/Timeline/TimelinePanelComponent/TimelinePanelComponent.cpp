@@ -69,7 +69,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     trackFollower_ = std::make_unique<viewport_drag_scroll::ViewportDragFollower>(*this);
     // The edge follow of every reorder in the track list: the clip lanes scroll in step with the header viewport.
     trackFollower_->scrollBy = [this](int step) {
-        if (!trackReorder_.isDragging() && !automationLanes_.isReorderDragging()) {
+        if (!trackReorder_.isDragging() && !automationLanes_.isReorderDragging() && !takeLanes().isReorderDragging()) {
             trackFollower_->stop(); // the gesture is over (Esc, a rebuild): a frame already in flight scrolls nothing
             return;
         }
@@ -81,6 +81,8 @@ TimelinePanelComponent::TimelinePanelComponent()
                 replaceDraggedTrackRows();
         } else if (automationLanes_.isReorderDragging()) {
             automationLanes_.reaimReorderDrag(trackFollowScreenY_);
+        } else if (takeLanes().isReorderDragging()) {
+            takeLanes().reaimReorderDrag(trackFollowScreenY_);
         } else {
             trackFollower_->stop(); // the gesture ended without a release reaching us (a rebuild, Esc)
         }
@@ -470,7 +472,7 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
         if (auto* button = getToolButton(tool)) {
             const auto fallback = juce::KeyPress('0' + editToolKeyDigit(tool), juce::ModifierKeys::noModifiers, 0);
             button->setTooltip(synth::ui::formatShortcutHint(
-                editToolName(tool), shortcutHintFor(shortcuts_, actionIdForTool(tool), fallback)));
+                editToolHint(tool), shortcutHintFor(shortcuts_, actionIdForTool(tool), fallback)));
         }
     }
 

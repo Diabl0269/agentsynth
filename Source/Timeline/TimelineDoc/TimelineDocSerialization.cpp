@@ -2,10 +2,10 @@
 #include "Modules/LegacyParamIds.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
+#include "TimelineVarReaders.h"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <set>
 
 namespace synth {
@@ -13,104 +13,6 @@ namespace synth {
 using namespace detail;
 
 namespace {
-
-// -- juce::var readers ---------------------------------------------------------
-// Loader rule: an ABSENT property takes the field's default; a PRESENT property must be
-// well-typed and in range or the whole load fails. That keeps hand-authored files ergonomic
-// without ever letting malformed data through.
-
-bool readInt(const juce::var& v, int& out) {
-    if (v.isInt()) {
-        out = static_cast<int>(v);
-        return true;
-    }
-    if (v.isInt64()) {
-        // Route through juce::int64: on LP64 Linux std::int64_t is `long`, which juce::var can
-        // convert to via BOTH its int and int64 operators — a direct cast is ambiguous there.
-        const auto wide = static_cast<std::int64_t>(static_cast<juce::int64>(v));
-        if (wide < std::numeric_limits<int>::min() || wide > std::numeric_limits<int>::max())
-            return false;
-        out = static_cast<int>(wide);
-        return true;
-    }
-    return false;
-}
-
-bool readInt64(const juce::var& v, std::int64_t& out) {
-    if (v.isInt() || v.isInt64()) {
-        out = static_cast<std::int64_t>(static_cast<juce::int64>(v));
-        return true;
-    }
-    return false;
-}
-
-// Accepts ints too: a JSON writer is free to emit 4 rather than 4.0 for a whole-numbered beat.
-bool readDouble(const juce::var& v, double& out) {
-    if (v.isDouble() || v.isInt() || v.isInt64()) {
-        out = static_cast<double>(v);
-        return true;
-    }
-    return false;
-}
-
-bool readBool(const juce::var& v, bool& out) {
-    if (!v.isBool())
-        return false;
-    out = static_cast<bool>(v);
-    return true;
-}
-
-bool readString(const juce::var& v, juce::String& out) {
-    if (!v.isString())
-        return false;
-    out = v.toString();
-    return true;
-}
-
-bool readOptionalInt(const juce::var& v, int& out) { return v.isVoid() || readInt(v, out); }
-bool readOptionalInt64(const juce::var& v, std::int64_t& out) { return v.isVoid() || readInt64(v, out); }
-bool readOptionalDouble(const juce::var& v, double& out) { return v.isVoid() || readDouble(v, out); }
-bool readOptionalBool(const juce::var& v, bool& out) { return v.isVoid() || readBool(v, out); }
-bool readOptionalString(const juce::var& v, juce::String& out) { return v.isVoid() || readString(v, out); }
-
-bool readOptionalFloat(const juce::var& v, float& out) {
-    if (v.isVoid())
-        return true;
-    double asDouble = 0.0;
-    if (!readDouble(v, asDouble) || !std::isfinite(asDouble))
-        return false;
-    out = static_cast<float>(asDouble);
-    return true;
-}
-
-// A required, strictly positive id, bounded above so the next `id + 1` allocation can never
-// signed-overflow.
-bool readId(const juce::var& v, std::int64_t& out) {
-    return readInt64(v, out) && out > 0 && out <= TimelineDoc::kMaxIdValue;
-}
-
-// An optional next-id counter: absent leaves the caller's default, present must be in
-// [1, kMaxIdValue] for the same overflow reason as readId.
-bool readOptionalCounter(const juce::var& v, std::int64_t& out) {
-    if (v.isVoid())
-        return true;
-    return readInt64(v, out) && out >= 1 && out <= TimelineDoc::kMaxIdValue;
-}
-
-// A clip's optional link group: absent leaves 0 (not linked), present must be in [0, kMaxIdValue].
-bool readOptionalLinkGroup(const juce::var& v, std::int64_t& out) {
-    return v.isVoid() || (readInt64(v, out) && out >= 0 && out <= TimelineDoc::kMaxIdValue);
-}
-
-// Absent -> empty list; present must be an array.
-bool readOptionalArray(const juce::var& v, const juce::Array<juce::var>*& out) {
-    if (v.isVoid())
-        return true;
-    if (!v.isArray())
-        return false;
-    out = v.getArray();
-    return out != nullptr;
-}
 
 // A clip's drum-machine pitch list: absent -> empty; present, an array of distinct ints in 0..127
 // (stored sorted).
@@ -481,8 +383,7 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
     return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track) &&
-           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track) &&
-           detail::readTakeSets(tObj.getProperty("takeSets"), track.takeSets);
+           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track);
 }
 
 // Markers. Absent (every file written before they existed) means none; a present list must be well-typed and in
@@ -524,6 +425,22 @@ bool readMarkers(const juce::DynamicObject& rootObj, std::vector<Marker>& out) {
         std::stable_sort(out.begin(), out.end(), markerLess);
     }
     return true;
+}
+
+// Counters are floored at one past the highest id actually present: a hand-edited file that lowers a counter must not
+// be able to make the doc hand out an id it's already using.
+void floorTrackCounters(const std::vector<Track>& tracks, std::int64_t& nextTrack, std::int64_t& nextClip,
+                        std::int64_t& nextLane, std::int64_t& nextNote) {
+    for (const auto& track : tracks) {
+        nextTrack = std::max(nextTrack, track.id.value + 1);
+        for (const auto& clip : track.clips) {
+            nextClip = std::max({nextClip, clip.id.value + 1, clip.linkGroup + 1}); // groups use it too
+            for (const auto& note : clip.notes)
+                nextNote = std::max(nextNote, note.id.value + 1);
+        }
+        for (const auto& lane : track.lanes)
+            nextLane = std::max(nextLane, lane.id.value + 1);
+    }
 }
 
 } // namespace
@@ -728,8 +645,7 @@ juce::var TimelineDoc::toVar() const {
             clipVars.add(writeClipVar(clip));
         }
         t->setProperty("clips", clipVars);
-        if (!track.takeSets.empty()) // left out when empty, so older files stay byte-identical
-            t->setProperty("takeSets", detail::writeTakeSets(track.takeSets));
+        writeTakeLanes(*t, track);
 
         juce::Array<juce::var> laneVars;
         for (const auto& lane : track.lanes) {
@@ -863,6 +779,9 @@ bool TimelineDoc::fromVar(const juce::var& state) {
                 std::stable_sort(track.clips.begin(), track.clips.end(), clipLess);
             }
 
+            if (!readTakeLanes(*tObj, track, seenLaneIds, seenClipIds, seenNoteIds))
+                return false;
+
             const juce::Array<juce::var>* laneList = nullptr;
             if (!readOptionalArray(tObj->getProperty("lanes"), laneList))
                 return false;
@@ -964,18 +883,8 @@ bool TimelineDoc::fromVar(const juce::var& state) {
     if (!readSections(*rootObj, parsed, parsedSections, parsedPlacements, parsedNextSectionId))
         return false;
 
-    // Counters are floored at one past the highest id actually present: a hand-edited file that
-    // lowers a counter must not be able to make the doc hand out an id it's already using.
-    for (const auto& track : parsed) {
-        parsedNextTrackId = std::max(parsedNextTrackId, track.id.value + 1);
-        for (const auto& clip : track.clips) {
-            parsedNextClipId = std::max({parsedNextClipId, clip.id.value + 1, clip.linkGroup + 1}); // groups use it too
-            for (const auto& note : clip.notes)
-                parsedNextNoteId = std::max(parsedNextNoteId, note.id.value + 1);
-        }
-        for (const auto& lane : track.lanes)
-            parsedNextLaneId = std::max(parsedNextLaneId, lane.id.value + 1);
-    }
+    floorTrackCounters(parsed, parsedNextTrackId, parsedNextClipId, parsedNextLaneId, parsedNextNoteId);
+    settleTakeLaneIds(parsed, parsedNextLaneId, parsedNextClipId);
     for (const auto& marker : parsedMarkers)
         parsedNextMarkerId = std::max(parsedNextMarkerId, marker.id.value + 1);
 

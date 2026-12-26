@@ -98,15 +98,21 @@ TrackId TimelineDoc::duplicateTrack(TrackId source, const juce::String& name, ju
         copy.colourArgb = colourArgb;
         copy.muted = original->muted;
         copy.heightScale = original->heightScale;
+        copy.takeLaneHeightScale = original->takeLaneHeightScale;
         copy.midiInputId = original->midiInputId;
         copy.midiInputName = original->midiInputName;
         copy.midiInputChannel = original->midiInputChannel;
         copy.audioInput = original->audioInput;
         copy.monitorMode = original->monitorMode;
         copy.folder = original->folder; // lands right below the source, so it stays inside the same folder block
-        // Take-set ids are per track, so the copy keeps them. Its comp clips below sit at the same positions on the
-        // same assets, which is all isCompClipOf asks.
-        copy.takeSets = original->takeSets;
+        for (const auto& lane : original->takeLanes) {
+            TakeLane dup{TakeLaneId{nextLaneId++}, lane.name, lane.clips};
+            for (auto& clip : dup.clips)
+                clip.id = ClipId{nextClipId++};
+            if (lane.id == original->soloLane)
+                copy.soloLane = dup.id;
+            copy.takeLanes.push_back(std::move(dup));
+        }
         // Deliberately not copied: soloed and armed (a copy starts off), collapsed (Folder rows only), freeze (the
         // rendered file belongs to the source's strip; the copy plays live) and orphaned (runtime, set by
         // reconcileBindings).

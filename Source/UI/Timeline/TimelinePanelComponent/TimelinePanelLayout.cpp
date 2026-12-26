@@ -571,8 +571,6 @@ void TimelinePanelComponent::resized() {
     // roll takes that rect over while it is open, so they hide with the clip lanes.
     automationLanes_.getBodies().setBounds(gridLanesBounds_);
     automationLanes_.setBodiesOpen(!rollOpen);
-    takeLanes().getBodies().setBounds(gridLanesBounds_);
-    takeLanes().setBodiesOpen(!rollOpen);
     placeLaneBodies();
 
     layoutTransportRow();

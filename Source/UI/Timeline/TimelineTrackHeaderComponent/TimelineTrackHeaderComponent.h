@@ -770,7 +770,7 @@ public:
     TrackDrumMachineButton& getDrumMachineButton() noexcept { return drumButton_; }
     TrackVoiceToggle& getVoiceToggle() noexcept { return voiceToggle_; }
     TrackFreezeButton& getFreezeButton() noexcept;
-    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on a track that has takes
+    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on an audio track
     juce::Colour getResolvedColour() const noexcept { return resolvedColour_; }
     /** Drawn colour of the stripe and swatch; trails getResolvedColour() while an undo glides. colourGlide() takes the
      *  undo manager (setUndoManager) and, in tests, the clock. */

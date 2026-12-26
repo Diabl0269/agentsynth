@@ -31,7 +31,7 @@ void mergeSpan(std::vector<RenderSpan>& spans, synth::TrackId track, double star
 // The live range, one span per covered track.
 std::vector<RenderSpan> TimelineClipLaneArea::renderSpansForRange() const {
     std::vector<RenderSpan> spans;
-    if (const auto range = getRangeSpan())
+    if (const auto range = getRangeSpan(); range && !range->lane.isValid()) // a render bounces what a track plays
         for (const auto track : range->tracks)
             spans.push_back({track, range->startBeat, range->endBeat});
     return spans;
@@ -49,7 +49,7 @@ std::vector<RenderSpan> TimelineClipLaneArea::renderSpansForClips(synth::ClipId 
     for (const auto id : ids) {
         const auto* clip = doc_->getClip(id);
         const auto* track = clip != nullptr ? doc_->getTrackForClip(id) : nullptr;
-        if (track != nullptr)
+        if (track != nullptr && !doc_->getRowForClip(id).isLane()) // a take that is not in the comp cannot be bounced
             mergeSpan(spans, track->id, clip->startBeat, clip->startBeat + clip->lengthBeats);
     }
     return spans;

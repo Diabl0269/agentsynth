@@ -31,7 +31,7 @@ float countWidth(const juce::String& text) {
 
 TrackTakesButton::TrackTakesButton() {
     setComponentID("trackTakesButton");
-    setVisible(false); // shown only on a track that has takes
+    setVisible(false); // shown only on an audio track
 }
 
 juce::String TrackTakesButton::countText(int takes) { return takes > 99 ? juce::String("99+") : juce::String(takes); }

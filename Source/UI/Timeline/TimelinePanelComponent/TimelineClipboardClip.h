@@ -10,7 +10,7 @@ namespace synth::ui {
 // One captured clip, relative to the earliest selected clip's start at copy time (see copySelectedClips()).
 // Notes are already clip-relative in the doc; addNote() reassigns their ids on paste.
 struct TimelineClipboardClip {
-    synth::TrackId originalTrack;
+    synth::ClipRow originalRow; // a track, or one of its take lanes
     // The track kind this clip needs on paste, derived at COPY time from the payload
     // (non-empty assetRef -> Audio, else Midi) rather than from the track it sat on: the
     // payload is what decides where it can be played, and it is also what

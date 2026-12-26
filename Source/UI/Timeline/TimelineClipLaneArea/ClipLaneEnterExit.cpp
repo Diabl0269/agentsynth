@@ -70,13 +70,13 @@ void ClipLaneEnterExit::remember(const synth::TimelineDoc& doc) {
     tracks_.clear();
     trackOrder_.clear();
     placements_ = placementSpansOf(doc);
-    const auto& tracks = doc.getTracks();
-    for (int row = 0; row < (int)tracks.size(); ++row) {
-        const auto& track = tracks[(size_t)row];
-        tracks_.insert(track.id.value);
-        trackOrder_.push_back(track.id);
-        for (const auto& clip : track.clips)
-            clips_[clip.id.value] = Ghost{clip, row, track.id, {}};
+    for (const auto& row : everyClipRowOf(doc)) {
+        if (!row.ref.isLane()) {
+            tracks_.insert(row.track->id.value);
+            trackOrder_.push_back(row.track->id);
+        }
+        for (const auto& clip : *row.clips)
+            clips_[clip.id.value] = Ghost{clip, row.ref, row.docRow(), {}};
     }
 }
 
@@ -180,21 +180,21 @@ void ClipLaneEnterExit::startExits(std::vector<Ghost> leaving) {
 }
 
 void ClipLaneEnterExit::coverSplitClips(
-    const synth::TimelineDoc& doc, const std::function<juce::Rectangle<int>(const synth::Clip&, int row)>& rectOf) {
+    const synth::TimelineDoc& doc, const std::function<juce::Rectangle<int>(const synth::Clip&, RowRef row)>& rectOf) {
     constexpr double kSameBeat = 1.0e-6;
     std::vector<Ghost> covering;
-    for (const auto& track : doc.getTracks())
-        for (const auto& left : track.clips) {
+    for (const auto& row : everyClipRowOf(doc))
+        for (const auto& left : *row.clips) {
             const auto was = clips_.find(left.id.value);
             if (was == clips_.end())
                 continue;
             const auto& old = was->second.clip;
             const double end = old.startBeat + old.lengthBeats;
             const double cut = left.startBeat + left.lengthBeats;
-            if (was->second.track != track.id || std::abs(left.startBeat - old.startBeat) > kSameBeat ||
+            if (was->second.home != row.docRow() || std::abs(left.startBeat - old.startBeat) > kSameBeat ||
                 cut > end - kSameBeat)
                 continue;
-            const bool rest = std::any_of(track.clips.begin(), track.clips.end(), [&](const synth::Clip& right) {
+            const bool rest = std::any_of(row.clips->begin(), row.clips->end(), [&](const synth::Clip& right) {
                 return clips_.count(right.id.value) == 0 && std::abs(right.startBeat - cut) <= kSameBeat &&
                        std::abs(right.startBeat + right.lengthBeats - end) <= kSameBeat;
             });
@@ -202,6 +202,10 @@ void ClipLaneEnterExit::coverSplitClips(
                 continue;
             covering.push_back(was->second);
             covering.back().rect = rectOf(old, was->second.row);
+            if (covering.back().rect.isEmpty()) { // on a shut lane
+                covering.pop_back();
+                continue;
+            }
             covering.back().cover = true;
         }
     if (!covering.empty() && (int)covering.size() <= kMaxEnterExit)

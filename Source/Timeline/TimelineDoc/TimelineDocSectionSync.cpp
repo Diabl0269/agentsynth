@@ -198,26 +198,36 @@ int TimelineDoc::placementOrdinal(PlacementId id) const {
 }
 
 const SectionPlacement* TimelineDoc::placementForClip(ClipId id) const {
-    const auto* clip = getClip(id);
-    return clip != nullptr ? placementAt(clip->startBeat) : nullptr;
+    const auto* clip = getClip(id); // a take lane's clips belong to no section: placements never share their takes
+    return clip != nullptr && !getRowForClip(id).isLane() ? placementAt(clip->startBeat) : nullptr;
 }
 
 // ------------------------------------------------------------------ content --
 
 namespace detail {
 
-void appendTrackContent(const Track& track, double startBeat, double lengthBeats, PlacementContent& out) {
-    const double endBeat = startBeat + lengthBeats;
+namespace {
+// The clips of `list` that start in [startBeat, endBeat), relative to startBeat.
+std::vector<Clip> clipsStartingIn(const std::vector<Clip>& list, double startBeat, double endBeat) {
     std::vector<Clip> held;
-    const auto first = std::lower_bound(track.clips.begin(), track.clips.end(), startBeat,
+    const auto first = std::lower_bound(list.begin(), list.end(), startBeat,
                                         [](const Clip& c, double beat) { return c.startBeat < beat; });
-    for (auto it = first; it != track.clips.end() && it->startBeat < endBeat; ++it) {
+    for (auto it = first; it != list.end() && it->startBeat < endBeat; ++it) {
         Clip copy = *it;
         copy.startBeat -= startBeat;
         held.push_back(std::move(copy));
     }
-    if (!held.empty())
+    return held;
+}
+} // namespace
+
+void appendTrackContent(const Track& track, double startBeat, double lengthBeats, PlacementContent& out) {
+    const double endBeat = startBeat + lengthBeats;
+    if (auto held = clipsStartingIn(track.clips, startBeat, endBeat); !held.empty())
         out.clips[track.id.value] = std::move(held);
+    for (const auto& lane : track.takeLanes)
+        if (auto held = clipsStartingIn(lane.clips, startBeat, endBeat); !held.empty())
+            out.laneClips[lane.id.value] = std::move(held);
 
     for (const auto& lane : track.lanes) {
         std::vector<AutomationLane::Breakpoint> heldPoints;
@@ -361,6 +371,24 @@ void TimelineDoc::stampContent(const PlacementContent& source, double targetStar
     }
     for (auto& track : tracks)
         stampTrack(track, source, targetStart, length, used ? &*used : nullptr);
+    if (keepFreeIds)
+        stampTakeLanes(source, targetStart);
+}
+
+// The takes a moved section carried: they were just cut from its old bars, so their ids are free.
+void TimelineDoc::stampTakeLanes(const PlacementContent& source, double targetStart) {
+    for (auto& track : tracks)
+        for (auto& lane : track.takeLanes) {
+            const auto found = source.laneClips.find(lane.id.value);
+            if (found == source.laneClips.end())
+                continue;
+            for (auto clip : found->second) {
+                clip.startBeat += targetStart;
+                if (getClip(clip.id) != nullptr)
+                    clip.id = ClipId{nextClipId++};
+                lane.clips.insert(std::lower_bound(lane.clips.begin(), lane.clips.end(), clip, clipLess), clip);
+            }
+        }
 }
 
 // ----------------------------------------------------------------- the sync --

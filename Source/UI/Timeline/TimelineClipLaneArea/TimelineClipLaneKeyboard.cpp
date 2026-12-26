@@ -171,15 +171,14 @@ synth::ClipId TimelineClipLaneArea::keyboardVerbTarget() const {
 }
 
 bool TimelineClipLaneArea::returnToTrackHeader(synth::ClipId id) {
-    const auto* track = id.isValid() ? doc_->getTrackForClip(id) : nullptr;
-    if (track == nullptr)
+    const auto row = id.isValid() ? doc_->getRowForClip(id) : synth::ClipRow{};
+    if (!row.track.isValid())
         return false;
-    const auto trackId = track->id;
     keyboardClip_ = {};
     announcedKeyboardText_ = {};
     repaint();
     if (onReturnToTrackHeaderRequested)
-        onReturnToTrackHeaderRequested(trackId);
+        onReturnToTrackHeaderRequested(row);
     return true;
 }
 
@@ -202,10 +201,13 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         return duplicateLinkedSelection();
 
     const auto id = keyboardVerbTarget();
+    if (handleLaneRangeKey(key, range_.isOnLane() ? synth::ClipRow{range_.getAnchorTrack(), range_.getLane()}
+                                                  : doc_->getRowForClip(id)))
+        return true;
     if (!id.isValid())
         return false;
-    const auto* track = doc_->getTrackForClip(id);
-    if (track == nullptr)
+    const auto* row = doc_->getRowClips(doc_->getRowForClip(id));
+    if (row == nullptr)
         return false;
 
     const auto plain = [](int code) { return juce::KeyPress(code, juce::ModifierKeys::noModifiers, 0); };
@@ -214,15 +216,15 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
     synth::ClipId target;
     if (matchesClipAction(key, "timelineClipPrevious", plain(juce::KeyPress::leftKey))) {
         // Right on the track row came in here, so Left off the first clip goes back to it.
-        target = clipnav::adjacentOnTrack(*track, id, -1);
+        target = clipnav::adjacentInRow(*row, id, -1);
         if (!target.isValid())
             return returnToTrackHeader(id);
     } else if (matchesClipAction(key, "timelineClipNext", plain(juce::KeyPress::rightKey)))
-        target = clipnav::adjacentOnTrack(*track, id, 1);
+        target = clipnav::adjacentInRow(*row, id, 1);
     else if (matchesClipAction(key, "timelineClipAbove", plain(juce::KeyPress::upKey)))
-        target = clipnav::nearestOnAdjacentTrack(*doc_, id, -1);
+        target = clipnav::nearestInAdjacentRow(openRows(), id, -1);
     else if (matchesClipAction(key, "timelineClipBelow", plain(juce::KeyPress::downKey)))
-        target = clipnav::nearestOnAdjacentTrack(*doc_, id, 1);
+        target = clipnav::nearestInAdjacentRow(openRows(), id, 1);
     else if (matchesClipAction(key, "timelineClipOpen", plain(juce::KeyPress::returnKey))) {
         // The same hook a double-click on the clip fires.
         if (TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
@@ -235,6 +237,12 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         return true;
     } else if (matchesClipAction(key, "timelineClipMoveLater", withAlt(juce::KeyPress::rightKey))) {
         moveKeyboardClipByStep(id, 1);
+        return true;
+    } else if (matchesClipAction(key, "timelineMoveLaneUp", withAlt(juce::KeyPress::upKey))) {
+        moveSelectionByRow(-1);
+        return true;
+    } else if (matchesClipAction(key, "timelineMoveLaneDown", withAlt(juce::KeyPress::downKey))) {
+        moveSelectionByRow(1);
         return true;
     } else
         return handles_->handleKey(key);
@@ -251,6 +259,16 @@ double TimelineClipLaneArea::keyboardGridStepBeats() const {
     // The chosen division even when the snap switch is off: the keys step a known musical amount.
     const double step = viewState_.divisionBeatsRaw(currentBeatsPerBar());
     return step > 0.0 ? step : kFallbackStepBeats;
+}
+
+// Every clip row on screen, top to bottom: closed take lanes and folded tracks are not walked.
+std::vector<const std::vector<synth::Clip>*> TimelineClipLaneArea::openRows() const {
+    std::vector<const std::vector<synth::Clip>*> rows;
+    const auto layout = getRowLayout();
+    for (const auto& row : clipRows(layout))
+        if (row.clips != nullptr && layout.rowHeight(row.ref) > 0)
+            rows.push_back(row.clips);
+    return rows;
 }
 
 // One recordTimelineChange around the same synth::TimelineDoc::moveClip a pointer move commits
@@ -277,6 +295,44 @@ void TimelineClipLaneArea::moveKeyboardClipByStep(synth::ClipId id, int directio
 
     keyboardClip_ = id;
     selection_.setSelection({id});
+    publishKeyboardClip();
+}
+
+// The selected clips go one row up or down together, as a vertical drag of them would: nothing moves unless every one
+// has a row there that takes it. Down from the last take lane lands on the empty row, which becomes a lane.
+void TimelineClipLaneArea::moveSelectionByRow(int step) {
+    if (doc_ == nullptr)
+        return;
+    const auto ids = selection_.getSelected();
+    const auto layout = getRowLayout();
+    std::vector<synth::ClipRow> rows;
+    for (const auto id : ids) {
+        const auto* clip = doc_->getClip(id);
+        if (clip == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+            return;
+        const auto from = rowRefOf(*doc_, doc_->getRowForClip(id));
+        const auto to = steppedRow(layout, from, step);
+        const auto view = clipRowAt(*doc_, to);
+        const bool audio = clip->assetRef.isNotEmpty();
+        if (to == from || !view || view->track->kind != (audio ? synth::TrackKind::Audio : synth::TrackKind::Midi) ||
+            TrackFreezeUi::refuseEdit(freezeUi_, *doc_, view->track->id))
+            return;
+        rows.push_back(view->docRow());
+    }
+    if (rows.empty())
+        return;
+    auto mutate = [this, ids, rows]() mutable {
+        settleRows(*doc_, rows);
+        for (std::size_t i = 0; i < ids.size(); ++i)
+            doc_->moveClipToTrack(ids[i], rows[i], doc_->getClip(ids[i])->startBeat);
+    };
+    if (undoManager_ != nullptr)
+        undoManager_->recordTimelineChange(*doc_, mutate);
+    else
+        mutate();
+    if (ids.size() == 1)
+        keyboardClip_ = ids.front();
+    selection_.setSelection(ids);
     publishKeyboardClip();
 }
 

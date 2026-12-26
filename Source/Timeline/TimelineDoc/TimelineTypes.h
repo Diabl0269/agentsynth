@@ -69,6 +69,7 @@ struct NoteIdTag {};
 struct MarkerIdTag {};
 struct SectionIdTag {};
 struct PlacementIdTag {};
+struct TakeLaneIdTag {};
 
 } // namespace detail
 
@@ -79,6 +80,7 @@ using NoteId = detail::TimelineId<detail::NoteIdTag>;
 using MarkerId = detail::TimelineId<detail::MarkerIdTag>;
 using SectionId = detail::TimelineId<detail::SectionIdTag>;
 using PlacementId = detail::TimelineId<detail::PlacementIdTag>;
+using TakeLaneId = detail::TimelineId<detail::TakeLaneIdTag>;
 
 // One note inside a clip. startBeat is CLIP-RELATIVE (offset from the clip's own startBeat),
 // so moving a clip moves its notes with it and never rewrites them. `id` is a stable,
@@ -229,48 +231,6 @@ struct TrackFreeze {
 
 /** The snapshot's id for a frozen track's player; negative so it never meets a doc clip id (which start at 1). */
 inline std::int64_t frozenPlayerClipId(std::int64_t trackId) noexcept { return -trackId; }
-// Recorded takes and the comp built from them (the rules are in Timeline/TakeComp.h; Track::takeSets holds them).
-/** One recorded pass: a window onto an audio file that starts at `startBeat` and covers `lengthBeats`. */
-struct Take {
-    juce::String assetRef;           // bundle-relative, the same rule as Clip::assetRef
-    double sourceStartSeconds = 0.0; // where in the file `startBeat` is
-    double startBeat = 0.0;
-    double lengthBeats = 0.0;
-    juce::String name; // empty reads "Take N"
-    double endBeat() const noexcept { return startBeat + lengthBeats; }
-    bool operator==(const Take&) const = default;
-};
-
-/** Beats [startBeat, endBeat) play from take `take` (an index into TakeSet::takes). */
-struct CompSegment {
-    double startBeat = 0.0;
-    double endBeat = 0.0;
-    int take = 0;
-    bool operator==(const CompSegment&) const = default;
-};
-
-/** The takes of one recording and the comp built from them. `comp` is sorted, disjoint, and every segment lies inside
- *  its take's span. Ids are per track. */
-struct TakeSet {
-    static constexpr int kMaxTakes = 64;
-    int id = 0;
-    std::vector<Take> takes;
-    std::vector<CompSegment> comp;
-    int soloTake = -1; // -1: the composite plays; else the one take (index) that plays alone in its place
-    double startBeat() const noexcept {
-        double v = takes.empty() ? 0.0 : takes.front().startBeat;
-        for (const auto& t : takes)
-            v = std::min(v, t.startBeat);
-        return v;
-    }
-    double endBeat() const noexcept {
-        double v = takes.empty() ? 0.0 : takes.front().endBeat();
-        for (const auto& t : takes)
-            v = std::max(v, t.endBeat());
-        return v;
-    }
-    bool operator==(const TakeSet&) const = default;
-};
 
 // One drawn point of a clip's controller curve. Beats are clip-relative; `curve` and `tension` describe the segment to
 // the next point, exactly as an automation breakpoint's do.

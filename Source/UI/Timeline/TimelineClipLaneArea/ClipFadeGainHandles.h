@@ -140,7 +140,7 @@ private:
     class LaneHost;
     bool commit(synth::ClipId id, const Values& values);
     const synth::Clip* clipWithHandles(synth::ClipId id) const;
-    const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
+    const std::vector<synth::CrossfadeFades>& crossfadeOf(const std::vector<synth::Clip>& row);
 
     std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
     Host& host_;
@@ -152,7 +152,7 @@ private:
     Values start_, preview_;
     int pressY_ = 0;
     int grabDx_ = 0; // px from the grabbed fade's end to the pointer at the press
-    std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
+    std::map<const synth::Clip*, std::vector<synth::CrossfadeFades>> crossfades_; // per row, rebuilt each paint
 };
 
 } // namespace synth::ui
