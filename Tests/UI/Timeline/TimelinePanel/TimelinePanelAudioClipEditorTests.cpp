@@ -2,9 +2,7 @@
 // place (a MIDI clip still opens the piano roll), Escape brings the lanes back, and the editor's fade and gain handles
 // edit the shared document with one undo step per gesture, through the same real mouse and key paths as the lane.
 
-#include "AppUndoManager.h"
-#include "Timeline/TimelineDoc/TimelineDoc.h"
-#include "TimelinePanelTestEvents.h"
+#include "AudioClipEditorTestBed.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
@@ -13,56 +11,9 @@
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 
+using audio_editor_tests::AudioEditorBed;
+using audio_editor_tests::leftButton;
 using synth::ui::ClipFadeGainHandles;
-
-namespace {
-
-juce::ModifierKeys leftButton() { return juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier); }
-
-struct AudioEditorBed {
-    synth::TimelineDoc doc;
-    AppUndoManager undo;
-    synth::ui::TimelinePanelComponent panel;
-    synth::TrackId audioTrack, midiTrack;
-    synth::ClipId audio, midi;
-
-    AudioEditorBed() {
-        panel.setTimelineDoc(&doc);
-        panel.setUndoManager(&undo);
-        panel.setSize(1200, 360);
-        panel.getViewState().pixelsPerBeat = 40.0;
-        panel.getViewState().firstVisibleBeat = 0.0;
-        panel.getViewState().snap = synth::ui::TimelineViewState::Snap::Quarter;
-        audioTrack = doc.addTrack(synth::TrackKind::Audio, "Audio");
-        midiTrack = doc.addTrack(synth::TrackKind::Midi, "Keys");
-        audio = doc.addClip(audioTrack, 0.0, 8.0, "Tone");
-        doc.setClipAsset(audio, "Audio/tone.wav", 0.0);
-        midi = doc.addClip(midiTrack, 0.0, 8.0, "Riff");
-        panel.resized();
-    }
-
-    synth::ui::TimelineClipLaneArea& lane() { return panel.getClipLaneArea(); }
-    synth::ui::AudioClipEditorComponent& editor() { return panel.getAudioClipEditor(); }
-    const synth::Clip& stored() { return *doc.getClip(audio); }
-
-    // A real double-click on the clip's body: press, release, then the second press JUCE reports as a double-click.
-    void doubleClickClip(synth::ClipId id) {
-        const auto at = lane().getClipRect(id).getCentre().toFloat().translated(0.0f, 6.0f);
-        lane().mouseDown(makeTimelineMouseEvent(lane(), at, leftButton(), false, at));
-        lane().mouseUp(makeClickEvent(lane(), at));
-        lane().mouseDoubleClick(makeClickEvent(lane(), at));
-    }
-
-    juce::Point<float> handleCentre(ClipFadeGainHandles::Handle h) {
-        const auto r = editor().getHandles().rectsForClipForTest(audio);
-        const auto& rect = h == ClipFadeGainHandles::Handle::FadeIn    ? r.fadeIn
-                           : h == ClipFadeGainHandles::Handle::FadeOut ? r.fadeOut
-                                                                       : r.gain;
-        return rect.getCentre().toFloat();
-    }
-};
-
-} // namespace
 
 TEST(TimelinePanelAudioClipEditor, DoubleClickOnAnAudioClipOpensTheAudioEditorNotThePianoRoll) {
     AudioEditorBed bed;

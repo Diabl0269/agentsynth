@@ -219,7 +219,7 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 ### Neutral chips
 
 `ToolbarButton::setLook(ToolbarButtonLook::Neutral)` is the look of the bar above the timeline and its siblings: the
-Mixer's bar, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
+Mixer's bar, the audio clip editor's selection strip, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
 toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.cpp`, the painter is
 `AppLookAndFeelNeutralButton.cpp`.
 
@@ -736,7 +736,7 @@ as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status me
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
 playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
 `MainComponent::showTimelineMessage`: plain over the timeline while it is on screen (docked, in the main area or popped
-out), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
+out; while the audio clip editor is open it sits higher, above the place of the editor's selection strip), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
 state). One key shows one toast.
 
 **A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off

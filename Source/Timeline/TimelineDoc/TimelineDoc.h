@@ -525,6 +525,8 @@ public:
                         const TempoMapData* tempo = nullptr);
     // Right edge to absolute `newEndBeat`, strictly inside the clip; notes past it are cut.
     bool trimClipEnd(ClipId id, double newEndBeat);
+    // Splits one clip at whichever of the two beats lie inside it; returns the piece between them (`id` if uncut).
+    ClipId splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, double secondsPerBeat);
     // Splits `tracks`' clips at both edges; returns the clips then wholly inside [start, end).
     std::vector<ClipId> splitClipsAtRangeEdges(const std::vector<TrackId>& tracks, double startBeat, double endBeat,
                                                double secondsPerBeat);

@@ -5,6 +5,7 @@
 // TimelinePanelComponent is declared in TimelinePanelComponent.h; sibling
 // TimelinePanel*.cpp files in this directory hold the rest of the class.
 
+#include "Timeline/ClipSourceTime.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyRing.h"
@@ -84,6 +85,21 @@ bool TimelinePanelComponent::matchesAction(const juce::KeyPress& key, const juce
     // character as the key code (see ShortcutManager::keyPressMatches).
     return ShortcutManager::keyPressMatches(binding, key);
 }
+
+namespace {
+// What P loops with a clip editor open: all the audio editor shows (however many pieces a cut left), else the clip
+// the piano roll or drum machine has open.
+std::optional<std::pair<double, double>> openEditorSpan(const synth::TimelineDoc& doc,
+                                                        const AudioClipEditorComponent& audio, synth::ClipId openClip) {
+    if (audio.isOpen()) {
+        const auto part = audio.selectedPart().value_or(audio.getSpan()); // what is selected in it, else all of it
+        return std::make_pair(part.start, part.end);
+    }
+    if (const auto* clip = doc.getClip(openClip))
+        return std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
+    return std::nullopt;
+}
+} // namespace
 
 bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTempoTapKey(key) || topBarKeys_->handleKey(key))
@@ -238,16 +254,12 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
 
     // Opt+X = split at the playhead, whichever timeline surface has focus (a clip, a track row, the ruler): the
     // selected clips, else every clip the playhead is inside, cut at its exact beat as one undo step. Playing or
-    // paused alike. With a clip editor open the key is the editor's.
+    // paused alike. With the piano roll or drum machine open the key is theirs; the audio editor cuts the pieces shown.
     if (matchesAction(key, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0))) {
-        if (clipEditorOpen() || doc_ == nullptr || transport_ == nullptr)
+        auto& audio = audioEditor_->editor; // open, it cuts only the pieces it shows
+        if (clipEditorOpen() && !audio.isOpen())
             return false;
-        const auto result =
-            splitatplayhead::splitAt(*doc_, clipSelection_.getSelected(), transport_->getPositionSnapshot().ppq,
-                                     clipLaneArea_.secondsPerBeat(), undoManager_, &freezeUi());
-        if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
-            onShowMessage(splitatplayhead::messageFor(result));
-        return true;
+        return splitAtPlayhead();
     }
 
     // Z / Shift+Z / Alt+Z = zoom to the selection / song / loop, Alt+Shift+Z = back to the previous zoom (the view
@@ -261,11 +273,8 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     if (matchesAction(key, "timelineLoopSelection", plainKey('p')) && transport_ != nullptr) {
         std::optional<std::pair<double, double>> span;
         if (clipEditorOpen() && doc_ != nullptr) {
-            const auto openClip = pianoRoll_.isOpen()             ? pianoRoll_.getClipId()
-                                  : audioEditor_->editor.isOpen() ? audioEditor_->editor.getClipId()
-                                                                  : drum_->grid.getClipId();
-            if (const auto* clip = doc_->getClip(openClip))
-                span = std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
+            span = openEditorSpan(*doc_, audioEditor_->editor,
+                                  pianoRoll_.isOpen() ? pianoRoll_.getClipId() : drum_->grid.getClipId());
         } else {
             span = clipLaneArea_.getSelectedClipSpan();
         }
@@ -284,6 +293,18 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     }
 
     return false;
+}
+
+bool TimelinePanelComponent::splitAtPlayhead() {
+    if (doc_ == nullptr || transport_ == nullptr)
+        return false;
+    const auto& audio = audioEditor_->editor;
+    const auto result = splitatplayhead::splitAt(*doc_, audio.isOpen() ? audio.pieces() : clipSelection_.getSelected(),
+                                                 transport_->getPositionSnapshot().ppq, clipLaneArea_.songTempo(),
+                                                 undoManager_, &freezeUi());
+    if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
+        onShowMessage(splitatplayhead::messageFor(result));
+    return true;
 }
 
 } // namespace synth::ui

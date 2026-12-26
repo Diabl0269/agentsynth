@@ -83,7 +83,8 @@ const std::vector<Registered> kRegistered = {
      {"test:DrumMachineLanesTest.ADragAcrossAnyLaneSetsARampAsOneUndoStepAndCommitsWhatItPreviewed",
       "test:DrumMachineLinkTest.ALaneDragShowsOnTheGridBeforeReleaseInEveryLane"}},
     {"AudioClipEditorComponent",
-     {"test:TimelinePanelAudioClipEditor.AFadeInDragInTheEditorChangesTheDocumentOnReleaseAsOneUndoStep"}},
+     {"test:TimelinePanelAudioClipEditor.AFadeInDragInTheEditorChangesTheDocumentOnReleaseAsOneUndoStep",
+      "test:AudioClipEditorSelection.ADragSelectsSnappedAndTheStripGrowsOnRelease"}},
     {"MixerInsertList",
      {"test:MixerInsertListReorderTests.ARealDragReordersAsOneUndoStepAndThePreviewIsWhatTheDropCommits"}},
     {"CardLayoutEditorGrip", {"test:CardLayoutEditorGripPreviewCommit.ADropCommitsTheRowOrderTheLastDragEventShowed"}},
@@ -162,6 +163,7 @@ const std::vector<KnownGap> kKnownGaps = {};
 // Every drag follows the view. A class is one of:
 //   "follow:<Suite.Name>"      a registered test that parks the pointer at the edge and sees the view and the thing
 //   move "follow-exempt: <reason>"  its drag cannot carry anything out of a view that scrolls
+// A class with two drags that each scroll has a row for each.
 struct Follows {
     const char* cls;
     const char* guard;
@@ -198,8 +200,8 @@ const std::vector<Follows> kFollow = {
     {"DrumMachineComponent",
      "follow:DrumMachineEdgeScroll.AStrokeHeldAtTheRightEdgeScrollsTheGridAndPaintsTheCellsThatScrollIn"},
     {"DrumHitLane", "follow:DrumMachineEdgeScroll.ALaneRampHeldAtTheRightEdgeScrollsTheGridAndSetsTheHitsThatScrollIn"},
-    {"AudioClipEditorComponent",
-     "follow-exempt: the whole clip is always in view (fitted to the width), a handle drag never leaves it"},
+    {"AudioClipEditorComponent", "follow:AudioClipEditorView.AFadeDragHeldAtAnEdgeScrollsTheView"},
+    {"AudioClipEditorComponent", "follow:AudioClipEditorSelection.ADragHeldAtAnEdgeScrollsTheViewAndSelectsOn"},
     {"ModuleComponent", kCanvasCards},
     {"MacroCardComponent", kCanvasCards},
     {"MorphMap", "follow-exempt: the dot is clamped inside a pad that is drawn whole"},
@@ -368,8 +370,10 @@ TEST(DragSurfaces, EveryMouseDragSaysWhetherItFollowsTheView) {
     EXPECT_LE(kFollowGaps.size(), kFollowGapCeiling) << "kFollowGaps may only shrink: a new drag follows the view";
 
     std::set<std::string> named, gaps;
+    std::set<std::pair<std::string, std::string>> rows;
     for (const auto& entry : kFollow) {
-        EXPECT_TRUE(named.insert(entry.cls).second) << entry.cls << " is named twice";
+        named.insert(entry.cls);
+        EXPECT_TRUE(rows.insert({entry.cls, entry.guard}).second) << entry.cls << " is named twice";
         const std::string guard = entry.guard;
         if (guard.rfind("follow:", 0) == 0)
             EXPECT_TRUE(testIsRegistered(guard.substr(7)))

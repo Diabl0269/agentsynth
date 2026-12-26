@@ -6,6 +6,8 @@
 #include "Project/ProjectTemplates.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
@@ -31,7 +33,6 @@
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
-#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
@@ -403,7 +404,11 @@ void MainComponentCommandPalette::addZoomFitEntries() {
         entries_.push_back(entry);
         runners_.push_back([this, kind] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
-            mc_.timelinePanel.viewFit().run(kind);
+            auto& audio = mc_.timelinePanel.getAudioClipEditor();
+            if (audio.isOpen())
+                audio.viewport().fitTo(kind);
+            else
+                mc_.timelinePanel.viewFit().run(kind);
         });
     }
 }
@@ -442,20 +447,13 @@ void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
     runners_.push_back([this] {
         auto& m = mc_;
         m.showBottomDockTabFromShortcut(Tab::Timeline);
-        auto& lane = m.timelinePanel.getClipLaneArea();
-        if (auto* doc = lane.getTimelineDoc()) {
-            const auto result = synth::ui::splitatplayhead::splitAt(
-                *doc, m.timelinePanel.getClipSelection().getSelected(),
-                m.audioEngine.getTransport().getPositionSnapshot().ppq, lane.secondsPerBeat(), lane.getUndoManager(),
-                &m.timelinePanel.freezeUi());
-            if (m.timelinePanel.onShowMessage && synth::ui::splitatplayhead::messageFor(result).isNotEmpty())
-                m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
-        }
+        m.timelinePanel.splitAtPlayhead();
     });
 }
 
 // Reverse and Normalize act on the selected audio clips, like their keys, which only the timeline takes: their own rows
-// with the key's text, greyed out while no audio clip is selected. A pick shows the timeline first, then acts.
+// with the key's text, greyed out while no audio clip is selected. A pick shows the timeline first, then acts. With a
+// part selected in the open audio clip editor, the two act on that part instead, as their keys do there.
 void MainComponentCommandPalette::addAudioClipProcessEntries() {
     auto& lane = mc_.timelinePanel.getClipLaneArea();
     const auto* doc = lane.getTimelineDoc();
@@ -471,10 +469,17 @@ void MainComponentCommandPalette::addAudioClipProcessEntries() {
         entry.text = ShortcutManager::getActionDescription(actionId);
         entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
         entry.keywords = keywords;
-        entry.enabled = anyAudio;
+        using Edit = synth::ui::AudioClipEditorComponent::SelectionEdit;
+        const auto edit = reverse ? Edit::Reverse : Edit::Normalize;
+        const auto& editor = mc_.timelinePanel.getAudioClipEditor();
+        entry.enabled = editor.selectedPart().has_value() ? editor.canApplySelectionEdit(edit) : anyAudio;
         entries_.push_back(entry);
-        runners_.push_back([this, reverse] {
+        runners_.push_back([this, reverse, edit] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            if (auto& open = mc_.timelinePanel.getAudioClipEditor(); open.selectedPart().has_value()) {
+                open.applySelectionEdit(edit);
+                return;
+            }
             auto& clips = mc_.timelinePanel.getClipLaneArea();
             reverse ? clips.clipProcess().reverseSelected() : clips.clipProcess().normalizeSelected();
         });

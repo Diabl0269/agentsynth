@@ -2,6 +2,7 @@
 #include "EditToolStrip.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/ToolIcons.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -9,29 +10,6 @@ namespace synth::ui {
 namespace {
 constexpr int kEditToolRadioGroupId = 4300;
 constexpr int kDividerInset = 5; // from the strip's top and bottom edge
-
-// The icon each tool's cell paints: the same glyph makeToolCursor renders the tool's cursor from, so button and cursor
-// can never disagree. Draw's cell is the pen, which paints the current shape instead.
-synth::theme::Icon iconForEditTool(EditTool tool) noexcept {
-    using synth::theme::Icon;
-    switch (tool) {
-    case EditTool::Select:
-        return Icon::ToolSelect;
-    case EditTool::Range:
-        return Icon::ToolRange;
-    case EditTool::Split:
-        return Icon::ToolSplit;
-    case EditTool::Glue:
-        return Icon::ToolGlue;
-    case EditTool::Erase:
-        return Icon::ToolErase;
-    case EditTool::Mute:
-        return Icon::ToolMute;
-    case EditTool::Draw:
-        return Icon::ToolDraw;
-    }
-    return Icon::ToolSelect;
-}
 } // namespace
 
 // The strip never takes the mouse itself (a press between two cells is a press on neither), and no cell ever takes
@@ -54,7 +32,8 @@ EditToolStrip::EditToolStrip() {
             button->setLabel(title, false);
             button->setLook(ToolbarButtonLook::Neutral);
             button->setLayout(ToolbarButtonLayout::Inline);
-            button->setIcon(iconForEditTool(tool), ToolbarGroup::Edit);
+            // The glyph the tool's cursor is rendered from, so button and cursor never disagree.
+            button->setIcon(iconForTool(tool), ToolbarGroup::Edit);
         }
         button->setStripCell(true, i < kNumCells - 1);
         button->setConnectedEdges((i > 0 ? juce::Button::ConnectedOnLeft : 0) |

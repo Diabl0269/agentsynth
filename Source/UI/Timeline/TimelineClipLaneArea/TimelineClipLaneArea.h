@@ -31,6 +31,7 @@ class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutMa
 namespace synth {
 class TransportService; // Forward declaration (Source/Transport/TransportService.h)
 struct ClipEdgeRamps;
+struct SongTempo;
 } // namespace synth
 
 // TimelineClipLaneArea — the clip-lane region of the timeline panel (below the ruler, filling
@@ -62,8 +63,7 @@ struct ClipEdgeRamps;
 // Waveform painting is driven off assetRef (the MIDI-vs-audio discriminator); a committed clip's peaks are cached by
 // assetRef (peaksCache_) and cleared on any doc change. A live take paints a growing strip from RecordTapModule.
 //
-// Authoring gestures (double-click empty space, OS file drop) create content directly; an audio row hands the file
-// OUTWARDS through onAudioFileDropped, as this class owns no AssetManager and no bundle knowledge.
+// Authoring gestures (double-click, file drop) create content; an audio row hands the file out (onAudioFileDropped).
 namespace synth::ui {
 
 template <typename T>
@@ -232,8 +232,7 @@ public:
     // The text drawn on a clip during an edge drag ("75%" while stretching), empty when none (test hook).
     juce::String getSizingReadoutForTest() const { return sizingReadout(); }
 
-    // The clip the Glue tool (and the "Glue with next" menu item) would join `id` into. Returns an
-    // invalid ClipId when there is no doc, no such clip, or nothing after it.
+    // The clip the Glue tool and "Glue with next" would join `id` into; invalid with nothing after it.
     synth::ClipId findGlueTarget(synth::ClipId id) const;
     // The key the clip uses (its own, else the transport's song key); nullopt when there is none.
     std::optional<synth::MusicalScale> resolvedKeyFor(const synth::Clip& clip) const;
@@ -267,6 +266,7 @@ public:
     void clearRange();
     // Seconds per beat at the transport's tempo (120 bpm with no transport) — what range edits pass the doc.
     double secondsPerBeat() const;
+    synth::SongTempo songTempo() const; // with the tempo map, for an edit that moves through a clip's audio
     // The range verbs the context menu and Delete/Shift+Delete apply.
     enum class RangeChoice { SplitAtEdges, Delete, DeleteCloseGap, MakeSection };
     // Applies one verb as ONE recordTimelineChange. False when there is no range or nothing changed.
@@ -321,9 +321,8 @@ public:
     bool isBelowTracksHintForTest() const noexcept { return belowTracksHint_; }
     juce::Rectangle<int> getBelowTracksStripForTest() const { return belowTracksStrip(); }
     // ---- Empty-row hint ----
-    // The hint line an EMPTY row of this kind paints (empty String for Automation — nothing to
-    // author there). Pure: the exact strings paint() draws, so a test pins the text without
-    // decoding pixels.
+    // The exact hint line an EMPTY row of this kind paints, so a test pins the text without decoding pixels. Empty for
+    // Automation: nothing to author there.
     static juce::String emptyRowHintFor(synth::TrackKind kind);
     // Same, resolved against the doc: the hint row `trackIndex` paints; empty when it has clips or does not exist.
     juce::String getEmptyRowHintForTest(int trackIndex) const;
@@ -340,6 +339,7 @@ public:
     std::function<void(const juce::String&)> onClipCappedBySection; // a clip trimmed or held at its section's edge
     // The panel's frozen-track state: frozen clips paint dimmed and refuse gestures (TimelineClipLaneFrozen.cpp).
     void setFreezeUi(TrackFreezeUi* ui) { freezeUi_ = ui; }
+    TrackFreezeUi* getFreezeUi() const noexcept { return freezeUi_; }
     // Render to audio track (TimelineClipLaneRenderToAudio.cpp): tracks with a mixer channel; unset hides the menu.
     std::function<std::vector<synth::TrackId>(const std::vector<synth::TrackId>&)> renderableTracks;
     // Fired by the menu items and the shortcut with the spans to render; the host refuses or renders them.
@@ -526,10 +526,10 @@ public:
     // Where a linked clip painted at `clipRect` draws its link mark (empty when too narrow for one).
     static juce::Rectangle<int> linkMarkBounds(juce::Rectangle<int> clipRect);
 
-    // Applies one context-menu choice. `pointerBeat` is in absolute (doc) beats, UNSNAPPED — the
-    // split case snaps it internally. One recordTimelineChange mutation, same as every other
-    // doc-mutating gesture here.
+    // Applies one context-menu choice in one undo step. `pointerBeat` is in absolute (doc) beats, UNSNAPPED: the
+    // split case snaps it itself.
     void applyClipContextChoice(synth::ClipId id, ClipContextChoice choice, double pointerBeat);
+    void glueClips(synth::ClipId id, synth::ClipId target); // exactly these two, in one undo step
     void addVariationOfPart(synth::ClipId id);
 
     // ---- Pure geometry (no doc, no component state) — what GeometryMapsBeatsAndRows tests ----

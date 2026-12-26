@@ -4,12 +4,16 @@
 #include "AudioClipEditorComponent.h"
 #include "Timeline/AudioClipEdgeDeclick.h"
 
+#include "AudioClipEditorCutFade.h"
+#include "AudioClipEditorSelection.h"
+#include "AudioClipEditorViewport.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/ToolCursors.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,7 +21,8 @@ namespace synth::ui {
 
 // Test mode: a hidden child (id `audioClipEditorState`) reports `open`, `clip` (its name), `readout` (the header's
 // gain and fade text, a live drag's values included), `handleReadout` (the pill a held handle shows), `dragging` and
-// `focused` (the editor itself, or the name of the focused stop inside it).
+// `focused` (the editor itself, or the name of the focused stop inside it), `selectionStart` and `selectionEnd` (beats,
+// -1 without a selected part) and `strip` (whether its buttons are up).
 class AudioClipEditorComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -39,6 +44,20 @@ public:
         into.setProperty("focused", focused == &owner_                                 ? juce::String("editor")
                                     : focused != nullptr && owner_.isParentOf(focused) ? focused->getTitle()
                                                                                        : juce::String());
+        into.setProperty("pieces", (int)owner_.pieces().size());
+        into.setProperty("pixelsPerBeat", owner_.view_.pixelsPerBeat);
+        into.setProperty("firstBeat", owner_.view_.firstVisibleBeat);
+        into.setProperty("fitted", owner_.viewport_->isFitted());
+        into.setProperty("tool", juce::String(detail::toolCursorName(owner_.tool_)));
+        int muted = 0;
+        for (const auto id : owner_.pieces())
+            muted += owner_.doc()->getClip(id)->muted ? 1 : 0;
+        into.setProperty("mutedPieces", muted);
+        into.setProperty("splitPreviewBeat", owner_.splitPreviewBeat_.value_or(-1.0));
+        const auto part = owner_.selectedPart();
+        into.setProperty("selectionStart", part.has_value() ? part->start : -1.0);
+        into.setProperty("selectionEnd", part.has_value() ? part->end : -1.0);
+        into.setProperty("strip", owner_.selection_->strip().isShown());
     }
 
 private:
@@ -57,8 +76,8 @@ AudioClipEditorComponent::AudioClipEditorComponent(TimelineClipLaneArea& lane, c
     tabWalk_ = std::make_unique<EditorTabWalk>(*this);
     setComponentID("audioClipEditor");
     setTitle("Audio clip editor");
-    setTooltip("Audio clip editor: drag the handles on the clip's top edge to set its fade in, gain and fade out. "
-               "Esc goes back to the clips");
+    setTooltip("Audio clip editor: drag across the waveform to select a part, then delete it, keep only it or split "
+               "at its edges. The timeline's tools split, glue, erase and mute here too. Esc goes back to the clips");
     setWantsKeyboardFocus(true);
     setOpaque(true);
 
@@ -73,7 +92,14 @@ AudioClipEditorComponent::AudioClipEditorComponent(TimelineClipLaneArea& lane, c
     handles_->addAnchors();
 
     tabWalk_->setShortcuts([this] { return lane_.getShortcutManager(); });
-    tabWalk_->setStops([this] { return std::vector<juce::Component*>{&backButton_}; });
+    wireSelection();
+    tabWalk_->setStops([this] {
+        auto stops = selection_->strip().stops();
+        stops.push_back(&backButton_);
+        return stops;
+    });
+    cutFade_ = std::make_unique<AudioClipEditorCutFade>(*this);
+    wireViewport();
     attachStateProbe();
 }
 
@@ -94,6 +120,9 @@ AppUndoManager* AudioClipEditorComponent::undoManager() const { return lane_.get
 //==============================================================================
 void AudioClipEditorComponent::openClip(synth::ClipId id) {
     handles_->cancel();
+    stopEdgeScroll();
+    selection_->reset();
+    setSplitPreview(std::nullopt);
     clipId_ = {};
     hasPlayhead_ = false;
     auto* d = doc();
@@ -103,8 +132,12 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
         return;
     }
     clipId_ = id;
+    span_ = audiospan::opened(*d, d->getTrackForClip(id)->id, *c);
+    currentStart_ = c->startBeat;
+    known_ = pieces();
     tabWalk_->reset();
-    fitViewToClip();
+    viewport_->open();
+    syncCutFade(false);
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
@@ -112,6 +145,11 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
 
 void AudioClipEditorComponent::closeEditor() {
     handles_->cancel();
+    stopEdgeScroll();
+    viewport_->fit().stop();
+    cutFade_->stop();
+    selection_->reset();
+    setSplitPreview(std::nullopt);
     clipId_ = {};
     hasPlayhead_ = false;
     repaint();
@@ -125,34 +163,40 @@ void AudioClipEditorComponent::requestClose() {
         onCloseRequested();
 }
 
-// The clip moved, changed length or lost its audio: the view fits it again, and a clip that is gone closes the editor
-// (an undo of the import, a delete from elsewhere), as the piano roll does.
+// A document change leaves the view where the user put it. The span only moves when its current piece left it (an undo
+// of a trim or a move); with no piece left (a delete, an undo of the import) the editor closes, as the piano roll does.
 void AudioClipEditorComponent::refreshFromDoc() {
     if (!clipId_.isValid())
         return;
-    if (clip() == nullptr) {
+    auto* d = doc();
+    const auto next =
+        d != nullptr ? audiospan::follow(*d, span_, clipId_, currentStart_, known_) : audiospan::Followed{};
+    if (!next.current.isValid()) {
         requestClose();
         return;
     }
-    fitViewToClip();
+    const bool moved = !(next.span == span_);
+    if (!(next.current == clipId_))
+        handles_->cancel();
+    clipId_ = next.current;
+    span_ = next.span;
+    currentStart_ = d->getClip(clipId_)->startBeat;
+    known_ = pieces();
+    if (moved) {
+        selection_->clear(); // its beats were the old span's
+        viewport_->resized();
+    }
+    selection_->relayout();
+    syncCutFade(!moved);
+    dropStaleSplitPreview();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
 }
 
-// The whole clip across the width, its start kGutter in from the left edge. No zoom or scroll of its own yet: an
-// audio clip's handles act on its edges, and both edges are always in view this way.
-void AudioClipEditorComponent::fitViewToClip() {
-    const auto* c = clip();
-    if (c == nullptr)
-        return;
-    const double width = std::max(1.0, (double)(getWidth() - kGutter - kRightPad));
-    const double ppb = c->lengthBeats > 0.0 ? width / c->lengthBeats : view_.pixelsPerBeat;
-    const bool changed = ppb != view_.pixelsPerBeat || c->startBeat != view_.firstVisibleBeat;
-    view_.pixelsPerBeat = ppb; // its own mapping, not clamped to the lanes' zoom range
-    view_.firstVisibleBeat = c->startBeat;
-    if (changed && onHorizontalViewChanged)
-        onHorizontalViewChanged();
+std::vector<synth::ClipId> AudioClipEditorComponent::pieces() const {
+    const auto* d = doc();
+    return d != nullptr && isOpen() ? audiospan::piecesIn(*d, span_) : std::vector<synth::ClipId>{};
 }
 
 void AudioClipEditorComponent::setRulerBandHeight(int heightPx) {
@@ -164,33 +208,41 @@ void AudioClipEditorComponent::setRulerBandHeight(int heightPx) {
 
 void AudioClipEditorComponent::resized() {
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight));
-    fitViewToClip();
+    if (isOpen()) {
+        viewport_->resized();
+        selection_->relayout();
+    }
 }
 
-juce::Rectangle<int> AudioClipEditorComponent::clipBodyBounds() const {
-    const auto* c = clip();
-    if (c == nullptr)
-        return {};
-    const int x0 = (int)std::lround(beatToX(c->startBeat));
-    const int x1 = (int)std::lround(beatToX(c->startBeat + c->lengthBeats));
+juce::Rectangle<int> AudioClipEditorComponent::boundsFor(const synth::Clip& c) const {
+    const int x0 = (int)std::lround(beatToX(c.startBeat));
+    const int x1 = (int)std::lround(beatToX(c.startBeat + c.lengthBeats));
     const int top = canvasTop() + kBodyPad;
     return {x0, top, std::max(1, x1 - x0), std::max(1, getHeight() - kBodyPad - top)};
 }
 
+juce::Rectangle<int> AudioClipEditorComponent::pieceBounds(synth::ClipId id) const {
+    const auto* d = doc();
+    const auto* c = d != nullptr && isOpen() ? d->getClip(id) : nullptr;
+    const auto* track = c != nullptr ? d->getTrackForClip(id) : nullptr;
+    if (track == nullptr || c->assetRef.isEmpty() || track->id.value != span_.track.value ||
+        !audiospan::holds(span_, *c) ||
+        std::find(span_.outsiders.begin(), span_.outsiders.end(), id) != span_.outsiders.end())
+        return {};
+    return boundsFor(*c);
+}
+
+juce::Rectangle<int> AudioClipEditorComponent::clipBodyBounds() const { return pieceBounds(clipId_); }
+
 //==============================================================================
 // ---- The handles' host ----
 double AudioClipEditorComponent::snappedBeatAtX(int x) const {
-    const double raw = view_.xToBeat((double)(x - kGutter));
+    // A drag past the window stops at the view's edge, so what it moves stays on screen while the view scrolls.
+    const double raw = view_.xToBeat((double)(std::clamp(x, 0, std::max(0, getWidth())) - kGutter));
     return timelineView_.snapBeat(raw, beatsPerBarFor(transport_));
 }
 
-std::vector<synth::ClipId> AudioClipEditorComponent::clipsWithHandles() const {
-    return clip() != nullptr ? std::vector<synth::ClipId>{clipId_} : std::vector<synth::ClipId>{};
-}
-
-juce::Rectangle<int> AudioClipEditorComponent::clipRect(synth::ClipId id) const {
-    return id == clipId_ ? clipBodyBounds() : juce::Rectangle<int>{};
-}
+std::vector<synth::ClipId> AudioClipEditorComponent::clipsWithHandles() const { return pieces(); }
 
 bool AudioClipEditorComponent::keyMatches(const juce::KeyPress& key, const char* action,
                                           const juce::KeyPress& fallback) const {
@@ -208,45 +260,57 @@ double AudioClipEditorComponent::keyStepBeats() const {
 
 //==============================================================================
 // ---- Mouse and keys ----
-void AudioClipEditorComponent::mouseDown(const juce::MouseEvent& e) {
-    grabKeyboardFocus();
-    handles_->press(e);
-}
-
 void AudioClipEditorComponent::mouseDrag(const juce::MouseEvent& e) {
     if (handles_->isDragging())
         handles_->drag(e);
+    else if (selection_->isDragging())
+        selection_->dragTo(selectionBeatAtX(e.x));
+    else
+        return;
+    trackEdgeDrag(e);
 }
 
 void AudioClipEditorComponent::mouseUp(const juce::MouseEvent&) {
+    stopEdgeScroll();
     if (handles_->isDragging())
         handles_->release();
+    selection_->release();
 }
 
 void AudioClipEditorComponent::mouseMove(const juce::MouseEvent& e) {
-    if (!handles_->setCursorAt(e.getPosition()))
-        setMouseCursor(juce::MouseCursor::NormalCursor);
+    updateCursor(e.getPosition());
+    updateSplitPreview(e.getPosition());
 }
 
 juce::String AudioClipEditorComponent::getTooltip() {
-    const auto tip = handles_->tooltipAt(pointerIn(*this));
+    const auto tip = tool_ == EditTool::Select ? handles_->tooltipAt(pointerIn(*this)) : juce::String();
     return tip.isNotEmpty() ? tip : juce::SettableTooltipClient::getTooltip();
 }
 
-// Escape cancels a handle drag first (nothing is committed), then closes. The handles' nudge keys are the lane's own
-// rebindable actions on the open clip. From the back chip only Escape reaches here; its Return is its own.
+// Escape cancels a live drag first (nothing is committed), then clears the selected part, then closes. The handles'
+// nudge keys are the lane's own rebindable actions on the open clip. From the strip and the back chip only Escape and
+// the selection's keys act here (Return is the button's own); Delete is used up, so it never reaches the hidden lanes.
 bool AudioClipEditorComponent::keyPressed(const juce::KeyPress& key) {
     if (!isOpen())
         return false;
     if (key == juce::KeyPress::escapeKey) {
-        if (handles_->isDragging())
+        if (handles_->isDragging()) {
+            stopEdgeScroll();
             handles_->cancel();
+        } else if (selection_->cancelDrag())
+            stopEdgeScroll();
+        else if (selection_->part().has_value())
+            selection_->clear();
         else
             requestClose();
         return true;
     }
+    if (handleSelectionKey(key))
+        return true;
     if (tabWalk_->focusedStop() != nullptr)
-        return false;
+        return key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey;
+    if (viewport_->handleKey(key, lane_.getShortcutManager()) || handlePieceKey(key))
+        return true;
     if (handles_->handleKey(key)) {
         if (auto* handler = getAccessibilityHandler())
             handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
@@ -272,6 +336,8 @@ juce::Rectangle<int> AudioClipEditorComponent::playheadStrip() const {
 }
 
 void AudioClipEditorComponent::setPlayheadBeat(double absoluteBeat) {
+    if (std::isfinite(absoluteBeat) && isOpen() && !dragScrolls()) // a drag moves the view itself
+        viewport_->playheadMoved(absoluteBeat);                    // before the strips: it may move the view
     if (!std::isfinite(absoluteBeat) || (hasPlayhead_ && absoluteBeat == playheadBeat_))
         return;
     const auto before = playheadStrip();

@@ -99,6 +99,9 @@ public:
     // ---- The lane's calls ----
     bool press(const juce::MouseEvent& e);
     void drag(const juce::MouseEvent& e);
+    /** drag() for a pointer that has not moved while the view scrolled under it. */
+    void dragTo(juce::Point<int> pos);
+    bool isDraggingFade() const noexcept { return active_ == Handle::FadeIn || active_ == Handle::FadeOut; }
     void release();
     void cancel();
     bool handleKey(const juce::KeyPress& key);

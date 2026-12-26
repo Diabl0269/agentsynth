@@ -324,8 +324,10 @@ TEST(TimelineSectionStripClipLaneTest, RangeMenuOffersMakeSectionAfterDeleteAndC
     juce::StringArray names;
     for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
         names.add(it.getItem().text);
-    const int gap = names.indexOf("Delete range and close gap");
-    ASSERT_GE(gap, 0);
+    const int gap = names.indexOf("Delete and close gap");
+    ASSERT_EQ(gap, 2);
+    EXPECT_EQ(names[0], "Split at edges");
+    EXPECT_EQ(names[1], "Delete");
     EXPECT_EQ(names[gap + 1], "Make section");
 
     EXPECT_TRUE(f.lane.applyRangeChoice(TimelineClipLaneArea::RangeChoice::MakeSection));

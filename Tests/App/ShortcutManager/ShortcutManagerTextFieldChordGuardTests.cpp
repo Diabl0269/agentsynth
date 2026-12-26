@@ -118,6 +118,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"shapeEditorToolTriangle", {nullptr, kShapeTool}},
         {"soundPreviewToggle", {soundSearchBoxClaimsShiftSpace, nullptr}},
         {"timelineArmFocusedTrack", {nullptr, kSurfaceLocal}},
+        {"timelineClipKeepSelection", {nullptr, kSurfaceLocal}},
         {"timelineClipNormalize", {nullptr, kSurfaceLocal}},
         {"timelineClipReverse", {nullptr, kSurfaceLocal}},
         {"timelineDecreaseTrackHeight", {nullptr, kSurfaceLocal}},

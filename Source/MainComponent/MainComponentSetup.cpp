@@ -338,7 +338,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     // and somewhere to say what it changed. The toast is a plain child laid out by resized(), raised when shown.
     toast_ = std::make_unique<synth::ToastHost>(*this, [this] {
         return timelinePanel.isVisible() && isParentOf(&timelinePanel)
-                   ? getLocalArea(&timelinePanel, timelinePanel.getLocalBounds())
+                   ? getLocalArea(&timelinePanel, timelinePanel.toastArea())
                    : juce::Rectangle<int>();
     });
     // Tab reaches the toast's action while it shows, from any region; the stop is not a region, so the registry's
