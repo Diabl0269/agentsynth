@@ -91,7 +91,7 @@ TEST_F(AudioTakesLimitsTest, TurningTheLoopOffMidTakeKeepsWhatWasPlayedPastIt) {
 }
 
 // Regression test for FRO3294: the 65th loop pass dropped every take and laid one long clip over the song.
-TEST_F(AudioTakesLimitsTest, MoreLoopPassesThanASetHoldsKeepTheNewestAsTakes) {
+TEST_F(AudioTakesLimitsTest, MoreLoopPassesThanThereAreLanesKeepTheNewestAsTakes) {
     const auto vox = readyToRecord();
     auto& transport = mc->getAudioEngine().getTransport();
     ASSERT_TRUE(transport.setBpm(960.0)); // a one-beat loop is 3000 samples
@@ -107,15 +107,16 @@ TEST_F(AudioTakesLimitsTest, MoreLoopPassesThanASetHoldsKeepTheNewestAsTakes) {
     const auto* track = mc->getTimelineDoc().getTrack(vox);
     for (const auto& clip : track->clips)
         EXPECT_LE(clip.startBeat + clip.lengthBeats, 1.1) << "a clip runs past the loop end";
-    ASSERT_EQ(track->takeSets.size(), 1u);
-    const auto& takes = track->takeSets.front().takes;
-    ASSERT_FALSE(takes.empty());
-    EXPECT_LE((int)takes.size(), synth::TakeSet::kMaxTakes);
+    const auto& lanes = track->takeLanes;
+    ASSERT_FALSE(lanes.empty());
+    EXPECT_EQ((int)lanes.size(), synth::Track::kMaxTakeLanes) << "the oldest passes are dropped";
+    ASSERT_FALSE(lanes.back().clips.empty());
+    const auto newest = lanes.back().clips.back();
 
-    const auto wav = readTakeWav(bundleDir.getChildFile(takes.back().assetRef));
+    const auto wav = readTakeWav(bundleDir.getChildFile(newest.assetRef));
     ASSERT_TRUE(wav.ok);
     constexpr double kSecondsPerBeat = 60.0 / 960.0;
-    const double newestEnd = takes.back().sourceStartSeconds + takes.back().lengthBeats * kSecondsPerBeat;
+    const double newestEnd = newest.sourceStartSeconds + newest.lengthBeats * kSecondsPerBeat;
     EXPECT_NEAR(newestEnd, (double)wav.lengthInSamples / kRate, kSecondsPerBeat / 8.0)
         << "the last take is not the newest pass";
 }

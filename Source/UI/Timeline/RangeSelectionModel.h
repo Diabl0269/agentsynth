@@ -21,13 +21,17 @@ namespace synth::ui {
  * cleanly (coveredTracks() comes back empty) when either corner's track is removed. The covered
  * rows are always read against the doc's CURRENT order.
  *
+ * A range that starts on a take lane stays on it: it covers that one lane, and only its beats extend.
+ *
  * Pure state, no Component and no mutation of the doc — owned by TimelineClipLaneArea, which
  * paints it and routes the range verbs, and read by TimelinePanelComponent for Copy/Cut.
  */
 class RangeSelectionModel {
 public:
-    /** Starts a fresh range with both corners at (track, beat). */
-    void begin(synth::TrackId track, double beat) noexcept {
+    /** Starts a fresh range with both corners at (row, beat). */
+    void begin(synth::ClipRow row, double beat) noexcept {
+        const auto track = row.track;
+        lane_ = row.lane;
         anchorTrack_ = extentTrack_ = track;
         anchorBeat_ = extentBeat_ = beat;
     }
@@ -36,7 +40,8 @@ public:
     void extendTo(synth::TrackId track, double beat) noexcept {
         if (!isActive())
             return;
-        extentTrack_ = track;
+        if (!isOnLane())
+            extentTrack_ = track;
         extentBeat_ = beat;
     }
 
@@ -44,6 +49,10 @@ public:
 
     /** True once begin() has run and clear() has not — whatever its width. */
     bool isActive() const noexcept { return anchorTrack_.isValid() && extentTrack_.isValid(); }
+
+    bool isOnLane() const noexcept { return lane_.isValid(); }
+    /** The lane a range on a take lane covers; invalid for a range over tracks. */
+    synth::TakeLaneId getLane() const noexcept { return lane_; }
 
     double getStartBeat() const noexcept { return std::min(anchorBeat_, extentBeat_); }
     double getEndBeat() const noexcept { return std::max(anchorBeat_, extentBeat_); }
@@ -92,6 +101,7 @@ public:
 private:
     synth::TrackId anchorTrack_;
     synth::TrackId extentTrack_;
+    synth::TakeLaneId lane_;
     double anchorBeat_ = 0.0;
     double extentBeat_ = 0.0;
 };

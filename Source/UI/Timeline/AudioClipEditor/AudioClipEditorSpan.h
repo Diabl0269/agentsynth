@@ -16,24 +16,28 @@ struct AudioClipSpan {
     double end = 0.0;
     /** Separate clips of the track that lie inside the span: not pieces, and no edit here touches them. */
     std::vector<synth::ClipId> outsiders = {};
+    /** The take lane of `track` the clip sits on; invalid for the track's own clips. */
+    synth::TakeLaneId lane = {};
+
+    synth::ClipRow row() const noexcept { return {track, lane}; }
 
     double length() const noexcept { return end - start; }
     bool operator==(const AudioClipSpan& o) const noexcept {
-        return track.value == o.track.value && start == o.start && end == o.end;
+        return row() == o.row() && start == o.start && end == o.end;
     }
 };
 
 namespace audiospan {
 
-/** The span `clip` (on `track`) covers. */
-AudioClipSpan of(synth::TrackId track, const synth::Clip& clip) noexcept;
+/** The span `clip` (in `row`) covers. */
+AudioClipSpan of(synth::ClipRow row, const synth::Clip& clip) noexcept;
 /** Whether `clip` lies wholly inside `span` (on whatever track the caller took it from). */
 bool holds(const AudioClipSpan& span, const synth::Clip& clip) noexcept;
 /** The span of the clip being opened, with every other clip then inside it marked as an outsider. */
-AudioClipSpan opened(const synth::TimelineDoc& doc, synth::TrackId track, const synth::Clip& clip);
-/** The clip `id` as `track` holds it, or null. */
+AudioClipSpan opened(const synth::TimelineDoc& doc, synth::ClipRow row, const synth::Clip& clip);
+/** The clip `id` as `track` holds it, its take lanes included, or null. */
 const synth::Clip* clipIn(const synth::Track& track, synth::ClipId id) noexcept;
-/** The audio clips of the span's track that lie wholly inside it and are not outsiders, by start beat. */
+/** The audio clips of the span's row that lie wholly inside it and are not outsiders, by start beat. */
 std::vector<synth::ClipId> piecesIn(const synth::TimelineDoc& doc, const AudioClipSpan& span);
 
 struct Followed {

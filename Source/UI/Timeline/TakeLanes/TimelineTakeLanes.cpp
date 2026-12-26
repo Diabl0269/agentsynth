@@ -1,5 +1,5 @@
-// Concern: TimelineTakeLanes (TimelineTakeLanes.h): the lanes' pools, their geometry and fold, and the focus and swipe
-// commands. The model they edit is Timeline/TakeComp.h.
+// Concern: TimelineTakeLanes (TimelineTakeLanes.h): the header cells, how high each lane is while lanes fold, come and
+// go, and where the keyboard stands. The edits of whole lanes and the reorder drag are TimelineTakeLanesEdits.cpp.
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include "Timeline/TakeComp.h"
@@ -8,79 +8,89 @@
 #include "UI/Timeline/TrackTakesButton.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace synth::ui {
 
-TimelineTakeLanes::Bodies::Bodies() {
-    setComponentID("takeLaneBodies");
-    setInterceptsMouseClicks(false, true);
-}
-
-void TimelineTakeLanes::Bodies::setOpen(bool open) {
-    open_ = open;
-    childrenChanged();
-}
-
-void TimelineTakeLanes::Bodies::childrenChanged() { setVisible(open_ && getNumChildComponents() > 0); }
-
-TimelineTakeLanes::TimelineTakeLanes(TimelineViewState& viewState, juce::Component& headerParent)
-    : viewState_(viewState)
-    , headerParent_(headerParent)
-    , bodies_(std::make_unique<Bodies>())
-    , fold_(headerParent) {
-    fold_.onFrame = [this] {
-        if (onLayoutChanged)
-            onLayoutChanged();
-    };
+TimelineTakeLanes::TimelineTakeLanes(juce::Component& headerParent)
+    : headerParent_(headerParent)
+    , fold_(headerParent)
+    , laneFold_(headerParent)
+    , drag_(headerParent, [this] { relayout(); })
+    , glideUpdater_(&headerParent) {
+    fold_.onFrame = [this] { relayout(); };
+    laneFold_.onFrame = [this] { relayout(); };
+    laneFold_.onSettled = [this] { leaving_.clear(); };
 }
 
 TimelineTakeLanes::~TimelineTakeLanes() = default;
 
-juce::Component& TimelineTakeLanes::getBodies() noexcept { return *bodies_; }
-
-void TimelineTakeLanes::setBodiesOpen(bool open) { bodies_->setOpen(open); }
-
-bool TimelineTakeLanes::hasTakes(synth::TrackId track) const {
-    const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
-    return t != nullptr && !t->takeSets.empty();
+void TimelineTakeLanes::relayout() {
+    if (onLayoutChanged)
+        onLayoutChanged();
 }
 
-bool TimelineTakeLanes::holdsFocus(synth::TrackId track) const {
-    for (const auto& key : rowsOf(track)) {
-        if (const auto* body = bodyFor(track, std::get<1>(key), std::get<2>(key));
-            body != nullptr && body->hasKeyboardFocus(false))
-            return true;
-        if (const auto* header = headerFor(track, std::get<1>(key), std::get<2>(key));
-            header != nullptr && header->soloButtonHasFocus())
-            return true;
-    }
-    return false;
+bool TimelineTakeLanes::canHaveLanes(synth::TrackId track) const {
+    const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
+    return t != nullptr && t->kind == synth::TrackKind::Audio;
 }
 
 int TimelineTakeLanes::laneCount(synth::TrackId track) const {
     const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
-    int n = 0;
-    if (t != nullptr)
-        for (const auto& set : t->takeSets)
-            n += (int)set.takes.size();
-    return n;
+    return t != nullptr ? (int)t->takeLanes.size() : 0;
 }
 
-std::vector<TimelineTakeLanes::Key> TimelineTakeLanes::rowsOf(synth::TrackId track) const {
-    std::vector<Key> keys;
-    const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
-    if (t != nullptr)
-        for (const auto& set : t->takeSets)
-            for (int i = 0; i < (int)set.takes.size(); ++i)
-                keys.emplace_back(track.value, set.id, i);
-    return keys;
+std::vector<synth::ClipRow> TimelineTakeLanes::rowsOf(const synth::Track& track) const {
+    std::vector<synth::ClipRow> rows;
+    for (const auto& lane : track.takeLanes)
+        rows.emplace_back(track.id, lane.id);
+    rows.push_back(synth::ClipRow::newLaneOf(track.id));
+    return rows;
+}
+
+// ---------------------------------------------------------------------------------------------- heights and motion --
+
+double TimelineTakeLanes::heightScaleOf(const synth::Track& track) const {
+    return heightDrag_ && heightDrag_->track == track.id ? heightDrag_->scale : track.takeLaneHeightScale;
+}
+
+float TimelineTakeLanes::presenceOf(synth::ClipRow row) const {
+    return laneFold_.openness(synth::TrackId{row.isNewLane() ? -row.track.value : row.lane.value});
+}
+
+std::vector<LaneSlot> TimelineTakeLanes::slotsOf(const synth::Track& track) const {
+    std::vector<LaneSlot> slots;
+    const float open = fold_.openness(track.id);
+    if (track.kind != synth::TrackKind::Audio || (open <= 0.0f && !isExpanded(track.id)))
+        return slots;
+    const double full = kRowHeight * heightScaleOf(track) * (double)open;
+    const auto px = [full](float presence) { return (int)std::lround(full * (double)presence); };
+    const auto rows = rowsOf(track);
+    for (int i = 0; i < (int)rows.size(); ++i) {
+        LaneSlot slot{px(presenceOf(rows[(size_t)i])), 0, drawnOffsetOf(track, i)};
+        for (const auto& gone : leaving_)
+            if (gone.track == track.id.value && std::min(gone.index, (int)rows.size() - 1) == i)
+                slot.gapAbove += px(laneFold_.openness(synth::TrackId{gone.lane}));
+        slots.push_back(slot);
+    }
+    return slots;
+}
+
+std::vector<std::vector<LaneSlot>> TimelineTakeLanes::laneSlots() const {
+    std::vector<std::vector<LaneSlot>> all;
+    if (doc_ != nullptr)
+        for (const auto& track : doc_->getTracks())
+            all.push_back(slotsOf(track));
+    return all;
 }
 
 int TimelineTakeLanes::blockHeight(synth::TrackId track) const {
-    const int rows = laneCount(track);
-    if (rows == 0)
-        return 0;
-    return (int)std::lround((double)rows * kRowHeight * (double)fold_.openness(track));
+    const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
+    int height = 0;
+    if (t != nullptr)
+        for (const auto& slot : slotsOf(*t))
+            height += slot.total();
+    return height;
 }
 
 std::vector<int> TimelineTakeLanes::extraHeights() const {
@@ -91,284 +101,357 @@ std::vector<int> TimelineTakeLanes::extraHeights() const {
     return extras;
 }
 
-void TimelineTakeLanes::edit(const std::function<void()>& mutation) {
-    if (performEdit)
-        performEdit(mutation);
-    else
-        mutation();
-}
-
-void TimelineTakeLanes::makeLane(const Key& key) {
-    Lane lane;
-    lane.header = std::make_unique<TakeHeader>();
-    lane.body = std::make_unique<TakeBody>(
-        viewState_, [this] { return beatsPerBar ? beatsPerBar() : 4.0; }, [this] { return secondsPerBeatNow(); });
-    lane.body->tempoMap = [this] { return tempoMapNow(); };
-    const auto [trackValue, setId, take] = key;
-    const synth::TrackId track{trackValue};
-    lane.header->onPress = [body = lane.body.get()] { body->grabKeyboardFocus(); };
-    lane.header->onSolo = [this, key] {
-        toggleSolo(synth::TrackId{std::get<0>(key)}, std::get<1>(key), std::get<2>(key));
-    };
-    lane.header->soloButton().onFocused = [this, key] {
-        active_ = key;
-        hasActive_ = true;
-        if (onTrackFocused)
-            onTrackFocused(synth::TrackId{std::get<0>(key)});
-    };
-    lane.body->onSwipe = [this, track, setId, take](double from, double to) { swipe(track, setId, take, from, to); };
-    lane.body->onMoveFocus = [this, track](int dir) { moveFocus(track, dir); };
-    lane.body->onFocused = [this, key] {
-        active_ = key;
-        hasActive_ = true;
-        if (onTrackFocused)
-            onTrackFocused(synth::TrackId{std::get<0>(key)});
-    };
-    lane.body->playheadBeat = [this] { return playheadBeat ? playheadBeat() : 0.0; };
-    lane.body->paintWaveform = [this](juce::Graphics& g, const Clip& c, juce::Rectangle<int> r, juce::Colour col) {
-        return paintWaveform ? paintWaveform(g, c, r, col) : false;
-    };
-    headerParent_.addChildComponent(*lane.header);
-    bodies_->addChildComponent(*lane.body);
-    lanes_[key] = std::move(lane);
-}
-
-void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, int trackIndex) {
-    const auto [trackValue, setId, takeIndex] = key;
-    const auto setAt = std::find_if(track.takeSets.begin(), track.takeSets.end(),
-                                    [setId = setId](const TakeSet& s) { return s.id == setId; });
-    auto& lane = lanes_[key];
-    if (setAt == track.takeSets.end() || lane.body == nullptr)
+// What came and went since the last sync. A new lane at the bottom took the empty lane's place, so it stands at full
+// height and the next empty lane grows under it; any other new lane grows where it was put. A lane that is gone leaves
+// its room behind, which shrinks.
+void TimelineTakeLanes::noteLaneChanges(const synth::Track& track,
+                                        std::map<std::int64_t, TrackFolderFold::Pose>& start) {
+    std::vector<std::int64_t> now;
+    for (const auto& lane : track.takeLanes)
+        now.push_back(lane.id.value);
+    const auto known = knownLanes_.find(track.id.value);
+    if (known == knownLanes_.end()) {
+        knownLanes_[track.id.value] = now;
         return;
-    const auto& set = *setAt;
-    const auto& take = set.takes[(size_t)takeIndex];
-    TakeLaneModel model;
-    model.take = take;
-    model.colour = drawnTrackColour(track, trackIndex, DrawnMuteStates::read(*doc_, nullptr).trackMuted(track.id));
-    double playedBeats = 0.0;
-    for (const auto& seg : set.comp)
-        if (seg.take == takeIndex) {
-            model.played.emplace_back(seg.startBeat, seg.endBeat);
-            playedBeats += seg.endBeat - seg.startBeat;
+    }
+    const auto before = std::exchange(known->second, now);
+    const auto has = [](const std::vector<std::int64_t>& ids, std::int64_t id) {
+        return std::find(ids.begin(), ids.end(), id) != ids.end();
+    };
+    for (size_t i = 0; i < now.size(); ++i)
+        if (!has(before, now[i]))
+            start[i + 1 == now.size() ? -track.id.value : now[i]].openness = 0.0f;
+    for (size_t i = 0; i < before.size(); ++i)
+        if (!has(now, before[i]))
+            leaving_.push_back({track.id.value, before[i], (int)i});
+    leaving_.erase(std::remove_if(leaving_.begin(), leaving_.end(),
+                                  [&](const Leaving& gone) {
+                                      return gone.track == track.id.value && has(now, gone.lane); // an undo mid-way
+                                  }),
+                   leaving_.end());
+    if (!committingDrag_ && before != now && before.size() == now.size() &&
+        std::is_permutation(before.begin(), before.end(), now.begin()))
+        startGlide(track, before);
+}
+
+// Every lane's target is full height, a leaving one's is none. A lane that should grow is first shown at nothing: the
+// fold starts a row it has not seen at its target.
+void TimelineTakeLanes::retargetMotion(bool animate) {
+    std::map<std::int64_t, TrackFolderFold::Pose> open, start, target;
+    if (doc_ != nullptr)
+        for (const auto& track : doc_->getTracks()) {
+            if (track.kind != synth::TrackKind::Audio)
+                continue;
+            open[track.id.value].openness = isExpanded(track.id) ? 1.0f : 0.0f;
+            noteLaneChanges(track, start);
+            for (const auto& row : rowsOf(track))
+                target[row.isNewLane() ? -track.id.value : row.lane.value] = {};
         }
-    const bool several = track.takeSets.size() > 1;
-    const juce::String name = take.name.isNotEmpty() ? take.name
-                              : several ? "Recording " + juce::String(setAt - track.takeSets.begin() + 1) + ", take " +
-                                              juce::String(takeIndex + 1)
-                                        : "Take " + juce::String(takeIndex + 1);
-    const auto title = name + " of " + track.name + ", plays " + juce::String(playedBeats, 1) + " of " +
-                       juce::String(take.lengthBeats, 1) + " beats";
-    lane.body->setModel(model, title);
-    lane.body->setTooltip(name + ": drag across it to play that stretch of this take in the composite (Enter swipes "
-                                 "the highlighted bars, Left and Right move them, Up and Down change lane)");
-    lane.header->setContent(name, name + " of " + track.name + ", label",
-                            name + ": the composite plays " + juce::String(playedBeats, 1) + " of its " +
-                                juce::String(take.lengthBeats, 1) + " beats",
-                            model.colour, playedBeats > 0.0);
+    for (auto it = knownLanes_.begin(); it != knownLanes_.end();)
+        it = open.count(it->first) == 0 ? knownLanes_.erase(it) : std::next(it);
+    leaving_.erase(std::remove_if(leaving_.begin(), leaving_.end(),
+                                  [&](const Leaving& gone) { return open.count(gone.track) == 0; }),
+                   leaving_.end());
+    for (const auto& gone : leaving_)
+        target[gone.lane].openness = 0.0f;
+    if (!start.empty()) {
+        // The empty lane is known already, so it is forgotten first to start from nothing.
+        auto without = target;
+        for (const auto& [id, pose] : start)
+            without.erase(id);
+        laneFold_.retarget(std::move(without), animate);
+        auto first = target;
+        for (const auto& [id, pose] : start)
+            first[id] = pose;
+        laneFold_.retarget(std::move(first), animate);
+    }
+    laneFold_.retarget(std::move(target), animate);
+    fold_.retarget(std::move(open), animate);
+}
+
+// A key or an undo changed the order: each lane is drawn from where it stood and eases to its place.
+void TimelineTakeLanes::startGlide(const synth::Track& track, const std::vector<std::int64_t>& before) {
+    glide_.stop(glideUpdater_);
+    glideFrom_.clear();
+    glideLeft_ = 0.0f;
+    if (!isExpanded(track.id) || !FadeVisibility::canAnimateIn(&headerParent_) || prefersReducedMotion())
+        return;
+    const double height = kRowHeight * heightScaleOf(track);
+    for (size_t i = 0; i < track.takeLanes.size(); ++i) {
+        const auto id = track.takeLanes[i].id.value;
+        const auto was = std::find(before.begin(), before.end(), id) - before.begin();
+        glideFrom_[id] = (float)((double)(was - (std::ptrdiff_t)i) * height);
+    }
+    glideLeft_ = 1.0f;
+    glide_.start(
+        glideUpdater_, TrackFolderFold::kFoldMs, easeOutCubic,
+        [this](float t) {
+            glideLeft_ = 1.0f - t;
+            relayout();
+        },
+        [this] {
+            glideLeft_ = 0.0f;
+            glideFrom_.clear();
+            relayout();
+        });
+}
+
+std::vector<float> TimelineTakeLanes::laneStarts(const synth::Track& track) const {
+    const auto origin = firstY_.find(track.id.value);
+    const float first = origin != firstY_.end() ? (float)origin->second : 0.0f;
+    const float height = (float)std::lround(kRowHeight * heightScaleOf(track));
+    std::vector<float> starts;
+    for (size_t i = 0; i < track.takeLanes.size(); ++i)
+        starts.push_back(first + (float)i * height);
+    return starts;
+}
+
+int TimelineTakeLanes::drawnOffsetOf(const synth::Track& track, int lane) const {
+    if (lane >= (int)track.takeLanes.size())
+        return 0;
+    const auto id = track.takeLanes[(size_t)lane].id.value;
+    if (drag_.isReordering() && dragTrack_ == track.id.value) {
+        const auto at = std::find(dragLanes_.begin(), dragLanes_.end(), id);
+        if (at == dragLanes_.end())
+            return 0;
+        const int key = (int)(at - dragLanes_.begin());
+        const auto& animator = drag_.animator();
+        const float drawn = key == animator.getDraggedKey() ? animator.getDraggedStart() : animator.getLayoutStart(key);
+        return (int)std::lround(drawn - laneStarts(track)[(size_t)lane]);
+    }
+    const auto from = glideFrom_.find(id);
+    return from == glideFrom_.end() ? 0 : (int)std::lround(from->second * glideLeft_);
+}
+
+void TimelineTakeLanes::landMotionForTest() {
+    fold_.landForTest();
+    laneFold_.landForTest();
+    glide_.stop(glideUpdater_);
+    glideFrom_.clear();
+    glideLeft_ = 0.0f;
+    relayout();
+}
+
+// ----------------------------------------------------------------------------------------------------- the cells --
+
+void TimelineTakeLanes::makeHeader(synth::ClipRow row) {
+    auto header = std::make_unique<TakeHeader>();
+    header->onFocused = [this, row] {
+        active_ = row;
+        if (onLaneFocused)
+            onLaneFocused(row);
+    };
+    header->soloButton().onFocused = header->onFocused;
+    header->onSolo = [this, row] { toggleSolo(row); };
+    header->onRenamed = [this, row](const juce::String& name) { renameLane(row, name); };
+    header->onKey = [this, row](const juce::KeyPress& key) { return onLaneKey && onLaneKey(row, key); };
+    header->onMenu = [this, row] {
+        if (onLaneMenu)
+            onLaneMenu(row);
+    };
+    header->onDragPress = [this, row](int screenY) { beginDrag(row, screenY); };
+    header->onDragMove = [this](int screenY) { dragTo(screenY); };
+    header->onDragRelease = [this] { endDrag(); };
+    auto& handle = header->heightHandle();
+    handle.onDragStarted = [this, row] { beginHeightDrag(row); };
+    handle.onDragged = [this](int deltaPx) { dragHeight(deltaPx); };
+    handle.onDragEnded = [this] { endHeightDrag(); };
+    handle.onResetRequested = [this, row] { stepHeight(row.track, 0); };
+    headerParent_.addChildComponent(*header);
+    headers_[keyOf(row)] = std::move(header);
+}
+
+void TimelineTakeLanes::refreshHeader(synth::ClipRow row, const synth::Track& track, int trackIndex) {
+    auto& header = *headers_[keyOf(row)];
+    TakeHeader::Content content;
+    content.trackColour =
+        drawnTrackColour(track, trackIndex, DrawnMuteStates::read(*doc_, nullptr).trackMuted(track.id));
+    if (row.isNewLane()) {
+        content.label = "Empty lane";
+        content.title = "Empty lane of " + track.name;
+        content.tooltip = "Empty lane: drop a file or clip here, or record";
+        content.empty = true;
+        header.setContent(content);
+        return;
+    }
+    const auto& lane = *doc_->getTakeLane(row.lane);
+    const synth::TakeTime time{secondsPerBeat ? secondsPerBeat() : 0.5, tempoMap ? tempoMap() : nullptr};
+    double played = 0.0, length = 0.0;
+    for (const auto& clip : lane.clips) {
+        length += clip.lengthBeats;
+        for (const auto& span : synth::litSpansOf(track, lane, clip, time))
+            played += span.endBeat - span.startBeat;
+    }
+    const auto beats = juce::String(played, 1) + " of its " + juce::String(length, 1) + " beats";
+    content.label = lane.name;
+    content.title = lane.name + " of " + track.name + (lane.clips.empty() ? ", empty" : ", plays " + beats);
+    content.tooltip = (lane.clips.empty() ? lane.name + ": nothing in it yet." : lane.name + ": plays " + beats + ".") +
+                      " Drag across it with the Range tool to play that stretch. Drag here to reorder, double-click to "
+                      "rename, right-click for more";
+    content.playing = played > 0.0;
+    header.setContent(content);
     auto shortcut = soloShortcutText ? soloShortcutText() : juce::String();
     if (shortcut.length() == 1)
         shortcut = juce::String::charToString(
             juce::CharacterFunctions::toUpperCase(shortcut[0])); // not-ui-text: one key cap letter, "T"
-    lane.header->setSolo(set.soloTake == takeIndex, "Solo " + name + " of " + track.name,
-                         "Solo this take" + (shortcut.isNotEmpty() ? " (" + shortcut + ")" : juce::String()));
+    header.setSolo(track.soloLane == lane.id, "Solo " + lane.name + " of " + track.name,
+                   "Solo this take" + (shortcut.isNotEmpty() ? " (" + shortcut + ")" : juce::String()));
 }
 
-// Pools follow the doc: a cell and a row per take of every audio track that holds takes, gone with the take. The open
-// state follows the track, and the fold is told where each track should end up.
+// The pool follows the doc: a cell per lane of every audio track and one for its empty lane.
 void TimelineTakeLanes::sync(bool animate) {
     std::set<Key> wanted;
-    std::map<std::int64_t, TrackFolderFold::Pose> rows; // this column's lanes fold by the same rule as folder rows
+    std::set<std::int64_t> audioTracks;
     if (doc_ != nullptr) {
         const auto& tracks = doc_->getTracks();
         for (int i = 0; i < (int)tracks.size(); ++i) {
             const auto& track = tracks[(size_t)i];
-            if (track.takeSets.empty())
+            if (track.kind != synth::TrackKind::Audio)
                 continue;
-            for (const auto& key : rowsOf(track.id)) {
-                wanted.insert(key);
-                if (lanes_.count(key) == 0)
-                    makeLane(key);
-                refreshLane(key, track, i);
+            audioTracks.insert(track.id.value);
+            for (const auto& row : rowsOf(track)) {
+                wanted.insert(keyOf(row));
+                if (headers_.count(keyOf(row)) == 0)
+                    makeHeader(row);
+                refreshHeader(row, track, i);
             }
-            rows[track.id.value].openness = isExpanded(track.id) ? 1.0f : 0.0f;
         }
     }
-    for (auto it = lanes_.begin(); it != lanes_.end();) {
-        if (wanted.count(it->first) == 0) {
-            if (hasActive_ && active_ == it->first)
-                hasActive_ = false;
-            it = lanes_.erase(it);
-        } else {
+    for (auto it = headers_.begin(); it != headers_.end();) {
+        if (wanted.count(it->first) > 0) {
             ++it;
+            continue;
         }
+        if (active_ && keyOf(*active_) == it->first)
+            active_.reset();
+        it = headers_.erase(it);
     }
     for (auto it = expanded_.begin(); it != expanded_.end();)
-        it = rows.count(*it) == 0 ? expanded_.erase(it) : std::next(it);
-    const bool moved = fold_.retarget(std::move(rows), animate);
-    if (doc_ != nullptr)
-        for (const auto& track : doc_->getTracks())
-            syncTakesButton(track.id);
-    if (moved && onLayoutChanged)
-        onLayoutChanged();
+        it = audioTracks.count(*it) == 0 ? expanded_.erase(it) : std::next(it);
+    if (dragTrack_ != 0 && !committingDrag_ && drag_.isReordering()) {
+        const auto known = knownLanes_.find(dragTrack_);
+        const auto* track = doc_ != nullptr ? doc_->getTrack(synth::TrackId{dragTrack_}) : nullptr;
+        if (track == nullptr || known == knownLanes_.end() || known->second.size() != track->takeLanes.size())
+            drag_.discard(); // the lanes changed under the drag
+    }
+    retargetMotion(animate);
+    for (const auto id : audioTracks)
+        syncTakesButton(synth::TrackId{id});
 }
 
 void TimelineTakeLanes::setExpanded(synth::TrackId track, bool expanded) {
-    if (!hasTakes(track) || isExpanded(track) == expanded)
+    if (!canHaveLanes(track) || isExpanded(track) == expanded)
         return;
-    if (expanded)
+    if (expanded) {
         expanded_.insert(track.value);
-    else
+    } else {
+        if (const auto row = focusedRow(); row && row->track == track && onFocusLeaveUp)
+            onFocusLeaveUp(track);
         expanded_.erase(track.value);
+        if (onLanesClosing)
+            onLanesClosing(track);
+    }
     sync(true);
+    relayout();
 }
 
 bool TimelineTakeLanes::toggle(synth::TrackId track) {
-    if (!hasTakes(track))
+    if (!canHaveLanes(track))
         return false;
     setExpanded(track, !isExpanded(track));
     return true;
 }
 
-// The track's Takes button follows the doc and the fold: shown only with takes, its count and words from the doc, lit
-// as open as the lanes are.
+// The track's Takes button follows the doc and the fold: its count and words from the doc, lit as open as the lanes.
 void TimelineTakeLanes::syncTakesButton(synth::TrackId track) {
-    const bool has = hasTakes(track);
-    auto* button = takesButtonFor ? takesButtonFor(track, has) : nullptr;
+    auto* button = takesButtonFor && canHaveLanes(track) ? takesButtonFor(track) : nullptr;
     if (button == nullptr)
         return;
-    button->setShown(has);
-    if (!has)
-        return;
+    button->setShown(true);
     button->setTakes(laneCount(track), isExpanded(track), doc_->getTrack(track)->name,
                      toggleShortcutText ? toggleShortcutText() : juce::String());
     button->setLit(fold_.openness(track));
 }
 
-void TimelineTakeLanes::placeHeadersFor(synth::TrackId track, int firstY, juce::Range<int> across, bool shown,
+void TimelineTakeLanes::placeHeadersFor(synth::TrackId trackId, int firstY, juce::Range<int> across, bool shown,
                                         float alpha) {
-    syncTakesButton(track);
-    const float open = fold_.openness(track);
-    const int blockEnd = firstY + blockHeight(track);
-    int y = firstY;
-    for (const auto& key : rowsOf(track)) {
-        auto& header = *lanes_[key].header;
-        const int h = std::clamp(blockEnd - y, 0, kRowHeight);
-        header.setVisible(shown && (isExpanded(track) || open > 0.0f));
-        header.setAlpha(alpha * open);
-        header.setBounds(across.getStart(), y, across.getLength(), h);
-        y += kRowHeight;
-    }
-}
-
-void TimelineTakeLanes::placeBodies(const TimelineRowLayout& layout) {
-    if (doc_ == nullptr)
+    const auto* track = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
+    if (track == nullptr || track->kind != synth::TrackKind::Audio)
         return;
-    const int scroll = (int)std::llround(viewState_.trackScrollY);
-    const auto& tracks = doc_->getTracks();
-    for (int i = 0; i < (int)tracks.size(); ++i) {
-        const auto& track = tracks[(size_t)i];
-        if (track.takeSets.empty())
-            continue;
-        const float open = fold_.openness(track.id);
-        const bool shown = layout.trackRowHeight(i) > 0;
-        const int top = layout.trackTop(i) + layout.trackRowHeight(i);
-        const int blockEnd = layout.trackTop(i) + layout.trackRowHeight(i) + blockHeight(track.id);
-        int y = top;
-        for (const auto& key : rowsOf(track.id)) {
-            auto& body = *lanes_[key].body;
-            body.setVisible(shown && (isExpanded(track.id) || open > 0.0f));
-            body.setAlpha(open);
-            body.setBounds(0, y - scroll, bodies_->getWidth(), std::clamp(blockEnd - y, 0, kRowHeight));
-            y += kRowHeight;
-        }
+    syncTakesButton(trackId);
+    firstY_[trackId.value] = firstY;
+    const float open = fold_.openness(trackId);
+    const auto slots = slotsOf(*track);
+    const auto rows = rowsOf(*track);
+    int y = firstY;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        auto* header = headerFor(rows[i]);
+        if (header == nullptr)
+            continue; // the doc is ahead of the pool for a moment
+        const LaneSlot slot = i < slots.size() ? slots[i] : LaneSlot{};
+        header->setVisible(shown && i < slots.size());
+        header->setAlpha(alpha * open * presenceOf(rows[i]));
+        header->setBounds(across.getStart(), y + slot.gapAbove + slot.offset, across.getLength(), slot.height);
+        y += slot.total();
+    }
+    if (drag_.isReordering() && dragTrack_ == trackId.value) {
+        const auto lifted = dragLanes_[(size_t)drag_.animator().getDraggedKey()];
+        if (auto* header = headerFor({trackId, synth::TakeLaneId{lifted}}))
+            header->toFront(false);
     }
 }
 
-TakeBody* TimelineTakeLanes::bodyFor(synth::TrackId track, int setId, int take) const {
-    const auto it = lanes_.find(Key{track.value, setId, take});
-    return it == lanes_.end() ? nullptr : it->second.body.get();
+TakeHeader* TimelineTakeLanes::headerFor(synth::ClipRow row) const {
+    const auto it = headers_.find(keyOf(row));
+    return it == headers_.end() ? nullptr : it->second.get();
 }
 
-TakeHeader* TimelineTakeLanes::headerFor(synth::TrackId track, int setId, int take) const {
-    const auto it = lanes_.find(Key{track.value, setId, take});
-    return it == lanes_.end() ? nullptr : it->second.header.get();
+// -------------------------------------------------------------------------------------------------- the keyboard --
+
+std::optional<synth::ClipRow> TimelineTakeLanes::focusedRow() const {
+    for (const auto& [key, header] : headers_)
+        if (header->holdsFocus())
+            return synth::ClipRow{synth::TrackId{key.first}, synth::TakeLaneId{key.second}};
+    return std::nullopt;
 }
 
-juce::Component* TimelineTakeLanes::focusStopOf(const Key& key) const {
-    const auto it = lanes_.find(key);
-    return it == lanes_.end() ? nullptr : it->second.body.get();
-}
-
-// Every lane is a stop, top to bottom. Closed lanes open first so the focus has somewhere to land; Up from the first
-// lane returns to the track's header, and the bottom end stays put.
-bool TimelineTakeLanes::moveFocus(synth::TrackId track, int direction) {
-    if (!hasTakes(track))
+bool TimelineTakeLanes::focusLane(synth::ClipRow row) {
+    if (row.isLane())
+        setExpanded(row.track, true);
+    auto* header = headerFor(row);
+    if (header == nullptr)
         return false;
-    std::vector<juce::Component*> stops;
-    for (const auto& key : rowsOf(track))
-        stops.push_back(focusStopOf(key));
-    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
-    int at = -1;
-    for (int i = 0; i < (int)stops.size(); ++i)
-        if (stops[(size_t)i] != nullptr && stops[(size_t)i] == focused)
-            at = i;
-    if (!isExpanded(track) && direction > 0)
-        setExpanded(track, true);
-    if (!isExpanded(track))
-        return true;
-    if (direction < 0 && at == 0) {
-        if (onFocusLeaveUp)
-            onFocusLeaveUp(track);
-        return true;
-    }
-    if (at < 0)
-        at = direction > 0 ? -1 : (int)stops.size();
-    const int next = std::clamp(at + (direction > 0 ? 1 : -1), 0, (int)stops.size() - 1);
-    if (stops[(size_t)next] != nullptr)
-        stops[(size_t)next]->grabKeyboardFocus();
+    header->grabKeyboardFocus();
+    if (header->onFocused)
+        header->onFocused(); // off screen nothing takes real focus, and the lane is still the active one
     return true;
 }
 
-bool TimelineTakeLanes::swipe(synth::TrackId track, int setId, int take, double from, double to) {
-    if (doc_ == nullptr)
-        return false;
-    bool changed = false;
-    const double spb = secondsPerBeatNow();
-    edit([&] { changed = synth::swipeTakeComp(*doc_, track, setId, from, to, take, spb, tempoMapNow()); });
-    return changed;
+std::vector<juce::Component*> TimelineTakeLanes::keyboardStopsFor(synth::TrackId track) const {
+    std::vector<juce::Component*> stops;
+    if (isExpanded(track) && canHaveLanes(track))
+        for (const auto& row : rowsOf(*doc_->getTrack(track)))
+            if (auto* header = headerFor(row))
+                stops.push_back(header);
+    return stops;
 }
 
-bool TimelineTakeLanes::compBarFromActiveLane() {
-    if (!hasActive_)
+// Every lane is a stop, top to bottom, the empty one last; the bottom end stays put.
+bool TimelineTakeLanes::moveFocus(synth::TrackId trackId, int direction) {
+    if (!canHaveLanes(trackId))
         return false;
-    const double bar = std::max(0.25, beatsPerBar ? beatsPerBar() : 4.0);
-    const double at = playheadBeat ? playheadBeat() : 0.0;
-    const double from = std::floor(at / bar) * bar;
-    return swipe(synth::TrackId{std::get<0>(active_)}, std::get<1>(active_), std::get<2>(active_), from, from + bar);
-}
-
-bool TimelineTakeLanes::toggleSolo(synth::TrackId track, int setId, int take) {
-    if (doc_ == nullptr)
-        return false;
-    bool changed = false;
-    edit([&] { changed = synth::toggleSoloTake(*doc_, track, setId, take); });
-    return changed;
-}
-
-bool TimelineTakeLanes::soloActiveTake() {
-    if (!hasActive_)
-        return false;
-    return toggleSolo(synth::TrackId{std::get<0>(active_)}, std::get<1>(active_), std::get<2>(active_));
-}
-
-bool TimelineTakeLanes::keepComposite(synth::TrackId track) {
-    const auto* t = doc_ != nullptr ? doc_->getTrack(track) : nullptr;
-    if (t == nullptr || t->takeSets.empty())
-        return false;
-    const int setId = t->takeSets.back().id;
-    bool changed = false;
-    edit([&] { changed = synth::keepTakeComposite(*doc_, track, setId); });
-    return changed;
+    const auto rows = rowsOf(*doc_->getTrack(trackId));
+    const auto focused = focusedRow();
+    const auto at = focused ? std::find(rows.begin(), rows.end(), *focused) : rows.end();
+    if (at == rows.end())
+        return direction > 0 ? focusLane(rows.front()) : true;
+    const auto next = (at - rows.begin()) + direction;
+    if (next < 0) {
+        if (onFocusLeaveUp)
+            onFocusLeaveUp(trackId);
+        return true;
+    }
+    return next >= (std::ptrdiff_t)rows.size() || focusLane(rows[(size_t)next]);
 }
 
 } // namespace synth::ui

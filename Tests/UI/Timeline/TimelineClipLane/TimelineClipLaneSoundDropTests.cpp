@@ -24,8 +24,8 @@ TEST(TimelineClipLaneSoundDropTest, ASoundOnAnAudioRowAddsAClipAtTheSnappedBeat)
     double beat = -1.0;
     synth::TrackId track;
     juce::File file;
-    f.lane.onAudioFileDropped = [&](synth::TrackId t, double b, juce::File fl) {
-        track = t;
+    f.lane.onAudioFileDropped = [&](synth::ClipRow row, double b, juce::File fl) {
+        track = row.track;
         beat = b;
         file = fl;
     };

@@ -280,9 +280,8 @@ void AudioClipEditorComponent::syncCutFade(bool animate) {
             g.fillRect(getLocalBounds().withTrimmedTop(canvasTop()));
             const auto& old = cutFade_->rememberedTrack();
             for (const auto id : cutFade_->rememberedPieces())
-                for (const auto& clip : old.clips)
-                    if (clip.id == id)
-                        paintPiece(g, clip, old, clip.id == cutFade_->paintedCurrent());
+                if (const auto* clip = audiospan::clipIn(old, id))
+                    paintPiece(g, *clip, old, id == cutFade_->paintedCurrent());
         }
         cutFade_->start(std::move(before));
     }

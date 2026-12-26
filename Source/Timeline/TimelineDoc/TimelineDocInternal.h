@@ -229,11 +229,14 @@ std::optional<synth::MusicalScale> normaliseClipScale(const std::optional<synth:
 // A note range in its one normal form (0..127, low <= high).
 std::optional<std::pair<int, int>> normaliseNoteRange(const std::optional<std::pair<int, int>>& range);
 
-// A track's take sets (TimelineDocTakes.cpp): the saved form, its reader (false on anything malformed) and the one
-// rule setTakeSets and the reader share.
-bool validTakeSets(const std::vector<TakeSet>& sets);
-juce::var writeTakeSets(const std::vector<TakeSet>& sets);
-bool readTakeSets(const juce::var& v, std::vector<TakeSet>& out);
+// -- take lanes (TimelineDocTakeSerialization.cpp) ------------------------------
+// Writes "takeLanes"/"soloLane" only when there are lanes. The reader is false on anything malformed; it also takes the
+// earlier "takeSets" form, whose lanes and clips have no ids until settleTakeLaneIds hands them out. That one runs with
+// the counters already past every other id in the file, and raises them past the lanes' own.
+void writeTakeLanes(juce::DynamicObject& trackObj, const Track& track);
+bool readTakeLanes(const juce::DynamicObject& trackObj, Track& track, std::set<std::int64_t>& seenLaneIds,
+                   std::set<std::int64_t>& seenClipIds, std::set<std::int64_t>& seenNoteIds);
+void settleTakeLaneIds(std::vector<Track>& tracks, std::int64_t& nextLaneId, std::int64_t& nextClipId);
 
 } // namespace detail
 } // namespace synth

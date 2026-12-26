@@ -1,153 +1,248 @@
-// Concern: take sets on a track (Timeline/TakeComp.h): the one setter, the saved form, and the asset refs a take keeps
-// alive. The comp itself is plain clips; only the takes and the comp stretches live here.
+// Concern: take lanes on a track: the lanes themselves, the rows that hold clips, and the one edit that makes a lane's
+// audio play on the track. A lane's clips are edited by the same calls as a track's (TimelineDocClips.cpp).
+#include "Timeline/TakeComp.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace synth {
-namespace detail {
 
-namespace {
-constexpr int kMaxTakeSets = 64;
-constexpr double kTol = 1e-6;
+using namespace detail;
 
-bool finite(double v) { return std::isfinite(v); }
+// ----------------------------------------------------------------------- rows --
 
-bool validTake(const Take& t) {
-    return t.assetRef.isNotEmpty() && isValidAssetRefString(t.assetRef) && finite(t.startBeat) && t.startBeat >= 0.0 &&
-           finite(t.lengthBeats) && t.lengthBeats > 0.0 && finite(t.sourceStartSeconds) && t.sourceStartSeconds >= 0.0;
+const std::vector<Clip>* TimelineDoc::getRowClips(ClipRow row) const {
+    if (!row.isLane()) {
+        const auto* track = findTrack(row.track);
+        return track != nullptr ? &track->clips : nullptr;
+    }
+    const auto* lane = getTakeLane(row.lane);
+    return lane != nullptr ? &lane->clips : nullptr;
 }
 
-bool readNumber(const juce::var& v, double& out) {
-    if (!(v.isDouble() || v.isInt() || v.isInt64()))
-        return false;
-    out = (double)v;
-    return finite(out);
+std::vector<Clip>* TimelineDoc::editableRow(ClipRow row) {
+    const auto* track = findTrack(row.track);
+    if (track == nullptr || track->freeze.active())
+        return nullptr;
+    return const_cast<std::vector<Clip>*>(getRowClips(row));
+}
+
+std::vector<ClipRow> TimelineDoc::allRows() const {
+    std::vector<ClipRow> rows;
+    for (const auto& track : tracks) {
+        rows.emplace_back(track.id);
+        for (const auto& lane : track.takeLanes)
+            rows.emplace_back(track.id, lane.id);
+    }
+    return rows;
+}
+
+// ---------------------------------------------------------------------- lanes --
+
+const Track* TimelineDoc::getTrackForTakeLane(TakeLaneId id) const {
+    if (id.isValid())
+        for (const auto& track : tracks)
+            for (const auto& lane : track.takeLanes)
+                if (lane.id == id)
+                    return &track;
+    return nullptr;
+}
+
+const TakeLane* TimelineDoc::getTakeLane(TakeLaneId id) const {
+    if (const auto* track = getTrackForTakeLane(id))
+        for (const auto& lane : track->takeLanes)
+            if (lane.id == id)
+                return &lane;
+    return nullptr;
+}
+
+TakeLane* TimelineDoc::findTakeLane(TakeLaneId id, Track** ownerOut) {
+    const auto* owner = getTrackForTakeLane(id);
+    if (owner == nullptr || owner->freeze.active())
+        return nullptr;
+    if (ownerOut != nullptr)
+        *ownerOut = const_cast<Track*>(owner);
+    return const_cast<TakeLane*>(getTakeLane(id));
+}
+
+namespace {
+// "Take N", one past the highest number in use, so a removed or moved lane never leaves two of a name.
+juce::String freshTakeName(const Track& track) {
+    int highest = 0;
+    for (const auto& lane : track.takeLanes)
+        if (lane.name.startsWith("Take ") && lane.name.substring(5).containsOnly("0123456789"))
+            highest = std::max(highest, lane.name.substring(5).getIntValue());
+    return "Take " + juce::String(highest + 1);
+}
+
+std::ptrdiff_t indexIn(const std::vector<TakeLane>& lanes, TakeLaneId id) {
+    return std::find_if(lanes.begin(), lanes.end(), [id](const TakeLane& lane) { return lane.id == id; }) -
+           lanes.begin();
 }
 } // namespace
 
-bool validTakeSets(const std::vector<TakeSet>& sets) {
-    if ((int)sets.size() > kMaxTakeSets)
-        return false;
-    int lastId = 0;
-    for (const auto& set : sets) {
-        if (set.id <= lastId || set.takes.size() < 2 || (int)set.takes.size() > TakeSet::kMaxTakes)
-            return false;
-        lastId = set.id;
-        if (set.soloTake < -1 || set.soloTake >= (int)set.takes.size())
-            return false;
-        for (const auto& t : set.takes)
-            if (!validTake(t))
-                return false;
-        double prevEnd = -1.0;
-        for (const auto& seg : set.comp) {
-            if (seg.take < 0 || seg.take >= (int)set.takes.size() || !finite(seg.startBeat) || !finite(seg.endBeat) ||
-                !(seg.endBeat > seg.startBeat) || seg.startBeat < prevEnd - kTol)
-                return false;
-            const auto& t = set.takes[(size_t)seg.take];
-            if (seg.startBeat < t.startBeat - kTol || seg.endBeat > t.endBeat() + kTol)
-                return false;
-            prevEnd = seg.endBeat;
-        }
-    }
-    return true;
-}
-
-juce::var writeTakeSets(const std::vector<TakeSet>& sets) {
-    juce::Array<juce::var> out;
-    for (const auto& set : sets) {
-        juce::DynamicObject::Ptr s = new juce::DynamicObject();
-        s->setProperty("id", set.id);
-        juce::Array<juce::var> takes;
-        for (const auto& t : set.takes) {
-            juce::DynamicObject::Ptr o = new juce::DynamicObject();
-            o->setProperty("assetRef", t.assetRef);
-            o->setProperty("sourceStartSeconds", t.sourceStartSeconds);
-            o->setProperty("startBeat", t.startBeat);
-            o->setProperty("lengthBeats", t.lengthBeats);
-            if (t.name.isNotEmpty())
-                o->setProperty("name", t.name);
-            takes.add(juce::var(o.get()));
-        }
-        s->setProperty("takes", takes);
-        juce::Array<juce::var> comp;
-        for (const auto& seg : set.comp) {
-            juce::DynamicObject::Ptr o = new juce::DynamicObject();
-            o->setProperty("startBeat", seg.startBeat);
-            o->setProperty("endBeat", seg.endBeat);
-            o->setProperty("take", seg.take);
-            comp.add(juce::var(o.get()));
-        }
-        s->setProperty("comp", comp);
-        if (set.soloTake >= 0) // left out when the composite plays, so older files stay byte-identical
-            s->setProperty("soloTake", set.soloTake);
-        out.add(juce::var(s.get()));
-    }
-    return out;
-}
-
-bool readTakeSets(const juce::var& v, std::vector<TakeSet>& out) {
-    out.clear();
-    if (v.isVoid())
-        return true;
-    const auto* list = v.getArray();
-    if (list == nullptr || list->size() > kMaxTakeSets)
-        return false;
-    for (const auto& sv : *list) {
-        auto* so = sv.getDynamicObject();
-        if (so == nullptr || !so->getProperty("id").isInt())
-            return false;
-        TakeSet set;
-        set.id = (int)so->getProperty("id");
-        const auto* takes = so->getProperty("takes").getArray();
-        const auto* comp = so->getProperty("comp").getArray();
-        if (takes == nullptr || comp == nullptr)
-            return false;
-        for (const auto& tv : *takes) {
-            auto* to = tv.getDynamicObject();
-            Take t;
-            if (to == nullptr || !to->getProperty("assetRef").isString() ||
-                !readNumber(to->getProperty("sourceStartSeconds"), t.sourceStartSeconds) ||
-                !readNumber(to->getProperty("startBeat"), t.startBeat) ||
-                !readNumber(to->getProperty("lengthBeats"), t.lengthBeats))
-                return false;
-            t.assetRef = to->getProperty("assetRef").toString();
-            if (to->hasProperty("name"))
-                t.name = to->getProperty("name").toString();
-            set.takes.push_back(std::move(t));
-        }
-        for (const auto& cv : *comp) {
-            auto* co = cv.getDynamicObject();
-            CompSegment seg;
-            if (co == nullptr || !readNumber(co->getProperty("startBeat"), seg.startBeat) ||
-                !readNumber(co->getProperty("endBeat"), seg.endBeat) || !co->getProperty("take").isInt())
-                return false;
-            seg.take = (int)co->getProperty("take");
-            set.comp.push_back(seg);
-        }
-        if (so->hasProperty("soloTake")) {
-            if (!so->getProperty("soloTake").isInt())
-                return false;
-            set.soloTake = (int)so->getProperty("soloTake");
-        }
-        out.push_back(std::move(set));
-    }
-    return validTakeSets(out);
-}
-
-} // namespace detail
-
-bool TimelineDoc::setTakeSets(TrackId track, std::vector<TakeSet> sets) {
-    auto* t = findTrack(track);
-    if (t == nullptr || t->kind != TrackKind::Audio || !detail::validTakeSets(sets))
-        return false;
-    if (t->takeSets == sets)
-        return true;
+TakeLaneId TimelineDoc::addTakeLane(TrackId trackId, const juce::String& name, int index) {
+    auto* track = findTrack(trackId);
+    if (track == nullptr || track->kind != TrackKind::Audio || track->freeze.active() ||
+        static_cast<int>(track->takeLanes.size()) >= Track::kMaxTakeLanes)
+        return {};
     return applyMutation([&] {
-        t->takeSets = std::move(sets);
+        const auto given = name.trim();
+        TakeLane lane{TakeLaneId{nextLaneId++}, given.isNotEmpty() ? given : freshTakeName(*track), {}};
+        const auto count = static_cast<int>(track->takeLanes.size());
+        const auto at = index < 0 ? count : std::min(index, count);
+        return track->takeLanes.insert(track->takeLanes.begin() + at, std::move(lane))->id;
+    });
+}
+
+ClipRow TimelineDoc::settleRow(ClipRow row) {
+    if (!row.isNewLane())
+        return row;
+    const auto lane = addTakeLane(row.track);
+    return lane.value != 0 ? ClipRow{row.track, lane} : row;
+}
+
+bool TimelineDoc::removeTakeLane(TakeLaneId id) {
+    Track* track = nullptr;
+    if (findTakeLane(id, &track) == nullptr)
+        return false;
+    return applyMutation([&] {
+        track->takeLanes.erase(track->takeLanes.begin() + indexIn(track->takeLanes, id));
+        if (track->soloLane == id)
+            track->soloLane = {};
         return true;
     });
+}
+
+bool TimelineDoc::moveTakeLane(TakeLaneId id, int newIndex) {
+    Track* track = nullptr;
+    if (findTakeLane(id, &track) == nullptr)
+        return false;
+    auto& lanes = track->takeLanes;
+    const auto from = indexIn(lanes, id);
+    const auto to = static_cast<std::ptrdiff_t>(std::clamp(newIndex, 0, static_cast<int>(lanes.size()) - 1));
+    if (from == to)
+        return false;
+    return applyMutation([&] {
+        if (from < to)
+            std::rotate(lanes.begin() + from, lanes.begin() + from + 1, lanes.begin() + to + 1);
+        else
+            std::rotate(lanes.begin() + to, lanes.begin() + from, lanes.begin() + from + 1);
+        return true;
+    });
+}
+
+bool TimelineDoc::setTakeLaneName(TakeLaneId id, const juce::String& name) {
+    const auto trimmed = name.trim();
+    auto* lane = findTakeLane(id);
+    if (lane == nullptr || trimmed.isEmpty())
+        return false;
+    if (lane->name == trimmed)
+        return true;
+    return applyMutation([&] {
+        lane->name = trimmed;
+        return true;
+    });
+}
+
+TakeLaneId TimelineDoc::duplicateTakeLane(TakeLaneId id) {
+    Track* track = nullptr;
+    const auto* lane = findTakeLane(id, &track);
+    if (lane == nullptr || static_cast<int>(track->takeLanes.size()) >= Track::kMaxTakeLanes)
+        return {};
+    return applyMutation([&] {
+        TakeLane copy{TakeLaneId{nextLaneId++}, freshTakeName(*track), lane->clips};
+        for (auto& clip : copy.clips)
+            clip.id = ClipId{nextClipId++};
+        const auto at = track->takeLanes.begin() + indexIn(track->takeLanes, id) + 1;
+        return track->takeLanes.insert(at, std::move(copy))->id;
+    });
+}
+
+bool TimelineDoc::setSoloTakeLane(TrackId trackId, TakeLaneId lane) {
+    auto* track = findTrack(trackId);
+    if (track == nullptr || track->freeze.active())
+        return false;
+    if (lane.isValid() && getTrackForTakeLane(lane) != track)
+        return false;
+    if (track->soloLane == lane)
+        return false;
+    return applyMutation([&] {
+        track->soloLane = lane;
+        return true;
+    });
+}
+
+bool TimelineDoc::setTakeLaneHeightScale(TrackId trackId, double scale) {
+    auto* track = findTrack(trackId);
+    if (track == nullptr || track->kind != TrackKind::Audio || !std::isfinite(scale))
+        return false;
+    const double clamped = std::clamp(scale, Track::kMinTakeLaneHeightScale, Track::kMaxHeightScale);
+    if (track->takeLaneHeightScale == clamped)
+        return false;
+    return applyMutation([&] {
+        track->takeLaneHeightScale = clamped;
+        return true;
+    });
+}
+
+bool TimelineDoc::clearTakeLanes(TrackId trackId) {
+    auto* track = findTrack(trackId);
+    if (track == nullptr || track->freeze.active() || track->takeLanes.empty())
+        return false;
+    return applyMutation([&] {
+        track->takeLanes.clear();
+        track->soloLane = {};
+        return true;
+    });
+}
+
+// ----------------------------------------------------------------------- comp --
+
+// The one writer of a comp: `takes` over [fromBeat, toBeat) into `played`, with `kept` beside it untouched.
+bool TimelineDoc::replacePlayedClips(Track& track, const std::vector<Clip>& kept, std::vector<Clip> played,
+                                     const std::vector<Clip>& takes, double fromBeat, double toBeat,
+                                     double secondsPerBeat, const TempoMapData* map) {
+    if (!isFiniteAtOrAfterZero(fromBeat) || !std::isfinite(toBeat) || !(toBeat > fromBeat) ||
+        !isFinitePositive(secondsPerBeat))
+        return false;
+    const auto firstFreshId = nextClipId;
+    const bool changed =
+        compInto(played, takes, fromBeat, toBeat, {secondsPerBeat, map}, [this] { return ClipId{nextClipId++}; });
+    if (!changed || static_cast<int>(played.size() + kept.size()) > kMaxClipsPerTrack) {
+        nextClipId = firstFreshId;
+        return false;
+    }
+    return applyMutation([&] {
+        played.insert(played.end(), kept.begin(), kept.end());
+        std::stable_sort(played.begin(), played.end(), clipLess);
+        track.clips = std::move(played);
+        return true;
+    });
+}
+
+bool TimelineDoc::compTakeLane(TakeLaneId id, double fromBeat, double toBeat, double secondsPerBeat,
+                               const TempoMapData* map) {
+    Track* track = nullptr;
+    const auto* lane = findTakeLane(id, &track);
+    return lane != nullptr &&
+           replacePlayedClips(*track, {}, track->clips, lane->clips, fromBeat, toBeat, secondsPerBeat, map);
+}
+
+bool TimelineDoc::playTakeClip(ClipId id, bool keepOwnClips, double secondsPerBeat, const TempoMapData* map) {
+    const auto row = getRowForClip(id);
+    Track* track = nullptr;
+    if (!row.isLane() || findTakeLane(row.lane, &track) == nullptr)
+        return false;
+    const Clip take = *getClip(id);
+    std::vector<Clip> kept;
+    std::vector<Clip> played;
+    for (const auto& clip : track->clips)
+        (keepOwnClips && !comesFromTakeLane(*track, clip) ? kept : played).push_back(clip);
+    return replacePlayedClips(*track, kept, std::move(played), {take}, take.startBeat,
+                              take.startBeat + take.lengthBeats, secondsPerBeat, map);
 }
 
 } // namespace synth

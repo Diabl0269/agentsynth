@@ -1,145 +1,212 @@
-// Concern: take comping's pure arithmetic (painting a comp, the clips that play it, cutting a loop recording into
-// passes) and the three document operations built on it. See TakeComp.h.
+// Concern: take comping's arithmetic (what a swipe does to the track's clips, which part of a take is playing, cutting
+// a loop recording into passes) and what a track plays while a lane is soloed. See TakeComp.h.
 #include "Timeline/TakeComp.h"
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace synth {
 
 namespace {
 constexpr double kEps = 1e-9;
+constexpr double kHalfCrossfade = kCompCrossfadeBeats / 2.0;
+constexpr double kSamePlaceSeconds = 0.0005;
 
-bool finiteRange(double a, double b) noexcept { return std::isfinite(a) && std::isfinite(b) && b > a; }
+double endOf(const Clip& clip) noexcept { return clip.startBeat + clip.lengthBeats; }
 
-// Neighbours of the same take join into one stretch, and a sliver too short to hold is dropped.
-std::vector<CompSegment> tidy(std::vector<CompSegment> in) {
-    std::vector<CompSegment> out;
-    for (const auto& seg : in) {
-        if (seg.endBeat - seg.startBeat <= kEps)
+bool overlaps(const Clip& a, const Clip& b) noexcept {
+    return a.startBeat < endOf(b) - kEps && b.startBeat < endOf(a) - kEps;
+}
+
+// Seconds of the clip's file between two beats.
+double sourceBetween(const Clip& clip, double fromBeat, double toBeat, const TakeTime& time) noexcept {
+    if (clip.sourceBpm > 0.0)
+        return (toBeat - fromBeat) * 60.0 / clip.sourceBpm;
+    return takeSecondsBetween(fromBeat, toBeat, time.secondsPerBeat, time.map);
+}
+
+// Whether the two clips play the same moment of the same file at `beat` (inside or beside both).
+bool samePlace(const Clip& a, const Clip& b, double beat, const TakeTime& time) noexcept {
+    return a.assetRef.isNotEmpty() && a.assetRef == b.assetRef && a.sourceBpm == b.sourceBpm &&
+           std::abs((a.sourceStartSeconds + sourceBetween(a, a.startBeat, beat, time)) -
+                    (b.sourceStartSeconds + sourceBetween(b, b.startBeat, beat, time))) < kSamePlaceSeconds;
+}
+
+void setStart(Clip& clip, double startBeat, const TakeTime& time) noexcept {
+    const double end = endOf(clip);
+    clip.sourceStartSeconds =
+        std::max(0.0, clip.sourceStartSeconds + sourceBetween(clip, clip.startBeat, startBeat, time));
+    clip.startBeat = startBeat;
+    clip.lengthBeats = end - startBeat;
+}
+
+// `clip` cut down to [fromBeat, toBeat); an edge that was cut loses its fade.
+Clip sliceOf(Clip clip, double fromBeat, double toBeat, const TakeTime& time) {
+    if (toBeat < endOf(clip) - kEps) {
+        clip.lengthBeats = toBeat - clip.startBeat;
+        clip.fadeOutBeats = 0.0;
+    }
+    if (fromBeat > clip.startBeat + kEps) {
+        setStart(clip, fromBeat, time);
+        clip.fadeInBeats = 0.0;
+    }
+    return clip;
+}
+
+// Already playing this stretch, and nothing else with it.
+bool playsAlready(const std::vector<Clip>& played, const Clip& take, double from, double to, const TakeTime& time) {
+    double reached = from + kHalfCrossfade;
+    for (const auto& clip : played) {
+        if (endOf(clip) <= from + kHalfCrossfade + kEps || clip.startBeat >= to - kHalfCrossfade - kEps)
             continue;
-        if (!out.empty() && out.back().take == seg.take && std::abs(out.back().endBeat - seg.startBeat) <= kEps)
-            out.back().endBeat = seg.endBeat;
-        else
-            out.push_back(seg);
+        if (clip.muted || clip.gainDb != take.gainDb || clip.startBeat > reached + kEps ||
+            !samePlace(clip, take, clip.startBeat, time))
+            return false;
+        reached = std::max(reached, endOf(clip));
+    }
+    return reached >= to - kHalfCrossfade - kEps;
+}
+
+// What is left of the played clips around a cleared stretch, and how much sound each side has under the cut.
+struct Cleared {
+    std::vector<Clip> clips;
+    double roomBefore = 0.0;
+    double roomAfter = 0.0;
+};
+
+// A piece no longer than a crossfade is what an earlier seam left reaching over the cut, so it goes too.
+Cleared clearStretch(const std::vector<Clip>& played, double from, double to, const TakeTime& time,
+                     const std::function<ClipId()>& freshId) {
+    Cleared out;
+    for (const auto& clip : played) {
+        if (endOf(clip) <= from + kEps || clip.startBeat >= to - kEps) {
+            out.clips.push_back(clip);
+            continue;
+        }
+        const bool before = from - clip.startBeat > kCompCrossfadeBeats + kEps;
+        const bool after = endOf(clip) - to > kCompCrossfadeBeats + kEps;
+        if (before) {
+            out.clips.push_back(sliceOf(clip, clip.startBeat, from, time));
+            out.roomBefore = std::max(out.roomBefore, endOf(clip) - from);
+        }
+        if (after) {
+            auto piece = sliceOf(clip, to, endOf(clip), time);
+            if (before)
+                piece.id = freshId();
+            out.clips.push_back(std::move(piece));
+            out.roomAfter = std::max(out.roomAfter, to - clip.startBeat);
+        }
     }
     return out;
 }
 
-const TakeSet* findSet(const TimelineDoc& doc, TrackId track, int setId) {
-    const auto* t = doc.getTrack(track);
-    if (t == nullptr)
-        return nullptr;
-    for (const auto& set : t->takeSets)
-        if (set.id == setId)
-            return &set;
-    return nullptr;
+bool joins(const Clip& a, const Clip& b, double beat, const TakeTime& time) noexcept {
+    return !a.muted && !b.muted && a.gainDb == b.gainDb && samePlace(a, b, beat, time);
 }
 
-// Replaces what the track plays for `set` with the clips of its current comp. Callers hold a NotificationBatch.
-void rematerialise(TimelineDoc& doc, TrackId track, const TakeSet& set, double secondsPerBeat,
-                   const TempoMapData* map) {
-    std::vector<ClipId> stale;
-    if (const auto* t = doc.getTrack(track))
-        for (const auto& clip : t->clips)
-            if (isCompClipOf(set, clip.assetRef, clip.startBeat))
-                stale.push_back(clip.id);
-    for (const auto id : stale)
-        doc.removeClip(id);
-    for (const auto& spec : compClips(set, secondsPerBeat, map)) {
-        const auto& take = set.takes[(size_t)spec.take];
-        const auto id = doc.addClip(track, spec.startBeat, spec.lengthBeats,
-                                    take.name.isNotEmpty() ? take.name : "Take " + juce::String(spec.take + 1));
-        if (id.isValid())
-            doc.setClipAsset(id, take.assetRef, spec.sourceStartSeconds);
-    }
+// Half the overlap at a seam: never past either side's own sound, never more than a quarter of either clip.
+double seamHalf(const Clip& a, const Clip& b, double roomA, double roomB) noexcept {
+    return std::max(0.0, std::min({kHalfCrossfade, roomA, roomB, a.lengthBeats / 4.0, b.lengthBeats / 4.0}));
 }
+
+// Puts `piece`, a stretch of `take`, into the cleared place: joined to a neighbour that plays on in the same file,
+// else overlapping it a little so the two crossfade.
+void placePiece(Cleared& cleared, Clip piece, const Clip& take, const TakeTime& time) {
+    const double from = piece.startBeat;
+    const double to = endOf(piece);
+    auto& clips = cleared.clips;
+    const auto neighbour = [&](auto&& touches) {
+        return std::find_if(clips.begin(), clips.end(), [&](const Clip& c) { return !c.muted && touches(c); });
+    };
+    if (const auto it = neighbour([&](const Clip& c) { return std::abs(endOf(c) - from) <= kEps; });
+        it != clips.end()) {
+        if (joins(*it, piece, from, time)) {
+            auto whole = *it;
+            whole.lengthBeats = to - whole.startBeat;
+            whole.fadeOutBeats = piece.fadeOutBeats;
+            piece = std::move(whole);
+            clips.erase(it);
+        } else {
+            const double half = seamHalf(*it, piece, cleared.roomBefore, from - take.startBeat);
+            it->lengthBeats += half;
+            setStart(piece, from - half, time);
+        }
+    }
+    if (const auto it = neighbour([&](const Clip& c) { return std::abs(c.startBeat - to) <= kEps; });
+        it != clips.end()) {
+        if (joins(*it, piece, to, time)) {
+            piece.lengthBeats = endOf(*it) - piece.startBeat;
+            piece.fadeOutBeats = it->fadeOutBeats;
+            clips.erase(it);
+        } else {
+            const double half = seamHalf(piece, *it, endOf(take) - to, cleared.roomAfter);
+            piece.lengthBeats += half;
+            setStart(*it, to - half, time);
+        }
+    }
+    clips.push_back(std::move(piece));
+}
+
+bool startsBefore(const Clip& a, const Clip& b) noexcept { return a.startBeat < b.startBeat; }
 } // namespace
 
-std::vector<CompSegment> paintComp(const std::vector<CompSegment>& comp, const std::vector<Take>& takes,
-                                   double fromBeat, double toBeat, int take) {
-    if (take < 0 || take >= (int)takes.size() || !finiteRange(fromBeat, toBeat))
-        return comp;
-    const auto& span = takes[(size_t)take];
-    const double a = std::max(fromBeat, span.startBeat);
-    const double b = std::min(toBeat, span.endBeat());
-    if (b - a <= kEps)
-        return comp;
-    std::vector<CompSegment> out;
-    bool placed = false;
-    for (const auto& seg : comp) {
-        if (seg.endBeat <= a + kEps || seg.startBeat >= b - kEps) {
-            if (!placed && seg.startBeat >= b - kEps) {
-                out.push_back({a, b, take});
-                placed = true;
-            }
-            out.push_back(seg);
+bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double fromBeat, double toBeat,
+              const TakeTime& time, const std::function<ClipId()>& freshId) {
+    bool changed = false;
+    for (const auto& take : lane) {
+        const double from = std::max(fromBeat, take.startBeat);
+        const double to = std::min(toBeat, endOf(take));
+        if (to - from <= kEps || playsAlready(played, take, from, to, time))
             continue;
-        }
-        if (seg.startBeat < a - kEps)
-            out.push_back({seg.startBeat, a, seg.take});
-        if (!placed) {
-            out.push_back({a, b, take});
-            placed = true;
-        }
-        if (seg.endBeat > b + kEps)
-            out.push_back({b, seg.endBeat, seg.take});
+        auto piece = sliceOf(take, from, to, time);
+        piece.id = freshId();
+        piece.muted = false;
+        piece.linkGroup = 0;
+        auto cleared = clearStretch(played, from, to, time, freshId);
+        placePiece(cleared, std::move(piece), take, time);
+        std::stable_sort(cleared.clips.begin(), cleared.clips.end(), startsBefore);
+        played = std::move(cleared.clips);
+        changed = true;
     }
-    if (!placed)
-        out.push_back({a, b, take});
-    out = tidy(std::move(out));
-    return out == comp ? comp : out;
+    return changed;
 }
 
-std::vector<CompSegment> initialComp(const std::vector<Take>& takes) {
-    std::vector<CompSegment> comp;
-    for (int i = 0; i < (int)takes.size(); ++i)
-        comp = paintComp(comp, takes, takes[(size_t)i].startBeat, takes[(size_t)i].endBeat(), i);
-    return comp;
+std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time) {
+    if (track.soloLane.isValid())
+        return lane.id == track.soloLane && !clip.muted ? std::vector<LitSpan>{{clip.startBeat, endOf(clip)}}
+                                                        : std::vector<LitSpan>{};
+    std::vector<LitSpan> out;
+    for (const auto& played : track.clips) {
+        if (played.muted || !overlaps(played, clip))
+            continue;
+        const LitSpan span{std::max(played.startBeat, clip.startBeat), std::min(endOf(played), endOf(clip))};
+        if (!samePlace(played, clip, span.startBeat, time))
+            continue;
+        if (!out.empty() && span.startBeat <= out.back().endBeat + kEps)
+            out.back().endBeat = std::max(out.back().endBeat, span.endBeat);
+        else
+            out.push_back(span);
+    }
+    return out;
+}
+
+bool comesFromTakeLane(const Track& track, const Clip& clip) noexcept {
+    if (clip.assetRef.isEmpty())
+        return false;
+    for (const auto& lane : track.takeLanes)
+        for (const auto& take : lane.clips)
+            if (take.assetRef == clip.assetRef && overlaps(take, clip))
+                return true;
+    return false;
 }
 
 double takeSecondsBetween(double fromBeat, double toBeat, double secondsPerBeat, const TempoMapData* map) noexcept {
     if (map != nullptr && map->hasTempoChanges())
         return map->secondsFromBeat(toBeat) - map->secondsFromBeat(fromBeat);
     return (toBeat - fromBeat) * secondsPerBeat;
-}
-
-std::vector<CompClip> compClips(const TakeSet& set, double secondsPerBeat, const TempoMapData* map) {
-    std::vector<CompClip> out;
-    const auto n = set.comp.size();
-    // Half the crossfade at the seam after segment i; 0 when the next stretch is not an adjacent other take, or when
-    // either take has no audio on its far side of the seam.
-    const auto seamHalf = [&](size_t i) {
-        if (i + 1 >= n)
-            return 0.0;
-        const auto& a = set.comp[i];
-        const auto& b = set.comp[i + 1];
-        if (a.take == b.take || std::abs(a.endBeat - b.startBeat) > kEps)
-            return 0.0;
-        const double room = std::min({a.endBeat - a.startBeat, b.endBeat - b.startBeat}) / 4.0;
-        const double audio = std::min(set.takes[(size_t)a.take].endBeat() - a.endBeat,
-                                      b.startBeat - set.takes[(size_t)b.take].startBeat);
-        return std::max(0.0, std::min({kCompCrossfadeBeats / 2.0, room, audio}));
-    };
-    for (size_t i = 0; i < n; ++i) {
-        const auto& seg = set.comp[i];
-        const auto& take = set.takes[(size_t)seg.take];
-        const double start = seg.startBeat - (i > 0 ? seamHalf(i - 1) : 0.0);
-        const double end = seg.endBeat + seamHalf(i);
-        out.push_back({start, end - start,
-                       take.sourceStartSeconds + takeSecondsBetween(take.startBeat, start, secondsPerBeat, map),
-                       seg.take});
-    }
-    return out;
-}
-
-int takeAtBeat(const TakeSet& set, double beat) noexcept {
-    for (const auto& seg : set.comp)
-        if (beat >= seg.startBeat && beat < seg.endBeat)
-            return seg.take;
-    return -1;
 }
 
 // The cuts are measured in file time. At one tempo that is beats times a constant, so the arithmetic stays in beats;
@@ -186,131 +253,110 @@ std::vector<PassSpan> splitIntoPasses(double clipStartBeat, double clipLengthBea
     return out.size() > 1 ? out : std::vector<PassSpan>{whole};
 }
 
-bool isCompClipOf(const TakeSet& set, const juce::String& assetRef, double startBeat) noexcept {
-    if (startBeat < set.startBeat() - kCompCrossfadeBeats - kEps || startBeat > set.endBeat() + kEps)
+bool silencedBySoloLane(const Track& track, const Clip& clip) noexcept {
+    if (!track.soloLane.isValid())
         return false;
-    return std::any_of(set.takes.begin(), set.takes.end(), [&](const Take& t) { return t.assetRef == assetRef; });
+    if (comesFromTakeLane(track, clip))
+        return true;
+    for (const auto& lane : track.takeLanes)
+        if (lane.id == track.soloLane)
+            return std::any_of(lane.clips.begin(), lane.clips.end(),
+                               [&](const Clip& take) { return !take.muted && overlaps(take, clip); });
+    return false;
 }
 
-const TakeSet* soloedSetOf(const Track& track, const Clip& clip) noexcept {
-    for (const auto& set : track.takeSets)
-        if (set.soloTake >= 0 && isCompClipOf(set, clip.assetRef, clip.startBeat))
-            return &set;
-    return nullptr;
-}
-
-juce::String takeClipName(const TakeSet& set, int take) {
-    const auto& name = set.takes[(size_t)take].name;
-    return name.isNotEmpty() ? name : "Take " + juce::String(take + 1);
-}
-
-Clip soloClipOf(const Track& track, const TakeSet& set) {
-    const auto& take = set.takes[(size_t)set.soloTake];
-    Clip out;
-    const Clip* first = nullptr;
-    const Clip* last = nullptr;
-    std::int64_t maxId = 0;
-    for (const auto& clip : track.clips) {
-        maxId = std::max(maxId, clip.id.value);
-        if (!isCompClipOf(set, clip.assetRef, clip.startBeat))
-            continue;
-        first = first != nullptr ? first : &clip;
-        last = &clip;
-    }
-    if (first != nullptr) {
-        out = *first;
-        out.fadeOutBeats = last->fadeOutBeats;
-        out.muted = first->muted;
-    } else {
-        out.id = ClipId{maxId + 1};
-    }
-    out.name = takeClipName(set, set.soloTake);
-    out.assetRef = take.assetRef;
-    out.startBeat = take.startBeat;
-    out.lengthBeats = take.lengthBeats;
-    out.sourceStartSeconds = take.sourceStartSeconds;
-    return out;
+const std::vector<Clip>& rowClipsOf(const Track& track, const Clip& clip) noexcept {
+    for (const auto& lane : track.takeLanes)
+        for (const auto& other : lane.clips)
+            if (other.id == clip.id)
+                return lane.clips;
+    return track.clips;
 }
 
 juce::String clipLabelOf(const Track& track, const Clip& clip) {
-    const auto* set = clip.assetRef.isEmpty() ? nullptr : soloedSetOf(track, clip);
-    return set != nullptr ? takeClipName(*set, set->soloTake) + " (solo)" : clip.name;
+    if (silencedBySoloLane(track, clip))
+        for (const auto& lane : track.takeLanes)
+            if (lane.id == track.soloLane)
+                return lane.name + " (solo)";
+    return clip.name;
 }
 
 std::vector<Clip> clipsAsPlayed(const Track& track) {
     std::vector<Clip> out;
-    std::vector<Clip> solos;
-    for (const auto& set : track.takeSets)
-        if (set.soloTake >= 0)
-            solos.push_back(soloClipOf(track, set));
     for (const auto& clip : track.clips)
-        if (solos.empty() || soloedSetOf(track, clip) == nullptr)
+        if (!silencedBySoloLane(track, clip))
             out.push_back(clip);
-    if (solos.empty())
-        return out;
-    out.insert(out.end(), solos.begin(), solos.end());
-    std::stable_sort(out.begin(), out.end(), [](const Clip& a, const Clip& b) { return a.startBeat < b.startBeat; });
+    for (const auto& lane : track.takeLanes)
+        if (track.soloLane.isValid() && lane.id == track.soloLane) {
+            out.insert(out.end(), lane.clips.begin(), lane.clips.end());
+            std::stable_sort(out.begin(), out.end(), startsBefore);
+        }
     return out;
 }
 
-bool toggleSoloTake(TimelineDoc& doc, TrackId track, int setId, int take) {
-    const auto* found = findSet(doc, track, setId);
-    if (found == nullptr || take < 0 || take >= (int)found->takes.size())
-        return false;
-    auto sets = doc.getTrack(track)->takeSets;
-    for (auto& s : sets)
-        if (s.id == setId)
-            s.soloTake = s.soloTake == take ? -1 : take;
-    return doc.setTakeSets(track, std::move(sets));
+namespace {
+
+// The lanes the passes go to, one each, going down from `first`: a lane with nothing in the pass's bars, else a new
+// one (an invalid id). At the lane cap the oldest passes are left without one.
+std::vector<TakeLaneId> lanesForTakes(const Track& track, const std::vector<Take>& takes, size_t first) {
+    std::vector<TakeLaneId> out;
+    size_t at = first;
+    for (const auto& take : takes) {
+        const auto isFree = [&](const TakeLane& lane) {
+            return std::none_of(lane.clips.begin(), lane.clips.end(), [&](const Clip& c) {
+                return c.startBeat < take.endBeat() - kEps && take.startBeat < endOf(c) - kEps;
+            });
+        };
+        while (at < track.takeLanes.size() && !isFree(track.takeLanes[at]))
+            ++at;
+        out.push_back(at < track.takeLanes.size() ? track.takeLanes[at].id : TakeLaneId{});
+        ++at;
+    }
+    return out;
 }
 
-int addTakeSet(TimelineDoc& doc, TrackId track, std::vector<Take> takes, double secondsPerBeat,
-               const TempoMapData* map) {
-    const auto* t = doc.getTrack(track);
-    if (t == nullptr || t->kind != TrackKind::Audio || takes.size() < 2 || (int)takes.size() > TakeSet::kMaxTakes)
-        return 0;
-    TakeSet set;
-    for (const auto& s : t->takeSets)
-        set.id = std::max(set.id, s.id);
-    ++set.id;
-    set.takes = std::move(takes);
-    set.comp = initialComp(set.takes);
-    auto sets = t->takeSets;
-    sets.push_back(set);
-    TimelineDoc::NotificationBatch batch(doc);
-    if (!doc.setTakeSets(track, std::move(sets)))
-        return 0;
-    rematerialise(doc, track, set, secondsPerBeat, map);
-    return set.id;
-}
+} // namespace
 
-bool swipeTakeComp(TimelineDoc& doc, TrackId track, int setId, double fromBeat, double toBeat, int take,
-                   double secondsPerBeat, const TempoMapData* map) {
-    const auto* found = findSet(doc, track, setId);
-    if (found == nullptr)
+bool addTakes(TimelineDoc& doc, TrackId trackId, std::vector<Take> takes, const TakeTime& time, TakeLaneId firstLane) {
+    const auto* track = doc.getTrack(trackId);
+    if (track == nullptr || track->kind != TrackKind::Audio || track->freeze.active() || takes.empty())
         return false;
-    TakeSet set = *found;
-    set.comp = paintComp(set.comp, set.takes, fromBeat, toBeat, take);
-    if (set.comp == found->comp)
+    for (const auto& take : takes)
+        if (take.assetRef.isEmpty() || !TimelineDoc::isValidAssetRef(take.assetRef) || !(take.lengthBeats > 0.0) ||
+            !(take.startBeat >= 0.0) || !(take.sourceStartSeconds >= 0.0))
+            return false;
+    size_t first = 0;
+    for (size_t i = 0; i < track->takeLanes.size(); ++i)
+        if (track->takeLanes[i].id == firstLane)
+            first = i;
+    auto lanes = lanesForTakes(*track, takes, first);
+    const auto fresh = (size_t)std::count(lanes.begin(), lanes.end(), TakeLaneId{});
+    const auto room = (size_t)Track::kMaxTakeLanes - track->takeLanes.size();
+    if (fresh > room) {
+        const auto extra = (std::ptrdiff_t)std::min(fresh - room, takes.size());
+        takes.erase(takes.begin(), takes.begin() + extra); // the oldest passes
+        lanes.erase(lanes.end() - extra, lanes.end());
+    }
+    if (takes.empty())
         return false;
-    auto sets = doc.getTrack(track)->takeSets;
-    for (auto& s : sets)
-        if (s.id == setId)
-            s = set;
+
     TimelineDoc::NotificationBatch batch(doc);
-    if (!doc.setTakeSets(track, std::move(sets)))
-        return false;
-    rematerialise(doc, track, set, secondsPerBeat, map);
+    for (size_t i = 0; i < takes.size(); ++i) {
+        const auto lane = lanes[i].isValid() ? lanes[i] : doc.addTakeLane(trackId);
+        const auto* row = doc.getTakeLane(lane);
+        const auto id = row != nullptr ? doc.addClip({trackId, lane}, takes[i].startBeat, takes[i].lengthBeats,
+                                                     takes[i].name.isNotEmpty() ? takes[i].name : row->name)
+                                       : ClipId{};
+        if (!id.isValid() || !doc.setClipAsset(id, takes[i].assetRef, takes[i].sourceStartSeconds))
+            continue;
+        doc.playTakeClip(id, true, time.secondsPerBeat, time.map);
+    }
     return true;
 }
 
-bool keepTakeComposite(TimelineDoc& doc, TrackId track, int setId) {
-    if (findSet(doc, track, setId) == nullptr)
-        return false;
-    auto sets = doc.getTrack(track)->takeSets;
-    sets.erase(std::remove_if(sets.begin(), sets.end(), [setId](const TakeSet& s) { return s.id == setId; }),
-               sets.end());
-    return doc.setTakeSets(track, std::move(sets));
+bool toggleSoloLane(TimelineDoc& doc, TakeLaneId lane) {
+    const auto* track = doc.getTrackForTakeLane(lane);
+    return track != nullptr && doc.setSoloTakeLane(track->id, track->soloLane == lane ? TakeLaneId{} : lane);
 }
 
 } // namespace synth

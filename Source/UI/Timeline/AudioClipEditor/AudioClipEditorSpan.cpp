@@ -10,8 +10,8 @@ constexpr double kBeatTolerance = 1.0e-6; // a rounding error left by a cut or a
 constexpr double kSourceToleranceSeconds = 1.0e-4;
 } // namespace
 
-AudioClipSpan of(synth::TrackId track, const synth::Clip& clip) noexcept {
-    return {track, clip.startBeat, clip.startBeat + clip.lengthBeats};
+AudioClipSpan of(synth::ClipRow row, const synth::Clip& clip) noexcept {
+    return {row.track, clip.startBeat, clip.startBeat + clip.lengthBeats, {}, row.lane};
 }
 
 namespace {
@@ -21,12 +21,18 @@ bool contains(const std::vector<synth::ClipId>& ids, synth::ClipId id) noexcept 
 } // namespace
 
 const synth::Clip* clipIn(const synth::Track& track, synth::ClipId id) noexcept {
-    const auto it = std::find_if(track.clips.begin(), track.clips.end(), [id](const auto& c) { return c.id == id; });
-    return it != track.clips.end() ? &*it : nullptr;
+    const auto in = [id](const std::vector<synth::Clip>& clips) -> const synth::Clip* {
+        const auto it = std::find_if(clips.begin(), clips.end(), [id](const auto& c) { return c.id == id; });
+        return it != clips.end() ? &*it : nullptr;
+    };
+    const auto* found = in(track.clips);
+    for (std::size_t i = 0; found == nullptr && i < track.takeLanes.size(); ++i)
+        found = in(track.takeLanes[i].clips);
+    return found;
 }
 
-AudioClipSpan opened(const synth::TimelineDoc& doc, synth::TrackId track, const synth::Clip& clip) {
-    auto span = of(track, clip);
+AudioClipSpan opened(const synth::TimelineDoc& doc, synth::ClipRow row, const synth::Clip& clip) {
+    auto span = of(row, clip);
     for (const auto id : piecesIn(doc, span))
         if (!(id == clip.id))
             span.outsiders.push_back(id);
@@ -40,13 +46,10 @@ bool holds(const AudioClipSpan& span, const synth::Clip& clip) noexcept {
 
 std::vector<synth::ClipId> piecesIn(const synth::TimelineDoc& doc, const AudioClipSpan& span) {
     std::vector<const synth::Clip*> found;
-    for (const auto& track : doc.getTracks()) {
-        if (track.id.value != span.track.value)
-            continue;
-        for (const auto& clip : track.clips)
+    if (const auto* clips = doc.getRowClips(span.row()))
+        for (const auto& clip : *clips)
             if (!clip.assetRef.isEmpty() && holds(span, clip) && !contains(span.outsiders, clip.id))
                 found.push_back(&clip);
-    }
     std::stable_sort(found.begin(), found.end(), [](auto* a, auto* b) { return a->startBeat < b->startBeat; });
     std::vector<synth::ClipId> ids;
     for (const auto* clip : found)
@@ -58,10 +61,7 @@ namespace {
 // Drops the outsiders that are gone (an undo can hand a freed id to a new cut) and marks the newcomers that lie over a
 // piece.
 void refreshOutsiders(const synth::TimelineDoc& doc, AudioClipSpan& span, const std::vector<synth::ClipId>& known) {
-    std::erase_if(span.outsiders, [&](auto id) {
-        const auto* track = doc.getTrackForClip(id);
-        return track == nullptr || track->id.value != span.track.value;
-    });
+    std::erase_if(span.outsiders, [&](auto id) { return !(doc.getRowForClip(id) == span.row()); });
     for (const auto id : piecesIn(doc, span)) {
         if (contains(known, id))
             continue;
@@ -81,10 +81,9 @@ void refreshOutsiders(const synth::TimelineDoc& doc, AudioClipSpan& span, const 
 Followed follow(const synth::TimelineDoc& doc, AudioClipSpan span, synth::ClipId current, double currentStart,
                 const std::vector<synth::ClipId>& known) {
     const auto* clip = doc.getClip(current);
-    const auto* track = doc.getTrackForClip(current);
-    if (clip != nullptr && track != nullptr && !clip->assetRef.isEmpty() &&
-        (track->id.value != span.track.value || !holds(span, *clip)))
-        span = opened(doc, track->id, *clip);
+    const auto row = doc.getRowForClip(current);
+    if (clip != nullptr && !clip->assetRef.isEmpty() && (!(row == span.row()) || !holds(span, *clip)))
+        span = opened(doc, row, *clip);
     else
         refreshOutsiders(doc, span, known);
     const auto pieces = piecesIn(doc, span);
@@ -137,10 +136,8 @@ bool hasRoomToCut(const synth::TimelineDoc& doc, const AudioClipSpan& span, cons
         const auto cuts = cutsOf(*doc.getClip(id), part);
         added += (cuts.overlaps && cuts.atStart ? 1 : 0) + (cuts.overlaps && cuts.atEnd ? 1 : 0);
     }
-    for (const auto& track : doc.getTracks())
-        if (track.id.value == span.track.value)
-            return (int)track.clips.size() + added <= synth::TimelineDoc::kMaxClipsPerTrack;
-    return false;
+    const auto* clips = doc.getRowClips(span.row());
+    return clips != nullptr && (int)clips->size() + added <= synth::TimelineDoc::kMaxClipsPerTrack;
 }
 
 // An edge that all but sits on a piece's own edge is moved right off the piece, so no sliver is ever cut.

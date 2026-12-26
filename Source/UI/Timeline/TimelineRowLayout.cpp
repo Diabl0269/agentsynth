@@ -7,7 +7,8 @@
 namespace synth::ui {
 
 TimelineRowLayout::TimelineRowLayout(int trackCount, int clipRowHeight, const std::vector<int>& extraBelow,
-                                     const std::vector<int>& rowHeightOverride)
+                                     const std::vector<int>& rowHeightOverride,
+                                     const std::vector<std::vector<LaneSlot>>& laneHeights)
     : trackCount_(std::max(0, trackCount))
     , rowHeight_(std::max(0, clipRowHeight)) {
     extras_.assign((size_t)trackCount_, 0);
@@ -24,6 +25,41 @@ TimelineRowLayout::TimelineRowLayout(int trackCount, int clipRowHeight, const st
         top += heights_[(size_t)i] + extras_[(size_t)i];
     }
     tops_.push_back(top);
+    laneHeights_ = laneHeights;
+    laneHeights_.resize((size_t)trackCount_);
+    for (int i = 0; i < trackCount_; ++i)
+        for (int lane = -1; lane < laneCount(i); ++lane)
+            rows_.push_back({i, lane});
+}
+
+int TimelineRowLayout::laneCount(int trackIndex) const noexcept {
+    return juce::isPositiveAndBelow(trackIndex, trackCount_) ? (int)laneHeights_[(size_t)trackIndex].size() : 0;
+}
+
+int TimelineRowLayout::rowTop(RowRef row) const noexcept {
+    int top = trackTop(row.track);
+    if (!row.isLane())
+        return top;
+    top += trackRowHeight(row.track);
+    const int count = laneCount(row.track);
+    for (int i = 0; i < std::min(row.lane, count); ++i)
+        top += laneHeights_[(size_t)row.track][(size_t)i].total();
+    if (row.lane < count) {
+        const auto& slot = laneHeights_[(size_t)row.track][(size_t)row.lane];
+        top += slot.gapAbove + slot.offset;
+    }
+    return top;
+}
+
+int TimelineRowLayout::rowHeight(RowRef row) const noexcept {
+    if (!row.isLane())
+        return trackRowHeight(row.track);
+    return row.lane < laneCount(row.track) ? laneHeights_[(size_t)row.track][(size_t)row.lane].height : 0;
+}
+
+int TimelineRowLayout::indexOfRow(RowRef row) const noexcept {
+    const auto it = std::find(rows_.begin(), rows_.end(), row);
+    return it == rows_.end() ? -1 : (int)(it - rows_.begin());
 }
 
 int TimelineRowLayout::trackRowHeight(int trackIndex) const noexcept {
@@ -53,30 +89,40 @@ TimelineRowLayout::Hit TimelineRowLayout::hitAtY(int y) const noexcept {
     // First top strictly greater than y, minus one, is the track whose span holds y.
     const auto it = std::upper_bound(tops_.begin(), tops_.begin() + trackCount_, y);
     const int index = (int)(it - tops_.begin()) - 1;
-    return {index, y - tops_[(size_t)index] < heights_[(size_t)index]};
+    int into = y - tops_[(size_t)index] - heights_[(size_t)index];
+    Hit hit{index, into < 0};
+    for (int lane = 0; into >= 0 && lane < laneCount(index); ++lane) {
+        into -= laneHeights_[(size_t)index][(size_t)lane].total();
+        if (into < 0)
+            hit.lane = lane;
+    }
+    return hit;
 }
 
-int TimelineRowLayout::trackIndexNearestTop(int fromTrack, int dy) const noexcept {
-    if (trackCount_ == 0 || !juce::isPositiveAndBelow(fromTrack, trackCount_))
+int TimelineRowLayout::rowIndexNearestTop(int fromIndex, int dy) const noexcept {
+    const int count = (int)rows_.size();
+    if (!juce::isPositiveAndBelow(fromIndex, count))
         return -1;
     if (dy == 0)
-        return fromTrack;
-    const long target = (long)trackTop(fromTrack) + dy;
+        return fromIndex;
+    const long target = (long)rowTop(rows_[(size_t)fromIndex]) + dy;
+    const auto topOf = [&](int index) {
+        return (long)(juce::isPositiveAndBelow(index, count) ? rowTop(rows_[(size_t)index])
+                                                             : trackTop(index < 0 ? -1 : trackCount_));
+    };
     // Candidates include the virtual rows just outside the list so a drag nearer to "off the end"
     // than to the last row reports "none" rather than clamping onto an edge row.
     int best = -1;
-    long bestDistance = 0;
-    for (int i = -1; i <= trackCount_; ++i) {
-        const long distance = std::labs((long)trackTop(i) - target);
-        const bool closer = best == -2 || distance < bestDistance;
+    long bestDistance = std::labs(topOf(-1) - target);
+    for (int i = 0; i <= count; ++i) {
+        const long distance = std::labs(topOf(i) - target);
         // A tie goes further along the drag direction: later rows when dragging down, earlier up.
-        const bool tieWins = distance == bestDistance && ((dy > 0) == (i > best));
-        if (i == -1 || closer || tieWins) {
+        if (distance < bestDistance || (distance == bestDistance && dy > 0)) {
             best = i;
             bestDistance = distance;
         }
     }
-    return juce::isPositiveAndBelow(best, trackCount_) ? best : -1;
+    return best < count ? best : -1;
 }
 
 // A zoom rescales clip rows and lane rows by the same factor but leaves fixed-height rows (the

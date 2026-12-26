@@ -66,7 +66,7 @@ public:
     static juce::Array<TemplateInfo> list(const juce::File& dir);
 
     /** The timeline of a template: every track with its kind, name, colour, input and automation lanes, but no clips,
-     *  take sets, frozen audio, automation points, markers or sections (the song's own timed content), and nothing
+     *  take lanes, frozen audio, automation points, markers or sections (the song's own timed content), and nothing
      *  soloed or armed. With `keepClips` the clips, points, markers and sections stay. */
     static juce::var templateTimelineVar(const TimelineDoc& timeline, bool keepClips);
 

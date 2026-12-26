@@ -5,6 +5,7 @@
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h"
 
@@ -76,8 +77,8 @@ void TimelineClipLaneArea::addTestModeProbe() {
         juce::StringArray shapes;
         juce::StringArray drawn;
         if (doc_ != nullptr)
-            for (const auto& track : doc_->getTracks())
-                for (const auto& clip : track.clips) {
+            for (const auto& row : everyClipRowOf(*doc_))
+                for (const auto& clip : *row.clips) {
                     juce::StringArray pitches;
                     for (const auto& note : clip.notes)
                         pitches.add(juce::String(note.pitch));
@@ -130,17 +131,17 @@ void TimelineClipLaneArea::addTestModeProbe() {
         // `clipEdgeRamps`, "Clip 1:in=0,out=1": which edges play the automatic ramp (AudioClipEdgeDeclick.h).
         juce::StringArray edges;
         if (doc_ != nullptr)
-            for (const auto& track : doc_->getTracks())
-                for (const auto& clip : track.clips)
+            for (const auto& row : everyClipRowOf(*doc_))
+                for (const auto& clip : *row.clips)
                     if (clip.assetRef.isNotEmpty()) {
-                        const auto ramps = const_cast<TimelineClipLaneArea*>(this)->clipEdgeRamps(track, clip);
+                        const auto ramps = const_cast<TimelineClipLaneArea*>(this)->clipEdgeRamps(*row.track, clip);
                         edges.add(clip.name + ":in=" + (ramps.inBeats > 0.0 ? "1" : "0") +
                                   ",out=" + (ramps.outBeats > 0.0 ? "1" : "0"));
                     }
         into.setProperty("clipEdgeRamps", edges.joinIntoString(";"));
         if (doc_ != nullptr)
-            for (const auto& track : doc_->getTracks())
-                for (const auto& clip : track.clips)
+            for (const auto& row : everyClipRowOf(*doc_))
+                for (const auto& clip : *row.clips)
                     if (clip.assetRef.isNotEmpty())
                         mix.add(clip.name + ":fadeIn=" + juce::String(clip.fadeInBeats, 3) + ",fadeOut=" +
                                 juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1));
@@ -148,8 +149,8 @@ void TimelineClipLaneArea::addTestModeProbe() {
         into.setProperty("handleReadout", handles_->readout());
         juce::StringArray selected;
         if (doc_ != nullptr)
-            for (const auto& track : doc_->getTracks())
-                for (const auto& clip : track.clips)
+            for (const auto& row : everyClipRowOf(*doc_))
+                for (const auto& clip : *row.clips)
                     if (selection_.contains(clip.id))
                         selected.add(clip.name);
         into.setProperty("selectedClips", selected.joinIntoString(";"));

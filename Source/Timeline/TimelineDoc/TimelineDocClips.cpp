@@ -13,14 +13,14 @@ using namespace detail;
 
 // ---------------------------------------------------------------------- clips --
 
-ClipId TimelineDoc::addClip(TrackId trackId, double startBeat, double lengthBeats, const juce::String& name) {
-    auto* track = findTrack(trackId);
-    if (track == nullptr || track->kind == TrackKind::Folder ||
-        track->freeze.active()) // no clips on a folder or a frozen track
+ClipId TimelineDoc::addClip(ClipRow row, double startBeat, double lengthBeats, const juce::String& name) {
+    const auto* track = findTrack(row.track);
+    auto* list = editableRow(row);
+    if (list == nullptr || track->kind == TrackKind::Folder) // no clips on a folder or a frozen track
         return {};
     if (!isFiniteAtOrAfterZero(startBeat) || !isFinitePositive(lengthBeats))
         return {};
-    if (static_cast<int>(track->clips.size()) >= kMaxClipsPerTrack)
+    if (static_cast<int>(list->size()) >= kMaxClipsPerTrack)
         return {};
 
     return applyMutation([&] {
@@ -29,19 +29,19 @@ ClipId TimelineDoc::addClip(TrackId trackId, double startBeat, double lengthBeat
         clip.name = name;
         clip.startBeat = startBeat;
         clip.lengthBeats = lengthBeats;
-        const auto pos = std::lower_bound(track->clips.begin(), track->clips.end(), clip, clipLess);
-        return track->clips.insert(pos, std::move(clip))->id;
+        const auto pos = std::lower_bound(list->begin(), list->end(), clip, clipLess);
+        return list->insert(pos, std::move(clip))->id;
     });
 }
 
 bool TimelineDoc::removeClip(ClipId id) {
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
         return false;
 
     return applyMutation([&] {
-        owner->clips.erase(owner->clips.begin() + (clip - owner->clips.data()));
+        owner->erase(owner->begin() + (clip - owner->data()));
         return true;
     });
 }
@@ -49,7 +49,7 @@ bool TimelineDoc::removeClip(ClipId id) {
 bool TimelineDoc::moveClip(ClipId id, double newStartBeat) {
     if (!isFiniteAtOrAfterZero(newStartBeat))
         return false;
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
         return false;
@@ -59,53 +59,55 @@ bool TimelineDoc::moveClip(ClipId id, double newStartBeat) {
     return applyMutation([&] {
         // Lift the clip out and re-insert it at its new sorted position; notes ride along
         // untouched because they're stored clip-relative.
-        const auto index = clip - owner->clips.data();
+        const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.startBeat = newStartBeat;
-        owner->clips.erase(owner->clips.begin() + index);
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), moved, clipLess);
-        owner->clips.insert(pos, std::move(moved));
+        owner->erase(owner->begin() + index);
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), moved, clipLess);
+        owner->insert(pos, std::move(moved));
         return true;
     });
 }
 
-bool TimelineDoc::moveClipToTrack(ClipId id, TrackId destTrack, double newStartBeat) {
+// The kind check is stricter than the rest of the model on purpose. The model tolerates a stray note on an audio track
+// (it is inert), but a drag is the one moment the user says which row a clip belongs to, so refusing the drop beats
+// parking the clip somewhere it never makes a sound.
+bool TimelineDoc::moveClipToTrack(ClipId id, ClipRow destRow, double newStartBeat) {
     if (!isFiniteAtOrAfterZero(newStartBeat))
         return false;
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
         return false;
-    auto* dest = findTrack(destTrack);
-    if (dest == nullptr || dest->freeze.active())
+    auto* dest = editableRow(destRow);
+    if (dest == nullptr)
         return false;
 
-    // Dropping a clip back on its own track IS moveClip — including its no-op case, and including
+    // Dropping a clip back on its own row IS moveClip — including its no-op case, and including
     // the fact that it applies no kind check. An in-place drag must never fail on data the model
     // already tolerates (a note left on an audio track, an assetRef left on a MIDI clip).
     if (dest == owner)
         return moveClip(id, newStartBeat);
 
-    // Cross-track only: the clip's payload has to match what the destination track plays. See
-    // moveClipToTrack's declaration for why this one path is stricter than the rest of the model.
+    // Another row only: the clip's payload has to match what the destination plays.
     const bool carriesAsset = clip->assetRef.isNotEmpty();
-    if (carriesAsset ? dest->kind != TrackKind::Audio : dest->kind != TrackKind::Midi)
+    if (findTrack(destRow.track)->kind != (carriesAsset ? TrackKind::Audio : TrackKind::Midi))
         return false;
     // The DESTINATION's cap, because that is the vector the clip ends up in — the same check
     // addClip makes before growing a track.
-    if (static_cast<int>(dest->clips.size()) >= kMaxClipsPerTrack)
+    if (static_cast<int>(dest->size()) >= kMaxClipsPerTrack)
         return false;
 
     return applyMutation([&] {
-        // Same lift-and-re-insert as moveClip, just landing in a different track's vector. `dest`
-        // points into `tracks`, which erasing from owner->clips cannot invalidate, and notes ride
+        // Same lift-and-re-insert as moveClip, just landing in a different row's vector. `dest`
+        // is another vector, which erasing from `owner` cannot invalidate, and notes ride
         // along untouched because they're stored clip-relative.
-        const auto index = clip - owner->clips.data();
+        const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.startBeat = newStartBeat;
-        owner->clips.erase(owner->clips.begin() + index);
-        const auto pos = std::lower_bound(dest->clips.begin(), dest->clips.end(), moved, clipLess);
-        dest->clips.insert(pos, std::move(moved));
+        owner->erase(owner->begin() + index);
+        const auto pos = std::lower_bound(dest->begin(), dest->end(), moved, clipLess);
+        dest->insert(pos, std::move(moved));
         return true;
     });
 }
@@ -404,13 +406,13 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClip(ClipId id, double atBeat) { ret
 // edits need (splitClipAtTempo): the caller supplies the tempo, and an audio right half then starts
 // reading exactly where the left half stopped.
 std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, double secondsPerBeat) {
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
         return {};
     if (!std::isfinite(atBeat) || atBeat <= 0.0 || atBeat >= clip->lengthBeats)
         return {};
-    if (static_cast<int>(owner->clips.size()) >= kMaxClipsPerTrack)
+    if (static_cast<int>(owner->size()) >= kMaxClipsPerTrack)
         return {};
 
     return applyMutation([&]() -> std::pair<ClipId, ClipId> {
@@ -476,8 +478,8 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
 
         // `clip` (and therefore `id`, the original/left id) stays valid; only insert may
         // reallocate, and we don't dereference `clip` again after this point.
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), right, clipLess);
-        const auto insertedIt = owner->clips.insert(pos, std::move(right));
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), right, clipLess);
+        const auto insertedIt = owner->insert(pos, std::move(right));
         return std::make_pair(id, insertedIt->id);
     });
 }
@@ -485,8 +487,8 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
 bool TimelineDoc::joinClips(ClipId a, ClipId b) {
     if (a == b)
         return false;
-    Track* ownerA = nullptr;
-    Track* ownerB = nullptr;
+    std::vector<Clip>* ownerA = nullptr;
+    std::vector<Clip>* ownerB = nullptr;
     auto* clipA = findClip(a, &ownerA);
     auto* clipB = findClip(b, &ownerB);
     if (clipA == nullptr || clipB == nullptr)
@@ -532,7 +534,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
 
         // Erase b last: clipA and clipB alias the same vector, but nothing above dereferences
         // clipA or clipB again after this.
-        ownerA->clips.erase(ownerA->clips.begin() + (clipB - ownerA->clips.data()));
+        ownerA->erase(ownerA->begin() + (clipB - ownerA->data()));
         return true;
     });
 }
@@ -543,11 +545,11 @@ ClipId TimelineDoc::duplicateClip(ClipId id) { return duplicateClipImpl(id, fals
 // the clip-id counter, see TimelineDocLinkedClips.cpp) when the source is not linked yet. Audio
 // clips are never linked, so a linked duplicate of one is refused.
 ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr || (linked && clip->assetRef.isNotEmpty()))
         return {};
-    if (static_cast<int>(owner->clips.size()) >= kMaxClipsPerTrack)
+    if (static_cast<int>(owner->size()) >= kMaxClipsPerTrack)
         return {};
 
     return applyMutation([&] {
@@ -594,8 +596,8 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         }
         // Ids are assigned in the same relative order as the source's already-sorted notes, so
         // the copy is sorted too — no re-sort needed.
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), dup, clipLess);
-        return owner->clips.insert(pos, std::move(dup))->id;
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), dup, clipLess);
+        return owner->insert(pos, std::move(dup))->id;
     });
 }
 

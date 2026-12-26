@@ -6,7 +6,7 @@
 
 namespace synth::ui {
 
-// Made when the take lanes first push a state into it, so a header on a track that never has takes pays nothing.
+// Made when the take lanes first push a state into it, so a header on a track that cannot have take lanes pays nothing.
 TrackTakesButton& TimelineTrackHeaderComponent::getTakesButton() noexcept {
     if (takesButton_ == nullptr)
         addChildComponent(*(takesButton_ = std::make_unique<TrackTakesButton>()));

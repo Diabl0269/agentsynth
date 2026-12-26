@@ -159,6 +159,7 @@ public:
     synth::ui::ClipSelectionModel& getClipSelection() noexcept { return clipSelection_; }
     synth::ui::TimelineClipLaneArea& getClipLaneArea() noexcept { return clipLaneArea_; }
     bool revealClip(synth::ClipId id); // scrolls to the clip and selects it; false when the doc has none
+    synth::TakeLaneId recordLaneFor(synth::TrackId track) const; // the lane picked to record into, else invalid
     // const overload: MainComponent::resolveEditSurface() is const; it only compares addresses.
     const synth::ui::TimelineClipLaneArea& getClipLaneArea() const noexcept { return clipLaneArea_; }
 
@@ -670,9 +671,9 @@ private:
     bool addTrackFocusRecorded_ = false;
     bool addTrackFromTop_ = false; // "Add Track" entered from above (root Down, Up off row 0), not from the last row
     // ---- Clip keyboard mode (TimelinePanelClipKeyboard.cpp) ----
-    bool enterTrackClips(synth::TrackId trackId);
+    bool enterTrackClips(synth::ClipRow row);
     void followKeyboardClip(synth::ClipId id);
-    void returnToTrackHeader(synth::TrackId trackId);
+    void returnToTrackHeader(synth::ClipRow row);
     void wireClipLaneCallbacks();
     // ---- Instrument -> Plugin submenu click-resolution snapshot ----
     // The exact option list `buildAddTrackMenu()` used to populate the "Plugin" sub-submenu, so
@@ -721,6 +722,8 @@ private:
     std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)
     std::unique_ptr<TimelineViewFit> viewFit_;     // made on first use (TimelinePanelViewFit.cpp)
     bool handleTakeKey(const juce::KeyPress& key);
+    bool handleTakeLaneKey(synth::ClipRow row, const juce::KeyPress& key); // on a lane's header cell
+    juce::PopupMenu buildTakeLaneMenu(synth::ClipRow row);
     void placeLaneSeamHandles(const TimelineRowLayout& layout);
 
     // Delete and undo motion: the picture of the rows taken before a removal, which tracks the last rebuild added and
@@ -772,13 +775,9 @@ private:
     // ---- Clip clipboard ----
     using ClipboardClip = synth::ui::TimelineClipboardClip;
     std::vector<ClipboardClip> clipClipboard_;
-    // The beatsPerBar TimelineViewState::snapBeat needs for pasteClipsAtPlayhead()'s Snap::Bar
-    // case — same formula (and same "4.0 with no transport" fallback) as every other timeline
-    // sub-component's own currentBeatsPerBar()/beatsPerBarFrom() helper.
+    // For snapBeat's Snap::Bar case; 4.0 with no transport, as in every other timeline sub-component.
     double currentBeatsPerBarForPaste() const;
-    // The first track of `kind` in doc order, or an invalid id. The paste fallback (see
-    // pasteClipsAtPlayhead) and nothing else.
-    synth::TrackId firstTrackOfKind(synth::TrackKind kind) const;
+    synth::ClipRow focusedClipRow() const; // the track or take lane whose header holds the keyboard, else invalid
 
     // ---- Edit-tool strip ----
     EditTool activeTool_ = EditTool::Select;

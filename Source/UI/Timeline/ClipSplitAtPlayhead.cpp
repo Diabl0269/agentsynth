@@ -15,14 +15,21 @@ constexpr double kEdgeToleranceBeats = 1.0e-6;
 std::vector<synth::ClipId> targetsAt(const synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected,
                                      double beat) {
     std::vector<synth::ClipId> targets;
-    for (const auto& track : doc.getTracks())
-        for (const auto& clip : track.clips) {
-            if (!(beat > clip.startBeat + kEdgeToleranceBeats &&
-                  beat < clip.startBeat + clip.lengthBeats - kEdgeToleranceBeats))
-                continue;
-            if (selected.empty() || std::find(selected.begin(), selected.end(), clip.id) != selected.end())
-                targets.push_back(clip.id);
-        }
+    const auto isUnder = [beat](const synth::Clip& clip) {
+        return beat > clip.startBeat + kEdgeToleranceBeats &&
+               beat < clip.startBeat + clip.lengthBeats - kEdgeToleranceBeats;
+    };
+    // With nothing selected only what the tracks play is cut; a take lane's clip has to be picked.
+    if (selected.empty()) {
+        for (const auto& track : doc.getTracks())
+            for (const auto& clip : track.clips)
+                if (isUnder(clip))
+                    targets.push_back(clip.id);
+        return targets;
+    }
+    for (const auto id : selected)
+        if (const auto* clip = doc.getClip(id); clip != nullptr && isUnder(*clip))
+            targets.push_back(id);
     return targets;
 }
 

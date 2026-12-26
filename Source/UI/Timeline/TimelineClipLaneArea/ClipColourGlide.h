@@ -7,6 +7,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/DrawnMuted.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include <map>
 
 namespace synth::ui {
@@ -33,11 +34,10 @@ struct ClipColourGlide {
     void sync(const synth::TimelineDoc& doc, bool restored) {
         muteStates = DrawnMuteStates::read(doc, link);
         std::map<std::int64_t, Seen> now;
-        const auto& tracks = doc.getTracks();
-        for (int row = 0; row < (int)tracks.size(); ++row)
-            for (const auto& clip : tracks[(size_t)row].clips) {
-                const bool muted = muteStates.clipMuted(tracks[(size_t)row].id, clip);
-                now[clip.id.value] = {drawnTrackColour(tracks[(size_t)row], row, muted), muted};
+        for (const auto& row : everyClipRowOf(doc))
+            for (const auto& clip : *row.clips) {
+                const bool muted = muteStates.clipMuted(row.track->id, clip);
+                now[clip.id.value] = {drawnTrackColour(*row.track, row.ref.track, muted), muted};
             }
         for (const auto& [id, rest] : now)
             if (const auto was = seen.find(id); was != seen.end())

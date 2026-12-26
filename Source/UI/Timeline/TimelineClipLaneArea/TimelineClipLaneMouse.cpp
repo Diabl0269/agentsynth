@@ -15,6 +15,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/SnapWithinView.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
@@ -154,17 +155,11 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         copyDrag_ = e.mods.isAltDown();
         copyGhostFade_->snapTo(copyDrag_);
         dragClips_.clear();
-        const auto& tracks = doc_->getTracks();
         for (auto id : selection_.getSelected()) {
             const auto* clip = doc_->getClip(id);
             if (clip == nullptr)
                 continue;
-            int trackIndex = 0;
-            for (int i = 0; i < (int)tracks.size(); ++i)
-                for (const auto& candidate : tracks[(std::size_t)i].clips)
-                    if (candidate.id == id)
-                        trackIndex = i;
-            dragClips_.push_back({id, clip->startBeat, clip->lengthBeats, trackIndex});
+            dragClips_.push_back({id, clip->startBeat, clip->lengthBeats, rowRefOf(*doc_, doc_->getRowForClip(id))});
         }
         previewDeltaBeats_ = 0.0;
         previewRowDelta_ = 0;
@@ -299,23 +294,24 @@ void TimelineClipLaneArea::stepDragPreview() {
         // it could cross tracks — rather than dropping the clips that would have fitted.
         // Clamping the whole group rather than dropping just the clips that would fit is
         // deliberate: a partial drop would silently tear a selection apart.
-        // How many rows the pointer has moved: the track whose top is nearest the press row's top
-        // plus the pointer's travel (-1 = dragged past either end, which is an illegal drop: no row move).
+        // How many rows the pointer has moved, open take lanes counted: the row whose top is nearest the press row's
+        // top plus the pointer's travel (-1 = dragged past either end, which is an illegal drop: no row move).
         const auto layout = getRowLayout();
-        const int pressRow = layout.trackIndexAtY(mouseDownPos_.y + (int)std::llround(viewState_.trackScrollY));
+        const int pressRow =
+            layout.indexOfRow(layout.hitAtY(mouseDownPos_.y + (int)std::llround(viewState_.trackScrollY)).row());
         const int destPressRow =
-            pressRow < 0 ? -1 : layout.trackIndexNearestTop(pressRow, lastDragPointer_.y - mouseDownPos_.y);
+            pressRow < 0 ? -1 : layout.rowIndexNearestTop(pressRow, lastDragPointer_.y - mouseDownPos_.y);
         int rowDelta = (pressRow < 0 || destPressRow < 0) ? 0 : destPressRow - pressRow;
         if (rowDelta != 0) {
             const auto& tracks = doc_->getTracks();
             for (const auto& origin : dragClips_) {
-                const int destRow = origin.trackIndex + rowDelta;
+                const int destRow = layout.indexOfRow(origin.row) + rowDelta;
                 const auto* clip = doc_->getClip(origin.id);
-                if (clip == nullptr || !juce::isPositiveAndBelow(destRow, (int)tracks.size())) {
+                if (clip == nullptr || !juce::isPositiveAndBelow(destRow, (int)layout.rows().size())) {
                     rowDelta = 0;
                     break;
                 }
-                const auto destKind = tracks[(std::size_t)destRow].kind;
+                const auto destKind = tracks[(std::size_t)layout.rows()[(std::size_t)destRow].track].kind;
                 const auto neededKind = clip->assetRef.isNotEmpty() ? synth::TrackKind::Audio : synth::TrackKind::Midi;
                 if (destKind != neededKind) {
                     rowDelta = 0;
@@ -330,7 +326,8 @@ void TimelineClipLaneArea::stepDragPreview() {
         const double rawEnd = resizeOriginalStart_ + resizeOriginalLength_ + deltaBeats;
         const double snappedEnd = snapBeatWithin(viewState_, rawEnd, beatsPerBar, viewLow, viewHigh);
         // A clip inside a section stops at the end of the placement it starts in (no sections: unchanged).
-        const double cappedEnd = doc_->capToPlacementEnd(resizeOriginalStart_, snappedEnd);
+        const bool onLane = doc_->getRowForClip(activeClip_).isLane(); // a take stops nowhere
+        const double cappedEnd = onLane ? snappedEnd : doc_->capToPlacementEnd(resizeOriginalStart_, snappedEnd);
         resizeHeldBySection_ = cappedEnd < snappedEnd - 1e-9;
         previewLength_ = std::max(cappedEnd - resizeOriginalStart_, kMinClipLengthBeats);
     } else if (dragMode_ == DragMode::ResizeLeft) {
@@ -338,7 +335,8 @@ void TimelineClipLaneArea::stepDragPreview() {
         const double rawStart = resizeOriginalStart_ + deltaBeats;
         const double snappedStart = snapBeatWithin(viewState_, rawStart, beatsPerBar, viewLow, viewHigh);
         // A clip inside a section stops at the start of the placement it starts in (no sections: at beat 0).
-        const auto* placement = doc_->placementAt(resizeOriginalStart_);
+        const auto* placement =
+            doc_->getRowForClip(activeClip_).isLane() ? nullptr : doc_->placementAt(resizeOriginalStart_);
         const double floorBeat = placement != nullptr ? placement->startBeat : 0.0;
         resizeHeldBySection_ = placement != nullptr && snappedStart < floorBeat - 1e-9;
         previewStart_ = juce::jlimit(floorBeat, end - kMinClipLengthBeats, snappedStart);
@@ -476,20 +474,17 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     if (doc_ != nullptr && !rendered) {
         const bool moved = std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0;
         if (dragMode_ == DragMode::Move && moved) {
-            // Destination track ids are resolved BEFORE the mutation: track ids and their order
-            // are stable across the clip moves below, but the clip vectors they hold are not.
+            // Destination rows are resolved BEFORE the mutation: track and lane ids are stable across
+            // the clip moves below, but the clip vectors they hold are not.
             const auto clips = dragClips_;
             const double delta = previewDeltaBeats_;
-            const int rowDelta = previewRowDelta_;
             const bool copying = copyDrag_;
-            std::vector<synth::TrackId> destTracks;
-            destTracks.reserve(clips.size());
-            const auto& tracks = doc_->getTracks();
+            const auto layout = getRowLayout();
+            std::vector<synth::ClipRow> destRows;
+            destRows.reserve(clips.size());
             for (const auto& origin : clips) {
-                const int destRow = origin.trackIndex + rowDelta;
-                destTracks.push_back(juce::isPositiveAndBelow(destRow, (int)tracks.size())
-                                         ? tracks[(std::size_t)destRow].id
-                                         : synth::TrackId{});
+                const auto dest = clipRowAt(*doc_, steppedRow(layout, origin.row, previewRowDelta_));
+                destRows.push_back(dest ? dest->docRow() : synth::ClipRow{});
             }
 
             // What the drag shows is where the drop lands: a moved clip where it is drawn now, a copy on its ghost.
@@ -497,7 +492,6 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
             // other repeat does not replay the move from where the clips were before the drag.
             // A copy is keyed by where its ghost is (negative keys never name a clip): the drop's own stamp can give
             // the landed copy a new id, or make it in place of a duplicate that never happens.
-            const auto layout = getRowLayout();
             dropShown_.clear();
             for (const auto& [id, rest] : dragRestRects())
                 if (!copying)
@@ -507,16 +501,17 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
 
             std::vector<synth::ClipId> newIds;
             std::vector<synth::SectionGrowth> grown;
-            auto mutate = [this, clips, destTracks, delta, copying, &newIds, &grown] {
+            auto mutate = [this, clips, destRows, delta, copying, &newIds, &grown]() mutable {
                 // One refresh for the whole drop: the lane compares the clips before the drag with where they all
                 // landed, instead of seeing each step (a copy dropped after its source, then moved and restamped).
                 const synth::TimelineDoc::NotificationBatch oneRefresh(*doc_);
+                settleRows(*doc_, destRows);
                 if (copying) {
                     // Option makes the section longer so every copy fits whole; the drop opens the time first and
                     // the copies land at their starts shifted by what grew before them.
                     std::vector<std::pair<double, double>> spans;
                     for (std::size_t i = 0; i < clips.size(); ++i)
-                        if (destTracks[i].isValid())
+                        if (destRows[i].track.isValid() && !destRows[i].isLane())
                             spans.emplace_back(clips[i].originalStart + delta,
                                                clips[i].originalStart + delta + clips[i].lengthBeats);
                     grown = doc_->growSectionsToFit(spans, currentBeatsPerBar(), secondsPerBeat());
@@ -526,13 +521,14 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                 for (std::size_t i = 0; i < clips.size(); ++i) {
                     const auto& origin = clips[i];
                     const double newStart = synth::TimelineDoc::beatAfterGrowth(grown, origin.originalStart + delta);
-                    if (!destTracks[i].isValid())
+                    if (!destRows[i].track.isValid())
                         continue;
                     if (!copying) {
                         // moveClipToTrack onto the clip's OWN track is documented to behave
                         // exactly like moveClip, so the same-lane drag is unchanged by this path.
-                        doc_->moveClipToTrack(origin.id, destTracks[i], newStart);
-                        doc_->capClipToPlacement(origin.id);
+                        doc_->moveClipToTrack(origin.id, destRows[i], newStart);
+                        if (!destRows[i].isLane())
+                            doc_->capClipToPlacement(origin.id);
                         continue;
                     }
                     // duplicateClip drops the copy immediately after its source; the move is what
@@ -540,7 +536,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                     const auto dup = doc_->duplicateClip(origin.id);
                     if (!dup.isValid())
                         continue;
-                    doc_->moveClipToTrack(dup, destTracks[i], newStart);
+                    doc_->moveClipToTrack(dup, destRows[i], newStart);
                     newIds.push_back(dup);
                 }
             };
@@ -635,11 +631,11 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
     // above).
     if (doc_ == nullptr)
         return;
-    const auto row = trackIndexAt(e.getPosition());
+    const auto row = rowAt(e.getPosition());
     if (!row)
         return;
 
-    const auto& track = doc_->getTracks()[(std::size_t)*row];
+    const auto& track = *row->track;
     if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
         return;
     const double rawBeat = viewState_.xToBeat((double)e.getPosition().x);
@@ -656,7 +652,7 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
             createMidiClipAt(track.id, startBeat);
         break;
     case synth::TrackKind::Audio:
-        requestAudioFileFor(track.id, startBeat);
+        requestAudioFileFor(row->docRow(), startBeat);
         break;
     case synth::TrackKind::Folder:
     case synth::TrackKind::Automation:
@@ -734,19 +730,19 @@ void TimelineClipLaneArea::createMidiClipAt(synth::TrackId track, double startBe
         onClipDoubleClicked(newId);
 }
 
-void TimelineClipLaneArea::requestAudioFileFor(synth::TrackId track, double startBeat) {
+void TimelineClipLaneArea::requestAudioFileFor(synth::ClipRow row, double startBeat) {
     if (!audioFileChooser_ || !onAudioFileDropped ||
-        (doc_ != nullptr && TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track)))
+        (doc_ != nullptr && TrackFreezeUi::refuseEdit(freezeUi_, *doc_, row.track)))
         return;
 
     // The real chooser is async, so the callback may outlive this component (a theme reload or a
     // panel rebuild while the dialog is open) — SafePointer, not a raw `this`.
     juce::Component::SafePointer<TimelineClipLaneArea> safe(this);
-    audioFileChooser_([safe, track, startBeat](const juce::File& file) {
+    audioFileChooser_([safe, row, startBeat](const juce::File& file) {
         if (safe == nullptr || file == juce::File())
             return;
         if (safe->onAudioFileDropped)
-            safe->onAudioFileDropped(track, startBeat, file);
+            safe->onAudioFileDropped(row, startBeat, file);
     });
 }
 

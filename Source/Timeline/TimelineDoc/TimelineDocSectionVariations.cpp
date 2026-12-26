@@ -63,15 +63,11 @@ void TimelineDoc::forEachStoredVariationClip(const std::function<void(const Clip
                 for (const auto& clip : entry.second)
                     visit(clip);
         }
-    // A take that is not in the comp is kept by its take set alone; it is visited as the clip that would play it.
+    // A clip on a take lane is kept by the lane alone.
     for (const auto& track : tracks)
-        for (const auto& set : track.takeSets)
-            for (const auto& take : set.takes) {
-                Clip clip;
-                clip.assetRef = take.assetRef;
-                clip.sourceStartSeconds = take.sourceStartSeconds;
+        for (const auto& lane : track.takeLanes)
+            for (const auto& clip : lane.clips)
                 visit(clip);
-            }
 }
 
 bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String>& rewrite) {
@@ -82,31 +78,27 @@ bool TimelineDoc::remapStoredAssetRefs(const std::map<juce::String, juce::String
         ref = it->second;
         return true;
     };
-    const auto visitUnplayed = [&](const std::function<void(Clip&)>& visit) {
+    const auto visitStored = [&](const std::function<void(Clip&)>& visit) {
         for (auto& section : sections)
             for (auto& variation : section.variations)
                 if (!isPlayed(placements, section.id, variation.letter))
                     for (auto& entry : variation.stored.clips)
                         for (auto& clip : entry.second)
                             visit(clip);
+        for (auto& track : tracks)
+            for (auto& lane : track.takeLanes)
+                for (auto& clip : lane.clips)
+                    visit(clip);
     };
     bool any = false;
-    for (const auto& track : tracks)
-        for (const auto& set : track.takeSets)
-            for (const auto& take : set.takes)
-                any |= rewrite.count(take.assetRef) != 0;
-    visitUnplayed([&](Clip& clip) {
+    visitStored([&](Clip& clip) {
         any |= rewrite.count(clip.assetRef) != 0 ||
                (clip.stretchOrigin && rewrite.count(clip.stretchOrigin->assetRef) != 0);
     });
     if (!any)
         return false;
     return applyMutation([&] {
-        for (auto& track : tracks)
-            for (auto& set : track.takeSets)
-                for (auto& take : set.takes)
-                    remap(take.assetRef);
-        visitUnplayed([&](Clip& clip) {
+        visitStored([&](Clip& clip) {
             remap(clip.assetRef);
             if (clip.stretchOrigin)
                 remap(clip.stretchOrigin->assetRef);
@@ -279,8 +271,7 @@ int TimelineDoc::addVariation(PlacementId id) {
 }
 
 int TimelineDoc::addVariationForTrack(ClipId clip) {
-    Track* owner = nullptr;
-    if (findClip(clip, &owner) == nullptr)
+    if (findClip(clip) == nullptr)
         return -1;
     const auto* placement = placementForClip(clip);
     const auto* section = placement != nullptr ? getSection(placement->section) : nullptr;
@@ -290,7 +281,7 @@ int TimelineDoc::addVariationForTrack(ClipId clip) {
     if (const auto* current = getVariation(section->id, placement->variation); current != nullptr)
         if (current->letter != 0)
             own = current->ownTracks;
-    own.insert(owner->id.value);
+    own.insert(getTrackForClip(clip)->id.value);
     const auto placementId = placement->id;
     return applyMutation([&] { return newVariation(*getPlacement(placementId), own); });
 }

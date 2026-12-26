@@ -5,48 +5,44 @@
 #include <juce_core/juce_core.h>
 #include <vector>
 
-// Take comping (docs/timeline/take-comping.md). A loop-recording keeps each pass as its own TAKE; the takes of one
-// recording form a TakeSet on the track, and a COMP says which take plays for each stretch of beats. The comp is
-// materialised as ordinary audio clips on the track (one per stretch, overlapping a little at every seam so the
-// existing clip crossfade, `synth::crossfadedFades`, joins them without a click), so playback, the snapshot and the
-// engine never learn about takes. Everything here is pure: no document, no UI.
+// Take comping (docs/timeline/take-comping.md). An audio track has take lanes, rows of ordinary clips that are heard
+// only when picked. The COMP is the track's own clips: picking a stretch of a lane cuts those bars out of the track and
+// puts the lane's audio there, overlapping a little at every seam so the clip crossfade (`synth::crossfadedFades`)
+// joins them without a click. Nothing else records what was picked, so the lit parts of a lane are read back from the
+// track's clips and can never disagree with the sound.
 namespace synth {
 
 class TempoMapData; // Source/Transport/TempoMap.h
 
-// Every function below that takes `secondsPerBeat` and `map` reads time through `map` when the song's tempo changes
-// along it, and `secondsPerBeat` otherwise (no map, or one tempo throughout).
+/** How beats turn into file time: through `map` when the song's tempo changes along it, else `secondsPerBeat`. */
+struct TakeTime {
+    double secondsPerBeat = 0.5;
+    const TempoMapData* map = nullptr;
+};
 
 /** The crossfade between two comp stretches, in beats, split across the seam. */
 inline constexpr double kCompCrossfadeBeats = 1.0 / 64.0;
 
-/** One audio clip of the materialised comp. */
-struct CompClip {
+struct LitSpan {
     double startBeat = 0.0;
-    double lengthBeats = 0.0;
-    double sourceStartSeconds = 0.0;
-    int take = 0;
+    double endBeat = 0.0;
+    bool operator==(const LitSpan&) const = default;
 };
 
-/** `comp` with [fromBeat, toBeat) now playing from `take`, limited to the part of that range the take covers. Same
- *  list back when nothing changes (empty range, take out of range, or the stretch already plays that take). */
-std::vector<CompSegment> paintComp(const std::vector<CompSegment>& comp, const std::vector<Take>& takes,
-                                   double fromBeat, double toBeat, int take);
+/** Makes `played` (a track's clips) play the audio `lane` has in [fromBeat, toBeat); where the lane is empty nothing
+ *  changes. Other clips keep their moves, gains and fades outside that stretch. True when something changed. */
+bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double fromBeat, double toBeat,
+              const TakeTime& time, const std::function<ClipId()>& freshId);
 
-/** The comp a fresh set starts with: every take painted in recording order, so the latest pass wins where passes
- *  overlap and an earlier one fills what a short last pass left. */
-std::vector<CompSegment> initialComp(const std::vector<Take>& takes);
+/** The stretches of `clip`, a clip of `lane`, that the track plays now. */
+std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time);
 
-/** The clips that play `set.comp`: one per segment, each extended by half the crossfade over a seam where the next
- *  stretch is another take (never past either take's own audio), so neighbours overlap partway as
- *  `synth::crossfadedFades` expects. */
-std::vector<CompClip> compClips(const TakeSet& set, double secondsPerBeat, const TempoMapData* map = nullptr);
+/** True when a lane of the track holds the clip's file in the same bars (it needs no tempo, so a tempo change made
+ *  after comping does not matter). */
+bool comesFromTakeLane(const Track& track, const Clip& clip) noexcept;
 
 /** How long [fromBeat, toBeat) of a take's file lasts. */
 double takeSecondsBetween(double fromBeat, double toBeat, double secondsPerBeat, const TempoMapData* map) noexcept;
-
-/** Which take plays at `beat`, or -1 in a gap. */
-int takeAtBeat(const TakeSet& set, double beat) noexcept;
 
 /** One recorded pass cut out of a take that ran across loop wraps. */
 struct PassSpan {
@@ -67,46 +63,36 @@ std::vector<PassSpan> splitIntoPasses(double clipStartBeat, double clipLengthBea
                                       double minLengthBeats, const TempoMapData* map = nullptr,
                                       const std::function<bool(double)>& wrapsAt = {});
 
-// ---- The document side: each one is a single notification batch, so the caller's undo step is one step. ----
+/** One recorded pass: a window onto an audio file. An empty name reads as its lane's. */
+struct Take {
+    juce::String assetRef; // bundle-relative, the same rule as Clip::assetRef
+    double sourceStartSeconds = 0.0;
+    double startBeat = 0.0;
+    double lengthBeats = 0.0;
+    juce::String name;
+    double endBeat() const noexcept { return startBeat + lengthBeats; }
+};
 
-/** Adds `takes` as a new set on audio track `track`, with its initial comp materialised as clips. The new set's id,
- *  or 0 when refused (not an audio track, fewer than two takes, a bad ref or range, too many takes). */
-int addTakeSet(TimelineDoc& doc, TrackId track, std::vector<Take> takes, double secondsPerBeat,
-               const TempoMapData* map = nullptr);
+/** Puts each pass on a take lane of its own, going down from `firstLane` (the top when invalid) to the next lane free
+ * in those bars or a new one, and has the track play the latest. Track clips that came from no lane stay. One
+ *  notification. False when refused (not an audio track, frozen, a bad ref or range). */
+bool addTakes(TimelineDoc& doc, TrackId track, std::vector<Take> takes, const TakeTime& time,
+              TakeLaneId firstLane = {});
 
-/** One swipe: [fromBeat, toBeat) of the set's comp now plays from `take`, and the track's comp clips are rebuilt. True
- *  when something changed. */
-bool swipeTakeComp(TimelineDoc& doc, TrackId track, int setId, double fromBeat, double toBeat, int take,
-                   double secondsPerBeat, const TempoMapData* map = nullptr);
+/** Solos the lane, or plays the track again when it was the soloed one. */
+bool toggleSoloLane(TimelineDoc& doc, TakeLaneId lane);
 
-/** Keeps the composite: forgets the set, so its takes are no longer listed and the clips stay as plain clips. */
-bool keepTakeComposite(TimelineDoc& doc, TrackId track, int setId);
+/** True for a track clip that is not heard because a lane is soloed: it came from a lane, or the soloed lane has audio
+ *  in its bars. */
+bool silencedBySoloLane(const Track& track, const Clip& clip) noexcept;
 
-/** Solos take `take` of the set (it plays alone over its own span instead of the composite), or, when it is the one
- *  already soloed, goes back to the composite. Only one take is soloed per set. False when nothing changed (no such
- *  set or take). The saved comp and the comp clips stay as they are. */
-bool toggleSoloTake(TimelineDoc& doc, TrackId track, int setId, int take);
+/** The clips that share a row with `clip`: its take lane's, or the track's own. */
+const std::vector<Clip>& rowClipsOf(const Track& track, const Clip& clip) noexcept;
 
-/** The set of `track` whose take is soloed and of which `clip` is a comp clip, or null: such a clip is not played
- *  while the take plays alone (the snapshot swaps it). */
-const TakeSet* soloedSetOf(const Track& track, const Clip& clip) noexcept;
-
-/** What a soloed set plays in place of its comp clips: one clip of the soloed take over its own span, with the gain,
- *  fade-in and fade-out of the comp it replaces (the first comp clip's gain and fade-in, the last one's fade-out). */
-Clip soloClipOf(const Track& track, const TakeSet& set);
-
-/** The label a clip draws: its name, except a comp clip of a set with a take soloed, which reads "Take 2 (solo)". */
+/** The label a track's clip draws: its name, or "Take 2 (solo)" while a soloed lane is heard instead of it. */
 juce::String clipLabelOf(const Track& track, const Clip& clip);
 
-/** The track's clips as they play: its own clips, except that each soloed set's comp clips give way to that set's
- *  `soloClipOf`. Sorted by start like the doc's (stable). */
+/** The clips a track plays, sorted by start: its own, or with a lane soloed that lane's and the clips it leaves. */
 std::vector<Clip> clipsAsPlayed(const Track& track);
-
-/** The display name of a take as the comp clips carry it: its own name, else "Take N". */
-juce::String takeClipName(const TakeSet& set, int take);
-
-/** True when a clip with this asset and start is one of `set`'s comp clips (the rule that survives a split, a
- *  duplicate and a section stamp, none of which carry an id list along). */
-bool isCompClipOf(const TakeSet& set, const juce::String& assetRef, double startBeat) noexcept;
 
 } // namespace synth

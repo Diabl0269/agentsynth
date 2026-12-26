@@ -32,7 +32,7 @@ Each says what it did in the status bar (and in a toast when the timeline is hid
 - **Starting from a stop** with the playhead at or past the range end, Record relocates to the range start minus a lead-in (the count-in bars, else one bar) and says so. Playing past the range (not looping) shows "Punch is on, but the playhead is past the punch range - nothing will record".
 - **MIDI**: the audio thread filter is unchanged (it drops what is before the take's start). The range is applied on the message thread in `MidiRecorder::clipForTarget`, shared by the live preview and the commit so they cannot disagree: notes starting outside [start, end) are dropped, a held note ends at the range end, slivers under 1/32 beat are dropped, and the clip is exactly the range. A take with nothing inside commits nothing.
 - **Audio**: capture stays one continuous file. The clip window is clamped to the range at commit (`computeTakePlacement` takes `punchOutBeat`); the file keeps everything, so nothing is lost on disk.
-- **Replace**: `clearRangeForPunch` (`Source/Timeline/PunchReplace.h`) clears the range on the track (a take set touching the range keeps its composite first, see [take comping](take-comping.md)) inside the same undo step as the new clip. One undo restores the old content.
+- **Replace**: `clearRangeForPunch` (`Source/Timeline/PunchReplace.h`) clears the range on the track (its take lanes are left alone, see [take comping](take-comping.md)) inside the same undo step as the new clip. One undo restores the old content.
 - A take that begins after the range end records nothing.
 - The count-in's forced click still ends at the count-in end, not at the range start.
 

@@ -45,7 +45,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipAtTempo(ClipId id, double atBeat
 bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPerBeat) {
     if (!std::isfinite(newStartBeat) || !isFinitePositive(secondsPerBeat))
         return false;
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
         return false;
@@ -60,7 +60,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
         partitionNotesAt(clip->notes, trimmed, keepOriginalId, dropped, kept);
 
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
-        const auto index = clip - owner->clips.data();
+        const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.notes = std::move(kept);
         moved.ccLanes = ccAfter(moved.ccLanes, trimmed);
@@ -71,9 +71,9 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
         moved.humTake.reset();
         if (moved.assetRef.isNotEmpty())
             moved.sourceStartSeconds += trimmed * clipSecondsPerBeat(moved, secondsPerBeat);
-        owner->clips.erase(owner->clips.begin() + index);
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), moved, clipLess);
-        owner->clips.insert(pos, std::move(moved));
+        owner->erase(owner->begin() + index);
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), moved, clipLess);
+        owner->insert(pos, std::move(moved));
         return true;
     });
 }
@@ -92,7 +92,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
                                  const TempoMapData* tempo) {
     if (!isFiniteAtOrAfterZero(edgeBeat))
         return false;
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr ||
         (clip->assetRef.isNotEmpty() && !(edge == ClipEdge::Left && mode == ClipSizingMode::Trim && tempo != nullptr)))
@@ -108,7 +108,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
 
     return applyMutation([&] {
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
-        const auto index = clip - owner->clips.data();
+        const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.notes = std::move(result.notes);
         moved.ccLanes = std::move(result.ccLanes);
@@ -122,9 +122,9 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         // Re-based or re-timed notes no longer line up with the take.
         if (mode == ClipSizingMode::Stretch || (edge == ClipEdge::Left && mode == ClipSizingMode::Trim))
             moved.humTake.reset();
-        owner->clips.erase(owner->clips.begin() + index);
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), moved, clipLess);
-        const auto inserted = owner->clips.insert(pos, std::move(moved));
+        owner->erase(owner->begin() + index);
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), moved, clipLess);
+        const auto inserted = owner->insert(pos, std::move(moved));
         if (inserted->linkGroup != 0)
             syncLinkedClips(*inserted);
         return true;
@@ -206,23 +206,29 @@ std::vector<ClipId> TimelineDoc::splitClipsAtRangeEdges(const std::vector<TrackI
 // breakpoints and markers are left where they are (a range covers clip lanes, not the timebase).
 bool TimelineDoc::deleteRange(const std::vector<TrackId>& trackIds, double startBeat, double endBeat, bool closeGap,
                               double secondsPerBeat) {
+    return deleteRowRange({trackIds.begin(), trackIds.end()}, startBeat, endBeat, closeGap, secondsPerBeat);
+}
+
+bool TimelineDoc::deleteRowRange(const std::vector<ClipRow>& rows, double startBeat, double endBeat, bool closeGap,
+                                 double secondsPerBeat) {
     if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
         return false;
 
+    const NotificationBatch oneNotification(*this);
     bool changed = false;
-    for (const auto trackId : trackIds) {
-        const auto* track = findTrack(trackId);
-        if (track == nullptr)
+    for (const auto& row : rows) {
+        const auto* clips = getRowClips(row);
+        if (clips == nullptr)
             continue;
 
-        // Snapshot first: every edit below re-seats this track's clip vector.
+        // Snapshot first: every edit below re-seats this row's clip vector.
         struct Span {
             ClipId id;
             double start = 0.0;
             double end = 0.0;
         };
         std::vector<Span> overlapping;
-        for (const auto& clip : track->clips) {
+        for (const auto& clip : *clips) {
             const double end = clip.startBeat + clip.lengthBeats;
             if (clip.startBeat < endBeat && end > startBeat)
                 overlapping.push_back({clip.id, clip.startBeat, end});
@@ -243,11 +249,8 @@ bool TimelineDoc::deleteRange(const std::vector<TrackId>& trackIds, double start
 
         if (!closeGap)
             continue;
-        const auto* after = findTrack(trackId);
-        if (after == nullptr)
-            continue;
         std::vector<std::pair<ClipId, double>> later;
-        for (const auto& clip : after->clips)
+        for (const auto& clip : *getRowClips(row))
             if (clip.startBeat >= endBeat)
                 later.emplace_back(clip.id, clip.startBeat);
         const double gap = endBeat - startBeat;

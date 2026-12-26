@@ -133,7 +133,7 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
         return;
     }
     clipId_ = id;
-    span_ = audiospan::opened(*d, d->getTrackForClip(id)->id, *c);
+    span_ = audiospan::opened(*d, d->getRowForClip(id), *c);
     currentStart_ = c->startBeat;
     known_ = pieces();
     tabWalk_->reset();
@@ -225,8 +225,7 @@ juce::Rectangle<int> AudioClipEditorComponent::boundsFor(const synth::Clip& c) c
 juce::Rectangle<int> AudioClipEditorComponent::pieceBounds(synth::ClipId id) const {
     const auto* d = doc();
     const auto* c = d != nullptr && isOpen() ? d->getClip(id) : nullptr;
-    const auto* track = c != nullptr ? d->getTrackForClip(id) : nullptr;
-    if (track == nullptr || c->assetRef.isEmpty() || track->id.value != span_.track.value ||
+    if (c == nullptr || c->assetRef.isEmpty() || !(d->getRowForClip(id) == span_.row()) ||
         !audiospan::holds(span_, *c) ||
         std::find(span_.outsiders.begin(), span_.outsiders.end(), id) != span_.outsiders.end())
         return {};

@@ -20,30 +20,30 @@ TEST(ClipKeyboardNavTest, FirstClipFromPicksAtOrAfterTheBeatElseTheFirst) {
     const auto b = doc.addClip(track, 10.0, 2.0, "b");
     const auto& t = *doc.getTrack(track);
 
-    EXPECT_EQ(nav::firstClipFrom(t, 0.0), a);
-    EXPECT_EQ(nav::firstClipFrom(t, 4.0), a);
-    EXPECT_EQ(nav::firstClipFrom(t, 4.5), b);
-    EXPECT_EQ(nav::firstClipFrom(t, 11.0), a) << "past every clip: the track's first";
+    EXPECT_EQ(nav::firstClipFrom(t.clips, 0.0), a);
+    EXPECT_EQ(nav::firstClipFrom(t.clips, 4.0), a);
+    EXPECT_EQ(nav::firstClipFrom(t.clips, 4.5), b);
+    EXPECT_EQ(nav::firstClipFrom(t.clips, 11.0), a) << "past every clip: the track's first";
 
     const auto emptyTrack = doc.addTrack(TrackKind::Midi, "E");
-    EXPECT_FALSE(nav::firstClipFrom(*doc.getTrack(emptyTrack), 0.0).isValid());
+    EXPECT_FALSE(nav::firstClipFrom(doc.getTrack(emptyTrack)->clips, 0.0).isValid());
 }
 
-TEST(ClipKeyboardNavTest, AdjacentOnTrackFollowsStartOrderAndStopsAtTheEnds) {
+TEST(ClipKeyboardNavTest, AdjacentInRowFollowsStartOrderAndStopsAtTheEnds) {
     TimelineDoc doc;
     const auto track = doc.addTrack(TrackKind::Midi, "T");
     const auto late = doc.addClip(track, 10.0, 2.0, "late");
     const auto early = doc.addClip(track, 1.0, 2.0, "early");
     const auto& t = *doc.getTrack(track);
 
-    EXPECT_EQ(nav::adjacentOnTrack(t, early, 1), late);
-    EXPECT_EQ(nav::adjacentOnTrack(t, late, -1), early);
-    EXPECT_FALSE(nav::adjacentOnTrack(t, early, -1).isValid());
-    EXPECT_FALSE(nav::adjacentOnTrack(t, late, 1).isValid());
-    EXPECT_FALSE(nav::adjacentOnTrack(t, ClipId{9999}, 1).isValid());
+    EXPECT_EQ(nav::adjacentInRow(t.clips, early, 1), late);
+    EXPECT_EQ(nav::adjacentInRow(t.clips, late, -1), early);
+    EXPECT_FALSE(nav::adjacentInRow(t.clips, early, -1).isValid());
+    EXPECT_FALSE(nav::adjacentInRow(t.clips, late, 1).isValid());
+    EXPECT_FALSE(nav::adjacentInRow(t.clips, ClipId{9999}, 1).isValid());
 }
 
-TEST(ClipKeyboardNavTest, NearestOnAdjacentTrackSkipsEmptyTracksAndBreaksTiesEarlier) {
+TEST(ClipKeyboardNavTest, NearestInAdjacentRowSkipsEmptyRowsAndBreaksTiesEarlier) {
     TimelineDoc doc;
     const auto top = doc.addTrack(TrackKind::Midi, "top");
     const auto gap = doc.addTrack(TrackKind::Midi, "gap");
@@ -52,11 +52,12 @@ TEST(ClipKeyboardNavTest, NearestOnAdjacentTrackSkipsEmptyTracksAndBreaksTiesEar
     const auto before = doc.addClip(bottom, 6.0, 2.0, "before");
     doc.addClip(bottom, 10.0, 2.0, "after");
     doc.addClip(bottom, 30.0, 2.0, "far");
-    (void)gap;
+    const std::vector<const nav::Clips*> rows{&doc.getTrack(top)->clips, &doc.getTrack(gap)->clips,
+                                              &doc.getTrack(bottom)->clips};
 
-    EXPECT_EQ(nav::nearestOnAdjacentTrack(doc, src, 1), before) << "6 and 10 are both 2 away: the earlier wins";
-    EXPECT_FALSE(nav::nearestOnAdjacentTrack(doc, src, -1).isValid());
-    EXPECT_FALSE(nav::nearestOnAdjacentTrack(doc, ClipId{9999}, 1).isValid());
+    EXPECT_EQ(nav::nearestInAdjacentRow(rows, src, 1), before) << "6 and 10 are both 2 away: the earlier wins";
+    EXPECT_FALSE(nav::nearestInAdjacentRow(rows, src, -1).isValid());
+    EXPECT_FALSE(nav::nearestInAdjacentRow(rows, ClipId{9999}, 1).isValid());
 }
 
 TEST(ClipAccessibilityTextTest, DescribesAWholeBarMidiClip) {

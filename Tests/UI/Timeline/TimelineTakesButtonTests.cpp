@@ -42,7 +42,8 @@ struct TakesRig {
         std::vector<synth::Take> list;
         for (int i = 0; i < takes; ++i)
             list.push_back({"Audio/take-" + juce::String(i + 1) + ".wav", 0.0, 0.0, 8.0, {}});
-        synth::addTakeSet(mc.getTimelineDoc(), track, list, 0.5);
+        if (takes > 0)
+            EXPECT_TRUE(synth::addTakes(mc.getTimelineDoc(), track, list, {0.5}));
     }
     synth::ui::TimelineTrackHeaderComponent& header() { return *panel->getTrackHeaderAt(0); }
     TrackTakesButton& button() {
@@ -142,28 +143,37 @@ TEST(TimelineTakesButtonTests, TheButtonAndTheKeyDoTheSameAndNoSummaryRowSitsUnd
     const int below = r.panel->getTrackHeaderAt(1)->getY();
     EXPECT_EQ(below, r.header().getBottom()) << "no summary row: the next track starts at the track's bottom edge";
     ASSERT_TRUE(r.button().isVisible());
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->findChildWithID("trackTakesButton"), nullptr)
-        << "a track with no takes has no button";
+    auto* other = dynamic_cast<TrackTakesButton*>(r.panel->getTrackHeaderAt(1)->findChildWithID("trackTakesButton"));
+    ASSERT_NE(other, nullptr);
+    EXPECT_TRUE(other->isVisible()) << "every audio track has the button, takes or not";
+    EXPECT_TRUE(other->getTitle().contains("0 takes")) << other->getTitle();
+    EXPECT_TRUE(other->currentLayout().showsCount) << "it reads 0, so the empty lanes are easy to find";
+    r.mc.getTimelineDoc().addTrack(synth::TrackKind::Midi, "Keys");
+    ASSERT_EQ(r.panel->getTrackHeaderCount(), 3);
+    const auto* onMidi = r.panel->getTrackHeaderAt(2)->findChildWithID("trackTakesButton");
+    EXPECT_TRUE(onMidi == nullptr || !onMidi->isVisible()) << "only an audio track has takes";
 
     r.button().onClick();
-    lanes.landFoldForTest();
+    lanes.landMotionForTest();
     EXPECT_TRUE(lanes.isExpanded(r.track));
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below + 3 * synth::ui::TimelineTakeLanes::kRowHeight);
-    EXPECT_EQ(lanes.headerFor(r.track, 1, 0) == nullptr ? -1 : lanes.headerFor(r.track, 1, 0)->getY(), below);
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below + 4 * synth::ui::TimelineTakeLanes::kRowHeight);
+    const synth::ClipRow first{r.track, r.mc.getTimelineDoc().getTrack(r.track)->takeLanes.at(0).id};
+    ASSERT_NE(lanes.headerFor(first), nullptr);
+    EXPECT_EQ(lanes.headerFor(first)->getY(), below);
     EXPECT_FLOAT_EQ(r.button().getLit(), 1.0f) << "lit while open";
     EXPECT_TRUE(r.button().getToggleState());
 
     r.panel->focusTrackRow(r.track);
     ASSERT_TRUE(r.panel->keyPressed(takeToggleKey()));
-    lanes.landFoldForTest();
+    lanes.landMotionForTest();
     EXPECT_FALSE(lanes.isExpanded(r.track)) << "the key closes what the button opened";
     EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below);
     EXPECT_FLOAT_EQ(r.button().getLit(), 0.0f);
 
     ASSERT_TRUE(r.panel->keyPressed(takeToggleKey()));
-    lanes.landFoldForTest();
+    lanes.landMotionForTest();
     EXPECT_TRUE(lanes.isExpanded(r.track)) << "and opens it again, as the button does";
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below + 3 * synth::ui::TimelineTakeLanes::kRowHeight);
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below + 4 * synth::ui::TimelineTakeLanes::kRowHeight);
 }
 
 TEST(TimelineTakesButtonTests, TheButtonIsATabStopThatSpaceAndEnterPress) {

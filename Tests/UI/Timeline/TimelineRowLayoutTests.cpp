@@ -71,16 +71,16 @@ TEST(TimelineRowLayoutTest, NearestTopMatchesTheOldRoundedRowDeltaWhenUniform) {
     for (int from = 0; from < 4; ++from)
         for (int dy = -300; dy <= 300; ++dy) {
             const int expected = from + (int)std::llround((double)dy / 56.0);
-            const int actual = layout.trackIndexNearestTop(from, dy);
+            const int actual = layout.rowIndexNearestTop(from, dy);
             EXPECT_EQ(actual, juce::isPositiveAndBelow(expected, 4) ? expected : -1) << from << "/" << dy;
         }
 }
 
 TEST(TimelineRowLayoutTest, NearestTopWalksThroughExtras) {
     const TimelineRowLayout layout(3, 50, {30, 0, 0}); // tops 0, 80, 130
-    EXPECT_EQ(layout.trackIndexNearestTop(0, 70), 1);
-    EXPECT_EQ(layout.trackIndexNearestTop(0, 30), 0) << "nearer track 0's top than track 1's";
-    EXPECT_EQ(layout.trackIndexNearestTop(2, -40), 1);
+    EXPECT_EQ(layout.rowIndexNearestTop(0, 70), 1);
+    EXPECT_EQ(layout.rowIndexNearestTop(0, 30), 0) << "nearer track 0's top than track 1's";
+    EXPECT_EQ(layout.rowIndexNearestTop(2, -40), 1);
 }
 
 // ---- Through the real panel: header column and clip lane read the same extras ----

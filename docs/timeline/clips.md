@@ -502,6 +502,8 @@ it) when either corner's track is removed. The lane area owns the model; the pan
   (never below beat 0); dragging above the first row or below the last clamps to it. A press that
   never gains width is a click, and a click dismisses the range. Pressing never moves, trims or
   selects a clip.
+- **On a take lane** the release also makes the stretch the playing take there, as one undo step, and the range stays
+  ([take comping](take-comping.md#clips-on-lanes)); a range on a track row never covers the track's lanes.
 - **Shift+click / Shift+drag** extends the live range from its anchor, so the far edge stays put.
 - **Exclusive with the clip selection.** Making a range clears the clip selection, and a range lives
   only while the Range tool is active — `setActiveTool` clears it on the way out, as do a paste and
