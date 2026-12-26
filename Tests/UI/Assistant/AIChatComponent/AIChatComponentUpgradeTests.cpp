@@ -661,6 +661,29 @@ TEST_F(AIChatComponentTest, TryAgainSendsOnceWithNoSecondBubble) {
     EXPECT_EQ(rig.userBubbles(kRequest), 1);
 }
 
+// Signed out, another build could only fail again: Build again asks to sign in first and sends nothing.
+TEST_F(AIChatComponentTest, BuildAgainWhileSignedOutAsksToSignInAndSendsNothing) {
+    NoticeRig rig;
+    rig.planThenSignOut();
+    rig.signIn();
+    rig.planCard()->pressBuildForTesting();
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig.buildCard() != nullptr; }));
+    rig.signOut();
+    synth::AIProvider::AIResponse used;
+    used.error = {ErrorKind::TrialExhausted, "Error: the server said no"};
+    auto finished = std::move(rig.provider->onFinished);
+    rig.provider->onFinished = nullptr;
+    finished(used);
+    NoticeRig::settle();
+    ASSERT_NE(rig.buildCard(), nullptr);
+    ASSERT_TRUE(rig.buildCard()->buildAgainShownForTesting());
+    rig.press(rig.buildCard()->buildAgainButtonForTesting());
+    EXPECT_EQ(rig.signInPresses, 1);
+    EXPECT_EQ(rig.buildsSent(), 1);
+    ASSERT_NE(rig.planCard(), nullptr);
+    EXPECT_EQ(rig.planCard()->buildButtonText(), "Sign in to create");
+}
+
 TEST_F(AIChatComponentTest, ATrialThatRanOutWhilePlanningAgainSaysToSignIn) {
     NoticeRig rig;
     rig.planThenSignOut();

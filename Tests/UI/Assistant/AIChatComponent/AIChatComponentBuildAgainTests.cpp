@@ -128,6 +128,36 @@ TEST_F(AIChatComponentTest, ACancelledBuildOffersBuildAgainAndTheRebuildCanSucce
     EXPECT_EQ(rig.engine.getGraph().getNumNodes(), 2);
 }
 
+// The song-build half of the failed-request guard: however the build's stream ends without a song, the card that is
+// left has a next step. A used-up month goes back to the plan card under the limit notice; the rest offer Build again.
+TEST_F(AIChatComponentTest, EveryBuildErrorKindLeavesANextStepOnTheCard) {
+    using Kind = synth::AIProvider::AIErrorKind;
+    const Kind kinds[] = {Kind::Network,   Kind::Auth,          Kind::Quota,   Kind::RateLimit,
+                          Kind::Server,    Kind::Schema,        Kind::Timeout, Kind::ServiceCapacityExceeded,
+                          Kind::Cancelled, Kind::TrialExhausted};
+    for (const auto kind : kinds) {
+        SCOPED_TRACE("kind " + std::to_string((int)kind));
+        BuildRig rig;
+        rig.planAndBuild();
+        synth::AIProvider::AIResponse response;
+        response.error = {kind, "Error: the server said no"};
+        auto finished = std::move(rig.provider->onFinished);
+        rig.provider->onFinished = nullptr;
+        finished(response);
+        settle();
+        if (kind == Kind::Quota) {
+            EXPECT_EQ(rig.session()->phase, Phase::ready);
+            auto* notice = rig.chat->noticeViewForTesting(rig.chat->getMessageCountForTesting() - 1);
+            ASSERT_NE(notice, nullptr);
+            EXPECT_TRUE(notice->primaryButtonForTesting().getButtonText().isNotEmpty());
+            continue;
+        }
+        ASSERT_NE(rig.buildCard(), nullptr);
+        EXPECT_TRUE(rig.buildCard()->buildAgainShownForTesting());
+        EXPECT_TRUE(rig.buildCard()->buildAgainButtonForTesting().isEnabled());
+    }
+}
+
 // The cancelled stream can report back after the next build has started.
 TEST_F(AIChatComponentTest, ALateAnswerFromTheCancelledStreamLeavesTheNewBuildAlone) {
     BuildRig rig;
