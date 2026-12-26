@@ -109,7 +109,8 @@ void LaunchControlRenderer::render(const LaunchControlJobs& jobs, const HeldKnob
         if (i < lcxl::kTopButton)
             sendTexts(displayTargetOf(i), texts_[index], {job.label, job.setting, job.valueText}, lcxl::kScreenFields);
     }
-    sendTexts(lcxl::kStationaryTarget, stationary_, {modeName(jobs.mode), jobs.rows[lcxl::kKnobRows].place, {}}, 2);
+    const auto& atRest = jobs.title.isNotEmpty() ? jobs.title : jobs.rows[lcxl::kKnobRows].place;
+    sendTexts(lcxl::kStationaryTarget, stationary_, {modeName(jobs.mode), atRest, {}}, 2);
 }
 
 void LaunchControlRenderer::flash(const juce::String& title, const juce::String& name, const juce::String& value) {

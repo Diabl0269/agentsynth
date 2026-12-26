@@ -1,0 +1,52 @@
+# The bottom knob row of a Launch Control XL 3 in Control mode runs the timeline.
+#
+# What a user does: has the controller added (fixture MidiRemoteLcxl3), starts a project with an Oscillator track, keeps
+# the timeline open and switches the device to Control mode. Knob 8 (CC 36 on channel 16) sets the tempo, knob 6 (CC 34)
+# turns the loop on, knob 5 (CC 33) moves its end, and one Undo takes the loop end back.
+record: true
+motion: true
+save_project: lcxl3-control-mode-transport
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteLcxl3"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - midiInject: {source: fake-lcxl3, bytes: [0xB6, 30, 2]}
+  - wait: {settleMs: 600}
+  - screenshot: {name: before-tempo}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 36, 40]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 36, 55]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 36, 70]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 36, 85]}
+  - wait: {settleMs: 150}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 36, 100]}
+  - wait: {settleMs: 150}
+  - wait: {settleMs: 900}
+  - screenshot: {name: tempo-set}
+  - mark: {check: 1, name: lcxl3-knob-sets-tempo}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 34, 127]}
+  - wait: {settleMs: 900}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 127]}
+  - wait: {settleMs: 900}
+  - screenshot: {name: loop-long}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 115]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 100]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 85]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 70]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 55]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 33, 40]}
+  - wait: {settleMs: 900}
+  - screenshot: {name: loop-short}
+  - mark: {check: 2, name: lcxl3-knob-moves-loop-end}
+  - click: {id: undoButton}
+  - wait: {settleMs: 900}
+  - screenshot: {name: loop-undone}
+  - mark: {check: 3, name: lcxl3-one-undo-restores-loop}

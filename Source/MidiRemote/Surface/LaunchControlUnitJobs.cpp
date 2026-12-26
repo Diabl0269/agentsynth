@@ -54,6 +54,7 @@ int LaunchControlUnit::mostSends() const noexcept {
 }
 
 void LaunchControlUnit::refreshJobs() {
+    pollControlState();
     const auto* snapshot = context_.engine.publisher().live();
     const auto generation = snapshot != nullptr ? snapshot->generation : 0;
     const auto before = jobs_;
@@ -62,7 +63,7 @@ void LaunchControlUnit::refreshJobs() {
         layoutStale_ = false;
         rebuildLayout();
         applyOwnAssignments(snapshot);
-        bool changed = before.mode != jobs_.mode || before.rows != jobs_.rows;
+        bool changed = before.mode != jobs_.mode || before.rows != jobs_.rows || before.title != jobs_.title;
         bool newlyOwn = false;
         for (int i = 0; i < lcxl::kControlCount; ++i) {
             const auto& old = before.controls[static_cast<std::size_t>(i)];
@@ -92,17 +93,23 @@ void LaunchControlUnit::rebuildLayout() {
     const auto previous = jobs_.controls;
     jobs_.controls = {};
     jobs_.rows = {};
+    jobs_.title = {};
     bindings_ = {};
     if (jobs_.mode == LaunchControlMode::custom)
         return;
     for (int strip = 0; strip < lcxl::kStrips; ++strip)
         layOutStrip(strip);
+    if (jobs_.mode == LaunchControlMode::control) {
+        layOutModuleSettings();
+        layOutTransport();
+    }
     layOutSideButtons();
     layOutRows();
     // The live half carries over, so a rebuild that changes nothing reads as no change.
     for (std::size_t i = 0; i < previous.size(); ++i) {
         jobs_.controls[i].value = previous[i].value;
-        if (sameMeaning(previous[i], jobs_.controls[i]))
+        // A module knob's text is read afresh: two modules can show alike and read differently.
+        if (sameMeaning(previous[i], jobs_.controls[i]) && previous[i].kind < Kind::setting)
             jobs_.controls[i].valueText = previous[i].valueText;
     }
 }
@@ -123,7 +130,7 @@ void LaunchControlUnit::layOutStrip(int strip) {
         binding(index).node = column->nodeId;
         binding(index).paramId = paramId;
     };
-    // Control mode's own rows are the selected module's settings; until they exist the knobs rest.
+    // Control mode's knob rows are laid out apart (LaunchControlUnitControl.cpp).
     if (jobs_.mode == LaunchControlMode::mixer) {
         for (int row = 0; row < kSendRows; ++row) {
             const auto nth = static_cast<std::size_t>(page_ * kSendRows + row);
@@ -167,8 +174,18 @@ void LaunchControlUnit::layOutSideButtons() {
     const bool pages = jobs_.mode == LaunchControlMode::mixer;
     assign(lcxl::kPlay, Kind::play, "Play", true, kPlayLight);
     assign(lcxl::kRecord, Kind::record, "Record", true, kArmLight);
-    assign(lcxl::kPageUp, Kind::page, "Sends up", pages && page_ > 0, kMoveLight);
-    assign(lcxl::kPageDown, Kind::page, "Sends down", pages && page_ < lastPage, kMoveLight);
+    if (pages) {
+        assign(lcxl::kPageUp, Kind::page, "Sends up", page_ > 0, kMoveLight);
+        assign(lcxl::kPageDown, Kind::page, "Sends down", page_ < lastPage, kMoveLight);
+    } else if (shift_) {
+        const bool previous = neighbourModule(-1) != NodeID();
+        const bool next = neighbourModule(1) != NodeID();
+        assign(lcxl::kPageUp, Kind::page, "Previous module", previous, kMoveLight);
+        assign(lcxl::kPageDown, Kind::page, "Next module", next, kMoveLight);
+    } else {
+        assign(lcxl::kPageUp, Kind::page, "Settings up", settingsPage_ > 0, kMoveLight);
+        assign(lcxl::kPageDown, Kind::page, "Settings down", settingsPage_ < lastSettingsPage(), kMoveLight);
+    }
     assign(lcxl::kTrackLeft, Kind::track, "Channel left", bankOffset_ > 0, kMoveLight);
     assign(lcxl::kTrackRight, Kind::track, "Channel right", bankOffset_ < lastOffset, kMoveLight);
     assign(lcxl::kSoloArm, Kind::topRow, topRowArms_ ? "Record arm" : "Solo", true,
@@ -200,6 +217,19 @@ void LaunchControlUnit::layOutRows() {
                 text.place = (mixed ? juce::String(nth + 1) : number) + " of " + juce::String(mostSends());
         }
         jobs_.rows[kPanRow].name = "Pan";
+    } else if (module_) {
+        const int total = static_cast<int>(module_->params.size());
+        const int first = settingsPage_ * kSettingsPerPage + 1;
+        const int last = std::min(total, (settingsPage_ + 1) * kSettingsPerPage);
+        const auto shown =
+            total <= kSettingsPerPage ? juce::String(total) : juce::String(first) + " to " + juce::String(last);
+        jobs_.title = module_->title;
+        jobs_.rows[0] = {module_->title, "Selected module, " + shown + " of " + juce::String(total) + " settings"};
+        jobs_.rows[kPanRow].name = "Transport";
+    } else {
+        jobs_.title = "Select a module";
+        jobs_.rows[0].name = jobs_.title;
+        jobs_.rows[kPanRow].name = "Transport";
     }
     jobs_.rows[3].name = "Volume";
     if (total == 0)
@@ -310,6 +340,25 @@ void LaunchControlUnit::refreshLiveState(int index, const RemoteMappingSnapshot*
     case Kind::topRow:
     case Kind::bottomRow:
         target.lit = true;
+        break;
+    case Kind::setting:
+        if (auto* param = parameterOf(bound.node, bound.paramId, bound.paramIndexHint)) {
+            const float value = param->getValue();
+            if (value != target.value || target.valueText.isEmpty())
+                target.valueText = param->getCurrentValueAsText();
+            target.value = value;
+        }
+        break;
+    case Kind::playhead:
+    case Kind::zoom:
+    case Kind::trackHeight:
+    case Kind::loopStart:
+    case Kind::loopEnd:
+    case Kind::loopOnOff:
+    case Kind::marker:
+    case Kind::tempo:
+        if (target.available)
+            refreshTransportKnob(target);
         break;
     case Kind::none:
         break;

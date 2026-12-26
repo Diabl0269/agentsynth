@@ -120,9 +120,7 @@ bool MainComponentRemoteActionInvoker::getContinuousWindow(synth::ContinuousTarg
 
     // No loop: 0..the arrangement end, rounded UP to a whole bar, minimum 8 bars
     // (docs/control/midi-remote.md#continuous-targets).
-    const double beatsPerBar = synth::beatsPerBarOf(snap);
-    const double barsNeeded = std::max(8.0, std::ceil(timelineDoc_.getArrangementEndBeat() / beatsPerBar));
     lo = 0.0;
-    hi = barsNeeded * beatsPerBar;
+    hi = synth::arrangementWindowBeats(timelineDoc_.getArrangementEndBeat(), synth::beatsPerBarOf(snap));
     return true;
 }
