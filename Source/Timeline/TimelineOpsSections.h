@@ -44,12 +44,14 @@ juce::String readPlaceSectionOp(juce::DynamicObject& op, PlaceSectionOpFields& o
 
 /** Reads a `makeSection` op and makes the section on `doc`, in the next palette colour. A name already used by a
  *  section of the document, or by an earlier op of the batch, is refused. Empty on success. */
-juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress);
+juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress,
+                              const TempoMapData* meter);
 
 /** Reads a `placeSection` op and places the section of that name (the one made earlier in the batch, else the
  *  document's only section of that name) at `beat`, covering what is there. Refused when the spot overlaps another
  * placement. Empty on success. */
-juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress);
+juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress,
+                               const TempoMapData* meter);
 
 /** Preview phrases for a batch's section ops, bars numbered as `meter` lays them out (null = 4/4), e.g.
  *  `makes section "Chorus" (bars 5-8)` and `places "Chorus" at bar 9`. Several fold into one phrase. Empty for none. */

@@ -13,9 +13,9 @@ class TimelineDoc;
  * range stays exactly as it was, audio keeps playing the same samples), a clip wholly inside goes, and a take set whose
  * span the range touches is kept as plain clips first (`keepTakeComposite`): its comp would otherwise be rebuilt over
  * the punched clip by the next swipe and bring the old take back. Audio and MIDI tracks alike; a track with nothing
- * under the range is left untouched. `secondsPerBeat` is the song's tempo at the take (the doc has none of its own).
+ * under the range is left untouched. `song` is the song's tempo at the take (the doc has none of its own).
  * Returns true when anything changed.
  */
-bool clearRangeForPunch(TimelineDoc& doc, TrackId track, double startBeat, double endBeat, double secondsPerBeat);
+bool clearRangeForPunch(TimelineDoc& doc, TrackId track, double startBeat, double endBeat, const SongTempo& song);
 
 } // namespace synth

@@ -93,6 +93,16 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     job.options.secondsPerBeat = secondsPerBeat;
     job.options.lengthBeats = std::min(clip->lengthBeats, kMaxAnalysedSeconds / secondsPerBeat);
     job.options.transposeSemitones = clip->pitchSemitones; // the notes match what the clip plays
+    if (clip->sourceBpm <= 0.0 && tempo.hasTempoChanges()) {
+        // The audio plays in real time, so a second of it covers more or fewer beats as the tempo changes. The map is
+        // copied: the notes are found on another thread.
+        const double first = clip->startBeat, firstSeconds = tempo.secondsFromBeat(first);
+        job.options.beatAtSeconds = [map = tempo, first, firstSeconds](double seconds) {
+            return map.beatFromSeconds(firstSeconds + seconds) - first;
+        };
+        job.options.lengthBeats =
+            std::min(clip->lengthBeats, job.options.beatAtSeconds(std::min(job.lengthSeconds, kMaxAnalysedSeconds)));
+    }
     const double grid = mc.timelinePanel.getViewState().divisionBeatsRaw(synth::beatsPerBarOf(snapshot));
     // The timeline snap is for placing clips (a quarter by default); notes never go coarser than a 1/16 step, or
     // quick hummed notes would merge.

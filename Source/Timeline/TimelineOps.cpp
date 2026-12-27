@@ -827,9 +827,11 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
         else if (opName == "addMarker")
             result = runAddMarker(where, *opObj, doc, markers);
         else if (opName == "makeSection")
-            result = hostOp(where, runMakeSectionOp(*opObj, doc, sectionOps));
+            result =
+                hostOp(where, runMakeSectionOp(*opObj, doc, sectionOps, host != nullptr ? host->tempoMap() : nullptr));
         else if (opName == "placeSection")
-            result = hostOp(where, runPlaceSectionOp(*opObj, doc, sectionOps));
+            result =
+                hostOp(where, runPlaceSectionOp(*opObj, doc, sectionOps, host != nullptr ? host->tempoMap() : nullptr));
         else if (opName == "clearRange") {
             juce::String phrase;
             result = hostOp(where, runClearRangeOp(*opObj, doc, phrase, host != nullptr ? host->tempoMap() : nullptr));
