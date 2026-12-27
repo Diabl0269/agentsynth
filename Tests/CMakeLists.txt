@@ -607,6 +607,7 @@ add_executable(Tests
     UI/Layout/ArrowKeyNavigationTests.cpp
     UI/Layout/NoteLengthMenu/NoteLengthMenuTests.cpp
     UI/Timeline/TimelinePanel/TimelineSnapNoteValueTests.cpp
+    UI/Timeline/TimelinePanel/TimelinePanelTempoChangeEditTests.cpp
     UI/Graph/CardBody/NoteLengthChoiceTests.cpp
     UI/Layout/DisclosureChevronTests.cpp
     UI/Layout/FoldAllButtonTests.cpp

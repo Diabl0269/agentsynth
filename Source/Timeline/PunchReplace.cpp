@@ -6,7 +6,7 @@
 
 namespace synth {
 
-bool clearRangeForPunch(TimelineDoc& doc, TrackId track, double startBeat, double endBeat, double secondsPerBeat) {
+bool clearRangeForPunch(TimelineDoc& doc, TrackId track, double startBeat, double endBeat, const SongTempo& song) {
     const auto* owner = doc.getTrack(track);
     if (owner == nullptr)
         return false;
@@ -19,7 +19,7 @@ bool clearRangeForPunch(TimelineDoc& doc, TrackId track, double startBeat, doubl
     for (const int id : touched)
         changed |= keepTakeComposite(doc, track, id);
 
-    changed |= doc.deleteRange({track}, startBeat, endBeat, false, secondsPerBeat);
+    changed |= doc.deleteRange({track}, startBeat, endBeat, false, song);
     return changed;
 }
 

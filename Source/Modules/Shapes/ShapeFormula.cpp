@@ -3,6 +3,7 @@
 #include "ShapeFormula.h"
 #include "CurveSimplify.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "ShapeFormulaGrid.h"
 #include <array>
 #include <cmath>
 #include <set>
@@ -23,8 +24,8 @@ public:
         if (atEnd())
             return {};
         if (text_.length() > ShapeFormula::kMaxLength)
-            return {std::nullopt,
-                    "This formula is too long: use at most " + juce::String(ShapeFormula::kMaxLength) + " characters"};
+            return {std::nullopt, "This formula is too long: use at most " +
+                                      juce::String(ShapeFormula::kMaxLength / 1000) + ",000 characters"};
         const bool read = expression() && finished();
         if (!read)
             return {std::nullopt, problem_};
@@ -127,7 +128,7 @@ private:
     bool value() {
         if (atEnd())
             return fail(last_ == "(" || last_ == "," ? juce::String("A bracket is still open")
-                                                     : "Something is missing after " + last_);
+                                                     : "Something is missing after " + shortened(last_));
         const auto c = peek();
         if (juce::CharacterFunctions::isDigit(c) || c == '.')
             return number();
@@ -140,7 +141,7 @@ private:
         if (c == ')' || c == ',' || c == '*' || c == '/' || c == '^')
             return fail(last_.isEmpty() || last_ == "(" || last_ == ","
                             ? "Something is missing before " + juce::String::charToString(c)
-                            : "Something is missing after " + last_);
+                            : "Something is missing after " + shortened(last_));
         return fail(unknownCharacter());
     }
 
@@ -162,12 +163,18 @@ private:
         if (c == ',')
             return "A comma only goes inside min( , ) and max( , ); write decimals with a point";
         if (juce::CharacterFunctions::isDigit(c) || c == '.' || c == '(' || isLetter(c))
-            return "Something is missing before " + wordAt() + ": use * to multiply";
+            return "Something is missing before " + shortened(wordAt()) + ": use * to multiply";
         return unknownCharacter();
     }
 
     juce::String unknownCharacter() const {
         return "\"" + juce::String::charToString(peek()) + "\" can't be used here";
+    }
+
+    // A run of letters can be as long as the formula, and the message has one line.
+    static juce::String shortened(const juce::String& word) {
+        constexpr int kLongest = 16;
+        return word.length() > kLongest ? word.substring(0, kLongest) + "..." : word;
     }
 
     static bool isLetter(juce::juce_wchar c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
@@ -189,7 +196,7 @@ private:
     bool number() {
         const auto text = wordAt();
         if (text.indexOfChar('.') != text.lastIndexOfChar('.') || text == ".")
-            return fail("\"" + text + "\" is not a number");
+            return fail("\"" + shortened(text) + "\" is not a number");
         at_ += text.length();
         last_ = text;
         skipSpaces();
@@ -216,7 +223,7 @@ private:
             out_.usesW_ = true;
             push(Op::w);
         } else {
-            return fail("\"" + word + "\" is not a known name: try x, pi or sin(x)");
+            return fail("\"" + shortened(word) + "\" is not a known name: try x, pi or sin(x)");
         }
         return true;
     }
@@ -262,85 +269,81 @@ float ShapeFormula::evaluate(double x, double w) const noexcept {
     std::array<double, (size_t)kMaxStack> stack{};
     size_t size = 0;
     for (const auto& step : steps_) {
-        if (step.op == Op::number || step.op == Op::x || step.op == Op::w) {
+        if (isValue(step.op)) {
             if (size == stack.size())
                 return 0.0f;
             stack[size++] = step.op == Op::number ? step.number : (step.op == Op::x ? x : w);
-            continue;
-        }
-        double& top = stack[size - 1];
-        switch (step.op) {
-        case Op::negate:
-            top = -top;
-            continue;
-        case Op::sin:
-            top = std::sin(top);
-            continue;
-        case Op::cos:
-            top = std::cos(top);
-            continue;
-        case Op::tan:
-            top = std::tan(top);
-            continue;
-        case Op::abs:
-            top = std::abs(top);
-            continue;
-        case Op::sqrt:
-            top = std::sqrt(top);
-            continue;
-        case Op::exp:
-            top = std::exp(top);
-            continue;
-        case Op::log:
-            top = std::log(top);
-            continue;
-        case Op::floor:
-            top = std::floor(top);
-            continue;
-        case Op::sign:
-            top = std::isnan(top) ? top : (double)((top > 0.0) - (top < 0.0));
-            continue;
-        default:
-            break;
-        }
-        const double right = top;
-        double& left = stack[--size - 1];
-        switch (step.op) {
-        case Op::add:
-            left += right;
-            break;
-        case Op::subtract:
-            left -= right;
-            break;
-        case Op::multiply:
-            left *= right;
-            break;
-        case Op::divide:
-            left /= right;
-            break;
-        case Op::power:
-            left = std::pow(left, right);
-            break;
-        case Op::min:
-            left = std::isnan(right) ? right : std::min(left, right);
-            break;
-        case Op::max:
-            left = std::isnan(right) ? right : std::max(left, right);
-            break;
-        default:
-            break;
+        } else if (takesTwo(step.op)) {
+            const double right = stack[--size];
+            stack[size - 1] = applyTwo(step.op, stack[size - 1], right);
+        } else {
+            stack[size - 1] = applyOne(step.op, stack[size - 1]);
         }
     }
-    const double value = size == 1 ? stack[0] : 0.0;
+    return limited(size == 1 ? stack[0] : 0.0);
+}
+
+double ShapeFormula::applyOne(Op op, double value) noexcept {
+    switch (op) {
+    case Op::negate:
+        return -value;
+    case Op::sin:
+        return std::sin(value);
+    case Op::cos:
+        return std::cos(value);
+    case Op::tan:
+        return std::tan(value);
+    case Op::abs:
+        return std::abs(value);
+    case Op::sqrt:
+        return std::sqrt(value);
+    case Op::exp:
+        return std::exp(value);
+    case Op::log:
+        return std::log(value);
+    case Op::floor:
+        return std::floor(value);
+    case Op::sign:
+        return std::isnan(value) ? value : (double)((value > 0.0) - (value < 0.0));
+    default:
+        return value;
+    }
+}
+
+double ShapeFormula::applyTwo(Op op, double left, double right) noexcept {
+    switch (op) {
+    case Op::add:
+        return left + right;
+    case Op::subtract:
+        return left - right;
+    case Op::multiply:
+        return left * right;
+    case Op::divide:
+        return left / right;
+    case Op::power:
+        return std::pow(left, right);
+    case Op::min:
+        return std::isnan(right) ? right : std::min(left, right);
+    case Op::max:
+        return std::isnan(right) ? right : std::max(left, right);
+    default:
+        return left;
+    }
+}
+
+float ShapeFormula::limited(double value) noexcept {
     return std::isfinite(value) ? (float)juce::jlimit(-1.0, 1.0, value) : 0.0f;
 }
 
 LfoCustomWave waveFromFormula(const ShapeFormula& formula, double w) {
     constexpr int kSegments = LfoCustomWave::kTableSize;
     constexpr float kTolerance = 0.005f; // of the 0..1 value range
-    std::vector<float> values((size_t)kSegments + 1);
+    std::vector<double> xs((size_t)kSegments + 1);
     for (int k = 0; k <= kSegments; ++k)
-        values[(size_t)k] = 0.5f + 0.5f * formula.evaluate(-1.0 + 2.0 * (double)k / (double)kSegments, w);
+        xs[(size_t)k] = -1.0 + 2.0 * (double)k / (double)kSegments;
+    auto values = ShapeFormulaGrid(formula).evaluate(xs, {w});
+    for (auto& value : values)
+        value = 0.5f + 0.5f * value;
     std::set<int> chosen{0, kSegments};
     addPointsWhereLinesMiss(chosen, values, LfoCustomWave::kMaxPoints, kTolerance);
     LfoCustomWave wave;

@@ -1,5 +1,6 @@
 // The Wavetable card's Table menu and its Formula row: the row stands apart from the choices, opens the box, and using
 // a formula is one undo step the card follows both ways.
+#include "../../../SoundBrowser/LongFormula.h"
 #include "../CardBody/CardCanvas.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
@@ -121,6 +122,31 @@ TEST(WavetableFormulaCard, ASecondFormulaIsItsOwnStepAndTheBoxOpensOnTheOnePlayi
     EXPECT_EQ(c.module->getFormulaText(), "x");
     EXPECT_EQ(c.table().getIndex(), WavetableOscillatorModule::kLoadedTableChoice);
     EXPECT_EQ(c.open()->getField().getText(), "x") << "the box follows the undo, not the last use";
+}
+
+// The card has room for a name, not for thousands of characters: it shows how the formula starts, the box all of it.
+TEST(WavetableFormulaCard, ALongFormulaIsShortenedOnTheCardAndWholeInTheBox) {
+    WavetableCard c;
+    const auto text = synth::test::longFormula(5000);
+    auto* panel = c.open();
+    ASSERT_NE(panel, nullptr);
+    panel->setText(text);
+    panel->use();
+    EXPECT_EQ(c.module->getFormulaText(), text);
+    EXPECT_TRUE(c.shows(synth::ui::shortFormula(text, 60)));
+    for (auto* child : c.canvas.card(c.id)->getChildren())
+        if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(child))
+            EXPECT_LT(tip->getTooltip().length(), 300);
+    c.module->finishBackgroundWork();
+    c.tickDisplay(0.0);
+    auto* display = dynamic_cast<WavetableDisplayComponent*>(c.canvas.card(c.id)->findChildWithID("wavetableDisplay"));
+    EXPECT_EQ(display->getCaption(), synth::ui::shortFormula(text, 24) + "  1/1");
+    EXPECT_EQ(c.open()->getField().getFormula(), text);
+
+    ASSERT_TRUE(c.canvas.undo.undo());
+    EXPECT_TRUE(c.module->getFormulaText().isEmpty());
+    ASSERT_TRUE(c.canvas.undo.redo());
+    EXPECT_EQ(c.module->getFormulaText(), text);
 }
 
 // A structural undo restores the module from a snapshot, a different path from the formula's own step.
