@@ -107,4 +107,13 @@ private:
     bool seen_ = false;       // the box has held something since the press
 };
 
+/** Where Shift+arrows grow from after a box: the end of `line` (the selected dots, left to right) away from `cursor`,
+ *  so the next Shift+arrow keeps what the box took in. */
+template <typename Id>
+Id boxAnchor(const std::vector<Id>& line, const Id& cursor) {
+    if (line.empty())
+        return cursor;
+    return cursor == line.front() ? line.back() : line.front();
+}
+
 } // namespace synth::ui

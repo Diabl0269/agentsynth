@@ -1,9 +1,9 @@
 # Several EQ bands soloed at once: S takes the whole selection, a band added with Shift+arrow joins what is heard, the
 # other dots dim, and S again, Escape or a separate pick ends it. The card, the window and the mixer thumbnail agree.
 #
-# What a user does: opens the Parametric EQ window from its card, double-clicks four bands in, picks the second one, adds
-# the third with Shift+Right and presses S (both rung, the outer two dim, the card's headphones lit), adds the right band the
-# same way (its ring arrives, its dot brightens), presses S (all back), solos the group again with Option-click on
+# What a user does: opens the Parametric EQ window from its card, double-clicks four bands in, drags a box over the two
+# middle ones and presses S (both rung, the outer two dim, the card's headphones lit), adds the right band with
+# Shift+Right (its ring arrives, its dot brightens), presses S (all back), solos the group again with Option-click on
 # one of its dots, then picks the left band alone (the solo ends).
 motion: true
 pop_check: {off: "the rings and the dimming are filmed by the glide steps and checked by EQGroupSolo unit tests"}
@@ -25,9 +25,7 @@ steps:
   - click: {id: eqWindowCurve, x: 700, y: 120, clicks: 2}
   - wait: {settleMs: 600}
   - expect: {id: eqWindowStrip, bandCount: 4, soloBand: 0}
-  - click: {id: eqWindowCurve, x: 300, y: 120}
-  - wait: {settleMs: 400}
-  - key: {keys: shift+right, target: eqWindowCurve}
+  - drag: {from: eqWindowCurve, to: eqWindowCurve, fromX: 220, fromY: 30, toX: 580, toY: 330, steps: 24}
   - wait: {settleMs: 700}
   - expect: {id: eqWindowStrip, selectedCount: 2, within_ms: 2000}
   - slowMotion: {factor: 3}

@@ -164,6 +164,16 @@ TYPED_TEST(PointEditorSharedMouse, AShiftBoxKeepsTheSelectionAndGrowsIt) {
     EXPECT_EQ(e.selected(), 3);
 }
 
+TYPED_TEST(PointEditorSharedMouse, ShiftArrowAfterABoxAddsTheNextDotAndKeepsTheBoxedOnes) {
+    auto& e = this->editor;
+    e.box(0, 1);
+    ASSERT_EQ(e.selected(), 2);
+    EXPECT_TRUE(e.pressKey(juce::KeyPress::rightKey, kShift));
+    EXPECT_EQ(e.selected(), 3);
+    EXPECT_TRUE(e.selectedDot(0)) << "the first boxed dot stays";
+    EXPECT_TRUE(e.selectedDot(2));
+}
+
 TYPED_TEST(PointEditorSharedMouse, ABareClickOnEmptySpaceClearsTheSelection) {
     auto& e = this->editor;
     e.box(0, 2);

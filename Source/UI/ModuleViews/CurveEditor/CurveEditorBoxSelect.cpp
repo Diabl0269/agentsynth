@@ -33,7 +33,8 @@ void CurveEditorComponent::dragBoxTo(juce::Point<float> position) {
     int cursor = boxSelect_.lastEntered().value_or(-1);
     if (cursor < 0 || !has(cursor))
         cursor = has(cursorIndex()) ? cursorIndex() : (indices.empty() ? -1 : indices.back());
-    setSelection(std::move(indices), cursor, cursor);
+    const int anchor = boxAnchor(indices, cursor);
+    setSelection(std::move(indices), cursor, anchor);
 }
 
 void CurveEditorComponent::endBox() {

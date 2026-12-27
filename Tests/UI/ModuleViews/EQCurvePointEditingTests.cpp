@@ -166,6 +166,22 @@ TEST(EQCurvePointEditing, TheSoloTakesEveryBandTheBoxTookIn) {
     EXPECT_EQ(rig.eq.getSoloBands(), 0b011u);
 }
 
+TEST(EQCurvePointEditing, ShiftArrowAfterABoxAddsABandToTheSelectionAndTheSolo) {
+    Rig rig;
+    rig.boxWalk({rig.dot(0).x - 10.0f, 2.0f}, {rig.dot(0).x - 10.0f, 158.0f}, {rig.dot(1).x + 10.0f, 158.0f});
+    ASSERT_TRUE(rig.curve->toggleSoloSelection());
+    EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kEqShift));
+    EXPECT_EQ(rig.selected(), (std::set<int>{0, 1, 2}));
+    EXPECT_EQ(rig.eq.getSoloBands(), 0b111u);
+}
+
+TEST(EQCurvePointEditing, ABoxFromTheRightGrowsToTheLeftWithShiftArrow) {
+    Rig rig;
+    rig.boxWalk({rig.dot(2).x + 10.0f, 2.0f}, {rig.dot(2).x + 10.0f, 158.0f}, {rig.dot(1).x - 10.0f, 158.0f});
+    EXPECT_TRUE(rig.press(juce::KeyPress::leftKey, kEqShift));
+    EXPECT_EQ(rig.selected(), (std::set<int>{0, 1, 2}));
+}
+
 // The box passes through "none" and "only band 3" on its way: neither is a pick, so the solo waits for the release.
 TEST(EQCurvePointEditing, ABoxDrawnUnderASoloChangesItOnceOnRelease) {
     Rig rig;
