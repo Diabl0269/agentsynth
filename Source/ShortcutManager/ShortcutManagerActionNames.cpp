@@ -469,6 +469,10 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Raise Clip Gain";
     if (actionId == "timelineClipGainDown")
         return "Lower Clip Gain";
+    if (actionId == "timelineClipPitchUp")
+        return "Raise Audio Clip Pitch by a Semitone";
+    if (actionId == "timelineClipPitchDown")
+        return "Lower Audio Clip Pitch by a Semitone";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
     if (actionId == "pianoRollMidiFunctions")

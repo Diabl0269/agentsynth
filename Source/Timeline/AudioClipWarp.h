@@ -31,6 +31,8 @@ public:
     static constexpr int kChunkFrames = 512;
     /** How far (in playback frames) a block may start from where the last one ended and still continue it. */
     static constexpr double kContinueToleranceFrames = 16.0;
+    /** Frames over which a stretch that is no longer needed gives way to the plain file (about 5 ms). */
+    static constexpr int kFadeFrames = 256;
 
     ClipWarp();
     ~ClipWarp();
@@ -43,10 +45,16 @@ public:
     int seekFrames(double ratio) const noexcept;
 
     /** Audio thread. `numFrames` of `clipId` from source position `position` (playback frames) at `ratio` source
-     *  frames per output frame. Returns `numFrames`, or 0 when it wrote silence (not prepared, busy, or the ring
-     *  cannot serve the start yet). */
-    int render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio, float* left,
-               float* right, int numFrames) noexcept;
+     *  frames per output frame, shifted `pitchSemitones` up (0 = as recorded). Returns `numFrames`, or 0 when it wrote
+     * silence (not prepared, busy, or the ring cannot serve the start yet). */
+    int render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio, double pitchSemitones,
+               float* left, float* right, int numFrames) noexcept;
+
+    /** Audio thread. For the first plain block after stretched ones: `left` / `right` hold the plain file from
+     *  `position`, and the stretch's own continuation is cross-faded into them, so going back to the file never steps.
+     *  Does nothing unless this clip was being stretched up to `position`. */
+    void fadeInto(const ClipWarpSource& source, std::int64_t clipId, double position, float* left, float* right,
+                  int numFrames) noexcept;
 
 private:
     bool seekTo(const ClipWarpSource& source, double position, double ratio) noexcept;
@@ -62,6 +70,7 @@ private:
     std::int64_t clipId_ = 0;
     double expectedPosition_ = 0.0;
     std::int64_t nextInputFrame_ = 0;
+    double appliedPitch_ = 0.0; // what the stretch is set to; 0 is its default state
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClipWarp)
 };

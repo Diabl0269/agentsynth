@@ -194,6 +194,8 @@ juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synt
         return "Can't glue: the pieces play different audio";
     if (a->gainDb != b->gainDb)
         return "Can't glue: the pieces have different gain";
+    if (a->pitchSemitones != b->pitchSemitones)
+        return "Can't glue: the pieces have different pitch";
     if (a->muted != b->muted)
         return "Can't glue: one piece is muted and the other is not";
     if (a->fadeOutBeats > 0.0 || b->fadeInBeats > 0.0)
