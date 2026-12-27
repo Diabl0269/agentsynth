@@ -128,9 +128,9 @@ TEST_F(SamplerModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getName(), "Sampler");
     // bypassed, dualIO, playMode, pitch, rootNote, loop, start, grainSize, density, spray, level,
     // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono, pitchSpread,
-    // stereoSpread, scan, grainShape, chords  (dualIO only changes the jack layout — the module always emits a real
-    // stereo pair)
-    EXPECT_EQ(module->getParameters().size(), 28);
+    // stereoSpread, scan, grainShape, chords, unison, detune, blend, width, sampleGlide  (dualIO only changes the jack
+    // layout — the module always emits a real stereo pair)
+    EXPECT_EQ(module->getParameters().size(), 33);
     EXPECT_EQ(module->getTotalNumInputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getTotalNumOutputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getVisibleInputPortCount(), SamplerModule::kNumChannels);
