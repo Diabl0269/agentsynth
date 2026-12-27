@@ -127,7 +127,7 @@ bool CardLayout::usesV2Features() const {
 
     const auto& section = sections.front();
     if (section.title || section.visibleWhen || section.presentation != CardPresentation::Grid ||
-        section.columns != CardSection::kDefaultColumns || section.smallKnobs)
+        section.columns != CardSection::kDefaultColumns || section.smallKnobs || section.flow != CardRowFlow::Packed)
         return true;
     for (const auto& item : section.items) {
         const auto* param = std::get_if<CardParamItem>(&item);

@@ -27,9 +27,13 @@ bool MacroGroupController::applyQuickControls(const juce::String& macroId, const
                groupNodes(ids, name, synth::MacroFaceRef(face), /*autoCreatePorts=*/true).isNotEmpty();
     }
 
-    if (host_.getMacros().find(macroId) == nullptr)
+    const auto* existing = host_.getMacros().find(macroId);
+    if (existing == nullptr)
         return false;
-    setMacroFace(macroId, synth::MacroFaceRef(face), /*recordUndo=*/false);
+    auto next = face;
+    if (existing->face.has_value())
+        next.header = existing->face->header; // new controls, the same look
+    setMacroFace(macroId, synth::MacroFaceRef(next), /*recordUndo=*/false);
     if (const auto* macro = host_.getMacros().find(macroId); macro != nullptr && !macro->collapsed) {
         batchingFolds_ = true; // the caller's bracket folds it, from the picture it took before
         applyMacroCollapsed(macroId, true);

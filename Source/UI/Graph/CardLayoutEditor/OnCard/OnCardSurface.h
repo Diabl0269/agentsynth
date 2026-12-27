@@ -3,9 +3,9 @@
 // What the on-card layout editor asks of the card it lies over, a module card or a folded macro's face, as a handle
 // over either. A handle rather than a base class: both cards' headers are widely included.
 
-#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <vector>
 
 class MacroCardComponent;
@@ -13,6 +13,9 @@ class ModuleComponent;
 
 namespace synth {
 class CardBody;
+}
+namespace synth::cardbody {
+struct BodyGeometry;
 }
 
 namespace synth::ui {
@@ -42,6 +45,15 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     /** Where a lane control may be placed freely; empty for a face, which has no lanes. */
     juce::Rectangle<int> freePlaceArea() const;
+    /** The buttons a face's footer row holds that are the card's own (the voices button). */
+    std::vector<juce::Component*> footerExtras() const;
+    /** Where the width tag ends on a macro's title strip (its right end, its middle); none on a module card. */
+    std::optional<juce::Point<int>> widthTagEnd() const;
+    /** The card's layout unit on the canvas ("n:<node>" or "m:<macro>"), and its macro (empty for a module card). */
+    juce::String unitKey() const;
+    juce::String macroId() const;
+    /** Lays the whole card out `width` wide, as tall as that makes it. Stores nothing. */
+    void layOutAtWidth(int width) const;
     /** While held, a resize leaves the body where it is (the editor places it). */
     void setLayoutHeld(bool held) const noexcept;
     /** `callback` runs when a face's body is rebuilt while the card stays (a module card is replaced instead). */

@@ -23,17 +23,38 @@ Guard: `Tests/App/AIApplyBudgetTests.cpp` (`AIEditGlide`: the real window and a 
 
 ## Knobs, faders and their numbers
 
-`RestoreGlidingSlider` (`Layout/KeyGlide/RestoreGlidingSlider.h`) is the base of `FineDragSlider`, the card fader and the
-mixer fader. A slider that called `glideOnRestore(key)` draws its thumb, its value box and (through `onDrawnValue`) a
-readout outside it travelling to the restored value over the shared 160 ms; `getValue()`, the parameter and the screen
-reader have the final value at once. Card knobs and faders, the mixer's fader, pan and sends opt in. The key
-(`restoreGlideKey`, "<node uuid>/<parameter id>") lets a control the restore built again start where the old one was
-drawn. `SliderGlideBracket` remembers every drawn value when the bracket opens and holds the moved ones at their old
+`RestoreGlidingSlider` (`Layout/KeyGlide/RestoreGlidingSlider.h`) is the base of `FineDragSlider`, the card fader, the
+mixer fader and the mod dot's amount bar. A slider that called `glideOnRestore(key)` draws its thumb, its value box and
+(through `onDrawnValue`) a readout outside it travelling to the restored value over the shared 160 ms; `getValue()`, the
+parameter and the screen reader have the final value at once. A slider held as a plain `juce::Slider` uses
+`SliderGlideCalls.h`.
+
+Opted in: card knobs and faders (hosted plugin knobs too), the mixer's fader, pan and sends, the mod matrix amount, the
+mod dot's amount bar with its percent, the threshold slider of a card's threshold view, an LFO lane row's Hz bar with its
+readout, the shape editor's Smoothness bar and the sample map window's fields. Not opted in, because no undo step holds
+their value: the controller surface's cells (they show the hardware), the drum ideas, groove, randomise, metronome,
+preview, export tail and shape-menu sliders, and the colour picker.
+
+The key (`restoreGlideKey`, "<node uuid>/<parameter id>") lets a control the restore built again start where the old one
+was drawn. `SliderGlideBracket` remembers every drawn value when the bracket opens and holds the moved ones at their old
 value before the cards' motion is armed, since a sliding card is drawn as a picture taken then; a knob starts turning
-once its card shows. A drag, a key or automation ends the glide. The modulation ring follows the drawn value, and
-so does the Filter card's response curve (`FrequencyResponseComponent::drawnControl`, `DrawnValueFollower`): a new picture
-driven by a knob does the same, or it jumps beside a knob that turns. Guards:
-`Card knob`, `Card fader` and `Mixer fader` in `UndoGlideSurfaces`.
+once its card shows.
+
+**A view that hears of a restore late** (a poll, a queued update) would show the value at once: the bracket has closed by
+the time it reads. It sets `refreshBeforeGlide(slider, ...)`, which `SliderGlideBracket::hold()` runs inside the restore
+to re-read that one value. The hosted plugin knobs, the mod dot rows, the Hz bar, Smoothness and the sample map do. A
+plugin that reports its values only later, after loading the state, still shows them at once.
+
+A press, a drag, a key or a live change (automation, a poll, `setValue` without notification) ends the glide. The
+modulation ring follows the drawn value, and so does the Filter card's response curve
+(`FrequencyResponseComponent::drawnControl`, `DrawnValueFollower`): a new picture driven by a knob does the same, or it
+jumps beside a knob that turns.
+
+Guards: the `Card knob`, `Card fader`, `Mixer fader`, `Mixer pan`, `Mixer send level`, `Mod matrix amount`, `Mod dot
+amount bar`, `Threshold slider`, `Hosted plugin knob`, `Per-note smoothness`, `Sample map field` and `Modulator rate`
+entries in `UndoGlideSurfaces`; `UndoGlideSliders` (`UndoGlideSurfacesSlidersMore.cpp`) for the value being final at
+once, a press or live change ending the glide, and a sweep that fails by name for a slider without a glide on any
+module's card, a mixer column or a mod matrix row.
 
 ## Colours glide too
 
@@ -279,7 +300,9 @@ there over `control_motion::kReducedMs` from low opacity (`KeyedTween::retarget(
 `Tests/UI/Layout/UndoGlideSurfaces.h` lists every undoable move surface in one place (`surfaces()`): each entry builds the
 surface, makes a move through its real edit path, calls the real `AppUndoManager::undo()` and `redo()`, and
 `UndoGlideSurfaces.EveryMoveSurfaceGlidesOnUndoAndRedo` checks the moved thing is drawn between its two places on the first
-frames and settles at the restored one. **A new move surface adds an entry there; that list is the checklist.**
+frames and settles at the restored one. **A new move surface adds an entry there; that list is the checklist.** A new slider also opts in
+(see [Knobs, faders and their numbers](#knobs-faders-and-their-numbers)); the sweep there fails for one on a card, a
+mixer column or a mod matrix row that did not.
 `UndoGlideSurfaces.EveryGlideFrameRepaintsEverythingThatChanged` walks it too: each surface returns the component its
 tween repaints (`paintedComponent()`; a surface drawn through a `KeyedTween` must return one), and after every 16 ms
 glide frame of an undo and a redo (also under Reduce Motion) the test re-renders only the areas the tween asked to repaint
@@ -318,12 +341,13 @@ Both scan through `Tests/UI/SourceScan.h`, which the theme sweep uses too.
 Every write of the on-card editor (`CardLayoutOnCardEditor::writeLayout`) runs in the card glide's restore
 `CardGlideAnimator::Scope`, exactly as the right-click quick path and an undo do, so the cards a bigger or smaller card
 pushes slide and its jack rows fade. The editor's own card is exempt from that slide (`setCardExempt`), so its controls
-glide through the editor instead: `writeLayout` keeps the cells, group titles and views (on a lane card also every lane title, divider and rule and the card's edge) as they were drawn and, once the
+glide through the editor instead: `writeLayout` keeps the cells, group titles, views and the card's edge (on a lane card also every lane title, divider and rule, on a face its columns' titles and lines) as they were drawn and, once the
 card has rebuilt, `animateRestore` glides each from there to its new rect (160 ms, `easeOutCubic`). That covers a size
 change (Show as Fader, Size, Direction: the control grows or shrinks in place and the row it repacks follows, one glide
-for the one undo step), a Preset, the Shared | Separate switch, a control added from the strip and every write that
-moves a neighbour. A write whose caller glides itself (a drop's settle and push, a group move, Hide's close-the-gap, a
+for the one undo step), a Preset, a face's Rows / Columns switch, the Shared | Separate switch, a control added from the strip and every write that
+moves a neighbour. A cell is wider than its control only where nothing stands beside it, so the start is where the
+control was drawn (`rectDrawnAs`), never the old cell. A write whose caller glides itself (a drop's settle and push, a group move, Hide's close-the-gap, a
 drop from the Add panel) holds `GlideHold` so the glide is not started twice. Under Reduce Motion, Animations Off or a
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
-under Reduce Motion (landed at once). A width change (the card's edge dragged or stepped between its width steps, or fitted to a control added or removed) is one more write of this kind: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).
+under Reduce Motion (landed at once). A width change (the card's edge stepped between its width steps by key, or fitted to a control added or removed) is one more write of this kind; a drag of the edge has already shown its width by the release, which moves nothing: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).

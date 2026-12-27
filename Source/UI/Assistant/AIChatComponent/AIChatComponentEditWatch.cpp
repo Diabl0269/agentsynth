@@ -382,6 +382,7 @@ bool AIChatComponent::EditWatch::recalculate(std::int64_t id) {
         body->removeProperty("userPrompt"); // already the turn's request
     chat.transcript.updateTurn(chat.activeTurn_, [&](ChatTurn& turn) { turn.context = context; });
     const int top = chat.viewport.getViewPositionY();
+    chat.typed_.reset(); // nothing typed is waiting: a Cancel here has no words to put back
     chat.beginWaiting();
     follow(index, top);
     chat.crossFadeTo(index, was);

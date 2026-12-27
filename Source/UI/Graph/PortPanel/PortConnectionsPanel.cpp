@@ -6,8 +6,10 @@
 #include "PortPanelController.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModDot/ModDotPalette.h"
+#include "UI/Graph/ModDot/ModDotPanelLaunch.h"
 #include "UI/Graph/ModDot/ModSourceRowWiring.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -19,7 +21,7 @@ SplitButtonHalfSpec addConnectionHalf() {
 }
 SplitButtonHalfSpec pickOnCanvasHalf() {
     return {ModDotGlyph::Crosshair, "Pick on canvas", "Pick on canvas", "Pick on canvas, on",
-            "Click the jack or knob to connect to on the canvas. Esc stops"};
+            "Click the jack, knob or module to connect to on the canvas. Esc stops"};
 }
 } // namespace
 
@@ -233,6 +235,7 @@ void PortConnectionsPanel::sync() {
         else if (controller_ != nullptr)
             controller_->clearHighlightIf(e.row->cableId());
     }
+    const PortConnectionRow* appeared = nullptr;
     for (size_t i = 0; i < list.size(); ++i) {
         const auto& connection = list[i];
         const bool known = std::any_of(entries_.begin(), entries_.end(), [&connection](const Entry& e) {
@@ -245,6 +248,7 @@ void PortConnectionsPanel::sync() {
         entry.restored = true; // a cable that appeared (an undo, a drag from the jack) grows in with the outline
         wireRow(*entry.row);
         holder_->addAndMakeVisible(*entry.row);
+        appeared = entry.row.get();
         // In the canvas' own order: after the row of the closest cable before it that is shown.
         auto at = entries_.begin();
         for (size_t before = i; before-- > 0;) {
@@ -260,7 +264,19 @@ void PortConnectionsPanel::sync() {
     }
     disconnectFade_.to = list.size() >= 2 ? 1.0f : 0.0f;
     animateLayout();
+    if (selectNewRow_ && appeared != nullptr) {
+        selectNewRow_ = false;
+        selectRow(appeared->cableId());
+    }
     ensureFocusInside(); // a removed row must not leave the keyboard with nothing
+}
+
+// Marks the row a pick made, in view, so the eye finds what the press on the canvas did.
+void PortConnectionsPanel::selectRow(const GraphEditor::CableId& id) {
+    for (auto& e : entries_)
+        e.row->setSelected(!e.leaving && e.row->cableId() == id);
+    if (const auto* row = rowFor(id))
+        scrollRowIntoView(*row);
 }
 
 void PortConnectionsPanel::dismiss() {
@@ -426,8 +442,12 @@ void PortConnectionsPanel::scrollRowIntoView(const PortConnectionRow& row) {
 }
 
 bool PortConnectionsPanel::keyPressed(const juce::KeyPress& key) {
+    if (picker_ != nullptr && picker_->handleChoiceKey(key))
+        return true;
     if (key == juce::KeyPress::escapeKey) {
-        if (picker_ != nullptr)
+        if (isModCurvePopoverOpen()) // a row's curve box takes Esc first, wherever the keyboard focus is
+            closeModCurvePopover();
+        else if (picker_ != nullptr)
             stopPick();
         else if (searchOpen_)
             searchPage_->stepBack();
@@ -458,6 +478,8 @@ void PortConnectionsPanel::ensureFocusInside() {
     // A click on the canvas moves the keys to the app window while the panel fades out; pulling the panel's window to
     // the front now would re-show it mid-fade.
     if (auto* window = getTopLevelComponent(); window != nullptr && PopupMotion::isDismissing(*window))
+        return;
+    if (somethingOverPanelHoldsKeys(picker_.get()))
         return;
     if (!peer->isFocused()) {
         if (auto* window = getTopLevelComponent())

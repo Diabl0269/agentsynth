@@ -174,11 +174,14 @@ void AutomationLaneHeaderComponent::showMenuAt(const juce::PopupMenu::Options& o
 // clicks.
 void AutomationLaneHeaderComponent::mouseDown(const juce::MouseEvent& e) {
     const auto local = e.getEventRelativeTo(this);
+    const bool onReadoutButton = e.eventComponent == &readout_ && readout_.isButton();
     if (e.mods.isPopupMenu()) {
+        if (!onReadoutButton)
+            takePressFocus();
         showMenuAt(contextMenuOptionsAtPoint(e.getScreenPosition()));
         return;
     }
-    if (!e.mods.isLeftButtonDown() || (e.eventComponent == &readout_ && readout_.isButton()))
+    if (!e.mods.isLeftButtonDown() || onReadoutButton)
         return; // the value slot takes its own press
     pressed_ = true;
     pressedOnName_ = nameArea_.contains(local.getPosition());
@@ -203,11 +206,14 @@ void AutomationLaneHeaderComponent::mouseUp(const juce::MouseEvent& e) {
     pressedOnName_ = false;
     if (!click)
         return;
-    if (!wasName) {
-        ++clickFocusRequests_;
-        grabKeyboardFocus();
-    } else if (nameArea_.contains(e.getEventRelativeTo(this).getPosition()) && nameButton_.onClick)
+    takePressFocus();
+    if (wasName && nameArea_.contains(e.getEventRelativeTo(this).getPosition()) && nameButton_.onClick)
         nameButton_.onClick();
+}
+
+void AutomationLaneHeaderComponent::takePressFocus() {
+    ++clickFocusRequests_;
+    grabKeyboardFocus();
 }
 
 // The name button takes no mouse events, so the header tells it when the pointer is over it.

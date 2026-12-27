@@ -413,6 +413,7 @@ private:
         } else {
             BuildStepsCard::Actions actions;
             actions.onCancel = hooks.onCancelBuild;
+            actions.onBuildAgain = hooks.onBuildAgain;
             actions.onPlay = hooks.onPlay;
             actions.onApplyAgain = hooks.onApplyAgain;
             actions.probeUndo = hooks.probeUndo;

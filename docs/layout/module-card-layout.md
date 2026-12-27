@@ -537,7 +537,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   covers the card's title (`CardBodyOverlap.EveryCardsEditLayoutOutlinesClearTheirCaptionsAndEachOther`, every theme at
   1x and 2x, also with a long custom title). It fades with the overlay and, with its glow, grows out of the card's top edge (the shared `PopupMotion` grow, 230 ms)
   and shrinks back into it on every way of closing (170 ms; fade only under Reduce Motion, instant under Animations Off;
-  guard `OnCardEditTab.*`). Only the bar answers the mouse above the card; a press beside it reaches the canvas. Replacing the session by opening Edit Layout on another
+  guard `OnCardEditTab.*`). While it fades, the frame, bar and strip stay on the card as drawn, and the outlines of a card that Cancel changed go in the same frame as their controls (`MacroFaceMotion.CancelLeavesNoOutlineWithoutItsControlInAnyFrame`). Only the bar answers the mouse above the card; a press beside it reaches the canvas. Replacing the session by opening Edit Layout on another
   card destroys the old overlay at once, with no fade. The overlay reaches `kTabRoom` above the card, so
   card pixels are overlay pixels less `cardOffset()`; it is a child of `GraphEditor` just above the canvas, wearing the
   canvas's transform, so a card at the canvas's top wall still shows a bar that can be clicked. Opening pans down, eased,

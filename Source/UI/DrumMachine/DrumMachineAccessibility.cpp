@@ -6,6 +6,7 @@
 #include "DrumMachineComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 
 #include "TestMode/TestModeStateSource.h"
@@ -84,9 +85,9 @@ void DrumMachineComponent::focusLost(FocusChangeType) {
 
 // Screen order: the header, each drum's name, Mute and Solo, the open lanes, then the lane chips (they open a lane).
 std::vector<juce::Component*> DrumMachineComponent::tabStops() {
-    std::vector<juce::Component*> stops{&backButton_,          &viewSwitch_,    &clipLoop_->button(),
-                                        &hearNotes_->button(), &showAllButton_, &stepsCombo_,
-                                        &swingField_,          &humaniseField_, &ideasButton_};
+    std::vector<juce::Component*> stops{&backButton_,    &viewSwitch_,     &clipLoop_->button(), &hearNotes_->button(),
+                                        &showAllButton_, &stepsCombo_,     &swingField_,         &humaniseField_,
+                                        &ideasButton_,   moreButton_.get()};
     for (const auto& slot : slots_)
         for (int column = 0; slot.to > 0.0f && column < 3; ++column)
             stops.push_back(labels_.getControl(slot.lane.pitch, column));

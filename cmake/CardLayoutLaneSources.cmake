@@ -9,4 +9,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneKeyboard.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneNudge.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorWidth.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorWidthGlide.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorFlowDrag.cpp
 )

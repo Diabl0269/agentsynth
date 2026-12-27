@@ -147,10 +147,13 @@ void MorphShapesCard::syncCurveView(bool force) {
     const int nearest = pinned >= 0 ? pinned : nearestShape(shapes, cursor, depth, distance);
     const bool onDot = pinned >= 0 || shapes.size() == 1 || distance <= kNearDot;
     const bool restored = curveWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial());
+    const int shownShape = curveShape_;
     curveShape_ = onDot ? nearest : -1;
     const auto& curve = onDot ? shapes[(size_t)nearest].curve : adapter_->makeShapeAt(cursor.x, cursor.y).curve;
     // What an undo (or Four corners) changes glides, the blend included; so does a newly selected dot's curve.
     curveView_.setModel(curveModelFromWave(curve), restored || (selectionChanged && onDot));
+    if (restored && curveShape_ != shownShape)
+        curveView_.clearSelection(); // a restore selects the points it brought back, not another shape's
     curveView_.setInterceptsMouseClicks(onDot, onDot);
     curveView_.setWantsKeyboardFocus(onDot);
     describeCurveView(curveShape_, (int)shapes.size());

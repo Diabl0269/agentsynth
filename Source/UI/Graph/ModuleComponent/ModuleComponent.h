@@ -130,7 +130,8 @@ public:
     /** Re-measures the card after its visible port count changed outside a parameter gesture. */
     void refreshPortLayout();
     void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body, not the blocks
-    synth::CardHeightGlide& heightGlideForTest();                  // creates it on first use
+    void layOutAtWidth(int width); // a whole layout at another width, for Edit Layout to read; stores nothing
+    synth::CardHeightGlide& heightGlideForTest();                                   // creates it on first use
     DualIOJackGlide* getDualIOGlide() const noexcept { return dualIOGlide_.get(); } // null until first painted
 
     /** Audio Output card only: sets the muted destination line under its title (empty hides it); a no-op on
@@ -273,6 +274,8 @@ public:
      *  is the RAW channel). Not part of getPortForPoint: a press on a knob must keep starting a value drag, so this
      *  is consulted only while a cable is in flight and no real jack was hit. */
     std::optional<Port> getModTargetPortForPoint(juce::Point<int> localPoint) const;
+    /** Every knob that function answers for, on show now, each once. */
+    std::vector<Port> modTargetPorts() const;
 
     /** Highlights a knob as the pending modulation drop target (-1 clears); true when the highlight changed. */
     bool setModDropTargetChannel(int channelIndex);

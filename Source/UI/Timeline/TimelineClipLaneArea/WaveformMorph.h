@@ -25,16 +25,17 @@ public:
         juce::String assetRef;
         double sourceStartSeconds = 0.0;
         double gainDb = 0.0;
-        double startBeat = 0.0; // not part of the look: it tells a trim or a move from other audio
+        double startBeat = 0.0;      // not part of the look: it tells a trim or a move from other audio
+        double pitchSemitones = 0.0; // the clip's pitch tag
         bool operator==(const Look& o) const noexcept {
             return assetRef == o.assetRef && sourceStartSeconds == o.sourceStartSeconds &&
-                   std::abs(gainDb - o.gainDb) < 1e-9;
+                   std::abs(gainDb - o.gainDb) < 1e-9 && pitchSemitones == o.pitchSemitones;
         }
     };
 
     /** The paint of `clip` drew its waveform at `gainDb` (the drawn gain, which a drag's preview overrides). */
     void notePainted(const synth::Clip& clip, double gainDb) {
-        drawn_[clip.id.value] = {clip.assetRef, clip.sourceStartSeconds, gainDb, clip.startBeat};
+        drawn_[clip.id.value] = {clip.assetRef, clip.sourceStartSeconds, gainDb, clip.startBeat, clip.pitchSemitones};
     }
 
     /** After a document change: every audio clip that rests on another look than the one last drawn starts a fade from
@@ -53,9 +54,10 @@ public:
                 else if (startMoved)
                     trimmed_.erase(clip.id.value);
                 // A start that moved on the same audio is a move or a trim: the picture is not replaced.
-                if (startMoved && was.assetRef == clip.assetRef && std::abs(was.gainDb - clip.gainDb) < 1e-9)
+                if (startMoved && was.assetRef == clip.assetRef && std::abs(was.gainDb - clip.gainDb) < 1e-9 &&
+                    was.pitchSemitones == clip.pitchSemitones)
                     continue;
-                if (was == Look{clip.assetRef, clip.sourceStartSeconds, clip.gainDb})
+                if (was == Look{clip.assetRef, clip.sourceStartSeconds, clip.gainDb, 0.0, clip.pitchSemitones})
                     continue;
                 from_[clip.id.value] = seen->second;
                 started = true;

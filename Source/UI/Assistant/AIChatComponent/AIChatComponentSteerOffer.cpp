@@ -73,9 +73,9 @@ void AIChatComponent::Steer::ask(const Session& session, const juce::String& tex
     juce::Component::SafePointer<AIChatComponent> safeThis(&chat);
     const auto id = chat.aiService.changeSong(
         steering.chain.changeableBuildId(), text,
-        [safeThis, session, serial](const songsteps::SongChange* change, const AIProvider::AIError& error) {
+        [safeThis, session, keep, serial](const songsteps::SongChange* change, const AIProvider::AIError& error) {
             auto* self = safeThis.getComponent();
-            if (self == nullptr || session->steering->over || session->steering->serial != serial ||
+            if (self == nullptr || session->steering != keep || keep->over || session->steering->serial != serial ||
                 self->steer_->indexOf(session) < 0)
                 return; // closed, replaced by a newer message, or the chat is gone
             session->steering->asking = {};

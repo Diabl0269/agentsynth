@@ -22,9 +22,12 @@ public:
     /** Called with the value drawn on every frame, and with the final one at the end: for a readout outside the slider.
      */
     std::function<void(double value)> onDrawnValue;
+    /** For a slider that is only polled, or told of a change later: re-reads its value from the model. Run inside the
+     *  restore, before the bracket looks at where the slider ends up. */
+    std::function<void()> refreshFromModel;
 
-    /** True from the moment a restore moved the value until it is drawn at rest. */
-    bool isActive() const noexcept;
+    /** True from the moment a restore moved the value until it is drawn at rest, or the value changes again. */
+    bool isActive() const;
     double drawnProportion() const;
     /** Below 1 only during the Reduce Motion fade. */
     float alpha() const;
@@ -72,6 +75,7 @@ public:
     void release();
 
 private:
+    static void refreshPolledSliders();
     struct Drawn {
         juce::String key;
         double proportion = 0.0;

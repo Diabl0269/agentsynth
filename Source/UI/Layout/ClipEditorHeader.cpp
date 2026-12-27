@@ -1,4 +1,5 @@
 #include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Layout/HeaderMoreButton.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -52,6 +53,29 @@ bool ClipsBackButton::keyPressed(const juce::KeyPress& key) {
 void ClipsBackButton::paintButton(juce::Graphics& g, bool highlighted, bool) {
     paintClipsBackChip(g, synth::theme::themeOf(*this), getLocalBounds(), highlighted);
     paintFocusRing(g, getLocalBounds().toFloat(), *this, 4.0f);
+}
+
+HeaderMoreButton::HeaderMoreButton()
+    : IconButton("More", synth::theme::Glyph::MenuDots) {
+    setTitle("More");
+    setTooltip("More controls that do not fit in this header");
+    setWantsKeyboardFocus(true);
+    onClick = [this] { buildMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this)); };
+}
+
+juce::PopupMenu HeaderMoreButton::buildMenu() const {
+    juce::PopupMenu menu;
+    if (fill)
+        fill(menu);
+    return menu;
+}
+
+bool HeaderMoreButton::keyPressed(const juce::KeyPress& key) {
+    if (!key.isKeyCode(juce::KeyPress::returnKey) || key.getModifiers().isAnyModifierKeyDown())
+        return false;
+    if (onClick)
+        onClick();
+    return true;
 }
 
 } // namespace synth::ui

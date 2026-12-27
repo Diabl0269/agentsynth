@@ -16,6 +16,8 @@
 #include "AppUndoManager.h"
 #include "BottomDockActiveTabResetGuard.h"
 #include "FadeVisibilityTestGuard.h"
+#include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerModel/MixerModel.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -28,6 +30,7 @@
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
+#include "UndoGlideSliderSurface.h"
 #include "UndoGlideSurfaces.h"
 #include <gtest/gtest.h>
 
@@ -216,6 +219,60 @@ void appendTrackColourEntries(std::vector<Entry>& list) {
     list.push_back(
         {"Modulator row colour", false, [] { return std::make_unique<LaneColourSurface>(Lane::modulatorRow); }});
 }
+
+namespace {
+
+/** Also here, with the other fixtures of a real mixer column: a bus strip's column with one send, for the slider
+ *  glides of its pan and its send level. */
+class MixerColumnSliderSurface : public SliderSurface {
+public:
+    explicit MixerColumnSliderSurface(bool send)
+        : send_(send) {
+        engine_.getGraph().setPlayConfigDetails(0, 2, 44100.0, 512);
+        editor_.setSize(900, 600);
+        undo_.setGraphEditor(&editor_);
+        const synth::DefaultChannelLayout layout{{-100, 0}, {0, 0}, {100, 0}, {200, 0}, {300, 0}};
+        const auto channel = synth::buildBusChannel(engine_.getGraph(), layout);
+        synth::MixerColumn model;
+        for (const auto& candidate : synth::buildMixerSnapshot(engine_.getGraph(), doc_, editor_.getMacros()).columns)
+            if (candidate.nodeId == channel.strip->nodeID)
+                model = candidate;
+        synth::MixerSendEntry entry;
+        entry.slot = 0;
+        entry.targetName = "Bus";
+        model.sends.push_back(entry);
+        editor_.updateComponents(); // the cards record a parameter's gesture as one undo step, as in the app
+        column_.configure(engine_.getGraph(), undo_, editor_.getMacros(), editor_, engine_);
+        column_.setSize(140, 700);
+        column_.setColumn(model, "");
+    }
+    bool undo() override { return undo_.undo(); }
+    bool redo() override { return undo_.redo(); }
+    void move() override { drag(-60); }
+    juce::String readout() const override {
+        auto& column = const_cast<synth::ui::MixerColumnComponent&>(column_);
+        return send_ ? juce::String() : column.getPanValueTextForTest().getText();
+    }
+
+private:
+    juce::Slider& slider() const override {
+        auto& column = const_cast<synth::ui::MixerColumnComponent&>(column_);
+        return send_ ? *column.getSendListForTest().getKnobForTest(0) : column.getPanSliderForTest();
+    }
+
+    const bool send_;
+    ForceSliderGlides forced_;
+    AudioEngine engine_{AudioEngine::HostMode::Hosted};
+    AppUndoManager undo_;
+    GraphEditor editor_{engine_, &undo_};
+    synth::TimelineDoc doc_;
+    synth::ui::MixerColumnComponent column_;
+};
+
+} // namespace
+
+std::unique_ptr<SliderSurface> makeMixerPan() { return std::make_unique<MixerColumnSliderSurface>(false); }
+std::unique_ptr<SliderSurface> makeMixerSendLevel() { return std::make_unique<MixerColumnSliderSurface>(true); }
 
 } // namespace undo_glide_test
 

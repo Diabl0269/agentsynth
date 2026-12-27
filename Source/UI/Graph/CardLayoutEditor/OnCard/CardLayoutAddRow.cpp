@@ -76,6 +76,8 @@ void CardLayoutAddRow::paintButton(juce::Graphics& g, bool highlighted, bool) {
 void CardLayoutAddRow::mouseDown(const juce::MouseEvent& e) {
     dragging_ = false;
     pressAt_ = e.getScreenPosition();
+    if (onPress)
+        onPress();
 }
 
 void CardLayoutAddRow::mouseDrag(const juce::MouseEvent& e) {

@@ -224,3 +224,12 @@ TEST(HumToMelodyTests, StreamingBlocksGiveTheSameFramesAsOneCall) {
         EXPECT_EQ(actual[i].voiced, expected[i].voiced);
     }
 }
+
+TEST(HumToMelodyTests, AShiftedClipsNotesAreWrittenAtThePitchItPlays) {
+    const std::vector<synth::melody::CutNote> heard = {{0.0, 0.5, 60.0f, -20.0f}};
+    synth::melody::MelodyOptions options;
+    options.transposeSemitones = 3.0;
+    const auto notes = synth::melody::notesToMelody(heard, options);
+    ASSERT_EQ(notes.size(), 1u);
+    EXPECT_EQ(notes.front().pitch, 63);
+}

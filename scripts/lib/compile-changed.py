@@ -32,6 +32,16 @@ def syntax_only(command: str) -> list:
     return out + ["-fsyntax-only"]
 
 
+def target_was_built(directory: str, output: str) -> bool:
+    """Whether any object of `output`'s target exists. One missing object is no sign of an unbuilt target: a file that
+    is new, or that failed to compile last time, has none, and is the one most worth checking."""
+    head, sep, _ = output.partition(".dir/")
+    if not sep:
+        return os.path.exists(os.path.join(directory, output))
+    return any(name.endswith((".o", ".obj"))
+               for _, _, names in os.walk(os.path.join(directory, head + ".dir")) for name in names)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", required=True)
@@ -51,7 +61,7 @@ def main() -> int:
         # A target this build folder never built (the app's Main.cpp after `--fast` built only Tests) has not made its
         # generated headers (JuceHeader.h) yet, so its compile would fail for the wrong reason; the full build covers it.
         output = entry.get("output")
-        if output and not os.path.exists(os.path.join(entry["directory"], output)):
+        if output and not target_was_built(entry["directory"], output):
             print(f"compile-changed: skip {path} (its target has not been built in this folder)")
             continue
         cmd = entry.get("command") or shlex.join(entry["arguments"])

@@ -91,7 +91,10 @@ public:
         for (const auto& change : changes)
             if (change->id == id.value)
                 cancelCallback(change->onFinished);
-        if (id.value == 9 && onFinished) {
+        if (id.value == 9 && onFinished && holdCancelAnswer) {
+            lateFinished = std::move(onFinished);
+            onFinished = nullptr;
+        } else if (id.value == 9 && onFinished) {
             AIResponse response;
             response.error.kind = AIErrorKind::Cancelled;
             auto cb = std::move(onFinished);
@@ -152,6 +155,8 @@ public:
     juce::String capabilityContent = R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],)"
                                      R"("connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
     bool holdCapability = false;
+    bool holdCancelAnswer = false; // the cancelled build stream answers when the test says (lateFinished)
+    CompletionCallback lateFinished;
     CompletionCallback heldCapability;
     bool holdPlans = false;
     CompletionCallback heldPlan;

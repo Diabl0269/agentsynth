@@ -72,6 +72,7 @@ struct CardBodyItem {
     bool collapses =
         false; ///< A code rule that hides it also takes its cell away (the Macros above the Controllers count).
     bool dimmed = false; ///< A `dim` condition or a code dim rule greys it out now.
+    bool inBand = false; ///< A face's knob that stands between the port names instead of in its section's rows.
     bool pill = false;   ///< A footer, row, lane or mode-row toggle, drawn as the small pill.
     bool small =
         false; ///< A knob in the Out lane or a small-knob lane: the small dial (caption above, value box below).
@@ -135,12 +136,14 @@ struct CardBodyPlan {
         bool holding = false; ///< Not visible any more but still laid out while its controls fade out.
         bool footer = false;  ///< The footer row (CardSection::kFooterId), always laid out last.
         bool row = false;     ///< A `row` presentation section: laid out beside the row sections around it.
+        CardRowFlow flow = CardRowFlow::Packed; ///< How a row section takes the card's width.
         bool lane = false;    ///< A `lane` presentation section: one lane of the lane grid its neighbours form.
         bool outLane = false; ///< The lane grid's Out lane (CardSection::kOutLaneId): small knobs, bottom aligned.
         bool smallKnobs =
             false;         ///< A lane whose knobs are small and stack in the whole band (CardSection::smallKnobs).
         bool mode = false; ///< The mode row (CardSection::kModeRowId) of a card with a lane grid.
         juce::Component* titleRule = nullptr; ///< A titled lane's hairline under its title; null until built.
+        bool inBand = false;   ///< Every item stands in a face's band: the section takes no room and has no title.
         bool freeform = false; ///< An item has a free position: the section is placed by position, not in runs.
         int tabGroup = -1;     ///< Index into CardBodyPlan::tabGroups; -1 = a grid section.
         int altGroup = -1;     ///< Index into CardBodyPlan::altGroups; -1 = none.
@@ -154,8 +157,13 @@ struct CardBodyPlan {
         /** True when the section draws a header row: a non-empty title, over its items or, once the last control
          *  has left, over an empty slot (a group keeps its title). A tab's title is its tab, never a header row. */
         bool hasHeader() const { return tabGroup < 0 && title.has_value() && title->trim().isNotEmpty(); }
-        /** A titled grid group with nothing in it: it keeps its title and one row of room to drop a control on. */
-        bool isEmptyTitled() const { return hasHeader() && items.empty() && !lane && !row && !footer; }
+        /** A titled group with nothing in it (a grid one, or one of a flowed run): it keeps its title and one row of
+         * room to drop a control on. */
+        bool isEmptyTitled() const { return hasHeader() && items.empty() && !lane && (!row || flows()) && !footer; }
+        /** False for an untitled section with nothing of its own to draw. */
+        bool takesRoom() const { return hasHeader() || (!items.empty() && !inBand); }
+        /** A row section whose run arranges itself by the card's width (CardBodyFlow.cpp). */
+        bool flows() const { return row && flow != CardRowFlow::Packed; }
     };
 
     /** Consecutive `presentation: tab` sections: one tab strip, one section's items shown at a time. */
@@ -217,8 +225,9 @@ struct CardBodyPlan {
 
     /** The plan of a macro's face: `layout`'s param items, each naming a member node that `resolve` maps to the
      *  processor and parameter to bind. An item that cannot be resolved (or names a parameter twice) is dropped; views,
-     *  hidden parameters, section conditions and the More row do not apply. The processors must outlive the plan. */
-    static CardBodyPlan forFace(const CardLayout& layout, const FaceParamResolver& resolve);
+     *  hidden parameters, section conditions and the More row do not apply. The processors must outlive the plan.
+     *  `bandKnobs` of its Macros knobs stand between the port names (markFaceBand). */
+    static CardBodyPlan forFace(const CardLayout& layout, const FaceParamResolver& resolve, int bandKnobs = 0);
 
     /** Re-reads every condition and dim rule now. An item reads its own `module`; `module` (null for a face) stands in
      *  for a section's condition and for any item without one. Message thread. */

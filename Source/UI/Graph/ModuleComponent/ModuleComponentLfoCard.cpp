@@ -183,6 +183,7 @@ void ModuleComponent::syncLfoCurveFromModule() {
     auto* lfo = asLfo(module);
     if (lfoCurveEditor == nullptr || lfo == nullptr || lfoCurveGestureActive)
         return;
+    const int shownShape = lfoEditedShape_;
     lfoEditedShape_ = nearestLfoShape(*lfo);
     describeEditedShape(*lfoCurveEditor, *lfo, lfoEditedShape_);
     // An undo or redo that moved the wave's points glides them; any other change lands at once.
@@ -190,6 +191,9 @@ void ModuleComponent::syncLfoCurveFromModule() {
         undoManager != nullptr && lfoRestoreWatch_.take(undoManager->isRestoring(), undoManager->getRestoreSerial());
     lfoCurveEditor->setModel(
         synth::ui::curveModelFromWave(lfo->getCustomShapes().shapes[(size_t)lfoEditedShape_].curve), restored);
+    // A restore selects the points it brought back; another shape's points are not that.
+    if (restored && lfoEditedShape_ != shownShape)
+        lfoCurveEditor->clearSelection();
     lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
 }
 

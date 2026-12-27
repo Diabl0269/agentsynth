@@ -58,6 +58,9 @@ struct SongSession {
     juce::String failureText;
     int usesToSay = 0;                      // cancelled or refunded: how many uses the card names; 0 = the plan's price
     std::shared_ptr<SongSteering> steering; // its builds and the change asked for, once Build was pressed
+    // The result of a song the project refused: it was charged, so it is kept to be applied again with no request.
+    std::shared_ptr<const songsteps::StreamEvent> rejectedResult;
+    bool holdActions = false; // set while a just-ended card is drawn, so its end buttons fade in afterwards
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;
     int turnIndex = -1;              // the ChatTranscript turn this session's plan and build are recorded in

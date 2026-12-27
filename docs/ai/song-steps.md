@@ -79,6 +79,17 @@ again: the two streams race, so that is allowed from the moment the change start
 when they arrive, not when the button is pressed. What the card shows in each state is in
 [changing a song](song-change.md).
 
+## Build again
+
+A card whose build failed, was cancelled or was refused has `Build again · N uses` (`buildSongAgain`). It builds the same
+plan with the same token and is charged like any build; a token that has run out takes the `PLAN_EXPIRED` path above, so it
+cannot loop. Signed out, the card goes back to the plan card, waits and builds after sign-in. A second press does
+nothing, and a late answer from the earlier stream is ignored (`SongSession::buildSerial`).
+
+A song that was built but could not be added to the project is kept until the next build or restart
+(`SongSession::rejectedResult`), and the card also has `Apply again`, which sends nothing and spends nothing. If the
+project refuses it again, the card says so.
+
 ## The cards
 
 Both are standalone components in `Source/UI/Assistant/AIChatComponent/` (design system: `SongPlanCard`,

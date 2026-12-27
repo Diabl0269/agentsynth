@@ -25,8 +25,15 @@ void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
     wheel_.stop(); // the press takes the cell under it, so the view stands still from here
     edgeScroll_->press(e.getPosition());
-    if (e.mods.isPopupMenu() || !clipId_.isValid())
+    if (!clipId_.isValid())
         return;
+    if (e.mods.isPopupMenu()) {
+        if (const auto cell = cellAt(e.getPosition())) {
+            focus_ = *cell;
+            repaint();
+        }
+        return;
+    }
     if (const int edgeRow = edgeHandleRowAt(e.getPosition()); edgeRow >= 0) {
         beginEdgeDrag(edgeRow);
         repaint();
