@@ -17,7 +17,8 @@ namespace {
 // 120 bpm for beat 0, then 60 bpm: one beat a bar, so the change can fall on beat 1.
 double songSeconds(double beat) { return beat <= 1.0 ? 0.5 * beat : beat - 0.5; }
 
-/** Audio expected from `from` to `to` (beats), reading the file from `sourceSeconds`. Everything else is silent. */
+/** Audio expected from `from` to `to` (beats), reading the file from `sourceSeconds`. What lies outside the pieces is
+ * not checked. */
 struct Heard {
     double from, to, sourceSeconds;
 };
@@ -53,20 +54,43 @@ struct TempoSong {
         ASSERT_TRUE(lane.applyRangeChoice(choice));
     }
 
-    // A section over [from, to), made where no clip is yet.
-    synth::PlacementId emptySection(double from, double to) {
+    // Sections over the given [from, to) spans, made where no clip is yet.
+    std::vector<synth::PlacementId> emptySections(const std::vector<std::pair<double, double>>& spans) {
         const auto removed = *f.doc.getClip(f.clipId);
         f.doc.removeClip(f.clipId);
-        EXPECT_TRUE(f.doc.makeSection(from, to, "Verse", 0xff808080, 0.5).isValid());
+        std::vector<synth::PlacementId> ids;
+        for (const auto& [from, to] : spans) {
+            EXPECT_TRUE(
+                f.doc.makeSection(from, to, "Verse" + juce::String((int)ids.size()), 0xff808080, 0.5).isValid());
+            ids.push_back(f.doc.getPlacements().back().id);
+        }
         f.clipId = f.doc.addClip(f.trackId, removed.startBeat, removed.lengthBeats, "Clip");
         EXPECT_TRUE(f.doc.setClipAsset(f.clipId, kAssetRef, 0.0));
-        return f.doc.getPlacements().front().id;
+        return ids;
     }
+
+    synth::PlacementId emptySection(double from, double to) { return emptySections({{from, to}}).front(); }
+
+    // Back to 120 bpm at beat 5, so the two sides of an edit play at different tempos.
+    void changeBackAtBeatFive() {
+        synth::TempoChangeList changes;
+        changes.items[0].bar = 1;
+        changes.items[0].bpm = 60.0;
+        changes.items[1].bar = 5;
+        changes.items[1].bpm = 120.0;
+        changes.count = 2;
+        EXPECT_TRUE(f.driver->getTransport().setTempoChanges(changes));
+        seconds = [](double beat) { return beat <= 5.0 ? songSeconds(beat) : songSeconds(5.0) + 0.5 * (beat - 5.0); };
+    }
+
+    // Seconds of the file the clip, starting at beat 1, plays at `beat` before any edit.
+    double fileAt(double beat) const { return seconds(beat) - seconds(1.0); }
+
+    synth::SongTempo tempo() { return {0.5, &f.driver->getTransport().getTempoMap()}; }
 
     // A section over [from, to) of the clip, cut out of it the way the panel makes one.
     synth::PlacementId section(double from, double to) {
-        const synth::SongTempo song{0.5, &f.driver->getTransport().getTempoMap()};
-        EXPECT_TRUE(f.doc.makeSection(from, to, "Verse", 0xff808080, song).isValid());
+        EXPECT_TRUE(f.doc.makeSection(from, to, "Verse", 0xff808080, tempo()).isValid());
         return f.doc.getPlacements().front().id;
     }
 
@@ -169,21 +193,27 @@ TEST(TempoChangeEdits, DeletingASectionKeepsTheAudioAroundIt) {
     song.expectHeard({{1.0, 3.0, 0.0}, {4.0, 8.0, songSeconds(4) - songSeconds(1)}}, 8.0); // the bars stay empty
 }
 
-// Back to 120 bpm at beat 5, so the two sides of a move play at different tempos.
 TEST(TempoChangeEdits, MovingASectionKeepsTheAudioItCuts) {
     TempoSong song(1.0, 8.0);
     const auto verse = song.emptySection(3.0, 4.0);
-    auto& transport = song.f.driver->getTransport();
-    synth::TempoChangeList changes;
-    changes.items[0].bar = 1;
-    changes.items[0].bpm = 60.0;
-    changes.items[1].bar = 5;
-    changes.items[1].bpm = 120.0;
-    changes.count = 2;
-    ASSERT_TRUE(transport.setTempoChanges(changes));
-    song.seconds = [](double beat) { return beat <= 5.0 ? songSeconds(beat) : songSeconds(5.0) + 0.5 * (beat - 5.0); };
-    ASSERT_TRUE(
-        song.f.doc.movePlacement(verse, 6.0, synth::SectionDropMode::MakeRoom, {0.5, &transport.getTempoMap()}));
-    const auto at = [&](double beat) { return song.seconds(beat) - song.seconds(1.0); };
-    song.expectHeard({{1.0, 3.0, 0.0}, {3.0, 6.0, at(4)}, {7.0, 8.0, at(7)}}, 8.0);
+    song.changeBackAtBeatFive();
+    ASSERT_TRUE(song.f.doc.movePlacement(verse, 6.0, synth::SectionDropMode::MakeRoom, song.tempo()));
+    song.expectHeard({{1.0, 3.0, 0.0}, {3.0, 6.0, song.fileAt(4)}, {7.0, 8.0, song.fileAt(7)}}, 8.0);
+}
+
+TEST(TempoChangeEdits, MovingTwoSectionsTogetherKeepsTheAudioTheyCut) {
+    TempoSong song(1.0, 8.0);
+    const auto ids = song.emptySections({{2.0, 3.0}, {3.0, 4.0}});
+    song.changeBackAtBeatFive();
+    ASSERT_TRUE(song.f.doc.movePlacementsTogether(ids, 5.0, synth::SectionDropMode::MakeRoom, song.tempo()));
+    song.expectHeard({{1.0, 2.0, 0.0}, {2.0, 5.0, song.fileAt(4)}, {7.0, 8.0, song.fileAt(7)}}, 8.0);
+}
+
+// The section chained after the deleted one closes up to it, so everything past the chain is cut a second time.
+TEST(TempoChangeEdits, DeletingASectionBeforeAnotherKeepsTheAudioPastThem) {
+    TempoSong song(1.0, 8.0);
+    const auto ids = song.emptySections({{4.0, 5.0}, {5.0, 6.0}});
+    song.changeBackAtBeatFive();
+    ASSERT_TRUE(song.f.doc.deletePlacementAndBars(ids.front(), song.tempo()));
+    song.expectHeard({{1.0, 4.0, 0.0}, {4.0, 5.0, song.fileAt(5)}, {6.0, 8.0, song.fileAt(6)}}, 8.0);
 }
