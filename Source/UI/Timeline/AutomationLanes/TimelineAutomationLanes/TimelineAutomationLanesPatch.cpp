@@ -164,7 +164,7 @@ void TimelineAutomationLanes::syncHeadingRows() {
 // A new heading opens like a track fold does: its row grows from nothing.
 int TimelineAutomationLanes::headingHeight(const PatchSection& section) const {
     const auto arriving = arriving_.find(headingMotionKey(section.key));
-    if (arriving == arriving_.end())
+    if (arriving == arriving_.end() || measuringAtRest_)
         return PatchHeadingRow::kHeight;
     return std::max(0, (int)std::lround((double)PatchHeadingRow::kHeight * (double)arriving->second.now));
 }

@@ -9,6 +9,8 @@
 
 #include "Modules/ModuleBase.h"
 #include "ProjectBundle.h"
+#include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ReducedMotion.h"
 #include <map>
 
 class GraphEditor;
@@ -93,16 +95,29 @@ inline juce::String ownershipKey(const juce::AudioProcessorGraph::Node& node) {
     return uuid.isNotEmpty() ? uuid : "node#" + juce::String(static_cast<int>(node.nodeID.uid));
 }
 
+// True when a lane made now should wait out of sight until it can be seen growing: the app is on screen and motion
+// is on. The panel releases it (showLaneWhenSettled).
+inline bool canHoldNewLane(const juce::Component& app) {
+    return synth::ui::FadeVisibility::canAnimateIn(&app) && !synth::ui::prefersReducedMotion();
+}
+
 // Scrolls a lane's row into view once the Timeline has its settled size: a dock opened just now is still sliding, and
-// the scroll aims at the view's height. A dock closed again before the slide lands leaves nothing to scroll.
-// `owner` guards the captured references.
-template <class Slide, class Panel>
-void showLaneWhenSettled(Slide& slide, Panel& panel, const bool& dockVisible, synth::LaneId lane,
+// the scroll aims at the view's height; a tab switch is waited out too. A dock closed again before the slide lands
+// leaves nothing to scroll. `owner` guards the captured references.
+template <class Slide, class Dock, class Panel>
+void showLaneWhenSettled(Slide& slide, Dock& dock, Panel& panel, const bool& dockVisible, synth::LaneId lane,
                          juce::Component& owner) {
-    slide.whenSettled([safe = juce::Component::SafePointer<juce::Component>(&owner), &panel, &dockVisible, lane,
+    slide.whenSettled([safe = juce::Component::SafePointer<juce::Component>(&owner), &dock, &panel, &dockVisible, lane,
                        sliding = slide.isMoving()] {
-        if (safe != nullptr && (!sliding || dockVisible))
-            panel.showAutomationLane(lane);
+        if (safe == nullptr)
+            return;
+        // A Timeline tab switched to just now is still fading in.
+        dock.whenTimelineShown([&panel, &dockVisible, lane, sliding] {
+            if (!sliding || dockVisible)
+                panel.showAutomationLane(lane);
+            else
+                panel.getAutomationLanes().revealLane(lane);
+        });
     });
 }
 

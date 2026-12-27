@@ -82,6 +82,8 @@ void TimelineAutomationLanes::setTimelineDoc(synth::TimelineDoc* doc) {
     blockDriver_.stop(foldUpdater_);
     blockDriverRunning_ = false;
     arriving_.clear();
+    openTweens_.clear();
+    heldLanes_.clear();
     leavingLanes_.clear();
     leaving_.clear();
     shownBlocks_.clear();
@@ -174,11 +176,13 @@ void TimelineAutomationLanes::setExpanded(synth::TrackId track, bool expanded) {
 }
 
 void TimelineAutomationLanes::setExpanded(const std::vector<synth::TrackId>& tracks, bool expanded) {
-    bool changed = false;
+    std::vector<synth::TrackId> changed;
     for (const auto track : tracks)
-        changed |= applyExpanded(doc_, isExpanded(track), track, expanded, expanded_, collapsedUnassigned_);
-    if (!changed)
+        if (applyExpanded(doc_, isExpanded(track), track, expanded, expanded_, collapsedUnassigned_))
+            changed.push_back(track);
+    if (changed.empty())
         return;
+    animateFold(changed, expanded); // before sync: a folding track stays on screen while it closes
     sync();
     if (onLayoutChanged)
         onLayoutChanged();
@@ -191,7 +195,7 @@ bool TimelineAutomationLanes::isVisibleLane(const synth::Track& track) const {
         return false;
     if (isFoldedAway && isFoldedAway(track.id))
         return false; // a member inside a collapsed folder has no lanes on screen either
-    return isExpanded(track.id);
+    return isExpanded(track.id) || isClosing(track.id);
 }
 
 // Drops fold state for tracks that are gone, then brings both pools in line with the lanes now
@@ -204,6 +208,8 @@ void TimelineAutomationLanes::sync() {
         rekeyed_.clear();
         amountLanes_.clear();
         arriving_.clear();
+        openTweens_.clear();
+        heldLanes_.clear();
         leavingLanes_.clear();
         shownBlocks_.clear();
         placedBlockHeights_.clear();
@@ -250,6 +256,10 @@ void TimelineAutomationLanes::sync() {
 void TimelineAutomationLanes::syncPools() {
     std::set<synth::LaneId> wanted;
     std::map<synth::TrackId, std::vector<synth::LaneId>> shown;
+    if (doc_->getReplaceCount() != replaceCountSeen_ && (undo_ == nullptr || !undo_->isRestoring())) {
+        openTweens_.clear(); // a loaded project is shown as it is
+        heldLanes_.clear();
+    }
     for (const auto& track : doc_->getTracks())
         if (isVisibleLane(track)) {
             auto& blocks = shown[track.id];

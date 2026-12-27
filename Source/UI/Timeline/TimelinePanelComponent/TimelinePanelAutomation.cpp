@@ -9,6 +9,7 @@
 #include "TimelinePanelComponent.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -25,6 +26,9 @@ void TimelinePanelComponent::initAutomationLanes() {
     automationLanes_.onLayoutChanged = [this] {
         pushAutomationGeometry();
         layoutAutomationRows();
+    };
+    automationLanes_.onBlockFrame = [this](float progress) {
+        scrollTrackRows(automationLanes_.getRevealScroll().step(progress, viewState_.trackScrollY));
     };
     automationLanes_.onLaneFocused = [this](synth::LaneId lane) { selectedAutomationLane_ = lane; };
     wireLaneKeyboard();
@@ -122,19 +126,48 @@ void TimelinePanelComponent::showAutomationLane(synth::LaneId id) {
     automationLanes_.setExpanded(track->id, true);
     automationLanes_.openSectionOf(id);
     syncAutomationLanes();
+    automationLanes_.revealLane(id);
     if (automationLanes_.isAmountLane(id))
         return; // shown as its modulator's amount band: the track is open, and there is no lane row to scroll to
-
-    const auto row = automationLanes_.laneRowContentBounds(id, rowLayout());
-    const int viewTop = (int)std::llround(viewState_.trackScrollY);
-    const int viewHeight = gridLanesBounds_.getHeight();
-    if (row.getY() < viewTop)
-        scrollTrackRows((double)(row.getY() - viewTop));
-    else if (row.getBottom() > viewTop + viewHeight)
-        scrollTrackRows((double)(row.getBottom() - (viewTop + viewHeight)));
+    scrollToRevealedLane(id);
 
     if (auto* editor = automationLanes_.editorFor(id))
         editor->grabKeyboardFocus(); // best-effort: a no-op without a native window
+}
+
+// Brings the lane's row into view. Its place and the content's height may both still be moving, so the target is
+// measured on the layout as it will be; then it glides with the rows while they grow, on a tween of its own when
+// nothing grows, and at once when it cannot animate.
+void TimelinePanelComponent::scrollToRevealedLane(synth::LaneId lane) {
+    automationLanes_.getRevealScroll().cancel();
+    automationLanes_.setMeasuringAtRest(true);
+    pushAutomationGeometry();
+    const auto row = automationLanes_.laneRowContentBounds(lane, rowLayout());
+    const double maxScroll = maxTrackScrollPx();
+    automationLanes_.setMeasuringAtRest(false);
+    pushAutomationGeometry();
+
+    const int viewTop = (int)std::llround(viewState_.trackScrollY);
+    const int viewHeight = gridLanesBounds_.getHeight();
+    double target = viewState_.trackScrollY;
+    if (row.getY() < viewTop)
+        target += (double)(row.getY() - viewTop);
+    else if (row.getBottom() > viewTop + viewHeight)
+        target += (double)(row.getBottom() - (viewTop + viewHeight));
+    target = std::clamp(target, 0.0, maxScroll);
+    if (target == viewState_.trackScrollY)
+        return;
+    if (automationLanes_.isBlockMotionAnimating()) {
+        automationLanes_.getRevealScroll().start(target);
+        return;
+    }
+    const auto read = [this](int axis) { return axis == 1 ? viewState_.trackScrollY : 0.0; };
+    const auto scroll = [this](int, double d) { scrollTrackRows(d); };
+    if (canAnimateTrackGlide() && !prefersReducedMotion() &&
+        wheel_.tween().flyBy(*this, 0.0, target - viewState_.trackScrollY, ScrollTweenRunner::kDurationMs, read,
+                             scroll))
+        return;
+    scrollTrackRows(target - viewState_.trackScrollY);
 }
 
 // Existing lanes first (in track order then lane order), then "Add lane..." entries -- index i is

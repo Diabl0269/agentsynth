@@ -61,6 +61,10 @@ juce::String TimelineAutomationLanes::rowMotionKey(synth::LaneId lane, const juc
 }
 
 float TimelineAutomationLanes::arrivingPresence(const juce::String& key) const {
+    if (isHeld(key))
+        return 0.0f;
+    if (measuringAtRest_)
+        return 1.0f;
     const auto it = arriving_.find(key);
     return it != arriving_.end() ? it->second.now : 1.0f;
 }
@@ -84,6 +88,8 @@ void TimelineAutomationLanes::startBlockMotion() {
         leaving.presence.from = leaving.presence.now;
     for (auto& leaving : leaving_)
         leaving->presence.from = leaving->presence.now;
+    for (auto& [track, tween] : openTweens_)
+        tween.from = tween.now;
     for (auto& [key, gap] : dragGaps_)
         gap.from = gap.now;
     dragClosure_.from = dragClosure_.now;
@@ -106,9 +112,13 @@ void TimelineAutomationLanes::frameBlockMotion(float t) {
         step(leaving->presence);
     for (auto& [key, gap] : dragGaps_)
         step(gap);
+    for (auto& [track, tween] : openTweens_)
+        step(tween);
     step(dragClosure_);
     if (onLayoutChanged)
         onLayoutChanged();
+    if (onBlockFrame)
+        onBlockFrame(t);
 }
 
 // Everything that arrived is whole and everything that left is gone; the pictures and the faded rows go with it.
@@ -125,8 +135,11 @@ void TimelineAutomationLanes::landBlockMotion() {
     leavingLanes_.clear();
     leaving_.clear();
     landDragGaps(); // a gap still open (the drag hovers on) stays open
+    landFolds();
     if (onLayoutChanged)
         onLayoutChanged();
+    if (onBlockFrame)
+        onBlockFrame(1.0f);
 }
 
 void TimelineAutomationLanes::stepBlockMotionForTest(float t) {
@@ -180,9 +193,10 @@ TimelineAutomationLanes::blockAfter(synth::TrackId track, const juce::String& ke
 }
 
 // Called by syncPools with the lane blocks each open track shows now, before the headers of the lanes that went are
-// dropped. Only a track that was open before and still is moves: opening or folding a track, or a project load (the
-// whole doc replaced outside an undo or redo), lands at once. A lane that turned into a modulator's amount band, or
-// one that came and went within one change (an edit in several steps, never drawn), has no block to shrink.
+// dropped. Only a track that was open before and still is moves blocks here: a track opening or folding is
+// animateFold's, and a project load (the whole doc replaced outside an undo or redo) lands at once. A lane that turned
+// into a modulator's amount band, or one that came and went within one change (an edit in several steps, never drawn),
+// has no block to shrink.
 void TimelineAutomationLanes::noteLaneBlockChanges(const std::map<synth::TrackId, std::vector<synth::LaneId>>& shown) {
     const bool loaded = doc_->getReplaceCount() != replaceCountSeen_ && (undo_ == nullptr || !undo_->isRestoring());
     replaceCountSeen_ = doc_->getReplaceCount();

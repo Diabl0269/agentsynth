@@ -42,6 +42,7 @@ BottomDockComponent::BottomDockComponent(TimelinePanelComponent& timelinePanel, 
         if (!timelineHost_.isDetached() && activeTab_ != Tab::Timeline)
             timelinePanel_.setVisible(false);
     };
+    timelineFade_.onFrame = [this] { runTimelineShownWaiters(); };
     mixerFade_.onHidden = [this] {
         if (!mixerHost_.isDetached() && activeTab_ != Tab::Mixer)
             mixer_->setVisible(false);
@@ -180,6 +181,18 @@ void BottomDockComponent::setOnBuildTrackColourPicker(
 }
 
 // The Canvas tab's body is in its own window while the canvas is away: choosing the tab raises that window.
+void BottomDockComponent::whenTimelineShown(std::function<void()> fn) {
+    timelineShownWaiters_.push_back(std::move(fn));
+    runTimelineShownWaiters();
+}
+
+void BottomDockComponent::runTimelineShownWaiters() {
+    if (timelineFade_.isFading())
+        return;
+    for (auto& fn : std::exchange(timelineShownWaiters_, {}))
+        fn();
+}
+
 void BottomDockComponent::setActiveTab(Tab tab) {
     if (tab == Tab::Canvas && isCanvasAway()) {
         if (onCanvasWindowRaise)
@@ -377,6 +390,7 @@ void BottomDockComponent::applyTabVisibility(bool allowMixerRebuild) {
     syncPanel(timelineHost_, timelineFade_, timelinePanel_, timelineShown);
     syncPanel(mixerHost_, mixerFade_, *mixer_, mixerShown);
     syncPanel(midiRemoteHost_, midiRemoteFade_, midiRemotePanel_, midiRemoteShown);
+    runTimelineShownWaiters();
     timelineTabButton_.setToggleState(timelineActive, juce::dontSendNotification);
     mixerTabButton_.setToggleState(mixerActive, juce::dontSendNotification);
     midiRemoteTabButton_.setToggleState(midiRemoteActive, juce::dontSendNotification);

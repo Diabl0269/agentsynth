@@ -1,0 +1,88 @@
+# A new automation lane used to land on the timeline in one frame: Automate on a knob opened the track with no motion,
+# and folding or opening a track's lanes did the same. Now the lane grows open and the tracks below slide with it.
+#
+# What a user does: opens two-tracks-folded.agsproj, shows the timeline, puts Oscillator 2 above Drum Kit 3, and:
+#   1. Automate on Filter Resonance with the track folded: the lane grows and Drum Kit 3 slides down.
+#   2. Cmd+Z (the track stays open with its "+ Add automation..." row), then Automate on Filter Cutoff: the row hands
+#      its height to the lane, and Drum Kit 3 only moves down.
+#   3. Folds and opens with A and with the track's arrow: it slides both ways.
+#   4. Cmd+Z / Cmd+Shift+Z of the lane move the same way.
+#   5. Automate with the dock on the Mixer tab, then with the dock closed: the lane grows once the timeline shows.
+record: true
+motion: true
+pop_check: {off: "setup steps (dock drag, right-click menus, track reorder) change at once by design; the glides film the motion under test"}
+steps:
+  - openProject: {path: "${FIXTURES}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show Panel"}
+  - wait: {settleMs: 1200}
+  - drag: {from: dockResizeHandle, to: window, toX: 800, toY: 540}
+  - wait: {settleMs: 800}
+  - click: {id: "Oscillator 2"}
+  - key: {keys: alt+up}
+  - wait: {settleMs: 800}
+  # 1. Automate with the track folded. Menu: Modulate, Automate.
+  - click: {id: "card:Filter > Resonance", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 4}
+  - glide: {name: automate-folded-track, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 500}
+  - expect: {id: "Resonance automation lane", showing: true}
+  - screenshot: {name: lane-grown}
+  # 4. Undo, redo, undo: the lane shrinks and grows again.
+  - slow_motion: {factor: 4}
+  - glide: {name: undo-lane, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: cmd+z}}}
+  - glide: {name: redo-lane, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: cmd+shift+z}}}
+  - glide: {name: undo-lane-again, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: cmd+z}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 500}
+  - screenshot: {name: open-with-no-lanes}
+  # 2. Automate on the open track that has no lanes.
+  - click: {id: "card:Filter > Cutoff", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 4}
+  - glide: {name: automate-open-empty-track, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 500}
+  - expect: {id: "Cutoff automation lane", showing: true}
+  # 3. A, then the fold arrow.
+  - click: {id: "Oscillator 2"}
+  - wait: {settleMs: 300}
+  - slow_motion: {factor: 4}
+  - glide: {name: a-folds, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: a}}}
+  - glide: {name: a-opens, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: a}}}
+  - glide: {name: arrow-folds, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {click: {id: trackAutomationFoldArrow}}}
+  - glide: {name: arrow-opens, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {click: {id: trackAutomationFoldArrow}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 500}
+  - screenshot: {name: end}
+  # Automate while the dock shows the Mixer: it switches to the Timeline and the lane grows there.
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Filter > Resonance", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 2}
+  - glide: {name: automate-from-mixer-tab, frames: 80, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - expect: {id: "Resonance automation lane", showing: true}
+  # Automate with the dock closed: it slides open first, then the lane grows.
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 1500}
+  - click: {id: "card:Filter > Mix", button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 2}
+  - glide: {name: automate-dock-closed, frames: 80, crop: {x: 0, y: 540, w: 660, h: 336}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - expect: {id: "Mix automation lane", showing: true}
+  - screenshot: {name: after-dock-closed}

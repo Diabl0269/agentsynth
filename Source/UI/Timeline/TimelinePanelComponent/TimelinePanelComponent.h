@@ -915,6 +915,7 @@ private:
     int heightDragStartPx_ = 0;
     double heightDragScale_ = 1.0;
     double maxTrackScrollPx() const;
+    void scrollToRevealedLane(synth::LaneId lane);
     void scrollTrackRows(double deltaPx);
     void scrollByWheel(int axis, double amount, bool eased);
     void applyWheelScroll(int axis, double amount);

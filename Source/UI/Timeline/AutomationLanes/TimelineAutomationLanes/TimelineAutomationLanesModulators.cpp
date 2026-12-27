@@ -481,7 +481,7 @@ void TimelineAutomationLanes::refreshModulatorAmounts(int visibleTop, int visibl
 
 std::vector<juce::Component*> TimelineAutomationLanes::keyboardStopsFor(const synth::Track& track) const {
     std::vector<juce::Component*> stops;
-    if (!isVisibleLane(track))
+    if (!isVisibleLane(track) || isClosing(track.id))
         return stops;
     for (const auto& entry : entriesOf(track)) {
         if (entry.heading != nullptr) {

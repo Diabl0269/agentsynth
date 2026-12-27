@@ -47,6 +47,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h
     Source/UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.cpp
     Source/UI/Timeline/AutomationLanes/PatchSections/PatchSection.h
+    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesFold.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesLayout.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesPatch.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesBlockMotion.cpp

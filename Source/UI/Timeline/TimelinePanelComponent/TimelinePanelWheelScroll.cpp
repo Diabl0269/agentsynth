@@ -14,6 +14,8 @@ namespace synth::ui {
 // A notch eases in; a trackpad's deltas on either axis go to a per-frame backlog, so the view moves once per frame
 // however many events arrived. A host that isn't showing (headless tests) applies at once.
 void TimelinePanelComponent::scrollByWheel(int axis, double amount, bool eased) {
+    if (axis == 1)
+        automationLanes_.getRevealScroll().cancel(); // the hand has the list now
     // The router works in pixels (its rest and clamp thresholds are pixel sizes): beats convert at the edge.
     const double unit = axis == 0 ? viewState_.pixelsPerBeat : 1.0;
     const auto read = [this](int a) {

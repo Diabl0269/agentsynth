@@ -40,10 +40,8 @@ int TimelineAutomationLanes::laneBlockHeight(const synth::AutomationLane& lane) 
     if (isAmountLane(lane.id))
         return 0;
     const int full = laneRowHeight(lane.id) + modulatorOffset(lane.id, modulatorCount(lane.id));
-    const auto arriving = arriving_.find(laneMotionKey(lane.id));
-    if (arriving == arriving_.end())
-        return full;
-    return std::max(0, (int)std::lround((double)full * (double)arriving->second.now));
+    const float presence = arrivingPresence(laneMotionKey(lane.id));
+    return std::max(0, (int)std::lround((double)full * (double)presence));
 }
 
 // A track with lanes gets its "+" in the gutter of its last lane header; only a track with none needs a whole row.
@@ -57,16 +55,26 @@ bool TimelineAutomationLanes::addRowIsCompact(const synth::Track& track) const {
 // The whole row goes as the track's first lane grows in, and comes back as its last one leaves, on the lane's clock.
 int TimelineAutomationLanes::addRowHeightFor(const synth::Track& track) const {
     float lanesThere = 0.0f; // 1 once any lane of the track stands at full height
+    int laneHeight = 0;      // that lane's full block, to round the hand-over as one sum
     if (addRowIsCompact(track)) {
-        for (const auto* lane : displayLanes(track))
-            if (!isAmountLane(lane->id))
-                lanesThere = std::max(lanesThere, arrivingPresence(laneMotionKey(lane->id)));
+        for (const auto* lane : displayLanes(track)) {
+            if (isAmountLane(lane->id))
+                continue;
+            const float presence = arrivingPresence(laneMotionKey(lane->id));
+            if (presence >= lanesThere) {
+                lanesThere = presence;
+                laneHeight = laneRowHeight(lane->id) + modulatorOffset(lane->id, modulatorCount(lane->id));
+            }
+        }
     } else {
         for (const auto& leaving : leavingLanes_)
             if (leaving.track == track.id)
                 lanesThere = std::max(lanesThere, leaving.presence.now);
     }
-    return (int)std::lround((double)addRowHeight() * (double)(1.0f - std::clamp(lanesThere, 0.0f, 1.0f)));
+    const double p = std::clamp((double)lanesThere, 0.0, 1.0);
+    // The row plus the growing lane, rounded once, less the lane's own rounding: the two never dip by a pixel.
+    const int both = (int)std::lround((double)addRowHeight() * (1.0 - p) + (double)laneHeight * p);
+    return std::max(0, both - (int)std::lround((double)laneHeight * p));
 }
 
 std::vector<int> TimelineAutomationLanes::extraHeights() const {
@@ -74,13 +82,7 @@ std::vector<int> TimelineAutomationLanes::extraHeights() const {
     if (doc_ == nullptr)
         return extras;
     for (const auto& track : doc_->getTracks()) {
-        int extra = 0;
-        if (isVisibleLane(track)) {
-            extra = addRowHeightFor(track);
-            for (const auto& block : blocksOf(track))
-                extra += block.height;
-        }
-        extras.push_back(extra);
+        extras.push_back(isVisibleLane(track) ? foldoutHeight(track) : 0);
     }
     return extras;
 }
@@ -150,7 +152,7 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
             travelShift_.erase(lane.id);
         // A block growing in shows what fits so far: everything in it is cut at its bottom edge. A gliding one is
         // whole.
-        const bool growing = !travelling && arriving_.count(motionKey) > 0;
+        const bool growing = !travelling && isGrowing(motionKey);
         const int blockBottom = y + block.height;
         const auto fit = [growing, blockBottom](int top, int height) {
             return growing ? std::clamp(blockBottom - top, 0, height) : height;
@@ -186,7 +188,9 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
         placeLeavingRows(lane.id, modulatorCount(lane.id), modY, width);
         if (headerFor(lane.id) != nullptr)
             placeLaneHeightHandles(lane, y, lane.id == lastShown,
-                                   !laneDrag_.isReordering() && !growing && !modDrag_.isReordering(), width);
+                                   !laneDrag_.isReordering() && !growing && !modDrag_.isReordering() &&
+                                       openTweens_.count(track) == 0,
+                                   width);
         if (lift > 0.0f || travelling) {
             if (auto* header = headerFor(lane.id))
                 header->toFront(false);
@@ -207,6 +211,7 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
             row->placeAs(false, {placingLeft_, staticY, width, addRowHeightFor(*t)}); // cut while a last lane leaves
         }
     }
+    clipFoldout(*t, firstRowY + foldoutHeight(*t));
 }
 
 juce::Rectangle<int> TimelineAutomationLanes::laneRowContentBounds(synth::LaneId lane,
@@ -219,14 +224,16 @@ juce::Rectangle<int> TimelineAutomationLanes::laneRowContentBounds(synth::LaneId
         if (!isVisibleLane(track))
             continue;
         int y = layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(track.id);
+        const int bottom = y + foldoutHeight(track);
         for (const auto& block : blocksOf(track)) {
             if (block.lane != nullptr && block.lane->id == lane) {
                 if (isAmountLane(lane))
                     return {};
                 const int rowHeight = laneRowHeight(lane);
                 const auto key = laneMotionKey(lane);
-                const bool growing = arriving_.count(key) > 0 && travel_.count(key) == 0;
-                return {0, y, bodies_->getWidth(), growing ? std::min(rowHeight, block.height) : rowHeight};
+                const bool growing = isGrowing(key) && travel_.count(key) == 0;
+                const int height = growing ? std::min(rowHeight, block.height) : rowHeight;
+                return {0, y, bodies_->getWidth(), std::clamp(bottom - y, 0, height)};
             }
             y += block.height;
         }
@@ -243,9 +250,16 @@ juce::Rectangle<int> TimelineAutomationLanes::modulatorRowContentBounds(synth::L
         return {};
     const int top = row.getY() + laneRowHeight(lane) + modulatorOffset(lane, index);
     int height = modulatorRowHeightFor(lane, index);
-    if (arriving_.count(laneMotionKey(lane)) > 0) // a block growing in: cut at its bottom edge
+    if (isGrowing(laneMotionKey(lane))) // a block growing in: cut at its bottom edge
         if (const auto* l = doc_->getLane(lane))
             height = std::clamp(row.getY() + laneBlockHeight(*l) - top, 0, height);
+    if (const auto* track = doc_->getTrackForLane(lane); track != nullptr && openTweens_.count(track->id) > 0) {
+        const auto& tracks = doc_->getTracks();
+        const int i = (int)(track - tracks.data());
+        const int bottom =
+            layout.trackTop(i) + layout.trackRowHeight(i) + takeBlockOf(track->id) + foldoutHeight(*track);
+        height = std::clamp(bottom - top, 0, height);
+    }
     return {0, top, row.getWidth(), height};
 }
 
