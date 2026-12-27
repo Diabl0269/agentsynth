@@ -192,18 +192,20 @@ void SampleRegionHandle::openValueEditor() {
         setAsOneGesture(clampToPartner(param_.convertFrom0to1(norm)));
     };
     editor_->onEditorHide = [safe = juce::Component::SafePointer<SampleRegionHandle>(this)] {
-        juce::MessageManager::callAsync([safe] {
+        // Asked now, while the editor still holds them: by the next turn it is gone and the keys with it.
+        const bool hadKeys = safe != nullptr && safe->editor_ != nullptr && safe->editor_->hasKeyboardFocus(true);
+        juce::MessageManager::callAsync([safe, hadKeys] {
             if (safe != nullptr)
-                safe->closeValueEditor();
+                safe->closeValueEditor(hadKeys);
         });
     };
     editor_->showEditor();
 }
 
-void SampleRegionHandle::closeValueEditor() {
+void SampleRegionHandle::closeValueEditor(bool hadKeys) {
     if (editor_ == nullptr)
         return;
-    const bool hadKeys = editor_->hasKeyboardFocus(true);
+    hadKeys = hadKeys || editor_->hasKeyboardFocus(true);
     editor_->onEditorHide = nullptr;
     editor_.reset();
     if (hadKeys && isShowing())

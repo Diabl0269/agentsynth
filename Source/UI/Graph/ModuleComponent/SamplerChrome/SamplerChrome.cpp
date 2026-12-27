@@ -115,7 +115,6 @@ void SamplerChrome::setStartPastEnd(bool crossed) {
             return;
         pastEnd_ = std::make_unique<PastEndNotice>();
         host_.card->addChildComponent(*pastEnd_);
-        pastEnd_->toBehind(startHandle_.get()); // the flags stay on top
         pastEnd_->setTrack(waveform_.getBounds());
     }
     pastEnd_->setCrossed(crossed);

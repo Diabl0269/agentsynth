@@ -2,10 +2,13 @@
 #
 # What a user does (a project whose Sampler card layout was saved with Start and End as knobs, two columns wide):
 #   1. Opens it: the card shows the handles on the wave.
-#   2. Enters the card and tabs Load Sample, Start, End, Mode.
+#   2. Enters the card and tabs Load Sample, Start, End, then Level (the next control on this saved card).
 #   3. On Start: arrows, Shift+arrow, Page, Home, End, Delete, then Return and types a value.
 record: true
 motion: true
+# The pop check's own undo and redo click the toolbar buttons, which takes the keys off the handle; undo is
+# checked in sampler-region-handles and -horn.
+pop_check: {undo: false}
 save_project: region handles keys
 steps:
   - openProject: {path: "${FIXTURES}/sampler-old-width.agsproj"}
@@ -13,67 +16,69 @@ steps:
   - list: {root: "card:Sampler 1", depth: 2}
   - getState: {id: "card:Sampler 1"}
   - mark: {check: 1, name: old-width-project-loads}
-  - click: {id: "card:Sampler 1", x: 20, y: 10}
-  - key: {keys: return}
+  - click: {id: "card:Sampler 1", x: 20, y: 10, instant: "the card takes the selection border"}
+  - key: {keys: return, instant: "the focus ring moves into the card"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Load Sample...", hasFocus: true}
-  - key: {keys: tab}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", hasFocus: true}
   - mark: {check: 2, name: tab-to-start}
   - remember: {id: "card:Sampler 1 > Start", as: default}
-  - key: {keys: "right"}
+  - key: {keys: "right", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: default}}
   - remember: {id: "card:Sampler 1 > Start", as: one}
-  - key: {keys: "shift+right"}
+  - key: {keys: "shift+right", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: one}}
   - remember: {id: "card:Sampler 1 > Start", as: two}
-  - key: {keys: "left"}
+  - key: {keys: "left", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: two}}
   - remember: {id: "card:Sampler 1 > Start", as: three}
-  - key: {keys: "pageup"}
+  - key: {keys: "pageup", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: three}}
   - mark: {check: 3, name: arrows-and-page-step}
-  - key: {keys: "end"}
+  - key: {keys: "end", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: three}}
   - remember: {id: "card:Sampler 1 > Start", as: atEnd}
   - mark: {check: 3, name: end-key}
-  - key: {keys: "home"}
+  - key: {keys: "home", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: atEnd}}
   - remember: {id: "card:Sampler 1 > Start", as: atHome}
-  - key: {keys: "pageup"}
+  - key: {keys: "pageup", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: atHome}}
-  - key: {keys: "delete"}
+  - key: {keys: "delete", instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {remembered: default}}
   - mark: {check: 3, name: delete-resets}
-  - key: {keys: "return"}
+  - key: {keys: "return", instant: "the typing field opens at once"}
   - wait: {}
   - mark: {check: 3, name: return-to-type}
   - type: {text: "25"}
-  - key: {keys: "escape"}
+  - key: {keys: "escape", instant: "the typing field closes at once"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {remembered: default}}
+  - expect: {id: "card:Sampler 1 > Start", hasFocus: true}
   - mark: {check: 3, name: escape-cancels-typing}
-  - key: {keys: "return"}
+  - key: {keys: "return", instant: "the typing field opens at once"}
   - wait: {}
   - type: {text: "25"}
-  - key: {keys: "return"}
+  - key: {keys: "return", instant: "the typed value lands at once"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > Start", value: {differsFrom: default}}
   - getState: {id: "card:Sampler 1 > Start"}
+  - expect: {id: "card:Sampler 1 > Start", hasFocus: true}
   - mark: {check: 3, name: typed-value}
-  - key: {keys: "tab"}
+  - key: {keys: "tab", instant: "the focus ring moves to the next stop"}
   - wait: {}
   - expect: {id: "card:Sampler 1 > End", hasFocus: true}
-  - key: {keys: "tab"}
+  - key: {keys: "tab", instant: "the focus ring moves to the next stop"}
   - wait: {}
-  - expect: {id: "card:Sampler 1 > Mode", hasFocus: true}
-  - mark: {check: 2, name: tab-to-mode}
+  - expect: {id: "card:Sampler 1 > Level", hasFocus: true}
+  - mark: {check: 2, name: tab-past-end}

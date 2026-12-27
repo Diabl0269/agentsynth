@@ -87,7 +87,8 @@ private:
     double clampToPartner(double value) const;
     void setAsOneGesture(double value);
     void openValueEditor();
-    void closeValueEditor();
+    /** `hadKeys`: the editor held the keys as it closed, so they come back to the handle. */
+    void closeValueEditor(bool hadKeys = false);
     void cancelDrag();
 
     const Edge edge_;

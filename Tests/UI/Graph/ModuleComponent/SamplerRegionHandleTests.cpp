@@ -4,7 +4,9 @@
 // while Start and End were knobs. Everything goes through the real card and the real mouse and key handlers.
 
 #include "../../../Modules/Sampler/SamplerTestWavs.h"
+#include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../Layout/NativeWindowTestGuard.h"
 #include "../CardBody/CardBodyTestHelpers.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/LFOModule.h"
@@ -227,6 +229,33 @@ TEST(SamplerRegionHandle, KeysStepJumpAndReset) {
     ASSERT_NE(start.getValueEditor(), nullptr);
     start.getValueEditor()->setText("40", juce::sendNotificationSync);
     EXPECT_NEAR(scene.value("start"), 0.4f, 1e-5f);
+}
+
+TEST(SamplerRegionHandle, ClosingTheTypedValueWithEscGivesTheKeysBackToTheHandle) {
+    Scene scene;
+    auto& top = scene.canvas.editor;
+    top.setSize(800, 600);
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere())
+        GTEST_SKIP() << "needs a display and a native window for keyboard focus";
+    top.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    top.setVisible(true);
+    struct Off {
+        juce::Component& c;
+        ~Off() { c.removeFromDesktop(); }
+    } offDesktop{top};
+
+    auto& start = scene.start();
+    press(start, juce::KeyPress::returnKey);
+    auto* editor = start.getValueEditor();
+    ASSERT_NE(editor, nullptr);
+    auto* text = editor->getCurrentTextEditor();
+    ASSERT_NE(text, nullptr);
+    if (!text->hasKeyboardFocus(true))
+        GTEST_SKIP() << "the window was not given keyboard focus here";
+    text->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+    ASSERT_TRUE(synth::test::waitUntil([&] { return start.getValueEditor() == nullptr; }));
+    EXPECT_TRUE(start.hasKeyboardFocus(false));
+    EXPECT_FLOAT_EQ(scene.value("start"), 0.0f);
 }
 
 TEST(SamplerRegionHandle, TabGoesLoadSampleStartEndMode) {
@@ -503,6 +532,9 @@ TEST(SamplerRegionHandle, TheNoSoundWarningIsHeldSoAFastLfoNeverStrobesIt) {
     ASSERT_NE(warning, nullptr);
     EXPECT_TRUE(warning->isVisible());
     EXPECT_LT(warning->getAlpha(), 1.0f) << "it fades in";
+    const int over = scene.card().getIndexOfChildComponent(warning);
+    EXPECT_GT(over, scene.card().getIndexOfChildComponent(&scene.start())) << "no line runs through the words";
+    EXPECT_GT(over, scene.card().getIndexOfChildComponent(&scene.end()));
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
     auto* hold = dynamic_cast<juce::Timer*>(warning);
     ASSERT_NE(hold, nullptr);
