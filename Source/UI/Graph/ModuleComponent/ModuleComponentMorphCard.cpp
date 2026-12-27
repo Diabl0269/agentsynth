@@ -99,10 +99,7 @@ void ModuleComponent::createMorphShapesCard() {
     host.card = this;
     host.relayout = [this] { updateLayout(); };
     host.makeRoom = [this] { owner.handleModuleResized(this); };
-    host.shapesChanged = [this] {
-        if (cardBody_ != nullptr)
-            cardBody_->refreshConditions();
-    };
+    host.shapesChanged = [this] { refreshCardConditions(); };
     host.settling = &settlingFootprint_;
     host.showMenu = [this](juce::PopupMenu& menu) { showContextMenuHook_(menu); };
     host.showMenuAt = [this](juce::PopupMenu& menu, juce::Rectangle<int> screenArea) {

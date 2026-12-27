@@ -553,6 +553,7 @@ private:
     juce::Array<juce::ComboBox*> comboBoxes;
     juce::Array<juce::Label*> comboLabels;
     juce::Array<juce::ToggleButton*> toggles;
+    void refreshCardConditions();               // the body re-reads which knobs show and why one is greyed
     std::unique_ptr<synth::CardBody> cardBody_; // null for MIDI Keyboard, External MIDI, Hosted Plugin
     juce::OwnedArray<juce::Component> ownedBespokeWidgets_;
     template <typename Widget>
