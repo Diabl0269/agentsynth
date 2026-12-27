@@ -897,6 +897,8 @@ public:
     }
     // False for a parameter it keeps (saved, loaded, played) but no surface may offer yet: card, automation, AI, diff.
     virtual bool isParameterExposed(const juce::String&) const { return true; }
+    // True while a switch on the module keeps the parameter from doing anything: a list that adds automation skips it.
+    virtual bool isParameterIdle(const juce::String&) const { return false; }
 
     // Which optional panels this module's card has open (scope / response / spectrum). Message thread
     // only; never read by audio. Saved as the node's "cardView" key and, like "state", restored on the

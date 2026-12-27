@@ -21,6 +21,7 @@ steps:
   - mark: {check: 1, name: send-menu-offers-the-eqs-key}
   - key: {keys: down}                                         # "New bus..."
   - key: {keys: down}                                         # the bass strip
+  - key: {keys: down}                                         # the bass Gate's key
   - key: {keys: down}                                         # the bass EQ's Key 1
   - glide: {name: key-2-jack-fades-in, frames: 16, do: {key: {keys: return}}}
   - wait: {settleMs: 800}

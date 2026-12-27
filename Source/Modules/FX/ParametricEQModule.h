@@ -135,6 +135,8 @@ public:
     bool isBandDynamic(int band) const;
     /** The key band `band` listens to (0 = Key 1), or -1 for this EQ's own sound. */
     int getBandKey(int band) const;
+    /** A dynamic setting (threshold, ratio...) of a band whose Dynamic is off. */
+    bool isParameterIdle(const juce::String& paramId) const override;
     void setBandKey(int band, int key);
     /** True while the band's key has no cable, so it listens to this EQ's own sound instead. Any thread. */
     bool isBandSourceMissing(int band) const;

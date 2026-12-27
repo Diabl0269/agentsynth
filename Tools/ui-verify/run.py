@@ -339,7 +339,7 @@ def check_expect(args, app, remembered=None):
         try:
             state = app.call("getState", id=args["id"])
         except TestModeError as error:
-            if args.get("exists") is False and "no component" in str(error):
+            if args.get("exists") is False and ("no component" in str(error) or "no jack" in str(error)):
                 return "\n".join(problems) or None
             return "no state for %r: %s" % (args["id"], error)
         if args.get("exists") is False:

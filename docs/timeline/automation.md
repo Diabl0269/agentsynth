@@ -155,7 +155,8 @@ has a lane.
 [the track plays](#which-track-a-lane-lands-on), grouped by module title, plus that module set's hosted-plugin
 parameters and active Channel Strip send slots (the existing "Add lane..." sources, filtered to those
 nodes). Hidden plumbing is never offered: Attenuverter, macro port nodes, and the Track In / Track Audio
-sources. A parameter that already has a lane is left out. For the Patch section the list is the
+sources. A parameter that already has a lane is left out, and so is one that does nothing until a switch on its
+module is on (`ModuleBase::isParameterIdle`: an EQ band's threshold, ratio and so on while its Dynamic is off). For the Patch section the list is the
 modules **no** single track plays (a shared effect, the master bus, an unconnected module).
 
 **What a pick does**: `TrackHeaderHost::addAutomationLane(TrackId, AutomatableParameter)` creates the lane

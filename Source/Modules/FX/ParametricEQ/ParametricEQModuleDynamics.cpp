@@ -65,6 +65,17 @@ bool ParametricEQModule::isBandDynamic(int band) const {
     return canBandBeDynamic(band) && bands[(size_t)band].dyn->get();
 }
 
+// With 24 bands these are most of the EQ's parameters, so naming them all would bury the ones in use.
+bool ParametricEQModule::isParameterIdle(const juce::String& paramId) const {
+    const int band = paramId.startsWith("band") ? paramId.substring(4).getIntValue() - 1 : -1;
+    if (!isValidBand(band) || isBandDynamic(band))
+        return false;
+    for (const auto* param : bands[(size_t)band].dynamics())
+        if (param != bands[(size_t)band].dyn && param->paramID == paramId)
+            return true;
+    return false;
+}
+
 int ParametricEQModule::getBandKey(int band) const {
     return isValidBand(band) ? bands[(size_t)band].listen->getIndex() - 1 : -1;
 }
