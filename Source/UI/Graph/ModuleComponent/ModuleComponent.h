@@ -792,9 +792,11 @@ private:
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
     void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
     void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
+    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse and
+    // `extraItems` adds the caller's own items at the end.
     void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                   std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
+                                   std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt,
+                                   const std::function<void(juce::PopupMenu&)>& extraItems = {});
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */

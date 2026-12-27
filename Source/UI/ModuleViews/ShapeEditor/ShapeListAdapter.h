@@ -95,12 +95,16 @@ public:
 
     /** The map's third direction: on only for a module that has it switched on. Depth values are 0..1. */
     virtual bool is3D() const { return false; }
-    /** The cursor's depth as the sound plays it. */
-    virtual float getCursorDepth() const { return 0.5f; }
-    /** Writes the depth knob; inside a depth gesture, or one gesture of its own. */
-    virtual void setCursorDepth(float) {}
-    virtual void beginDepthGesture() {}
+    /** Hidden axis 0 is depth (Morph Z), 1..3 are Morph 4..6. The cursor's place on it as the sound plays it. */
+    virtual float getCursorDepth(int /*axis*/ = 0) const { return 0.5f; }
+    /** Writes that knob; inside a depth gesture, or one gesture of its own. */
+    virtual void setCursorDepth(float, int /*axis*/ = 0) {}
+    virtual void beginDepthGesture(int /*axis*/ = 0) {}
     virtual void endDepthGesture() {}
+    /** The switched-on Morph 4..6 (bit 0 is Morph 4), whatever the shape count; 0 while 3D is off. */
+    virtual unsigned directionsOn() const { return 0; }
+    /** Switches Morph 4 + `direction` on or off as one undo step. */
+    virtual void setDirectionOn(int /*direction*/, bool /*on*/) {}
 
     virtual std::optional<CurveEditorComponent::AxisGuides> getAxisGuides() const { return std::nullopt; }
     /** The grid the curve can snap to; none means the window shows no grid control. */

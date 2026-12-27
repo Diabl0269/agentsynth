@@ -467,7 +467,7 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         else if (type == "Sampler")
             revision = 5; // the granular spreads, Scan and Chords joined
         else if (type == "LFO")
-            revision = 5; // Morph Z joined the Morph lane, then the synced Rate became the large knob
+            revision = 6; // Morph Z, then the large synced Rate knob, then Morph 4 to 6 joined
         else if (type == "Wavetable")
             revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);

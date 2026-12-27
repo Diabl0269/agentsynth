@@ -47,7 +47,7 @@ curve means live in `Source/Modules/Shapes/` and both modules use them:
 - `morph::Shape` (name, `LfoCustomWave` curve, map position) is `CustomFilterShape`; `morph::blendWeights` is the
   inverse-distance blend below (`CustomFilterEngine::blendWeights` calls it); `morph::shapeToVar`,
   `shapesFromVar` (trusted and untrusted caps) and `sanitiseShapes` are the JSON and sanitising rules of both lists.
-  The caps (`kMaxShapes` 64, 16 untrusted, 24-character names, 3 map values) are `CustomFilterShapes::k...` aliases.
+  The caps (`kMaxShapes` 64, 16 untrusted, 24-character names, 6 map values) are `CustomFilterShapes::k...` aliases.
 - `LockFreeHandoff<T>` is the pending slot and retire FIFO that `CustomFilterEngine` uses to give the audio thread a
   new table without allocating or freeing there; `LfoShapeBlender` uses the same one.
 - The shape list editor window and morph map take any `ShapeListAdapter`: `FilterShapesAdapter` and `LfoShapesAdapter`.
@@ -62,6 +62,8 @@ What stays per module: the Filter's dB/Hz curve meaning, presets, defaults and f
 | `morphX`, `morphY` | 0–1 | 0.5 | The morph cursor on the shape map |
 | `morphZ` | 0–1 | 0.5 | The cursor's depth, the map's third direction; counts only while `morph3d` is on. CV jack ch35 |
 | `morph3d` | on/off | off | The map's **3D** pill: see [3D](#3d) |
+| `morph4`, `morph5`, `morph6` | 0–1 | 0.5 | The cursor's place on three more directions; each counts only as in [Morph 4, 5 and 6](#morph-4-5-and-6). CV jacks ch36-38 |
+| `morph4d`, `morph5d`, `morph6d` | on/off | off | Which of those directions the map has (the **+** pill) |
 | `shift` | −48..+48 st | 0 | Moves the whole response along frequency: bin f reads the curve at f / 2^(shift/12) |
 | `depth` | 0–2 | 1 | Multiplies every dB value; 0 is flat (0 dB), 2 doubles every boost and cut |
 | `cutoff` | 20–20000 Hz | 440 | Moves the whole drawn response along frequency, on top of Shift: a further `12 × log2(cutoff / 440)` semitones, so 440 Hz (the default) moves nothing and 1760 Hz moves it up two octaves |
@@ -587,7 +589,7 @@ whatever depths are stored; a cable on Morph Z stays routed and works again when
   (`morph::blendWeights3D`); a note that sits on a shape takes that shape's depth, a note with no shape follows the
   cursor. The blend preview, the response curve, the curve view and "nearest shape" all use the modulated depth.
 - **Map.** A vertical Morph Z slider, filling from the bottom, grows out of the plot's right edge; the right margin goes
-  from 6 px to the left side's 31 px, so the plot is 25 px narrower. A square map is then 25 px less tall than wide,
+  from 6 px to the left side's 31 px, so the plot is 25 px narrower. A square map is then 11 px less tall than wide (the plot also gives 14 px at the top to the caption naming what the bars set),
   on the card and in the shape window. It sets the cursor's depth, or a selected dot's: then the fill takes the dot's
   colour, the value chip names the shape and the modulation bar fades out. A dot shrinks and dims the further its depth
   is from the cursor's.
@@ -599,9 +601,31 @@ whatever depths are stored; a cable on Morph Z stays routed and works again when
 - **Motion.** The slider and margin slide in 160 ms (`MorphMap::set3D`; Reduce Motion fades, Animations: Off lands).
   The card's new width lands at once, as for any control a condition adds.
 
+### Morph 4, 5 and 6
+
+With 3D on, a **+** pill after it adds one more direction at a time, up to three. They are places a shape can sit that a
+flat picture cannot show: every shape keeps a value on each, and the closer the cursor is on all of them, the more the
+shape is heard. Morph *n* counts only with 3D on, its switch on and at least *n* + 1 shapes (5, 6 and 7); `+` is greyed,
+saying how many shapes it needs, until then. One rule for every value is `morph::effectiveMask`, used by the sound, the
+response curve, "nearest shape", the map and the tooltips. A switched-on direction that stops counting (a shape was
+removed) keeps its values and its cable: its bar and knob are greyed with the reason, and the sound is exactly the 3D
+one until the count is back.
+
+- **Setting a place.** Every bar (Morph Z and 4 to 6) sets the same thing: the selected shape's place, or the cursor's
+  place when the cursor is the selection. A caption above the plot says which ("Bars: ah" or "Bars: Position"), the
+  bar's tooltip and spoken name say it too, and the knobs always set the cursor's. To place a shape: click its dot, drag
+  the bars; to move toward it, click the ring and drag the bars (or cable Morph *n*).
+- **Data.** A shape's `position` grows to six values; missing ones are 0.5 and nothing is truncated. A new shape takes
+  the cursor's place on every switched-on direction, one inserted between two takes the value halfway, and Four corners
+  changes x and y only.
+- **Removing.** Right-click a bar, or Shift+F10 on it, and pick **Remove this direction** (one undo step). The dots keep
+  their values, so adding it back restores them.
+- **Card.** A knob per direction joins the Morph lane (the filter and LFO revisions of the default layout include them);
+  dot size and brightness follow the distance over depth and every counting direction together.
+
 ## Card
 
-With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 9; the logic is
+With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 11; the logic is
 `MorphShapesCard`, `Source/UI/Graph/ModuleComponent/MorphShapesCard/`, which the LFO card reuses for its Custom shape). It is a collaborator, not `ModuleComponent` members: it owns the Edit shapes and Pick shape buttons, the Show Morph Map and Show Curve pills, the morph map and the curve view, gets the card's hooks through its `Host`, and `ModuleComponent` holds one pointer to it (`getMorphCard()`):
 
 - **Lanes.** The lanes are the same in every type: Cutoff, Shape (Resonance, Drive), Motion (Key Track), Out (Mix, Pan,

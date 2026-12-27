@@ -1,0 +1,64 @@
+# Morph 4 on the Filter card's Custom type with five shapes: the sibling of the LFO scenario, and the shape window.
+record: true
+save_project: FRO3204 morph directions filter
+steps:
+  - look: {motion: full}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+-}
+  - key: {keys: cmd+-}
+  - wait: {}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter > 3D", showing: true, within_ms: 3000}
+  # Two more shapes: a double-click on empty map space adds one.
+  - click: {id: "card:Filter > morphMap", x: 125, y: 30, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > morphMap", x: 45, y: 35, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > 3D"}
+  - wait: {settleMs: 700}
+  - glide: {name: add-morph4, frames: 16, do: {click: {id: "card:Filter > Add Morph 4"}}}
+  - wait: {settleMs: 700}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - screenshot: {id: "card:Filter", name: morph4-added}
+  - mark: {check: 1, name: morph4-added}
+  - click: {id: "card:Filter > morphDot1"}
+  - wait: {settleMs: 400}
+  - glide: {name: dot-morph4, frames: 20, do: {drag: {from: "card:Filter > morphStrip4", to: "card:Filter > morphStrip4", fromX: 5, fromY: 60, toX: 5, toY: 8}}}
+  - wait: {settleMs: 700}
+  - screenshot: {id: "card:Filter", name: dot-morph4}
+  - mark: {check: 2, name: dot-morph4}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: card-daylight}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: card-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: card-warm}
+  - look: {theme: obsidian, instant: "back to the default"}
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - screenshot: {id: "Filter shapes: Filter", name: window-morph4}

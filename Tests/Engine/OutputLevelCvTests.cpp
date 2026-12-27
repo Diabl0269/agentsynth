@@ -249,7 +249,7 @@ TEST(OutputLevelCv, TheNewTargetsAreAppendedLastAndHaveNoGutterJack) {
                 const bool eqBand =
                     module->getModuleType() == ModuleType::ParametricEQ && target.paramId.startsWith("band");
                 EXPECT_TRUE(target.paramId == "outputLevel" || target.paramId == "pan" || target.paramId == "mix" ||
-                            target.paramId == "morphZ" || eqBand)
+                            target.paramId.startsWith("morph") || eqBand)
                     << target.name;
             }
     }

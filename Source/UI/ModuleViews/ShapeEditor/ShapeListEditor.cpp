@@ -305,7 +305,7 @@ void ShapeListEditor::timerCallback() {
     }
     pollResponse();
     controller_.pollCursor(); // the map's cursor follows Morph X/Y modulation, at display rate while it moves
-    if (map_.is3D() != laidOut3D_)
+    if (map_.is3D() != laidOut3D_ || map_.getShownDirections() != laidOutDirections_)
         resized(); // the map's height follows its margins
     if (pitchRows_ != nullptr)
         pitchRows_->poll();
@@ -442,7 +442,11 @@ void ShapeListEditor::resized() {
 
     auto left = area.removeFromLeft(kMapSize);
     laidOut3D_ = map_.is3D();
-    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_); // the plot stays square
+    laidOutDirections_ = map_.getShownDirections();
+    int extraBars = 0;
+    for (unsigned bits = laidOutDirections_; bits != 0; bits >>= 1)
+        extraBars += (int)(bits & 1u);
+    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_, extraBars); // the plot stays square
     map_.setBounds(left.removeFromTop(juce::jmin(left.getHeight(), mapHeight)));
     statusLabel_.setBounds(left.removeFromTop(kStatusHeight).withTrimmedTop(kGap));
     area.removeFromLeft(kMargin);

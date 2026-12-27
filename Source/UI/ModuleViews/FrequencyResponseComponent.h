@@ -136,7 +136,8 @@ public:
                                     resonance,
                                     filterModule.getCustomShapesGeneration(),
                                     filterModule.getResonanceMode(),
-                                    filterModule.getDisplayMorphZ()};
+                                    filterModule.getDisplayMorphZ(),
+                                    filterModule.getModulatedExtra()};
         if (cutoff != lastCutoff || resonance != lastResonance || drive != lastDrive || filterType != lastFilterType ||
             (custom && !(customNow == lastCustom))) {
             lastCutoff = cutoff;
@@ -380,6 +381,7 @@ private:
         int generation = -1;
         synth::customfilter::ResonanceMode mode = synth::customfilter::ResonanceMode::Peak;
         std::optional<float> morphZ; // empty while 3D is off
+        synth::morph::ExtraCursor extra;
         bool operator==(const CustomState&) const = default;
     } lastCustom;
 
@@ -437,9 +439,10 @@ private:
         if (filterType == FilterModule::kCustomTypeIndex) {
             // The drawn shapes blended at the morph cursor, shifted (Shift and Cutoff), scaled, then given the
             // resonant bell: what the kernel is designed from.
-            const auto db = synth::customfilter::responseGridDb(
-                filterModule.getCustomShapes(), lastCustom.morphX, lastCustom.morphY, lastCustom.shift,
-                lastCustom.depth, lastCustom.cutoff, lastCustom.resonance, lastCustom.mode, lastCustom.morphZ);
+            const auto db = synth::customfilter::responseGridDb(filterModule.getCustomShapes(), lastCustom.morphX,
+                                                                lastCustom.morphY, lastCustom.shift, lastCustom.depth,
+                                                                lastCustom.cutoff, lastCustom.resonance,
+                                                                lastCustom.mode, lastCustom.morphZ, lastCustom.extra);
             for (int i = 0; i < numPoints; ++i)
                 magnitudes[(size_t)i] = plotDb(db[(size_t)i]);
             return;

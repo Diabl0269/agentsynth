@@ -237,6 +237,7 @@ private:
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
     bool laidOut3D_ = false;
+    unsigned laidOutDirections_ = 0;
     int lastGeneration_ = -1;
     RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;
