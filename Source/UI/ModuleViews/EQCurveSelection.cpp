@@ -176,7 +176,7 @@ std::vector<int> EQCurveComponent::bandsInBox(juce::Rectangle<float> box) const 
     return inside;
 }
 
-// The cursor (the band the keys, the solo and the status follow) is the band the box took in last, whichever side it
+// The cursor (the band the keys and the status follow) is the band the box took in last, whichever side it
 // grew from (PointBoxSelect::lastEntered), never the one highest in frequency; a box that took in nothing new keeps it.
 void EQCurveComponent::dragBoxTo(juce::Point<float> position) {
     const auto next = hold_->box.dragTo(
