@@ -357,6 +357,7 @@ const std::vector<Entry>& surfaces() {
         {"Macro port stereo split", true, [] { return makeMacroPortSplit(); }},
         {"Timeline track row", false, [] { return makeTimelineTrackRows(); }},
         {"Automation lane row", false, [] { return makeAutomationLaneReorder(); }},
+        {"Mixer insert row by key", true, [] { return makeMixerInsertRowKeyMove(); }},
         {"Mixer insert row", true, [] { return makeMixerInsertRowMove(); }},
         {"Mixer send row", true, [] { return makeMixerSendRowMove(); }},
         {"Mixer insert bypass dim", true, [] { return makeMixerInsertBypassDim(); }},

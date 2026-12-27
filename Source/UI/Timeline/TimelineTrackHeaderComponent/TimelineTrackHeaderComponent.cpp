@@ -289,7 +289,7 @@ std::unique_ptr<synth::ui::ColourPickerPopup> TimelineTrackHeaderComponent::buil
     context.doc = &doc_;
     context.favourites = props != nullptr ? props->getUserSettings() : nullptr;
     context.link = linkSurface();
-    context.targets = bulkTargets();
+    context.targets = bulkTargets(true); // a colour pick acts on the selection whatever the buttons do
     context.performEdit = [safeThis](const std::function<void()>& mutation) {
         if (auto* self = safeThis.getComponent())
             self->performEdit(mutation);
@@ -636,20 +636,20 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     // convention. With no ShortcutManager installed (headless embeddings, or a test that never
     // calls setShortcutManager) these fall back to the hardcoded bare letters.
     if (matchesAction(key, "timelineMuteFocusedTrack", plainKey('m'))) {
-        toggleMuted();
+        toggleMuted(true);
         return true;
     }
     if (matchesAction(key, "timelineSoloFocusedTrack", plainKey('s'))) {
-        toggleSoloed();
+        toggleSoloed(true);
         return true;
     }
     if (matchesAction(key, "timelineArmFocusedTrack", plainKey('r'))) {
-        toggleArmed();
+        toggleArmed(true);
         return true;
     }
     // I flips an audio track's monitoring like its speaker button; elsewhere the key is left to bubble.
     if (monitorButton_.isVisible() && matchesAction(key, "timelineMonitorFocusedTrack", plainKey('i'))) {
-        toggleMonitor();
+        toggleMonitor(true);
         return true;
     }
     // P flips this row's Poly voice toggle, the same request as a click on it; a row with no toggle lets P bubble

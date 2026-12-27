@@ -22,6 +22,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ShapeEditor/ShapeWindowMap.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeDropCurve.h
     Source/UI/ModuleViews/ShapeEditor/ShapeDropCurve.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaField.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaField.h
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.cpp
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPicture.cpp

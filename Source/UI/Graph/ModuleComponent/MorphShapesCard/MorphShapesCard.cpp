@@ -132,10 +132,15 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
 
     auto attach = [this](synth::CardBlockFade& fade, std::vector<juce::Component*> targets) {
         fade.attach(
-            std::move(targets), [this] { host_.relayout(); },
+            std::move(targets),
+            [this] { // every frame of a running fade
+                noteGlideFrame();
+                host_.relayout();
+            },
             [this] {
                 host_.relayout();
-                host_.makeRoom();
+                if (!isGliding()) // blocks that leave together: the last one to land asks
+                    askForRoom();
             });
     };
     if (host_.curveView) {
@@ -252,18 +257,26 @@ void MorphShapesCard::sync() {
     if (const int count = getNumShapes(); count != std::exchange(lastShapeCount_, count) && host_.shapesChanged)
         host_.shapesChanged();
     toggle_.setToggleState(wanted, juce::dontSendNotification);
-    editFade_.setShown(custom, *host_.settling, host_.relayout, host_.makeRoom);
+    const bool wasGliding = isGliding();
+    const double startedAt = juce::Time::getMillisecondCounterHiRes();
+    // The blocks only start (or land) their fades here: room is asked for once, below, when all of them have their new
+    // state. A request between two of them would be for a size the card is not going to have.
+    const std::function<void()> askLater = [] {};
+    editFade_.setShown(custom, *host_.settling, host_.relayout, askLater);
     addFade_.setShown(custom && last3D_ && extraBars() < synth::morph::kExtraDirections, *host_.settling,
-                      host_.relayout, host_.makeRoom);
-    mapFade_.setShown(custom && wanted, *host_.settling, host_.relayout, host_.makeRoom);
+                      host_.relayout, askLater);
+    mapFade_.setShown(custom && wanted, *host_.settling, host_.relayout, askLater);
     lastSquare_ = isSquareMap();
-    squareFade_.setShown(lastSquare_, *host_.settling, host_.relayout, host_.makeRoom);
+    squareFade_.setShown(lastSquare_, *host_.settling, host_.relayout, askLater);
     if (host_.curveView) {
         const bool curveWantedNow = curveWanted();
         curveToggle_.setToggleState(curveWantedNow, juce::dontSendNotification);
-        curveFade_.setShown(custom && curveWantedNow, *host_.settling, host_.relayout, host_.makeRoom);
+        curveFade_.setShown(custom && curveWantedNow, *host_.settling, host_.relayout, askLater);
         syncCurveView(true);
     }
+    if (!wasGliding && isGliding())
+        startGlideStats(startedAt);
+    requestRoomForFinalSize();
 }
 
 void MorphShapesCard::poll() {
@@ -550,6 +563,62 @@ void MorphShapesCard::paintShapeDropHint(juce::Graphics& g, juce::Rectangle<floa
     g.setColour(theme.colors.textPrimary);
     g.setFont(font);
     g.drawText(label, pill.reduced(8.0f, 0.0f), juce::Justification::centred, true);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Room for the neighbours while the blocks glide (docs/layout/animation.md#fading-things-in-and-out)
+// ---------------------------------------------------------------------------------------------------------------
+
+bool MorphShapesCard::isGliding() const noexcept {
+    return editFade_.isFading() || addFade_.isFading() || mapFade_.isFading() || squareFade_.isFading() ||
+           curveFade_.isFading();
+}
+
+/** One request per change, measured with every block at the size it ends at, so a neighbour moves once. A change that
+    only shrinks the card asks nothing here: the room goes back when the fade has ended (the fades' hidden callback). */
+void MorphShapesCard::requestRoomForFinalSize() {
+    bool growing = false;
+    bool shrinking = false;
+    for (const auto* fade : {&editFade_, &addFade_, &mapFade_, &squareFade_, &curveFade_})
+        if (fade->isFading())
+            (fade->isShown() ? growing : shrinking) = true;
+    if (shrinking && !growing)
+        return;
+    *host_.settling = true;
+    host_.relayout();
+    askForRoom();
+    *host_.settling = false;
+    host_.relayout();
+}
+
+void MorphShapesCard::askForRoom() {
+    ++roomRequests_;
+    roomHeight_ = host_.card->getHeight();
+    host_.makeRoom();
+}
+
+void MorphShapesCard::startGlideStats(double atMs) noexcept {
+    roomRequests_ = 0;
+    glideFrames_ = 0;
+    glideLongestGapMs_ = 0.0;
+    glideLastFrameMs_ = atMs;
+}
+
+// Blocks that glide together each report the same display frame, so calls within a millisecond are one frame.
+void MorphShapesCard::noteGlideFrame() noexcept {
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (now - glideLastFrameMs_ < 1.0)
+        return;
+    glideLongestGapMs_ = juce::jmax(glideLongestGapMs_, now - glideLastFrameMs_);
+    glideLastFrameMs_ = now;
+    ++glideFrames_;
+}
+
+void MorphShapesCard::addTestState(juce::DynamicObject& into) const {
+    into.setProperty("morphRoomRequests", roomRequests_);
+    into.setProperty("morphRoomHeight", roomHeight_);
+    into.setProperty("morphGlideFrames", glideFrames_);
+    into.setProperty("morphGlideLongestGapMs", juce::roundToInt(glideLongestGapMs_));
 }
 
 int MorphShapesCard::defaultMapHeight() noexcept { return kMapHeight; }

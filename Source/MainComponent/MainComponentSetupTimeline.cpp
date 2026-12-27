@@ -108,14 +108,21 @@ void MainComponent::wireTimelinePanel() {
         bottomDock.rebuildMixer();
     };
     selectionHost.switchSelected = [this](synth::TrackId acted, synth::ui::TrackSwitch which,
-                                          const std::function<void()>& actOnStrip) {
+                                          const std::function<void()>& actOnStrip, bool fromKey) {
+        const bool each = trackButtonsActOnClickedOnly();
+        if (each && !fromKey) {
+            actOnStrip();
+            return;
+        }
         performTrackGroupEdit([&] {
             actOnStrip();
             const bool on = synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, acted, which);
             for (const auto id : tracksActedOnBy(acted))
                 if (id != acted)
-                    synth::ui::setTrackSwitch(timelineDoc, &trackChannelLink_, id, which, on,
-                                              [this](const std::function<void()>& edit) { performTrackEdit(edit); });
+                    synth::ui::setTrackSwitch(
+                        timelineDoc, &trackChannelLink_, id, which,
+                        each ? !synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, id, which) : on,
+                        [this](const std::function<void()>& edit) { performTrackEdit(edit); });
         });
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
@@ -479,9 +486,8 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     // Same division of labour for the authoring gestures: the lane area decides WHICH audio track
     // and WHICH beat (double-click on an empty audio row, or an OS file drop on one), and this owns
     // the import + clip creation, because only it knows the bundle root.
-    timelinePanel.getClipLaneArea().onAudioFileDropped = [this](synth::TrackId track, double startBeat,
-                                                                juce::File file) {
-        importAudioFileToClip(track, startBeat, file, synth::soundbrowser::rememberedLoopTempo(file));
+    timelinePanel.getClipLaneArea().onAudioFileDropped = [this](synth::ClipRow row, double startBeat, juce::File file) {
+        importAudioFileToClip(row, startBeat, file, synth::soundbrowser::rememberedLoopTempo(file));
     };
     // A Stretch edge drag of an audio clip: only this can render and import the stretched copy.
     timelinePanel.getClipLaneArea().onAudioClipStretchRequested = [this](synth::ClipId clip, double startBeat,

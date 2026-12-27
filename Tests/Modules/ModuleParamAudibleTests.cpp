@@ -179,6 +179,25 @@ std::vector<Variant> effectVariants(const std::string& type) {
                 set(m, ("band" + juce::String(b) + "Gain").toRawUTF8(), 12);
             }
         }));
+        const auto dynamicBands = [](juce::AudioProcessor& m) {
+            for (int b = 1; b <= 24; ++b) {
+                const auto id = "band" + juce::String(b);
+                set(m, (id + "On").toRawUTF8(), 1);
+                set(m, (id + "Gain").toRawUTF8(), -12);
+                set(m, (id + "Dyn").toRawUTF8(), 1);
+                set(m, (id + "Thresh").toRawUTF8(), -40);
+            }
+        };
+        v.push_back(plain("bands dynamic", dynamicBands));
+        v.push_back(plain("bands dynamic, free range", [dynamicBands](juce::AudioProcessor& m) {
+            dynamicBands(m);
+            for (int b = 1; b <= 24; ++b)
+                set(m, ("band" + juce::String(b) + "ListenRange").toRawUTF8(), 1);
+        }));
+        v.push_back(plain("bands dynamic, Key 1 plugged but silent", [dynamicBands](juce::AudioProcessor& m) {
+            dynamicBands(m);
+            dynamic_cast<ModuleBase&>(m).setSidechainKeyMask(1);
+        }));
         // Slots 5-24 are off by default like every slot; on, their knobs are heard.
         v.push_back(plain("slots 5-24 on, +12 dB", [](juce::AudioProcessor& m) {
             for (int b = 5; b <= 24; ++b) {

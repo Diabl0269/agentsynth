@@ -25,8 +25,10 @@ struct MixerTrackSelectionHost {
     /** Every selected track, in timeline order. */
     std::function<std::vector<synth::TrackId>()> selected;
     /** M, S or Arm on a selected strip: runs `actOnStrip` (the pressed strip's own toggle), then gives every other
-     *  selected track the state that one ended in, all as one undo step. */
-    std::function<void(synth::TrackId, TrackSwitch, const std::function<void()>& actOnStrip)> switchSelected;
+     *  selected track the state that one ended in, all as one undo step. `fromKey` matters only with
+     *  kTrackButtonsClickedOnlyKey on: a press then changes this strip alone, a key flips every selected track. */
+    std::function<void(synth::TrackId, TrackSwitch, const std::function<void()>& actOnStrip, bool fromKey)>
+        switchSelected;
     /** A short sentence for a key that had nothing to act on (the link key with fewer than two strips selected),
      *  shown on the surface the mixer sits with. */
     std::function<void(const juce::String&)> hint;

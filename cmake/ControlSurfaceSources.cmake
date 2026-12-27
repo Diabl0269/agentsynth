@@ -25,9 +25,11 @@ target_sources(Core PRIVATE
 target_sources(AppUI PRIVATE
     Source/MidiRemote/Surface/LaunchControlUnit.cpp
     Source/MidiRemote/Surface/LaunchControlUnit.h
+    Source/MidiRemote/Surface/LaunchControlUnitControl.cpp
     Source/MidiRemote/Surface/LaunchControlUnitJobs.cpp
     Source/MidiRemote/Surface/StripActions.cpp
     Source/MidiRemote/Surface/StripActions.h
+    Source/MidiRemote/Surface/SurfaceHooks.h
     Source/MidiRemote/Surface/SurfaceController.cpp
     Source/MidiRemote/Surface/SurfaceController.h
     Source/MidiRemote/Surface/SurfaceControllerEvents.cpp

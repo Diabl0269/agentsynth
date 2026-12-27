@@ -5,6 +5,10 @@ target_sources(AppUI PRIVATE
     Source/UI/Layout/SpaceClaimingButton.cpp
     Source/UI/Mixer/MixerColumnHeader.cpp
     Source/UI/Mixer/MixerInsertList/MixerInsertListDrag.cpp
+    Source/UI/Mixer/MixerInsertList/MixerInsertListSelection.cpp
+    Source/UI/Mixer/MixerRowWash.h
+    Source/UI/Mixer/MixerRowWash.cpp
+    Source/UI/Mixer/MixerPanelComponent/MixerPanelRowSelection.cpp
     Source/UI/Mixer/MixerHeader/PluginOffBadge.h
     Source/UI/Mixer/MixerHeader/PluginOffBadge.cpp
 )

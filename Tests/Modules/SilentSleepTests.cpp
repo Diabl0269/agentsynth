@@ -3,7 +3,7 @@
 // agree and NaN never does) and every observable getter and view buffer must match, and the enabled run must show that
 // the sleep path ran (docs/architecture/audio-engine.md#render-shortcuts).
 
-#include "Modules/FX/ParametricEQModule.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FilterModule.h"
 #include "Modules/RenderShortcuts.h"
 #include "Modules/VCAModule.h"
@@ -252,7 +252,8 @@ TEST(SilentSleepVca, SilentInputAndAWakeMatchTheFullRender) {
 namespace {
 
 Capture renderBypassedEq() {
-    ParametricEQModule eq;
+    const auto owned = synth::AIStateMapper::createModule("Parametric EQ");
+    auto& eq = dynamic_cast<ModuleBase&>(*owned);
     eq.prepareToPlay(kRate, kBlock);
     setBool(eq, "bypassed", true);
     Capture run;

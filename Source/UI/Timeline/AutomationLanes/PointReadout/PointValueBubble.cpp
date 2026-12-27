@@ -9,7 +9,7 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kGapPx = 9; // between the point's centre and the bubble's edge
+constexpr int kGapPx = 8; // between the point's centre and the bubble's edge
 constexpr int kPadX = 6;  // horizontal text padding
 constexpr int kPadY = 4;  // vertical text padding in total
 constexpr float kFontPx = 10.0f;

@@ -6,6 +6,7 @@
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include <cmath>
 #include <map>
 
@@ -41,9 +42,8 @@ synth::ClipNoteGlide noteGlideFor(synth::ClipSizingMode mode) {
 std::map<std::int64_t, juce::Rectangle<float>> TimelineClipLaneArea::dragRestRects() const {
     std::map<std::int64_t, juce::Rectangle<float>> rects;
     const auto layout = getRowLayout();
-    const auto& tracks = doc_->getTracks();
-    for (int row = 0; row < (int)tracks.size(); ++row)
-        for (const auto& clip : tracks[(size_t)row].clips) {
+    for (const auto& row : clipRows(layout))
+        for (const auto& clip : *row.clips) {
             bool shown = resizePreviewFor(clip).has_value();
             if (dragMode_ == DragMode::Move) // a copy drag's originals rest at home, so they never jump while it lasts
                 for (const auto& origin : dragClips_)
@@ -51,9 +51,9 @@ std::map<std::int64_t, juce::Rectangle<float>> TimelineClipLaneArea::dragRestRec
             if (!shown)
                 continue;
             const auto geometry = effectiveGeometryFor(clip);
-            rects[clip.id.value] =
-                computeClipRect(viewState_, layout, effectiveRowFor(clip.id, row), geometry.start, geometry.length)
-                    .toFloat();
+            rects[clip.id.value] = computeClipRect(viewState_, layout, effectiveRowFor(clip.id, row.ref, layout),
+                                                   geometry.start, geometry.length)
+                                       .toFloat();
         }
     return rects;
 }

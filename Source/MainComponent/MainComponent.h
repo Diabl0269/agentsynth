@@ -547,7 +547,7 @@ private:
     void duplicateTrack(synth::TrackId track) override;
     // One track, never the timeline's selection; `focusCopyRow` false leaves the keyboard where it is (the mixer).
     void duplicateOneTrack(synth::TrackId track, bool focusCopyRow);
-    // Bulk track-row commands (MainComponentTrackSelectionActions.cpp, docs/timeline/tracks.md "Selecting several").
+    bool trackButtonsActOnClickedOnly() const override; // docs/timeline/tracks.md "Selecting several"
     std::vector<synth::TrackId> tracksActedOnBy(synth::TrackId clicked) const override;
     void performTrackGroupEdit(const std::function<void()>& edits) override;
     void copyTracks(const std::vector<synth::TrackId>& tracks) override;
@@ -659,7 +659,7 @@ private:
     // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
-    void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
+    void importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
     friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
     friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step

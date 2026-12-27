@@ -70,7 +70,8 @@ void ClipRenderDrop::update(juce::Point<int> pointer, double deltaBeats) {
         return;
     deltaBeats_ = deltaBeats;
     const auto layout = owner_.getRowLayout();
-    const int row = layout.trackIndexAtY(pointer.y + (int)std::llround(owner_.viewState_.trackScrollY));
+    const auto hit = layout.hitAtY(pointer.y + (int)std::llround(owner_.viewState_.trackScrollY));
+    const int row = hit.lane < 0 ? hit.trackIndex : -1; // a render lands on a track, never in a take lane
     const auto& tracks = owner_.doc_->getTracks();
     const bool overAudio = juce::isPositiveAndBelow(row, (int)tracks.size()) &&
                            tracks[(std::size_t)row].kind == synth::TrackKind::Audio &&

@@ -54,6 +54,9 @@ TEST_F(BottomDockMainAreaTest, TheTimelineInMainIsShowingWithThePanelClosed) {
     EXPECT_EQ(mc_->resolveEditSurface(), MainComponent::EditSurface::PianoRoll);
     mc_->setFocusedComponentOverrideForTest(&timeline().getClipLaneArea());
     EXPECT_EQ(mc_->resolveEditSurface(), MainComponent::EditSurface::TimelineClips);
+    mc_->setFocusedComponentOverrideForTest(&timeline());
+    EXPECT_EQ(mc_->resolveEditSurface(), MainComponent::EditSurface::TimelineClips)
+        << "a press on the ruler leaves the keys on the panel: copy, click the ruler, paste";
 }
 
 TEST_F(BottomDockMainAreaTest, TheTimelineInTheDockStillNeedsTheDockOpen) {

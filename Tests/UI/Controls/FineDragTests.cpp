@@ -249,6 +249,8 @@ const std::vector<ValueDrag> kValueDrags = {
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     {"ModulatorBand", "Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
+    {"SampleRegionHandle", "Source/UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp",
+     "SamplerRegionHandle.ShiftSlowsADrag"},
     {"MeterColourStopsEditor", "Source/UI/Settings/MeterColourStopsEditor.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     // The modulation-amount drags: a card knob's ring or Alt-drag (ModuleComponent) and the cable's midpoint knob
@@ -277,7 +279,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
-    {"TakeBody", "sweeps a bar range to play from this take, no value is dragged"},
+    {"TakeHeader", kReorder},
     {"AudioClipEditorComponent", "drags the clip handles the lane shares (its entry above), Shift starts none of them"},
     {"TimelineSectionStrip", kReorder},
     {"CurveEditorComponent", kPoints},

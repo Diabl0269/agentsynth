@@ -85,11 +85,11 @@ TEST(NoteRangePicker, TheKeysShownFollowTheRangeAndStopAtTheEndsOfTheKeyboard) {
 
 TEST(NoteRangePicker, KeysAreAtLeastSevenPixelsWideAndANarrowPanelShowsFewerOctaves) {
     NoteRangePicker narrow;
-    narrow.setSize(158, 45); // the piano roll's panel
+    narrow.setSize(158, NoteRangePicker::kPreferredHeight); // the piano roll's panel
     EXPECT_EQ(narrow.getVisibleKeys(), 22);
     EXPECT_GE(narrow.whiteKeyWidth(), 7.0f);
     NoteRangePicker wide;
-    wide.setSize(230, 45); // Randomize
+    wide.setSize(230, NoteRangePicker::kPreferredHeight); // Randomize
     EXPECT_EQ(wide.getVisibleKeys(), 28);
     EXPECT_GE(wide.whiteKeyWidth(), 7.0f);
 }
@@ -722,7 +722,7 @@ TEST(NoteRangePicker, ANameSitsInsideAWideBandOutsideANarrowOneAndPinnedWhenItsE
     using Spot = NoteRangePicker::LabelSpot;
     using Part = NoteRangePicker::Part;
     NoteRangePicker picker;
-    picker.setSize(230, 45);
+    picker.setSize(230, NoteRangePicker::kPreferredHeight);
     picker.setRange(48, 72);
     picker.finishMotionForTest();
     EXPECT_EQ(picker.labelSpot(Part::LowEdge), Spot::Inside);

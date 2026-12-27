@@ -1,0 +1,76 @@
+# Feature FRO3081: lanes open on an audio track that has no takes, and the clips on them edit like a track's.
+#
+# What a user does:
+#   1. Opens a project whose Guitar track has two clips and no takes, and clicks its Takes button: one empty lane opens.
+#   2. Adds a lane with Shift+Option+T, straight after that click.
+#   3. Drags a clip from the track down onto the first lane, then the other one: both rest on the lane.
+#   4. Shift-selects the two and moves them down one lane, then Option-drags a copy back up.
+#   5. Drops an audio file on the empty lane.
+#   6. Presses 2 for the Range tool and drags a bar of that lane: it plays on the track and only it is lit.
+#   7. Undoes every step, one Cmd+Z each, then redoes them.
+record: true
+motion: true
+save_project: take-lanes
+steps:
+  - copyFixture: {name: eq-suggest-full.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-suggest-full.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: trackTakesButton, visible: true, within_ms: 3000}
+  - glide: {name: lanes-open, do: {click: {id: trackTakesButton}}}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 1}, within_ms: 3000}
+  - mark: {check: 1, name: an-empty-lane-opens}
+  - glide: {name: lane-added, do: {key: {keys: alt+shift+t}}}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 2}, within_ms: 3000}
+  - mark: {check: 2, name: a-lane-is-added}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 28, to: timelineClipLaneArea, toX: 40, toY: 71, steps: 10}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 140, fromY: 28, to: timelineClipLaneArea, toX: 140, toY: 71, steps: 10}
+  - wait: {}
+  - mark: {check: 3, name: clips-dragged-onto-the-lane}
+  - click: {id: timelineClipLaneArea, x: 40, y: 71, instant: "a selection outline lands at once, as on a track"}
+  - click: {id: timelineClipLaneArea, x: 140, y: 71, mods: shift, instant: "a selection outline lands at once, as on a track"}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 71, to: timelineClipLaneArea, toX: 40, toY: 101, steps: 10}
+  - wait: {}
+  - mark: {check: 4, name: two-clips-moved-a-lane-down}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 101, to: timelineClipLaneArea, toX: 40, toY: 71, steps: 10, mods: alt}
+  - wait: {}
+  - mark: {check: 5, name: two-clips-copied-a-lane-up}
+  - glide:
+      name: file-dropped
+      do: {dropFiles: {id: timelineClipLaneArea, x: 6, y: 131, files: ["${FIXTURES}/sounds-keys/keys loop 120bpm Am.wav"]}}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 4}, within_ms: 3000}
+  - mark: {check: 6, name: a-file-dropped-on-the-empty-lane}
+  - key: {keys: "2"}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 1, fromY: 131, to: timelineClipLaneArea, toX: 96, toY: 131, steps: 10, instant: "the played stretch lands on the track at once, like any clip edit"}
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "keys loop 120bpm Am"}, within_ms: 2000}
+  - mark: {check: 7, name: a-bar-picked-with-the-range-tool}
+  - glide: {name: swipe-undone, instant: "the comp changes at once, like any clip edit", do: {key: {keys: cmd+z}}}
+  - glide: {name: drop-undone, do: {key: {keys: cmd+z}}}
+  - glide: {name: copy-undone, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 3}, within_ms: 3000}
+  - glide: {name: move-undone, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 2}, within_ms: 3000}
+  - mark: {check: 8, name: one-undo-per-step}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 4}, within_ms: 3000}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "keys loop 120bpm Am"}, within_ms: 2000}
+  - mark: {check: 9, name: redone-to-the-picked-bar}

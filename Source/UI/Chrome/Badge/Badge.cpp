@@ -6,7 +6,7 @@ namespace synth::ui {
 
 namespace {
 constexpr float kFontSize = 10.5f;
-constexpr int kSidePadding = 7;
+constexpr int kSidePadding = 8;
 constexpr float kFillAlpha = 0.16f;
 constexpr float kBorderAlpha = 0.5f;
 // How far the text moves from the badge's hue toward the theme's primary text: keeps it readable on a light theme,

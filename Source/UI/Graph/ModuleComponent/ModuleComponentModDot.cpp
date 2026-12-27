@@ -16,12 +16,53 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
+#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/MidiRemote/NodeParamMenu.h"
+#include <algorithm>
 #include <set>
+
+// True when a click on `param`'s knob lands within a few px of the landing dot GraphEditorCables.cpp
+// paints there -- never inside the ring's own annulus, which wantsModAmountGestureFor has already
+// claimed first. `knob`'s LOCAL bounds are used (same as wantsModAmountGestureFor) -- `e.position`
+// arrives in that same local frame, so the landing point must be computed from them too, NOT from
+// getModTargetKnobAnchor (which is CARD-local). The mod dot (wantsModDotGestureFor) and the cable
+// pickup share this hit zone; which one a press starts is decided by the order they are asked in.
+bool ModuleComponent::pressIsOnLandingDot(juce::RangedAudioParameter* param, const juce::Slider& knob,
+                                          const juce::MouseEvent& e) const {
+    const int destChannel = destChannelForKnob(param, knob);
+    if (destChannel < 0)
+        return false;
+    // The dot is only 7px across; a pixel-perfect target is unfriendly, more so on a zoomed-out canvas.
+    const float scale = hitToleranceScale();
+    const float kPickupHitPad = 4.0f * scale;
+    const float dotReach = kKnobLandingDotDiameter * 0.5f * scale + kPickupHitPad;
+    if (const auto* handle = dynamic_cast<const synth::ui::SampleRegionHandle*>(&knob)) {
+        // A handle's line runs through the landing spot: with nothing cabled there is no dot, so the line drags.
+        const auto connections = owner.getAudioEngine().getGraph().getConnections();
+        return handle->landingPoint().getDistanceFrom(e.position) <= dotReach &&
+               std::any_of(connections.begin(), connections.end(), [this, destChannel](const auto& c) {
+                   return c.destination.nodeID == nodeId && c.destination.channelIndex == destChannel;
+               });
+    }
+    if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
+        return fader->landingPoint(kKnobLandingDotDiameter).getDistanceFrom(e.position) <= dotReach;
+    const auto bounds = knob.getLocalBounds().toFloat();
+    const float ringRadius = detail::modRingRadiusFor(bounds);
+    if (ringRadius <= 0.0f)
+        return false;
+    const auto centre = detail::modRingCentreFor(knob, bounds);
+    const float landingRadius = ringRadius + knobLandingRadiusOffset();
+    const auto anchor = detail::modRingPointForNorm(centre, landingRadius, 0.0f);
+
+    // The pad stays comfortably clear of the ring annulus (see knobLandingRadiusOffset's push-out
+    // math): the dot sits well beyond the ring, so it never reaches back into the ring's +-5px zone.
+    return anchor.getDistanceFrom(e.position) <= dotReach;
+}
 
 // Wires the third card-control claim: a plain press on the landing dot of a knob that has at least one
 // attenuverter routing is the mod-dot gesture. Cmd-press, and a dot with nothing to adjust, fall through

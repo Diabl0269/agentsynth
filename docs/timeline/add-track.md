@@ -303,7 +303,7 @@ the reconcile pass:
    gap below the original's lowest card. `insertSnippet`'s `outCopies` hands back original id -> copy id.
 3. **Boundary cables.** A paste drops wires that left the selection; a duplicated track must not, so every cable between
    a copied module and a module that was not copied is re-created on the copy: into Master (the copy's channel is routed
-   like a new track's), into a shared bus, and from a shared source. A modulation routing into a copied module from a
+   like a new track's), into a shared bus, and from a shared source (a kick that keys the track's Compressor or EQ keys the copy's too). A modulation routing into a copied module from a
    shared modulator is re-created through `AudioEngine::addModRouting` with its amount. A modulator (LFO, envelope)
    that moves a copied module is copied with it and joins the copy's macro, so the copy is wrapped in its own macro
    exactly like the original. A channel macro named after the

@@ -125,6 +125,7 @@ struct TrackHeaderHost {
      *  whole selection, in timeline order, when `clicked` is one of two or more selected tracks, else just `clicked`
      *  (a track outside the selection is acted on alone, as in Finder and Logic). */
     virtual std::vector<synth::TrackId> tracksActedOnBy(synth::TrackId clicked) const { return {clicked}; }
+    virtual bool trackButtonsActOnClickedOnly() const { return false; } // kTrackButtonsClickedOnlyKey
 
     /** Runs `edits` -- several single-track edits, each of which records its own undo step -- as ONE undo step. */
     virtual void performTrackGroupEdit(const std::function<void()>& edits) {
@@ -770,7 +771,7 @@ public:
     TrackDrumMachineButton& getDrumMachineButton() noexcept { return drumButton_; }
     TrackVoiceToggle& getVoiceToggle() noexcept { return voiceToggle_; }
     TrackFreezeButton& getFreezeButton() noexcept;
-    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on a track that has takes
+    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on an audio track
     juce::Colour getResolvedColour() const noexcept { return resolvedColour_; }
     /** Drawn colour of the stripe and swatch; trails getResolvedColour() while an undo glides. colourGlide() takes the
      *  undo manager (setUndoManager) and, in tests, the clock. */
@@ -880,16 +881,16 @@ private:
     // Read-flip-write for M/S/R, shared by the toggle buttons' own onClick and keyPressed()'s
     // bare m/s/r — one path so a button click and a keystroke can never disagree about what
     // "toggle" means. No-op when the track is gone (mid-delete race).
-    void toggleMuted();
-    void toggleSoloed();
+    void toggleMuted(bool fromKey = false);
+    void toggleSoloed(bool fromKey = false);
     // toggleMuted/toggleSoloed for the clicked track alone (the single-track path), and the follow-up that makes
     // every other selected track take the state it ended in (TimelineTrackHeaderBulk.cpp).
     void toggleMutedOne();
     void toggleSoloedOne();
-    std::vector<synth::TrackId> bulkTargets() const;
+    std::vector<synth::TrackId> bulkTargets(bool fromKey) const;
     bool handleTrackClipboardKey(const juce::KeyPress& key);
-    void toggleArmed();
-    void toggleMonitor(); // On <-> Auto (nextMonitorMode); a no-op off an audio track
+    void toggleArmed(bool fromKey = false);
+    void toggleMonitor(bool fromKey = false); // On <-> Auto (nextMonitorMode); a no-op off an audio track
     // Position of this track in the doc's track list — the index resolveTrackColour falls back to
     // for a track that has never been coloured. -1 when the track is gone.
     int trackIndex() const;

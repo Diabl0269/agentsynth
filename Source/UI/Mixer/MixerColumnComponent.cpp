@@ -584,14 +584,15 @@ std::unique_ptr<juce::AccessibilityHandler> MixerColumnComponent::createAccessib
     return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
 }
 
-namespace {
-constexpr float kSelectionWashAlpha = 0.14f; // the selected strip's accent wash, at full strength
-} // namespace
-
 // Parts read these to keep their grey text readable on the wash (MixerStripText.h).
 std::vector<juce::Colour> MixerColumnComponent::backdropFills() const {
     const auto& colors = synth::theme::themeOf(*this).colors;
     return {colors.surface, colors.surface.overlaidWith(colors.accent.withAlpha(kSelectionWashAlpha))};
+}
+
+juce::Colour MixerColumnComponent::drawnBackdrop() const {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    return colors.surface.overlaidWith(colors.accent.withAlpha(kSelectionWashAlpha * trackWash_.value()));
 }
 
 void MixerColumnComponent::paint(juce::Graphics& g) {
@@ -830,7 +831,7 @@ MixerRowsMotion::Snapshot MixerColumnComponent::captureRowSnapshot(const synth::
 }
 
 void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored,
-                                         const MixerRowArrivals& arrivals) {
+                                         const MixerRowArrivals& arrivals, bool rowsMoved) {
     playEqBypassMotion(before.eqUuid, before.eqDim);
     const auto background = synth::theme::themeOf(*this).colors.surface;
     const auto insertsAfter = MixerRowsMotion::rowsIn(insertViewport_, insertList_.motionRows());
@@ -847,10 +848,12 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
     // A row a forward edit dimmed or brightened (a bypass) eases its dim too, unless the flip above already does.
     // An undo or redo glides everything the forward edit animated: rows that moved, dimmed or brightened, or got
     // another name ease from how they were drawn, and a renamed strip cross-fades its name.
-    if (!played && (restored || flips.empty()))
-        insertList_.startLookGlide(before.insertLooks, !restored);
+    // So does a one-step move: the rows that moved and the row they passed glide from where they were.
+    const bool dimOnly = !restored && !rowsMoved;
+    if (!played && (!dimOnly || flips.empty()))
+        insertList_.startLookGlide(before.insertLooks, dimOnly);
     if (!sendsPlayed)
-        sendList_.startLookGlide(before.sendLooks, !restored);
+        sendList_.startLookGlide(before.sendLooks, dimOnly);
     header_.fadeBadgesFrom(before.sourcesBadge, before.receivesCount, before.linked);
     if (!restored)
         return;
@@ -861,7 +864,7 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
 MixerScrollCarry MixerColumnComponent::captureScroll() const {
     // The keyboard follows a bypass pressed with it; after a mouse click the button lets go, as the rows' own do.
     return {insertViewport_.getViewPositionY(), sendViewport_.getViewPositionY(),
-            eqBypassButton_.hasKeyboardFocus(false) && !eqBypassButton_.isOver()};
+            eqBypassButton_.hasKeyboardFocus(false) && !eqBypassButton_.isOver(), trackSelected_};
 }
 
 // A rebuilt column starts both lists at the top; an edit must not move what the user scrolled to. A list that got
@@ -869,6 +872,8 @@ MixerScrollCarry MixerColumnComponent::captureScroll() const {
 void MixerColumnComponent::restoreScroll(const MixerScrollCarry& carry) {
     insertViewport_.scrollToY(carry.inserts);
     sendViewport_.scrollToY(carry.sends);
+    if (carry.selected && trackSelected_)
+        trackWash_.snapTo(true);
     if (carry.eqBypassFocused && eqBypassButton_.isShowing())
         eqBypassButton_.grabKeyboardFocus();
 }

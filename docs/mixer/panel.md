@@ -8,7 +8,7 @@ widgets it is built from, the EQ thumbnail, and keyboard navigation. What a chan
 
 ## What the mixer shows
 
-Strips, buses, Direct and Master (140 px columns, 3 px apart: `kMixerColumnWidth`, `kMixerColumnGap`). **Nothing else — never an arbitrary module's output.** To put
+Strips, buses, Direct and Master (140 px columns, 4 px apart: `kMixerColumnWidth`, `kMixerColumnGap`). **Nothing else — never an arbitrary module's output.** To put
 something in the mixer, make it a channel. A bus IS a strip
 ([`docs/mixer/sends-and-buses.md`](sends-and-buses.md#a-bus-is-a-channel-strip)), so "buses" here
 names a badge and a header badge, not a fourth column widget.
@@ -824,7 +824,7 @@ a section moves the focus to a row of another, or back to column mode when none 
   row inside a split's paths steps up to that split row ([parallel paths](mixer.md#parallel-paths)). Otherwise
   the arrows do nothing on an insert row, and never walk columns.
 - **B** (`mixerToggleRowBypass`, rebindable, Mixer category, default bare B) bypasses the focused row -- see
-  [Bypassing a row](#bypassing-a-row).
+  [Bypassing a row](#bypassing-a-row). **Shift+Up / Shift+Down** select [several rows](row-selection.md).
 - **Return** on an insert selects its module on the canvas, the same `selectOnCanvas` the EQ thumbnail's
   click and the header's "Edit on canvas" button use; on a split row it opens or folds the paths, and on the
   last insert row, "+ Insert", it opens the effect picker ([adding an insert](mixer.md#adding-an-insert)). A mouse press (either button) on an insert or send row, or on one of its controls, puts the same ring there and the keys on the panel before any menu or picker opens; the ring stays while that pop-up holds the keys and goes when they leave for something else (a press on the canvas). The lists and row buttons never take the keys from a mouse press, so JUCE cannot hand them on to the column's first child, the colour dot; Escape from the effect picker gives the keys back to the panel. **Delete** or **Backspace** removes the send or

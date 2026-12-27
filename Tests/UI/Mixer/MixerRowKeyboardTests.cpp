@@ -7,6 +7,7 @@
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/OutputPair.h"
 #include "MixerKeyWalk.h"
 #include "MixerNativeHost.h"

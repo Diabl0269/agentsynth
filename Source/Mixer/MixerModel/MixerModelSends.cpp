@@ -66,7 +66,7 @@ juce::String sendEntryTargetName(const MixerGraphView& view, const TimelineDoc& 
     if (!target.key)
         return stripColumnName(view, doc, target.node);
     const auto channel = view.stripFedBy(target.node); // findKeyTargetChannel's walk
-    return keySendTargetName(view.graph, target.node,
+    return keySendTargetName(view.graph, target,
                              channel != NodeID{} ? stripColumnName(view, doc, channel) : juce::String());
 }
 
