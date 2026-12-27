@@ -274,6 +274,7 @@ void expectFourCornersMorphsTheCardCurve() {
     for (size_t i = 1; i < frames.size(); ++i)
         EXPECT_LT(std::abs(frames[i] - frames[i - 1]), travelled * 0.5f) << "no jump at frame " << i;
     EXPECT_NEAR(rig.morph().getMap().getCursor().x, 0.5f, 1.0e-4f) << "the ring stays in the middle";
+    EXPECT_TRUE(curve.getSelectedIndices().empty()) << "no point of the newly shown curve is picked";
 }
 
 } // namespace
