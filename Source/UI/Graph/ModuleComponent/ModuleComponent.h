@@ -682,8 +682,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> octaveAttachment_;
 
     AppUndoManager* undoManager = nullptr;
-    std::map<int, std::shared_ptr<void>> parameterUndoGestures_; // open ones, by parameter index
-    std::shared_ptr<void> bodyDragUndo_, modAmountUndo_;         // AppUndoManager::Gesture, while each drag runs
+    std::map<int, std::shared_ptr<void>> parameterUndoGestures_;         // open ones, by parameter index
+    std::shared_ptr<void> bodyDragUndo_, modAmountUndo_, modAmountHand_; // held while each drag runs
     juce::Point<int> dragStartPosition;
 
     // True only between a body mouseDown that armed the ComponentDragger and its mouseUp. A Shift-click toggles

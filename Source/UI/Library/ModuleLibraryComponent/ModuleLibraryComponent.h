@@ -61,7 +61,7 @@ public:
     static constexpr int kPinnedChromeHeight = kSearchHeight + kTopStripHeight;
     static constexpr int kFirstRowY = 10; // gap between the pinned chrome and the first entry row
     static constexpr int kHeaderHeight = 25;
-    static constexpr int kHeaderGap = 5; // extra breathing room above every header but the first
+    static constexpr int kHeaderGap = 6; // extra breathing room above every header but the first
     static constexpr int kItemHeight = 32;
 
     // The "?" help button sharing the collapse-all strip's row — see getHelpButtonBounds().

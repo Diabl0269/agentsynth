@@ -223,6 +223,7 @@ TEST_F(MidiRemoteWorkflowE2ETest, TouchRecorderCapturesTheSweptParameterAsALaneT
     EXPECT_TRUE(take.recorder.getAudioState().claims.isClaimed(rig->cutoff())) << "the recorder holds the gesture";
     rig->letGestureExpire();
     EXPECT_FALSE(take.recorder.getAudioState().claims.isClaimed(rig->cutoff())) << "and lets go when it ends";
+    take.recorder.update(); // the app's timer: the take commits once the knob's own undo step is closed
 
     const auto* lane = rig->timeline.getLane(take.lane);
     ASSERT_NE(lane, nullptr);

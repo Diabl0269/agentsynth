@@ -4,6 +4,7 @@
 // buttons carry a name that states the state and a tooltip that names the key. A real off-screen MainComponent, every
 // key through MixerPanelComponent::keyPressed with a real juce::KeyPress.
 #include "../../TestWait.h"
+#include "../Timeline/AutomationLanes/AutomationRecordAppRig.h"
 #include "MixerHeaderTestRig.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -591,3 +592,50 @@ TEST(MixerEqBypassTest, TheDimAndTheLitButtonEaseAcrossTheRebuildOnAClickAndOnUn
     synth::ui::FadeAmount::stepAllForTest(1.0f);
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }
+
+// ---------------------------------------------------------------- automation record from the mixer --
+
+namespace {
+
+// A track channel with a send to a bus, built the way the mixer builds it.
+struct MixerRecordApp : automation_record_test::RecordApp {
+    MixerRecordApp() {
+        mc.newPatchForTest();
+        mc.simulateAddAudioTrackClick();
+        auto& mixer = panel();
+        const auto bus = mixer.createBus();
+        mixer.rebuild();
+        mixer.getStripColumnForTest(0)->getSendList().addSendTo(bus);
+        mixer.rebuild();
+        mixer.setSize(1400, 700);
+        mixer.resized();
+        strip = mixer.getStripColumnForTest(0)->getNodeId();
+    }
+    synth::ui::MixerPanelComponent& panel() { return mc.getBottomDock().getMixerPanel(); }
+    juce::AudioProcessorGraph::NodeID strip;
+};
+
+TEST(AutomationRecordMixerTest, AMixerFaderDragRecords) {
+    MixerRecordApp app;
+    app.lane = app.automate(app.strip, "gain", -12.0);
+    auto& gain = app.param(app.strip, "gain");
+    automation_record_test::latchRecords(
+        app,
+        [&] {
+            auto& slider = app.panel().getStripColumnForTest(0)->getFaderForTest().getSlider();
+            automation_record_test::grab(slider, -20.0f);
+            automation_record_test::let(slider, -20.0f);
+        },
+        [&] { return automation_record_test::plainValue(gain); });
+}
+
+TEST(AutomationRecordMixerTest, ASendLevelStepRecords) {
+    MixerRecordApp app;
+    app.lane = app.automate(app.strip, "send1Level", -12.0);
+    auto& level = app.param(app.strip, "send1Level");
+    automation_record_test::latchRecords(
+        app, [&] { EXPECT_TRUE(app.panel().getStripColumnForTest(0)->getSendList().nudgeLevel(0, 3.0f)); },
+        [&] { return automation_record_test::plainValue(level); });
+}
+
+} // namespace

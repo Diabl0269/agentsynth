@@ -47,7 +47,7 @@ static juce::Point<int> bespokeCardSizeTable(const juce::String& typeName) {
         return {280, 185}; // an alias with no factory entry, so not measurable; "Poly MIDI" is measured
     if (typeName == "AudioInput" || typeName == "Audio Input")
         // Height tracks the DEVICE's input channel count at runtime (one jack per channel, up to
-        // AudioInputModule::kMaxChannels — eight jacks measure 217px, pinned by
+        // AudioInputModule::kMaxChannels — eight jacks measure 226px, pinned by
         // AudioInputModuleTest.DeviceShrinkDropsHiddenRoutings), exactly like the Macro bank tracks
         // its knob count. The drop estimate uses the resting card, which the 100px floor in
         // updateLayout sets for anything up to two jacks; finalizeNewDrop re-resolves the placement
@@ -61,9 +61,9 @@ static juce::Point<int> bespokeCardSizeTable(const juce::String& typeName) {
         // Double-width card: a 150px response curve set between the port-label gutters, a one-row band strip (a
         // fresh EQ has every band off), then the Main and Out lanes, one row of knobs each. Mirrors
         // parametricEQHeight().
-        return {synth::LayoutUtil::kDoubleWidth, 386};
+        return {synth::LayoutUtil::kDoubleWidth, 387};
     if (typeName == "External MIDI")
-        return {280, 196}; // the 166 px body under the Midi Out row
+        return {280, 204}; // the 174 px body under the Midi Out row
     if (typeName == "Hosted Plugin")
         // Bypass and mute live in the header; a bare card's body is the Open Editor / Edit Layout...
         // button row, one jack a side while empty. The card grows with the loaded plugin's real port count,
@@ -71,7 +71,7 @@ static juce::Point<int> bespokeCardSizeTable(const juce::String& typeName) {
         // finalizeNewDrop re-resolves against the real component anyway. Library-less until the
         // scan list and load UX ship. Measured against the real card by
         // HostedPluginTest.AbsentFromTheLibraryWithAPinnedSizeEstimate.
-        return {280, 135};
+        return {280, 136};
     if (typeName == "Macro In" || typeName == "Macro Out" || typeName == "Macro MIDI In" ||
         typeName == "Macro MIDI Out")
         // A docked port widget is one 16px sidebar row (two for Stereo, which grows through the ordinary component

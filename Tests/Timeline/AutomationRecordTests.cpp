@@ -464,14 +464,14 @@ TEST(AutomationRecordTest, UnbindAllLeavesNoStaleClaimSlot) {
     FilterModule otherFilter;
 
     Harness h;
-    h.setMode(LaneRecordMode::Latch); // Latch, so the span outlives the gesture that opened it
+    h.setMode(LaneRecordMode::Touch); // Touch, so letting go releases the claim: a release is what is under test
 
     // A second lane on a second module's parameter — the victim of a stale slot index.
     auto* otherParam = findParameterByID(&otherFilter, "cutoff");
     ASSERT_NE(otherParam, nullptr);
     const auto otherLaneId = h.doc.addLane(h.trackId, kSecondNodeUuid, "cutoff", cutoffRange());
     ASSERT_TRUE(otherLaneId.isValid());
-    ASSERT_TRUE(h.doc.setLaneRecordMode(otherLaneId, mode(LaneRecordMode::Latch)));
+    ASSERT_TRUE(h.doc.setLaneRecordMode(otherLaneId, mode(LaneRecordMode::Touch)));
 
     h.recorder.setGlobalRecordEnable(true);
     h.startPlaying();
