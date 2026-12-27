@@ -581,9 +581,9 @@ it) when either corner's track is removed. The lane area owns the model; the pan
   snapped extent or its row changes, and only the union of the old and new rects, through the same
   `requestToolPreviewRepaint` seam the other tool previews use.
 
-**Verbs.** Each is ONE `recordTimelineChange`, with the transport's tempo (`songTempo()` for Split at edges, else `secondsPerBeat()`,
+**Verbs.** Each is ONE `recordTimelineChange`, with the song's tempo and tempo map (`songTempo()`,
 120 bpm with no transport) handed to the doc so an audio clip cut from the left keeps playing the
-audio that was under it (see [the doc's range edits](../architecture/timeline.md)). The range stays
+audio that was under it, through tempo changes (see [the doc's range edits](../architecture/timeline.md)). The range stays
 after a verb, as in Cubase.
 
 | Input | Verb |
@@ -765,6 +765,9 @@ own reader, mixes it to mono, pitch-tracks and cuts it, and places the notes wit
 ...". The result is applied on the message thread only if the clip still exists; with no notes the status bar says
 "No melody found in this clip" and nothing changes. Limits: one voice (a chord or a full mix gives noise), a
 60-1000 Hz range, at most the first 10 minutes of the clip, and at most `TimelineDoc::kMaxNotesPerClip` notes.
+
+A clip that does not follow the song's tempo plays in real time, so in a song whose tempo changes each note's time
+is turned into beats through the tempo map (`MelodyOptions::beatAtSeconds`).
 
 The DSP is in `Source/Timeline/Melody/`: `PitchTracker` (YIN, streaming-capable), `NoteCutter` (vibrato and scoop do not
 split a note), `TakeTuning`, `TakeFixes` (the one quantiser), `TakeRefix`, `TakeKeys`, `MelodyQuantize` and the

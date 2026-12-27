@@ -383,6 +383,10 @@ void MixerPanelComponent::fillFocusedColumnState(juce::DynamicObject& into) cons
     const bool inRows = shown && rowFocus_.has_value();
     into.setProperty("focusedRow", inRows ? getDescription() : juce::String());
     into.setProperty("focusedRowIndex", inRows ? rowFocus_->index : -1);
+    // The rows selected together (0 when only the focused one is), and the first of them.
+    const auto selectedRows = inRows ? selectedRowRange() : std::nullopt;
+    into.setProperty("selectedRowCount", selectedRows ? selectedRows->second - selectedRows->first + 1 : 0);
+    into.setProperty("selectedRowFirst", selectedRows ? selectedRows->first : -1);
     // The side pane's list holds the keys (Left from the first strip): the channel its cursor is on.
     into.setProperty("zonesCursor", zonesPane_.getKeyboardCursorName());
     // The columns of each zone in the order they are laid out, by title (the pinned groups' saved order shows here).

@@ -181,6 +181,14 @@ HumTake makeHumTake(std::vector<CutNote> notes, const MelodyOptions& options) {
         take.settings.key = options.key.has_value() ? *options.key : detectHumKey(notes);
         take.settings.gridAmount = 1.0;
     }
+    // Where the tempo changes under the audio, the note times are stretched so that seconds / secondsPerBeat is the
+    // beat each was heard on, and every later fix places them there too. After the key, which weighs real durations.
+    if (options.beatAtSeconds)
+        for (auto& note : notes) {
+            // A tempo map's round trip can land a hair before 0, which the saved form refuses.
+            note.startSec = std::max(0.0, options.beatAtSeconds(note.startSec) * options.secondsPerBeat);
+            note.endSec = options.beatAtSeconds(note.endSec) * options.secondsPerBeat;
+        }
     take.notes = std::move(notes);
     return take;
 }

@@ -249,6 +249,8 @@ const std::vector<ValueDrag> kValueDrags = {
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     {"ModulatorBand", "Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
+    {"SampleRegionHandle", "Source/UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp",
+     "SamplerRegionHandle.ShiftSlowsADrag"},
     {"MeterColourStopsEditor", "Source/UI/Settings/MeterColourStopsEditor.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     // The modulation-amount drags: a card knob's ring or Alt-drag (ModuleComponent) and the cable's midpoint knob

@@ -24,6 +24,8 @@ namespace synth::ui {
 
 class MissingSoundNotice;
 class ModMatrixPicker;
+class PastEndNotice;
+class SampleRegionHandle;
 
 class SamplerChrome : public InstrumentChrome {
 public:
@@ -38,8 +40,11 @@ public:
     /** Re-reads the sample name and the instrument (after a project's deferred loads landed). */
     void refreshLoaded() override;
     void refreshSampleLabel(const juce::String& fallbackMessage = {}) override;
+    void releaseBindings() override;
 
     bool isInstrumentMode() const;
+    /** Whether modulation has Start at or past End now (PastEndNotice, made on the first time). */
+    void setStartPastEnd(bool crossed);
     /** The loaded sample's file-name label, for the card's accessibility pass. */
     juce::Label& getSampleNameLabel() noexcept { return nameLabel_; }
 
@@ -80,6 +85,8 @@ public:
     juce::Label& getCaption() noexcept { return row_.caption(); }
     juce::TextButton& getLoadSampleButton() noexcept { return loadButton_; }
     SampleWaveformComponent& getWaveform() noexcept { return waveform_; }
+    SampleRegionHandle& getStartHandle() noexcept { return *startHandle_; }
+    SampleRegionHandle& getEndHandle() noexcept { return *endHandle_; }
     /** Null until the sampler has had a sound missing. */
     MissingSoundNotice* getMissingNotice() noexcept { return notice_.get(); }
     /** When set, openPicker() hands its list here instead of opening a call-out. */
@@ -90,6 +97,9 @@ public:
 private:
     void applyMode(bool instrument, bool animate);
     void closeMap();
+    void createHandles();
+    /** Shows the handles while there is a sample to mark and the wave is up, and places them on their values. */
+    void syncHandles(bool animate);
     /** Lays the notice over the waveform, or over the key strip in Instrument mode. */
     void placeNotice();
     void launchSampleChooser();
@@ -97,7 +107,15 @@ private:
     Host host_;
     SamplerModule& sampler_;
     SampleWaveformComponent waveform_;
-    juce::TextButton loadButton_{"Load Sample..."};
+    struct LoadButton : juce::TextButton {
+        using juce::TextButton::TextButton;
+        std::function<bool(juce::Point<int>)> declinesPress;
+        bool hitTest(int x, int y) override {
+            return !(declinesPress && declinesPress({x, y})) && juce::TextButton::hitTest(x, y);
+        }
+    };
+    LoadButton loadButton_{"Load Sample..."};
+    bool built_ = false;
     juce::Label nameLabel_{"Sample", juce::String()};
     InstrumentPickerRow row_;
     std::unique_ptr<juce::TextButton> editMapButtonOwned_; // a CardEditorKeyButton, made in the .cpp
@@ -110,6 +128,10 @@ private:
     juce::Component::SafePointer<SamplerMapView> mapView_;
     std::unique_ptr<juce::ParameterAttachment> modeAttachment_;
     std::unique_ptr<juce::FileChooser> chooser_;
+    std::unique_ptr<SampleRegionHandle> startHandle_;
+    std::unique_ptr<SampleRegionHandle> endHandle_;
+    std::unique_ptr<FadeVisibility> handleFade_;
+    std::unique_ptr<PastEndNotice> pastEnd_;
     int dragFileCount_ = 0;
     int shownSampleGeneration_ = -1;
 

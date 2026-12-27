@@ -90,6 +90,8 @@ void MainComponentRemoteActionInvoker::setContinuousValue(synth::ContinuousTarge
     if (audioEngine_.isHosted())
         return;
     auto& transport = audioEngine_.getTransport();
+    if (transport.isDisplayHeld())
+        return; // an offline render is driving the transport
     if (kind == synth::ContinuousTargetKind::bpm) {
         const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, native);
         const double snapBpm = transport.getPositionSnapshot().bpm;
@@ -120,9 +122,7 @@ bool MainComponentRemoteActionInvoker::getContinuousWindow(synth::ContinuousTarg
 
     // No loop: 0..the arrangement end, rounded UP to a whole bar, minimum 8 bars
     // (docs/control/midi-remote.md#continuous-targets).
-    const double beatsPerBar = synth::beatsPerBarOf(snap);
-    const double barsNeeded = std::max(8.0, std::ceil(timelineDoc_.getArrangementEndBeat() / beatsPerBar));
     lo = 0.0;
-    hi = barsNeeded * beatsPerBar;
+    hi = synth::arrangementWindowBeats(timelineDoc_.getArrangementEndBeat(), synth::beatsPerBarOf(snap));
     return true;
 }

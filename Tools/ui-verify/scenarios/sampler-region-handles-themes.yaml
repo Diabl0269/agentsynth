@@ -1,0 +1,40 @@
+# The Sampler's Start and End handles fading in as a sample is dropped on an empty card, then the narrower card in all
+# four themes, a short region under Reduce Motion, and the focus ring.
+record: true
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: empty-card-no-handles}
+  - slow_motion: {factor: 3}
+  - glide: {name: fade-on-load, frames: 40, do: {dropFiles: {id: "card:Sampler 2", x: 200, y: 120, files: ["${FIXTURES}/sampler-region-handles.agsproj/Samples/keys loop.wav"]}}}
+  - wait: {}
+  - slow_motion: {factor: 1}
+  - mark: {check: 4, name: handles-fade-in-on-load}
+  - drag: {from: "card:Sampler 1 > Start", to: "card:Sampler 1", fromX: 9, fromY: 4, toX: 120, toY: 75}
+  - drag: {from: "card:Sampler 1 > End", to: "card:Sampler 1", fromX: 9, fromY: 60, toX: 300, toY: 75}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-daylight}
+  - look: {theme: obsidian, motion: reduced}
+  - drag: {from: "card:Sampler 1 > Start", to: "card:Sampler 1", fromX: 5, fromY: 40, toX: 298, toY: 75}
+  - wait: {}
+  - mark: {check: 2, name: overlapped-short-region}
+  - click: {id: "card:Sampler 1", x: 20, y: 10}
+  - wait: {}
+  - key: {keys: return}
+  - key: {keys: tab}
+  - wait: {}
+  - mark: {check: 3, name: focus-ring-start}
+  - key: {keys: tab}
+  - wait: {}
+  - mark: {check: 3, name: focus-ring-end}

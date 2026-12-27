@@ -179,6 +179,13 @@ cable connected last by its input jack, as a drag from that jack does. Each dot 
 at the left edge of the More
 button instead (`moreRowButtonForKnobOnlyJack`), never on a gutter row that belongs to the next real jack.
 
+The Sampler's Start and End are [handles on its waveform](../modules/modules.md#sampler-region-handles) and draw no jack
+either. While the wave has no handle (no sample yet, Instrument mode) their cables park the same way: on the Mode row's
+Sample segment in Instrument mode, else on Load Sample (`ModuleComponent::parkedHandlePlace`), with no jack row, and a
+press on the dot passes through the button or segment to the card. Start and End share that one dot, and a click on
+it opens the same [modulation list](#the-dot-on-a-closed-tab), where a heading hands the keys to the button or segment
+(it never switches Mode or loads a sample). Loading a sample or switching Mode glides the ends.
+
 **The landing dot.** `paint()` draws cables BEFORE module cards paint as children, so a cable
 re-anchored deep into a card's knob has its final stretch drawn underneath the opaque card.
 `GraphContentComponent::paintOverChildren` draws a dot (`ModuleComponent::kKnobLandingDotDiameter`,
@@ -239,7 +246,7 @@ then, so when a fold begins `CableEndGlide::begin` asks the card where that jack
 the drawn column with the jack added back, by the same math as `getPortCenter`) and the end glides to that place, so it
 does not jump when the fade ends. Each frame repaints the canvas and the glide stops repainting when it ends.
 
-A tab switch (`CardBody::selectTab`) and a Drum Kit pad pick move ends the same way through
+A tab switch (`CardBody::selectTab`), a Drum Kit pad pick and the Sampler's handles leaving or rejoining the wave move ends the same way through
 `ModuleComponent::glideCableEnds` (`CableEndGlide::beginMove`): the old tab's cables leave their knobs for the parked
 place or the gutter jack while the new tab's cables arrive on their knobs, over the fade-in time with `easeOutCubic`,
 a plain short move under Reduce Motion and at once under Animations Off.
