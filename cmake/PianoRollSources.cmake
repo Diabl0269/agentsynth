@@ -18,6 +18,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/PianoRoll/Fixes/QuantiseAmountPanel.h
     Source/UI/PianoRoll/Fixes/QuantiseAmountPanel.cpp
     Source/UI/PianoRoll/Fixes/FittingKeysList.h
+    Source/UI/PianoRoll/AmountSlider.cpp
     Source/UI/PianoRoll/Fixes/FittingKeysList.cpp
     Source/UI/PianoRoll/GrooveFeelPanel.h
     Source/UI/PianoRoll/GrooveFeelPanel.cpp

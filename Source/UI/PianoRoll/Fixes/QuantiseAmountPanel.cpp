@@ -1,6 +1,6 @@
 #include "QuantiseAmountPanel.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/PianoRoll/AmountSlider.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/PopoverTheme.h"
 
@@ -13,7 +13,7 @@ constexpr int kGridW = 36;
 } // namespace
 
 QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPercent)
-    : amountSlider_(std::make_unique<FineDragSlider>()) {
+    : amountSlider_(makeAmountSlider(kRow)) {
     setTitle("Quantise amount");
     setComponentID("quantiseAmountPanel");
 
@@ -25,10 +25,6 @@ QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPer
     gridLabel_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(gridLabel_);
 
-    amountSlider_->setSliderStyle(juce::Slider::LinearHorizontal);
-    amountSlider_->setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, kRow);
-    amountSlider_->setRange(0.0, 100.0, 5.0);
-    amountSlider_->setTextValueSuffix("%");
     amountSlider_->setTitle("Quantise amount, " + grid + " grid");
     amountSlider_->setComponentID("quantiseAmountSlider");
     amountSlider_->setTooltip("How far the notes move to the " + grid +
