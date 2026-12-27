@@ -154,7 +154,10 @@ void PianoRollFixes::refreshKeys(const synth::Clip& open) {
     if (keysWanted_ && !songKey().has_value()) {
         const auto context =
             fix::contextFor(open, {}, roll_.transport_ != nullptr ? &roll_.transport_->getTempoMap() : nullptr);
-        for (const auto& ranked : synth::melody::rankTakeKeys(fix::notesForKeys(open, context))) {
+        auto keys = synth::melody::rankTakeKeys(fix::notesForKeys(open, context));
+        // The rows show how many notes fit, so that is their order; the ranking (home note, say) settles a tie.
+        std::stable_sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.fitting > b.fitting; });
+        for (const auto& ranked : keys) {
             if (rows.size() == kMostKeys)
                 break;
             rows.push_back({ranked.key, ranked.fitting, ranked.total});

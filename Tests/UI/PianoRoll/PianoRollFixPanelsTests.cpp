@@ -125,6 +125,12 @@ TEST(PianoRollFixPanels, AClipWithNoKeyIsOfferedTheKeysThatFitAndAPickLightsFit)
     ASSERT_TRUE(panel.areFittingKeysShown());
     auto& keys = panel.getFittingKeys();
     ASSERT_GE(keys.rowCount(), 3);
+    const auto fitting = [&](int row) {
+        return keys.rowForTest(row).getTitle().fromLastOccurrenceOf(", ", false, false).getIntValue();
+    };
+    ASSERT_GT(fitting(0), 0);
+    for (int row = 1; row < keys.rowCount(); ++row)
+        EXPECT_LE(fitting(row), fitting(row - 1)) << "the list is in the order of the counts it shows";
     keys.rowForTest(0).onClick();
     ASSERT_TRUE(t.clipNow().scale.has_value());
     EXPECT_FALSE(t.fixes().isLit(Chip::Scale));

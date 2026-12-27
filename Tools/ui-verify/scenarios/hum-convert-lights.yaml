@@ -12,7 +12,9 @@ steps:
   - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
   - wait: {settleMs: 500}
   - hover: {id: "menu > Convert to MIDI"}
-  - glide: {name: convert, frames: 80, do: {key: {keys: return}}}
+  - slow_motion: {factor: 3}
+  - glide: {name: convert, frames: 80, crop: {x: 200, y: 79, w: 1000, h: 520}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
   - expect: {id: pianoRollZoomState, litFixes: "quantise,fit,functions", within_ms: 15000}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: converted-lit}

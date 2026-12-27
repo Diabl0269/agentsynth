@@ -216,7 +216,7 @@ reselects notes.
 ## Keys that fit the notes
 
 While [Fix clip](clips.md#fix-clip) is on and the clip has no key, the panel lists up to four keys under the key field,
-best first, each with how many of the clip's notes it holds ("C Major 10 of 11 fit"; `clipfix::rankKeys`). Picking one
+the one that holds the most of the clip's notes first ("C Major 10 of 11 fit"; `melody::rankTakeKeys` settles a tie). Picking one
 makes it the clip's own key, one undo step, and Fit notes to key lights if notes are outside it. **Use for song** also
 makes it the song key. The list goes when the song has a key or the clip closes.
 

@@ -60,14 +60,14 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 3, name: functions-menu}
   - screenshot: {id: menu, name: 6-functions-menu}
-  - hover: {id: "menu > Clean up short notes"}
+  - hover: {id: "menu > Clean up short notes, suggested, 1 note"}
   - wait: {settleMs: 400}
   - screenshot: {id: screen, name: 7-clean-up-dashes}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,1.000,1.500,2.000,3.000,3.500,4.000,5.500,6.000", litFixes: functions, within_ms: 3000}
   - click: {id: pianoRollFunctionsChip}
   - wait: {settleMs: 500}
-  - hover: {id: "menu > Fix octave jumps"}
+  - hover: {id: "menu > Fix octave jumps, suggested, 1 note"}
   - wait: {settleMs: 400}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, litFixes: "", contains: {notePitches: "62,64,60"}, within_ms: 3000}
@@ -77,7 +77,7 @@ steps:
   # Check 4: how far to the grid.
   - click: {id: pianoRollFunctionsChip}
   - wait: {settleMs: 500}
-  - hover: {id: "menu > Quantise amount..."}
+  - hover: {id: "menu > Quantise amount…"}
   - key: {keys: return}
   - wait: {settleMs: 600}
   - click: {id: quantiseAmountSlider, x: 60}

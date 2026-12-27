@@ -30,8 +30,10 @@ public:
     // The menu repaints a row when its highlight comes or goes, by pointer and by arrow key alike.
     void paint(juce::Graphics& g) override {
         const bool highlighted = isItemHighlighted() && row_.enabled;
-        getLookAndFeel().drawPopupMenuItem(g, getLocalBounds(), false, row_.enabled, highlighted, row_.ticked, false,
-                                           row_.text, {}, nullptr, nullptr);
+        // juce insets a custom row by the menu's border; painting over it lines the text up with native rows.
+        const auto area = getLocalBounds().expanded(getLookAndFeel().getPopupMenuBorderSize(), 0);
+        getLookAndFeel().drawPopupMenuItem(g, area, false, row_.enabled, highlighted, row_.ticked, false, row_.text, {},
+                                           nullptr, nullptr);
         if (row_.count > 0 || row_.suggested)
             paintCount(g);
         if (highlighted != hot_) {
