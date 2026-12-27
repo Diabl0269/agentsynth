@@ -137,7 +137,19 @@ public:
     ShapeMapController& getController() noexcept { return *controller_; }
     ModuleShapesAdapter& getAdapter() noexcept { return *adapter_; }
 
+    /** The room requests since the last glide started, and the card height the last one asked with. */
+    int roomRequestsForTest() const noexcept { return roomRequests_; }
+    int roomHeightForTest() const noexcept { return roomHeight_; }
+    /** Test-mode state: the room requests, and the frames and longest frame gap of the last glide. */
+    void addTestState(juce::DynamicObject& into) const;
+
 private:
+    // The neighbours' room while the blocks glide, and the glide's frame figures.
+    bool isGliding() const noexcept;
+    void requestRoomForFinalSize();
+    void askForRoom();
+    void startGlideStats(double atMs) noexcept;
+    void noteGlideFrame() noexcept;
     bool mapWanted() const;
     int layoutPillRow(int y, int x, int width, bool apply, bool settling);
     void replaceShapeCurve(int target, const synth::shapes::LibraryShape& shape);
@@ -182,6 +194,11 @@ private:
     synth::CardBlockFade squareFade_;
     juce::Component squareAnchor_; ///< what squareFade_ fades: invisible, no size, no part of the card's look
     bool lastSquare_ = false;
+    int roomRequests_ = 0;
+    int roomHeight_ = 0;
+    int glideFrames_ = 0;
+    double glideLastFrameMs_ = 0.0;
+    double glideLongestGapMs_ = 0.0;
     int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
     ShapeDropCurveEditor curveView_;
     juce::ToggleButton curveToggle_{"Show Curve"};

@@ -11,8 +11,36 @@
 
 namespace synth::midi {
 
+/** The module settings one Control mode page holds: the two top knob rows. */
+inline constexpr int kSettingsPerPage = 2 * lcxl::kStrips;
+
 struct LaunchControlJob {
-    enum class Kind { none, send, pan, volume, solo, arm, mute, select, play, record, page, track, topRow, bottomRow };
+    enum class Kind {
+        none,
+        send,
+        pan,
+        volume,
+        solo,
+        arm,
+        mute,
+        select,
+        play,
+        record,
+        page,
+        track,
+        topRow,
+        bottomRow,
+        setting, // one of the selected module's settings
+        // Control mode's third knob row
+        playhead,
+        zoom,
+        trackHeight,
+        loopStart,
+        loopEnd,
+        loopOnOff,
+        marker,
+        tempo
+    };
 
     Kind kind = Kind::none;
     /** One of the user's own assignments is on the control; the automatic job stands aside. */
@@ -44,6 +72,8 @@ struct LaunchControlJobs {
     std::array<LaunchControlJob, lcxl::kControlCount> controls;
     /** Three knob rows, the faders, the top and the bottom buttons. */
     std::array<LaunchControlRow, 6> rows;
+    /** Control mode's screen at rest: the selected module, or what to do. Empty in Mixer mode. */
+    juce::String title;
     /** Counts every change of a job's meaning (mode, page, channels, names, own), never of its value alone. */
     int layoutRevision = 0;
     /** Counts every change at all. */

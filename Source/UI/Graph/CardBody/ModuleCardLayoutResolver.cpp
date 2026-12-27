@@ -2,6 +2,7 @@
 // See docs/layout/module-card-layout.md#where-a-layout-comes-from.
 #include "ModuleCardLayoutResolver.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
+#include "UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.h"
 
 namespace synth {
 
@@ -52,6 +53,8 @@ std::optional<CardLayout> keepIfCurrent(std::optional<CardLayout> layout, const 
                                         const DefaultCardLayouts::Entry* entry) {
     if (!layout.has_value() || entry == nullptr)
         return layout;
+    // The one redesign that carries a saved layout over instead of dropping it.
+    layout = upgradeSamplerRegionKnobs(std::move(*layout), entry->layout, entry->defaultRevision);
     const auto revision = basedOnRevision(*layout, moduleType);
     if (revision.has_value() && *revision >= entry->defaultRevision)
         return layout;

@@ -362,7 +362,7 @@ struct AnimateOffScreenGuard {
 
 // Runs the message loop until `done` or two seconds pass.
 bool pumpUntil(const std::function<bool()>& done) {
-    const auto deadline = juce::Time::getMillisecondCounter() + 2000;
+    const auto deadline = juce::Time::getMillisecondCounter() + 5000; // a slowed 110 ms fade takes 2.2 s
     while (!done() && juce::Time::getMillisecondCounter() < deadline)
         juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
     return done();
@@ -504,6 +504,31 @@ TEST(PopupMotionLeaving, AWindowJuceHidesLeavesAFadingPicture) {
         GTEST_SKIP() << "no native window in this environment";
     letItSettle();
     window->setVisible(false);
+    EXPECT_EQ(PopupMotion::getNumLeavingGhosts(), 1);
+    EXPECT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() == 0; }));
+}
+
+// Regression test for FRO3193: a slowed close (a film run) was cut off by the watchdog after its first frames, so a
+// menu filmed in test mode vanished at almost full opacity instead of fading.
+TEST(PopupMotionLeaving, ASlowedFadeOutlivesTheWatchdogWhileItsFramesCome) {
+    if (nativeWindowsAbortHere())
+        GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    auto window = showNativeWindow();
+    if (!window->isOnDesktop())
+        GTEST_SKIP() << "no native window in this environment";
+    letItSettle();
+    struct FilmScale {
+        FilmScale() { setMotionFilmScale(kMaxMotionFilmScale); }
+        ~FilmScale() { setMotionFilmScale(1.0f); }
+    } slowed;
+    window->setVisible(false);
+    const auto ghosts = PopupMotion::getLeavingGhostsForTest();
+    ASSERT_EQ(ghosts.size(), 1u);
+    const float startAlpha = ghosts.front()->getAlpha();
+    letItSettle();
+    if (PopupMotion::getNumLeavingGhosts() == 1 && juce::approximatelyEqual(ghosts.front()->getAlpha(), startAlpha))
+        GTEST_SKIP() << "no display frames in this environment";
+    letItSettle(); // 600 ms in: past the 360 ms the watchdog allows a fade whose frames stopped
     EXPECT_EQ(PopupMotion::getNumLeavingGhosts(), 1);
     EXPECT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() == 0; }));
 }

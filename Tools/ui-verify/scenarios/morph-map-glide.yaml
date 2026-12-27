@@ -1,0 +1,31 @@
+# Feature: choosing Square map on a Filter's morph map grows the card in one glide and the cards under it move once;
+# choosing it again shrinks the card and they come back.
+#
+# What a user does: opens a project with a Filter on Custom (map and curve shown) and cabled cards around it, opens a
+# map dot's menu with Shift+F10, chooses Square map (this module), then chooses it again.
+# Frame figures are measured without filming in morph-map-glide-frames.yaml (filming stalls the frames it would time).
+motion: true
+record: true
+save_project: morph-map-glide
+steps:
+  - openProject: {path: "${FIXTURES}/morph-map-glide.agsproj"}
+  - wait: {settleMs: 900}
+  - remember: {id: "card:VCA", field: canvasBounds, as: home}
+  - key: {keys: "shift+f10", target: "card:Filter > morphDot0"}
+  - wait: {settleMs: 300}
+  - key: {keys: up}   # Up twice from the bottom: Square map (this module)
+  - key: {keys: up}
+  - glide: {name: square-grow, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Filter", morphRoomRequests: 1}
+  - expect: {id: "card:VCA", canvasBounds: {differsFrom: home}}   # the card under it made room
+  - screenshot: {id: window, name: square-on}
+  - key: {keys: "shift+f10", target: "card:Filter > morphDot0"}
+  - wait: {settleMs: 300}
+  - key: {keys: up}
+  - key: {keys: up}
+  - glide: {name: square-shrink, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 700}
+  - expect: {id: "card:Filter", morphRoomRequests: 1}
+  - expect: {id: "card:VCA", canvasBounds: {remembered: home}}   # and came back
+  - mark: {check: 1, name: square-glide}
