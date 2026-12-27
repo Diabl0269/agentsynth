@@ -169,6 +169,18 @@ TEST_F(TakeCompDocTest, ASwipePlaysThatLaneThereAndTheOthersGiveWay) {
     EXPECT_EQ(shapesOf(vox().clips), (Shapes{"Audio/take-4.wav@0+8"})) << "pieces of one take join up again";
 }
 
+TEST_F(TakeCompDocTest, ARepitchedTakeIsPlayedAgainAndNeverJoinsItsOldPitch) {
+    record();
+    const auto lane = vox().takeLanes[3].clips.front().id;
+    ASSERT_TRUE(doc.setClipPitchSemitones(lane, 3.0)) << "a lane clip takes a pitch like a track clip";
+    ASSERT_TRUE(swipe(3, 2.0, 4.0)) << "the track plays that take, but at the old pitch";
+    ASSERT_EQ(vox().clips.size(), 3u) << "pieces at two pitches stay apart";
+    EXPECT_EQ(vox().clips[0].pitchSemitones, 0.0);
+    EXPECT_EQ(vox().clips[1].pitchSemitones, 3.0);
+    EXPECT_EQ(vox().clips[2].pitchSemitones, 0.0);
+    EXPECT_FALSE(swipe(3, 2.0, 4.0)) << "the same stretch again changes nothing";
+}
+
 TEST_F(TakeCompDocTest, SeamsOverlapSoTheClipCrossfadeJoinsThem) {
     record();
     ASSERT_TRUE(swipe(0, 4.0, 8.0));

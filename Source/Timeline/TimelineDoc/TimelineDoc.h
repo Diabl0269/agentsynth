@@ -447,6 +447,7 @@ public:
     bool setClipStretchOrigin(ClipId id, const std::optional<Clip::StretchOrigin>& origin);
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
+    bool setClipPitchSemitones(ClipId id, double semitones); // audio only, kept to the cent (ClipPitch.h)
     bool setClipHumTake(ClipId id, std::shared_ptr<const melody::HumTake> take); // nullptr forgets; checks it
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);

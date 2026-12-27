@@ -11,7 +11,6 @@
 #include "ModDotSourcesPage.h"
 #include <functional>
 #include <optional>
-#include <set>
 
 class GraphEditor;
 
@@ -87,7 +86,10 @@ public:
 
 private:
     void pickSource(const ModSourceItem& item);
-    void pickNode(juce::AudioProcessorGraph::NodeID node);
+    void pickHit(const ModDotCanvasPicker::Hit& hit, juce::Point<int> screenPoint);
+    ModDotCanvasPicker::Verdict judgePick(const ModDotCanvasPicker::Hit& hit) const;
+    std::vector<ModDotAddSourcePage::Choice> sourcesOf(juce::AudioProcessorGraph::NodeID node) const;
+    const ModSourceItem* sourceAtJack(const ModDotCanvasPicker::Hit& hit) const;
     void finishPick(juce::AudioProcessorGraph::NodeID attenuverter);
     void followSlot();
     int claimDestChannel();
@@ -118,7 +120,7 @@ private:
     std::vector<int> choiceSignature_;
     std::unique_ptr<ModDotCanvasPicker> picker_;
     std::unique_ptr<ModDotCanvasPicker> retiredPicker_;
-    std::set<juce::uint32> pickable_; // nodes a canvas pick may land on
+    std::vector<ModDotAddSourcePage::Choice> canvasSources_; // the outputs a canvas pick may land on, added ones too
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver openAnim_;
     ModDotController* controllerForClose_;

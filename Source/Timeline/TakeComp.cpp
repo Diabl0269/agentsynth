@@ -62,8 +62,8 @@ bool playsAlready(const std::vector<Clip>& played, const Clip& take, double from
     for (const auto& clip : played) {
         if (endOf(clip) <= from + kHalfCrossfade + kEps || clip.startBeat >= to - kHalfCrossfade - kEps)
             continue;
-        if (clip.muted || clip.gainDb != take.gainDb || clip.startBeat > reached + kEps ||
-            !samePlace(clip, take, clip.startBeat, time))
+        if (clip.muted || clip.gainDb != take.gainDb || clip.pitchSemitones != take.pitchSemitones ||
+            clip.startBeat > reached + kEps || !samePlace(clip, take, clip.startBeat, time))
             return false;
         reached = std::max(reached, endOf(clip));
     }
@@ -104,7 +104,8 @@ Cleared clearStretch(const std::vector<Clip>& played, double from, double to, co
 }
 
 bool joins(const Clip& a, const Clip& b, double beat, const TakeTime& time) noexcept {
-    return !a.muted && !b.muted && a.gainDb == b.gainDb && samePlace(a, b, beat, time);
+    return !a.muted && !b.muted && a.gainDb == b.gainDb && a.pitchSemitones == b.pitchSemitones &&
+           samePlace(a, b, beat, time);
 }
 
 // Half the overlap at a seam: never past either side's own sound, never more than a quarter of either clip.

@@ -19,7 +19,7 @@ steps:
   - wait: {}
   - key: {keys: escape, instant: "the focus ring moves back in one frame"}
   - wait: {settleMs: 600}
-  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create New audio clip", enabled: true, within_ms: 20000}
   - mark: {check: 1, name: four-tiles}
@@ -40,7 +40,7 @@ steps:
   - screenshot: {id: screen, name: plain-header-menu}
   - key: {keys: escape, instant: "the menu leaves and the focus ring comes back"}
   - wait: {settleMs: 600}
-  - glide: {name: open-plain, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - glide: {name: open-plain, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create New audio clip", enabled: true, within_ms: 20000}
   - mark: {check: 4, name: plain-panel}

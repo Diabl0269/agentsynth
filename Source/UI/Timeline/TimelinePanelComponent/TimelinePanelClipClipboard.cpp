@@ -80,6 +80,7 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.fadeOutBeats = clip->fadeOutBeats;
         entry.sourceStartSeconds = clip->sourceStartSeconds;
         entry.sourceBpm = clip->sourceBpm;
+        entry.pitchSemitones = clip->pitchSemitones;
         entry.stepsPerBar = clip->stepsPerBar;
         entry.drumStep = clip->drumStep;
         entry.swing = clip->swing;
@@ -219,6 +220,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipHumTake(newId, entry.humTake);
             if (entry.sourceBpm > 0.0)
                 doc_->setClipSourceBpm(newId, entry.sourceBpm);
+            if (entry.pitchSemitones != 0.0)
+                doc_->setClipPitchSemitones(newId, entry.pitchSemitones);
             trimmed = doc_->capClipToPlacement(newId) || trimmed; // a paste never runs past its section's end
             newIds.push_back(newId);
         }
@@ -419,6 +422,7 @@ bool TimelinePanelComponent::copyRange() {
             entry.fadeOutBeats = fragment->fadeOutBeats;
             entry.sourceStartSeconds = fragment->sourceStartSeconds;
             entry.sourceBpm = fragment->sourceBpm;
+            entry.pitchSemitones = fragment->pitchSemitones;
             entry.stepsPerBar = fragment->stepsPerBar;
             entry.drumStep = fragment->drumStep;
             entry.swing = fragment->swing;
