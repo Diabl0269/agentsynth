@@ -12,7 +12,7 @@ namespace {
 
 using planplace::Choice;
 
-constexpr int kLineGap = 3; // the line sits close to the segments it explains
+constexpr int kLineGap = 4; // the line sits close to the segments it explains
 constexpr int kSegmentPad = 8;
 constexpr int kNameHeight = 16;
 constexpr float kLineFont = 12.0f;

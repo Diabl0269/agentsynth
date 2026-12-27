@@ -163,7 +163,7 @@ public:
     static constexpr int kTopStripHeight = synth::ui::FoldAllButton::kStripHeight;
     static constexpr int kSectionHeaderHeight = 22;
     static constexpr int kRowHeight = 26;
-    static constexpr int kRowGap = 3;
+    static constexpr int kRowGap = 4;
     static constexpr int kSectionGap = 10;
     static constexpr int kDescriptionWidth = 240;
 

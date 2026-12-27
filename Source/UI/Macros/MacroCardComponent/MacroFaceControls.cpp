@@ -69,7 +69,7 @@ void MacroCardComponent::syncEditButton() {
 }
 
 juce::Rectangle<int> MacroCardComponent::getEditButtonBounds() const {
-    constexpr int kGapToBadges = 7;
+    constexpr int kGapToBadges = 8;
     constexpr int kSide = synth::ui::CardIconToggle::kSize;
     const int right = (int)getToggleBadgeBounds(false).getX() - kGapToBadges;
     const int centreY = (int)getExpandButtonBounds().getCentreY();

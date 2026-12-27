@@ -50,7 +50,7 @@ TEST(TimelineDeepZoomLabels, ThePositionAndUnitArePinnedAtTheLeftEdge) {
     ASSERT_GE(labels.size(), 2u);
     EXPECT_TRUE(labels.front().header);
     EXPECT_EQ(labels.front().text, "1.3" + kDot + "smp");
-    EXPECT_FLOAT_EQ(labels.front().x, 3.0f);
+    EXPECT_FLOAT_EQ(labels.front().x, 4.0f);
     for (std::size_t i = 1; i < labels.size(); ++i) {
         EXPECT_FALSE(labels[i].header);
         EXPECT_TRUE(labels[i].text.startsWith("+")) << labels[i].text;
@@ -64,7 +64,7 @@ TEST(TimelineDeepZoomLabels, AViewStartingOnABarStillNamesTheUnit) {
         const auto labels = layout(plainMap(), kDeepest, left);
         ASSERT_FALSE(labels.empty());
         EXPECT_EQ(labels.front().text, (left == 0.0 ? "1.1" : "2.1") + kDot + "smp");
-        EXPECT_FLOAT_EQ(labels.front().x, 3.0f);
+        EXPECT_FLOAT_EQ(labels.front().x, 4.0f);
     }
 }
 
@@ -75,7 +75,7 @@ TEST(TimelineDeepZoomLabels, TheIncomingLinePushesThePinnedPositionOut) {
     EXPECT_EQ(labels[0].text, "1.4" + kDot + "ms");
     EXPECT_LT(labels[0].x + labels[0].width, 20.0f); // pushed out ahead of the line
     EXPECT_EQ(labels[1].text, "2.1" + kDot + "ms");
-    EXPECT_NEAR(labels[1].x, 23.0f, 0.01f);
+    EXPECT_NEAR(labels[1].x, 24.0f, 0.01f);
 }
 
 TEST(TimelineDeepZoomLabels, NothingBelowTheDefaultCeiling) {

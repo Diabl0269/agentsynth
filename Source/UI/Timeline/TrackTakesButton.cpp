@@ -16,7 +16,7 @@ constexpr float kCorner = 3.0f;
 constexpr float kIconSide = 8.0f;     // the stacked lines' square
 constexpr float kCountFontPx = 10.0f; // the number's font height
 constexpr float kDigitHeight = 7.0f;  // what a digit of that font stands (baseline to top), measured
-constexpr float kGap = 3.0f;          // icon to count
+constexpr float kGap = 4.0f;          // icon to count
 constexpr float kPad = 4.0f;          // each side of the content, equal left and right
 
 juce::Font countFont() { return juce::Font(juce::FontOptions(kCountFontPx)); }

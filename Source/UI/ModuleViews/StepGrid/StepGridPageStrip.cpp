@@ -14,7 +14,7 @@ namespace synth::ui {
 namespace {
 
 constexpr int kFollowWidth = 62;
-constexpr int kBarGap = 3;
+constexpr int kBarGap = 4;
 constexpr int kFollowGap = 6;
 constexpr int kBarWidth = 52;
 constexpr double kPulseMs = 220.0;

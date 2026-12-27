@@ -212,7 +212,7 @@ void ModuleComponent::paint(juce::Graphics& g) {
         auto p = getMidiPortCenter(false);
         g.fillEllipse(p.x - 5, p.y - 5, 10, 10);
         g.setColour(labelColour);
-        g.drawText("Midi In", p.x + 10, p.y - 5, 60, 10, juce::Justification::left, false);
+        g.drawText("Midi In", p.x + 5 + synth::ui::kJackLabelGap, p.y - 5, 60, 10, juce::Justification::left, false);
     }
 
     // Inputs -- a knob-bound jack (isInputJackKnobBound) draws no gutter dot/label at all;

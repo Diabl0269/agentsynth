@@ -390,9 +390,9 @@ TEST(TimelineSectionStripDropHintTest, TheWordsAreOnAClickThroughLayerOverTheBan
 TEST(TimelineSectionStripDropHintTest, ACarriedOriginalKeepsNoSelectionOutlineOrFocusRingOnAShiftDrag) {
     ThreeBlocks f;
     f.strip.selectPlacement(f.bridge);
-    // Row 2 is above the block (inset 3 px) and under the selection outline's stroke; an unselected block shows the
+    // Row 3 is above the block (inset 4 px) and under the selection outline's stroke; an unselected block shows the
     // plain strip.
-    const auto topEdge = [&](double beat) { return renderStrip(f.strip).getPixelAt((int)f.x(beat), 2); };
+    const auto topEdge = [&](double beat) { return renderStrip(f.strip).getPixelAt((int)f.x(beat), 3); };
     const auto plain = topEdge(10.0);
     EXPECT_NE(topEdge(14.0), plain) << "at rest the selected block wears its outline";
     const juce::Point<float> grab{f.x(14.0), 12.0f};

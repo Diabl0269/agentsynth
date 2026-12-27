@@ -15,7 +15,7 @@ using cardcells::Cell;
 using Kind = CardBodyItem::Kind;
 using Section = CardBodyPlan::Section;
 
-constexpr int kColumnGap = 15;    // between two columns, the hairline in its middle
+constexpr int kColumnGap = 16;    // between two columns; the 1 px hairline has 7 px before it and 8 after
 constexpr int kMinColumn = 125;   // the least a column is given: decides how many stand side by side
 constexpr int kMaxColumns = 3;    // on the widest card too
 constexpr int kCellGap = 6;       // between two cells of a line

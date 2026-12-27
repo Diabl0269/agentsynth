@@ -11,7 +11,7 @@ namespace {
 constexpr double kMinFineTickSpacingPx = 80.0;
 // The ruler's small label size, estimated from the character count so layout is the same with every font.
 constexpr float kCharWidth = 5.4f;
-constexpr float kLabelPadPx = 3.0f;  // from a line, or the left edge, to its text
+constexpr float kLabelPadPx = 4.0f;  // from a line, or the left edge, to its text
 constexpr float kLabelGapPx = 4.0f;  // least air between two labels
 constexpr float kFadePx = 16.0f;     // an offset label fades over this as it nears the pinned position
 constexpr float kLineRoomPx = 30.0f; // after a line, past its own "2.3"
