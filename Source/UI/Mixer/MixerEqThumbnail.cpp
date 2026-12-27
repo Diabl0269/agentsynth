@@ -13,6 +13,25 @@ namespace synth::ui {
 
 int MixerEqThumbnail::liveUnbindCallCountForTest_ = 0;
 
+namespace {
+
+/** " Band 2 is soloed." or " Bands 2, 5 and 7 are soloed."; empty when none is. */
+juce::String soloSentence(std::uint32_t bands) {
+    juce::StringArray names;
+    for (int band = 0; band < ParametricEQModule::kMaxBands; ++band)
+        if ((bands & ParametricEQModule::bandBit(band)) != 0)
+            names.add(juce::String(band + 1));
+    if (names.isEmpty())
+        return {};
+    if (names.size() == 1)
+        return " Band " + names[0] + " is soloed.";
+    const auto last = names[names.size() - 1];
+    names.remove(names.size() - 1);
+    return " Bands " + names.joinIntoString(", ") + " and " + last + " are soloed.";
+}
+
+} // namespace
+
 struct MixerEqThumbnail::LastBands {
     ParametricEQModule::BandSnapshots bands{};
 };
@@ -43,7 +62,7 @@ void MixerEqThumbnail::setEqModule(ParametricEQModule* eq, juce::AudioProcessorG
     stopTimer();
     cancelPendingUpdate();
     detachListeners();
-    soloBand_ = -1;
+    soloBands_ = 0;
     eq_ = eq;
     graph_ = graph;
     nodeId_ = nodeId;
@@ -74,10 +93,10 @@ void MixerEqThumbnail::setEqModule(ParametricEQModule* eq, juce::AudioProcessorG
 }
 
 void MixerEqThumbnail::refreshSolo() {
-    const int solo = eq_ != nullptr ? eq_->getSoloBand() : -1;
-    if (solo == soloBand_)
+    const auto solo = eq_ != nullptr ? eq_->getSoloBands() : 0u;
+    if (solo == soloBands_)
         return;
-    soloBand_ = solo;
+    soloBands_ = solo;
     refreshBandCount();
     repaint();
 }
@@ -170,7 +189,7 @@ void MixerEqThumbnail::refreshBandCount() {
     const bool changed = count != bandCount_;
     bandCount_ = count;
     const auto text = "EQ: " + juce::String(count) + (count == 1 ? " band" : " bands") + ".";
-    const auto soloText = soloBand_ >= 0 ? " Band " + juce::String(soloBand_ + 1) + " is soloed." : juce::String();
+    const auto soloText = soloSentence(soloBands_);
     setTooltip(text + soloText + " Click to open.");
     setDescription(text + soloText + " Selects this channel's EQ on the canvas.");
     if (changed)
@@ -215,7 +234,7 @@ void MixerEqThumbnail::paint(juce::Graphics& g) {
     g.setColour(fillColour);
     g.fillPath(fillPath);
     paintBadge(g);
-    if (soloBand_ >= 0) {
+    if (soloBands_ != 0) {
         g.setColour(accent);
         g.drawRect(getLocalBounds().toFloat().reduced(0.5f), 1.5f);
     }

@@ -400,7 +400,7 @@ TEST(EQShortcuts, TheCurveThatStartedASoloEndsItWhenItGoesAwayButAnotherCurvesSo
     {
         EQCurveComponent curve(eq);
         curve.setSelectedBand(1);
-        ASSERT_TRUE(curve.toggleSoloSelectedBand());
+        ASSERT_TRUE(curve.toggleSoloSelection());
         EXPECT_EQ(eq.getSoloBand(), 1);
     }
     EXPECT_EQ(eq.getSoloBand(), -1) << "audio never stays soloed with nothing on screen";
@@ -414,7 +414,7 @@ TEST(EQShortcuts, TheCurveThatStartedASoloEndsItWhenItGoesAwayButAnotherCurvesSo
 
     EQCurveComponent first(eq);
     first.setSelectedBand(1);
-    first.toggleSoloSelectedBand();
+    first.toggleSoloSelection();
     eq.setSoloBand(0); // another surface took over: the first curve lets go of its claim
     first.timerCallback();
     EXPECT_FALSE(first.ownsSolo());

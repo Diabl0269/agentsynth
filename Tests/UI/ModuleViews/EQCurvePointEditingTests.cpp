@@ -162,7 +162,7 @@ TEST(EQCurvePointEditing, TheSoloFollowsTheBandTheBoxTookInLast) {
     Rig rig;
     rig.boxWalk({rig.dot(1).x + 10.0f, 2.0f}, {rig.dot(1).x + 10.0f, 158.0f}, {rig.dot(0).x - 10.0f, 158.0f});
     ASSERT_EQ(rig.selected(), (std::set<int>{0, 1}));
-    ASSERT_TRUE(rig.curve->toggleSoloSelectedBand());
+    ASSERT_TRUE(rig.curve->toggleSoloSelection());
     EXPECT_EQ(rig.eq.getSoloBand(), 0) << "the cursor, and so the solo, is the band added last";
 }
 

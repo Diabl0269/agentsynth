@@ -305,8 +305,16 @@ void ParametricEQModule::setBandEnabled(int band, bool enabled) {
     bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
     kept[(size_t)band].store(false, std::memory_order_relaxed);
     // A deleted band's audition would otherwise sound again the moment its slot is reused.
-    if (int heard = audition.load(std::memory_order_relaxed); !enabled && heard >= 0 && heard % kMaxBands == band)
-        audition.compare_exchange_strong(heard, -1, std::memory_order_relaxed);
+    if (enabled)
+        return;
+    auto heard = audition.load(std::memory_order_relaxed);
+    const auto without = [band](std::uint32_t now) {
+        if (isListening(now))
+            return listenedBand(now) == band ? 0u : now;
+        return now & ~bandBit(band);
+    };
+    while (!audition.compare_exchange_weak(heard, without(heard), std::memory_order_relaxed)) {
+    }
 }
 
 void ParametricEQModule::setBandSwitchedOff(int band) {

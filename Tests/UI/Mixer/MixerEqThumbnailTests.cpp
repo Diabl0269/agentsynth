@@ -75,12 +75,15 @@ TEST(MixerEqThumbnailTests, ASoloedBandOutlinesTheThumbnailUntilItEnds) {
     thumbnail.setSize(140, 28);
     thumbnail.setEqModule(&eq);
     const auto plain = renderUnderTheme(thumbnail, "Obsidian Studio");
-    EXPECT_EQ(thumbnail.getSoloBand(), -1);
+    EXPECT_EQ(thumbnail.getSoloBands(), 0u);
 
     eq.setSoloBand(1);
     thumbnail.flushForTest();
-    EXPECT_EQ(thumbnail.getSoloBand(), 1);
+    EXPECT_EQ(thumbnail.getSoloBands(), 2u);
     EXPECT_TRUE(thumbnail.getTooltip().contains("Band 2 is soloed"));
+    eq.setSoloBands(0b1010010u);
+    thumbnail.flushForTest();
+    EXPECT_TRUE(thumbnail.getTooltip().contains("Bands 2, 5 and 7 are soloed")) << thumbnail.getTooltip();
     const auto soloed = renderUnderTheme(thumbnail, "Obsidian Studio");
     EXPECT_FALSE(imagesHaveIdenticalPixels(plain, soloed));
 

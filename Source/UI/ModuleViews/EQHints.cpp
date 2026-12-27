@@ -87,6 +87,7 @@ EqHint makeEqHint(const std::vector<int>& selected, int cursor, const ShortcutMa
     } else {
         line.lead = juce::String((int)selected.size()) + " bands";
         line.parts = {{{}, "Drag moves them"}, {{}, "Shift-click adds or drops one"}};
+        addKeyed(line, shortcuts, "eqSolo", "solos them");
         addKeyed(line, shortcuts, "eqRemoveBand", "removes");
     }
     return line;

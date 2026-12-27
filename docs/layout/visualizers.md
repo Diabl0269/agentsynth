@@ -130,24 +130,26 @@ before the app's own commands, so Cmd+D copies the band instead of duplicating t
 | Alt+Left / Alt+Right | Frequency down / up a tenth of a semitone (about 5.8 Hz at 1 kHz; Ctrl+Shift: a quarter of that); every selected band moves. Hold the key and the dots glide on from a slow start, speeding up the longer it is held; two arrows held go diagonal; the whole hold is one undo step |
 | Alt+Up / Alt+Down | Gain +0.1 / -0.1 dB (Ctrl+Shift: 0.025 dB); holds glide like Alt+Left / Right |
 | Up / Down | Wider / narrower: Q down / up a quarter octave (Shift: a quarter of the step) |
-| S | Solo the selected band (toggle) |
+| S | Solo the selected bands together (toggle) |
 | T | Open the selected band's type menu beside its dot |
 | + (also Shift+=, number pad +) | Add a Bell in the widest gap |
 | Backspace | Remove the selected bands like Delete: the next chip along (else the last one left) takes the selection; Return switches one off and on instead |
 | Cmd+D | Duplicate: copy the band into the lowest free slot, two semitones up, and select the copy; one undo step; nothing when all 24 are on |
 | 1-4, Return, Page Up / Page Down, Delete, Escape | Fixed: select band 1-4 (a free slot is switched on); switch on or off (off keeps the chip); Q narrower / wider; remove the selection and select the next chip along (else the last one left); end this curve's solo |
 
-**Solo.** S, the headphones button in the selected chip and Option-click on a dot audition one band through
-`ParametricEQModule::setSoloBand`. The soloed dot gets a bright outer ring and the other dots dim, eased through a
-`KeyedTween` (`getSoloLook`; Reduce Motion fades it, Animations Off lands it). While the curve that started a solo
-holds it, the solo lasts while its band stays selected and ends when another band is selected (as Waves F6 lets go
-on a band change; FabFilter Pro-Q and EQ Eight solo by hold), when the band is switched off or removed. Escape ends it before the
-window closes. A solo a curve started ends when that curve is destroyed (closing the pop-out), so audio never stays
-soloed with nothing on screen. Another curve's solo on the same module is shown but never ended by this one.
-The sound never jumps: solo on and off fade (15 ms) between the EQ output and the band's region, and stepping from one
-soloed band to another cross-fades directly between the two regions (two solo filter sets, A and B), so the unsoloed
-signal is never heard in between. The chip's headphones button, S and Option-click all
-set the same module solo, so all of them behave this way.
+**Solo.** S, the headphones button in the selected chip and Option-click audition every selected band that is on, all
+together, through `ParametricEQModule::setSoloBands` (Option-click on a dot outside the selection picks that dot
+first). Each soloed dot gets a bright outer ring and the other dots dim, eased through a `KeyedTween`
+(`getSoloLook`; Reduce Motion fades it, Animations Off lands it), and the open chip's headphones light in the
+solo colour while its band is one of them.
+
+A solo the curve started follows the selection (`followSelectionSolo`): adding a band (Shift+arrow, Shift-click, a
+box) adds it to what is heard, dropping one drops it. Picking a separate band ends the solo, so that band is heard in
+the mix first (as Waves F6 lets go on a band change; FabFilter Pro-Q and EQ Eight solo one band by hold). A band
+switched off leaves the solo and comes back into it when switched on; the solo ends with its last band. Escape ends
+it before the window closes. A solo a curve started ends when that curve is destroyed (closing the pop-out), so
+audio never stays soloed with nothing on screen. Another curve's solo on the same module is shown but never ended by
+this one. The sound never jumps on any of these changes ([how](../modules/fx-modules.md#parametric-eq-module)).
 
 A band that is off is selectable (Return switches it on) but is not moved by the arrows. A press
 that cannot change anything (gain already at its limit) opens no undo step. Every key that edits is
@@ -231,7 +233,7 @@ a second one.
 
 Opening the window must never show less than the card. The card's curve draws at its own pixel sizes and the canvas zoom scales it on screen; the window's curve multiplies every dot size, the grab radius, the readout (offset, box, text) and the grid labels by one factor, `EQCurveComponent::dotScale()` (`EQDotMetrics.h`, turned on by `setScalesWithWindow()`). The factor is `max(1, the card's on-screen scale)` plus a growth that follows the square root of the curve's area (0 at the smallest window, about 0.3 at the opening size, at most 0.75), so a resize moves it smoothly and a zoomed-in canvas raises it. `EQDotSizeTests` holds it, and `WindowNotSmallerThanCard` lists every window the app opens: a new one is added there, checked or named as a gap.
 
-The hint line (`EQHintLine`, 22 px, the window only) says what the selection can do: nothing selected (or only an off band), add and box-select; one band, its mouse gestures and its solo and remove keys; several, move, add or drop, remove. Its words and keys come from `EQHints.h`, read from the live bindings; each part starts with a capital, a part that does not fit is left out whole, and a change cross-fades over 130 ms (at once under Reduce Motion or Animations Off). The "All keys" pill at its right end is a Tab stop (Return; Space stays play/stop) that opens `EQKeyList`, every gesture and key, in the shared popover: it grows from the pill and Esc closes it, leaving the window open.
+The hint line (`EQHintLine`, 22 px, the window only) says what the selection can do: nothing selected (or only an off band), add and box-select; one band, its mouse gestures and its solo and remove keys; several, move, add or drop, solo, remove. Its words and keys come from `EQHints.h`, read from the live bindings; each part starts with a capital, a part that does not fit is left out whole, and a change cross-fades over 130 ms (at once under Reduce Motion or Animations Off). The "All keys" pill at its right end is a Tab stop (Return; Space stays play/stop) that opens `EQKeyList`, every gesture and key, in the shared popover: it grows from the pill and Esc closes it, leaving the window open.
 
 ### Comparing with other tracks
 

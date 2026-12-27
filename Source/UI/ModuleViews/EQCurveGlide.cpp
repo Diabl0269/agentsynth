@@ -27,7 +27,7 @@ struct EQCurveComponent::GlideState {
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> readoutRest{};
     synth::ui::KeyedPointTween haloEase; // per band: (halo and accent ring lit, 0), keyed by the band
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> haloRest{};
-    int soloApplied = -1;
+    std::uint32_t soloApplied = 0; // one bit per band
 };
 
 EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
@@ -64,7 +64,7 @@ EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
 EQCurveComponent::~EQCurveComponent() {
     stopTimer();
     synth::ui::unregisterEqCurve(*this);
-    if (ownsSolo_ && eqModule.getSoloBand() == ownedSoloBand_)
+    if (ownsSolo_ && eqModule.getSoloBands() == ownedSolo_)
         eqModule.clearSolo();
 }
 
@@ -173,23 +173,31 @@ juce::Point<float> EQCurveComponent::getSoloLook(int band) const {
 }
 
 // The module's solo is the truth (another curve on the same EQ, or the audio engine's owner, may change it): a solo
-// this curve started drops its claim when someone else moved it, and is ended when its band went off (an undo can do
-// that).
+// this curve started drops its claim when someone else moved it. When a soloed band went off or came back (its power
+// button, an undo), the solo becomes what the selection can sound now, and ends when that is nothing.
 void EQCurveComponent::syncSolo() {
-    int solo = eqModule.getSoloBand();
-    if (ownsSolo_ && solo != ownedSoloBand_)
+    std::uint32_t enabled = 0;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
+        if (eqModule.isBandEnabled(b))
+            enabled |= ParametricEQModule::bandBit(b);
+    auto solo = eqModule.getSoloBands();
+    if (ownsSolo_ && solo != ownedSolo_ && solo != (ownedSolo_ & enabled))
         ownsSolo_ = false;
-    if (ownsSolo_ && !eqModule.isBandEnabled(solo)) {
-        eqModule.clearSolo();
-        ownsSolo_ = false;
-        solo = -1;
+    if (ownsSolo_) {
+        const auto wanted = soloableSelection();
+        ownsSolo_ = wanted != 0;
+        ownedSolo_ = wanted;
+        if (wanted != solo)
+            eqModule.setSoloBands(wanted);
+        solo = wanted;
     }
     if (solo == glide_->soloApplied)
         return;
     glide_->soloApplied = solo;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
         const auto key = (synth::ui::KeyedPointTween::Key)b;
-        const juce::Point<float> rest(b == solo ? 1.0f : 0.0f, solo >= 0 && b != solo ? 1.0f : 0.0f);
+        const bool heard = (solo & ParametricEQModule::bandBit(b)) != 0;
+        const juce::Point<float> rest(heard ? 1.0f : 0.0f, solo != 0 && !heard ? 1.0f : 0.0f);
         const auto before = glide_->soloRest[(size_t)b];
         if (rest == before)
             continue;

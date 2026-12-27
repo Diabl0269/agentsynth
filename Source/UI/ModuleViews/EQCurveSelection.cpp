@@ -156,10 +156,6 @@ bool EQCurveComponent::removeSelectedBands(bool selectNext) {
     if (doomed.empty())
         return false;
     const int highest = *std::max_element(doomed.begin(), doomed.end());
-    if (std::find(doomed.begin(), doomed.end(), eqModule.getSoloBand()) != doomed.end()) {
-        ownsSolo_ = false;
-        eqModule.clearSolo(); // nothing would be left to hear
-    }
     beginGesture();
     for (const int band : doomed)
         eqModule.setBandEnabled(band, false);

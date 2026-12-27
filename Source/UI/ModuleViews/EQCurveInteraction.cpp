@@ -118,10 +118,6 @@ bool EQCurveComponent::duplicateSelectedBand() {
 void EQCurveComponent::removeBand(int band) {
     if (band < 0 || band >= Module::kMaxBands || !eqModule.isBandShown(band))
         return;
-    if (eqModule.getSoloBand() == band) {
-        ownsSolo_ = false;
-        eqModule.clearSolo(); // nothing would be left to hear
-    }
     beginGesture();
     eqModule.setBandEnabled(band, false);
     endGesture();
@@ -308,15 +304,11 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
     raiseBands({}, dragBand);
-    if (e.mods.isAltDown() &&
-        !e.mods.isPopupMenu()) { // Option-click auditions the dot (and ends it) instead of dragging
+    if (e.mods.isAltDown() && !e.mods.isPopupMenu()) { // Option-click auditions instead of dragging
         const int band = std::exchange(dragBand, -1);
-        const bool wasSoloed = eqModule.getSoloBand() == band;
-        setSelectedBand(band);
-        if (wasSoloed)
-            endSolo();
-        else
-            startSolo(band);
+        if (!hold_->selection.contains(band)) // a dot of a group speaks for the group
+            setSelectedBand(band);
+        toggleSoloSelection();
         return;
     }
     if (e.mods.isPopupMenu()) {

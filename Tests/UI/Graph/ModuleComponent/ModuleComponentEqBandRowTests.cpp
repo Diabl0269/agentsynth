@@ -349,7 +349,7 @@ TEST_F(ModuleComponentTest, ASoloStartedByAnotherCurveOnTheEqShowsPressedOnTheCh
 
     EQCurveComponent windowCurve(eq); // the EQ window's own curve
     windowCurve.setSelectedBand(2);
-    ASSERT_TRUE(windowCurve.toggleSoloSelectedBand());
+    ASSERT_TRUE(windowCurve.toggleSoloSelection());
     curve->timerCallback(); // the card's 30 Hz poll
     EXPECT_TRUE(solo.getToggleState());
 

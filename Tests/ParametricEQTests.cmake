@@ -12,6 +12,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQAuditionExportTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQDynamicsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQKeyTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQMultiSoloTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveGroupSoloTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/EqKeySource/EqKeySourceTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/EqKeySource/EqKeySourceProjectTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/GraphEditor/GraphEditorKeyJacksTests.cpp

@@ -3,6 +3,7 @@
 #include "UI/Layout/FadeAmount.h"
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -82,8 +83,8 @@ public:
         handleUpdateNowIfNeeded();
         refreshSolo();
     }
-    /** The soloed band (0-based) the thumbnail shows, -1 for none: an accent outline marks a forgotten solo. */
-    int getSoloBand() const noexcept { return soloBand_; }
+    /** The soloed bands the thumbnail shows, one bit each: an accent outline marks a forgotten solo. */
+    std::uint32_t getSoloBands() const noexcept { return soloBands_; }
     float getDrawnMagnitudeDbForTest(int index) const { return cachedMagnitudesDb_[(size_t)index]; }
 
     /** How many of the 24 bands are on; the badge shows it (none for 0) and the tooltip says it ("EQ: 16 bands.
@@ -157,7 +158,7 @@ private:
     FadeAmount dim_{*this};
     int bandCount_ = 0;
     bool curveFlat_ = true;
-    int soloBand_ = -1;
+    std::uint32_t soloBands_ = 0;
     int recomputeCount_ = 0;
 
     static int liveUnbindCallCountForTest_;
