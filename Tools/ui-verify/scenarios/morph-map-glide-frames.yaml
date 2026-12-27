@@ -1,0 +1,53 @@
+# Every height glide of the Filter's and LFO's morph section (square map, map, curve) asks its neighbours for room
+# once and runs without a long gap: at least 5 frames, none more than 60 ms after the one before (the first counted from
+# the change). Not recorded: a filmed frame stalls the message thread and would be timed as a gap.
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/morph-map-glide.agsproj"}
+  - wait: {settleMs: 900}
+  - key: {keys: "shift+f10", target: "card:Filter > morphDot0"}
+  - wait: {settleMs: 300}
+  - key: {keys: up}   # Square map (this module)
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - key: {keys: "shift+f10", target: "card:Filter > morphDot0"}
+  - wait: {settleMs: 300}
+  - key: {keys: up}   # Square map (this module)
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - click: {id: "card:Filter > Show Morph Map"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - click: {id: "card:Filter > Show Morph Map"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - click: {id: "card:Filter > Show Curve"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - click: {id: "card:Filter > Show Curve"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - key: {keys: "shift+f10", target: "card:LFO > morphDot0"}
+  - wait: {settleMs: 300}
+  - key: {keys: up}   # Square map (this module)
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:LFO", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - key: {keys: "shift+f10", target: "card:LFO > morphDot0"}
+  - wait: {settleMs: 300}
+  - key: {keys: up}   # Square map (this module)
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:LFO", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - click: {id: "card:LFO > Show Morph Map"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:LFO", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
+  - click: {id: "card:LFO > Show Morph Map"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:LFO", morphRoomRequests: 1, morphGlideFrames: {atLeast: 5}, morphGlideLongestGapMs: {atMost: 60}}
