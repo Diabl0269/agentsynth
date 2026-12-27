@@ -19,6 +19,7 @@
 #include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 
 using namespace detail;
@@ -44,6 +45,16 @@ bool visibleUpTo(const juce::Component& card, const juce::Component& control) {
 
 // A slot per button: its place on the card, never 0 (the fallback's).
 int slotFor(juce::Rectangle<int> button) { return 1 + button.getX() + button.getY() * 4096; }
+
+// {that control, 0}, or the top of the wave's place when it is not on the card.
+std::optional<std::pair<juce::Rectangle<int>, int>>
+parkedHandlePlace(const juce::Component& card, synth::ui::SamplerChrome* chrome, const juce::Component* control) {
+    if (chrome == nullptr)
+        return std::nullopt;
+    if (control != nullptr)
+        return std::pair{card.getLocalArea(control, control->getLocalBounds()), 0};
+    return std::pair{juce::Rectangle<int>(), chrome->getStartHandle().getTrack().getY()};
+}
 } // namespace
 
 // {button or tile (card-local; empty: the fallback spot), fallback y} of a parked target. The tab button holding a knob
@@ -51,8 +62,11 @@ int slotFor(juce::Rectangle<int> button) { return 1 + button.getX() + button.get
 // the button is not on the card (a hidden pad).
 std::optional<std::pair<juce::Rectangle<int>, int>>
 ModuleComponent::parkedPlaceFor(const ModulationTarget& target) const {
-    if (const auto* handle = handleFor(target))
-        return handle->isOnWave() ? std::nullopt : parkedHandlePlace();
+    if (const auto* handle = dynamic_cast<const synth::ui::SampleRegionHandle*>(handleFor(target)))
+        return handle->isOnWave()
+                   ? std::nullopt
+                   : parkedHandlePlace(*this, dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome()),
+                                       parkedHandleControl());
     if (const auto* knob = tabbedKnobFor(target); knob != nullptr && !knob->isVisible())
         return parkedTabPlaceFor(*knob);
     if (!DrumKitModule::isPadParamId(target.paramId))

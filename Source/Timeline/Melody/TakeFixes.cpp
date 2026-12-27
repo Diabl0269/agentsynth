@@ -174,6 +174,9 @@ HumTake makeHumTake(std::vector<CutNote> notes, const MelodyOptions& options) {
     take.lengthBeats = options.lengthBeats;
     if (options.gridBeats > 0.0)
         take.settings.gridBeats = options.gridBeats;
+    // The take holds the notes as the audio is heard, so a later change of settings keeps the shift.
+    for (auto& note : notes)
+        note.midi += (float)options.transposeSemitones;
     if (options.mode == MelodyMode::SnapToKey) {
         take.settings.key = options.key.has_value() ? *options.key : detectHumKey(notes);
         take.settings.gridAmount = 1.0;

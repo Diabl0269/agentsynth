@@ -8,6 +8,7 @@
 #include <optional>
 #include <vector>
 
+class MacroCardComponent;
 class ModuleComponent;
 
 namespace synth::ui {

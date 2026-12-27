@@ -43,6 +43,10 @@ class ModDotPanelFrame;
 
 /** The amount a source added from the dot's panel starts at: a quarter way, clearly audible with room both ways. */
 inline constexpr float kModDotNewSourceDepth = 0.25f;
+/** That depth as the pointer's label says it: "+25%". */
+inline juce::String newSourceDepthText() {
+    return "+" + juce::String(juce::roundToInt(kModDotNewSourceDepth * 100.0f)) + "%";
+}
 
 class ModDotController {
 public:

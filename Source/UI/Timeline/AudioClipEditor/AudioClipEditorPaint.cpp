@@ -5,6 +5,7 @@
 
 #include "AudioClipEditorCutFade.h"
 #include "AudioClipEditorSelection.h"
+#include "Timeline/ClipPitch.h"
 
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FocusRing.h"
@@ -38,8 +39,10 @@ juce::String AudioClipEditorComponent::getAccessibilityValueText() const {
     const auto* c = clip();
     if (c == nullptr)
         return {};
+    const auto pitch =
+        c->pitchSemitones != 0.0 ? ", pitch " + synth::clipPitchSpeech(c->pitchSemitones) : juce::String();
     const auto part = selectedPart();
-    return c->name + ", " + headerReadout() +
+    return c->name + ", " + headerReadout() + pitch +
            (part.has_value()
                 ? ", selected beat " + juce::String(part->start + 1.0, 2) + " to " + juce::String(part->end + 1.0, 2)
                 : juce::String());
@@ -87,7 +90,12 @@ void AudioClipEditorComponent::paintHeader(juce::Graphics& g, const synth::Clip*
         return;
     auto header = juce::Rectangle<int>(0, 0, getWidth(), kToolbarHeight);
     header.removeFromLeft(kClipsBackSlotWidth);
+    const auto pitch = pitchSlot();
+    header.setRight(std::min(header.getRight(), pitch.getX()));
     auto readout = header.removeFromRight(std::min(kReadoutWidth, header.getWidth() / 2)).reduced(6, 0);
+    g.setColour(theme.colors.textMuted);
+    g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value, juce::Font::plain));
+    g.drawText("Pitch", pitch.withWidth(kPitchLabelWidth), juce::Justification::centredRight, false);
     paintClipEditorName(g, theme, header.withTrimmedLeft(3), c->name);
     g.setColour(theme.colors.textMuted);
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value, juce::Font::plain));

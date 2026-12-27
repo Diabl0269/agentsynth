@@ -29,4 +29,12 @@ struct ModDotPanelLaunch {
 ModDotPanelFrame* launchInFrame(std::unique_ptr<juce::Component> content, juce::Component& anchor,
                                 juce::Rectangle<int> anchorScreenBounds, const ModDotPanelLaunch& options);
 
+/** A row's curve box opens over the panel in `frame`, anchored to a chip in it: a press in the box leaves the panel
+ *  open, Esc takes the box first wherever the keyboard focus is, and the box never outlives the panel. */
+void letCurveBoxSitOver(ModDotPanelFrame& frame);
+
+/** True while something opened over a panel has the keys (a row's curve box, `picker`'s choice list, a question or
+ *  menu): the panel must not come to the front for them, which would cover it. `picker` may be null. */
+bool somethingOverPanelHoldsKeys(const ModDotCanvasPicker* picker);
+
 } // namespace synth::ui

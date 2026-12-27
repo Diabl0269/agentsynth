@@ -482,7 +482,7 @@ std::optional<juce::Point<float>> ModuleComponent::foldedJackCentre(int destChan
 }
 
 // The Sampler handle `target` drives, shown or not; null for any other target.
-const synth::ui::SampleRegionHandle* ModuleComponent::handleFor(const ModulationTarget& target) const {
+const juce::Slider* ModuleComponent::handleFor(const ModulationTarget& target) const {
     const auto* mb = dynamic_cast<const ModuleBase*>(module);
     const auto* param = mb != nullptr ? mb->parameterForModTarget(target) : nullptr;
     const int si = param != nullptr ? sliderParams.indexOf(const_cast<juce::RangedAudioParameter*>(param)) : -1;
@@ -505,16 +505,6 @@ juce::Component* ModuleComponent::parkedHandleControl() const {
     const bool onCard = control != nullptr && control->isVisible() &&
                         (control->getParentComponent() == this || control->getParentComponent()->isVisible());
     return onCard ? control : nullptr;
-}
-
-// {that control, 0}, or the top of the wave's place when it is not on the card.
-std::optional<std::pair<juce::Rectangle<int>, int>> ModuleComponent::parkedHandlePlace() const {
-    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
-    if (chrome == nullptr)
-        return std::nullopt;
-    if (const auto* control = parkedHandleControl())
-        return std::pair{getLocalArea(control, control->getLocalBounds()), 0};
-    return std::pair{juce::Rectangle<int>(), chrome->getStartHandle().getTrack().getY()};
 }
 
 // The knob `target` binds, shown or not, when it sits in a tab section; null for any other target. Only a bound

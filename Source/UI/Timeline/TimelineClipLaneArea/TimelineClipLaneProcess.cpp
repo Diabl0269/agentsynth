@@ -2,8 +2,10 @@
 
 #include "TimelineClipLaneProcess.h"
 
+#include "AppUndoManager.h"
 #include "ClipFadeGainHandles.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/ClipPitch.h"
 #include "Timeline/ZeroCrossing.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
@@ -16,12 +18,17 @@ namespace synth::ui {
 namespace {
 using clipprocess::kNormalizeActionId;
 using clipprocess::kNormalizeFallback;
+using clipprocess::kPitchDownActionId;
+using clipprocess::kPitchDownFallback;
+using clipprocess::kPitchUpActionId;
+using clipprocess::kPitchUpFallback;
 using clipprocess::kReverseActionId;
 using clipprocess::kReverseFallback;
 
 constexpr double kZeroWindowSeconds = 0.01;
 // Read in whole chunks, so one block serves a long drag instead of a read per mouse move.
 constexpr std::int64_t kZeroReadChunk = 1 << 16;
+constexpr double kPitchKeyStepSemitones = 1.0;
 } // namespace
 
 ClipProcess::ClipProcess(TimelineClipLaneArea& lane)
@@ -56,11 +63,78 @@ bool ClipProcess::run(bool reverse, const std::vector<synth::ClipId>& ids) {
 bool ClipProcess::reverseSelected() { return run(true, lane_.selection_.getSelected()); }
 bool ClipProcess::normalizeSelected() { return run(false, lane_.selection_.getSelected()); }
 
+// A change to every clip that can take one, as one undo step: `absolute` sets `value`, else adds it to each clip's own.
+// False when no clip can take one (the key falls through); true, with no undo step, when none would end up different.
+bool ClipProcess::applyPitch(const std::vector<synth::ClipId>& ids, double value, bool absolute) {
+    auto* doc = lane_.doc_;
+    if (doc == nullptr)
+        return false;
+    std::vector<std::pair<synth::ClipId, double>> changes;
+    const auto targets = processable(ids);
+    for (const auto id : targets) {
+        const double now = doc->getClip(id)->pitchSemitones;
+        const double next = synth::clampedClipPitch(absolute ? value : now + value);
+        if (synth::clipPitchCents(next) != synth::clipPitchCents(now))
+            changes.emplace_back(id, next);
+    }
+    if (targets.empty())
+        return false;
+    if (changes.empty())
+        return true; // at the end of the range: the key is spent, with no empty undo step
+    const auto mutate = [doc, changes] {
+        for (const auto& [id, pitch] : changes)
+            doc->setClipPitchSemitones(id, pitch);
+    };
+    if (auto* undo = lane_.getUndoManager(); undo != nullptr)
+        undo->recordTimelineChange(*doc, mutate);
+    else
+        mutate();
+    return true;
+}
+
+bool ClipProcess::nudgePitch(const std::vector<synth::ClipId>& ids, double delta) {
+    return applyPitch(ids, delta, false);
+}
+bool ClipProcess::setPitch(const std::vector<synth::ClipId>& ids, double semitones) {
+    return applyPitch(ids, semitones, true);
+}
+bool ClipProcess::nudgePitchSelected(double delta) { return nudgePitch(lane_.selection_.getSelected(), delta); }
+bool ClipProcess::resetPitchSelected() { return setPitch(lane_.selection_.getSelected(), 0.0); }
+
+// Up, Down and Reset for the clip menu, greyed (never hidden) with nothing to act on; Up and Down show their keys.
+void ClipProcess::addPitchMenuItems(juce::PopupMenu& menu, const std::vector<synth::ClipId>& ids) {
+    const auto targets = processable(ids);
+    const auto* doc = lane_.doc_;
+    const bool shifted = std::any_of(targets.begin(), targets.end(),
+                                     [doc](synth::ClipId id) { return doc->getClip(id)->pitchSemitones != 0.0; });
+    const auto add = [&](const char* text, const char* actionId, const juce::KeyPress& fallback, bool enabled,
+                         std::function<void()> action) {
+        juce::PopupMenu::Item item(text);
+        item.setEnabled(enabled);
+        if (actionId != nullptr) {
+            const auto bound = lane_.shortcuts_ != nullptr ? lane_.shortcuts_->getBinding(actionId) : fallback;
+            if (bound.isValid())
+                item.shortcutKeyDescription = bound.getTextDescriptionWithIcons();
+        }
+        item.action = std::move(action);
+        menu.addItem(item);
+    };
+    const bool any = !targets.empty();
+    add("Pitch up a semitone", kPitchUpActionId, kPitchUpFallback, any,
+        [this, ids] { nudgePitch(ids, kPitchKeyStepSemitones); });
+    add("Pitch down a semitone", kPitchDownActionId, kPitchDownFallback, any,
+        [this, ids] { nudgePitch(ids, -kPitchKeyStepSemitones); });
+    add("Reset pitch", nullptr, {}, shifted, [this, ids] { setPitch(ids, 0.0); });
+}
+
 // Greyed, not hidden, when nothing among the clips can be processed (a frozen track), so the items never move.
 void ClipProcess::addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked) {
-    if (!onReverse && !onNormalize)
-        return;
     const auto ids = lane_.clipsForMenuAction(clicked);
+    if (!onReverse && !onNormalize) {
+        menu.addSeparator();
+        addPitchMenuItems(menu, ids);
+        return;
+    }
     const bool canRun = !processable(ids).empty();
     menu.addSeparator();
     const auto add = [&](const char* text, const char* actionId, const juce::KeyPress& fallback, bool reverse) {
@@ -76,6 +150,7 @@ void ClipProcess::addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked) {
         add("Reverse", kReverseActionId, kReverseFallback, true);
     if (onNormalize)
         add("Normalize", kNormalizeActionId, kNormalizeFallback, false);
+    addPitchMenuItems(menu, ids);
 }
 
 // The keys act on the selected clips; false, so the key falls through, when none of them is an audio clip.
@@ -84,6 +159,10 @@ bool ClipProcess::handleKey(const juce::KeyPress& key) {
         return reverseSelected();
     if (lane_.matchesClipAction(key, kNormalizeActionId, kNormalizeFallback))
         return normalizeSelected();
+    if (lane_.matchesClipAction(key, kPitchUpActionId, kPitchUpFallback))
+        return nudgePitchSelected(kPitchKeyStepSemitones);
+    if (lane_.matchesClipAction(key, kPitchDownActionId, kPitchDownFallback))
+        return nudgePitchSelected(-kPitchKeyStepSemitones);
     return false;
 }
 
@@ -143,6 +222,32 @@ synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<in
     return look;
 }
 
+void ClipProcess::paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect) {
+    if (clip.assetRef.isEmpty())
+        return;
+    const auto paintTag = [&](double semitones, float alpha) {
+        if (synth::clipPitchCents(semitones) == 0 || alpha <= 0.0f)
+            return;
+        const auto tag = synth::clipPitchText(semitones);
+        const int width = (int)std::ceil(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), tag)) + 2;
+        const auto bounds = ClipFadeGainHandles::pitchTagBounds(rect, width);
+        if (bounds.isEmpty())
+            return;
+        juce::Graphics::ScopedSaveState state(g);
+        g.beginTransparencyLayer(alpha);
+        g.drawText(tag, bounds, juce::Justification::bottomRight, false);
+        g.endTransparencyLayer();
+    };
+    const auto* from = morph_.from(clip.id);
+    if (from == nullptr || from->pitchSemitones == clip.pitchSemitones) {
+        paintTag(clip.pitchSemitones, 1.0f);
+        return;
+    }
+    const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
+    paintTag(from->pitchSemitones, old);
+    paintTag(clip.pitchSemitones, 1.0f - old);
+}
+
 void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
                                 juce::Rectangle<int> restingRect, juce::Colour onLane) {
     const auto drawn = drawnWindow(clip, rect, restingRect);
@@ -153,7 +258,9 @@ void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce
     };
     morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
     const auto* from = morph_.from(clip.id);
-    if (from == nullptr) {
+    // A pitch-only change leaves the picture as it is: only the tag fades (paintPitchTag).
+    if (from == nullptr || (from->assetRef == drawn.assetRef && from->sourceStartSeconds == drawn.sourceStartSeconds &&
+                            from->gainDb == drawn.gainDb)) {
         paintLook(drawn);
         return;
     }

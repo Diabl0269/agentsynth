@@ -52,7 +52,6 @@ class MorphShapesCard;       // Forward declaration — see MorphShapesCard/Morp
 class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
-class SampleRegionHandle;    // Forward declaration — see SamplerChrome/SampleRegionHandle.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
 class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
@@ -245,10 +244,9 @@ private:
     std::optional<juce::Point<float>> knobAnchorForVisibleInputJack(int index) const;
     const juce::Component* moreRowButtonForKnobOnlyJack(int index) const;
     const juce::Slider* tabbedKnobFor(const ModulationTarget& target) const; // shown or not; null when untabbed
-    const synth::ui::SampleRegionHandle* handleFor(const ModulationTarget& target) const; // null when not one
+    const juce::Slider* handleFor(const ModulationTarget& target) const;     // a Sampler handle; null otherwise
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedPlaceFor(const ModulationTarget& target) const;
     juce::Component* parkedHandleControl() const; // where a handle cable parks; null when not on the card
-    std::optional<std::pair<juce::Rectangle<int>, int>> parkedHandlePlace() const;
     std::optional<juce::Point<float>> offWaveHandleJack(int index) const; // a handle's jack while it has no handle
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedTabPlaceFor(const juce::Slider& knob) const;
     // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
@@ -279,6 +277,8 @@ public:
      *  is the RAW channel). Not part of getPortForPoint: a press on a knob must keep starting a value drag, so this
      *  is consulted only while a cable is in flight and no real jack was hit. */
     std::optional<Port> getModTargetPortForPoint(juce::Point<int> localPoint) const;
+    /** Every knob that function answers for, on show now, each once. */
+    std::vector<Port> modTargetPorts() const;
 
     /** Highlights a knob as the pending modulation drop target (-1 clears); true when the highlight changed. */
     bool setModDropTargetChannel(int channelIndex);
