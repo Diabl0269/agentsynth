@@ -1,7 +1,7 @@
 """The equality half of the runner's `expect` step: one getState field against a wanted value.
 
-A wanted value is a plain value, `{remembered: name}` (what a `remember` step kept) or `{differsFrom: name}` (anything
-but what it kept, for a display that must have moved).
+A wanted value is a plain value, `{remembered: name}` (what a `remember` step kept), `{differsFrom: name}` (anything
+but what it kept, for a display that must have moved), or `{atLeast: n}` / `{atMost: n}` (a measured number).
 """
 
 from agentsynth_testmode import TestModeError
@@ -22,6 +22,12 @@ def compare_field(component, field, want, got, remembered):
     if isinstance(want, dict) and "differsFrom" in want:
         if got == kept.get(want["differsFrom"], object()):
             return "%s of %r: expected it to move, still %r" % (field, component, got)
+        return None
+    if isinstance(want, dict) and ("atLeast" in want or "atMost" in want):
+        low, high = want.get("atLeast"), want.get("atMost")
+        number = isinstance(got, (int, float)) and not isinstance(got, bool)
+        if not number or (low is not None and got < low) or (high is not None and got > high):
+            return "%s of %r: expected %r, got %r" % (field, component, want, got)
         return None
     if isinstance(want, dict) and "remembered" in want:
         if want["remembered"] not in kept:
