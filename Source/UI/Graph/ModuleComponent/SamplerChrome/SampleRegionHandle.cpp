@@ -219,9 +219,11 @@ void SampleRegionHandle::cancelDrag() {
 void SampleRegionHandle::mouseDown(const juce::MouseEvent& e) {
     if (claimMouseDown(e) || e.mods.isPopupMenu() || (refusesEdit && refusesEdit()))
         return;
+    const auto pointer = e.position + getPosition().toFloat(); // before landing: a glide in progress moves the handle
+    landGlide();
     dragStartValue_ = getValue();
-    fine_.begin(e.position + getPosition().toFloat());
-    grabOffset_ = e.position.x + (float)getX() - lineX();
+    fine_.begin(pointer);
+    grabOffset_ = pointer.x - lineX();
     drag_.emplace(*this);
     repaint();
 }
