@@ -8,6 +8,7 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include <cmath>
 #include <functional>
 #include <map>
@@ -47,8 +48,8 @@ public:
         const synth::TimelineDoc& doc,
         const std::function<bool(const synth::Clip&)>& gainEases = [](const synth::Clip&) { return false; }) {
         bool started = false;
-        for (const auto& track : doc.getTracks())
-            for (const auto& clip : track.clips) {
+        for (const auto& row : everyClipRowOf(doc))
+            for (const auto& clip : *row.clips) {
                 const auto seen = drawn_.find(clip.id.value);
                 if (clip.assetRef.isEmpty() || seen == drawn_.end() || seen->second.assetRef.isEmpty())
                     continue;

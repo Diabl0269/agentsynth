@@ -155,7 +155,8 @@ has a lane.
 [the track plays](#which-track-a-lane-lands-on), grouped by module title, plus that module set's hosted-plugin
 parameters and active Channel Strip send slots (the existing "Add lane..." sources, filtered to those
 nodes). Hidden plumbing is never offered: Attenuverter, macro port nodes, and the Track In / Track Audio
-sources. A parameter that already has a lane is left out. For the Patch section the list is the
+sources. A parameter that already has a lane is left out, and so is one that does nothing until a switch on its
+module is on (`ModuleBase::isParameterIdle`: an EQ band's threshold, ratio and so on while its Dynamic is off). For the Patch section the list is the
 modules **no** single track plays (a shared effect, the master bus, an unconnected module).
 
 **What a pick does**: `TrackHeaderHost::addAutomationLane(TrackId, AutomatableParameter)` creates the lane
@@ -596,7 +597,8 @@ A lane sits where its module sits: on the track that plays the module, else on t
    strip, the group is the one's whose Track In is in it, else the first in timeline order.
 2. **Cables.** Else a module one track plays belongs to it: what its start node (Track In / Track Audio)
    reaches, plus feeders whose owned cable neighbours all belong to it, never through a sink (Master, Audio
-   Output, bus strip). What a note source no track reaches plays on its own is not adopted as a feeder.
+   Output, bus strip) and never into a sidechain key (a kick that ducks a bass does not play it; what only feeds a
+   key joins the track it keys). What a note source no track reaches plays on its own is not adopted as a feeder.
 3. **Patch.** Everything else: a **voice** (what one unowned Sequencer alone reaches), **Shared** (two voices
    or two tracks play it), or the **Master** / bus it is. Modules no start reaches are grouped by cables.
 

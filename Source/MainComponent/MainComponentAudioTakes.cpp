@@ -104,9 +104,9 @@ bool loopWasOnAt(const AudioTake& take, const TakeResult& result, double sourceS
     return before % 2 == 0;
 }
 
-// A recording that rolled over the loop keeps every pass as a take of one set on its track, the comp starting as the
-// latest pass everywhere; past what a set holds, the oldest passes are left out (their audio stays in the file). False
-// for a recording of one pass, which commits the plain clip it always did.
+// Every pass of a recording that rolled over the loop goes on a take lane of its own, down from the picked lane, and
+// the track plays the latest; past what a track holds, the oldest passes are left out (their audio stays in the file).
+// False for one pass with no lane picked, which commits a plain clip on the track.
 bool addPassesAsTakes(synth::TimelineDoc& doc, const AudioTake& take, const TakeResult& result,
                       const synth::TakePlacement& placement) {
     const auto* map = &take.captureTempoMap;
@@ -115,14 +115,13 @@ bool addPassesAsTakes(synth::TimelineDoc& doc, const AudioTake& take, const Take
         placement.clipStartBeat, placement.clipLengthBeats, placement.sourceStartSeconds, take.captureLooping,
         take.captureLoopStartBeat, take.captureLoopEndBeat, secondsPerBeat, detail::kMinAudioClipLengthBeats, map,
         [&](double sourceSeconds) { return loopWasOnAt(take, result, sourceSeconds); });
-    if (passes.size() < 2)
+    if (passes.size() < 2 && take.lane == synth::TakeLaneId{})
         return false;
-    if (passes.size() > (std::size_t)synth::TakeSet::kMaxTakes)
-        passes.erase(passes.begin(), passes.end() - synth::TakeSet::kMaxTakes);
+    const auto lane = doc.settleRow({take.track, take.lane}).lane;
     std::vector<synth::Take> takes;
     for (const auto& pass : passes)
         takes.push_back({take.assetRef, pass.sourceStartSeconds, pass.startBeat, pass.lengthBeats, {}});
-    return synth::addTakeSet(doc, take.track, std::move(takes), secondsPerBeat, map) > 0;
+    return synth::addTakes(doc, take.track, std::move(takes), {secondsPerBeat, map}, lane);
 }
 
 } // namespace
@@ -213,6 +212,7 @@ bool MainComponent::resolveAudioTakes(std::vector<AudioTake>& takes, juce::Strin
             continue;
         AudioTake take;
         take.track = track.id;
+        take.lane = timelinePanel.recordLaneFor(track.id);
         const auto& input = track.audioInput;
         if (input.kind == synth::AudioInputChoice::Kind::None) {
             problems.add(track.name + " has no input - pick one in the side pane");
@@ -394,6 +394,7 @@ void MainComponent::updateLiveRecordingStrips(double currentBeat) {
         synth::ui::TimelineClipLaneArea::LiveRecordingInfo info;
         info.active = true;
         info.track = take.track;
+        info.lane = take.lane;
         info.punchBeat = std::max(take.punchInBeat, take.punchStartBeat);
         info.currentBeat = std::min(currentBeat, take.punchOutBeat); // a punched strip stops growing at its range's end
         info.numChannels = take.numChannels;
@@ -464,10 +465,6 @@ namespace {
 // A clip that makes a sound on its own: not muted, and audio.
 bool isPlayable(const synth::Clip& clip) { return !clip.muted && clip.assetRef.isNotEmpty(); }
 
-bool isCompClip(const synth::TakeSet& set, const synth::Clip& clip) {
-    return synth::isCompClipOf(set, clip.assetRef, clip.startBeat);
-}
-
 // The stretch of `track`'s playable clips that `wanted` accepts, or none.
 template <typename Wanted>
 std::optional<Span> spanOfClips(const synth::Track& track, Span::Source source, Wanted&& wanted) {
@@ -491,10 +488,8 @@ std::optional<Span> MainComponentMakeASound::spanOfTrack(MainComponent& mc, synt
     if (track == nullptr || track->kind != synth::TrackKind::Audio)
         return std::nullopt;
     // A comped track means its comp; other clips beside it are left out.
-    const auto comp = spanOfClips(*track, Span::Source::Comp, [track](const synth::Clip& clip) {
-        return std::any_of(track->takeSets.begin(), track->takeSets.end(),
-                           [&clip](const synth::TakeSet& set) { return isCompClip(set, clip); });
-    });
+    const auto comp = spanOfClips(*track, Span::Source::Comp,
+                                  [track](const synth::Clip& clip) { return synth::comesFromTakeLane(*track, clip); });
     if (comp)
         return comp;
     return spanOfClips(*track, Span::Source::Track, [](const synth::Clip&) { return true; });
@@ -503,12 +498,12 @@ std::optional<Span> MainComponentMakeASound::spanOfTrack(MainComponent& mc, synt
 std::optional<Span> MainComponentMakeASound::spanOfClip(MainComponent& mc, synth::ClipId clipId) {
     const auto* clip = mc.timelineDoc.getClip(clipId);
     const auto* track = clip != nullptr ? mc.timelineDoc.getTrackForClip(clipId) : nullptr;
-    if (track == nullptr || track->kind != synth::TrackKind::Audio || clip->assetRef.isEmpty())
+    if (track == nullptr || track->kind != synth::TrackKind::Audio || clip->assetRef.isEmpty() ||
+        mc.timelineDoc.getRowForClip(clipId).isLane()) // a sound is made from what the track plays
         return std::nullopt;
-    for (const auto& set : track->takeSets)
-        if (isCompClip(set, *clip))
-            return spanOfClips(*track, Span::Source::Comp,
-                               [&set](const synth::Clip& each) { return isCompClip(set, each); });
+    if (synth::comesFromTakeLane(*track, *clip))
+        return spanOfClips(*track, Span::Source::Comp,
+                           [track](const synth::Clip& each) { return synth::comesFromTakeLane(*track, each); });
     return Span{track->id, clip->startBeat, clip->startBeat + clip->lengthBeats, Span::Source::Clip};
 }
 
@@ -643,13 +638,23 @@ std::vector<std::int64_t> compEdgeFrames(const synth::Track& track, const synth:
     if (span.source != Span::Source::Comp)
         return frames;
     const double from = tempo.secondsFromBeat(span.startBeat);
-    for (const auto& set : track.takeSets) {
-        if (set.soloTake >= 0 || set.comp.size() < 2)
+    if (track.soloLane.isValid())
+        return frames;
+    const auto addEdge = [&](double beat) {
+        if (beat > span.startBeat && beat < span.endBeat)
+            frames.push_back((std::int64_t)std::llround((tempo.secondsFromBeat(beat) - from) * rate));
+    };
+    std::optional<double> lastEnd;
+    for (const auto& clip : track.clips) {
+        if (!synth::comesFromTakeLane(track, clip))
             continue;
-        for (const auto& segment : set.comp)
-            for (const double beat : {segment.startBeat, segment.endBeat})
-                if (beat > span.startBeat && beat < span.endBeat)
-                    frames.push_back((std::int64_t)std::llround((tempo.secondsFromBeat(beat) - from) * rate));
+        if (lastEnd && *lastEnd >= clip.startBeat) { // a seam: its middle, once
+            addEdge((*lastEnd + clip.startBeat) / 2.0);
+        } else if (lastEnd) {
+            addEdge(*lastEnd);
+            addEdge(clip.startBeat);
+        }
+        lastEnd = clip.startBeat + clip.lengthBeats;
     }
     return frames;
 }

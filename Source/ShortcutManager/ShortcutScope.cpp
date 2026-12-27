@@ -93,6 +93,7 @@ const std::vector<Row>& rows() {
              "timelineMakeSound",
              "timelineCompBar",
              "timelineKeepComposite",
+             "timelineInsertTakeLane",
              "timelineClipDuplicateLinked",
              "timelineSplitAtPlayhead",
              "timelineRenderToAudioTrack",

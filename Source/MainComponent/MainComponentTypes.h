@@ -78,6 +78,7 @@ struct AudioTake {
     int firstChannel = 0;             // Input only: 0-based device input
     int numChannels = 2;              // channels in the WAV
     synth::TrackId track;             // the armed Audio track the clip lands on
+    synth::TakeLaneId lane;           // the take lane picked to record into (the empty one too), else invalid
     double punchInBeat = 0.0;         // earliest beat the committed clip may start at
     // A punch range (docs/timeline/punch.md): the earliest beat the clip may start at (punchInBeat above only ends the
     // count-in) and the latest it may end at; with it the range replaces what the track's clips held there. Infinity:

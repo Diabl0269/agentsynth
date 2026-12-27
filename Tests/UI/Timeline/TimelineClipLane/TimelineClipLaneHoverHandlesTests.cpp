@@ -239,3 +239,34 @@ TEST(ClipHoverHandles, AMidiClipAndAFrozenTracksClipShowNone) {
     bed.hover(bed.bodyOf(bed.clip));
     EXPECT_EQ(bed.handles().shownAmount(bed.clip), 0.0f);
 }
+
+// A take lane's clip is an ordinary clip: its handles show on hover, drag, and glide back on undo like a track's.
+TEST(ClipHoverHandles, ATakeLaneClipHasTheSameHandlesAndUndoGlide) {
+    HoverBed bed;
+    const FadesOnForTest motion(false);
+    const auto takeLane = bed.doc.addTakeLane(bed.track);
+    bed.lane.setTrackExtraHeights({2 * bed.lane.getRowHeight()});
+    bed.lane.setTakeLaneHeights(
+        {{synth::ui::LaneSlot(bed.lane.getRowHeight()), synth::ui::LaneSlot(bed.lane.getRowHeight())}});
+    const auto take = bed.doc.addClip(synth::ClipRow{bed.track, takeLane}, 0.0, 8.0, "Take");
+    bed.doc.setClipAsset(take, "Audio/take.wav", 0.0);
+    bed.handles().forceGlideForTest(true);
+    bed.lane.refreshFromDoc();
+
+    bed.hover(bed.bodyOf(take));
+    EXPECT_EQ(bed.handles().hoveredClip(), take);
+    const auto from = bed.lineOf(take);
+    bed.press(from);
+    ASSERT_EQ(bed.handles().getActiveHandleForTest(), HoverHandle::Gain);
+    bed.drag(from.translated(0.0f, -24.0f), from);
+    bed.release(from.translated(0.0f, -24.0f), from);
+    bed.lane.refreshFromDoc();
+    ASSERT_GT(bed.stored(take).gainDb, 0.0);
+
+    ASSERT_TRUE(bed.undo.undo());
+    bed.lane.refreshFromDoc();
+    EXPECT_EQ(bed.stored(take).gainDb, 0.0);
+    EXPECT_TRUE(bed.handles().isGliding());
+    bed.handles().stepGlideForTest(400.0);
+    EXPECT_NEAR(bed.handles().valuesFor(bed.stored(take)).gainDb, 0.0, 1e-6);
+}

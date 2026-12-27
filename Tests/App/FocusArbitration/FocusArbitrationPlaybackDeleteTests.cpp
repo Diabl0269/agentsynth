@@ -203,3 +203,18 @@ TEST_F(FocusArbitrationTest, ClipKeyboardKeysFallThroughTheGlobalHandlerAndReach
     EXPECT_TRUE(panel.handleRootFocusKey(right));
     EXPECT_EQ(panel.getClipLaneArea().getKeyboardClip(), clip);
 }
+
+// A press on the ruler leaves the keys on the panel root with the clips still selected.
+TEST_F(FocusArbitrationTest, DeleteFromThePanelRootRemovesTheSelectedClip) {
+    MainComponent mc(std::make_unique<FocusMockProvider>());
+    auto& doc = mc.getTimelineDoc();
+    const auto track = doc.addTrack(synth::TrackKind::Midi, "Lead 1");
+    const auto clip = doc.addClip(track, 0.0, 4.0, "Lead");
+    auto& panel = mc.getTimelinePanel();
+    const juce::KeyPress backspace(juce::KeyPress::backspaceKey);
+
+    EXPECT_FALSE(panel.handleRootFocusKey(backspace)) << "nothing selected: the key is not ours";
+    panel.getClipLaneArea().setKeyboardClip(clip);
+    EXPECT_TRUE(panel.handleRootFocusKey(backspace));
+    EXPECT_EQ(doc.getClip(clip), nullptr);
+}

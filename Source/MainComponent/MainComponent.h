@@ -659,7 +659,7 @@ private:
     // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
-    void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
+    void importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
     friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
     friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step

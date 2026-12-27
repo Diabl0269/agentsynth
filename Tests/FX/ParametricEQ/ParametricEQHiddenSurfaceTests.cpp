@@ -98,6 +98,20 @@ TEST(ParametricEQSurfaces, TheAutomationPickerOffersEveryBand) {
     for (int b = 1; b <= ParametricEQModule::kMaxBands; ++b)
         for (const char* field : {"Freq", "Gain", "Q"})
             EXPECT_TRUE(offered.contains("band" + juce::String(b) + field)) << b << field;
+
+    // A band's dynamic settings join the list once it is dynamic: 24 bands of them would bury the rest.
+    const auto dynamicRows = [&] {
+        juce::StringArray rows;
+        for (const auto& p : mc.getAutomatableParametersForTest(track.id))
+            if (p.nodeUuid == eqUuid && !offered.contains(p.paramId))
+                rows.add(p.paramId);
+        return rows.joinIntoString(" ");
+    };
+    for (const char* field : {"Start", "Thresh", "Ratio", "Attack", "Release", "KeyFreq", "KeyQ"})
+        EXPECT_FALSE(offered.contains("band2" + juce::String(field))) << field;
+    auto& eq = *dynamic_cast<ParametricEQModule*>(eqNode->getProcessor());
+    boolParamById(eq, "band2Dyn")->setValueNotifyingHost(1.0f);
+    EXPECT_EQ(dynamicRows(), "band2Start band2Thresh band2Ratio band2Attack band2Release band2KeyFreq band2KeyQ");
 }
 
 // A band past the first four is a reviewable line in a patch diff like any other.

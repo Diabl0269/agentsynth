@@ -242,7 +242,7 @@ private:
     void paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects, juce::Colour line,
                          float band) const;
     void paintReadout(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects) const;
-    const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
+    const std::vector<synth::CrossfadeFades>& crossfadeOf(const std::vector<synth::Clip>& row);
 
     std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
     Host& host_;
@@ -263,7 +263,7 @@ private:
     std::unique_ptr<GlideState> glide_;
     std::unique_ptr<HoverState> hover_; // made when first asked for
     int grabDx_ = 0;                    // px from the grabbed fade's end to the pointer at the press
-    std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
+    std::map<const synth::Clip*, std::vector<synth::CrossfadeFades>> crossfades_; // per row, rebuilt each paint
 };
 
 } // namespace synth::ui

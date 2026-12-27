@@ -247,14 +247,21 @@ TEST(ParametricEQSavedModel, ParametersAreAppendedAfterPanSoOldIndicesHold) {
     EXPECT_EQ(ids.indexOf("band24Q"), pan + 80);
     EXPECT_EQ(ids.indexOf("band1Type"), pan + 81);
     EXPECT_EQ(ids.indexOf("band1Slope"), pan + 82);
-    EXPECT_EQ(ids.indexOf("band24Slope"), ids.size() - 1);
-    EXPECT_EQ(ids.size(), pan + 1 + 80 + 48);
+    EXPECT_EQ(ids.indexOf("band24Slope"), pan + 80 + 48);
+    // Then the dynamic settings, all of band 1, then band 2, in this order for good.
+    const juce::StringArray dynamics{"Dyn",  "Start",  "Thresh",      "Ratio",   "Attack", "Release",
+                                     "When", "Listen", "ListenRange", "KeyFreq", "KeyQ"};
+    for (int band = 0; band < ParametricEQModule::kMaxBands; ++band)
+        for (int i = 0; i < dynamics.size(); ++i)
+            EXPECT_EQ(ids[pan + 129 + band * dynamics.size() + i], bandId(band, dynamics[i]));
+    EXPECT_EQ(ids.size(), pan + 129 + 264);
 }
 
 TEST(ParametricEQSavedModel, EveryBandParameterIsExposedOnEverySurface) {
     ParametricEQModule eq;
     for (int b = 1; b <= ParametricEQModule::kMaxBands; ++b)
-        for (const char* suffix : {"On", "Freq", "Gain", "Q", "Type", "Slope"})
+        for (const char* suffix : {"On", "Freq", "Gain", "Q", "Type", "Slope", "Dyn", "Start", "Thresh", "Ratio",
+                                   "Attack", "Release", "When", "Listen", "ListenRange", "KeyFreq", "KeyQ"})
             EXPECT_TRUE(eq.isParameterExposed("band" + juce::String(b) + suffix)) << b << suffix;
 }
 

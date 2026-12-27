@@ -45,12 +45,15 @@ juce::String busFallbackName(juce::AudioProcessorGraph& graph, juce::AudioProces
 
 // ---- Sends ---------------------------------------------------------------------------------------
 
-/** What a send slot feeds: a strip's main input, or (`key`) a module's Key input. */
+/** What a send slot feeds: a strip's main input, or (`key`) one of a module's Key inputs (`keyIndex` 0 = the first). */
 struct SendTarget {
     juce::AudioProcessorGraph::NodeID node;
     bool key = false;
+    int keyIndex = 0;
     bool isValid() const noexcept { return node != juce::AudioProcessorGraph::NodeID{}; }
-    bool operator==(const SendTarget& other) const noexcept { return node == other.node && key == other.key; }
+    bool operator==(const SendTarget& other) const noexcept {
+        return node == other.node && key == other.key && keyIndex == other.keyIndex;
+    }
     bool operator!=(const SendTarget& other) const noexcept { return !(*this == other); }
 };
 
@@ -68,8 +71,9 @@ SendTarget resolveSendTarget(juce::AudioProcessorGraph& graph, const ConnectionI
 juce::AudioProcessorGraph::NodeID findKeyTargetChannel(juce::AudioProcessorGraph& graph,
                                                        juce::AudioProcessorGraph::NodeID module);
 
-/** "Key: <module title> on <channelName>", or "Key: <module title>" when `channelName` is empty. */
-juce::String keySendTargetName(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID module,
+/** "Key: <module title> on <channelName>", or "Key: <module title>" when `channelName` is empty; a module with
+ *  several keys reads "Key 2: ...". */
+juce::String keySendTargetName(juce::AudioProcessorGraph& graph, const SendTarget& target,
                                const juce::String& channelName);
 
 /** Display name of a strip send target ("No target" when invalid). `macros` may be null. */
@@ -84,13 +88,17 @@ juce::String sendTargetName(juce::AudioProcessorGraph& graph, const MacroSet* ma
 juce::String describeSendSlotLabel(juce::AudioProcessorGraph& graph, const MacroSet* macros,
                                    juce::AudioProcessorGraph::NodeID sourceStrip, int slot);
 
+/** True when `sourceStrip` is a strip and may feed `target`, which exists and never reaches back to it. Pure query. */
+bool isSendTargetLegal(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID sourceStrip,
+                       const SendTarget& target);
+
 /** Every OTHER strip `sourceStrip` may legally send to (no cycle), ascending NodeID. Pure query. */
 std::vector<juce::AudioProcessorGraph::NodeID> enumerateSendTargets(juce::AudioProcessorGraph& graph,
                                                                     juce::AudioProcessorGraph::NodeID sourceStrip);
 
-/** Every module with a Key (PortRole::Sidechain) input `sourceStrip` may legally key, ascending NodeID. */
-std::vector<juce::AudioProcessorGraph::NodeID> enumerateKeySendTargets(juce::AudioProcessorGraph& graph,
-                                                                       juce::AudioProcessorGraph::NodeID sourceStrip);
+/** Every Key (PortRole::Sidechain) input with a jack that `sourceStrip` may legally key, ascending NodeID, then key. */
+std::vector<SendTarget> enumerateKeySendTargets(juce::AudioProcessorGraph& graph,
+                                                juce::AudioProcessorGraph::NodeID sourceStrip);
 
 /** Activates the lowest free slot and wires it into strip `target`. Slot index, or -1 with NOTHING changed. */
 int addSend(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID sourceStrip,

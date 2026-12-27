@@ -267,6 +267,13 @@ void ModuleComponent::updateDualIOTooltip() {
 }
 
 void ModuleComponent::applyDualIOLayoutChange() {
+    glidePortLayout([this] {
+        updateDualIOTooltip();
+        owner.completeStereoPairConnections(this);
+    });
+}
+
+void ModuleComponent::glidePortLayout(const std::function<void()>& rewire) {
     if (module == nullptr)
         return;
 
@@ -277,8 +284,8 @@ void ModuleComponent::applyDualIOLayoutChange() {
     if (glide != nullptr)
         glide->captureBefore();
     captureLogicalPortMaps();
-    updateDualIOTooltip();
-    owner.completeStereoPairConnections(this);
+    if (rewire)
+        rewire();
     if (!updateLayoutGliding())
         owner.handleModuleResized(this);
     if (glide != nullptr)

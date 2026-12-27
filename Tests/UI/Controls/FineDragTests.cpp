@@ -283,7 +283,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
-    {"TakeBody", "sweeps a bar range to play from this take, no value is dragged"},
+    {"TakeHeader", kReorder},
     {"TimelineSectionStrip", kReorder},
     {"CurveEditorComponent", kPoints},
     {"MorphMap", kPoints},

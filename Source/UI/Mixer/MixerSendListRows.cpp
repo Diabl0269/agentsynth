@@ -1,6 +1,7 @@
 // Concern: MixerSendList's keyboard row focus -- scrolling a focused row into view, its screen-reader
 // text, the level nudge behind Left and Right, and the tooltip for each part of a row.
 #include "AppUndoManager.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "MixerDbAccessibilityText.h"
 #include "MixerRowLookGlide.h"
 #include "MixerRowReveal.h"

@@ -136,7 +136,7 @@ McpToolResult McpPatchTools::callTool(const juce::String& name, const juce::var&
     if (name == kGetModuleCatalog)
         return withinLimit(moduleCatalog(arguments.getProperty("types", {})));
     if (name == kGetPatchSchema)
-        return withinLimit({false, juce::JSON::toString(AIStateMapper::getPatchSchema())});
+        return withinLimit({false, juce::JSON::toString(AIStateMapper::getPatchSchema(), true)});
     if (name == kApplyPatch)
         return withinLimit(applyPatch(arguments));
     if (askTarget_ != nullptr && isAskTool(name))
