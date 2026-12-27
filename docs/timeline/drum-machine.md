@@ -490,9 +490,16 @@ selection, then closes the grid). Removing a drum's row drops its steps from it.
 |---|---|
 | Cmd+A | Selects every step |
 | Cmd+C / Cmd+X | Copies / cuts the selection, else the focused step |
-| Cmd+V | Pastes at the focused step's column, each hit on the drum it came from |
+| Cmd+V | Pastes at the focused step, moved as many drums up or down as the focus has moved since copying |
 | Cmd+D | Copies the selection right after itself (the box's whole width, empty steps included) and selects the copy, so pressing again carries on |
 | Delete | Removes the selection's hits, else the focused step's |
+
+**Where a paste lands.** The clipboard remembers the drum the focus stood on. A paste moves every hit by the rows between
+that drum and the focused one, so moving only sideways keeps the hits on their own drums, and a box copied downward
+keeps its place. A hit pushed above the first drum or below the last is left out, and the announcement (also in the
+status bar) says how many, or that nothing was pasted. The move is none when the copied drum has no row any more.
+Another clip opens with the focus on the copied drum, when it has a row there. Paste and Cmd+D leave the focus on its
+row, so pressing again never drifts. Guard: `DrumMachinePasteFocusTests.cpp`; scenario `drum-paste-follows-focus.yaml`.
 
 Option-drag, paste and Cmd+D place copies the same way (`DrumMachineClipboard.cpp`):
 

@@ -302,7 +302,8 @@ public:
     bool canCopySelection() const;
     bool canPasteSelection() const;
     /** Each acts on the selection, else the focus cell, and returns false when it changed nothing. Paste lands on the
-     *  focused step; duplicate lands right after the block. */
+     *  focused step, as many drums up or down as the focus moved since the copy; duplicate lands right after the
+     *  block on its own drums. */
     bool copySelection();
     bool cutSelection();
     bool pasteSelection();
@@ -701,8 +702,10 @@ private:
     // DrumMachineClipboard.cpp
     DrumCopyBlock captureBlock(const std::set<drumgrid::CellKey>& cells) const;
     DrumCopyPlan planCopies(const DrumCopyBlock& block, double anchorBeat, int rowDelta) const;
+    int pasteRowDelta(const DrumCopyBlock& block) const;
+    void focusCopiedDrum();
     int applyCopies(const DrumCopyPlan& plan, bool fromDrag);
-    void selectPlacedCopy(const DrumCopyPlan& plan);
+    void selectPlacedCopy(const DrumCopyPlan& plan, bool keepRow);
     void beginCopyDrag(Cell cell, juce::Point<int> pos);
     double copyDragBeat(const Gesture& drag) const;
     void updateCopyDrag(juce::Point<int> pos);

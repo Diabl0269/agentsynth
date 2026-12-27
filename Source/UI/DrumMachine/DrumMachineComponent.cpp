@@ -278,6 +278,7 @@ void DrumMachineComponent::openClip(synth::ClipId id) {
     showGridChoice();
     fitViewToClip();
     layoutRows();
+    focusCopiedDrum();
     refreshGroove();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);

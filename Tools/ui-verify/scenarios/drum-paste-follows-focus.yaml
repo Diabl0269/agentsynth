@@ -1,0 +1,68 @@
+# Paste in the drum machine put the hits back on the rows they were copied from, however far down the keys had moved.
+#
+# What a user does:
+#   1. Opens the drum machine and puts a hit on the top drum at step 1 and one on the drum below at step 2.
+#   2. Selects both with Shift+arrows (the focus ends on the lower drum) and presses Cmd+C.
+#   3. Moves three rows down and four steps right with the arrow keys and presses Cmd+V: the hits land three rows
+#      down, at that step, keeping their spacing. Pressing Cmd+V again changes nothing.
+#   4. Cmd+Z once takes the whole paste back.
+#   5. Moves only right from the copy and pastes: the hits stay on their own drums.
+# Step n is at x = 132 + 79.25 * (n + 0.5); the first row is at y = 62 and rows are 24 px apart.
+motion: true
+pop_check: {undo: false}   # the scenario tests undo itself and needs the undo history untouched
+record: true
+save_project: drum paste follows focus
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - click: {id: timelineDrumMachine, x: 251, y: 86}
+  - wait: {}
+  - expect: {id: drumMachineState, hits: "36:0;38:1"}
+  - key: {keys: up}
+  - key: {keys: home}
+  - key: {keys: shift+right}
+  - key: {keys: shift+down}
+  - key: {keys: cmd+c}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, focusRow: 4, focusStep: 5}
+  - mark: {check: 1, name: focus-moved-before-paste}
+  - slowMotion: {factor: 4}
+  - glide: {name: paste-lands-on-the-focus, frames: 14, do: {key: {keys: cmd+v}}}
+  - wait: {settleMs: 900}
+  - slowMotion: {factor: 1}
+  - expect: {id: drumMachineState, hits: "36:0;38:1;42:5;46:6", within_ms: 1500}
+  - mark: {check: 1, name: pasted-three-rows-down}
+  - key: {keys: cmd+v}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0;38:1;42:5;46:6", focusRow: 4}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0;38:1", within_ms: 1500}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - key: {keys: shift+right}
+  - key: {keys: shift+down}
+  - key: {keys: cmd+c}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: cmd+v}
+  - wait: {settleMs: 900}
+  - expect: {id: drumMachineState, hits: "36:0,5;38:1,6", within_ms: 1500}
+  - mark: {check: 2, name: sideways-paste-keeps-drums}

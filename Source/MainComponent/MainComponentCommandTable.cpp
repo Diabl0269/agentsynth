@@ -164,8 +164,11 @@ bool MainComponent::performPasteSelection(bool growSection) {
     case EditSurface::PianoRoll:
         // The drum grid pastes at its focused step, not at the playhead.
         if (auto& drum = timelinePanel.getDrumMachine(); drum.isOpen()) {
-            statusBar.showMessage(drum.pasteSelection() ? "Pasted drum hits at the focused step"
-                                                        : "Nothing to paste - copy some drum hits first");
+            // The grid's own words say how many hits landed and how many had no drum to land on.
+            const bool hasCopy = drum.canPasteSelection();
+            drum.pasteSelection();
+            statusBar.showMessage(hasCopy ? drum.getLastAnnouncement()
+                                          : juce::String("Nothing to paste - copy some drum hits first"));
             return true;
         }
         // PRIMING, not a side effect: the roll anchors a paste on the last beat something
