@@ -1,7 +1,7 @@
 # A Launch Control XL 3 in Control mode had resting knobs; now its top two knob rows run the selected module.
 #
-# What a user does: has the controller added (fixture MidiRemoteLcxl3, input "fake-lcxl3"), starts a project with an
-# Oscillator track, opens the Controllers tab, switches the device to Control mode, clicks the Oscillator card and turns
+# What a user does: has the controller added (fixture MidiRemoteLcxl3, input "fake-lcxl3"), starts a project with a
+# Wavetable track, opens the Controllers tab, switches the device to Control mode, clicks the Wavetable card and turns
 # the first knob. The knobs are named after the card's settings and the card follows the knob. Page down (CC 107 on
 # channel 1) then shows the next sixteen settings, and Shift + Page down (Shift is CC 63 on channel 7) selects the next
 # module in the channel's path.
@@ -16,18 +16,21 @@ steps:
   - key: {keys: cmd+j}
   - click: {id: timelineAddTrackButton}
   - wait: {}
-  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - click: {id: "modMatrixPicker > Wavetable, Track"}
   - wait: {}
+  - click: {id: "macroCard:Wavetable 1", x: 262, y: 18}
+  - wait: {settleMs: 900}
   - click: {id: window, x: 1308, y: 671}
   - wait: {settleMs: 600}
-  - drag: {from: window, fromX: 800, fromY: 657, to: window, toX: 800, toY: 430}
+  - drag: {from: window, fromX: 800, fromY: 657, to: window, toX: 800, toY: 490}
   - wait: {settleMs: 600}
-  - click: {id: window, x: 64, y: 475}
+  - click: {id: window, x: 64, y: 535}
   - wait: {settleMs: 600}
   - midiInject: {source: fake-lcxl3, bytes: [0xB6, 30, 2]}
   - wait: {settleMs: 600}
   - screenshot: {name: nothing-selected}
-  - glide: {name: module-selected, frames: 12, do: {click: {id: "card:Oscillator", x: 60, y: 14}}}
+  - glide: {name: module-selected, frames: 12, do: {click: {id: "card:Wavetable", x: 60, y: 14}}}
+  - expect: {id: "card:Wavetable", selected: true}
   - wait: {settleMs: 600}
   - screenshot: {name: knobs-named}
   - mark: {check: 1, name: lcxl3-knobs-named}

@@ -30,6 +30,7 @@ steps:
   - midiInject: {source: fake-lcxl3, bytes: [0xBF, 36, 100]}
   - wait: {settleMs: 150}
   - wait: {settleMs: 900}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "160"}}
   - screenshot: {name: tempo-set}
   - mark: {check: 1, name: lcxl3-knob-sets-tempo}
   - midiInject: {source: fake-lcxl3, bytes: [0xBF, 34, 127]}
