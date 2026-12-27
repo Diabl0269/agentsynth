@@ -37,6 +37,7 @@ ScaleAssistPanel::ScaleAssistPanel()
     // The custom scale block is hidden here, so attachToDescendants() skipped its controls.
     for (auto& toggle : customPitchToggles_)
         paneKeys_.attach(toggle);
+    paneKeys_.attach(fittingKeys_.useForSongButton());
     paneKeys_.attach(customScaleNameEditor_);
     paneKeys_.attach(saveCustomScaleButton_);
 }
@@ -82,6 +83,25 @@ void ScaleAssistPanel::openKeyPicker() {
         pickerLauncher(std::move(picker), area);
     else
         synth::ui::launchPopover(std::move(picker), area, this);
+}
+
+// The rows of a list on its way out stay as they are, so it fades with its text; focus in it goes to the key field.
+void ScaleAssistPanel::showFittingKeys(std::vector<FittingKey> keys, bool animate) {
+    const bool show = !keys.empty();
+    if (show) {
+        fittingKeys_.setKeys(std::move(keys));
+        for (int i = 0; i < fittingKeys_.rowCount(); ++i)
+            paneKeys_.attach(fittingKeys_.rowForTest(i));
+    } else if (fittingKeys_.hasKeyboardFocus(true)) {
+        keyField_.grabKeyboardFocus();
+    }
+    if (show == keysFade_.isShown() && fittingKeys_.getHeight() == fittingKeys_.naturalHeight())
+        return;
+    if (animate)
+        keysFade_.setShown(show);
+    else
+        keysFade_.snapTo(show);
+    resized();
 }
 
 KeyPicker* ScaleAssistPanel::getOpenKeyPicker() const noexcept {

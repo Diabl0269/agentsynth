@@ -33,6 +33,19 @@ public:
         return true;
     }
 
+    /** Keyboard focus came to this chip or left it. */
+    std::function<void()> onFocusChange;
+    void focusGained(FocusChangeType cause) override {
+        juce::Button::focusGained(cause);
+        if (onFocusChange)
+            onFocusChange();
+    }
+    void focusLost(FocusChangeType cause) override {
+        juce::Button::focusLost(cause);
+        if (onFocusChange)
+            onFocusChange();
+    }
+
     juce::String getTooltip() override { return tooltip_ ? tooltip_() : juce::String(); }
 
     void paintButton(juce::Graphics& g, bool, bool) override {
