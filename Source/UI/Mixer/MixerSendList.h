@@ -2,7 +2,6 @@
 
 #include "MacroSet.h"
 #include "Mixer/MixerModel/MixerModel.h"
-#include "Mixer/MixerSends/MixerSends.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListPlan.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -17,6 +16,9 @@
 
 class AppUndoManager;
 class GraphEditor;
+namespace synth {
+struct SendTarget;
+}
 
 // MixerSendList.h (docs/mixer/sends-and-buses.md): a column's send rows, sibling of
 // MixerInsertList and laid out directly under it.
