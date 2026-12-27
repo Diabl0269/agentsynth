@@ -24,8 +24,13 @@ void ControllerSurfaceComponent::noteUserMovedView() {
 }
 
 void ControllerSurfaceComponent::revealControl(const juce::String& controlId) {
+    if (following_)
+        bringIntoView(controlId);
+}
+
+void ControllerSurfaceComponent::bringIntoView(const juce::String& controlId) {
     const auto* cell = findCellForTest(controlId);
-    if (!following_ || cell == nullptr || getLocalBounds().isEmpty())
+    if (cell == nullptr || getLocalBounds().isEmpty())
         return;
 
     // The cell's resting place (its entrance and glide ignored), with the grid margin around it.

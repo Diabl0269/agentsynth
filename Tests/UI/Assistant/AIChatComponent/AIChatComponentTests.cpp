@@ -393,7 +393,7 @@ TEST_F(AIChatComponentTest, QuotaErrorRendersTheLimitNoticeWithAnUpgradeButton) 
     EXPECT_EQ(openedUrl.toString(false), juce::String(synth::branding::kUpgradeUrl));
 }
 
-TEST_F(AIChatComponentTest, NonQuotaErrorKeepsFlatErrorBubbleWithNoUpgradeButton) {
+TEST_F(AIChatComponentTest, NonQuotaErrorShowsItsOwnWordsWithTryAgainAndNoUpgradeButton) {
     AudioEngine engine;
     synth::AIIntegrationService service(engine.getGraph());
     service.setProvider(
@@ -422,9 +422,10 @@ TEST_F(AIChatComponentTest, NonQuotaErrorKeepsFlatErrorBubbleWithNoUpgradeButton
     auto* messageList = findMessageList(chatComponent);
     ASSERT_NE(messageList, nullptr);
 
-    auto* messageLabel =
-        findDescendantWithText<synth::SelectableChatText>(messageList, "Error: Could not reach the server.");
-    EXPECT_NE(messageLabel, nullptr) << "non-Quota errors must keep the flat 'Error: ' bubble unchanged";
+    auto* view = chatComponent.noticeViewForTesting(chatComponent.getMessageCountForTesting() - 1);
+    ASSERT_NE(view, nullptr);
+    EXPECT_EQ(view->notice().body(), juce::String("Could not reach the server."));
+    EXPECT_EQ(view->primaryButtonForTesting().getButtonText(), "Try again");
 
     auto* upgradeButton = findDescendantWithText<juce::TextButton>(messageList, "Upgrade to Pro");
     EXPECT_EQ(upgradeButton, nullptr) << "a non-Quota error must not render an Upgrade to Pro button";

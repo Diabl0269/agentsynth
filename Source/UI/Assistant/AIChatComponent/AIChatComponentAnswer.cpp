@@ -1,3 +1,4 @@
+#include "AI/QuickControls.h"
 #include "AIChatComponent.h"
 
 namespace synth {
@@ -56,6 +57,9 @@ void AIChatComponent::presentPlan(MessageData& data, juce::var& plan, bool live)
     }
     // What was left out of the plan is why nothing is left of it: that is said rather than dropped with the card.
     const auto leftOut = data.planNotes.joinIntoString("\n");
+    // Knobs that are all on the front already: the plan's own sentence is the answer, whatever the reply said it does.
+    const auto alreadyThere =
+        QuickControlsRequest::isIn(plan) ? data.planPreviewLines.joinIntoString(" ") : juce::String();
     data.planJson = {};
     data.planOk = false;
     data.planApplied = false;
@@ -68,7 +72,9 @@ void AIChatComponent::presentPlan(MessageData& data, juce::var& plan, bool live)
     data.planSkippedCount = 0;
     data.planDetails = {};
     data.planEdits = nullptr;
-    data.text = words.isNotEmpty() ? words : kNothingToChange + (leftOut.isEmpty() ? juce::String() : "\n\n" + leftOut);
+    data.text = alreadyThere.isNotEmpty() ? alreadyThere
+                : words.isNotEmpty()      ? words
+                                          : kNothingToChange + (leftOut.isEmpty() ? juce::String() : "\n\n" + leftOut);
     plan = juce::var();
 }
 

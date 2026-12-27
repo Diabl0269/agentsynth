@@ -16,7 +16,6 @@
 #include "SamplerChrome/InstrumentChrome.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"

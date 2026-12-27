@@ -715,8 +715,8 @@ conditional section that is not a swap is laid out at once when it comes and fad
 card's cached raster through the child's own `setAlpha`, so a card repaints exactly while a fade runs and not after.
 The Pick on canvas overlay (`PickTargetOverlay`) fades the same way as one whole component: it takes no click from the
 moment Esc or a click ends it, and its outlines stay painted until it has faded out. The mod dot's own Pick on canvas
-layer (`ModDotCanvasPicker`) fades the outline of the module under the pointer in and out (`FadeAmount`, below) and,
-when the mode ends, takes no press from that moment while its outline fades out and the layer then leaves the canvas. Settings and dialogs use it too: a Preferences group that a
+layer (`ModDotCanvasPicker`) fades its outlines and the faded-back cards with the mode (`FadeAmount`, below), the panel's
+body goes to 40 percent with it, and the choice list grows from the pointer. Settings and dialogs use it too: a Preferences group that a
 fold or a search filter takes out (the group's rows fade while their slot is squeezed to `progress()` of its height, so
 the rows below and the next section's header slide up; one group, one `FadeVisibility`, made on its first layout and
 landing at once then), the Export Audio dialog's options page (which cross-fades into the progress page) and its
@@ -913,8 +913,8 @@ Reduce Motion the icons sit still in their kind colour and the Steps fold opens 
 | Step icon, while its step runs | one 1.6 s linear cycle on a driver that restarts itself, in its own way per kind (a line draws, a row slides in, notes drift and fade, blocks slide, a curve draws, a knob pulses, a cable draws, sliders glide, a wave scrolls, a warning blinks, meter bars rise); finished, it is a still check | `StepIconView`, `paintStepIcon` |
 | Edit-plan row icons | still before Apply; on Apply each plays one cycle in order (180 ms apart) and settles into a check | `EditPlanCard` |
 | Progress bar | tweens to the new fraction over 200 ms (`easeOutCubic`) | `BuildStepsCard` |
-| Steps fold | one timeline `openMs`, played forwards to open and backwards to close, retargeting from where it is: the sunken box grows and fades in over 300 ms (`easeOutCubic`); Reduce Motion plays it as 80 ms; the running-step ring glides block to block over 180 ms (`easeOutCubic`), fades in and out; the Details fold, thumbs and comment row use `FadeVisibility` with the height following | `BuildStepsCard`, `StepBlockBox` |
-| Fold chevron | `ChevronTurn`, 160 ms | `BuildStepsCard` |
+| Steps fold (its chevron: `ChevronTurn`, 160 ms) | one timeline `openMs`, played forwards to open and backwards to close, retargeting from where it is: the sunken box grows and fades in over 300 ms (`easeOutCubic`); Reduce Motion plays it as 80 ms; the running-step ring glides block to block over 180 ms (`easeOutCubic`), fades in and out; the Details fold, thumbs and comment row use `FadeVisibility` with the height following | `BuildStepsCard`, `StepBlockBox` |
+| The offer to change the song | `FadeVisibility` (160 ms in and out), the card's height following so the rows below glide; new words cross-fade from a picture of the old ones while the height glides; under Reduce Motion it only fades | `SongChangeOffer`, `BuildStepsCard` |
 
 ## The time-bounded animation rule
 

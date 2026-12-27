@@ -128,6 +128,8 @@ struct RemoteMappingSnapshot {
         // RemoteEngineReconcile.cpp.
         juce::AudioProcessorGraph::NodeID nodeId;
         bool orphaned = false;
+        /** A focus-bank binding (it follows the selection), not an assignment the user made. */
+        bool transient = false;
         // False for a project assignment on a page that isn't its profile's active one. Such a slot
         // is resolved but has no lookup entry, and feedback skips it too, so the controller only
         // ever echoes the page it is actually driving (see docs/control/midi-remote.md#pages).

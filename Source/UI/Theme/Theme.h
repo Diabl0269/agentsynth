@@ -163,6 +163,8 @@ inline constexpr const char* kKnobFamilyProperty = "knobFamily";
 // Component properties a ModuleComponent sets on itself (value: int KnobStyle) when its module, or its
 // module type, has its own knob or fader style; absent means the app-wide Settings choice.
 inline constexpr const char* kKnobStyleProperty = "knobStyleOverride";
+// An opaque ARGB colour (int) a knob or fader draws its value in, whatever the theme or the family switch say.
+inline constexpr const char* kKnobValueColourProperty = "knobValueColour";
 inline constexpr const char* kFaderStyleProperty = "faderStyleOverride";
 
 // Geometry / spacing. Pixel units at zoom 1.0.

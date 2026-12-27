@@ -205,6 +205,26 @@ std::optional<ModuleComponent::Port> ModuleComponent::padSlotPortForPoint(juce::
     return std::nullopt;
 }
 
+// Found by asking the drop's own hit test at the middle of each control on show, so the list and a drop never disagree.
+std::vector<ModuleComponent::Port> ModuleComponent::modTargetPorts() const {
+    std::vector<Port> ports;
+    const auto probe = [&](const juce::Component* control) {
+        if (control == nullptr || !shownOn(*this, *control))
+            return;
+        const auto port = getModTargetPortForPoint(getLocalArea(control, control->getLocalBounds()).getCentre());
+        if (port.has_value() &&
+            std::none_of(ports.begin(), ports.end(), [&port](const Port& p) { return p.index == port->index; }))
+            ports.push_back(*port);
+    };
+    for (auto* slider : sliders)
+        probe(slider);
+    if (thresholdControl != nullptr)
+        probe(thresholdControl);
+    for (const auto& entry : midiLearnableRegistry_->entries())
+        probe(entry.component);
+    return ports;
+}
+
 // ---- The modulation menu from the control itself ----
 
 namespace {

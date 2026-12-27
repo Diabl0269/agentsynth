@@ -10,6 +10,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
+#include <optional>
 
 namespace synth {
 
@@ -62,8 +63,9 @@ public:
     // Message thread: counts the changes of getTempoMap(), so a view can tell it has to repaint.
     std::uint32_t getTempoMapRevision() const noexcept { return tempoMapRevision_; }
 
-    // Message thread only. Fires after a time signature that differs from the last requested one was queued, from
-    // every path (the transport bar, a project load, undo), so an owner can republish what depends on the bar length.
+    // Message thread only. Fires after a time signature that differs from the last requested one, the song's first or a
+    // change along it, was queued, from every path (the transport bar, the ruler, a project load, undo), so an owner
+    // can republish what depends on the bar length.
     std::function<void()> onTimeSignatureChanged;
 
     // Message thread only. Sets or clears (nullopt = No key) the song key; never touches the audio thread or any note.
@@ -261,6 +263,18 @@ public:
     // The plugin, before every block: its host is rendering to a file.
     void setHostOffline(bool offline) noexcept { hostOffline_.store(offline, std::memory_order_release); }
 
+    // -- What the UI shows (message thread only) ------------------------------
+    // An offline render with no progress window (a flatten) drives this same transport. While held, the UI reads the
+    // position from before it, stopped; the render keeps reading getPositionSnapshot(). The UI also posts no
+    // play/stop/seek while held, or it would steer the render.
+    void holdDisplaySnapshot() noexcept {
+        displayHold = getPositionSnapshot();
+        displayHold->playing = false;
+    }
+    void releaseDisplaySnapshot() noexcept { displayHold.reset(); }
+    bool isDisplayHeld() const noexcept { return displayHold.has_value(); }
+    PositionSnapshot getDisplaySnapshot() const noexcept { return displayHold ? *displayHold : getPositionSnapshot(); }
+
     // juce::AudioPlayHead — modules call getPlayHead()->getPosition() in
     // processBlock; implemented off the snapshot so it is safe from any thread.
     juce::Optional<juce::AudioPlayHead::PositionInfo> getPosition() const override;
@@ -345,6 +359,8 @@ private:
     std::unique_ptr<SpscRing<Command>> commandRing;
     static constexpr int kChangeFifoCapacity = 32;
     std::unique_ptr<SpscRing<TempoChangeList>> changeRing; // the newest list wins
+
+    std::optional<PositionSnapshot> displayHold; // message thread only, never read by the audio thread
 
     // -- Seqlock-published snapshot (audio thread -> any thread) --------------
     // Individual atomics (no torn fields) + a version counter for cross-field

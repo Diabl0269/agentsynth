@@ -1,6 +1,8 @@
 // Request building & sending: sendMessage/sendProjectMessage and the content/body builders they share (including
 // the per-request collapsing of tracks, docs/ai/request-context.md), plus chat-history bookkeeping (trim/clear) that
 // every send path feeds into.
+#include "AI/ProjectSounds.h"
+#include "AI/RequestTracks.h"
 #include "AIIntegrationService.h"
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
@@ -375,28 +377,6 @@ void AIIntegrationService::setHistory(const std::vector<AIProvider::Message>& tu
 // ---- Scoping what a request shows the model --------------------------------------------------------------------
 namespace {
 
-bool isWordChar(juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit(c); }
-
-// True when `name` appears in `request` as its own word(s), ignoring case: "bass" in "make the bass wobble", not in
-// "bassoon".
-bool requestNames(const juce::String& request, const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    int from = 0;
-    for (;;) {
-        const int at = request.indexOfIgnoreCase(from, trimmed);
-        if (at < 0)
-            return false;
-        const int end = at + trimmed.length();
-        const bool startOk = at == 0 || !isWordChar(request[at - 1]);
-        const bool endOk = end >= request.length() || !isWordChar(request[end]);
-        if (startOk && endOk)
-            return true;
-        from = at + 1;
-    }
-}
-
 void addWithRelatives(const MacroSet& macros, const juce::String& id, std::set<juce::String>& out) {
     for (const auto& ancestor : macros.ancestorChain(id))
         out.insert(ancestor);
@@ -454,10 +434,42 @@ juce::String describeIdRanges(const std::set<int>& ids) {
     return parts.joinIntoString(", ");
 }
 
+// The module kinds the request says in words ("the osc's I added"), whole words only: "oscillate" is not one, and
+// "osc's" matches "osc" at the apostrophe. EQ, compressor, gate and "fx" stay out: every channel holds those, so they
+// would expand everything.
+std::set<ModuleType> moduleKindsNamed(const juce::String& request) {
+    static const std::pair<const char*, ModuleType> words[] = {{"osc", ModuleType::Oscillator},
+                                                               {"oscs", ModuleType::Oscillator},
+                                                               {"oscillator", ModuleType::Oscillator},
+                                                               {"oscillators", ModuleType::Oscillator},
+                                                               {"osc", ModuleType::Wavetable},
+                                                               {"oscs", ModuleType::Wavetable},
+                                                               {"oscillator", ModuleType::Wavetable},
+                                                               {"oscillators", ModuleType::Wavetable},
+                                                               {"filter", ModuleType::Filter},
+                                                               {"filters", ModuleType::Filter},
+                                                               {"lfo", ModuleType::LFO},
+                                                               {"lfos", ModuleType::LFO},
+                                                               {"reverb", ModuleType::Reverb},
+                                                               {"reverbs", ModuleType::Reverb},
+                                                               {"delay", ModuleType::Delay},
+                                                               {"delays", ModuleType::Delay},
+                                                               {"distortion", ModuleType::Distortion},
+                                                               {"distortions", ModuleType::Distortion}};
+    std::set<ModuleType> kinds;
+    const auto typed = requesttracks::typedWords(request); // a context block naming a module asks for nothing
+    for (const auto& [word, kind] : words)
+        if (requestNamesSound(typed, word))
+            kinds.insert(kind);
+    return kinds;
+}
+
 } // namespace
 
 // Channel macros only: a loose node and a plain group always stay as they are. A macro is expanded when the request
-// names it, when a selected node is in it, or when it is an ancestor or descendant of one that is.
+// names it, when it is the only track of a role the request asks for ("the bass"), when it holds a module kind the
+// request says and no track was found by name or role, when a selected node is in it, or when it is an ancestor or
+// descendant of one that is.
 juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& graphJson,
                                                                  const juce::String& request) const {
     lastContextCollapsed_ = false;
@@ -470,9 +482,25 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
         byUuid[node->properties["uuid"].toString()] = node;
 
     std::set<juce::String> expanded;
+    const auto soundNames = soundNamesOfMacros(macros); // a chip names a sound as the request listed it
     for (const auto& macro : macros.getAll())
-        if (requestNames(request, macro.name))
+        if (requestNamesSound(request, macro.name) || requestNamesSound(request, soundNames.at(macro.id)))
             addWithRelatives(macros, macro.id, expanded);
+    std::vector<requesttracks::Track> tracks;
+    for (const auto& macro : macros.getAll())
+        if (isChannelMacro(macro, audioGraph))
+            tracks.push_back({macro.id, macro.name, macros.ancestorChain(macro.id)});
+    for (const auto& id : requesttracks::tracksMeantByRole(request, tracks))
+        addWithRelatives(macros, id, expanded);
+    // Only with no track found by name or role: in "make the bass osc brighter" the kind points inside Bass.
+    if (expanded.empty()) {
+        const auto kinds = moduleKindsNamed(request);
+        for (const auto& [uuid, node] : byUuid)
+            if (const auto* module = dynamic_cast<const ModuleBase*>(node->getProcessor());
+                module != nullptr && kinds.count(module->getModuleType()) != 0)
+                if (const auto* owner = macros.findByMember(uuid))
+                    addWithRelatives(macros, owner->id, expanded);
+    }
     if (scopeSelection_)
         for (const auto& id : scopeSelection_())
             if (auto* node = audioGraph.getNodeForId(id))

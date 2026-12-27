@@ -138,7 +138,7 @@ juce::Colour TimelineRulerComponent::braceColourFor(BraceState state, juce::Colo
 TimelineRulerComponent::BraceState TimelineRulerComponent::getBraceStateForTest() const noexcept {
     if (transport_ == nullptr)
         return BraceState::None;
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     return braceStateFor(snap.looping, snap.loopStartPpq, snap.loopEndPpq);
 }
 
@@ -493,7 +493,7 @@ void TimelineRulerComponent::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isCommandDown()) {
         // Cmd+click: toggle looping off, keeping the existing bounds. Zone-agnostic. The way back
         // on is a plain click on the resulting dimmed brace (see mouseUp).
-        const auto snap = transport_->getPositionSnapshot();
+        const auto snap = transport_->getDisplaySnapshot();
         transport_->setLoop(snap.loopStartPpq, snap.loopEndPpq, false);
         repaint();
         return;
@@ -507,7 +507,7 @@ void TimelineRulerComponent::mouseDown(const juce::MouseEvent& e) {
     lastPostedLoopStart_ = -1.0; // nothing posted yet this gesture
     lastPostedLoopEnd_ = -1.0;
     lastPostedSeekBeat_ = -1.0;
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     loopBefore_ = {snap.loopStartPpq, snap.loopEndPpq, snap.looping};
     zoneDragging_ = true;
 
@@ -665,6 +665,8 @@ void TimelineRulerComponent::setHoveredZone(std::optional<Zone> zone) {
 }
 
 void TimelineRulerComponent::postSeekIfChanged(double x) {
+    if (transport_ != nullptr && transport_->isDisplayHeld())
+        return; // a seek would steer the offline render
     // Clamped the same way TransportService::locateBeat clamps, so the dedupe below can't be
     // fooled into re-posting identical seeks while the pointer drags left of beat 0.
     const double beat = std::max(0.0, snappedBeatInView(x));
@@ -693,7 +695,7 @@ void TimelineRulerComponent::postLoopIfChanged(double x) {
 }
 
 void TimelineRulerComponent::reArmLoopIfClickOnInactiveBrace(const juce::MouseEvent& e) {
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     if (braceStateFor(snap.looping, snap.loopStartPpq, snap.loopEndPpq) != BraceState::Inactive)
         return;
 
@@ -713,7 +715,7 @@ void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBa
                                             const juce::Font& font, juce::Colour labelColour) const {
     if (transport_ == nullptr)
         return;
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     const auto& meter = transport_->getTempoMap();
     const auto& colors = synth::theme::themeOf(*this).colors;
     g.setColour(colors.border.withAlpha(0.4f));
@@ -760,7 +762,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     double loopStartBeat = 0.0;
     double loopEndBeat = 4.0;
     if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
+        const auto snap = transport_->getDisplaySnapshot();
         beatsPerBar = currentBeatsPerBar();
         looping = snap.looping;
         loopStartBeat = snap.loopStartPpq;
@@ -793,7 +795,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
         for (const auto& chip : chips)
             flags.push_back(chip.bounds.getHorizontalRange());
         for (const auto& label : layoutFineRulerLabels(transport_->getTempoMap(), mapPixelsPerBeat(),
-                                                       transport_->getPositionSnapshot().sampleRate, beatsPerBar,
+                                                       transport_->getDisplaySnapshot().sampleRate, beatsPerBar,
                                                        mapXToBeat(0.0), widthPx, flags))
             if (label.header)
                 covers.push_back({label.x, 0.0f, label.width, (float)labelRowHeight});

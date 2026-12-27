@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Oscillator",
+      "uuid": "cccccccc-0000-4000-8000-000000000001",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "waveform": "Saw",
+        "octave": 0.0,
+        "coarse": 0.0,
+        "fine": 0.0,
+        "level": 0.5,
+        "poly": false,
+        "unison": 1.0,
+        "detune": 0.0,
+        "pan": 0.0,
+        "pulseWidth": 50.0,
+        "glide": 0.0,
+        "muted": false,
+        "phase": 0.0,
+        "randomPhase": 0.0,
+        "blend": 1.0,
+        "width": 0.0,
+        "glideMode": "Always",
+        "glideCurve": "Linear",
+        "legato": false,
+        "rateMode": "Follow notes",
+        "fixedRate": 49.999977111816406
+      },
+      "position": {
+        "x": 80,
+        "y": 120
+      },
+      "displayName": "Warm Keys"
+    },
+    {
+      "id": 2,
+      "type": "Filter",
+      "uuid": "cccccccc-0000-4000-8000-000000000002",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "cutoff": 900.0,
+        "resonance": 0.100000001490116,
+        "drive": 1.0,
+        "filterType": "LPF24",
+        "poly": false,
+        "keyTrack": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "shift": 0.0,
+        "depth": 1.0,
+        "outputLevel": 1.0,
+        "muted": false,
+        "mix": 1.0,
+        "pan": 0.0
+      },
+      "position": {
+        "x": 460,
+        "y": 120
+      }
+    },
+    {
+      "id": 4,
+      "type": "Reverb",
+      "uuid": "cccccccc-0000-4000-8000-000000000004",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "roomSize": 0.5,
+        "damping": 0.5,
+        "wet": 0.330000013113022,
+        "dry": 0.400000005960464,
+        "width": 1.0,
+        "preDelay": 0.0,
+        "outputLevel": 1.0,
+        "muted": false,
+        "pan": 0.0
+      },
+      "position": {
+        "x": 840,
+        "y": 120
+      }
+    },
+    {
+      "id": 3,
+      "type": "Audio Output",
+      "uuid": "cccccccc-0000-4000-8000-000000000003",
+      "params": {},
+      "position": {
+        "x": 1220,
+        "y": 120
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": 1,
+      "srcPort": 0,
+      "dst": 2,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 2,
+      "srcPort": 0,
+      "dst": 4,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 4,
+      "srcPort": 0,
+      "dst": 3,
+      "dstPort": 0,
+      "isMidi": false
+    }
+  ],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 1,
+    "nextClipId": 1,
+    "nextLaneId": 1,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": [],
+    "markers": []
+  },
+  "macros": [],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1.0,
+    "panX": 0.0,
+    "panY": 0.0
+  }
+}

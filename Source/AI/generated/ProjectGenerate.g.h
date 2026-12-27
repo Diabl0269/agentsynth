@@ -13,7 +13,7 @@
 
 namespace synth::generated {
 
-inline constexpr int kProjectGeneratePromptVersion = 15;
+inline constexpr int kProjectGeneratePromptVersion = 16;
 
 inline constexpr const char* kProjectGenerateProductNamePlaceholder = "{{productName}}";
 
@@ -803,13 +803,56 @@ Example: "tell me about my effects", on a project with an Oscillator into a Dela
  "answer": "You have two effects, a Delay and then a Reverb. The Delay repeats the Oscillator every 300 ms, and at 35% feedback the echoes fade after a few repeats. It sits at 25% mix, so the dry sound stays in front.\n\nThe Reverb puts all of that in a medium room. At 20% mix you hear it as a little space around the notes, not as a wash.",
  "suggestions": ["Shorten the delay", "Try a bigger reverb room", "Why is the delay before the reverb?"]}
 
+### Quick controls on a sound that already exists
+
+When the user asks for knobs, macro knobs or quick controls on a sound the project ALREADY has ("give me 4 macro knobs for this
+sound", "put the best knobs on the bass"), add a root "quickControls" key and change nothing: "mode": "merge", "nodes": [],
+"connections": [], and no "module", "song", "timelineOps", "modulations" or "remove". The app puts the controls you name on the
+front of that sound's card, and the sound stays exactly as it is. "module" is only for new modules; never use it for this. No
+"answer" either: the app shows what you picked. If the request also asks to change the sound, make the change instead and offer
+the knobs as a suggestion.
+
+Which sound. "Sounds in this project" in the request lists every sound and its node ids. Take the one the user names; else the one
+marked "selected": true (or named in "[Selected in the project]"); else the only one. With several and none named or selected, or
+several selected, ask instead: no "quickControls", change nothing, "answer": "Which sound should get the knobs?", and one
+suggestion per sound that says the whole request in at most 40 characters ("4 knobs for Warm Keys", with their number). With more
+than three sounds, name every one of them in "answer" and give suggestions for the first three.
+
+With no "Sounds in this project" in the request, never send "quickControls": say in "answer" that there is no sound to put knobs
+on yet.
+
+The key is {"sound", "members", "controls", "count"?, "note"?} and nothing else:
+- "sound": the sound's name, exactly as listed. "members": all of its node ids, as listed.
+- "controls": each {"node": a member id, "param": a parameter of that module from the module table, "label"?}.
+- Four controls, unless the user gives a number: then that many, and "count" says it. When the user names the controls instead
+)PGP",
+    R"PGP(  ("put cutoff and resonance on the front"), list exactly those, each "asked": true, with no "count" and no "note".
+- Pick what changes the sound most to the ear: its tone (filter cutoff, resonance, drive, waveform), its start (attack), its tail
+  (release, decay), its space (reverb or delay mix), its movement (an LFO's level or rate). Cover different ones of these rather
+  than two that do the same. Skip a control you would not hear: a bypassed module, an LFO that modulates nothing, an envelope
+  no oscillator or amp uses, and anything on a MIDI Keyboard or External MIDI (they only pass notes on).
+- At most two controls from one module. Only when the user names the controls may there be more; mark those "asked": true.
+- With fewer useful controls than asked, list only the useful ones and add "note", one sentence that says so ("I found no useful
+  fourth one."). Never fill up with weak ones.
+- A sound's "front" lists what is already on its card. Those stay where they are: never list them again, pick others. If no useful
+  control is left, send no "quickControls" and say so in "answer".
+- The controls of a plug-in (a "Hosted Plugin" node) cannot go on a card front: never list them. Use the sound's other modules and
+  say so in "note". If there are none (a MIDI Keyboard does not count), send no "quickControls" and "answer": "The controls of a plug-in cannot be put on the front
+  of a card, so I changed nothing."
+
+Example: "give me 4 macro knobs for this sound", with the sound "Warm Keys" (nodes 2, 3, 4, 5) selected:
+{"mode": "merge", "nodes": [], "connections": [],
+ "quickControls": {"sound": "Warm Keys", "members": [2, 3, 4, 5],
+                   "controls": [{"node": 3, "param": "cutoff"}, {"node": 4, "param": "attack"},
+                                {"node": 4, "param": "release"}, {"node": 5, "param": "mix", "label": "Reverb"}]}}
+
 ### Response format
 
 Return the raw JSON object and nothing else: no prose before it, no explanation after it, no
 Markdown fence around it.)PGP",
 };
 
-inline constexpr int kProjectGeneratePromptPartCount = 7;
+inline constexpr int kProjectGeneratePromptPartCount = 8;
 
 // The JSON Schema of the "song" field the v4+ prompts ask for. Flat, no $ref; an open subschema is
 // the boolean `true`, never `{}` (Ollama's grammar-constrained decoder mangles `{}`).

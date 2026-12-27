@@ -55,18 +55,18 @@ DrumCopyBlock DrumMachineComponent::captureBlock(const std::set<drumgrid::CellKe
     const auto* c = clip();
     if (c == nullptr || cells.empty())
         return block;
-    const double stepLen = getStepBeats();
+    const auto& grid = cellGrid();
     int first = std::numeric_limits<int>::max(), last = 0;
     for (const auto key : cells) {
         first = std::min(first, copyStepOf(key));
         last = std::max(last, copyStepOf(key));
     }
-    block.leftBeat = first * stepLen;
-    block.widthBeats = (last - first + 1) * stepLen;
+    block.leftBeat = grid.start(first);
+    block.widthBeats = grid.end(last) - block.leftBeat;
     for (const auto key : cells)
-        block.cells.emplace_back(copyPitchOf(key), copyStepOf(key) * stepLen - block.leftBeat);
+        block.cells.emplace_back(copyPitchOf(key), grid.start(copyStepOf(key)) - block.leftBeat);
     for (const auto& note : c->notes) {
-        const int step = drumgrid::cellOf(note.startBeat, stepLen);
+        const int step = grid.cellOf(note.startBeat);
         if (cells.count(drumgrid::cellKey(note.pitch, step)) == 0 || isPastRowEnd(note.pitch, step))
             continue;
         auto copy = note;
@@ -82,7 +82,7 @@ DrumCopyPlan DrumMachineComponent::planCopies(const DrumCopyBlock& block, double
     const auto* c = clip();
     if (c == nullptr)
         return plan;
-    const double stepLen = getStepBeats();
+    const auto& grid = cellGrid();
     const auto targetPitch = [&](int pitch) {
         if (rowDelta == 0)
             return pitch;
@@ -91,7 +91,7 @@ DrumCopyPlan DrumMachineComponent::planCopies(const DrumCopyBlock& block, double
     };
     const auto lands = [&](int pitch, double beat) {
         return pitch >= 0 && beat > -kBeatSlack && beat < c->lengthBeats - kBeatSlack &&
-               !isPastRowEnd(pitch, drumgrid::cellOf(beat, stepLen));
+               !isPastRowEnd(pitch, grid.cellOf(beat));
     };
     for (const auto& note : block.notes) {
         const int pitch = targetPitch(note.pitch);
@@ -103,12 +103,12 @@ DrumCopyPlan DrumMachineComponent::planCopies(const DrumCopyBlock& block, double
         copy.startBeat = std::max(0.0, start);
         copy.lengthBeats = std::min(note.lengthBeats, c->lengthBeats - copy.startBeat);
         plan.notes.push_back(copy);
-        plan.hitCells.insert(drumgrid::cellKey(pitch, drumgrid::cellOf(copy.startBeat, stepLen)));
+        plan.hitCells.insert(drumgrid::cellKey(pitch, grid.cellOf(copy.startBeat)));
     }
     for (const auto& [sourcePitch, offset] : block.cells) {
         const int pitch = targetPitch(sourcePitch);
         if (lands(pitch, anchorBeat + offset))
-            plan.selection.insert(drumgrid::cellKey(pitch, drumgrid::cellOf(anchorBeat + offset, stepLen)));
+            plan.selection.insert(drumgrid::cellKey(pitch, grid.cellOf(anchorBeat + offset)));
     }
     plan.selection.insert(plan.hitCells.begin(), plan.hitCells.end());
     return plan;
@@ -197,7 +197,7 @@ bool DrumMachineComponent::cutSelection() {
 bool DrumMachineComponent::pasteSelection() {
     if (!canPasteSelection())
         return false;
-    const int hits = applyCopies(planCopies(*selection_->clipboard, focus_.step * getStepBeats(), 0), false);
+    const int hits = applyCopies(planCopies(*selection_->clipboard, cellGrid().start(focus_.step), 0), false);
     if (hits == 0)
         return false;
     announce(copiedText("Pasted", hits));
@@ -240,6 +240,13 @@ void DrumMachineComponent::beginCopyDrag(Cell cell, juce::Point<int> pos) {
     gesture_.startY = pos.y;
 }
 
+// Where a copy drag puts the block's left edge: the pressed cell lands on the start of the cell under the pointer and
+// the rest keep their distance in beats, so a drag over a short cell never shifts the hits against each other.
+double DrumMachineComponent::copyDragBeat(const Gesture& drag) const {
+    const auto& grid = cellGrid();
+    return selection_->drag.leftBeat + grid.start(drag.cell.step + drag.dStep) - grid.start(drag.cell.step);
+}
+
 void DrumMachineComponent::updateCopyDrag(juce::Point<int> pos) {
     if (!gesture_.moved &&
         std::max(std::abs(pos.x - gesture_.startX), std::abs(pos.y - gesture_.startY)) < kVelocityDragThresholdPx)
@@ -253,10 +260,8 @@ void DrumMachineComponent::updateCopyDrag(juce::Point<int> pos) {
     selection_->preview.clear();
     if (const auto* c = clip(); c != nullptr && (gesture_.dRow != 0 || gesture_.dStep != 0)) {
         synth::Clip landed = *c;
-        landed.notes =
-            planCopies(selection_->drag, selection_->drag.leftBeat + gesture_.dStep * getStepBeats(), gesture_.dRow)
-                .notes;
-        for (auto& [key, hits] : drumgrid::buildCellIndex(landed, getStepBeats(), beatsPerBar()))
+        landed.notes = planCopies(selection_->drag, copyDragBeat(gesture_), gesture_.dRow).notes;
+        for (auto& [key, hits] : drumgrid::buildCellIndex(landed, cellGrid(), beatsPerBar()))
             selection_->preview.emplace(key, std::move(hits));
     }
     repaint();
@@ -273,8 +278,7 @@ void DrumMachineComponent::endCopyDrag(const Gesture& drag, bool commit) {
         repaint();
         return; // dropped where it started: nothing to undo
     }
-    const int hits = applyCopies(
-        planCopies(selection_->drag, selection_->drag.leftBeat + drag.dStep * getStepBeats(), drag.dRow), true);
+    const int hits = applyCopies(planCopies(selection_->drag, copyDragBeat(drag), drag.dRow), true);
     if (hits > 0)
         announce(copiedText("Copied", hits));
     repaint();

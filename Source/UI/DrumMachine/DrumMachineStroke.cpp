@@ -39,7 +39,7 @@ void DrumMachineComponent::extendStroke(juce::Point<float> pos) {
     float minRow = 1.0e6f;
     for (const auto& slot : slots_)
         minRow = std::min(minRow, static_cast<float>(rowHeightOf(slot)));
-    const float stepPx = static_cast<float>(std::max(1.0, beatToX(getStepBeats()) - beatToX(0.0)));
+    const float stepPx = static_cast<float>(std::max(1.0, beatToX(cellGrid().shortestLength()) - beatToX(0.0)));
     const float pitch = std::max(1.0f, std::min(stepPx, minRow) * 0.5f);
     const int samples =
         juce::jlimit(1, kMaxSamplesPerMove, static_cast<int>(std::ceil(from.getDistanceFrom(pos) / pitch)));
@@ -82,6 +82,7 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
     const auto id = clipId_;
     std::vector<synth::MidiNote> added;
     std::vector<synth::NoteId> removed;
+    const auto& cells = cellGrid();
     for (const auto& [pitch, step] : stroke.strokeCells) {
         if (stroke.erase) {
             const auto it = cells_.find(drumgrid::cellKey(pitch, step));
@@ -90,8 +91,8 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
             continue;
         }
         synth::MidiNote note;
-        note.startBeat = static_cast<double>(step) * getStepBeats();
-        note.lengthBeats = getStepBeats();
+        note.startBeat = cells.start(step);
+        note.lengthBeats = cells.length(step);
         note.pitch = pitch;
         note.velocity = juce::jlimit(1, 127, stroke.strokeVelocity);
         added.push_back(note);

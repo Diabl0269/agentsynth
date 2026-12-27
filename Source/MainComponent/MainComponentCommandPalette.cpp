@@ -462,19 +462,23 @@ void MainComponentCommandPalette::addAudioClipProcessEntries() {
         for (const auto id : mc_.timelinePanel.getClipSelection().getSelected())
             if (const auto* clip = doc->getClip(id); clip != nullptr && !clip->assetRef.isEmpty())
                 anyAudio = true;
-    const auto add = [&](const char* actionId, const char* keywords, bool reverse) {
+    const auto row = [&](const char* actionId, const char* keywords, bool enabled, std::function<void()> run) {
         PaletteEntry entry;
         entry.kind = PaletteKind::Action;
         entry.key = juce::String("action:") + actionId;
         entry.text = ShortcutManager::getActionDescription(actionId);
         entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
         entry.keywords = keywords;
+        entry.enabled = enabled;
+        entries_.push_back(entry);
+        runners_.push_back(std::move(run));
+    };
+    const auto process = [&](const char* actionId, const char* keywords, bool reverse) {
         using Edit = synth::ui::AudioClipEditorComponent::SelectionEdit;
         const auto edit = reverse ? Edit::Reverse : Edit::Normalize;
         const auto& editor = mc_.timelinePanel.getAudioClipEditor();
-        entry.enabled = editor.selectedPart().has_value() ? editor.canApplySelectionEdit(edit) : anyAudio;
-        entries_.push_back(entry);
-        runners_.push_back([this, reverse, edit] {
+        const bool enabled = editor.selectedPart().has_value() ? editor.canApplySelectionEdit(edit) : anyAudio;
+        row(actionId, keywords, enabled, [this, reverse, edit] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
             if (auto& open = mc_.timelinePanel.getAudioClipEditor(); open.selectedPart().has_value()) {
                 open.applySelectionEdit(edit);
@@ -484,8 +488,14 @@ void MainComponentCommandPalette::addAudioClipProcessEntries() {
             reverse ? clips.clipProcess().reverseSelected() : clips.clipProcess().normalizeSelected();
         });
     };
-    add("timelineClipReverse", "audio clip backwards riser process", true);
-    add("timelineClipNormalize", "audio clip level loudest peak gain volume process", false);
+    process("timelineClipReverse", "audio clip backwards riser process", true);
+    process("timelineClipNormalize", "audio clip level loudest peak gain volume process", false);
+    for (const auto& [actionId, semitones] :
+         {std::pair{"timelineClipPitchUp", 1.0}, std::pair{"timelineClipPitchDown", -1.0}})
+        row(actionId, "audio clip transpose key semitone higher lower shift tune", anyAudio, [this, step = semitones] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            mc_.timelinePanel.getClipLaneArea().clipProcess().nudgePitchSelected(step);
+        });
 }
 
 void MainComponentCommandPalette::addPlaceEntries() {

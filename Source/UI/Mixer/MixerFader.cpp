@@ -8,6 +8,7 @@
 #include "MixerFaderSlider.h"
 #include "MixerFaderTaper.h"
 #include "MixerValueField.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <cmath>

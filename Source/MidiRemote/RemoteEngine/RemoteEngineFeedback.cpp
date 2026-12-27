@@ -152,6 +152,13 @@ void RemoteEngine::sendFeedback(const RemoteMappingSnapshot& snapshot) {
         if (output == nullptr)
             continue;
 
+        // A surface that lights its own buttons reads any value sent to one as a colour, so only its knob
+        // positions are echoed, and never for a control its automatic job holds.
+        if (const auto echo = surfaceEchoes_.find(slot.profileId);
+            echo != surfaceEchoes_.end() &&
+            (slot.spec.channel != echo->second.positionChannel || (slot.transient && echo->second.skipsFollowing)))
+            continue;
+
         FeedbackState& fb = feedback_[slot.assignmentId];
         if (fb.hasHardware && now - fb.lastHardwareMs < kFeedbackCooldownMs)
             continue; // still being touched -- a motor fader/LED ring would hunt on its own echo

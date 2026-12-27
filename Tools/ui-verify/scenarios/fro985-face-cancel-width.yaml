@@ -56,8 +56,8 @@ steps:
   - key: {keys: escape, instant: "the list closes"}
   - wait: {settleMs: 600}
   - mouseDown: {id: "Card width"}
-  - glide: {name: edge-out, frames: 14, do: {mouseMoveHeld: {id: "Card width", x: 150, y: 0}}, instant: "the edge follows the pointer"}
-  - mouseUp: {id: "Card width", x: 150, y: 0, instant: "the edge lands on a width step"}
+  - glide: {name: edge-out, frames: 14, do: {mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 700, y: 120}}, instant: "the edge follows the pointer"}
+  - mouseUp: {id: "macroCard:Wobble Bass", x: 700, y: 120, instant: "the edge lands on a width step"}
   - wait: {settleMs: 900}
   - screenshot: {name: wider, instant: "the face at a wider step"}
   - hover: {id: statusBarStrip}

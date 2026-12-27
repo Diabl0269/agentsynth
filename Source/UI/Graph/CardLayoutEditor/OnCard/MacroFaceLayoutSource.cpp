@@ -5,9 +5,9 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "MacroFaceArrangement.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
-#include "UI/Graph/CardBody/CardBodyPlan.h"
 #include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
@@ -116,14 +116,16 @@ std::vector<CardLayoutEditorParam> MacroFaceLayoutSource::parameters() const {
 
 CardLayout MacroFaceLayoutSource::currentLayout() const {
     const auto face = shownFace();
-    if (!face.has_value())
-        return {};
-    auto layout = face->layout;
+    return face.has_value() ? keyedLayout(face->layout, face->widthStep) : CardLayout();
+}
+
+// The editor's form of a face: one key names the module and the parameter.
+CardLayout MacroFaceLayoutSource::keyedLayout(CardLayout layout, double widthStep) {
     forEachParamItem(layout, [](CardParamItem& item) {
         item.paramId = cardItemKey(item.node.value_or(juce::String()), item.paramId);
         item.node.reset();
     });
-    layout.widthStep = face->widthStep;
+    layout.widthStep = widthStep;
     return layout;
 }
 
@@ -132,12 +134,22 @@ std::optional<MacroFace> MacroFaceLayoutSource::faceFrom(const CardLayout& edite
     if (editor == nullptr)
         return std::nullopt;
     auto layout = edited;
+    // A control leaves with what shares its place: the Rate takes its Sync button and its note lengths along.
+    std::set<juce::String> gone;
+    if (!edited.hidden.isEmpty())
+        for (const auto& member : faceMembers(*editor, id_))
+            for (const auto& control : member.controls)
+                if (edited.hidden.contains(cardItemKey(member.uuid, control.param->paramID)))
+                    for (const auto& mate : member.controls)
+                        if (mate.unit == control.unit)
+                            gone.insert(cardItemKey(member.uuid, mate.param->paramID));
     for (auto& section : layout.sections) {
         auto& items = section.items;
         items.erase(std::remove_if(items.begin(), items.end(),
-                                   [&edited](const CardItem& item) {
+                                   [&edited, &gone](const CardItem& item) {
                                        const auto* param = std::get_if<CardParamItem>(&item);
-                                       return param == nullptr || edited.hidden.contains(param->paramId);
+                                       return param == nullptr || edited.hidden.contains(param->paramId) ||
+                                              gone.count(param->paramId) != 0;
                                    }),
                     items.end());
         if (section.title.has_value())
@@ -356,10 +368,16 @@ std::optional<std::vector<AddableControl>> MacroFaceLayoutSource::ownAddableCont
     });
     const bool full = paramItemCount(face->layout) >= MacroFace::kMaxItems;
     for (const auto& member : faceMembers(*editor, id_))
-        for (const auto& control : member.controls) {
-            const auto key = cardItemKey(member.uuid, control.param->paramID);
-            if (placed.count(key) == 0)
-                controls.push_back({key, control.name, member.title, !full});
+        for (size_t i = 0; i < member.controls.size();) {
+            const auto* named = &member.controls[i]; // the place's first control that is not its Sync button
+            bool shown = false;
+            for (const int unit = named->unit; i < member.controls.size() && member.controls[i].unit == unit; ++i) {
+                if (named->widget == CardWidget::Sync)
+                    named = &member.controls[i];
+                shown = shown || placed.count(cardItemKey(member.uuid, member.controls[i].param->paramID)) > 0;
+            }
+            if (!shown)
+                controls.push_back({cardItemKey(member.uuid, named->param->paramID), named->name, member.title, !full});
         }
     AddableControl knob;
     knob.paramId = kNewKnobKey;
@@ -370,22 +388,39 @@ std::optional<std::vector<AddableControl>> MacroFaceLayoutSource::ownAddableCont
     return controls;
 }
 
-// A control joins the end of the face's last grid section; an emptied face gets its section back.
+// A control goes on the face with whatever shares its place: Rate brings its Sync button and its note lengths.
 std::optional<CardLayout> MacroFaceLayoutSource::layoutWithAdded(const juce::String& key) {
-    auto layout = currentLayout();
-    auto target = std::find_if(layout.sections.rbegin(), layout.sections.rend(), [](const CardSection& s) {
-        return s.presentation == CardPresentation::Grid && s.id != CardSection::kFooterId;
-    });
-    if (target == layout.sections.rend()) {
-        CardSection section;
-        section.id = kFaceSectionId;
-        layout.sections.push_back(std::move(section));
-        target = layout.sections.rbegin();
-    }
-    CardParamItem item;
-    item.paramId = key;
-    target->items.emplace_back(std::move(item));
-    return layout;
+    auto* editor = graphEditor();
+    const auto face = shownFace();
+    if (editor == nullptr || !face.has_value())
+        return std::nullopt;
+    const auto members = faceMembers(*editor, id_);
+    for (const auto& member : members)
+        for (size_t i = 0; member.uuid == cardItemKeyNode(key) && i < member.controls.size(); ++i)
+            if (member.controls[i].param->paramID == cardItemKeyParam(key))
+                return keyedLayout(withAddedToFace(face->layout, members, member, faceItemsFor(member, i)),
+                                   face->widthStep);
+    return std::nullopt;
+}
+
+bool MacroFaceLayoutSource::offersArrangements() const {
+    auto* editor = graphEditor();
+    return editor != nullptr && moduleCountOf(faceMembers(*editor, id_)) > 1;
+}
+
+std::optional<FaceArrangement> MacroFaceLayoutSource::arrangement() const {
+    auto* editor = graphEditor();
+    const auto face = shownFace();
+    return editor != nullptr && face.has_value() ? arrangementOf(face->layout, faceMembers(*editor, id_))
+                                                 : std::nullopt;
+}
+
+CardLayout MacroFaceLayoutSource::arrangedAs(FaceArrangement wanted) const {
+    auto* editor = graphEditor();
+    const auto face = shownFace();
+    if (editor == nullptr || !face.has_value())
+        return currentLayout();
+    return keyedLayout(arrangedFaceLayout(face->layout, faceMembers(*editor, id_), wanted), face->widthStep);
 }
 
 std::optional<juce::String> MacroFaceLayoutSource::addOwnControl(const juce::String& key) {

@@ -153,6 +153,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/control/midi-remote.md`](control/midi-remote.md) · [`docs/control/midi-remote-ui.md`](control/midi-remote-ui.md) — Controllers: external controller profiles, drawn surfaces, right-click MIDI Learn on every control, message-thread apply with gestures, scope-by-target-type persistence; the panel and coverage table
 - [`docs/control/midi-remote-mpe.md`](control/midi-remote-mpe.md) — Controllers v2 design (not built): MPE zone detection, member channels kept out of mappings, per-note bend/pressure/timbre into Poly MIDI
 - [`docs/control/midi-remote-mcu-hui.md`](control/midi-remote-mcu-hui.md) — Controllers v2 design (not built): Mackie Control / HUI protocol surfaces, sourced protocol tables, a source-routing sink, the motor-fader/LCD renderer
+- [`docs/control/midi-remote-launch-control-xl3.md`](control/midi-remote-launch-control-xl3.md) — Controllers: the Launch Control XL 3 runs the mixer by itself, sharing its port with the user's own assignments; the job table its lights, screen and the panel read
 - [`docs/control/midi-remote-osc.md`](control/midi-remote-osc.md) — Controllers v2 design (not built): OSC as a second source, with address keys, learn by address, feedback to host:port and the network trust boundary
 - [`docs/control/midi-remote-device-handshake.md`](control/midi-remote-device-handshake.md) — FRO339: a profile's optional open/close handshake bytes (e.g. the Launch Control XL 3's DAW-mode SysEx), `ControllerHandshakeCoordinator`, and its lifecycle wiring
 - [`docs/control/point-editing.md`](control/point-editing.md) — the one key and mouse map every point editor follows (curve editor, automation lanes; the morph map is the exception), Ctrl+T insert, and a checklist for a new one
@@ -164,6 +165,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/usage-guide.md`](ai/usage-guide.md) — user-facing guide: prompting, one message and one card for patch and timeline changes, troubleshooting
 - [`docs/ai/engine.md`](ai/engine.md) — AIIntegrationService/AIStateMapper architecture, request flow, the AI patch undo contract
 - [`docs/ai/patch-format.md`](ai/patch-format.md) — the JSON patch dialect: nodes/connections/params, `state`/`uuid`/`displayName`, reserved keys and forward compatibility
+- [`docs/ai/quick-controls.md`](ai/quick-controls.md) — knobs for a sound the project has: the `sounds` list, the `quickControls` answer and its gate, the card, Apply
 - [`docs/ai/patch-safety.md`](ai/patch-safety.md) — `validatePatch`, the non-authorable module set, constrained decoding/retry/repair, worked examples, the harnesses
 - [`docs/ai/edit-while-thinking.md`](ai/edit-while-thinking.md) — an edit made while a request is out: the note, the Recalculate offer and its price
 - [`docs/ai/patch-preview.md`](ai/patch-preview.md) — the edit-plan card's patch preview and `PatchDiff`'s snapshot-based diff
@@ -181,6 +183,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/remote-provider.md`](ai/remote-provider.md) — RemoteProvider: wire contract, error-kind mapping, capability requests and one plan over two transports
 - [`docs/ai/gain-staging.md`](ai/gain-staging.md) — the pass after an AI build that lowers any new channel's fader whose peak is over -3 dBFS
 - [`docs/ai/song-steps.md`](ai/song-steps.md) — hosted whole songs: the free plan, the streamed build, the plan and build cards, the 404 fallback
+- [`docs/ai/song-change.md`](ai/song-change.md) — changing a song while it builds: the open field, the offer and its states, the swap, Escape and leaving
 - [`docs/ai/structured-output.md`](ai/structured-output.md) — schema generation, the vendored envelope codegen, grammar-compiler pitfalls
 - [`docs/ai/accounts.md`](ai/accounts.md) — sign-in surface, rotation-before-use, device id and trial, the title bar usage widget
 - [`docs/ai/knowledge.md`](ai/knowledge.md) — Knowledge: the short notes sent with each request (`tasteProfile`), reach and source, the card, the per-song switch, storage and undo

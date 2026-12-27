@@ -57,6 +57,14 @@ public:
         return drawn_;
     }
 
+    /** Lands a running glide on its last frame now. */
+    void finish() {
+        if (!isGliding())
+            return;
+        driver_.stop(updater_);
+        land();
+    }
+
     /** A Macros bank's jacks ride the same change (MacroJackFade): started at `count` outputs, made once. */
     MacroJackFade& jacksAt(int count) {
         if (!jacks_)
@@ -82,12 +90,14 @@ private:
                 drawn_ = from_ + static_cast<int>(std::lround(static_cast<double>(to_ - from_) * e));
                 card_.setSize(card_.getWidth(), drawn_);
             },
-            [this] {
-                drawn_ = to_;
-                card_.setSize(card_.getWidth(), to_);
-                if (auto done = std::exchange(settled_, {}))
-                    done();
-            });
+            [this] { land(); });
+    }
+
+    void land() {
+        drawn_ = to_;
+        card_.setSize(card_.getWidth(), to_);
+        if (auto done = std::exchange(settled_, {}))
+            done();
     }
 
     juce::Component& card_;

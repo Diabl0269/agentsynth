@@ -42,6 +42,18 @@ public:
         bool isWarning = false;       // orphaned target -> warning-colour label
         bool isMapped = false;        // paints the MIDI badge
         float initialValue = 0.0f;    // 0..1, same domain as noteActivity(); 0 for unmapped/orphaned/action targets
+        std::optional<ControllerCellLook> look; // a control with a job of its own
+        juce::String valueText;                 // its value in words, for a screen reader
+    };
+
+    /** What a row of controls does, written to the right of it. */
+    struct RowName {
+        juce::String name;  // "Pan"
+        juce::String place; // "Send 1 of 2"
+        std::vector<juce::String> controlIds;
+        juce::Rectangle<int> area; // set by the surface; empty = no room, not drawn
+
+        bool operator==(const RowName&) const = default;
     };
 
     /** One control's final grid position after a committed group (or single) move. */
@@ -57,8 +69,13 @@ public:
     /** Rebuilds the grid for a newly-selected profile (or clears it for an empty `profileId` --
      *  no controller selected). Structural only: call on profile switch, or when the shown
      *  profile's own control set/assignments change -- never on the activity tick. The current
-     *  selection survives the rebuild, minus any id no longer present. */
+     *  selection survives the rebuild, minus any id no longer present. Where only the jobs of the same controls
+     *  changed, the cells stay and their labels and values move to the new ones. */
     void setControls(const juce::String& profileId, const std::vector<CellModel>& cells);
+    /** After setControls. A row whose controls no longer sit side by side is not named. */
+    void setRowNames(std::vector<RowName> rows);
+    /** An automatic control's live value or lit state; a jump glides. A no-op for a control that is not shown. */
+    void setJobValue(const juce::String& controlId, float value, const juce::String& valueText);
 
     /** Replaces the empty-grid text ("No controller selected"); the next setControls resets it. */
     void setEmptyMessage(const juce::String& text);
@@ -97,6 +114,12 @@ public:
     /** Test seam: the widget's current displayed value (0..1) for `controlId`, or -1.0f if
      *  no cell with that id is currently shown. */
     float getCellValueForTest(const juce::String& controlId) const;
+    const std::vector<RowName>& getRowNamesForTest() const noexcept { return rowNames_; }
+    /** Test seams for the label fade and the value glide (ControllerSurfaceJobs.cpp): let them run off screen, and
+     *  step both to `ms` after their first frame. */
+    void setJobMotionOffScreenForTest(bool on) noexcept { jobMotionOffScreen_ = on; }
+    void stepJobMotionForTest(double ms);
+    bool isJobMotionRunningForTest() const noexcept { return labelFade_.isRunning() || valueGlide_.isRunning(); }
     const ControllerSurfaceCell* findCellForTest(const juce::String& controlId) const;
     /** Non-const overload for a test driving a real mouseDown/mouseDrag/mouseUp on the cell found. */
     ControllerSurfaceCell* findCellForTest(const juce::String& controlId);
@@ -166,6 +189,8 @@ public:
     /** Glides the view just far enough to show `controlId`'s cell; a no-op when it is already in view, when
      *  the cell is not on the grid, or once the user has moved the view by hand. */
     void revealControl(const juce::String& controlId);
+    /** The same glide whether or not Detect is followed: for a control the keyboard went to. */
+    void bringIntoView(const juce::String& controlId);
     bool isFollowGlidingForTest() const noexcept { return followGlide_.isRunning(); }
     void completeFollowGlideForTest() { followGlide_.completeForTest(); }
 
@@ -183,6 +208,16 @@ private:
     // ---- Selection (ControllerSurfaceSelection.cpp) -----------
     void setSelectionInternal(std::vector<juce::String> ids, bool notify = true);
     void handleCellSelected(const juce::String& controlId, const juce::ModifierKeys& mods);
+
+    bool stepSelection(const juce::KeyPress& key);
+
+    // ---- The jobs of the controls (ControllerSurfaceJobs.cpp) -----------
+    bool updateJobsInPlace(const juce::String& profileId, const std::vector<CellModel>& models);
+    bool jobMotionRuns() const;
+    void startLabelFade();
+    void startValueGlide();
+    void paintRowNames(juce::Graphics& g) const;
+    void repaintRowNames();
 
     // ---- Controls growing in / shrinking away (ControllerSurfaceMotion.cpp) ----
     struct Departure {
@@ -273,6 +308,15 @@ private:
     bool following_ = false;
     juce::VBlankAnimatorUpdater followVblank_{this};
     synth::ui::AnimationDriver followGlide_;
+
+    // The jobs' motion (ControllerSurfaceJobs.cpp), on followVblank_ too.
+    std::vector<RowName> rowNames_;
+    std::vector<RowName> leavingRowNames_; // fading out while rowNamesMix_ < 1
+    float rowNamesMix_ = 1.0f;
+    float rowNamesMixFrom_ = 1.0f;
+    synth::ui::AnimationDriver labelFade_;
+    synth::ui::AnimationDriver valueGlide_;
+    bool jobMotionOffScreen_ = false; // test seam
 
     // Marquee drag state (ControllerSurfaceMarquee.cpp), in content-local (canvas) coordinates so
     // it survives pan/zoom: a Shift-press on empty grid space that turns into a drag once the

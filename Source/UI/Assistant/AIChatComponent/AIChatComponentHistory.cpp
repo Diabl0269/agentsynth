@@ -5,6 +5,7 @@
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentSavedChat.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "Branding.h"
@@ -64,6 +65,7 @@ void AIChatComponent::updateDowngradeStrip() {
 }
 
 void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::String, juce::String>>& roleContentPairs) {
+    steer_->leave();
     messages.clear();
     transcript.clear();
     cardReply_->clear();

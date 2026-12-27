@@ -246,6 +246,10 @@ controls"`) removing every selected control from the profile, and ONE project-hi
 every one of their project assignments — a single Cmd+Z on either history restores the whole group,
 not one control at a time.
 
+**Arrow keys.** With the surface focused, an arrow selects the nearest control that way (the first press the first
+control) and brings it into view; Left and Right stay in their row. With nothing further, Up and Down go on to the
+panel's next control. The selected control's name and assignment are announced to a screen reader.
+
 With 2+ controls selected the inspector shows *"N controls selected"* and disables every
 per-control field (name, kind, encoding, button mode, learn target, Forget) — there is no one
 control's own fields left to show.
@@ -278,6 +282,9 @@ inactive page switches `RemoteEngine`'s active page for the selected profile, wh
 surface's cell labels (only the newly active page's project assignments show) and posts a status-bar
 line ("Page 2 of 3"). Implemented in `Source/UI/MidiRemote/ControllerSurface/ControllerSurfacePageStrip.{h,cpp}`,
 reusing `juce::TextButton` (no ad-hoc drawing) the same way `ControllerSurfaceToolbar`'s row does.
+
+A controller that runs by itself shows its mode switch before the pages, which are then labelled "Yours"
+([Launch Control XL 3](midi-remote-launch-control-xl3.md#in-the-controllers-panel)).
 
 ### Inspector (right)
 

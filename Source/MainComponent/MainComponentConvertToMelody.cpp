@@ -6,7 +6,8 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
-#include "Timeline/Melody/HumToMelody.h"
+#include "Timeline/Melody/PitchTracker.h"
+#include "Timeline/Melody/TakeFixes.h"
 #include "Transport/TransportNudge.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include <algorithm>
@@ -91,6 +92,7 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     job.options.key = songKey;
     job.options.secondsPerBeat = secondsPerBeat;
     job.options.lengthBeats = std::min(clip->lengthBeats, kMaxAnalysedSeconds / secondsPerBeat);
+    job.options.transposeSemitones = clip->pitchSemitones; // the notes match what the clip plays
     if (clip->sourceBpm <= 0.0 && tempo.hasTempoChanges()) {
         // The audio plays in real time, so a second of it covers more or fewer beats as the tempo changes. The map is
         // copied: the notes are found on another thread.
@@ -111,17 +113,18 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     juce::Thread::launch([safeThis, job] {
         double sampleRate = 0.0;
         const auto mono = readMono(job, sampleRate);
-        std::vector<synth::melody::MelodyNote> notes;
-        synth::MusicalScale usedKey;
+        std::vector<synth::melody::CutNote> cuts;
         if (!mono.empty())
-            notes = synth::melody::humToMelody(mono.data(), (int)mono.size(), sampleRate, job.options, &usedKey);
-        const std::optional<synth::MusicalScale> clipKey =
-            (!job.songHasKey && job.options.mode == synth::melody::MelodyMode::SnapToKey)
-                ? std::optional<synth::MusicalScale>(usedKey)
-                : std::nullopt;
-        juce::MessageManager::callAsync([safeThis, id = job.clip, notes = std::move(notes), clipKey] {
+            cuts = synth::melody::cutNotes(synth::melody::trackPitch(mono.data(), (int)mono.size(), sampleRate));
+        if (cuts.size() > (size_t)synth::TimelineDoc::kMaxNotesPerClip)
+            cuts.resize((size_t)synth::TimelineDoc::kMaxNotesPerClip);
+        const auto take =
+            std::make_shared<const synth::melody::HumTake>(synth::melody::makeHumTake(std::move(cuts), job.options));
+        const auto notes = synth::melody::takeMelody(*take);
+        const std::optional<synth::MusicalScale> clipKey = job.songHasKey ? std::nullopt : take->settings.key;
+        juce::MessageManager::callAsync([safeThis, id = job.clip, notes, clipKey, take] {
             if (auto* self = safeThis.getComponent())
-                MainComponentConvertToMelody::apply(*self, id, notes, clipKey);
+                MainComponentConvertToMelody::apply(*self, id, notes, clipKey, take);
         });
     });
 }
@@ -131,7 +134,8 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
 // on it. The clip lies exactly over the audio clip, so the melody plays where the take was.
 synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::ClipId audioClip,
                                                   const std::vector<synth::melody::MelodyNote>& notes,
-                                                  const std::optional<synth::MusicalScale>& clipKey) {
+                                                  const std::optional<synth::MusicalScale>& clipKey,
+                                                  std::shared_ptr<const synth::melody::HumTake> take) {
     const auto* source = mc.timelineDoc.getClip(audioClip);
     if (source == nullptr)
         return {};
@@ -174,6 +178,8 @@ synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::Clip
             }
             if (clipKey.has_value())
                 mc.timelineDoc.setClipScale(newClip, clipKey, false);
+            if (take != nullptr)
+                mc.timelineDoc.setClipHumTake(newClip, take);
         });
     mc.audioEngine.updateModuleNames();
     mc.reconcileTimelineAfterGraphChange();

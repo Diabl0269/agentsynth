@@ -86,6 +86,14 @@ struct TimelineOpsHost {
         juce::ignoreUnused(name, memberUuids, face);
         return false;
     }
+    /** Inside recordBatch: puts `face` on the folded card of macro `macroId`, or with an empty id first groups the live
+     *  nodes `memberUuids` into a macro named `name`. Already validated; changes nothing that is heard. False = nothing
+     *  was changed. Offered by a host that canBuildCustomModules(). */
+    virtual bool applyQuickControls(const juce::String& macroId, const juce::String& name,
+                                    const std::vector<juce::String>& memberUuids, const MacroFace& face) {
+        juce::ignoreUnused(macroId, name, memberUuids, face);
+        return false;
+    }
     /** True if this host can make a second track with the sound of one that is there (duplicateTrackSound). */
     virtual bool canDuplicateTracks() const { return false; }
     /** Inside recordBatch, before a plan runs: a copy of `source` named `name` right below it, with its modules and

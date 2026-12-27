@@ -25,6 +25,8 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeAiAnswer.h
     Source/TestMode/TestModeScriptedProvider.cpp
     Source/TestMode/TestModeScriptedProvider.h
+    Source/TestMode/TestModeScriptedSong.cpp
+    Source/TestMode/TestModeScriptedSong.h
     Source/TestMode/TestModeMidiInject.cpp
     Source/TestMode/TestModeMidiInject.h
     Source/TestMode/TestModeParentWatch.cpp

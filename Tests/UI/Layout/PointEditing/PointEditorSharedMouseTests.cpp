@@ -2,11 +2,16 @@
 // automation lane) through a small adapter per editor, the sibling of PointEditorSharedKeyTests: box select on empty
 // space (plain, additive, a bare click, the marquee, the move after it), checked once for both
 // (docs/control/point-editing.md). A new point editor adds an adapter to MouseEditorTypes. The curve editor's Fixed
-// mode (pinned dots) has its own tests at the end.
+// mode (pinned dots) has its own tests after them; the curve and morph editors' rows of the press-focus table
+// (PressFocusSweep.h) close the file.
 
 #include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
+#include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
+#include "../PressFocusSweep.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <type_traits>
@@ -226,4 +231,89 @@ TEST(CurveEditorBoxSelectTest, ABoxOverAnEnvelopeSelectsOnlyTheDotsThatCanMove) 
     EXPECT_TRUE(curve.keyPressed(key(juce::KeyPress::rightKey, kAlt)));
     EXPECT_GT(curve.getModel().getNode(synth::ui::test::kSustain).x, x) << "the boxed dots move together";
     EXPECT_EQ(gestures, 1) << "the move is one undo step";
+}
+
+// ---- The press-focus table (docs/development/accessibility.md, "A press moves the keys") ----
+
+namespace {
+
+using synth::test::press_focus::Press;
+using synth::test::press_focus::Spot;
+using synth::testmode::Button;
+
+int itemOf(int value, int first, int second) { return value == first ? 0 : value == second ? 1 : -1; }
+
+synth::ui::CurveModel fivePointModel() {
+    synth::ui::CurveModel model(synth::ui::CurveMode::Free);
+    std::vector<synth::ui::CurveNode> nodes;
+    for (int i = 0; i < 5; ++i)
+        nodes.push_back(synth::ui::CurveNode{0.25 * i, 0.5f, i > 0 && i < 4, true});
+    model.setNodes(nodes);
+    return model;
+}
+
+struct PressCurve {
+    synth::ui::CurveEditorComponent editor;
+    PressCurve() {
+        editor.setSize(400, 160);
+        editor.setModel(fivePointModel());
+    }
+    Spot node(int index) {
+        const synth::ui::CurveEditorGeometry geometry(editor.getModel(), editor.plotBounds());
+        return {&editor, geometry.nodePosition(index).roundToInt()};
+    }
+};
+
+struct PressMorph : synth::ui::test::ShapeRig {
+    synth::ui::MorphMap map;
+    synth::ui::ShapeMapController controller{map, *adapter};
+    PressMorph() {
+        map.setSize(252, 150);
+        controller.refresh();
+    }
+};
+
+class PressFocusPoints : public synth::test::press_focus::PressFocusWindow {};
+
+} // namespace
+
+TEST_F(PressFocusPoints, TheCurveEditorPointWithAndWithoutAMenu) {
+    PressCurve rig;
+    show(rig.editor);
+    const synth::test::press_focus::Surface surface{"curve point", [&](int i) { return rig.node(1 + i); },
+                                                    [&] { return itemOf(rig.editor.getSelectedIndex(), 1, 2); }};
+    sweep(surface);
+    int menus = 0, pointInMenu = -1;
+    rig.editor.onContextMenu = [&](const juce::MouseEvent&, synth::ui::CurveHitResult) {
+        ++menus;
+        pointInMenu = rig.editor.getSelectedIndex();
+    };
+    sweep(surface);
+    EXPECT_EQ(menus, 1);
+    EXPECT_EQ(pointInMenu, 2) << "the point is selected before its menu opens";
+}
+
+// A right press on a point of a selection keeps the others selected and makes the pressed one current.
+TEST_F(PressFocusPoints, ARightPressInsideASelectionOfCurvePointsKeepsIt) {
+    PressCurve rig;
+    show(rig.editor);
+    ASSERT_TRUE(synth::test::real_keys::takeFocus(rig.editor));
+    const synth::test::IgnoreWindowOrder ignoreWindowOrder;
+    ASSERT_TRUE(rig.editor.selectAllMovable());
+    const auto all = rig.editor.getSelectedIndices();
+    ASSERT_GT(all.size(), 1u);
+    Press(rig.node(2), Button::right).release();
+    EXPECT_EQ(rig.editor.getSelectedIndices(), all);
+    EXPECT_EQ(rig.editor.getSelectedIndex(), 2);
+}
+
+TEST_F(PressFocusPoints, TheMorphMapDot) {
+    PressMorph rig;
+    show(rig.map);
+    ASSERT_GE(rig.map.getNumDots(), 3);
+    const auto holds = [&](juce::Component* stop) { return stop != nullptr && stop->hasKeyboardFocus(false); };
+    sweep({"morph map dot", [&](int i) { return Spot{&rig.map, rig.map.getDotCentre(1 + i).roundToInt()}; },
+           [&] { return holds(rig.map.getDotStop(1))   ? 0
+                        : holds(rig.map.getDotStop(2)) ? 1
+                                                       : -1; }});
 }

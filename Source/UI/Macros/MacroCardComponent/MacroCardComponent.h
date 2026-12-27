@@ -21,6 +21,7 @@ class GraphEditor; // Forward declaration
 class ModuleComponent;
 namespace synth {
 class CardBody;
+class MacroCardFaceGrowth;
 class MacroFaceBodyHost;
 } // namespace synth
 namespace synth::ui {
@@ -103,8 +104,13 @@ public:
     /** Builds, rebuilds or drops the face body to match the macro now; GraphEditor::syncMacroCards calls it before it
      *  sizes the card. A body bound to a member that went is never kept. */
     void syncFace();
+    /** After the card took its bounds and rows: glides to a face that got or lost controls at its end. */
+    void settleFaceGrowth(bool animate);
+    synth::MacroCardFaceGrowth& faceGrowthForTest() noexcept { return *faceGrowth_; }
     /** The size the faced card has: its width step and the body's measured height; {0, 0} without a face. */
     juce::Point<int> getFaceSize() const;
+    /** Lays the face out `width` wide, as tall as that makes it: Edit Layout measuring a width. Stores nothing. */
+    void layOutAtWidth(int width);
     /** How many controls the face shows. */
     int getFaceControlCount() const;
     /** Where the open macro's own fold control (the hull's collapse button) is, in this card's coordinates: test mode's
@@ -143,6 +149,7 @@ public:
     /** Shows a face control's menu, beside `screenAnchor` when given, else at the pointer. */
     void showFaceMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenAnchor);
     /** The card's Edit button (opens Edit Layout, as the right-click item does); null while the card shows no face. */
+    juce::Button* getPolyPill() const noexcept { return polyPill_.get(); }
     juce::Button* getEditButton() const noexcept { return editButton_.get(); }
     /** The face controls the keys walk, in reading order, then the Edit button. */
     std::vector<juce::Component*> getFaceKeyboardControls() const;
@@ -360,6 +367,7 @@ private:
     void layoutFace();
     int faceBodyTop() const;
     int faceMeasuredHeight() const;
+    int faceHeightAt(int width) const;
     void nameFaceControls();
     /** Frees the face body where CardBody is a complete type, so this header and its includers never need it. */
     struct FaceBodyDeleter {
@@ -369,6 +377,7 @@ private:
     synth::MacroFaceBodyHost* faceHost_ = nullptr;
     synth::MacroFaceRef builtFace_;
     std::vector<const juce::AudioProcessor*> faceProcessors_;
+    std::unique_ptr<synth::MacroCardFaceGrowth> faceGrowth_; // made with the card
     juce::String captionsOfFace() const;
     void faceRebuilt(); // tells an open layout editor its outlines are stale
     juce::String faceCaptions_;
