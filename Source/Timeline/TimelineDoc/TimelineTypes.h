@@ -9,6 +9,22 @@
 // document model. TimelineDoc.h includes this.
 namespace synth {
 
+class TempoMapData;
+
+/** The song's tempo as an edit needs it: the tempo now, and the map that replaces it once the tempo changes along the
+ *  song. A plain number converts, for a song of one tempo. The map is borrowed for the length of the edit. The two
+ *  queries are defined in Timeline/ClipSourceTime.h. */
+struct SongTempo {
+    double secondsPerBeat = 0.5;
+    const TempoMapData* map = nullptr;
+
+    SongTempo(double beatSeconds, const TempoMapData* tempoMap = nullptr) noexcept
+        : secondsPerBeat(beatSeconds)
+        , map(tempoMap) {}
+    bool varies() const noexcept;
+    double secondsPerBeatAt(double beat) const noexcept;
+};
+
 enum class NoteKind; // Modules/Envelope/NoteLength.h
 
 // One cell of a clip's drum grid as a note length: 1/`denominator`, straight, triplet or dotted. Unset (denominator 0)

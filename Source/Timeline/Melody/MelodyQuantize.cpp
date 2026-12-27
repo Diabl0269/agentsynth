@@ -20,11 +20,15 @@ int velocityFor(float rmsDb) {
 
 double snapToGrid(double beat, double grid) { return std::round(beat / grid) * grid; }
 
+double beatAt(const MelodyOptions& options, double seconds) {
+    return options.beatAtSeconds ? options.beatAtSeconds(seconds) : seconds / options.secondsPerBeat;
+}
+
 std::vector<MelodyNote> asSung(const std::vector<CutNote>& notes, const MelodyOptions& options) {
     std::vector<MelodyNote> result;
     for (const auto& note : notes) {
-        const double start = std::max(0.0, note.startSec / options.secondsPerBeat);
-        const double end = std::min(options.lengthBeats, note.endSec / options.secondsPerBeat);
+        const double start = std::max(0.0, beatAt(options, note.startSec));
+        const double end = std::min(options.lengthBeats, beatAt(options, note.endSec));
         if (end - start <= 1.0e-6)
             continue;
         result.push_back({start, end - start, nearestPitch(note.midi), velocityFor(note.rmsDb)});
@@ -39,8 +43,8 @@ std::vector<MelodyNote> snapped(const std::vector<CutNote>& notes, const MelodyO
     const double grid = options.gridBeats > 0.0 ? options.gridBeats : 0.25;
     std::vector<MelodyNote> result;
     for (const auto& note : notes) {
-        const double start = snapToGrid(note.startSec / options.secondsPerBeat, grid);
-        double end = snapToGrid(note.endSec / options.secondsPerBeat, grid);
+        const double start = snapToGrid(beatAt(options, note.startSec), grid);
+        double end = snapToGrid(beatAt(options, note.endSec), grid);
         end = std::max(end, start + grid);
         result.push_back({std::max(0.0, start), end - std::max(0.0, start), key.snapPitch(nearestPitch(note.midi)),
                           velocityFor(note.rmsDb)});

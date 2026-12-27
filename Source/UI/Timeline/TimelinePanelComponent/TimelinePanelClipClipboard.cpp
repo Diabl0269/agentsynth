@@ -152,7 +152,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                     const double start = std::max(0.0, snappedPlayhead + clipClipboard_[i].relativeStartBeat);
                     spans.emplace_back(start, start + clipClipboard_[i].lengthBeats);
                 }
-            grown = doc_->growSectionsToFit(spans, currentBeatsPerBarForPaste(), clipLaneArea_.secondsPerBeat());
+            grown = doc_->growSectionsToFit(spans, currentBeatsPerBarForPaste(), clipLaneArea_.songTempo());
             if (grown.empty() && doc_->hasRefusal())
                 return; // the section cannot grow now: the whole paste is refused
         }
@@ -364,7 +364,7 @@ bool TimelinePanelComponent::copyRange() {
     const auto span = clipLaneArea_.getRangeSpan();
     if (!span)
         return false;
-    const double spb = clipLaneArea_.secondsPerBeat();
+    const auto song = clipLaneArea_.songTempo();
 
     std::vector<ClipboardClip> captured;
     for (const auto trackId : span->tracks) {
@@ -372,7 +372,7 @@ bool TimelinePanelComponent::copyRange() {
         if (track == nullptr)
             continue;
         for (const auto& clip : track->clips) {
-            const auto fragment = synth::TimelineDoc::clipToRange(clip, span->startBeat, span->endBeat, spb);
+            const auto fragment = synth::TimelineDoc::clipToRange(clip, span->startBeat, span->endBeat, song);
             if (!fragment)
                 continue;
             ClipboardClip entry;

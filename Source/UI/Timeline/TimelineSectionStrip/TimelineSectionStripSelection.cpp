@@ -87,13 +87,13 @@ bool TimelineSectionStrip::deleteSelected(bool keepMusic) {
     auto ids = getSelectedPlacements();
     if (doc_ == nullptr || ids.empty())
         return false;
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     const auto survivor = SectionDeleteSurvivor::pick(*doc_, ids); // read before the edit moves anything
     bool done = false;
-    performEdit([this, &ids, keepMusic, spb, &done] {
+    performEdit([this, &ids, keepMusic, song, &done] {
         synth::TimelineDoc::SectionEditScope scope(*doc_);
         for (auto it = ids.rbegin(); it != ids.rend(); ++it)
-            done |= keepMusic ? doc_->removePlacementKeepMusic(*it) : doc_->deletePlacementAndBars(*it, spb);
+            done |= keepMusic ? doc_->removePlacementKeepMusic(*it) : doc_->deletePlacementAndBars(*it, song);
     });
     refresh(); // every removed block shrinks away from where it was (trackChangesForMotion)
     if (done)
@@ -113,9 +113,9 @@ bool TimelineSectionStrip::placeSelectedAgain() {
             if (const auto* section = doc_->getSection(placement->section))
                 at = std::max(at, placement->startBeat + section->lengthBeats);
     const auto mode = dropMode();
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     std::vector<synth::PlacementId> placed;
-    performEdit([this, &ids, at, mode, spb, &placed] { placed = doc_->placeSectionsTogether(ids, at, mode, spb); });
+    performEdit([this, &ids, at, mode, song, &placed] { placed = doc_->placeSectionsTogether(ids, at, mode, song); });
     refresh();
     if (placed.empty())
         return false;

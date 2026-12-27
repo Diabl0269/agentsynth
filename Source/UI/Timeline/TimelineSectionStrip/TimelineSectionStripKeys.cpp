@@ -103,10 +103,10 @@ bool TimelineSectionStrip::moveSelectedBlock(int step) {
         const double length = ownSection->lengthBeats;
         const double target = step < 0 ? other.startBeat : other.startBeat + otherSection->lengthBeats - length;
         const auto id = selected;
-        const double spb = secondsPerBeat();
+        const auto song = songTempo();
         bool moved = false;
-        performEdit([this, id, target, spb, &moved] {
-            moved = doc_->movePlacement(id, target, synth::SectionDropMode::MakeRoom, spb);
+        performEdit([this, id, target, song, &moved] {
+            moved = doc_->movePlacement(id, target, synth::SectionDropMode::MakeRoom, song);
         });
         refresh();
         return moved;
@@ -150,10 +150,10 @@ bool TimelineSectionStrip::moveSelectedGroup(int step) {
         return false;
     const double span = groupEnd - placements[first].startBeat; // the group's shape, first start to last end
     const double target = step < 0 ? neighbour->startBeat : neighbour->startBeat + section->lengthBeats - span;
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     bool moved = false;
-    performEdit([this, &ids, target, spb, &moved] {
-        moved = doc_->movePlacementsTogether(ids, target, synth::SectionDropMode::MakeRoom, spb);
+    performEdit([this, &ids, target, song, &moved] {
+        moved = doc_->movePlacementsTogether(ids, target, synth::SectionDropMode::MakeRoom, song);
     });
     refresh();
     return moved;

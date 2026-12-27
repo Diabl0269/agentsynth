@@ -295,7 +295,11 @@ section only when its span has the same length and identical content, otherwise 
 `insertTime` and `deleteTime` edit the whole song: clips, lane points, markers and placements all move; a
 placement that strictly contains an insert point stops being a placement and keeps its music. Every op
 validates first and changes nothing when it rejects. While any track is frozen, every op that moves time or sections is
-refused and says why ([locking](freeze.md#locking)). Ops that may split or trim audio take `secondsPerBeat`.
+refused and says why ([locking](freeze.md#locking)). Ops that may split or trim audio
+take `synth::SongTempo` (`TimelineTypes.h`): the tempo now plus the tempo map, so every cut finds its place in
+the file through the song's tempo changes. An op that takes bars out and then opens room (a make-room move, delete
+section and bars) first cuts, under a changing tempo, the clips crossing the later point, while they still sit where
+they were measured. Tempo changes themselves stay on their bars.
 
 ## Motion
 

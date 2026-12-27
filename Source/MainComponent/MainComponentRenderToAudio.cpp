@@ -145,8 +145,8 @@ int MainComponentRenderToAudio::addRenderedTracks(MainComponent& mc, const Plan&
         // A channel several covered tracks share is rendered once, as the sum it is: the first of them gets the track.
         if (item.fileOwner && addRenderedTrack(mc, item))
             ++added;
-        for (const auto inside :
-             doc.splitClipsAtRangeEdges({item.source}, item.startBeat, item.endBeat, plan.secondsPerBeat))
+        for (const auto inside : doc.splitClipsAtRangeEdges({item.source}, item.startBeat, item.endBeat,
+                                                            {plan.secondsPerBeat, &plan.tempo}))
             doc.setClipMuted(inside, true);
     }
     mc.graphEditor.updateComponents();

@@ -9,20 +9,11 @@
 // change. Every edit that cuts or measures audio by beats goes through this.
 namespace synth {
 
-/** The song's tempo as an edit needs it: the tempo now, and the map that replaces it once the tempo changes along the
- *  song. A plain number converts, for a song of one tempo. */
-struct SongTempo {
-    double secondsPerBeat = 0.5;
-    const TempoMapData* map = nullptr;
+inline bool SongTempo::varies() const noexcept { return map != nullptr && map->hasTempoChanges(); }
 
-    SongTempo(double beatSeconds, const TempoMapData* tempoMap = nullptr) noexcept
-        : secondsPerBeat(beatSeconds)
-        , map(tempoMap) {}
-    bool varies() const noexcept { return map != nullptr && map->hasTempoChanges(); }
-    double secondsPerBeatAt(double beat) const noexcept {
-        return varies() ? 60.0 / map->bpmAtBeat(beat) : secondsPerBeat;
-    }
-};
+inline double SongTempo::secondsPerBeatAt(double beat) const noexcept {
+    return varies() ? 60.0 / map->bpmAtBeat(beat) : secondsPerBeat;
+}
 
 /** Seconds of `clip`'s file that play from `fromBeat` to `toBeat`. */
 inline double clipSecondsBetween(const Clip& clip, double fromBeat, double toBeat, const SongTempo& song) noexcept {
@@ -47,11 +38,7 @@ inline ClipId splitClipAtSongBeat(TimelineDoc& doc, ClipId id, double beat, cons
     const double atBeat = beat - clip->startBeat;
     if (!(atBeat > 0.0 && atBeat < clip->lengthBeats))
         return {};
-    // The document cuts at one tempo: the average up to the cut lands on the same place in the file.
-    const double average = !(clip->sourceBpm > 0.0) && song.varies()
-                               ? clipSecondsBetween(*clip, clip->startBeat, beat, song) / atBeat
-                               : song.secondsPerBeat;
-    return doc.splitClipAtTempo(id, atBeat, average).second;
+    return doc.splitClipAtTempo(id, atBeat, song).second;
 }
 
 /** TimelineDoc::splitClipAtRangeEdges, each cut at the song's tempo where it falls. */

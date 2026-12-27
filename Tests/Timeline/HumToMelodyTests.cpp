@@ -224,3 +224,15 @@ TEST(HumToMelodyTests, StreamingBlocksGiveTheSameFramesAsOneCall) {
         EXPECT_EQ(actual[i].voiced, expected[i].voiced);
     }
 }
+
+// Regression test for FRO3333: notes found in a song whose tempo changes were laid out at one tempo.
+TEST(HumToMelodyTests, NotesFollowATempoThatChangesUnderTheAudio) {
+    MelodyOptions options;
+    options.lengthBeats = 8.0;
+    // 120 bpm for two beats, then 60 bpm.
+    options.beatAtSeconds = [](double seconds) { return seconds <= 1.0 ? 2.0 * seconds : 2.0 + (seconds - 1.0); };
+    const auto notes = notesToMelody({{2.0, 3.0, 60.0f, -20.0f}}, options);
+    ASSERT_EQ(notes.size(), 1u);
+    EXPECT_DOUBLE_EQ(notes[0].startBeat, 3.0);
+    EXPECT_DOUBLE_EQ(notes[0].lengthBeats, 1.0);
+}
