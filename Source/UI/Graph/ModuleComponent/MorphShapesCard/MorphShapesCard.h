@@ -189,6 +189,7 @@ private:
     juce::ToggleButton addButton_{"+"};
     synth::CardBlockFade addFade_;
     unsigned lastDirections_ = 0;
+    int lastShapeCount_ = 0; // what the card's knobs last read "enough shapes" from
     std::unique_ptr<ShapeMapController> controller_;
     synth::CardBlockFade editFade_;
     synth::CardBlockFade mapFade_;

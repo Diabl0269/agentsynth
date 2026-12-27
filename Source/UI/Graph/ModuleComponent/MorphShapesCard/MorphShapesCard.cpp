@@ -76,6 +76,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , morph4Channel_(morph4Channel)
     , editButtonOwned_(std::make_unique<EditShapesButton>("Edit shapes"))
     , editButton_(*editButtonOwned_) {
+    lastShapeCount_ = getNumShapes();
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     controller_->onEdit = [this](int index) { openEditor(index); };
     controller_->onChanged = [this] {
@@ -247,7 +248,8 @@ void MorphShapesCard::sync() {
     syncDepthToggle();
     lastDirections_ = adapter_->directionsOn();
     syncAddDirection();
-    if (host_.shapesChanged)
+    // Only a change of count can turn a knob on or off; re-reading on every sync would lay the card out early.
+    if (const int count = getNumShapes(); count != std::exchange(lastShapeCount_, count) && host_.shapesChanged)
         host_.shapesChanged();
     toggle_.setToggleState(wanted, juce::dontSendNotification);
     editFade_.setShown(custom, *host_.settling, host_.relayout, host_.makeRoom);
