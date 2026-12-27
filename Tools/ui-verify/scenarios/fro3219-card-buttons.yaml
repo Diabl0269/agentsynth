@@ -29,10 +29,12 @@ steps:
   - remember: {id: "macroCard:Wobble Bass", field: bounds, as: cardAt}
   - hover: {id: "macroCard:Wobble Bass > editFace"}
   - expect: {id: tooltipWindow, contains: {tipText: "(E)"}, within_ms: 3000}
+  - wait: {settleMs: 500}   # the tooltip has faded in
   - mark: {check: 1, name: pencil-tooltip}
   - screenshot: {name: pencil-hover}
   - hover: {id: "macroCard:Wobble Bass > foldArrow"}
   - expect: {id: tooltipWindow, contains: {tipText: "Show the modules inside"}, within_ms: 3000}
+  - wait: {settleMs: 500}   # the tooltip has faded in
   - mark: {check: 1, name: arrow-tooltip}
   - screenshot: {name: arrow-hover}
   - click: {id: "macroCard:Wobble Bass", x: 60, y: 16, button: right, instant: "the card menu opens"}
