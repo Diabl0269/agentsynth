@@ -37,7 +37,7 @@ juce::Rectangle<int> lerpRect(juce::Rectangle<int> from, juce::Rectangle<int> to
 std::vector<int> CardLayoutOnCardEditor::cellsOfSection(int section) const {
     std::vector<int> indices;
     for (int i = 0; i < (int)cells_.size(); ++i)
-        if (cells_[(size_t)i].section == section)
+        if (cells_[(size_t)i].section == section && !cells_[(size_t)i].band)
             indices.push_back(i);
     return indices;
 }
@@ -72,7 +72,8 @@ juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
     };
     int bottom = cardArea().getBottom();
     for (int i = section + 1; i < (int)sections.size(); ++i)
-        if (sections[(size_t)i].visible && !sections[(size_t)i].footer && sections[(size_t)i].tabGroup < 0) {
+        if (sections[(size_t)i].visible && !sections[(size_t)i].inBand && !sections[(size_t)i].footer &&
+            sections[(size_t)i].tabGroup < 0) {
             bottom = topOf(i);
             break;
         }
@@ -92,7 +93,8 @@ int CardLayoutOnCardEditor::dropSectionAt(int y) const {
     if (!s.hasHeader() || y >= s.cellTop - cardbody::kSectionHeaderHeight / 2)
         return section;
     for (int i = section - 1; i >= 0; --i)
-        if (sections[(size_t)i].visible && !sections[(size_t)i].footer && sections[(size_t)i].tabGroup < 0)
+        if (sections[(size_t)i].visible && !sections[(size_t)i].inBand && !sections[(size_t)i].footer &&
+            sections[(size_t)i].tabGroup < 0)
             return i;
     return section;
 }
@@ -706,6 +708,10 @@ void CardLayoutOnCardEditor::writeSection(int section, const std::vector<std::pa
 // where they were drawn to where the card put them: a resize is never a pop (docs/layout/animation.md,
 // "Edit Layout writes glide"). Reduce Motion, Animations Off and a canvas that is not on screen land at once.
 void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide glide) {
+    writeThrough([this, &layout] { source_->apply(fitWidthStep(layout), applyToAll_); }, glide);
+}
+
+void CardLayoutOnCardEditor::writeThrough(const std::function<void()>& write, WriteGlide glide) {
     if (source_ == nullptr)
         return;
     const auto cellsBefore = cells_;
@@ -717,7 +723,7 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     neighbours_.putBack();
     settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
     writing_ = true;
-    source_->apply(fitWidthStep(layout), applyToAll_);
+    write();
     writing_ = false;
     keepHomes_ = true;
     syncToCard();

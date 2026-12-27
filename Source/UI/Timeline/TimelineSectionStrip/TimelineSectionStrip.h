@@ -241,6 +241,7 @@ public:
     KeyedPointTween& getDropGlideForTest() noexcept { return *dropGlide_; }
     KeyedPointTween& getLengthGlideForTest() noexcept { return *lengthGlide_; }
     SectionStripMotion& getMotionForTest() noexcept { return motion_; }
+    KeyedPointTween& getSelectGlideForTest() noexcept { return *selectGlide_; }
 
 protected:
     /** Opens the block's right-click menu. A protected virtual for the reason TimelineRulerComponent::
@@ -340,7 +341,11 @@ private:
     // Motion (TimelineSectionStripMotion.cpp)
     void trackChangesForMotion();
     void paintBlock(juce::Graphics& g, const Block& block, juce::Rectangle<float> rect, float alpha,
-                    const juce::Font& nameFont, const juce::Font& countFont, bool chipHot = false) const;
+                    const juce::Font& nameFont, const juce::Font& countFont, bool chipHot = false,
+                    float selected = 0.0f) const;
+    // How selected block `id` is drawn now (0..1): the look fades in and out (TimelineSectionStripSelection.cpp).
+    float selectionAmount(synth::PlacementId id) const;
+    void syncSelectionFade();
 
     // Menus (TimelineSectionStripMenu.cpp)
     void buildAndShowBlockMenu(synth::PlacementId id);
@@ -371,7 +376,9 @@ private:
     const ShortcutManager* shortcuts_ = nullptr;
 
     std::unique_ptr<ListSelectionModel<synth::PlacementId>> selection_;
-    synth::PlacementId extendEnd_; // the far end a Shift+arrow run reached last
+    synth::PlacementId extendEnd_;                 // the far end a Shift+arrow run reached last
+    std::unique_ptr<KeyedPointTween> selectGlide_; // each block's selected look (x = 0..1)
+    std::set<std::int64_t> shownSelected_;         // the selection the fade last saw
     synth::PlacementId hovered_;
 
     // Make by drag: armed by a press on empty strip, dragging once the pointer has moved kDragStartPx.

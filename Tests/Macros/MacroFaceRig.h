@@ -11,7 +11,6 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MacroFace.h"
 #include "Modules/MacroControlModule.h"
-#include "Modules/ModCurve.h"
 #include "ProjectBundle.h"
 #include "TestPaths.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"

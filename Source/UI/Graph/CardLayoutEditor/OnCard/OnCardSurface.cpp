@@ -1,6 +1,7 @@
 // OnCardSurface.cpp -- forwards each question to the module card or the macro card under the editor.
 
 #include "OnCardSurface.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -39,6 +40,10 @@ std::vector<juce::Component*> OnCardSurface::footerExtras() const {
     if (macro_ != nullptr && macro_->getPolyPill() != nullptr && macro_->getPolyPill()->isVisible())
         return {macro_->getPolyPill()};
     return {};
+}
+
+std::optional<juce::Point<int>> OnCardSurface::widthTagEnd() const {
+    return macro_ != nullptr ? std::optional(macro_->headerRoomEnd()) : std::nullopt;
 }
 
 juce::String OnCardSurface::unitKey() const {

@@ -16,6 +16,7 @@
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/ToolHintDuration.h"
+#include "UI/Timeline/TrackButtonsWords.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <iterator>
@@ -308,6 +309,10 @@ std::vector<ChoiceSetting> MainComponentCommandPalette::buildChoiceSettings(Main
     settings.push_back(makeSideBySideSetting(env));
     settings.push_back(makeAutosaveSetting(env));
     settings.push_back(makeSectionDropSetting(env));
+    settings.push_back(makeStringSetting(
+        env, synth::ui::TrackButtonsWords::label(), "record arm monitor mute solo click selection",
+        synth::ui::kTrackButtonsClickedOnlyKey, "0",
+        {synth::ui::TrackButtonsWords::allChoice(), synth::ui::TrackButtonsWords::clickedChoice()}, {"0", "1"}));
     settings.push_back(makeAnimationsSetting(env));
     settings.push_back(makeChordSymbolsSetting(env));
     settings.push_back(makeDuplicatePointsSetting(env));

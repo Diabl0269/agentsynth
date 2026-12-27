@@ -52,6 +52,7 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, std::unique_
     editBar_.onCancel = [this] { cancel(); };
     editBar_.onDone = [this] { done(); };
     editBar_.onArrange = [this](FaceArrangement wanted) { arrangeAs(wanted); };
+    editBar_.onHeader = [this] { openHeaderPanel(); };
     editBar_.onPreset = [this] {
         buildPresetMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(editBar_.getPresetButton()));
     };
@@ -243,6 +244,7 @@ void CardLayoutOnCardEditor::syncToCard() {
     guides_.clear();
     refreshTimeTempo();
     refreshArrangement();
+    refreshHeader();
     placeOver(card->getBounds());
     cells_ = collectCells(surface, hasSyncLooks());
     refreshHomes();
@@ -469,6 +471,7 @@ void CardLayoutOnCardEditor::close(bool keep) {
     groupSession_.discard();
     cancelRename();
     guides_.clear();
+    const auto cardBefore = getBounds();
     if (keep) {
         flushNudge();
     } else {
@@ -486,6 +489,7 @@ void CardLayoutOnCardEditor::close(bool keep) {
     restoreSync();
     if (card_ != nullptr)
         card_->removeComponentListener(this);
+    card_ = source_->findCard(); // the one Cancel put back: the fading overlay stays on it
     source_.reset();
     closed_ = true;
     // The keyboard goes back to the canvas, where the card is still selected, not to a button that is fading out.
@@ -494,7 +498,35 @@ void CardLayoutOnCardEditor::close(bool keep) {
             graph->grabKeyboardFocus();
     updateMinimapRoom(false);
     setInterceptsMouseClicks(false, false);
+    if (!keep)
+        hideLeftOutlines(cardBefore);
+    followClosingCard();
     fadeTo(0.0f, [this] { finishClose(); });
+}
+
+// A Cancel that changed the card took its controls away, or moved them, in one frame: their outlines and grips go in
+// that frame too, or they would fade out round nothing. A card that is as it was keeps them for the fade. Hidden, not
+// deleted: Esc on an outline closes from inside that outline's own key handler.
+void CardLayoutOnCardEditor::hideLeftOutlines(juce::Rectangle<int> cardBefore) {
+    const auto shown = card_ != nullptr ? collectCells(*surface(), hasSyncLooks()) : std::vector<OnCardCell>();
+    const auto sameCell = [](const OnCardCell& a, const OnCardCell& b) { return a.key == b.key && a.rect == b.rect; };
+    if (card_ != nullptr && overlayBoundsFor(card_->getBounds()) == cardBefore &&
+        std::equal(shown.begin(), shown.end(), cells_.begin(), cells_.end(), sameCell))
+        return;
+    for (auto* outline : outlines_)
+        outline->setVisible(false);
+    for (auto* handle : groupHandles_)
+        handle->setVisible(false);
+}
+
+// The frame, the bar and the strip under the card stay on the card while they fade, wherever it is drawn: a card that
+// goes back to another size glides there.
+void CardLayoutOnCardEditor::followClosingCard() {
+    auto* graph = graphEditor_.getComponent();
+    if (graph == nullptr || card_ == nullptr)
+        return;
+    const auto gliding = graph->getCardGlide().currentRectFor(card_.getComponent());
+    placeOver(gliding.isEmpty() ? card_->getBounds() : gliding);
 }
 
 void CardLayoutOnCardEditor::finishClose() {
@@ -532,6 +564,8 @@ void CardLayoutOnCardEditor::fadeTo(float target, std::function<void()> done) {
     fadeFrame_ = [this, from, target, ms, ease, reduced, phase, style, scaleFrom](double elapsed) {
         const auto t = (float)juce::jlimit(0.0, 1.0, elapsed / ms);
         setAlpha(from + (target - from) * ease(t));
+        if (closed_)
+            followClosingCard();
         if (reduced)
             return;
         // The shared curve's progress (0 to 1, a little over in the overshoot), from wherever the bar stands now.

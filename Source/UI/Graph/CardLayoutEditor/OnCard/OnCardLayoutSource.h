@@ -13,6 +13,10 @@
 
 class MacroControlModule;
 
+namespace synth {
+struct MacroFaceHeader;
+}
+
 namespace synth::ui {
 
 /** The Macros knob a control is, for the panel's Name, Polarity and curve fields. */
@@ -62,6 +66,16 @@ public:
     virtual std::optional<FaceArrangement> arrangement() const { return std::nullopt; }
     /** The current layout's own controls grouped the `wanted` way. */
     virtual CardLayout arrangedAs(FaceArrangement /*wanted*/) const { return currentLayout(); }
+
+    /** The bar's Header button: there for a folded macro's face, whose title strip has a look of its own. */
+    virtual bool offersHeader() const { return false; }
+    virtual MacroFaceHeader header() const;
+    virtual void setHeader(const MacroFaceHeader& /*header*/) {}
+    /** Whether "My knobs" and "Live wave" would have anything to show between the ports. */
+    virtual bool headerKnobsAvailable() const { return false; }
+    virtual bool headerWaveAvailable() const { return false; }
+    /** Opens the colour picker for the card, pointing at `screenArea`. */
+    virtual void pickColour(juce::Rectangle<int> /*screenArea*/) {}
 
     /** Done was chosen. */
     virtual void sessionDone() {}

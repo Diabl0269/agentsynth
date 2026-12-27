@@ -1,8 +1,11 @@
 // CardLayoutOnCardEditorTestSeams.cpp -- headless test seams for the on-card editor: each reads back or
 // drives the real state, never a copy of it.
+#include "CardLayoutHeaderPanel.h"
 #include "CardLayoutOnCardEditor.h"
 
 namespace synth::ui {
+
+CardLayoutHeaderPanel* CardLayoutOnCardEditor::getHeaderPanelForTest() const { return headerPanel_.getComponent(); }
 
 juce::Rectangle<int> CardLayoutOnCardEditor::getCellRectForTest(const juce::String& paramId) const {
     const int cell = indexOfCell(paramId);
