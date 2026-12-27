@@ -5,6 +5,7 @@
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ParameterHand.h"
 #include <cmath>
 #include <limits>
 
@@ -138,6 +139,7 @@ void ModDotController::dragged(const juce::MouseEvent& e) {
         g.started = true;
         if (auto* undo = editor_.getUndoManager()) // begun lazily: a click leaves no undo step
             g.undo = undo->beginGesture(editor_.getAudioEngine().getGraph());
+        g.hand = holdParameter(editor_.getAudioEngine().getGraph(), g.attenuverter, "amount");
     }
     setAmount(g.attenuverter, g.startAmount + -travelledY * kAmountPerPixel);
     if (g.knob != nullptr)
@@ -161,6 +163,7 @@ void ModDotController::released(const juce::MouseEvent&) {
     if (g.doubleClick)
         return;
     if (g.started) {
+        g.hand.reset(); // before the undo step closes, so a recorded take lands on top of it
         endUndoGesture(g.undo);
         tooltip_.hide();
         return;
@@ -185,6 +188,7 @@ void ModDotController::cancel() {
     if (gesture_->started)
         setAmount(gesture_->attenuverter, gesture_->startAmount);
     gesture_->started = false;
+    gesture_->hand.reset();
     gesture_->undo.reset();
     cancelled_ = true; // the rest of the press is swallowed; the release resets this
     tooltip_.hide();
@@ -196,7 +200,7 @@ void ModDotController::step(juce::AudioProcessorGraph::NodeID card, int destChan
     if (attenuverter.uid == 0)
         return;
     const float current = attenuverterAmount(editor_.getAudioEngine().getGraph(), attenuverter);
-    editor_.beginModAmountGesture();
+    editor_.beginModAmountGesture(attenuverter);
     setAmount(attenuverter, current + delta);
     editor_.commitModAmountGesture();
     showTooltip(card, destChannel, attenuverter);

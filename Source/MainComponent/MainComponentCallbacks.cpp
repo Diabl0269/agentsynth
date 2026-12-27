@@ -263,6 +263,9 @@ void MainComponent::timerCallback() {
     // Message-thread driver, on the timer we already run: drains the gesture ring and polls
     // the transport (Write spans open on play; every open span commits on stop). Allocation-free
     // and — like everything else in this callback — completely silent.
+    // Armed is derived here and nowhere else. Never from a doc listener: switching off commits open takes, which would
+    // record an undo step inside the one that changed the mode.
+    automationRecorder.setGlobalRecordEnable(synth::AutomationRecorder::anyLaneRecords(timelineDoc));
     automationRecorder.update();
 
     // Mirrors AutomationRecorder's own playing->stopped edge detection (see its update()) —

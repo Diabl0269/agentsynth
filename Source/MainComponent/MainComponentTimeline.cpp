@@ -297,6 +297,7 @@ void MainComponent::newPatch() {
     // The timeline and graph clears below are recorded as undo steps (each owns its own
     // transaction), but startFreshUndoHistory() below drops them: New starts an empty history, so
     // Cmd+Z can't bring back a half of the old project (canvas without its macros or tracks).
+    automationRecorder.onDocumentReplaced();
     clearTimelineForNewPatch();
     graphEditor.newPatch();
     // A new document is not the old bundle, so the next take goes to app data rather

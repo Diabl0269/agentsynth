@@ -67,7 +67,7 @@ empty row is left under the lanes ([below](#adding-a-lane-from-the-timeline)).
 - a strip of **control chips** on the bottom line, ending in a "+" button ([below](#the-control-chips)). The record mode
   is its Read / Write chip: a menu of Off/Read/Touch/Latch/Write (ids = `LaneRecordMode` + 1, Write's chip in the error
   colour) writing `TimelineDoc::setLaneRecordMode` as one undo step — a pick IS a user gesture, unlike
-  `AutomationRecorder`'s own Write-drops-to-Touch-on-stop call.;
+  `AutomationRecorder`'s own Write-drops-to-Touch-on-stop call. In Touch, Latch or Write, moves made while playing are recorded;
 - a lane menu: **Add modulator...** ([below](modulators.md#modulators)), **Change parameter...** and **Duplicate**
   ([below](#change-parameter-and-duplicate)), **Move to track** (every other MIDI/Audio
   track, `TimelineDoc::moveLaneToTrack`; the [amount lanes](modulators.md#amount-lane) of the lane's modulators move with it) and
