@@ -118,6 +118,24 @@ TEST(MacroCardHeader, TheTwoChipsPaintTheSameSurfaceInEveryTheme) {
     }
 }
 
+// A glass theme's surface is translucent, and in Neon the macro's colour came through the whole panel.
+TEST(MacroCardHeader, ThePanelIsTheSameColourWhateverTheMacrosInEveryTheme) {
+    for (const auto& theme : sweepThemes()) {
+        SCOPED_TRACE(theme.id.toRawUTF8());
+        synth::theme::AppLookAndFeel lnf;
+        lnf.applyTheme(theme);
+        FaceRig rig(true);
+        rig.editor.setLookAndFeel(&lnf);
+        for (const auto colour : {juce::Colour(0xff5a7dff), juce::Colour(0xff00aa44), juce::Colour(0xffffffff)}) {
+            rig.editor.getMacroController().setMacroColour(rig.macroId, colour);
+            const auto image = renderToImage(*rig.card());
+            const auto at = image.getPixelAt(rig.card()->getWidth() / 2, rig.card()->titleStrip() + 3);
+            EXPECT_TRUE(near(at, synth::theme::windowBackgroundFor(theme))) << at.toString();
+        }
+        rig.editor.setLookAndFeel(nullptr);
+    }
+}
+
 TEST(MacroCardHeader, TheArrowOpensTheMacroInOneUndoStepAndTheOpenBorderHasItInTheSameCorner) {
     for (const bool faced : {true, false}) {
         SCOPED_TRACE(faced ? "faced" : "plain");

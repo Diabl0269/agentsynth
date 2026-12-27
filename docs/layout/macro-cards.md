@@ -237,7 +237,7 @@ from the graph (a folded macro hides its inner cables), never the member list.
 - **The arrow rides the fold.** Folding and opening draw the chip at the card's or border's current corner, turning
   between the two, so it never jumps ([Macro fold motion](macro-fold-motion.md)).
 - **The strip.** On a faced card the name and buttons sit on a strip in the macro's colour and everything under it is a
-  panel in the theme's card surface, jacks included. Nothing is left empty in the macro's colour: the first jack is
+  panel in the theme's card surface (opaque, also in a glass theme: `windowBackgroundFor`), jacks included. Nothing is left empty in the macro's colour: the first jack is
   14 px under the strip, 14 px in from the edge as on a module card (`synth::ui::kJackInset`). Only the title's size changes
   the strip's height (28, 32 or 42 px); a long name, a hover, a badge or Edit Layout never moves a jack.
 - **Made your own.** A face can carry an icon before the name, a small or large name, and its own first knobs or a live

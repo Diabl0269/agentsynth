@@ -27,26 +27,25 @@ steps:
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 700}
   - screenshot: {name: folded-before}
-  - slow_motion: {factor: 2}
-  - glide: {name: open, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "macroCard:Wobble Bass > foldArrow"}}}
+  - glide: {name: open, frames: 48, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "macroCard:Wobble Bass > foldArrow"}}}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Wobble Bass", collapsed: false}
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 700}
   - screenshot: {name: open}
   - mark: {check: 1, name: opened-cables-attached}
-  - glide: {name: fold, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "macroCard:Wobble Bass > fold"}}}
+  - glide: {name: fold, frames: 48, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "macroCard:Wobble Bass > fold"}}}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true}
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 700}
   - screenshot: {name: folded-after}
   - mark: {check: 2, name: folded-cables-attached}
-  - glide: {name: undo-fold, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-fold, frames: 48, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Wobble Bass", collapsed: false}
   - mark: {check: 3, name: undo-opens}
-  - glide: {name: undo-open, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-open, frames: 48, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Wobble Bass", collapsed: true}
   - hover: {id: statusBarStrip}

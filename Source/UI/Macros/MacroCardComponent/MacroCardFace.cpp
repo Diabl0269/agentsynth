@@ -380,7 +380,8 @@ void MacroCardComponent::nameFaceControls() {
 }
 
 // From the title strip down: the theme's card surface, so a jack, its name and a knob read as on any module card
-// whatever colour the macro is, and nothing is left empty in the macro's colour.
+// whatever colour the macro is, and nothing is left empty in the macro's colour. Laid over the page colour: a glass
+// theme's translucent surface would let the macro's colour through.
 void MacroCardComponent::paintFace(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const float top = (float)titleStrip();
@@ -388,7 +389,7 @@ void MacroCardComponent::paintFace(juce::Graphics& g) {
     const juce::Rectangle<float> panel(inset, top, (float)getWidth() - 2.0f * inset, (float)getHeight() - top - inset);
     if (panel.isEmpty())
         return;
-    g.setColour(theme.colors.surface);
+    g.setColour(synth::theme::windowBackgroundFor(theme));
     g.fillRoundedRectangle(panel, macro_face::kPanelRadius);
     // Rings under the controls, marks on their corners, as a module card orders them.
     if (faceHost_ != nullptr) {

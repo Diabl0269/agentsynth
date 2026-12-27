@@ -132,11 +132,11 @@ void CardLayoutOnCardEditor::changeMacroKnob(const juce::String& paramId, std::o
     refreshPanel();
 }
 
-// A call-out pointing at `screenArea`; a test takes the panel instead.
+// A call-out pointing at `screenArea`, which hands Cmd+Z and Space on to the app; a test takes the panel instead.
 void CardLayoutOnCardEditor::launchPanel(std::unique_ptr<juce::Component> panel, juce::Rectangle<int> screenArea) {
     if (auto& launcher = launcherForTest())
         return launcher(std::move(panel));
-    if (auto* box = launchPopover(std::move(panel), screenArea, nullptr)) {
+    if (auto* box = launchPopover(std::move(panel), screenArea, this)) {
         // The side the call-out opened on is the side it keeps: a control that changes size (a knob shown as a
         // fader) must not carry the panel to another side of it, where the pointer would have to chase it.
         panelSide_ = oncard::panelSideOf(box->getBounds(), screenArea);

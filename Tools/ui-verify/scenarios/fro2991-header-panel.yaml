@@ -34,28 +34,29 @@ steps:
   - click: {id: "cardHeaderPanel > Icon", x: 90, y: 13, instant: "the icon shows in the name's place"}
   - wait: {settleMs: 500}
   - slow_motion: {factor: 2}
-  - glide: {name: large-title, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "cardHeaderPanel > Title", x: 210, y: 13}}}
+  - glide: {name: large-title, frames: 40, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "cardHeaderPanel > Title", x: 210, y: 13}}}
   - wait: {settleMs: 700}
   - screenshot: {name: icon-and-large-title}
   - mark: {check: 1, name: icon-and-large-title}
-  - glide: {name: my-knobs, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "cardHeaderPanel > Between ports", x: 128, y: 13}}}
+  - glide: {name: my-knobs, frames: 40, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: "cardHeaderPanel > Between ports", x: 128, y: 13}}}
   - wait: {settleMs: 700}
   - screenshot: {name: my-knobs}
   - mark: {check: 2, name: my-knobs}
-  - glide: {name: live-wave, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: right}}}
+  - glide: {name: live-wave, frames: 40, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: right}}}
   - wait: {settleMs: 700}
   - expect: {id: "macroCard:Wobble Bass > liveWave", showing: true}
   - screenshot: {name: live-wave}
   - mark: {check: 2, name: live-wave}
-  - glide: {name: undo-wave, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-wave, frames: 40, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Wobble Bass > liveWave", exists: false}
   - screenshot: {name: undone}
   - mark: {check: 3, name: undo-one-pick}
   - key: {keys: escape, instant: "the panel closes"}
   - wait: {settleMs: 500}
   - expect: {id: Header, hasFocus: true}
   - mark: {check: 3, name: escape-returns-to-header}
-  - glide: {name: cancel, frames: 24, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: Cancel}}}
+  - glide: {name: cancel, frames: 40, crop: {x: 200, y: 100, w: 1400, h: 700}, do: {click: {id: Cancel}}}
   - wait: {settleMs: 900}
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 700}

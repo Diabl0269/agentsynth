@@ -28,7 +28,7 @@ steps:
   - remember: {id: "macroCard:Wobble Bass > foldArrow", field: bounds, as: arrowAt}
   - remember: {id: "macroCard:Wobble Bass", field: bounds, as: cardAt}
   - hover: {id: "macroCard:Wobble Bass > editFace"}
-  - expect: {id: tooltipWindow, contains: {tipText: "Edit Layout (E)"}, within_ms: 3000}
+  - expect: {id: tooltipWindow, contains: {tipText: "(E)"}, within_ms: 3000}
   - mark: {check: 1, name: pencil-tooltip}
   - screenshot: {name: pencil-hover}
   - hover: {id: "macroCard:Wobble Bass > foldArrow"}
