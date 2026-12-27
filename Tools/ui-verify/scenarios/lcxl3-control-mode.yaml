@@ -57,5 +57,6 @@ steps:
   - midiInject: {source: fake-lcxl3, bytes: [0xB0, 107, 0]}
   - midiInject: {source: fake-lcxl3, bytes: [0xB6, 63, 0]}
   - wait: {settleMs: 600}
+  - expect: {id: "card:VCA", selected: true}
   - screenshot: {name: next-module}
   - mark: {check: 4, name: lcxl3-next-module}

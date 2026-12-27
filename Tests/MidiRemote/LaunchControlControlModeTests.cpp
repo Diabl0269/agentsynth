@@ -190,10 +190,12 @@ TEST(MidiRemoteLaunchControlControlMode, WithNoModuleTheKnobsAreDarkAndTheScreen
     EXPECT_TRUE(rig.job(kTempoKnob).available) << "the transport row needs no module";
 
     // A dark knob turned by hand is told where the setting stands once a module is selected.
+    rig.sink.sent.clear();
     rig.knob(0, 70);
     rig.rest();
-    rig.select(rig.filter);
     auto* first = rig.paramsOf(rig.filter)[0];
+    first->setValue(0.75f);
+    rig.select(rig.filter);
     EXPECT_EQ(rig.sink.lastPosition(13), juce::roundToInt(first->getValue() * 127.0f));
     EXPECT_EQ(rig.sink.lastText(lcxl::kStationaryTarget, 1), rig.job(0).label);
 }
