@@ -1,0 +1,61 @@
+# The grain picture in the four themes and under Reduce Motion (no fades, no growth) while a chord is held, then Sample
+# mode (the playhead, as before) and Instrument mode (no wave).
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: sampler grains looks
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-granular-motion.agsproj"}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - click: {id: Mode, x: 98, y: 12}
+  - wait: {settleMs: 600}
+  - click: {id: Chords}
+  - wait: {settleMs: 400}
+  - click: {id: cardMoreRow}
+  - wait: {settleMs: 600}
+  - drag: {from: "card:Sampler > Stereo Spread", to: "card:Sampler > Stereo Spread", fromX: 28, fromY: 30, toX: 28, toY: -60}
+  - drag: {from: "card:Sampler > Pitch Spread", to: "card:Sampler > Pitch Spread", fromX: 28, fromY: 30, toX: 28, toY: -30}
+  - audioPump: {note: 60, down: true}
+  - audioPump: {note: 64, down: true}
+  - audioPump: {note: 67, down: true}
+  - wait: {settleMs: 1500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: obsidian}
+  - mark: {check: 1, name: obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: neon}
+  - mark: {check: 1, name: neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: warm}
+  - mark: {check: 1, name: warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: daylight}
+  - mark: {check: 1, name: daylight}
+  - look: {theme: obsidian, motion: reduced}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: reduce-motion}
+  - mark: {check: 2, name: reduce-motion}
+  - getState: {id: "card:Sampler > Sample waveform"}
+  - look: {motion: full}
+  - audioPump: {note: 60, down: false}
+  - audioPump: {note: 64, down: false}
+  - audioPump: {note: 67, down: false}
+  - wait: {settleMs: 1500}
+  - click: {id: Mode, x: 30, y: 12}
+  - wait: {settleMs: 600}
+  - audioPump: {note: 60, down: true}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Sampler > Sample waveform", grainsListening: false, grainFramesRunning: false}
+  - screenshot: {name: sample-mode}
+  - mark: {check: 3, name: sample-mode}
+  - audioPump: {note: 60, down: false}
+  - click: {id: Mode, x: 164, y: 12}
+  - wait: {settleMs: 900}
+  - screenshot: {name: instrument-mode}
+  - mark: {check: 3, name: instrument-mode}
