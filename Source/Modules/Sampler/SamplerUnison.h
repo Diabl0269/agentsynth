@@ -3,20 +3,15 @@
 // The Sampler's unison: copies of one recording read at detuned rates. The gains, detune and pan come from the shared
 // unison maths (UnisonVoicing.h, UnisonMix.h); what differs from an oscillator is that every copy starts at the same
 // place in the same recording, so the copies add in phase until detune pulls them apart.
-// docs/modules/sampler-unison.md.
+// docs/modules/sampler-unison.md. Include from .cpp files only: it brings the unison maths, which headers must not.
 
+#include "Modules/Oscillator/PitchGlide.h"
+#include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerVoicePool.h"
 #include "Modules/UnisonMix.h"
 #include <juce_core/juce_core.h>
 
 namespace synth::sampler {
-
-/** The unison knobs after their CV. `count` 1 is no unison. */
-struct UnisonSpec {
-    int count = 1;
-    float detuneCents = 0.0f;
-    float blend = 1.0f; // 0..1
-    float width = 0.0f; // 0..1
-};
 
 /** Each copy's target gain on each leg: its Blend level times its Width pan; 0 beyond `count`. */
 inline void unisonTargets(const UnisonSpec& spec, float* left, float* right) noexcept {
@@ -91,48 +86,31 @@ struct UnisonStack {
     }
 };
 
-/** The read heads of one note beyond its first, and how far they have drifted. */
-struct UnisonHeads {
-    double position[synth::kMaxUnisonVoices]{};
-    float fade[synth::kMaxUnisonVoices]{1.0f}; // a copy that ran off a one-shot's end ramps out on its own
-    bool ended[synth::kMaxUnisonVoices]{};
-    int live = 1;         // heads placed; index 0 is the note's own read head
-    int driftSamples = 0; // since the heads were last together
-    float coherence = 1.0f;
-
-    /** A new note: only the first head, the rest join it. */
-    void restart() noexcept {
-        live = 1;
-        driftSamples = 0;
-        coherence = 1.0f;
-        ended[0] = false;
-        fade[0] = 1.0f;
+/** The heads' coherence after `numSamples` more, for a tone at `hz`. */
+inline float advanceCoherence(UnisonHeads& heads, const UnisonStack& stack, float hz, int numSamples,
+                              double sampleRate) noexcept {
+    heads.driftSamples = std::min(heads.driftSamples + numSamples, 1 << 28);
+    if (stack.count >= 2) { // one copy left while the others fade: hold, so the level never steps
+        const float theta = unisonDriftTheta(hz, heads.driftSamples / sampleRate, stack.ratioSpan, stack.count);
+        heads.coherence =
+            unisonSlew(heads.coherence, synth::unisonDriftCoherence(theta, stack.count), numSamples, sampleRate);
     }
+    return heads.coherence;
+}
 
-    /** Places every head up to `count` that is not placed yet on the first one. */
-    void join(int count, double at) noexcept {
-        if (live >= count) {
-            live = count; // a copy that has faded out is placed afresh next time
-            return;
-        }
-        for (int u = live; u < count; ++u) {
-            position[u] = at;
-            ended[u] = false;
-            fade[u] = 1.0f;
-        }
-        live = count;
-        driftSamples = 0;
-    }
-
-    /** The coherence after `numSamples` more, for a tone at `hz`. */
-    float advanceCoherence(const UnisonStack& stack, float hz, int numSamples, double sampleRate) noexcept {
-        driftSamples = std::min(driftSamples + numSamples, 1 << 28);
-        if (stack.count >= 2) { // one copy left while the others fade: hold, so the level never steps
-            const float theta = unisonDriftTheta(hz, driftSamples / sampleRate, stack.ratioSpan, stack.count);
-            coherence = unisonSlew(coherence, synth::unisonDriftCoherence(theta, stack.count), numSamples, sampleRate);
-        }
-        return coherence;
-    }
+/** Everything unison and Note Glide add to the Sampler module. Behind a pointer: the module's header is widely
+    included and names only the type. */
+struct ModuleUnison {
+    UnisonSpec spec;   // the knobs after their CV
+    UnisonStack stack; // Sample mode's copy gains
+    UnisonHeads heads; // and read heads; the module's `playhead` is the first
+    GrainUnison grains;
+    float glideSeconds = 0.0f;
+    synth::PitchGlide glide; // fed the note's rate ratio against middle C
+    float glideTarget = 1.0f;
 };
+
+static_assert(UnisonHeads::kMaxHeads == synth::kMaxUnisonVoices);
+static_assert(GrainUnison::kMaxCopies == synth::kMaxUnisonVoices);
 
 } // namespace synth::sampler

@@ -1,4 +1,5 @@
 #include "Modules/Sampler/SamplerVoicePool.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include <algorithm>
 #include <cmath>
 
@@ -47,6 +48,11 @@ struct VoicePool::BlockContext {
     int segmentStart = 0; // where the unison gain ramps begin
 };
 
+void VoicePool::UnisonStackDelete::operator()(UnisonStack* stack) const noexcept { delete stack; }
+
+VoicePool::VoicePool()
+    : unison_(new UnisonStack()) {}
+
 void VoicePool::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     stopAll();
@@ -67,7 +73,7 @@ void VoicePool::stopAll() {
     pedalDown_ = false;
     monoCount_ = 0;
     lastNote_ = -1;
-    unison_.reset();
+    unison_->reset();
     heard_ = false;
 }
 
@@ -366,11 +372,11 @@ bool VoicePool::renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left
                        (region.loop == RegionSpec::Loop::Sustain && (v.keyDown || v.pedalHeld));
 
     auto& heads = v.heads;
-    const int copies = unison_.mix.renderCount;
+    const int copies = unison_->mix.renderCount;
     heads.join(copies, v.position);
     const float hz = unisonNoteHz((float)(v.note + v.glideOffset + ctx.pitchSemis));
     const float from = heads.coherence;
-    const float to = heads.advanceCoherence(unison_, hz, end - start, sampleRate_);
+    const float to = advanceCoherence(heads, *unison_, hz, end - start, sampleRate_);
     const float coherenceStep = (to - from) / (float)(end - start);
 
     for (int i = start; i < end; ++i) {
@@ -395,7 +401,7 @@ bool VoicePool::renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left
         bool sounding = false;
         for (int u = 0; u < copies; ++u) {
             double& position = u == 0 ? v.position : heads.position[u];
-            const double headInc = inc * (double)unison_.ratios[u];
+            const double headInc = inc * (double)unison_->ratios[u];
             if (loops) {
                 if (position >= loopEnd)
                     position -= loopEnd - loopStart;
@@ -411,13 +417,13 @@ bool VoicePool::renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left
                 headL *= fade;
                 headR *= fade;
             }
-            l += headL * (unison_.mix.leftStart[u] + unison_.mix.leftStep[u] * (float)at);
-            r += headR * (unison_.mix.rightStart[u] + unison_.mix.rightStep[u] * (float)at);
+            l += headL * (unison_->mix.leftStart[u] + unison_->mix.leftStep[u] * (float)at);
+            r += headR * (unison_->mix.rightStart[u] + unison_->mix.rightStep[u] * (float)at);
             position += headInc;
         }
         if (!sounding)
             return false;
-        const float divisor = unison_.mix.divisorAt((float)at, from + coherenceStep * (float)(i - start));
+        const float divisor = unison_->mix.divisorAt((float)at, from + coherenceStep * (float)(i - start));
         l /= divisor;
         r /= divisor;
         if (filtered) {
@@ -519,7 +525,7 @@ void VoicePool::render(float* left, float* right, int start, int end, const Voic
                      juce::jlimit(0.0f, 1.0f, p.feel)};
     ctx.segmentStart = start;
     const bool stacked =
-        end > start && unison_.advance(p.unison, end - start, sampleRate_, heard_ && activeVoiceCount() > 0);
+        end > start && unison_->advance(p.unison, end - start, sampleRate_, heard_ && activeVoiceCount() > 0);
     for (auto& v : voices_) {
         if (!v.active)
             continue;

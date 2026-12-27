@@ -5,6 +5,7 @@
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/Sampler/SamplerGrainFeed.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/SamplerModule.h"
 #include "SamplerSampleBlock.h"
 
@@ -215,7 +216,7 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
         if (b.stacked) {
             renderSampleHeads(b, i, increment, regionStart, regionEnd, left, right);
         } else {
-            sampleHeads.restart();
+            unison->heads.restart();
             left = interpolate(b.srcL, b.sampleFrames, playhead);
             right = interpolate(b.srcR, b.sampleFrames, playhead);
             const bool ranOff =
@@ -292,7 +293,7 @@ synth::sampler::GrainSpawn SamplerModule::granularSpawnAt(const SampleBlock& b, 
                             ? modulateNormalised(*stereoSpreadParam, b.baseStereoSpread, stereoSpreadCache[idx])
                             : b.baseStereoSpread;
     next.shape = b.shape;
-    next.unison = grainUnison.get();
+    next.unison = &unison->grains;
     return next;
 }
 
@@ -410,7 +411,7 @@ void SamplerModule::processInstrumentMode(juce::AudioBuffer<float>& buffer, cons
     p.voice.releaseSound = releaseSoundParam->get();
     p.voice.glideSeconds = knob(*glideParam, glideParam->get(), kGlideCVCh);
     p.voice.mono = monoParam->get();
-    p.voice.unison = blockUnison;
+    p.voice.unison = unison->spec;
     p.voice.pitchSemis = (double)knob(*pitchParam, pitchParam->get(), kPitchCVCh) + (double)fineParam->get() / 100.0;
     p.level = levelParam->get();
     p.fineCvChannel = kFineCVCh;
@@ -471,7 +472,7 @@ void SamplerModule::onGateRising(float baseStart, float positionCV, float endPos
     playhead = (double)(reverse ? endPosition : position) * (double)(sampleFrames - 1);
     grainCloud->restartClock(); // fire the first grain immediately
     scanOffset = 0.0;           // a scan starts again from Start at every note
-    sampleHeads.restart();
+    unison->heads.restart();
     envelopeTarget = 1.0f;
     smoothedLevel.setCurrentAndTargetValue(levelParam->get());
 }

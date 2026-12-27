@@ -2,12 +2,10 @@
 
 #include "ModuleBase.h"
 #include "ModuleFileStateKeys.h"
-#include "Modules/Oscillator/PitchGlide.h"
 #include "Modules/ParameterText.h"
 #include "Modules/Sampler/SamplerInstrumentHost.h"
 #include "Modules/Sampler/SamplerInstrumentSlot.h"
 #include "Modules/Sampler/SamplerSampleData.h"
-#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/VoiceCountSource.h"
 #include "Project/DeferredAssetLoads.h"
 #include <array>
@@ -21,7 +19,7 @@ class ChordVoices;
 class GrainCloud;
 class GrainFeed;
 struct GrainSpawn;
-struct GrainUnison;
+struct ModuleUnison;
 } // namespace synth::sampler
 
 /**
@@ -394,7 +392,7 @@ private:
     void addUnisonParameters();
 
     // ---- Unison and Note Glide (SamplerModuleUnison.cpp) ----
-    /** The knobs after their CV, into `blockUnison` and `blockGlideSeconds`. Call before the outputs are cleared. */
+    /** The knobs after their CV, into `unison`. Call before the outputs are cleared. */
     void readUnisonInputs(const juce::AudioBuffer<float>& buffer);
     /** Advances the Sample-mode copies' gains for a block and, in Granular, fills what each new grain copies. */
     void beginUnisonBlock(SampleBlock& block, int numSamples);
@@ -476,16 +474,17 @@ private:
     int fileLoadSerial = 0;   // message thread only: bumped by every load request
     std::atomic<int> sampleGeneration{0};
 
+    // Deleted where the types are complete, so the header needs only their names.
+    struct GranularDelete {
+        void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
+        void operator()(synth::sampler::ChordVoices* voices) const noexcept;
+        void operator()(synth::sampler::ModuleUnison* unison) const noexcept;
+    };
+
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLevel;
-    double playhead = -1.0; // -1 == stopped (Sample mode)
-    synth::sampler::UnisonSpec blockUnison;
-    synth::sampler::UnisonStack sampleStack;                                  // Sample mode's copy gains
-    synth::sampler::UnisonHeads sampleHeads;                                  // and read heads; `playhead` is the first
-    std::unique_ptr<synth::sampler::GrainUnison, GranularDelete> grainUnison; // made with the parameters
-    float blockGlideSeconds = 0.0f;
-    synth::PitchGlide noteGlide; // fed the note's rate ratio against middle C
-    float glideTarget = 1.0f;
+    double playhead = -1.0;                                               // -1 == stopped (Sample mode)
+    std::unique_ptr<synth::sampler::ModuleUnison, GranularDelete> unison; // made with the parameters
     float envelope = 0.0f;
     float envelopeTarget = 0.0f;
     bool lastGate = false;
@@ -499,12 +498,6 @@ private:
     synth::VoiceCountLatch voiceCountLatch; // the status bar's count; audio thread writes
     std::bitset<128> heldNotes;             // keyed by MIDI note number only, channel-agnostic (mirrors ADSRModule)
 
-    // Deleted where the types are complete, so the header needs only their names.
-    struct GranularDelete {
-        void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
-        void operator()(synth::sampler::ChordVoices* voices) const noexcept;
-        void operator()(synth::sampler::GrainUnison* unison) const noexcept;
-    };
     // Made with the parameters, never on the audio thread.
     std::shared_ptr<synth::sampler::GrainFeed> grainFeed; // births and voice levels for the card's picture
     std::unique_ptr<synth::sampler::GrainCloud, GranularDelete> grainCloud;

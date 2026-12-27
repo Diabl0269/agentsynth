@@ -3,6 +3,7 @@
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/Sampler/SamplerGrainFeed.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/SamplerModule.h"
 
 // Instrument-mode parameters sit after every older one (saved projects keep their order); time knobs are skewed.
@@ -229,10 +230,10 @@ void SamplerModule::resetPlayback() {
     triggerEverConnected = false;
     grainCloud->reset();
     scanOffset = 0.0;
-    sampleStack.reset();
-    sampleHeads = {};
-    noteGlide.reset();
-    glideTarget = 1.0f;
+    unison->stack.reset();
+    unison->heads = {};
+    unison->glide.reset();
+    unison->glideTarget = 1.0f;
     chordVoices->reset();
     chordActive = false;
     chordTail = false;
