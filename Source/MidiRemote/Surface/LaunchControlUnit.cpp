@@ -5,6 +5,7 @@
 #include "MidiRemote/Surface/StripActions.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ChannelStripModule.h"
+#include "Timeline/AutomationBinding.h"
 #include "UI/Mixer/MixerFaderTaper.h"
 
 #include <utility>
@@ -45,11 +46,20 @@ void LaunchControlUnit::setOutput(RemoteFeedbackSink* sink, const std::optional<
     renderer_->start(jobs_.mode);
 }
 
+juce::AudioProcessorParameter* LaunchControlUnit::parameterOf(NodeID nodeId, const juce::String& paramId,
+                                                              int paramIndexHint) const {
+    auto* node = context_.graph.getNodeForId(nodeId);
+    if (node == nullptr)
+        return nullptr;
+    return synth::resolveLaneParameter(node->getProcessor(), paramId, paramIndexHint).liveParameter();
+}
+
 void LaunchControlUnit::stripsChanged() {
     for (auto& gesture : gestures_)
         if (gesture.active && context_.graph.getNodeForId(gesture.node) == nullptr)
             gesture = Gesture{}; // its parameter went with the node, so there is nothing to end
     layoutStale_ = true;
+    moduleStale_ = true; // a card may show other parameters now
     moveBank(0);
 }
 
@@ -72,9 +82,11 @@ void LaunchControlUnit::handleEvent(const SurfaceEvent& event) {
         handleFader(event.index, event.value);
         break;
     case SurfaceEventKind::button:
-        if (event.index == lcxl::kShiftCc)
+        if (event.index == lcxl::kShiftCc) {
+            // Control mode's Page buttons do something else under Shift.
+            layoutStale_ = layoutStale_ || (jobs_.mode == LaunchControlMode::control && shift_ != (event.value != 0));
             shift_ = event.value != 0;
-        else if (event.value != 0)
+        } else if (event.value != 0)
             handleButton(event.index);
         break;
     case SurfaceEventKind::mode:
@@ -88,18 +100,31 @@ void LaunchControlUnit::handleEvent(const SurfaceEvent& event) {
     }
 }
 
-// The app has already told the device where the parameter stands, so a knob simply sets it: no takeover.
+// The app has already told the device where the value stands, so a knob simply sets it: no takeover. The position is
+// noted even on a dark knob, so it is sent back once the knob has a job again.
 void LaunchControlUnit::handleKnob(int knob, int value7) {
     const auto& target = job(knob);
-    if (target.own || !target.available)
-        return;
-    auto* param = stripParameter(context_.graph, binding(knob).node, binding(knob).paramId);
-    if (param == nullptr)
+    if (target.own)
         return;
     if (renderer_ != nullptr)
         renderer_->knobIsAt(knob, value7);
     heldKnobs_.set(static_cast<std::size_t>(knob));
-    moveParameter(knob, *param, knobValueFrom(target.kind, value7));
+    knobMovedMs_[static_cast<std::size_t>(knob)] = nowMs_;
+    if (!target.available)
+        return;
+    switch (target.kind) {
+    case Kind::send:
+    case Kind::pan:
+    case Kind::setting: {
+        const auto& bound = binding(knob);
+        if (auto* param = parameterOf(bound.node, bound.paramId, bound.paramIndexHint))
+            moveParameter(knob, *param, knobValueFrom(target.kind, value7));
+        break;
+    }
+    default:
+        turnTransportKnob(target.kind, value7);
+        break;
+    }
 }
 
 // The faders have no motors, so after a channel change (or a mouse move) a fader and its volume disagree. The takeover
@@ -137,10 +162,10 @@ void LaunchControlUnit::handleFader(int fader, int value7) {
     moveParameter(index, *gain, gain->convertTo0to1(synth::ui::faderFractionToDb(target)));
 }
 
-void LaunchControlUnit::moveParameter(int index, juce::RangedAudioParameter& param, float normalised) {
+void LaunchControlUnit::moveParameter(int index, juce::AudioProcessorParameter& param, float normalised) {
     auto& gesture = gestures_[static_cast<std::size_t>(index)];
     if (!gesture.active) {
-        gesture = {binding(index).node, binding(index).paramId, true, nowMs_};
+        gesture = {binding(index).node, binding(index).paramId, binding(index).paramIndexHint, true, nowMs_};
         param.beginChangeGesture();
     }
     gesture.lastMoveMs = nowMs_;
@@ -163,7 +188,10 @@ void LaunchControlUnit::handleButton(int cc) {
         break;
     case lcxl::kPageUp:
     case lcxl::kPageDown:
-        movePage(index == lcxl::kPageUp ? -1 : 1);
+        if (jobs_.mode == LaunchControlMode::control)
+            moveModulePage(index == lcxl::kPageUp ? -1 : 1);
+        else
+            movePage(index == lcxl::kPageUp ? -1 : 1);
         break;
     case lcxl::kTrackLeft:
     case lcxl::kTrackRight:
@@ -268,7 +296,7 @@ void LaunchControlUnit::endGestures() {
 
 void LaunchControlUnit::endGesture(Gesture& gesture) {
     if (gesture.active)
-        if (auto* param = stripParameter(context_.graph, gesture.node, gesture.paramId))
+        if (auto* param = parameterOf(gesture.node, gesture.paramId, gesture.paramIndexHint))
             param->endChangeGesture();
     gesture = Gesture{};
 }
@@ -280,12 +308,20 @@ void LaunchControlUnit::expireGestures() {
         const double still = nowMs_ - gesture.lastMoveMs;
         if (!gesture.active || still <= kGestureIdleMs)
             continue;
-        context_.engine.reportStillGesture(stripParameter(context_.graph, gesture.node, gesture.paramId), still);
+        context_.engine.reportStillGesture(parameterOf(gesture.node, gesture.paramId, gesture.paramIndexHint), still);
         endGesture(gesture);
         if (i < lcxl::kFader)
             heldKnobs_.reset(i);
         else
             faders_[i - lcxl::kFader].caught = false;
+    }
+    // A knob with no gesture (a transport knob, a dark one) is let go the same way, so it is told its position again.
+    for (std::size_t i = 0; i < knobMovedMs_.size(); ++i) {
+        if (!heldKnobs_.test(i) || gestures_[i].active || nowMs_ - knobMovedMs_[i] <= kGestureIdleMs)
+            continue;
+        heldKnobs_.reset(i);
+        if (jobs_.controls[i].kind == Kind::marker)
+            markerStep_ = -1;
     }
 }
 

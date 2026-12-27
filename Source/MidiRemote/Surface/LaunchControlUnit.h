@@ -6,7 +6,7 @@
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 #include "MidiRemote/Surface/LaunchControlJobs.h"
 #include "MidiRemote/Surface/LaunchControlRenderer.h"
-#include "Timeline/TimelineDoc/TimelineTypes.h"
+#include "MidiRemote/Surface/SurfaceHooks.h"
 
 #include <array>
 #include <functional>
@@ -21,17 +21,6 @@ struct MixerColumn;
 }
 
 namespace synth::midi {
-
-/** What a surface asks the app for beyond the graph. Any of them may be unset. */
-struct SurfaceHooks {
-    std::function<void(juce::AudioProcessorGraph::NodeID)> selectNode;
-    std::function<bool(juce::AudioProcessorGraph::NodeID)> isNodeSelected;
-    std::function<void(TrackId)> toggleTrackArm;
-    std::function<bool(TrackId)> isTrackArmed;
-    std::function<void(const juce::String& actionId)> runAction;
-    std::function<bool()> isPlaying;
-    std::function<bool()> isRecording;
-};
 
 /** What SurfaceController lends its units; every reference outlives them. */
 struct SurfaceContext {
@@ -72,6 +61,7 @@ private:
     struct Gesture {
         NodeID node;
         juce::String paramId;
+        int paramIndexHint = -1;
         bool active = false;
         double lastMoveMs = 0.0;
     };
@@ -79,6 +69,7 @@ private:
     struct Binding {
         NodeID node;
         juce::String paramId;
+        int paramIndexHint = -1;
         TrackId track{};
         int ownSlot = -1;
     };
@@ -102,6 +93,19 @@ private:
     const MixerColumn* stripAt(int strip) const noexcept;
     int mostSends() const noexcept;
 
+    // Control mode: the selected module and the transport (LaunchControlUnitControl.cpp)
+    void pollControlState();
+    void layOutModuleSettings();
+    void layOutTransport();
+    void refreshTransportKnob(LaunchControlJob& job);
+    void turnTransportKnob(LaunchControlJob::Kind kind, int value7);
+    void turnLoopEdge(LaunchControlJob::Kind kind, double travel);
+    void moveModulePage(int delta);
+    NodeID neighbourModule(int delta) const;
+    void endSettingGestures();
+    int lastSettingsPage() const noexcept;
+    juce::AudioProcessorParameter* parameterOf(NodeID node, const juce::String& paramId, int paramIndexHint) const;
+
     // Events (LaunchControlUnit.cpp)
     void handleEvent(const SurfaceEvent& event);
     void handleKnob(int knob, int value7);
@@ -109,7 +113,7 @@ private:
     void handleButton(int cc);
     void pressStripButton(int index);
     void flashState(int index);
-    void moveParameter(int index, juce::RangedAudioParameter& param, float normalised);
+    void moveParameter(int index, juce::AudioProcessorParameter& param, float normalised);
     void enterMode(LaunchControlMode mode);
     void movePage(int delta);
     void moveBank(int delta);
@@ -136,6 +140,15 @@ private:
     bool bottomRowSelects_ = false;
     int page_ = 0; // which pair of sends the first two knob rows hold
     int bankOffset_ = 0;
+
+    std::array<double, lcxl::kFader> knobMovedMs_{};
+    NodeID moduleId_;                     // the selected module Control mode shows
+    std::optional<SurfaceModule> module_; // empty with no module, or until its card is built
+    bool moduleStale_ = true;
+    double describedMs_ = 0.0; // when the card was last read
+    int settingsPage_ = 0;     // which sixteen of its settings the first two knob rows hold
+    bool hasMarkers_ = false;
+    int markerStep_ = -1; // the marker the current turn of the marker knob last went to
 };
 
 } // namespace synth::midi
