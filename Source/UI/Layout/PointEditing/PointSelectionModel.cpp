@@ -139,8 +139,10 @@ std::optional<Key> PointSelectionModel<Key>::step(int direction, const std::vect
     return target;
 }
 
-// Range-from-anchor walks the cursor and reselects the whole span, so reversing shrinks it back toward the anchor;
-// grow-past-end only ever adds, walking from the selection's end on that side (from the cursor while one dot is
+// Range-from-anchor walks the cursor and reselects the whole span, so reversing shrinks it back toward the anchor.
+// A group with no anchor (a box) has no such end yet: the first press walks from its end on that side and anchors the
+// other end, so nothing in the group is dropped whichever dot holds the cursor.
+// Grow-past-end only ever adds, walking from the selection's end on that side (from the cursor while one dot is
 // selected).
 template <typename Key>
 std::optional<Key> PointSelectionModel<Key>::extend(int direction, const std::vector<Key>& pickable,
@@ -148,10 +150,12 @@ std::optional<Key> PointSelectionModel<Key>::extend(int direction, const std::ve
     if (rules.extend == PointSelectionRules::Extend::rangeFromAnchor) {
         if (!cursor_.has_value())
             return step(direction, pickable, rules);
-        const auto next = neighbour(*cursor_, direction, pickable);
+        const bool looseGroup = !anchor_.has_value() && selected_.size() > 1;
+        const Key from = !looseGroup ? *cursor_ : direction > 0 ? selected_.back() : selected_.front();
+        const auto next = neighbour(from, direction, pickable);
         if (!next.has_value())
             return std::nullopt;
-        const Key anchor = anchor_.value_or(*cursor_);
+        const Key anchor = !looseGroup ? anchor_.value_or(from) : direction > 0 ? selected_.front() : selected_.back();
         std::vector<Key> range;
         for (const Key k : pickable)
             if (!(k < std::min(anchor, *next)) && !(std::max(anchor, *next) < k))

@@ -191,11 +191,7 @@ void EQCurveComponent::dragBoxTo(juce::Point<float> position) {
     int cursor = hold_->box.lastEntered().value_or(-1);
     if (cursor < 0 || !has(cursor))
         cursor = has(selectedBand) ? selectedBand : (bands.empty() ? -1 : bands.back());
-    std::vector<int> line; // by frequency: a slot number says nothing about where a band sits
-    for (const int band : bandsByFrequency())
-        if (has(band))
-            line.push_back(band);
-    setSelection(std::move(bands), cursor, synth::ui::boxAnchor(line, cursor));
+    setSelection(std::move(bands), cursor, -1); // no anchor: Shift+arrow then grows the group from either end
 }
 
 // A drag of one of several selected bands: the dragged band follows the pointer and the others move by the same

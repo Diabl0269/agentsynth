@@ -175,6 +175,13 @@ TEST(EQCurvePointEditing, ShiftArrowAfterABoxAddsABandToTheSelectionAndTheSolo) 
     EXPECT_EQ(rig.eq.getSoloBands(), 0b111u);
 }
 
+TEST(EQCurvePointEditing, ABoxPulledInOneQuickMoveStillGrowsWithShiftArrow) {
+    Rig rig; // both bands enter at once, so the cursor may sit on the far one
+    rig.box(0, 1);
+    EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kEqShift));
+    EXPECT_EQ(rig.selected(), (std::set<int>{0, 1, 2}));
+}
+
 TEST(EQCurvePointEditing, ABoxFromTheRightGrowsToTheLeftWithShiftArrow) {
     Rig rig;
     rig.boxWalk({rig.dot(2).x + 10.0f, 2.0f}, {rig.dot(2).x + 10.0f, 158.0f}, {rig.dot(1).x - 10.0f, 158.0f});
