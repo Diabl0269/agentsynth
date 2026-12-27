@@ -8,7 +8,6 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AutomationRecordAppRig.h"
 #include "MainComponent/MainComponent.h"
-#include "Modules/AttenuverterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "TestPaths.h"
 #include "Timeline/AutomationRecorder.h"
@@ -148,7 +147,7 @@ struct AmountRecordApp : RecordApp {
     static constexpr int kCutoffChannel = 1;
     AmountRecordApp() {
         for (auto* node : graph().getNodes())
-            if (dynamic_cast<AttenuverterModule*>(node->getProcessor()) != nullptr)
+            if (findParameterByID(node->getProcessor(), "amount") != nullptr) // only the attenuverter has one here
                 atten = node->nodeID;
         mc.getGraphEditor().timerCallback(); // the card learns of the routing on the canvas's own tick
         lane = automate(atten, "amount", 0.25);
