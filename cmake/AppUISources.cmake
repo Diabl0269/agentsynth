@@ -70,6 +70,8 @@ set(APPUI_SOURCES
     Source/MidiRemote/MidiLearnControllerPick.cpp
     Source/MidiRemote/MidiLearnControllerHistory.cpp
     Source/MidiRemote/MidiLearnControllerFocusBank.cpp
+    Source/MidiRemote/OnCardParameters.cpp
+    Source/MidiRemote/OnCardParameters.h
     Source/MidiRemote/MidiLearnControllerHandshake.cpp
     Source/MidiRemote/ProfileEditHistory.h
     Source/MidiRemote/ProfileEditHistory.cpp

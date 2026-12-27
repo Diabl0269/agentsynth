@@ -8,6 +8,7 @@
 // value-constructed and never have initialise() called on them here, to avoid opening real
 // hardware (see Tests/Engine/AudioRendering/ / StatusBarTests.cpp for the same convention).
 
+#include "../SoundBrowser/LongFormula.h"
 #include "../StubPluginInstance.h"
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -16,6 +17,8 @@
 #include "Modules/LFOModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/OscillatorModule.h"
+#include "Modules/Shapes/ShapeFormula.h"
+#include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "Music/SongKey.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/PluginEditor.h"
@@ -391,6 +394,78 @@ TEST(AgentSynthAudioProcessorTest, BusesLayoutAcceptsMonoOrStereoOutputOnly) {
     Layout quadOut;
     quadOut.outputBuses.add(juce::AudioChannelSet::discreteChannels(4));
     EXPECT_FALSE(processor.isBusesLayoutSupported(quadOut)) << "only mono/stereo output is an instrument bus";
+}
+
+// ============================================================================
+// AgentSynthAudioProcessor — a bounce of a long formula
+// ============================================================================
+
+namespace {
+
+// A session whose only sound is a Wavetable with a formula long enough to be made on a worker. The text is put into the
+// saved state and `seed` makes it one no test has used, so nothing has made its table before the session is restored.
+juce::MemoryBlock sessionWithLongFormula(int seed) {
+    synth::AgentSynthAudioProcessor source;
+    auto& graph = source.getAudioEngine().getGraph();
+    graph.clear();
+    using IO = juce::AudioProcessorGraph::AudioGraphIOProcessor;
+    const auto out = graph.addNode(std::make_unique<IO>(IO::audioOutputNode))->nodeID;
+    const auto node = graph.addNode(std::make_unique<WavetableOscillatorModule>());
+    auto& wavetable = *dynamic_cast<WavetableOscillatorModule*>(node->getProcessor());
+    for (auto* p : wavetable.getParameters())
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(p);
+            choice != nullptr && choice->paramID == "table")
+            *choice = WavetableOscillatorModule::kLoadedTableChoice;
+    const juce::String shortText = "sin(3*pi*x)*0.75";
+    wavetable.setFormula(
+        *synth::shapes::ShapeFormula::parse(shortText, synth::shapes::ShapeFormula::Variables::xAndW).formula);
+    EXPECT_TRUE(graph.addConnection({{node->nodeID, 0}, {out, 0}}));
+    juce::MemoryBlock state;
+    source.getStateInformation(state);
+    const auto json = state.toString();
+    EXPECT_TRUE(json.contains(shortText));
+    const auto changed = json.replace(shortText, synth::test::longFormula(6000, true, seed));
+    return {changed.toRawUTF8(), changed.getNumBytesAsUTF8()};
+}
+
+float peakOfFirstBlock(synth::AgentSynthAudioProcessor& processor) {
+    juce::AudioBuffer<float> buffer(processor.getTotalNumOutputChannels(), 512);
+    juce::MidiBuffer midi;
+    processor.processBlock(buffer, midi);
+    return buffer.getMagnitude(0, 512);
+}
+
+} // namespace
+
+// No message runs between the restore and the first block, so nothing but the wait can bring the table in.
+TEST(AgentSynthAudioProcessorTest, ABounceRightAfterRestoringALongFormulaDoesNotStartSilent) {
+    synth::AgentSynthAudioProcessor live;
+    live.prepareToPlay(44100.0, 512);
+    const auto first = sessionWithLongFormula(501);
+    live.setStateInformation(first.getData(), (int)first.getSize());
+    EXPECT_EQ(peakOfFirstBlock(live), 0.0f) << "live, it plays on and the table comes later";
+    live.setNonRealtime(true);
+    EXPECT_GT(peakOfFirstBlock(live), 0.01f) << "the host turns to its bounce";
+
+    synth::AgentSynthAudioProcessor offline;
+    offline.setNonRealtime(true);
+    offline.prepareToPlay(44100.0, 512);
+    const auto second = sessionWithLongFormula(502);
+    offline.setStateInformation(second.getData(), (int)second.getSize());
+    EXPECT_GT(peakOfFirstBlock(offline), 0.01f) << "a host that opens the session for the bounce";
+}
+
+TEST(AgentSynthAudioProcessorTest, ABouncePreparedOnTheHostsOwnThreadWaitsToo) {
+    synth::AgentSynthAudioProcessor processor;
+    processor.prepareToPlay(44100.0, 512);
+    const auto state = sessionWithLongFormula(503);
+    processor.setStateInformation(state.getData(), (int)state.getSize());
+    float peak = 0.0f;
+    std::thread([&] {
+        processor.setNonRealtime(true);
+        peak = peakOfFirstBlock(processor);
+    }).join();
+    EXPECT_GT(peak, 0.01f);
 }
 
 // ============================================================================

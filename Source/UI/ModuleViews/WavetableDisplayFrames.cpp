@@ -4,6 +4,7 @@
 #include "UI/ModuleViews/WavetableDisplayComponent.h"
 
 #include "UI/Layout/MotionFramePump.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaField.h"
 
 WavetableDisplayComponent::WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay)
     : module(moduleToDisplay) {
@@ -20,6 +21,15 @@ WavetableDisplayComponent::WavetableDisplayComponent(WavetableOscillatorModule& 
 }
 
 WavetableDisplayComponent::~WavetableDisplayComponent() { stopTimer(); }
+
+juce::String WavetableDisplayComponent::getCaption() const {
+    if (lastFrames <= 0)
+        return {};
+    constexpr int kFormulaLength = 24;
+    const bool formula = lastName == module.getFormulaText();
+    return (formula ? synth::ui::shortFormula(lastName, kFormulaLength) : lastName) + "  " +
+           juce::String(getShownFrame()) + "/" + juce::String(lastFrames);
+}
 
 void WavetableDisplayComponent::createFramePump() {
     framePump = std::make_unique<synth::ui::MotionFramePump>(*this);

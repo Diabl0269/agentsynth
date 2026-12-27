@@ -1,5 +1,6 @@
 // The formula reader: what it accepts and works out, the plain words it answers a mistake with, its limits, and the
 // curve a formula becomes.
+#include "LongFormula.h"
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "Modules/Shapes/ShapeFormula.h"
 #include <cmath>
@@ -127,7 +128,7 @@ TEST(ShapeFormula, EmptyTextIsNeitherAFormulaNorAMistake) {
 TEST(ShapeFormula, LengthAndDepthAreLimited) {
     const auto longest = juce::String::repeatedString("x+", ShapeFormula::kMaxLength / 2 - 1) + "xx";
     EXPECT_EQ(longest.length(), ShapeFormula::kMaxLength);
-    EXPECT_TRUE(problemWith(longest + "x").contains("too long"));
+    EXPECT_EQ(problemWith(longest + "x"), "This formula is too long: use at most 50,000 characters");
 
     const auto nested = [](int levels) {
         return juce::String::repeatedString("(", levels) + "x" + juce::String::repeatedString(")", levels);
@@ -136,6 +137,23 @@ TEST(ShapeFormula, LengthAndDepthAreLimited) {
     for (const auto& deep : {nested(ShapeFormula::kMaxDepth), juce::String::repeatedString("-", 199) + "x",
                              juce::String::repeatedString("x^", 99) + "x"})
         EXPECT_TRUE(problemWith(deep).startsWith("Too many brackets")) << deep;
+}
+
+// What a formula made by a program looks like: one flat sum, far longer than any nesting the limit is about.
+TEST(ShapeFormula, ASumOfThousandsOfTermsIsNotDeep) {
+    const auto text = synth::test::longFormula(ShapeFormula::kMaxLength);
+    EXPECT_GT(text.length(), ShapeFormula::kMaxLength - 100);
+    const auto parsed = ShapeFormula::parse(text);
+    ASSERT_TRUE(parsed.formula.has_value()) << parsed.problem;
+    EXPECT_EQ(parsed.formula->getText(), text);
+    EXPECT_NEAR(at(juce::String::repeatedString("x-x+", 2000) + "x", 0.25), 0.25, 1e-6);
+}
+
+TEST(ShapeFormula, LineBreaksAndTabsAreSpaces) { EXPECT_NEAR(at("x\r\n*\t0.5\n+\r0.1", 0.4), 0.3, 1e-6); }
+
+TEST(ShapeFormula, AMessageQuotesOnlyTheStartOfALongWord) {
+    const auto problem = problemWith(juce::String::repeatedString("abc", 3000));
+    EXPECT_EQ(problem, "\"abcabcabcabcabca...\" is not a known name: try x, pi or sin(x)");
 }
 
 // The deepest formula the limits allow keeps the most values waiting; the answer must still be the right one.

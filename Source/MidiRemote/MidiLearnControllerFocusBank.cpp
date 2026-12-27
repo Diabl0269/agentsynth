@@ -8,10 +8,10 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "MidiRemote/MidiRemoteMapping.h"
+#include "MidiRemote/OnCardParameters.h"
 #include "Timeline/AutomationBinding.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Graph/PickTargetOverlay/PickCandidate.h"
 
 #include <algorithm>
 
@@ -84,25 +84,7 @@ void MidiLearnController::rebuildFocusBankAssignments() {
                 moduleComponent = module;
 
         if (node != nullptr && moduleComponent != nullptr) {
-            std::vector<synth::ui::PickCandidate> candidates;
-            moduleComponent->collectPickCandidates(candidates);
-            // Registry order (collectPickCandidates' own contract) IS on-card order; keep only a
-            // parameter candidate whose control is actually showing. isShowing() also needs a
-            // native peer, which a headless test host never has (PickTargetOverlay.cpp's own
-            // comment); this checks the candidate's own isVisible() flag instead of walking the
-            // whole ancestor chain -- addAndMakeVisible() sets it on every learnable control at
-            // creation, and a card's own internal show/hide toggles (a collapsed section, a hidden
-            // tab) already clear it directly on that control, so it needs no ancestor walk to be
-            // meaningful.
-            std::vector<synth::ui::PickCandidate> eligible;
-            for (auto& candidate : candidates) {
-                if (candidate.target.kind != PickTarget::Kind::parameter)
-                    continue;
-                auto* component = candidate.component.getComponent();
-                if (component == nullptr || !component->isVisible())
-                    continue;
-                eligible.push_back(candidate);
-            }
+            const auto eligible = eligibleOnCardParameters(*moduleComponent);
 
             const juce::String uuid = ensureNodeUuid(focusBankSelectedNode_);
             if (uuid.isNotEmpty()) {
