@@ -53,6 +53,7 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.fillAll(theme.colors.bg1);
     const auto* c = clip();
+    handles_->beginPaint();
     paintHeader(g, c);
     auto* d = doc();
     const auto* track = c != nullptr && d != nullptr ? d->getTrackForClip(clipId_) : nullptr;
@@ -123,8 +124,9 @@ void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& 
     bool drawn = false;
     {
         juce::Graphics::ScopedSaveState state(g);
-        handles_->applyWaveformGain(g, c, rect);
-        drawn = lane_.paintWaveformFor(g, c, rect, theme.colors.bg1.overlaidWith(fill));
+        auto look = c;
+        look.gainDb = handles_->applyWaveformGain(g, c, rect);
+        drawn = lane_.paintWaveformFor(g, look, rect, theme.colors.bg1.overlaidWith(fill));
     }
     if (!drawn) {
         g.setColour(theme.colors.textPrimary.withAlpha(0.8f));
@@ -132,7 +134,7 @@ void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& 
         g.drawText("No waveform: the audio file is missing or still loading", rect.getIntersection(getLocalBounds()),
                    juce::Justification::centred, true);
     }
-    handles_->paintOver(g, c, track, rect, current);
+    handles_->paintOver(g, c, track, rect);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> AudioClipEditorComponent::createAccessibilityHandler() {

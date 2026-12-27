@@ -801,8 +801,8 @@ private:
     // What paintWaveform draws for a clip `width` px wide (see waveformShapeFor / getWaveformShapeForTest).
     enum class WaveformShape { None, Summary, Columns };
     WaveformShape waveformShapeFor(const synth::Clip& clip, int width);
-    static void paintWaveformSummary(juce::Graphics& g, juce::Rectangle<int> rect, const synth::PeaksFile::Data& data,
-                                     int firstBucket, int bucketCount);
+    void drawWaveformShape(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                           const synth::PeaksFile::Data& data, double bpm, double sampleRate, const WaveformInk& ink);
     // Cache lookup/lazy-load for one assetRef; nullptr if empty, unresolvable or unreadable (misses are cached too;
     // only invalidatePeaksCache()/refreshFromDoc() forget).
     const synth::PeaksFile::Data* findPeaksData(const juce::String& assetRef);

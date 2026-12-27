@@ -1,12 +1,17 @@
 // ClipFadeGainHandles.h
 //
-// What an audio clip shows while it is selected: two square handles for the fades (fade in top left, fade out top
-// right), a round dot on each fade's slope that bends it (its curve), and the clip volume line, a thin horizontal line
-// across the whole clip that is dragged up or down from any point along it, its height showing the clip gain. A drag
-// keeps its values here, apart from the document: the lane paints the clip from them, the doc's mix preview plays
-// them (TimelineDoc::setClipMixPreview, so the drag is heard while it moves) and the release commits exactly them as
-// ONE undo step, so what the drag shows is what plays. Esc abandons it and puts the old sound back. The fade's shape is
-// synth::fadeCurveGain, the same function the audio engine plays.
+// What an audio clip shows while it is selected or the pointer is over it: two square handles for the fades (fade in
+// top left, fade out top right), a round dot on each fade's slope that bends it (its curve), and the clip volume line,
+// a thin horizontal line across the whole clip that is dragged up or down from any point along it, its height showing
+// the clip gain. A drag keeps its values here, apart from the document: the lane paints the clip from them, the doc's
+// mix preview plays them (TimelineDoc::setClipMixPreview, so the drag is heard while it moves) and the release commits
+// exactly them as ONE undo step, so what the drag shows is what plays. Esc abandons it and puts the old sound back. The
+// fade's shape is synth::fadeCurveGain, the same function the audio engine plays.
+//
+// A clip that is only hovered fades them in, and its volume line answers on a thin strip round the line itself, so a
+// press anywhere else still selects and moves the clip; a selected clip's line has the wide band. A press on a hovered
+// clip's handle edits that clip and leaves the selection alone; a click that moves nothing selects the clip as a click
+// anywhere on it does.
 //
 // Two surfaces show them: the clip lane (every selected audio clip; its adapter, LaneHost, is a friend of the lane so
 // the lane's header stays small) and the audio clip editor (the open clip, larger). Each answers the Host questions
@@ -20,6 +25,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class AppUndoManager;
@@ -54,9 +60,10 @@ public:
     static constexpr double kGainDbPerPixel = 0.25; // a drag of 4 px is 1 dB
     static constexpr double kFineDragFactor = 0.1;  // Shift: a tenth of the normal movement
     static constexpr double kKeyGainStepDb = 0.5;
-    static constexpr int kHandleSize = 10;     // on the lane; the editor draws them larger
-    static constexpr int kGainHitHeight = 16;  // the volume line's grab band, centred on the line
-    static constexpr int kGainBandHeight = 12; // the faint accent band drawn behind the line
+    static constexpr int kHandleSize = 10;        // on the lane; the editor draws them larger
+    static constexpr int kGainHitHeight = 16;     // the volume line's grab band, centred on the line
+    static constexpr int kGainHoverHitHeight = 4; // the same while the clip is only hovered
+    static constexpr int kGainBandHeight = 12;    // the faint accent band drawn behind the line
     static constexpr int kGainLineThickness = 2;
     static constexpr double kCurvePerPixel = 0.01; // a drag of 100 px bends a fade all the way
     static constexpr double kCurveStep = 0.01;
@@ -73,8 +80,8 @@ public:
     static constexpr double kPreviewIntervalMs = 30.0; // the live sound follows a drag at most this often
 
     struct Rects {
-        // `gain` is the volume line's grab band: the clip's width, kGainHitHeight tall, centred on the line at
-        // `gainLineY`.
+        // `gain` is the volume line's grab band: the clip's width, kGainHitHeight tall (kGainHoverHitHeight on a clip
+        // that is only hovered), centred on the line at `gainLineY`.
         // `curveIn` / `curveOut` are the curve dots, empty when the fade is too short to show one.
         juce::Rectangle<int> fadeIn, fadeOut, gain, curveIn, curveOut;
         int gainLineY = 0;
@@ -89,8 +96,14 @@ public:
         virtual AppUndoManager* undoManager() const = 0;
         virtual double pixelsPerBeat() const = 0;
         virtual double snappedBeatAtX(int x) const = 0;
-        virtual double beatAtX(double x) const = 0;                      // unsnapped, for a Shift (fine) fade drag
-        virtual std::vector<synth::ClipId> clipsWithHandles() const = 0; // audio or not; MIDI clips are skipped
+        virtual double beatAtX(double x) const = 0; // unsnapped, for a Shift (fine) fade drag
+        // The selected clips that take handles (none on a frozen track); audio or not, MIDI clips are skipped.
+        virtual std::vector<synth::ClipId> clipsWithHandles() const = 0;
+        // The clip under `pos` that a pointer may edit there (not on a frozen track, only with the Select tool).
+        virtual synth::ClipId clipUnder(juce::Point<int> pos) const = 0;
+        virtual bool isSelected(synth::ClipId id) const = 0;
+        // A handle of an unselected clip was pressed and let go without moving: a plain click on the clip.
+        virtual void clicked(synth::ClipId) {}
         virtual juce::Rectangle<int> clipRect(synth::ClipId id) const = 0;
         virtual juce::Rectangle<int> drawnClipRect(synth::ClipId id) const { return clipRect(id); }
         // The automatic edge ramps the clip plays (AudioClipEdgeDeclick.h), drawn like fades.
@@ -156,20 +169,32 @@ public:
     juce::Rectangle<int> readoutBounds(juce::Rectangle<int> clipRect, const Rects& rects) const;
     juce::String tooltipAt(juce::Point<int> pos) const;
     bool setCursorAt(juce::Point<int> pos);
+    bool isOnHandle(juce::Point<int> pos) const;
+
+    // ---- Hover ----
+    // The pointer is at `pos`: the clip under it shows its handles. The place is kept, so a scroll, a zoom, an edit or
+    // a tool change under a resting pointer finds its clip again at the next paint.
+    void hoverAt(juce::Point<int> pos);
+    void clearHover(); // the pointer left the surface
+    synth::ClipId hoveredClip() const noexcept;
+    // How far in `id`'s handles are drawn, 0 hidden to 1 shown.
+    float shownAmount(synth::ClipId id) const;
 
     // ---- Painting ----
     void beginPaint();
-    // Dark shading over the faded stretches and the handles of a selected clip; `clipRect` is where the clip is drawn.
-    void paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track, juce::Rectangle<int> clipRect,
-                   bool selected);
-    // Scales what is drawn next in the waveform, vertically about the clip's middle, by the clip's gain.
-    void applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
+    // Dark shading over the faded stretches and, on a selected or hovered clip, its handles; `clipRect` is where the
+    // clip is drawn.
+    void paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
+                   juce::Rectangle<int> clipRect);
+    // Clips what is drawn next to the clip's body and, for a gain below 0 dB, scales it vertically about the clip's
+    // middle. Returns the gain drawn now, which the painter bends the wave by above 0 dB (WaveformLevel).
+    double applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
     // How far in from its left edge the clip's name starts so the fade-in handle does not cover it.
-    int nameInset(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const;
+    int nameInset(juce::Rectangle<int> clipRect, const synth::Clip& clip) const;
 
     // Three invisible children of the lane, ids clipHandleFadeIn / clipHandleFadeOut / clipHandleGain, laid over the
-    // fade handles and the centre of the volume line of the first selected audio clip so a test-mode scenario can press
-    // them by id. They take no clicks.
+    // fade handles and the centre of the volume line of the first selected (else the hovered) audio clip so a test-mode
+    // scenario can press them by id. They take no clicks.
     void addAnchors();
     void syncAnchors();
 
@@ -183,6 +208,8 @@ public:
     void stepGlideForTest(double ms);
 
     // ---- Test hooks ----
+    void forceHoverFadeForTest(bool on);
+    void stepHoverFadeForTest(double ms);
     Rects rectsForClipForTest(synth::ClipId id) const;
     Rects rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const;
     Handle getActiveHandleForTest() const noexcept { return active_; }
@@ -192,6 +219,7 @@ public:
 private:
     class LaneHost;
     struct GlideState;
+    struct HoverState;
     class PreviewTimer;
     bool commit(synth::ClipId id, const Values& values);
     bool handleCurveKey(const juce::KeyPress& key, const synth::Clip& clip, Values& v) const;
@@ -199,8 +227,14 @@ private:
     void endPreview();
     static bool isCurve(Handle h) noexcept { return h == Handle::CurveIn || h == Handle::CurveOut; }
     const synth::Clip* clipWithHandles(synth::ClipId id) const;
-    void paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects,
-                         juce::Colour accent) const;
+    HoverState& hoverState();
+    std::vector<synth::ClipId> shownClips() const;
+    void syncShown();
+    float bandAmount(synth::ClipId id) const;
+    void paintHandles(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect, const Rects& rects,
+                      float amount) const;
+    void paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects, juce::Colour line,
+                         float band) const;
     void paintReadout(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects) const;
     const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
 
@@ -213,6 +247,7 @@ private:
     synth::ClipId clip_;
     Values start_, preview_;
     int pressX_ = 0;
+    bool moved_ = false;        // the pointer has left the press point
     bool fineDrag_ = false;     // Shift at the drag's last movement
     double effectivePx_ = 0.0;  // the gain and curve drags' counted movement (Shift makes some of it count less)
     double effectiveXPx_ = 0.0; // the fade drag's, sideways
@@ -220,7 +255,8 @@ private:
     std::unique_ptr<PreviewTimer> previewTimer_; // the trailing publish of a throttled preview
     juce::Point<int> pointer_;                   // the press or last drag position, where the gain readout sits
     std::unique_ptr<GlideState> glide_;
-    int grabDx_ = 0; // px from the grabbed fade's end to the pointer at the press
+    std::unique_ptr<HoverState> hover_; // made when first asked for
+    int grabDx_ = 0;                    // px from the grabbed fade's end to the pointer at the press
     std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
 };
 

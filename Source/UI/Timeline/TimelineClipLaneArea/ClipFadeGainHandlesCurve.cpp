@@ -60,7 +60,7 @@ bool ClipFadeGainHandles::handleCurveKey(const juce::KeyPress& key, const synth:
 bool ClipFadeGainHandles::doubleClick(const juce::MouseEvent& e) {
     if (host_.doc() == nullptr)
         return false;
-    for (const auto id : host_.clipsWithHandles()) {
+    for (const auto id : shownClips()) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;

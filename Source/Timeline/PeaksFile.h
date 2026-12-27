@@ -52,7 +52,12 @@ public:
         std::vector<float> rms;
         /** The audio file's sample rate (0 = unknown); in-memory only, filled by the caller, never read from .agpk. */
         double sampleRate = 0.0;
+        /** The loudest |sample| in `buckets`; in-memory only, filled by the caller (loudestOf), never read from .agpk.
+         */
+        float loudest = 0.0f;
     };
+
+    static float loudestOf(const Data& data) noexcept;
 
     /** Peaks-file magic and version — format, not implementation detail. Bit-identical to the
      *  values `RecordTapModule` originally defined (`kPeaksMagic`/`kPeaksVersion`), which now

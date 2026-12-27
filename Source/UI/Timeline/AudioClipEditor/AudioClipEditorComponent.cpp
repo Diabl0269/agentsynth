@@ -246,7 +246,21 @@ double AudioClipEditorComponent::snappedBeatAtX(int x) const {
     return timelineView_.snapBeat(raw, beatsPerBarFor(transport_));
 }
 
-std::vector<synth::ClipId> AudioClipEditorComponent::clipsWithHandles() const { return pieces(); }
+// Only the current piece; the piece under the pointer joins it (clipUnder). None on a frozen track.
+std::vector<synth::ClipId> AudioClipEditorComponent::clipsWithHandles() const {
+    return takesHandles(clipId_) ? std::vector<synth::ClipId>{clipId_} : std::vector<synth::ClipId>{};
+}
+
+synth::ClipId AudioClipEditorComponent::clipUnder(juce::Point<int> pos) const {
+    const auto id = tool_ == EditTool::Select ? pieceAt(pos) : synth::ClipId{};
+    return takesHandles(id) ? id : synth::ClipId{};
+}
+
+bool AudioClipEditorComponent::takesHandles(synth::ClipId id) const {
+    const auto* d = doc();
+    const auto* track = d != nullptr && id.isValid() ? d->getTrackForClip(id) : nullptr;
+    return track != nullptr && !track->freeze.active();
+}
 
 bool AudioClipEditorComponent::keyMatches(const juce::KeyPress& key, const char* action,
                                           const juce::KeyPress& fallback) const {
@@ -274,8 +288,9 @@ void AudioClipEditorComponent::mouseDrag(const juce::MouseEvent& e) {
     trackEdgeDrag(e);
 }
 
-void AudioClipEditorComponent::mouseUp(const juce::MouseEvent&) {
+void AudioClipEditorComponent::mouseUp(const juce::MouseEvent& e) {
     stopEdgeScroll();
+    handles_->hoverAt(e.getPosition());
     if (handles_->isDragging())
         handles_->release();
     selection_->release();
@@ -284,6 +299,7 @@ void AudioClipEditorComponent::mouseUp(const juce::MouseEvent&) {
 void AudioClipEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) { handles_->doubleClick(e); }
 
 void AudioClipEditorComponent::mouseMove(const juce::MouseEvent& e) {
+    handles_->hoverAt(e.getPosition()); // before the cursor, which asks what the hovered piece offers
     updateCursor(e.getPosition());
     updateSplitPreview(e.getPosition());
 }

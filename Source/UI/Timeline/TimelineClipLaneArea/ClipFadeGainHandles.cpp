@@ -2,7 +2,7 @@
 //
 // The handles' geometry, hit test, drag maths, commit and keyboard nudges, and the lane's Host adapter. Painting is in
 // ClipFadeGainHandlesPaint.cpp, the curve dots' maths and keys in ClipFadeGainHandlesCurve.cpp, the live sound of a
-// drag in ClipFadeGainHandlesPreview.cpp.
+// drag in ClipFadeGainHandlesPreview.cpp, which clips show them in ClipFadeGainHandlesHover.cpp.
 
 #include "ClipFadeGainHandles.h"
 #include "ClipFadeGainHandlesGlideState.h"
@@ -45,6 +45,14 @@ public:
             std::erase_if(ids, [this](synth::ClipId id) { return TrackFreezeUi::isClipFrozenForUi(*lane_.doc_, id); });
         return ids;
     }
+    synth::ClipId clipUnder(juce::Point<int> pos) const override {
+        if (lane_.activeTool_ != EditTool::Select || lane_.doc_ == nullptr)
+            return {};
+        const auto hit = lane_.hitTestClip(pos);
+        return hit && !TrackFreezeUi::isClipFrozenForUi(*lane_.doc_, hit->id) ? hit->id : synth::ClipId{};
+    }
+    bool isSelected(synth::ClipId id) const override { return lane_.selection_.contains(id); }
+    void clicked(synth::ClipId id) override { lane_.selection_.setSelection({id}); }
     bool editRefused(synth::ClipId id) override {
         return lane_.doc_ != nullptr && TrackFreezeUi::refuseClipEdit(lane_.freezeUi_, *lane_.doc_, id);
     }
@@ -193,7 +201,10 @@ juce::String ClipFadeGainHandles::fadeText(const char* name, double beats) {
 }
 
 ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const {
-    return rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_);
+    auto rects = rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_);
+    if (rects.shown && !host_.isSelected(clip.id))
+        rects.gain = rects.gain.withSizeKeepingCentre(rects.gain.getWidth(), kGainHoverHitHeight);
+    return rects;
 }
 
 // The clip `id` when it is an audio clip in the document, else null: only audio clips have handles.
@@ -212,17 +223,20 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
     if (host_.doc() == nullptr || !e.mods.isLeftButtonDown() || e.mods.isCommandDown() || e.mods.isCtrlDown() ||
         e.mods.isAltDown())
         return false;
-    for (const auto id : host_.clipsWithHandles()) {
+    for (const auto id : shownClips()) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;
         const auto handle = handleAt(rectsFor(*clip, host_.clipRect(id)), e.getPosition());
         if (handle == Handle::None)
             continue; // Shift only means a fine drag, which every handle has
+        if (e.mods.isShiftDown() && !host_.isSelected(id))
+            return false; // on a clip that is not selected, Shift+click adds it to the selection
         active_ = handle;
         clip_ = id;
         start_ = preview_ = Values::of(*clip);
         pressX_ = e.getPosition().x;
+        moved_ = false;
         effectivePx_ = effectiveXPx_ = 0.0;
         lastPublishMs_ = -1.0e9; // the first movement is heard at once
         pointer_ = e.getPosition();
@@ -256,6 +270,7 @@ void ClipFadeGainHandles::dragTo(juce::Point<int> pos) {
     // between the grid lines; without Shift it snaps as it always did.
     effectivePx_ += gainDragStepPx((double)(pos.y - pointer_.y), fineDrag_);
     effectiveXPx_ += gainDragStepPx((double)(pos.x - pointer_.x), fineDrag_);
+    moved_ = moved_ || pos != pointer_;
     pointer_ = pos;
     const double fadeX = (double)(pressX_ - grabDx_) + effectiveXPx_;
     const double beat = fineDrag_ ? host_.beatAtX(fadeX) : host_.snappedBeatAtX((int)std::lround(fadeX));
@@ -288,9 +303,12 @@ bool ClipFadeGainHandles::commit(synth::ClipId id, const Values& values) {
 void ClipFadeGainHandles::release() {
     const auto id = clip_;
     const auto values = preview_;
+    const bool wasClick = isDragging() && !moved_ && !host_.isSelected(id);
     active_ = Handle::None; // the doc now draws the clip
     clip_ = {};
     commit(id, values);
+    if (wasClick)
+        host_.clicked(id);
     endPreview();
     host_.surface().repaint();
 }
@@ -321,7 +339,7 @@ juce::String ClipFadeGainHandles::readout() const {
 }
 
 juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
-    for (const auto id : host_.clipsWithHandles()) {
+    for (const auto id : shownClips()) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;
@@ -361,8 +379,15 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
     return {};
 }
 
+bool ClipFadeGainHandles::isOnHandle(juce::Point<int> pos) const {
+    const auto shown = shownClips();
+    return std::any_of(shown.begin(), shown.end(), [&](synth::ClipId id) {
+        return handleAt(rectsFor(*clipWithHandles(id), host_.clipRect(id)), pos) != Handle::None;
+    });
+}
+
 bool ClipFadeGainHandles::setCursorAt(juce::Point<int> pos) {
-    for (const auto id : host_.clipsWithHandles()) {
+    for (const auto id : shownClips()) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;

@@ -202,7 +202,8 @@ TEST(ClipFadeCurveHandles, ShiftMakesAFadeDragFineAndOffTheGridAndAPlainOneStill
     ASSERT_EQ(bed.handles().getActiveHandleForTest(), CurveHandle::FadeIn) << "Shift starts a fine fade drag";
     bed.lane.mouseDrag(leftDrag(bed.lane, from.translated(52.0f, 0.0f), from, kShiftKey));
     const double fine = bed.handles().getPreviewForTest().fadeInBeats;
-    const double expected = bed.state.xToBeat((double)from.x + 5.2);
+    const double expected =
+        bed.state.xToBeat(bed.state.beatToX(0.0) + 5.2); // from the fade's end, not the handle's middle
     EXPECT_NEAR(fine, expected, 1e-9);
     EXPECT_NE(std::fmod(fine, 0.25), 0.0) << "not on a grid line";
     // Letting go of Shift continues from there: no jump back under the pointer.

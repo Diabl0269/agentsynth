@@ -24,7 +24,10 @@ constexpr float kReadoutFontHeight = 11.0f;
 constexpr float kGainBandAlpha = 0.14f;
 } // namespace
 
-void ClipFadeGainHandles::beginPaint() { crossfades_.clear(); }
+void ClipFadeGainHandles::beginPaint() {
+    crossfades_.clear();
+    syncShown();
+}
 
 void ClipFadeGainHandles::addAnchors() {
     for (std::size_t i = 0; i < anchors_.size(); ++i) {
@@ -39,16 +42,16 @@ void ClipFadeGainHandles::addAnchors() {
 // Called at the end of the surface's paint: moves each anchor onto its handle, or hides it when no handle shows.
 void ClipFadeGainHandles::syncAnchors() {
     Rects rects;
-    for (const auto id : host_.clipsWithHandles())
-        if (const auto* clip = clipWithHandles(id); clip != nullptr) {
-            rects = rectsFor(*clip, host_.drawnClipRect(id));
-            if (rects.shown)
-                break;
-        }
+    for (const auto id : shownClips()) {
+        rects = rectsFor(*clipWithHandles(id), host_.drawnClipRect(id));
+        if (rects.shown)
+            break;
+    }
     // The gain anchor lies over the volume line's centre: a handle's width, the grab band's height.
     const auto gainAnchor =
-        rects.shown ? juce::Rectangle<int>(size_, kGainHitHeight).withCentre({rects.gain.getCentreX(), rects.gainLineY})
-                    : juce::Rectangle<int>();
+        rects.shown
+            ? juce::Rectangle<int>(size_, rects.gain.getHeight()).withCentre({rects.gain.getCentreX(), rects.gainLineY})
+            : juce::Rectangle<int>();
     const juce::Rectangle<int>* targets[] = {&rects.fadeIn, &rects.fadeOut, &gainAnchor, &rects.curveIn,
                                              &rects.curveOut};
     for (std::size_t i = 0; i < anchors_.size(); ++i) {
@@ -74,19 +77,21 @@ const std::vector<synth::CrossfadeFades>& ClipFadeGainHandles::crossfadeOf(const
     return crossfades_.emplace(track.id.value, synth::crossfadedFades(spans, {})).first->second;
 }
 
-int ClipFadeGainHandles::nameInset(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const {
-    if (!selected || clip.assetRef.isEmpty() || !rectsFor(clip, clipRect).shown)
+int ClipFadeGainHandles::nameInset(juce::Rectangle<int> clipRect, const synth::Clip& clip) const {
+    const float amount = shownAmount(clip.id);
+    if (amount <= 0.0f || clip.assetRef.isEmpty() || !rectsFor(clip, clipRect).shown)
         return 0;
-    return rectsFor(clip, clipRect).fadeIn.getRight() - clipRect.getX();
+    return juce::roundToInt(amount * (float)(rectsFor(clip, clipRect).fadeIn.getRight() - clipRect.getX()));
 }
 
-void ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip& clip,
-                                            juce::Rectangle<int> clipRect) const {
+double ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip& clip,
+                                              juce::Rectangle<int> clipRect) const {
     const double db = valuesFor(clip).gainDb;
     g.reduceClipRegion(clipRect.reduced(1));
-    if (db != 0.0)
+    if (db < 0.0)
         g.addTransform(
             juce::AffineTransform::scale(1.0f, (float)std::pow(10.0, db / 20.0), 0.0f, (float)clipRect.getCentreY()));
+    return db;
 }
 
 namespace {
@@ -136,7 +141,7 @@ void paintCurveDot(juce::Graphics& g, juce::Rectangle<int> dot, juce::Colour rin
 } // namespace
 
 void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
-                                    juce::Rectangle<int> clipRect, bool selected) {
+                                    juce::Rectangle<int> clipRect) {
     if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4 || track.freeze.active())
         return; // a frozen track's clips show no handles
     const auto values = valuesFor(clip);
@@ -181,37 +186,53 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
     }
 
     const auto rects = rectsFor(clip, clipRect);
-    if (selected && rects.shown) {
-        const auto accent = synth::theme::themeOf(host_.surface()).colors.accent;
-        paintVolumeLine(g, clipRect, rects, accent);
-        const auto bright = accent.brighter(0.3f);
-        for (const auto* r : {&rects.fadeIn, &rects.fadeOut}) {
-            if (!r->intersects(g.getClipBounds()))
-                continue; // a handle far off screen at full zoom is not worth a path
-            auto handle = r->toFloat();
-            g.setColour(juce::Colours::black.withAlpha(0.55f));
-            g.fillRoundedRectangle(handle, 2.0f);
-            g.setColour(bright);
-            g.drawRoundedRectangle(handle.reduced(0.5f), 2.0f, 1.2f);
-            // A fade handle carries a small ramp.
-            auto glyph = handle.reduced(2.5f);
-            if (r == &rects.fadeIn)
-                g.drawLine(glyph.getX(), glyph.getBottom(), glyph.getRight(), glyph.getY(), 1.2f);
-            else
-                g.drawLine(glyph.getX(), glyph.getY(), glyph.getRight(), glyph.getBottom(), 1.2f);
-        }
-        const bool held = active_ != Handle::None && clip.id == clip_;
-        paintCurveDot(g, rects.curveIn, bright, held && active_ == Handle::CurveIn);
-        paintCurveDot(g, rects.curveOut, bright, held && active_ == Handle::CurveOut);
-    }
-
-    if (active_ != Handle::None && clip.id == clip_ && rects.shown)
+    if (!rects.shown)
+        return;
+    if (const float amount = shownAmount(clip.id); amount > 0.0f)
+        paintHandles(g, clip, clipRect, rects, amount);
+    if (active_ != Handle::None && clip.id == clip_)
         paintReadout(g, clipRect, rects);
 }
 
-// The clip volume line: a faint accent band, then the 2 px line across the whole visible clip, brighter while held.
+// The volume line, the two fade handles and the curve dots, `amount` of the way in: one picture faded as a whole, so
+// overlapping parts never show through each other.
+void ClipFadeGainHandles::paintHandles(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect,
+                                       const Rects& rects, float amount) const {
+    juce::Graphics::ScopedSaveState state(g);
+    if (!g.reduceClipRegion(clipRect))
+        return; // none of the clip is being painted
+    if (amount < 1.0f)
+        g.beginTransparencyLayer(amount);
+    const auto accent = synth::theme::themeOf(host_.surface()).colors.accent;
+    const bool held = active_ != Handle::None && clip.id == clip_;
+    paintVolumeLine(g, clipRect, rects, held && active_ == Handle::Gain ? accent.brighter(0.5f) : accent.brighter(0.2f),
+                    bandAmount(clip.id));
+    const auto bright = accent.brighter(0.3f);
+    for (const auto* r : {&rects.fadeIn, &rects.fadeOut}) {
+        if (!r->intersects(g.getClipBounds()))
+            continue; // a handle far off screen at full zoom is not worth a path
+        auto handle = r->toFloat();
+        g.setColour(juce::Colours::black.withAlpha(0.55f));
+        g.fillRoundedRectangle(handle, 2.0f);
+        g.setColour(bright);
+        g.drawRoundedRectangle(handle.reduced(0.5f), 2.0f, 1.2f);
+        // A fade handle carries a small ramp.
+        auto glyph = handle.reduced(2.5f);
+        if (r == &rects.fadeIn)
+            g.drawLine(glyph.getX(), glyph.getBottom(), glyph.getRight(), glyph.getY(), 1.2f);
+        else
+            g.drawLine(glyph.getX(), glyph.getY(), glyph.getRight(), glyph.getBottom(), 1.2f);
+    }
+    paintCurveDot(g, rects.curveIn, bright, held && active_ == Handle::CurveIn);
+    paintCurveDot(g, rects.curveOut, bright, held && active_ == Handle::CurveOut);
+    if (amount < 1.0f)
+        g.endTransparencyLayer();
+}
+
+// The clip volume line: a faint accent band on a selected clip (`band` of the way in; it says how wide the grab zone
+// is), then the 2 px line across the whole visible clip in `line`.
 void ClipFadeGainHandles::paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects,
-                                          juce::Colour accent) const {
+                                          juce::Colour line, float band) const {
     const auto body = clipRect.reduced(1);
     if (!body.intersects(g.getClipBounds()))
         return;
@@ -220,9 +241,9 @@ void ClipFadeGainHandles::paintVolumeLine(juce::Graphics& g, juce::Rectangle<int
     const float x = (float)body.getX();
     const float width = (float)body.getWidth();
     const float lineY = (float)rects.gainLineY;
-    g.setColour(accent.withAlpha(kGainBandAlpha));
+    g.setColour(synth::theme::themeOf(host_.surface()).colors.accent.withAlpha(kGainBandAlpha * band));
     g.fillRect(x, lineY - (float)kGainBandHeight * 0.5f, width, (float)kGainBandHeight);
-    g.setColour(active_ == Handle::Gain ? accent.brighter(0.5f) : accent.brighter(0.2f));
+    g.setColour(line);
     g.fillRect(x, lineY - (float)kGainLineThickness * 0.5f, width, (float)kGainLineThickness);
 }
 

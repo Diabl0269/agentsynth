@@ -9,6 +9,7 @@
 #include "TimelineClipLaneInternal.h"
 #include "WaveformSampleCache.h"
 
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TrackColour.h"
 
 #include "Transport/TransportService.h"
@@ -49,7 +50,64 @@ WaveformInk waveformInkFor(juce::Colour clipOnLane) {
     return {peak, body, peak};
 }
 
+// The step nearest to the plain warning colour that passes; on a clip near the warning's own hue and lightness none
+// may, and the one that stands furthest apart is used.
+juce::Colour overLevelInkFor(juce::Colour warning, juce::Colour clipOnLane, juce::Colour wave) {
+    const juce::Colour clip = clipOnLane.withAlpha(1.0f);
+    juce::Colour best = warning;
+    float bestContrast = 0.0f;
+    for (int step = 0; step <= 16; ++step)
+        for (const auto& target : {juce::Colours::white, juce::Colours::black}) {
+            const auto candidate = warning.interpolatedWith(target, (float)step * 0.05f);
+            const float contrast = std::min(colourContrast(candidate, clip), colourContrast(candidate, wave));
+            if (contrast >= kOverLevelMinContrast)
+                return candidate;
+            if (contrast > bestContrast) {
+                best = candidate;
+                bestContrast = contrast;
+            }
+        }
+    return best;
+}
+
+namespace {
+// A clip too narrow for columns still shows its audio has a waveform: one centred bar across the clip, as tall as the
+// loudest peak under it (at least two pixels, so a quiet clip is not lost).
+void paintWaveformSummary(juce::Graphics& g, juce::Rectangle<int> rect, const synth::PeaksFile::Data& data,
+                          int firstBucket, int bucketCount, const WaveformLevel& level) {
+    if (bucketCount <= 0)
+        return;
+    float peak = 0.0f;
+    const std::size_t first = (std::size_t)firstBucket * (std::size_t)data.numChannels;
+    const std::size_t last =
+        std::min(data.buckets.size(), first + (std::size_t)bucketCount * (std::size_t)data.numChannels);
+    for (std::size_t i = first; i < last; ++i)
+        peak = std::max({peak, std::abs(data.buckets[i].first), std::abs(data.buckets[i].second)});
+
+    const auto bounds = rect.reduced(0, 1);
+    if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
+        return;
+    const int height = juce::jlimit(
+        2, bounds.getHeight(), juce::roundToInt(juce::jlimit(0.0f, 1.0f, level(peak)) * (float)bounds.getHeight()));
+    g.fillRect(bounds.getX(), bounds.getCentreY() - height / 2, bounds.getWidth(), height);
+}
+
+// The parts of `rect` a wave reaches only above full scale: the bands beyond the drawn height of level 1.
+juce::RectangleList<int> overLevelBands(juce::Rectangle<int> rect, const WaveformLevel& level) {
+    const auto bounds = rect.reduced(1);
+    const int reach = (int)std::ceil(level.fullScaleHeight() * (float)bounds.getHeight() * 0.5f);
+    juce::RectangleList<int> bands;
+    bands.add(bounds.withBottom(bounds.getCentreY() - reach));
+    bands.add(bounds.withTop(bounds.getCentreY() + reach));
+    return bands;
+}
+} // namespace
+
 // "Nothing resolves" covers no resolver set, an unresolvable ref, or an unreadable/absent peaks file.
+//
+// `clip.gainDb` is the gain drawn: above 0 dB it bends the wave through WaveformLevel, and what plays above full scale
+// is drawn again in the warning tint. At 0 dB and below the caller's transform scales the picture
+// (ClipFadeGainHandles::applyWaveformGain). An `inkOverride` (a folder row's preview) draws the plain shape.
 void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
                                          juce::Colour onLane, const WaveformInk* inkOverride) {
     lastWaveformSource_ = WaveformSource::None;
@@ -74,20 +132,34 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
     if (clip.sourceBpm > 0.0)
         bpm = clip.sourceBpm;
 
-    const WaveformInk ink = inkOverride != nullptr ? *inkOverride : waveformInkFor(onLane);
+    WaveformInk ink = inkOverride != nullptr ? *inkOverride : waveformInkFor(onLane);
+    if (inkOverride == nullptr)
+        ink.level = WaveformLevel::of(clip.gainDb, data->loudest);
+    drawWaveformShape(g, clip, rect, *data, bpm, sampleRate, ink);
+    if (inkOverride != nullptr || !ink.level.goesOver())
+        return;
+    const auto tint = overLevelInkFor(synth::theme::themeOf(*this).colors.warning, onLane, ink.outline);
+    juce::Graphics::ScopedSaveState state(g);
+    if (g.reduceClipRegion(overLevelBands(rect, ink.level)))
+        drawWaveformShape(g, clip, rect, *data, bpm, sampleRate, {tint, tint, tint, ink.level});
+}
+
+// One summary bar, the real samples or the peak columns, by how far the clip is zoomed.
+void TimelineClipLaneArea::drawWaveformShape(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                                             const synth::PeaksFile::Data& data, double bpm, double sampleRate,
+                                             const WaveformInk& ink) {
     g.setColour(ink.flat);
     if (rect.getWidth() <= kMinWidthForWaveform) {
         lastWaveformSource_ = WaveformSource::Peaks;
-        const auto range = bucketRangeForClip(*data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
-        paintWaveformSummary(g, rect, *data, range.firstBucket, range.bucketCount);
+        const auto range = bucketRangeForClip(data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
+        paintWaveformSummary(g, rect, data, range.firstBucket, range.bucketCount, ink.level);
         return;
     }
-    if (paintWaveformFromSamples(g, clip, rect, *data, bpm, sampleRate, ink))
+    if (paintWaveformFromSamples(g, clip, rect, data, bpm, sampleRate, ink))
         return;
     lastWaveformSource_ = WaveformSource::Peaks;
-    const auto range = bucketRangeForClip(*data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
-    paintWaveformColumns(g, rect, data->buckets, data->rms, data->numChannels, range.firstBucket, range.bucketCount,
-                         ink);
+    const auto range = bucketRangeForClip(data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
+    paintWaveformColumns(g, rect, data.buckets, data.rms, data.numChannels, range.firstBucket, range.bucketCount, ink);
 }
 
 // The audio clip editor's way in: the same painter, peaks cache and sample cache as the lane, so the editor shows the
@@ -110,27 +182,6 @@ TimelineClipLaneArea::WaveformShape TimelineClipLaneArea::waveformShapeFor(const
     if (findPeaksData(clip.assetRef) == nullptr)
         return WaveformShape::None;
     return width <= kMinWidthForWaveform ? WaveformShape::Summary : WaveformShape::Columns;
-}
-
-// A clip too narrow for columns still shows its audio has a waveform: one centred bar across the clip, as tall as the
-// loudest peak under it (at least two pixels, so a quiet clip is not lost).
-void TimelineClipLaneArea::paintWaveformSummary(juce::Graphics& g, juce::Rectangle<int> rect,
-                                                const synth::PeaksFile::Data& data, int firstBucket, int bucketCount) {
-    if (bucketCount <= 0)
-        return;
-    float peak = 0.0f;
-    const std::size_t first = (std::size_t)firstBucket * (std::size_t)data.numChannels;
-    const std::size_t last =
-        std::min(data.buckets.size(), first + (std::size_t)bucketCount * (std::size_t)data.numChannels);
-    for (std::size_t i = first; i < last; ++i)
-        peak = std::max({peak, std::abs(data.buckets[i].first), std::abs(data.buckets[i].second)});
-
-    const auto bounds = rect.reduced(0, 1);
-    if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
-        return;
-    const int height = juce::jlimit(2, bounds.getHeight(),
-                                    juce::roundToInt(juce::jlimit(0.0f, 1.0f, peak) * (float)bounds.getHeight()));
-    g.fillRect(bounds.getX(), bounds.getCentreY() - height / 2, bounds.getWidth(), height);
 }
 
 // Shared by paintWaveform() (a committed clip's peaks) and paintLiveRecordingStrip() (the live accumulator's peaks):
@@ -169,7 +220,7 @@ void fillWaveformColumns(juce::Graphics& g, juce::Rectangle<int> bounds, int fir
         return;
     const float midY = (float)bounds.getCentreY();
     const float halfHeight = (float)bounds.getHeight() * 0.5f;
-    const auto yFor = [&](float v) { return midY - juce::jlimit(-1.0f, 1.0f, v) * halfHeight; };
+    const auto yFor = [&](float v) { return midY - juce::jlimit(-1.0f, 1.0f, ink.level(v)) * halfHeight; };
     const bool hasBody = bodies.size() == columns.size();
 
     const float xLeft = (float)(bounds.getX() + firstColumn);
@@ -282,7 +333,7 @@ bool TimelineClipLaneArea::paintWaveformFromSamples(juce::Graphics& g, const syn
         }
         // Summed in double: far into a clip the two terms are millions of pixels and nearly cancel.
         const auto x = (float)((double)bounds.getX() + ((double)i - span.startSample) / samplesPerPixel);
-        const float y = midY - juce::jlimit(-1.0f, 1.0f, v) * halfHeight;
+        const float y = midY - juce::jlimit(-1.0f, 1.0f, ink.level(v)) * halfHeight;
         if (i == needStart)
             line.startNewSubPath(x, y);
         else

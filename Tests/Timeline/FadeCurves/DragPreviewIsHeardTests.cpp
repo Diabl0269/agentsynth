@@ -5,7 +5,7 @@
 // The last test holds the app's own wiring of that publish (MainComponent), so a rig that wires it by hand cannot
 // pass while the app is unwired.
 #include "../../UI/Timeline/TimelinePanel/TimelinePanelTestEvents.h"
-#include "../AudioClipPlaybackFixture.h"
+#include "../AudioClipPlaybackRig.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
 #include "MainComponent/MainComponent.h"
@@ -17,6 +17,8 @@
 
 using synth::ui::ClipFadeGainHandles;
 using Handle = ClipFadeGainHandles::Handle;
+
+using namespace audio_clip_rig;
 
 namespace {
 

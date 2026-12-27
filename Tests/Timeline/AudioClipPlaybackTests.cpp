@@ -25,7 +25,6 @@
 
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
-#include "AudioClipPlaybackFixture.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "Modules/TimelineAudioSourceModule.h"

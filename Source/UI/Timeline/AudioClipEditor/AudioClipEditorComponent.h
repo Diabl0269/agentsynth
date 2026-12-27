@@ -164,6 +164,7 @@ private:
     void paintSplitPreview(juce::Graphics& g);
     void updateCursor(juce::Point<int> pos);
     synth::ClipId pieceAt(juce::Point<int> pos) const;
+    bool takesHandles(synth::ClipId id) const; // a piece whose track is not frozen
     void selectPiece(synth::ClipId id);
     void useToolAt(synth::ClipId id, juce::Point<int> pos);
     void gluePiece(synth::ClipId id);
@@ -178,6 +179,8 @@ private:
     double snappedBeatAtX(int x) const override;
     double beatAtX(double x) const override { return view_.xToBeat(x - kGutter); }
     std::vector<synth::ClipId> clipsWithHandles() const override;
+    synth::ClipId clipUnder(juce::Point<int> pos) const override;
+    bool isSelected(synth::ClipId id) const override { return id == clipId_; }
     juce::Rectangle<int> clipRect(synth::ClipId id) const override { return pieceBounds(id); }
     synth::ClipId keyTarget() const override { return clipId_; }
     synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override;

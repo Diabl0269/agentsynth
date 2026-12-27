@@ -23,6 +23,7 @@ two or more units in `TimelineClipLaneInternal.h`:
 | `TimelineClipLanePainting.cpp` | Tool affordances (drag/draw/split-preview ghosts), the peaks cache, live-recording strip |
 | `LiveMidiTakeLayer.cpp` | A recording MIDI take's notes, drawn over the lane (and on the piano roll) until it commits ([transport](transport.md#notes-appear-while-a-midi-take-records)) |
 | `TimelineClipLaneWaveform.cpp` | Waveform painting: filled outline and RMS body paths; interpolated peaks zoomed in; the real samples from disk below one bucket per pixel (see app-wiring) |
+| `WaveformLevel.h` | How tall a sample draws once the clip's gain is counted, bent toward the edge above full scale |
 | `WaveformSampleCache.*`, `WaveformDraw.h` | The cached raw-sample blocks the zoomed-in waveform reads, the asset-rate sample span, and the filled-path column drawing shared with the live strip |
 | `TimelineClipLaneMouse.cpp` | Mouse handling, drag-preview/auto-scroll, double-click clip creation, file drag/drop |
 | `TimelineClipLaneSelection.cpp` | Selected-clip span query, panel-scoped `keyPressed`, marquee begin/update/end |
@@ -168,11 +169,23 @@ clip resizes instead.
 
 ## Fade handles and the clip volume line
 
-A selected **audio** clip (a MIDI clip has none) shows two 10 px fade handles on its top edge (fade in top left, fade out top right), a round **curve dot** half way along each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
+An **audio** clip (a MIDI clip has none) that is selected or under the pointer shows two 10 px fade handles on its top edge (fade in top left, fade out top right), a round **curve dot** half way along each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
 not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
 asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
 keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
 audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
+
+- **Selected or hovered.** One list, `ClipFadeGainHandles::shownClips()` (the selected clips, the clip under the pointer and
+  the one being dragged), is what the painter, the press, the cursor, the tooltip, the double-click and the anchors all ask,
+  so a handle that is drawn works and one that is not drawn never takes a press. Hover needs the Select tool and a track that
+  is not frozen. The handles fade in over 160 ms and out over 110 (`ClipFadeGainHandlesHover.cpp`, one `KeyedTween` for all
+  clips; at once under Reduce Motion or with animations off), moving from one clip to the next cross-fades them, and
+  the pointer's place is kept, so a scroll, a zoom, an undo or a tool change under a resting pointer is followed at the next paint.
+- **A hovered clip's line is thin to grab.** While the clip is not selected the volume line answers on the 4 px around it
+  (`kGainHoverHitHeight`) and its faint band is not drawn, so a press anywhere else still selects and moves the clip; a selected
+  clip has the full 16 px. A drag on a hovered clip's handle edits that clip and leaves the selection as it was (in the
+  audio clip editor the piece becomes the current one, as any press on it does); a click that moves nothing selects the clip,
+  and Shift+click adds it to the selection, as anywhere else on it.
 
 - **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, measured from where the pointer
   grabbed the handle (a handle at fade 0 sits a few px inside the edge, so the first move shifts the fade by the move only,
@@ -193,7 +206,8 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
 - **Volume.** Dragging the line up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -96 to +36 dB
   (the model accepts any value and the engine plays silence from -100; the line keeps to a usable range, so older projects load
   unchanged). Holding Shift drags finely, a tenth of the movement (`kFineDragFactor`); pressing or releasing Shift mid-drag never makes
-  the value jump. The cursor is the up/down resize one over the line. The waveform is drawn as tall as the gain makes it. The value
+  the value jump. The cursor is the up/down resize one over the line. The waveform is drawn as tall as the gain makes it, and bends
+  toward the clip's edge where it plays above full scale ([Louder than full scale](#louder-than-full-scale)). The value
   shows in a pill beside the pointer while the line is held ("-4.5 dB"; a fade's reads "Fade in 2 beats" under its handle), and the line's tooltip names the value and the keys.
 - **Undo and redo glide.** A Cmd+Z or Cmd+Shift+Z that changes a clip's fades, fade curves or gain eases the drawn fade shading, handles, dots, volume line and
   waveform height from the old values to the restored ones over the shared 160 ms (`KeyedLevelsTween`, synced from the lane's refresh by
@@ -232,8 +246,8 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
   playback gets none: the ramps are already in its file.
 - **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain, plus `fadeInCurve=` /
   `fadeOutCurve=` when bent), `clipEdgeRamps` (which edges ramp) and `handleReadout`; the hidden anchors `clipHandleFadeIn`, `clipHandleFadeOut`, `clipHandleGain`,
-  `clipHandleCurveIn` and `clipHandleCurveOut` sit over the first selected audio clip's fade handles, the centre of its volume line
-  and its curve dots (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`, `fade-curves.yaml`).
+  `clipHandleCurveIn` and `clipHandleCurveOut` sit over the first selected (else the hovered) audio clip's fade handles, the centre of its volume line
+  and its curve dots (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`, `fade-curves.yaml`, `clip-handles-hover.yaml`).
 
 ## The audio clip editor
 
@@ -366,7 +380,8 @@ selected; with a part selected in the open audio clip editor the palette rows ac
 - **The waveform fades, it never pops.** The lane records what each audio clip was last drawn from, preview included
   (`WaveformMorph`); when a refresh finds the clip on other audio or at another gain (Reverse, Normalize, Relink, any undo or
   redo of them), the old picture fades out over the new one in place (`FadeAmount`, 110 ms, 80 ms under Reduce Motion, at
-  once with Animations Off). A gain-handle drag draws its preview, so its commit changes nothing visible.
+  once with Animations Off). A gain-handle drag draws its preview, so its commit changes nothing visible, and an
+  undo of one glides the drawn gain, so it takes no cross-fade on top (`WaveformMorph::sync` skips a clip whose gain is easing).
 - **Tests**: `Tests/Timeline/AudioClipProcessTests.cpp`, `Tests/Project/ClipReverseNormalizeTests.cpp`,
   `Tests/UI/Timeline/TimelineClipLane/TimelineClipLaneProcessTests.cpp`; on a selected part
   `Tests/UI/Timeline/TimelinePanel/TimelinePanelAudioClipEditorPartEditTests.cpp` and `Tests/Timeline/ZeroCrossingTests.cpp`; scenario `Tools/ui-verify/scenarios/audio-clip-reverse-normalize.yaml`.
@@ -626,13 +641,31 @@ inner layer; nobody draws the waveform as a grey wash. So:
   per sample a dot fades in on every sample, full at 6 px.
 - **Zoom depth**: the timeline zooms to 8 px per sample ([view](view.md#beat-and-pixel-mapping)); only the columns and
   samples on screen are computed.
-- **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display.
+- **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display. The one exception is a clip its own
+  gain takes past full scale, next.
 - **Live strip**: the same rule from the strip's own fill (accent over `bg-1`), so a take looks the same while it
   records and once it is a clip.
 
 `waveformInkFor()` (`TimelineClipLaneWaveform.cpp`) is the one place the colours come from.
 `TimelineClipLaneWaveformLookTests.cpp` checks the contrast for every palette colour (plain, selected, muted) in
 every built-in theme, the core step, the linear scale and live/committed parity.
+
+### Louder than full scale
+
+A clip whose gain takes its peaks above full scale (0 dBFS) does not draw a flat block cut off at its edge.
+`WaveformLevel` maps each sample to a height:
+
+- At a gain of 0 dB or below, or when the clip's loudest peak stays under full scale, the height is the plain linear one.
+- Above that, heights are linear up to a knee and grow with the logarithm of the level from there, so the clip's loudest
+  peak just reaches the edge, nothing leaves the clip and a louder part always draws taller. The knee is found from how far
+  over the loudest peak goes, so the shape moves smoothly while the gain is dragged and does not jump at 0 dB. A logarithm
+  keeps parts apart even at +36 dB, where a soft clip curve would draw them all at the edge.
+- What plays above full scale is drawn in the theme's warning colour (`overLevelInkFor`), moved away from the clip and
+  the wave until it stands apart from both. The tint says "over full scale here": the clip's own level, before the
+  track's fader and effects, so it is not a clipping light.
+
+It is the drawing only; the sound is untouched. The lane, the audio clip editor and the undo glide share it
+(`TimelineClipLaneBoostedWaveTests.cpp`).
 
 ## Waveform sidecar backfill
 

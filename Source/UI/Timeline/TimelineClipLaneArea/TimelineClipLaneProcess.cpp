@@ -116,7 +116,10 @@ std::optional<double> ClipProcess::zeroCrossingNear(const juce::String& assetRef
 
 void ClipProcess::sync() {
     if (lane_.doc_ != nullptr)
-        morph_.sync(*lane_.doc_);
+        morph_.sync(*lane_.doc_, [this](const synth::Clip& clip) {
+            return std::abs(lane_.handles_->valuesFor(clip).gainDb - clip.gainDb) >
+                   1.0e-4; // an undo's glide, or a drag in hand
+        });
 }
 
 // While a Reverse, Normalize or relink (or its undo) fades, the old shape is drawn over the new one at the fade's
@@ -146,9 +149,9 @@ synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<in
 void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
                                 juce::Rectangle<int> restingRect, juce::Colour onLane) {
     const auto drawn = drawnWindow(clip, rect, restingRect);
-    const auto paintLook = [&](const synth::Clip& look) {
+    const auto paintLook = [&](synth::Clip look) {
         juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
-        lane_.handles_->applyWaveformGain(g, look, rect);
+        look.gainDb = lane_.handles_->applyWaveformGain(g, look, rect);
         lane_.paintWaveform(g, look, rect, onLane);
     };
     morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);

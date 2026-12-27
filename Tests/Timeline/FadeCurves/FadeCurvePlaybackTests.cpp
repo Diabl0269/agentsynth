@@ -1,9 +1,11 @@
 // FadeCurvePlaybackTests.cpp -- a bent fade plays the shared curve (synth::fadeCurveGain) through the real engine, a
 // straight one plays the old linear ramp, and a crossfaded side plays straight. Also renders the evidence WAVs of a
 // fade at curve -1, 0 and +1 when AGENTSYNTH_FADE_CURVE_RENDER_DIR names a folder (skipped otherwise).
-#include "../AudioClipPlaybackFixture.h"
+#include "../AudioClipPlaybackRig.h"
 #include "Timeline/FadeCurve.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+
+using namespace audio_clip_rig;
 
 namespace {
 
