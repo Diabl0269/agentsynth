@@ -76,11 +76,11 @@ void AIChatComponent::Steer::cancelStreams(SongSteering& steering) {
 void AIChatComponent::Steer::stop(const Session& session) {
     const auto keep = session->steering; // a card shown for a test has none
     const bool songIsIn = keep != nullptr && !keep->songs.empty();
-    int lost = session->reply.units;
+    int lost = session->model.spent().value_or(session->reply.units);
     if (keep != nullptr) {
         lost = keep->usesSpent();
         for (const auto& song : keep->songs)
-            lost -= keep->builds[(size_t)song.build].reply.units;
+            lost -= keep->usesOf((size_t)song.build);
         keep->over = true;
         if (const auto asking = std::exchange(keep->asking, {}); asking.value != 0)
             chat.aiService.cancelRequest(asking);
@@ -93,7 +93,7 @@ void AIChatComponent::Steer::stop(const Session& session) {
         showBuilt((size_t)index, session);
         session->notice = "The change was stopped.";
         if (lost > 0)
-            session->notice << " Its " << lost << (lost == 1 ? " use is not returned." : " uses are not returned.");
+            session->notice << " It used " << lost << (lost == 1 ? " use." : " uses.");
         return;
     }
     session->phase = Phase::failed;
@@ -209,6 +209,8 @@ void AIChatComponent::Steer::onFinished(const Session& session, int number, cons
     case Kind::cancelled:
     case Kind::expired:
     case Kind::quotaExceeded:
+        if (outcome.kind == Kind::cancelled)
+            build.cancelledAt = steering.chain.build(number).model.spent();
         build.refunded = outcome.refunded;
         build.paid = !outcome.refunded && (outcome.httpStatus < 400 || steering.chain.build(number).stepsKnown);
         steering.chain.failed(number, outcome.message, outcome.refunded);

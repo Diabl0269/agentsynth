@@ -484,7 +484,7 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
 }
 
 // The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, every stream is
-// closed (the server aborts the remaining calls and keeps the uses charged), and the provider's own Cancelled
+// closed (the server aborts the remaining calls and charges only for the steps begun), and the provider's own Cancelled
 // answers are then ignored.
 void AIChatComponent::cancelSongBuild() {
     if (songBuildIndex < 0 || (size_t)songBuildIndex >= messages.size() || !messages[(size_t)songBuildIndex].song)
@@ -499,9 +499,15 @@ void AIChatComponent::cancelSongBuild() {
         messages[index].text = kSongNotBuiltLine;
     }
     cancelRequest();
-    // The use was spent when the build started and stays spent: re-read the count so the usage widget shows it.
-    if (accountServicePtr != nullptr)
+    // The server gives the rest of the price back once it sees the stream closed, which can take a few seconds when a
+    // change was building too: read the count now and again after that.
+    if (accountServicePtr != nullptr) {
         accountServicePtr->refreshEntitlement();
+        juce::Timer::callAfterDelay(6000, [safeThis = juce::Component::SafePointer<AIChatComponent>(this)] {
+            if (safeThis != nullptr && safeThis->accountServicePtr != nullptr)
+                safeThis->accountServicePtr->refreshEntitlement();
+        });
+    }
     showEndedBuild(index, *session);
     inputField.grabKeyboardFocus();
 }
@@ -560,6 +566,11 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     songsteps::StreamEvent list;
     list.type = songsteps::EventType::steps;
     list.steps = generatedSteps(stepCount);
+    // `spent` as the server sends it: the plan call first, the rest spread over the steps.
+    const auto spentAfter = [units = session->reply.units, stepCount](int begun) {
+        return 1 + juce::jmax(0, units - 1) * begun / juce::jmax(1, stepCount);
+    };
+    list.spent = spentAfter(0);
     session->model.apply(list);
     for (int i = 0; i < stepCount && i <= stepsDone; ++i) {
         songsteps::StreamEvent step;
@@ -567,6 +578,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
         step.stepId = list.steps[(size_t)i].id;
         step.status = i < stepsDone ? songsteps::StepStatus::done : songsteps::StepStatus::running;
         step.ms = 900 + 37 * i;
+        step.spent = spentAfter(i + 1);
         session->model.apply(step);
     }
     messages.back().text = "Building your song.";

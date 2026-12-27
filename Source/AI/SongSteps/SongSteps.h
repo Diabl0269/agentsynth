@@ -157,6 +157,7 @@ struct StreamEvent {
     StepStatus status = StepStatus::running;
     int ms = -1;              // step: how long it took, when finished
     bool reused = false;      // step: taken from the song this build changes
+    std::optional<int> spent; // steps, running step: the uses a Cancel costs from here on; unset = the whole price
     juce::String stepSummary; // step: the tooltip text
     juce::var envelope;       // done: the ProjectEditEnvelope
     juce::StringArray notes;  // done: what an optional step skipped
@@ -188,6 +189,8 @@ public:
     void allowStepsToRunAgain() { mayRunAgain = true; }
 
     const std::vector<StepState>& steps() const { return stepStates; }
+    /** The last `spent` the server sent. */
+    std::optional<int> spent() const { return usesSpent; }
     int total() const { return (int)stepStates.size(); }
     /** Steps that are over, finished or skipped. */
     int finishedCount() const;
@@ -217,6 +220,7 @@ public:
     juce::String resultLine() const;
 
 private:
+    std::optional<int> usesSpent;
     std::vector<StepState> stepStates;
     bool mayRunAgain = false;
     bool finished = false;

@@ -84,6 +84,10 @@ TEST(SongStepsEvents, EveryEventKindParses) {
     EXPECT_EQ(step.ms, 2100);
     EXPECT_EQ(step.stepSummary, juce::String("3 patterns"));
 
+    EXPECT_FALSE(step.spent.has_value()) << "a server that sends none means the whole price";
+    EXPECT_EQ(line(R"({"type":"step","id":"track:Kit","status":"running","spent":3})").spent, 3);
+    EXPECT_EQ(line(R"({"type":"steps","spent":1,"steps":[]})").spent, 1);
+
     EXPECT_EQ(line(R"({"type":"ping"})").type, EventType::ping);
 
     const auto done = line(R"({"type":"done","envelope":{"mode":"merge"},"notes":["automation skipped"],
