@@ -1,0 +1,37 @@
+# The Sampler's unison with the french horn: More controls opens, Unison and Detune turn up under one held note in Sample
+# mode (it has one read head, so it plays no chords), then under a held chord in Granular with Chords on.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: sampler unison horn
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-unison.agsproj"}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: horn-loaded}
+  - glide: {name: more-opens, frames: 30, do: {click: {id: "card:Sampler > cardMoreRow"}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: more-open}
+  - audioPump: {run: true}
+  - audioPump: {note: 60, down: true}
+  - drag: {from: "card:Sampler > Unison", to: "card:Sampler > Unison", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {}
+  - drag: {from: "card:Sampler > Detune", to: "card:Sampler > Detune", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: sample-unison-note}
+  - audioPump: {note: 60, down: false}
+  - click: {id: "card:Sampler > Mode", x: 86, y: 12}
+  - wait: {settleMs: 600}
+  - audioPump: {run: true}
+  - audioPump: {note: 60, down: true}
+  - audioPump: {note: 64, down: true}
+  - audioPump: {note: 67, down: true}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Sampler > Chords", toggleState: true}
+  - mark: {check: 3, name: granular-unison-chord}
+  - audioPump: {note: 60, down: false}
+  - audioPump: {note: 64, down: false}
+  - audioPump: {note: 67, down: false}
+  - audioPump: {run: false}

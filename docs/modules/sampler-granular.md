@@ -10,7 +10,8 @@ Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, t
 ## The cloud
 
 - **Pool**: 24 grains per cloud, preallocated. A grain spawns every `sampleRate / density` samples while the gate is
-  open or a release is still fading; when the pool is full the new grain is dropped.
+  open or a release is still fading; when the pool is full the new grain is dropped. With Unison up each grain is a
+  set of copies that counts toward the 24, and a set that does not fit is dropped whole ([unison](sampler-unison.md)).
 - **Where a grain reads**: around the `start` point of the file (plus Start CV), whatever `end` is, scattered by `spray`
   over the `[0, end]` span, never from or past `end`; positions wrap rather than clamp, so spray near either end keeps
   scattering. `reverse` reads each grain backwards.

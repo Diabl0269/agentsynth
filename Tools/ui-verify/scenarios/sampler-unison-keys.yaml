@@ -1,0 +1,47 @@
+# The new More controls from the keyboard: from Unison, Tab reaches Detune, Blend, Width and Glide, and an arrow moves
+# each one.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: sampler unison keys
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-unison.agsproj"}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler > cardMoreRow"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Sampler > Unison", instant: "the knob takes the focus ring"}
+  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - wait: {}
+  - mark: {check: 1, name: unison-focused}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Detune", hasFocus: true}
+  - remember: {id: "card:Sampler > Detune", as: detune}
+  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Detune", value: {differsFrom: detune}}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Blend", hasFocus: true}
+  - remember: {id: "card:Sampler > Blend", as: blend}
+  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Blend", value: {differsFrom: blend}}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Width", hasFocus: true}
+  - remember: {id: "card:Sampler > Width", as: width}
+  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Width", value: {differsFrom: width}}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Note Glide", hasFocus: true}
+  - remember: {id: "card:Sampler > Note Glide", as: glide}
+  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Note Glide", value: {differsFrom: glide}}
+  - mark: {check: 1, name: walked-to-glide}
