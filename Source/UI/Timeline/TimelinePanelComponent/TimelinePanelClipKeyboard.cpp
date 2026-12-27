@@ -58,6 +58,10 @@ bool TimelinePanelComponent::handleRootFocusKey(const juce::KeyPress& key) {
         moveFocusedTrack(0);
         return true;
     }
+    // A press on the ruler leaves the keys on the root while the clips stay selected: Delete still removes them (or the
+    // Range tool's stretch), as Copy and Paste still act on them there.
+    if (!clipEditorOpen() && (key.isKeyCode(juce::KeyPress::deleteKey) || key.isKeyCode(juce::KeyPress::backspaceKey)))
+        return clipLaneArea_.keyPressed(key);
     // Up from the panel root climbs to the top bar (tools, snap, follow, transport); Down from the bar comes back.
     if (key == juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::noModifiers, 0))
         return topBarKeys_->enter();

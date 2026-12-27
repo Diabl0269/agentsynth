@@ -7,7 +7,7 @@
 #   4. Shift-selects the two and moves them down one lane, then Option-drags a copy back up.
 #   5. Drops an audio file on the empty lane.
 #   6. Presses 2 for the Range tool and drags a bar of that lane: it plays on the track and only it is lit.
-#   7. Undoes every step, one Cmd+Z each.
+#   7. Undoes every step, one Cmd+Z each, then redoes them.
 record: true
 motion: true
 save_project: take-lanes
@@ -63,3 +63,14 @@ steps:
   - wait: {}
   - expect: {count: {prefix: takeLaneHeader, field: id, equals: 2}, within_ms: 3000}
   - mark: {check: 8, name: one-undo-per-step}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - key: {keys: cmd+shift+z}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 4}, within_ms: 3000}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "keys loop 120bpm Am"}, within_ms: 2000}
+  - mark: {check: 9, name: redone-to-the-picked-bar}
