@@ -133,6 +133,8 @@ TimelineTransportBar::TimelineTransportBar()
     returnToStartButton_.setDescription("Move the playhead to the start of the timeline");
     returnToStartButton_.setTooltip("Return to Start");
     returnToStartButton_.onClick = [this] {
+        if (transport_ != nullptr && transport_->isDisplayHeld())
+            return;
         if (onReturnToStart)
             onReturnToStart();
         else if (transport_ != nullptr)
@@ -145,9 +147,9 @@ TimelineTransportBar::TimelineTransportBar()
     playStopButton_.setClickingTogglesState(false); // the transport is the truth
     playStopButton_.setTooltip("Play / Stop");
     playStopButton_.onClick = [this] {
-        if (transport_ == nullptr)
+        if (transport_ == nullptr || transport_->isDisplayHeld())
             return;
-        if (transport_->getPositionSnapshot().playing) {
+        if (transport_->getDisplaySnapshot().playing) {
             transport_->stop();
         } else {
             transport_->play();
@@ -172,9 +174,9 @@ TimelineTransportBar::TimelineTransportBar()
     loopButton_.setClickingTogglesState(false); // the transport is the truth
     loopButton_.setTooltip("Loop");
     loopButton_.onClick = [this] {
-        if (transport_ == nullptr)
+        if (transport_ == nullptr || transport_->isDisplayHeld())
             return;
-        const auto snap = transport_->getPositionSnapshot();
+        const auto snap = transport_->getDisplaySnapshot();
         transport_->setLoop(snap.loopStartPpq, snap.loopEndPpq, !snap.looping);
     };
 
@@ -211,7 +213,7 @@ TimelineTransportBar::TimelineTransportBar()
     bpmLabel_.setText(formatBpm(120.0), juce::dontSendNotification);
     bpmLabel_.onTextChange = [this] {
         if (transport_ != nullptr)
-            transport_->setBpmAt(transport_->getPositionSnapshot().ppq, bpmLabel_.getText().getDoubleValue());
+            transport_->setBpmAt(transport_->getDisplaySnapshot().ppq, bpmLabel_.getText().getDoubleValue());
     };
 
     addAndMakeVisible(timeSigLabel_);
@@ -228,7 +230,7 @@ TimelineTransportBar::TimelineTransportBar()
         if (slashPos > 0 && transport_ != nullptr) {
             const int numerator = text.substring(0, slashPos).trim().getIntValue();
             const int denominator = text.substring(slashPos + 1).trim().getIntValue();
-            applied = transport_->setTimeSignatureAt(transport_->getPositionSnapshot().ppq, numerator, denominator);
+            applied = transport_->setTimeSignatureAt(transport_->getDisplaySnapshot().ppq, numerator, denominator);
         }
         if (!applied) {
             // Revert to whatever the transport is CURRENTLY reporting (not a remembered value —
@@ -236,7 +238,7 @@ TimelineTransportBar::TimelineTransportBar()
             // last known-good time signature).
             int numerator = 4, denominator = 4;
             if (transport_ != nullptr) {
-                const auto snap = transport_->getPositionSnapshot();
+                const auto snap = transport_->getDisplaySnapshot();
                 numerator = snap.timeSigNumerator;
                 denominator = snap.timeSigDenominator;
             }
@@ -296,7 +298,7 @@ void TimelineTransportBar::applyReadingOrder() {
 
 //==============================================================================
 double TimelineTransportBar::currentBpmForDrag() const noexcept {
-    return transport_ != nullptr ? transport_->getPositionSnapshot().bpm : bpmLabel_.getText().getDoubleValue();
+    return transport_ != nullptr ? transport_->getDisplaySnapshot().bpm : bpmLabel_.getText().getDoubleValue();
 }
 
 void TimelineTransportBar::applyDraggedBpm(double anchorBpm, float deltaY) {
@@ -304,7 +306,7 @@ void TimelineTransportBar::applyDraggedBpm(double anchorBpm, float deltaY) {
         return;
     bpmAnim_.stop(); // the drag is the digits' own feedback
     const double newBpm = anchorBpm + (double)(deltaY / kBpmDragPixelsPerStep);
-    transport_->setBpmAt(transport_->getPositionSnapshot().ppq, newBpm);
+    transport_->setBpmAt(transport_->getDisplaySnapshot().ppq, newBpm);
     const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, newBpm);
     bpmLabel_.setText(formatBpm(clamped), juce::dontSendNotification);
 }
@@ -438,7 +440,7 @@ void TimelineTransportBar::setTimeDisplayMode(TimeDisplayMode mode) {
         appProperties_->getUserSettings()->setValue(kTimeDisplayModeKey, timeDisplayModeToString(mode));
         appProperties_->saveIfNeeded();
     }
-    readout_->switchLines(linesFor(mode, transport_ != nullptr ? transport_->getPositionSnapshot()
+    readout_->switchLines(linesFor(mode, transport_ != nullptr ? transport_->getDisplaySnapshot()
                                                                : synth::TransportService::PositionSnapshot{}));
     ++readoutRepaintCount_;
     refreshReadoutTooltip();
@@ -473,7 +475,7 @@ std::optional<double> TimelineTransportBar::tapTempo() {
         std::round(juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, *estimate) * 10.0) /
         10.0;
     const auto before = transport_->getDocumentState();
-    transport_->setBpmAt(transport_->getPositionSnapshot().ppq, bpm);
+    transport_->setBpmAt(transport_->getDisplaySnapshot().ppq, bpm);
     // Only a tap that changed something leaves a step to fold: an unclaimed id would catch a later edit.
     if (!(transport_->getDocumentState() == before))
         unclaimedTapSeries_ = tapEstimator_->seriesId();
