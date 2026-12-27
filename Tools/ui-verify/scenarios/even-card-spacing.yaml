@@ -1,0 +1,23 @@
+# Even card spacing: rows of controls stand 16 px apart and a lane title sits 6 px over its first control on every card.
+#
+# What a user does: opens a project with an Oscillator, a Filter, a Delay and a Compressor, looks at the gaps, then
+# opens and closes the Oscillator's "More controls". The card PNGs are the proof; EvenSpacingTests and the card goldens
+# hold the numbers.
+record: true
+save_project: even-card-spacing
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Oscillator", name: oscillator, scale: 2}
+  - screenshot: {id: "card:Filter", name: filter, scale: 2}
+  - screenshot: {id: "card:Delay", name: delay, scale: 2}
+  - screenshot: {id: "card:Compressor", name: compressor, scale: 2}
+  - click: {id: "card:Oscillator > cardMoreRow"}
+  - wait: {settleMs: 1500}
+  - screenshot: {id: "card:Oscillator", name: oscillator-more-open, scale: 2}
+  - mark: {check: 1, name: more-open}
+  - click: {id: "card:Oscillator > cardMoreRow"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:Oscillator > cardMoreRow", contains: {title: More}}
+  - screenshot: {name: canvas}

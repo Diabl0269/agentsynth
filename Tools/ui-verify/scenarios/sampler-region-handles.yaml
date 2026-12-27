@@ -1,0 +1,68 @@
+# The Sampler's Start and End handles on the waveform.
+#
+# What a user does (a project with one Sampler holding a short keys loop, an LFO beside it, and an empty Sampler under the LFO):
+#   1. Drags Start by its flag, then End by its line, and with Command held places Start freely.
+#   2. Starts a drag and presses Esc: the handle goes back.
+#   3. Drags End and undoes it: the handle glides back.
+#   4. Pushes Start onto End (they never cross), then cables the LFO onto the Start handle.
+#   5. Switches Mode to Instrument, where there is no wave and no handles (the cables wait on the Sample segment, whose
+#      dot lists them), then back to Sample, where they return to the handles.
+record: true
+motion: true
+save_project: region handles test
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
+  - wait: {settleMs: 900}
+  - list: {root: "card:Sampler 1", depth: 2}
+  - screenshot: {name: card-at-rest}
+  - drag: {from: "card:Sampler 1 > Start", to: "card:Sampler 1", fromX: 9, fromY: 4, toX: 110, toY: 75}
+  - wait: {}
+  - drag: {from: "card:Sampler 1 > End", to: "card:Sampler 1", fromX: 9, fromY: 60, toX: 290, toY: 75}
+  - wait: {}
+  - mark: {check: 1, name: start-by-flag-end-by-line}
+  - drag: {from: "card:Sampler 1 > Start", to: "card:Sampler 1", fromX: 5, fromY: 40, toX: 130, toY: 75, mods: cmd}
+  - wait: {}
+  - getState: {id: "card:Sampler 1 > Start"}
+  - mouseDown: {id: "card:Sampler 1 > Start", x: 5, y: 40}
+  - mouseMoveHeld: {id: "card:Sampler 1", x: 230, y: 75}
+  - screenshot: {name: held-before-escape}
+  - key: {keys: escape, instant: "Esc puts the value back at once"}
+  - mouseUp: {id: "card:Sampler 1", x: 230, y: 75}
+  - wait: {}
+  - mark: {check: 2, name: escape-restores}
+  - drag: {from: "card:Sampler 1 > End", to: "card:Sampler 1", fromX: 9, fromY: 40, toX: 370, toY: 75}
+  - wait: {}
+  - slow_motion: {factor: 3}
+  - glide: {name: undo-end, frames: 40, do: {key: {keys: "cmd+z"}}}
+  - wait: {}
+  - slow_motion: {factor: 1}
+  - mark: {check: 3, name: undo-glides-back}
+  - drag: {from: "card:Sampler 1 > Start", to: "card:Sampler 1", fromX: 5, fromY: 40, toX: 390, toY: 75}
+  - wait: {}
+  - mark: {check: 4, name: handles-never-cross}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 500}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Sampler 1 > Start"}
+  - wait: {settleMs: 700}
+  - mark: {check: 5, name: modulated-start}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Sampler 1 > End"}
+  - wait: {settleMs: 700}
+  - mark: {check: 5, name: modulated-start-and-end}
+  - slow_motion: {factor: 3}
+  - glide: {name: cables-to-sample-segment, frames: 40, do: {click: {id: "card:Sampler 1 > Mode", x: 164, y: 12}}}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  - list: {root: "card:Sampler 1", depth: 2}
+  - mark: {check: 6, name: instrument-mode-no-handles}
+  - click: {id: "Sample, 2 modulations"}
+  - expect: {id: modDotTabPanel, exists: true, within_ms: 2000}
+  - mark: {check: 6, name: parked-dot-lists-both}
+  - key: {keys: escape}
+  - wait: {}
+  - expect: {id: modDotTabPanel, exists: false, within_ms: 2000}
+  - slow_motion: {factor: 3}
+  - glide: {name: cables-back-to-handles, frames: 40, do: {click: {id: "card:Sampler 1 > Mode", x: 30, y: 12}}}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  - expect: {id: "card:Sampler 1 > Start", showing: true}
+  - mark: {check: 6, name: back-to-sample-mode}

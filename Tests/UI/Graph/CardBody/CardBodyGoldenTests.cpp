@@ -121,7 +121,8 @@ juce::String platformNeutral(const juce::String& text) {
             out += juce::String::charToString(c);
         }
     }
-    return out;
+    // The one tooltip here that names the key by platformCommandKeyName(): "Cmd" on macOS, "Ctrl" elsewhere.
+    return out.replace("Cmd places it freely", "Ctrl places it freely");
 }
 
 juce::String quoted(const juce::String& s) { return "\"" + s.replace("\n", "\\n") + "\""; }

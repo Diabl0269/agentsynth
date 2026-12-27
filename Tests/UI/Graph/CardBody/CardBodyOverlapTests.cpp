@@ -924,6 +924,8 @@ TEST(CardLayoutResolution, EveryBuiltInTypeWithACodeDefaultResolvesFromItWhenNot
         EXPECT_EQ(resolved.defaultRevision, entry->defaultRevision) << type;
         // A layout saved at any earlier revision (or none) cannot hide it.
         for (int old = 0; old < entry->defaultRevision; ++old) {
+            if (type == "Sampler" && old == 5)
+                continue; // carried over, not dropped: its Start and End knobs became handles (SamplerRegionUpgrade)
             auto stale = entry->layout;
             stale.basedOn = type + "@" + juce::String(old);
             const auto fallthrough =

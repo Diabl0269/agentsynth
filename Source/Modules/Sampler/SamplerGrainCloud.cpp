@@ -75,7 +75,11 @@ void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& 
 
     const float jitter = next.spray * ((spray.nextFloat() * 2.0f) - 1.0f);
     const double span = next.regionEnd;
-    double start = ((double)next.position + (double)jitter) * span;
+    if (!(span > 0.0))
+        return;
+    // Position is a fraction of the whole sample, spray of [0, End]. Scaling the position instead of adding two
+    // products keeps the ratio exactly 1.0 at End 100 %, so a project saved there renders bit for bit as before.
+    double start = ((double)next.position * (next.sampleLength / span) + (double)jitter) * span;
     if (next.scanOffset != 0.0) {
         start += next.scanOffset;
         if (start >= span && next.regionLength > 0.0)

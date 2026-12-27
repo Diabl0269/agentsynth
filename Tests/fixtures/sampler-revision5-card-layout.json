@@ -1,0 +1,303 @@
+{
+ "version": 2,
+ "basedOn": "Sampler@5",
+ "sections": [
+  {
+   "id": "mode",
+   "columns": 3,
+   "presentation": "grid",
+   "items": [
+    {
+     "paramId": "playMode",
+     "widget": "segmented",
+     "span": 1
+    },
+    {
+     "paramId": "loop",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "releaseSound",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "reverse",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "mono",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "chords",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Granular"
+      ],
+      "effect": "dim"
+     }
+    }
+   ]
+  },
+  {
+   "id": "pitch",
+   "title": "Pitch",
+   "columns": 3,
+   "presentation": "lane",
+   "items": [
+    {
+     "paramId": "pitch",
+     "widget": "auto",
+     "span": 1
+    },
+    {
+     "paramId": "rootNote",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "glide",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "fine",
+     "widget": "auto",
+     "span": 1
+    },
+    {
+     "paramId": "pitchSpread",
+     "widget": "auto",
+     "label": "Spread",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Granular"
+      ],
+      "effect": "dim"
+     }
+    }
+   ]
+  },
+  {
+   "id": "shape",
+   "title": "Shape",
+   "columns": 3,
+   "presentation": "lane",
+   "items": [
+    {
+     "paramId": "grainSize",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "tone",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "density",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "feel",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "spray",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "voices",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "scan",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Granular"
+      ],
+      "effect": "dim"
+     }
+    }
+   ]
+  },
+  {
+   "id": "time",
+   "title": "Time",
+   "columns": 3,
+   "presentation": "lane",
+   "items": [
+    {
+     "paramId": "start",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "attack",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "end",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Sample",
+       "Granular"
+      ],
+      "effect": "show"
+     }
+    },
+    {
+     "paramId": "release",
+     "widget": "auto",
+     "span": 1,
+     "when": {
+      "param": "playMode",
+      "is": [
+       "Instrument"
+      ],
+      "effect": "show"
+     }
+    }
+   ]
+  },
+  {
+   "id": "out",
+   "title": "Out",
+   "columns": 3,
+   "presentation": "lane",
+   "items": [
+    {
+     "paramId": "level",
+     "widget": "auto",
+     "span": 1
+    }
+   ]
+  }
+ ],
+ "hidden": []
+}

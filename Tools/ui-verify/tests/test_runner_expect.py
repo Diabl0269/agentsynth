@@ -24,5 +24,19 @@ class ReadRememberedTests(unittest.TestCase):
             runner_expect.read_remembered(App(), {"id": "a", "field": "bounds"})
 
 
+class CompareBoundsTests(unittest.TestCase):
+    def problem(self, want, got):
+        return runner_expect.compare_field("card", "frames", want, got, None)
+
+    def test_a_number_inside_the_bounds_passes(self):
+        self.assertIsNone(self.problem({"atLeast": 5}, 5))
+        self.assertIsNone(self.problem({"atMost": 50}, 50))
+
+    def test_a_number_outside_or_missing_fails(self):
+        self.assertIn("expected", self.problem({"atLeast": 5}, 4))
+        self.assertIn("expected", self.problem({"atMost": 50}, 51))
+        self.assertIn("expected", self.problem({"atMost": 50}, None))
+
+
 if __name__ == "__main__":
     unittest.main()
