@@ -8,10 +8,11 @@ namespace synth::melody {
 
 namespace {
 
-// Beats that went through a saved project compare with a little room.
+// Beats that went through a saved project compare with a little room. Velocity is left out: a note played louder by
+// hand can still be moved, and keeps its velocity.
 bool sameNote(const MelodyNote& a, const MelodyNote& b) {
     constexpr double kBeatTolerance = 1.0e-6;
-    return a.pitch == b.pitch && a.velocity == b.velocity && std::abs(a.startBeat - b.startBeat) < kBeatTolerance &&
+    return a.pitch == b.pitch && std::abs(a.startBeat - b.startBeat) < kBeatTolerance &&
            std::abs(a.lengthBeats - b.lengthBeats) < kBeatTolerance;
 }
 
@@ -82,7 +83,10 @@ RefixResult refixTake(const HumTake& take, const TakeFixSettings& settings, cons
             continue;
         }
         paired[b] = true;
-        result.moves.push_back({onClip[b], next.note});
+        auto to = next.note;
+        if (const int now = clip[onClip[b]].note.velocity; now != before[b].note.velocity)
+            to.velocity = now;
+        result.moves.push_back({onClip[b], to});
     }
     for (std::size_t b = 0; b < before.size(); ++b)
         if (!paired[b] && onClip[b] < clip.size())

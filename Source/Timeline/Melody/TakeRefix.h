@@ -30,7 +30,8 @@ struct RefixResult {
 };
 
 /** The clip's notes moved from take.settings to `settings`. A note differs from what take.settings gives only when
- *  the user changed it; every recomputed note made from the same sung note is then left out. */
+ *  the user changed it; every recomputed note made from the same sung note is then left out. A velocity set by hand is
+ *  kept and does not hold its note back. */
 RefixResult refixTake(const HumTake& take, const TakeFixSettings& settings, const std::vector<ClipMelodyNote>& clip);
 
 /** Like refixTake, but edits made by hand are given up too: the clip ends as exactly what `settings` gives. */

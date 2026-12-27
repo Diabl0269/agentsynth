@@ -21,7 +21,9 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 1, name: fix-3-clips-menu}
   - screenshot: {id: screen, name: 1-fix-3-clips}
-  - hover: {id: "menu > All fixes, and fit to key"}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
   - key: {keys: return}
   - expect: {id: statusBar, message: "Fixed 2 clips. Skipped 1 drum clip.", within_ms: 3000}
   - expect: {id: timelineClipPitches, clipPitches: {differsFrom: sung}, within_ms: 2000}

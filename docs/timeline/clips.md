@@ -691,10 +691,10 @@ none. Untrusted timeline input may not carry it. Duplicate, linked copies, copy/
 it; splitting, joining, trimming the clip or giving it audio drops it.
 
 **Fixes.** Every fix is recomputed from the take, so no setting degrades another. The order is clean up (join fragments
-under 60 ms apart and under a semitone, then drop notes under 120 ms), octave (a note over 9 semitones from the median
+under 60 ms apart and under a semitone, or under half a semitone when neither is short, then drop notes under 120 ms), octave (a note over 9 semitones from the median
 moves by whole octaves), key, grid (an amount from 0, as sung, to 1, on the grid). Key and grid are separate settings.
 `refixTake` changes the settings of a clip that was edited by hand: edited, deleted and added notes are left as they are
-and counted. `rankTakeKeys` lists the keys a take could be in with how many of its notes each holds. Convert uses the
+and counted; a velocity set by hand is kept and does not hold its note back. `rankTakeKeys` lists the keys a take could be in with how many of its notes each holds. Convert uses the
 take's settings for its two modes; [Fix clip](#fix-clip) changes them afterwards.
 
 **When the user has moved on** by the time the melody is ready (a mouse button is down, a text field or a dialog has the

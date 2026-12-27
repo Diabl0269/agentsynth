@@ -12,13 +12,13 @@ import make_hum_wav
 HERE = Path(__file__).parent
 A_MINOR = {"root": 9, "mask": 1453, "name": "Natural Minor"}
 SECONDS_PER_BEAT = 0.5
-# Beat, length in beats, pitch.
+# Beat, length in beats, pitch. Convert gives a note at -20 dB velocity 105.
 SUNG = [(0.06, 0.8, 57), (1.03, 0.45, 58), (1.56, 0.4, 60), (2.05, 0.8, 64), (3.07, 0.4, 62), (3.56, 0.4, 76),
         (4.02, 0.8, 60), (5.06, 0.1, 66), (5.55, 0.4, 59), (6.04, 0.8, 57)]
 
 
 def hummed_clip(clip_id, first_note, start, name):
-    notes = [{"id": first_note + i, "startBeat": b, "lengthBeats": n, "pitch": p, "velocity": 90, "channel": 1,
+    notes = [{"id": first_note + i, "startBeat": b, "lengthBeats": n, "pitch": p, "velocity": 105, "channel": 1,
               "muted": False} for i, (b, n, p) in enumerate(SUNG)]
     take = {"secondsPerBeat": SECONDS_PER_BEAT, "lengthBeats": 8.0,
             "settings": {"tuning": False, "cleanUp": False, "octaves": False, "gridBeats": 0.25, "gridAmount": 0.0},

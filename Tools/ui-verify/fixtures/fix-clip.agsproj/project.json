@@ -30,7 +30,7 @@
                 "startBeat": 0.06,
                 "lengthBeats": 0.8,
                 "pitch": 57,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -39,7 +39,7 @@
                 "startBeat": 1.03,
                 "lengthBeats": 0.45,
                 "pitch": 58,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -48,7 +48,7 @@
                 "startBeat": 1.56,
                 "lengthBeats": 0.4,
                 "pitch": 60,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -57,7 +57,7 @@
                 "startBeat": 2.05,
                 "lengthBeats": 0.8,
                 "pitch": 64,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -66,7 +66,7 @@
                 "startBeat": 3.07,
                 "lengthBeats": 0.4,
                 "pitch": 62,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -75,7 +75,7 @@
                 "startBeat": 3.56,
                 "lengthBeats": 0.4,
                 "pitch": 76,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -84,7 +84,7 @@
                 "startBeat": 4.02,
                 "lengthBeats": 0.8,
                 "pitch": 60,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -93,7 +93,7 @@
                 "startBeat": 5.06,
                 "lengthBeats": 0.1,
                 "pitch": 66,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -102,7 +102,7 @@
                 "startBeat": 5.55,
                 "lengthBeats": 0.4,
                 "pitch": 59,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               },
@@ -111,7 +111,7 @@
                 "startBeat": 6.04,
                 "lengthBeats": 0.8,
                 "pitch": 57,
-                "velocity": 90,
+                "velocity": 105,
                 "channel": 1,
                 "muted": false
               }

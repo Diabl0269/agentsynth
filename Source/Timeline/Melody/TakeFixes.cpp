@@ -22,6 +22,11 @@ int velocityFor(float rmsDb) {
     return (int)std::lround(60.0 + t * 60.0);
 }
 
+// How near in pitch two pieces must be to be one note. A sung semitone step is often a little under a semitone.
+double joinLimit(const CutNote& a, const CutNote& b) {
+    return std::min(lengthOf(a), lengthOf(b)) < kStrayNoteSec ? kJoinSemitones : kJoinNotesSemitones;
+}
+
 // Joins fragments of one note (length-weighted pitch and level), then drops what is still too short to be one.
 std::vector<Fragment> cleanedUp(const std::vector<Fragment>& notes) {
     std::vector<Fragment> joined;
@@ -29,7 +34,7 @@ std::vector<Fragment> cleanedUp(const std::vector<Fragment>& notes) {
         if (!joined.empty()) {
             auto& last = joined.back();
             if (next.cut.startSec - last.cut.endSec < kJoinGapSec &&
-                std::abs((double)next.cut.midi - (double)last.cut.midi) < kJoinSemitones) {
+                std::abs((double)next.cut.midi - (double)last.cut.midi) < joinLimit(last.cut, next.cut)) {
                 const double a = lengthOf(last.cut), b = lengthOf(next.cut);
                 if (a + b > 0.0) {
                     last.cut.midi = (float)((a * last.cut.midi + b * next.cut.midi) / (a + b));

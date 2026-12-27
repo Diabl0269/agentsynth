@@ -147,6 +147,16 @@ TEST(TakeFixes, CleanUpJoinsFragmentsThenDropsStrays) {
     EXPECT_NEAR(notes[0].lengthBeats, 0.34, 1.0e-9);
 }
 
+TEST(TakeFixes, CleanUpKeepsASungSemitoneStepThatIsALittleNarrow) {
+    // E then F, legato, sung 0.75 of a semitone apart; then one long note that wobbles and breaks.
+    auto take = takeOf({{1.00, 1.52, 64.08f, -20.0f},
+                        {1.50, 2.02, 64.83f, -20.0f},
+                        {3.00, 3.50, 67.0f, -20.0f},
+                        {3.52, 4.00, 67.3f, -20.0f}});
+    take.settings.cleanUp = true;
+    EXPECT_EQ(pitchesOf(takeMelody(take)), (std::vector<int>{64, 65, 67}));
+}
+
 TEST(TakeFixes, OctaveJumpsFoldBackTowardsTheMedian) {
     auto take = takeOf(sung({60.0f, 62.0f, 76.0f, 64.0f, 50.0f, 69.0f}));
     take.settings.fixOctaves = true;
@@ -196,6 +206,20 @@ TEST(TakeRefix, NotesEditedByHandStayAndAreCounted) {
     EXPECT_EQ(result.skipped, 3);
     EXPECT_EQ(result.keep, (std::vector<std::size_t>{0, 1}));
     EXPECT_EQ(pitchesOf(recomputed(result)), (std::vector<int>{65}));
+}
+
+TEST(TakeRefix, AVelocitySetByHandIsKeptAndDoesNotHoldTheNoteBack) {
+    const auto take = takeOf(sung({60.0f, 61.0f, 64.0f}));
+    auto clip = onClip(takeMelody(take));
+    clip[1].note.velocity = 33;
+    auto settings = take.settings;
+    settings.key = kCMajor;
+    const auto result = refixTake(take, settings, clip);
+    EXPECT_EQ(result.skipped, 0);
+    ASSERT_EQ(result.moves.size(), 3u);
+    EXPECT_NE(result.moves[1].to.pitch, 61);
+    EXPECT_EQ(result.moves[1].to.velocity, 33);
+    EXPECT_EQ(result.moves[0].to.velocity, clip[0].note.velocity);
 }
 
 // A fixed note is still the same note on the clip, so it can glide to its new place.
