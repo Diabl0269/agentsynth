@@ -54,7 +54,7 @@ void wireSelectedModule(synth::midi::SurfaceHooks& hooks, GraphEditor& editor, A
     };
     hooks.revealModule = [&editor](juce::AudioProcessorGraph::NodeID id) {
         for (auto* card : editor.getModuleComponents())
-            if (card != nullptr && card->getNodeId() == id && card->isVisible())
+            if (card != nullptr && card->getNodeId() == id) // off screen it is not "visible"
                 editor.flyViewTo(card->getBounds().toFloat().getCentre());
     };
 }
