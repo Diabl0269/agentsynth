@@ -1,0 +1,111 @@
+# Feature: Shift+Down selects neighbouring insert or send rows of a mixer strip; Alt+Down slides them down together and
+# one Cmd+Z slides them back, still selected.
+#
+# What a user does:
+#   1. New project, an Oscillator track, the Mixer tab, two sends to new buses.
+#   2. Clicks empty space on the strip and presses Down twice: the ring is on the second insert.
+#   3. Presses Shift+Down twice: three rows are washed as selected (proof 1).
+#   4. Presses Alt+Down: the three rows slide down one place together, the row they pass slides up (proof 2).
+#   5. Presses Cmd+Z: they slide back in one step, still selected (proof 3).
+#   6. Presses B: all three rows switch together (proof 4).
+#   7. Steps to the sends and selects both with Shift+Down (proof 5, a still in every theme), moves one up (proof 6),
+#      then deletes both and brings them back with one Cmd+Z (proof 7).
+record: true
+motion: true
+pop_check: {off: "setup lands rows and popups at once; the glide strips are read by eye"}
+save_project: mixer-row-multiselect
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                       # the bottom panel
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                 # the track strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                        # "New bus..."
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: mixerSendList, x: 20, y: 38}                 # "+ Send", now the second row
+  - wait: {}
+  - key: {keys: down}                                        # "New bus..." again
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: mixerPanel, x: 294, y: 38}                   # empty space in the strip's header
+  - hover: {id: statusBarStrip}                              # the pointer and its tooltip off the strip
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}                                        # VCA, the second insert
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1", focusedRowIndex: 1, selectedRowCount: 0}
+  - slow_motion: {factor: 3}                               # a 160 ms fade
+  - glide: {name: shift-down, frames: 10, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: shift+down}}}
+  - slow_motion: {factor: 1}
+  - key: {keys: shift+down}
+  - wait: {settleMs: 400}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 3, selectedRowCount: 3, selectedRowFirst: 1}
+  - mark: {check: 1, name: three-rows-selected}
+  - screenshot: {name: 1-selected, scale: 2}
+  - slow_motion: {factor: 3}
+  - glide: {name: block-moves, frames: 16, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: alt+down}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 4, selectedRowCount: 3, selectedRowFirst: 2, within_ms: 2000}
+  - mark: {check: 2, name: block-moved-one-place}
+  - screenshot: {name: 2-moved, scale: 2}
+  - slow_motion: {factor: 3}
+  - glide: {name: undo-block, frames: 16, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: cmd+z}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 3, selectedRowCount: 3, selectedRowFirst: 1, within_ms: 2000}
+  - mark: {check: 3, name: undone-in-one-step}
+  - screenshot: {name: 3-undone, scale: 2}
+  - key: {keys: b}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: three-rows-switched}
+  - screenshot: {name: 4-switched, scale: 2}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - wait: {settleMs: 400}
+  - slow_motion: {factor: 3}                               # a 160 ms fade
+  - glide: {name: sends-select, frames: 10, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: shift+down}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 1, selectedRowCount: 2, selectedRowFirst: 0}
+  - mark: {check: 5, name: two-sends-selected}
+  - screenshot: {name: 5-sends, scale: 2}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 5-sends-neon, scale: 2}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 5-sends-warm, scale: 2}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 5-sends-daylight, scale: 2}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - key: {keys: down}                                        # a bare Down steps on and ends the selection
+  - key: {keys: up}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 1, selectedRowCount: 0}
+  - slow_motion: {factor: 3}
+  - glide: {name: send-moves, frames: 16, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: alt+up}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 0, within_ms: 2000}
+  - mark: {check: 6, name: send-moved-up}
+  - key: {keys: shift+down}
+  - wait: {settleMs: 400}
+  - key: {keys: delete}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 6-sends-deleted, scale: 2}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - mark: {check: 7, name: sends-back-after-one-undo}
+  - screenshot: {name: 7-sends-back, scale: 2}

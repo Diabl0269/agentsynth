@@ -207,7 +207,9 @@ public:
     void setTrackSelected(bool selected);
     /** The plain strip surface and the same surface under the full selection wash. */
     std::vector<juce::Colour> backdropFills() const override;
+    juce::Colour drawnBackdrop() const override;
     bool isTrackSelectedForTest() const noexcept { return trackSelected_; }
+    float getTrackWashForTest() const noexcept { return trackWash_.value(); }
     /** Whether a press on `c` (this column or one of its parts) at `local` (c's coordinates) is a press on the strip
      *  itself, which selects its track: anywhere that is not a control (a fader, knob, button, list row, divider). */
     bool isSelectionSurface(const juce::Component* c, juce::Point<int> local) const;
@@ -273,7 +275,8 @@ public:
      *  rows go and none come). Call before this column is destroyed; see MixerRowsMotion. */
     MixerRowsMotion::Snapshot captureRowSnapshot(const synth::MixerColumn& next);
     /** Plays the rows that came or went since `before`, on this freshly laid-out column. */
-    void playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored, const MixerRowArrivals& arrivals);
+    void playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored, const MixerRowArrivals& arrivals,
+                       bool rowsMoved);
     /** The scroll of the lists of this column, for the column that replaces it (see restoreScroll). */
     MixerScrollCarry captureScroll() const;
     /** Scrolls this freshly laid-out column's lists to `carry`, clamped when a list got shorter. */

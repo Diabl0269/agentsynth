@@ -170,10 +170,13 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     };
     widget->getInsertList().bypassShortcutText = [this] { return bypassShortcutText(); };
     widget->eqBypassShortcutText = [this] { return eqBypassShortcutText(); };
+    widget->getInsertList().rowKeysText = [this] { return rowKeysText(); };
     wireInsertReorder(widget->getInsertList(), column.nodeId);
     widget->getSendList().bypassShortcutText = [this] { return bypassShortcutText(); };
-    widget->getSendList().onRowPressed = [this, list = &widget->getSendList()](int row) {
-        pressRow(*list, MixerRowKind::Send, row);
+    widget->getSendList().rowKeysText = [this] { return rowKeysText(); };
+    widget->getSendList().onStepMove = [this](bool moving) { rowsMoved_ = moving; };
+    widget->getSendList().onRowPressed = [this, list = &widget->getSendList()](int row, bool keepSelection) {
+        pressRow(*list, MixerRowKind::Send, row, keepSelection);
     };
     content_.addAndMakeVisible(*widget);
     // Only the scrolling group reorders: a pinned column stays where the zone puts it.
@@ -188,7 +191,10 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
 // row -1, which clears a settle that nothing will play. A null `columnNode` is Master's list, whose node is read when
 // the settle is queued.
 void MixerPanelComponent::wireInsertReorder(MixerInsertList& list, juce::AudioProcessorGraph::NodeID columnNode) {
-    list.onRowPressed = [this, &list](int row) { pressRow(list, MixerRowKind::Insert, row); };
+    list.onRowPressed = [this, &list](int row, bool keepSelection) {
+        pressRow(list, MixerRowKind::Insert, row, keepSelection);
+    };
+    list.onStepMove = [this](bool moving) { rowsMoved_ = moving; };
     list.holdRebuild = [this](int delta) { rebuildHoldDepth_ += delta; };
     list.onSettlePending = [this, columnNode](int finalRow, float fromY) {
         const auto node = columnNode != juce::AudioProcessorGraph::NodeID{} || masterColumn_ == nullptr

@@ -18,6 +18,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Mixer/MixerIconColumns.h"
+#include "UI/Mixer/MixerRowWash.h"
 #include <utility>
 
 namespace synth::ui {
@@ -139,8 +140,8 @@ bool MixerInsertList::handlesPressAt(juce::Point<int> local) const {
 void MixerInsertList::mouseDown(const juce::MouseEvent& event) {
     pressedRow_ = -1;
     rowDrag_.discard();
-    if (onRowPressed)
-        onRowPressed(gapTargetAt(event.getPosition()) ? -1 : rowIndexAt(event.getPosition()));
+    if (onRowPressed) // a left press on a row starts over with that row; its menu acts on the selection it is in
+        onRowPressed(gapTargetAt(event.getPosition()) ? -1 : rowIndexAt(event.getPosition()), event.mods.isPopupMenu());
     if (!isEditable())
         return;
     if (const auto gap = gapTargetAt(event.getPosition()); gap && !event.mods.isPopupMenu()) {
@@ -351,8 +352,10 @@ bool MixerInsertList::headIsSoundSource(int from, int to) const {
 bool MixerInsertList::moveFeasible(int from, int to) const {
     if (from == to || !isEditable() || animatingSplit_ >= 0 || !inSameRun(from, to))
         return false;
+    if (graph_ != nullptr && headIsSoundSource(from, to))
+        return false;
     if (!hasSplits_)
-        return (isSet(sourceNodeId_) || (from != 0 && to != 0)) && !(graph_ != nullptr && headIsSoundSource(from, to));
+        return isSet(sourceNodeId_) || (from != 0 && to != 0);
     if (graph_ == nullptr)
         return false;
     const auto node = entryForRow(from)->nodeId;
@@ -360,8 +363,6 @@ bool MixerInsertList::moveFeasible(int from, int to) const {
         synth::soleSignalNeighbour(*graph_, entryForRow(to)->nodeId, /*upstream*/ to < from, stripNodeId_);
     return isSet(neighbour) && neighbour != node;
 }
-
-bool MixerInsertList::canMoveRow(int rowIndex, int delta) const { return moveFeasible(rowIndex, rowIndex + delta); }
 
 // The rows a drag of `rowIndex` can land on: the run's rows reachable one feasible step at a time either way.
 std::pair<int, int> MixerInsertList::moveRunOf(int rowIndex) const {
@@ -372,12 +373,6 @@ std::pair<int, int> MixerInsertList::moveRunOf(int rowIndex) const {
         ++last;
     return first == last ? std::pair<int, int>{-1, -1} : std::pair<int, int>{first, last};
 }
-
-int MixerInsertList::keyboardMoveTarget(int rowIndex, int delta) const {
-    return canMoveRow(rowIndex, delta) ? rowIndex + delta : -1;
-}
-
-void MixerInsertList::moveRow(int rowIndex, int delta) { moveRowTo(rowIndex, rowIndex + delta); }
 
 bool MixerInsertList::moveRowTo(int fromRow, int toRow) {
     if (!moveFeasible(fromRow, toRow))
@@ -414,27 +409,40 @@ bool MixerInsertList::moveRowTo(int fromRow, int toRow) {
 }
 
 // spliceOutInsert bridges every predecessor to every successor, so a split's fork or merge module, or a module on a
-// path, comes out as cleanly as one on a straight chain. A split row is not a node and cannot be removed.
+// path, comes out as cleanly as one on a straight chain. A split row is not a node and cannot be removed; in a
+// selection it is passed over.
 void MixerInsertList::removeRow(int rowIndex) {
     const auto* row = entryForRow(rowIndex);
     if (row == nullptr || row->kind != Kind::Module || !isEditable())
         return;
-    const auto nodeId = row->nodeId;
-    const auto uuid = row->uuid;
-    removeWithCardExit(*graphEditor_, {nodeId}, [&] {
+    std::vector<juce::AudioProcessorGraph::NodeID> nodes;
+    std::vector<juce::String> uuids;
+    const auto [first, last] = wash_->rowsActedOn(rowIndex);
+    for (int r = first; r <= last; ++r)
+        if (const auto* entry = entryForRow(r); entry != nullptr && entry->kind == Kind::Module) {
+            nodes.push_back(entry->nodeId);
+            uuids.push_back(entry->uuid);
+        }
+    const auto removeOne = [&](juce::AudioProcessorGraph::NodeID nodeId, const juce::String& uuid) {
+        if (!synth::spliceOutInsert(*graph_, nodeId, stripNodeId_))
+            return false;
+        // Unbind any UI object holding a raw pointer into `nodeId` (the column's
+        // own MixerEqThumbnail, if this is its bound EQ) BEFORE removeNode() frees the processor
+        // it points at -- see onBeforeNodeRemoved's own comment.
+        if (onBeforeNodeRemoved)
+            onBeforeNodeRemoved(nodeId);
+        graphEditor_->getMacroController().dropFacesBoundTo(
+            {nodeId}); // a folded macro's face may hold this node's parameters
+        graph_->removeNode(nodeId);
+        macros_->removeMemberEverywhere(uuid);
+        return true;
+    };
+    removeWithCardExit(*graphEditor_, nodes, [&] {
         mutateAndNotify([&] {
-            if (!synth::spliceOutInsert(*graph_, nodeId, stripNodeId_))
-                return false;
-            // Unbind any UI object holding a raw pointer into `nodeId` (the column's
-            // own MixerEqThumbnail, if this is its bound EQ) BEFORE removeNode() frees the processor
-            // it points at -- see onBeforeNodeRemoved's own comment.
-            if (onBeforeNodeRemoved)
-                onBeforeNodeRemoved(nodeId);
-            graphEditor_->getMacroController().dropFacesBoundTo(
-                {nodeId}); // a folded macro's face may hold this node's parameters
-            graph_->removeNode(nodeId);
-            macros_->removeMemberEverywhere(uuid);
-            return true;
+            bool removed = false;
+            for (size_t i = 0; i < nodes.size(); ++i)
+                removed = removeOne(nodes[i], uuids[i]) || removed;
+            return removed;
         });
     });
 }
