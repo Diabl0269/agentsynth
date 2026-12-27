@@ -158,19 +158,30 @@ namespace {
 // The one scan behind the mutable and the read-only clip lookups. A frozen track's clips are found only when
 // `includeFrozen`: every mutator goes through the lookup that skips them, so an edit to a frozen track is refused by
 // the doc itself (docs/timeline/freeze.md#locking), whoever asks (keys, AI plans, a drag).
-Clip* scanClip(std::vector<Track>& tracks, ClipId id, Track** ownerOut, bool includeFrozen) {
+Clip* scanClip(std::vector<Track>& tracks, ClipId id, Track** ownerOut, std::vector<Clip>** listOut,
+               TakeLaneId* laneOut, bool includeFrozen) {
     if (!id.isValid())
         return nullptr;
+    const auto scanList = [&](Track& track, std::vector<Clip>& list, TakeLaneId lane) -> Clip* {
+        const auto it = std::find_if(list.begin(), list.end(), [id](const Clip& clip) { return clip.id == id; });
+        if (it == list.end())
+            return nullptr;
+        if (ownerOut != nullptr)
+            *ownerOut = &track;
+        if (listOut != nullptr)
+            *listOut = &list;
+        if (laneOut != nullptr)
+            *laneOut = lane;
+        return &*it;
+    };
     for (auto& track : tracks) {
         if (!includeFrozen && track.freeze.active())
             continue;
-        for (auto& clip : track.clips) {
-            if (clip.id == id) {
-                if (ownerOut != nullptr)
-                    *ownerOut = &track;
-                return &clip;
-            }
-        }
+        if (auto* clip = scanList(track, track.clips, {}))
+            return clip;
+        for (auto& lane : track.takeLanes)
+            if (auto* clip = scanList(track, lane.clips, lane.id))
+                return clip;
     }
     return nullptr;
 }
@@ -196,7 +207,9 @@ MidiNote* scanNote(std::vector<Track>& tracks, NoteId id, Clip** ownerOut, bool 
 
 } // namespace
 
-Clip* TimelineDoc::findClip(ClipId id, Track** ownerOut) { return scanClip(tracks, id, ownerOut, false); }
+Clip* TimelineDoc::findClip(ClipId id, std::vector<Clip>** listOut) {
+    return scanClip(tracks, id, nullptr, listOut, nullptr, false);
+}
 
 MidiNote* TimelineDoc::findNote(NoteId id, Clip** ownerOut) { return scanNote(tracks, id, ownerOut, false); }
 
@@ -241,14 +254,22 @@ double TimelineDoc::getArrangementEndBeat() const noexcept {
 }
 
 const Clip* TimelineDoc::getClip(ClipId id) const {
-    return scanClip(const_cast<TimelineDoc*>(this)->tracks, id, nullptr, true);
+    return scanClip(const_cast<TimelineDoc*>(this)->tracks, id, nullptr, nullptr, nullptr, true);
 }
 
 const Track* TimelineDoc::getTrackForClip(ClipId id) const {
     Track* owner = nullptr;
-    if (scanClip(const_cast<TimelineDoc*>(this)->tracks, id, &owner, true) == nullptr)
+    if (scanClip(const_cast<TimelineDoc*>(this)->tracks, id, &owner, nullptr, nullptr, true) == nullptr)
         return nullptr;
     return owner;
+}
+
+ClipRow TimelineDoc::getRowForClip(ClipId id) const {
+    Track* owner = nullptr;
+    TakeLaneId lane;
+    if (scanClip(const_cast<TimelineDoc*>(this)->tracks, id, &owner, nullptr, &lane, true) == nullptr)
+        return {};
+    return {owner->id, lane};
 }
 
 const MidiNote* TimelineDoc::getNote(NoteId id) const {

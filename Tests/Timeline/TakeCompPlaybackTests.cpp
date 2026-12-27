@@ -86,6 +86,10 @@ struct Rig {
     }
 };
 
+synth::TakeLaneId laneOf(const Rig& rig, int lane) {
+    return rig.doc.getTrack(rig.track)->takeLanes.at((size_t)lane).id;
+}
+
 float at(const juce::AudioBuffer<float>& b, double beat) { return b.getReadPointer(0)[(int)(beat * kSamplesPerBeat)]; }
 } // namespace
 
@@ -95,9 +99,8 @@ TEST(TakeCompPlaybackTest, TheCompositePlaysEachPickedTakeWithNoStepAtTheSeams) 
     std::vector<synth::Take> takes(2);
     takes[0] = {"Audio/a.wav", 0.0, 0.0, 8.0, "Take 1"};
     takes[1] = {"Audio/b.wav", 0.0, 0.0, 8.0, "Take 2"};
-    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
-    ASSERT_GT(setId, 0);
-    ASSERT_TRUE(synth::swipeTakeComp(rig.doc, rig.track, setId, 2.0, 4.0, 0, kSecondsPerBeat));
+    ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
+    ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 2.0, 4.0, kSecondsPerBeat));
 
     const auto out = rig.renderBeats(8.0);
     EXPECT_NEAR(at(out, 1.0), -0.5f, 1e-4f) << "before the swipe: the later take";
@@ -139,11 +142,10 @@ juce::AudioBuffer<float> renderThreeTakes(int presses) {
     takes[0] = {"Audio/a.wav", 0.0, 0.0, 8.0, "Take 1"};
     takes[1] = {"Audio/b.wav", 0.0, 0.0, 8.0, "Take 2"};
     takes[2] = {"Audio/c.wav", 0.0, 0.0, 8.0, "Take 3"};
-    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
-    EXPECT_GT(setId, 0);
-    EXPECT_TRUE(synth::swipeTakeComp(rig.doc, rig.track, setId, 2.0, 4.0, 0, kSecondsPerBeat));
+    EXPECT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
+    EXPECT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 2.0, 4.0, kSecondsPerBeat));
     for (int i = 0; i < presses; ++i)
-        EXPECT_TRUE(synth::toggleSoloTake(rig.doc, rig.track, setId, 1));
+        EXPECT_TRUE(synth::toggleSoloLane(rig.doc, laneOf(rig, 1)));
     return rig.renderBeats(8.0);
 }
 } // namespace
@@ -175,10 +177,9 @@ juce::AudioBuffer<float> renderFixtureTakes(const juce::File& fixtureAudio, bool
     std::vector<synth::Take> takes;
     for (int i = 1; i <= 3; ++i)
         takes.push_back({"Audio/take-" + juce::String(i) + ".wav", 0.0, 0.0, 8.0, {}});
-    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
-    EXPECT_GT(setId, 0);
+    EXPECT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
     if (solo2)
-        EXPECT_TRUE(synth::toggleSoloTake(rig.doc, rig.track, setId, 1));
+        EXPECT_TRUE(synth::toggleSoloLane(rig.doc, laneOf(rig, 1)));
     return rig.renderBeats(8.0);
 }
 } // namespace

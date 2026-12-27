@@ -21,6 +21,8 @@ void stripTrack(juce::DynamicObject& track, bool keepClips) {
     track.setProperty("soloed", false);
     track.setProperty("armed", false);
     track.removeProperty("takeSets");
+    track.removeProperty("takeLanes");
+    track.removeProperty("soloLane");
     track.removeProperty("freeze");
     if (!keepClips)
         emptyArray(track, "clips");

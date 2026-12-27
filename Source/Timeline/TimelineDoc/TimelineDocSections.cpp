@@ -49,16 +49,36 @@ void TimelineDoc::removePlacementsOverlapping(double startBeat, double endBeat, 
 
 namespace {
 
+void collectCrossing(const std::vector<Clip>& clips, double beat, std::vector<ClipId>& out) {
+    for (const auto& clip : clips)
+        if (clip.startBeat < beat && clip.startBeat + clip.lengthBeats > beat)
+            out.push_back(clip.id);
+}
+
+// Making a section cuts the clips that play at its edges but leaves the takes whole, so a take can run past the bars a
+// move is about to lift: its part inside them has to be a clip of its own to go along.
+void cutTakesAtEdges(TimelineDoc& doc, double startBeat, double endBeat, const SongTempo& song) {
+    for (const double beat : {startBeat, endBeat}) {
+        std::vector<ClipId> crossing;
+        for (const auto& track : doc.getTracks())
+            for (const auto& lane : track.takeLanes)
+                collectCrossing(lane.clips, beat, crossing);
+        for (const auto id : crossing)
+            splitClipAtSongBeat(doc, id, beat, song);
+    }
+}
+
 // Under a changing tempo, a move that takes bars out before it opens room would measure the second cut where the clip
 // has already landed, so that cut is made first, at the beat it sits on now.
 void splitBeforeMoving(TimelineDoc& doc, double beat, const SongTempo& song) {
     if (!song.varies())
         return;
     std::vector<ClipId> crossing;
-    for (const auto& track : doc.getTracks())
-        for (const auto& clip : track.clips)
-            if (clip.startBeat < beat && clip.startBeat + clip.lengthBeats > beat)
-                crossing.push_back(clip.id);
+    for (const auto& track : doc.getTracks()) {
+        collectCrossing(track.clips, beat, crossing);
+        for (const auto& lane : track.takeLanes)
+            collectCrossing(lane.clips, beat, crossing);
+    }
     for (const auto id : crossing)
         splitClipAtSongBeat(doc, id, beat, song);
 }
@@ -89,10 +109,10 @@ bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, const SongT
         });
     }
 
-    for (const auto trackId : trackIds(true)) {
+    for (const auto& row : allRows()) {
         std::vector<ClipId> crossing;
-        if (const auto* track = findTrack(trackId))
-            for (const auto& clip : track->clips)
+        if (const auto* clips = getRowClips(row))
+            for (const auto& clip : *clips)
                 if (clip.startBeat < atBeat && clip.startBeat + clip.lengthBeats > atBeat)
                     crossing.push_back(clip.id);
         for (const auto id : crossing)
@@ -100,8 +120,8 @@ bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, const SongT
                 splitClipAtTempo(id, atBeat - clip->startBeat, song);
 
         std::vector<std::pair<ClipId, double>> later;
-        if (const auto* track = findTrack(trackId))
-            for (const auto& clip : track->clips)
+        if (const auto* clips = getRowClips(row))
+            for (const auto& clip : *clips)
                 if (clip.startBeat >= atBeat)
                     later.emplace_back(clip.id, clip.startBeat);
         for (auto it = later.rbegin(); it != later.rend(); ++it)
@@ -167,7 +187,7 @@ bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, const SongTe
         beginSectionEdit();
     const double gap = endBeat - startBeat;
     applyMutation([&] { removePlacementsOverlapping(startBeat, endBeat, {}); });
-    deleteRange(trackIds(true), startBeat, endBeat, true, song);
+    deleteRowRange(allRows(), startBeat, endBeat, true, song);
 
     applyMutation([&] {
         for (auto& track : tracks)
@@ -274,20 +294,21 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
     const SectionPlacement old = *found;
     const double length = sectionLength(old.section);
     const double oldEnd = old.startBeat + length;
-    const auto content = contentOf(old.startBeat, length);
 
     // `newStartBeat` is the start the block has AFTER the move, in the layout the user sees while dragging (the strip's
     // sectionstrip::planSectionDrop): with make-room its old bars close up first, so a later target is already counted
     // without them.
     SectionEditScope scope(*this);
     beginSectionEdit();
+    cutTakesAtEdges(*this, old.startBeat, oldEnd, song);
+    const auto content = contentOf(old.startBeat, length);
     const double target = newStartBeat;
     if (mode == SectionDropMode::MakeRoom) {
         splitBeforeMoving(*this, target < old.startBeat ? target : target + length, song);
         deleteTime(old.startBeat, oldEnd, song); // takes the placement with it; the section stays alive
         insertTime(target, length, song);
     } else {
-        deleteRange(trackIds(true), old.startBeat, oldEnd, false, song);
+        deleteRowRange(allRows(), old.startBeat, oldEnd, false, song);
         applyMutation([&] {
             eraseLanePoints(old.startBeat, oldEnd);
             placements.erase(std::remove_if(placements.begin(), placements.end(),
@@ -295,7 +316,7 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
                              placements.end());
             removePlacementsOverlapping(target, target + length, {});
         });
-        deleteRange(trackIds(true), target, target + length, false, song);
+        deleteRowRange(allRows(), target, target + length, false, song);
         applyMutation([&] { eraseLanePoints(target, target + length); });
     }
     applyMutation([&] {
@@ -351,10 +372,11 @@ bool TimelineDoc::moveSpanTogether(const std::vector<SectionPlacement>& members,
     for (const auto& marker : markers)
         if (marker.beat >= firstStart && marker.beat < end && !inMember(marker.beat))
             between.push_back(marker);
-    const auto content = contentOf(firstStart, span);
 
     SectionEditScope scope(*this);
     beginSectionEdit();
+    cutTakesAtEdges(*this, firstStart, end, song);
+    const auto content = contentOf(firstStart, span);
     splitBeforeMoving(*this, landingBeat < firstStart ? landingBeat : landingBeat + span, song);
     deleteTime(firstStart, end, song); // takes every placement in the span with it; the sections stay alive
     insertTime(landingBeat, span, song);
@@ -392,16 +414,18 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
     if (mode == SectionDropMode::MakeRoom)
         return moveSpanTogether(members, landingBeat, song);
 
+    SectionEditScope scope(*this);
+    beginSectionEdit();
     std::vector<PlacementContent> contents;
     const double firstStart = members.front().startBeat;
     for (const auto& member : members)
+        cutTakesAtEdges(*this, member.startBeat, member.startBeat + sectionLength(member.section), song);
+    for (const auto& member : members)
         contents.push_back(contentOf(member.startBeat, sectionLength(member.section)));
 
-    SectionEditScope scope(*this);
-    beginSectionEdit();
     for (const auto& member : members) {
         const double end = member.startBeat + sectionLength(member.section);
-        deleteRange(trackIds(true), member.startBeat, end, false, song);
+        deleteRowRange(allRows(), member.startBeat, end, false, song);
         applyMutation([&] {
             eraseLanePoints(member.startBeat, end);
             placements.erase(std::remove_if(placements.begin(), placements.end(),
@@ -413,7 +437,7 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
         const double from = landingBeat + (member.startBeat - firstStart);
         const double to = from + sectionLength(member.section);
         applyMutation([&] { removePlacementsOverlapping(from, to, {}); });
-        deleteRange(trackIds(true), from, to, false, song);
+        deleteRowRange(allRows(), from, to, false, song);
         applyMutation([&] { eraseLanePoints(from, to); });
     }
     applyMutation([&] {

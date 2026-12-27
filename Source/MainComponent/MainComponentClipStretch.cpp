@@ -155,9 +155,9 @@ void MainComponentAudioImport::backfillMissingPeaks(MainComponent& mc) {
     for (const auto& track : mc.timelineDoc.getTracks()) {
         for (const auto& clip : track.clips)
             consider(clip.assetRef);
-        for (const auto& set : track.takeSets) // a take the composite leaves out still shows its waveform in its lane
-            for (const auto& take : set.takes)
-                consider(take.assetRef);
+        for (const auto& lane : track.takeLanes) // a take the track does not play still shows its waveform
+            for (const auto& clip : lane.clips)
+                consider(clip.assetRef);
     }
     if (missing.empty())
         return;

@@ -8,6 +8,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/MotionOrigin.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionMotionOrigins.h"
 #include <algorithm>
 #include <cstdint>
@@ -61,8 +62,8 @@ public:
      *  lane x it shrinks toward (its block's; by default its own middle) and the size it starts at. */
     struct Ghost {
         synth::Clip clip;
-        int row = 0;
-        synth::TrackId track;
+        RowRef row;
+        synth::ClipRow home;
         juce::Rectangle<int> rect;
         MotionOrigin origin = MotionOrigin::Centre;
         std::optional<float> anchorX;
@@ -78,7 +79,7 @@ public:
     /** A split (a clip cut short, its rest now a new clip up to the old end) fades the old picture off the two halves.
      *  Call before remember(), on a change that does not otherwise animate. `rectOf` is where a clip rests. */
     void coverSplitClips(const synth::TimelineDoc& doc,
-                         const std::function<juce::Rectangle<int>(const synth::Clip&, int row)>& rectOf);
+                         const std::function<juce::Rectangle<int>(const synth::Clip&, RowRef row)>& rectOf);
     /** Drops the pictures of clips that are back (`alive` says which ids are in the doc), keeping the size each was
      *  drawn at for returningScale. */
     template <typename Alive>

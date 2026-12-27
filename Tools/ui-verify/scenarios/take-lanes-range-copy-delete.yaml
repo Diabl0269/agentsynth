@@ -1,0 +1,63 @@
+# Feature FRO3081: a stretch picked with the Range tool on a take lane stays selected, so Delete and Copy work on it.
+#
+# What a user does:
+#   1. Fills three take lanes on an audio track and swipes a bar of the third with the Range tool (2): it plays.
+#   2. Presses Backspace: the stretch goes from the lane, and Cmd+Z brings it back.
+#   3. Copies the stretch (Cmd+C), clicks bar 5 on the ruler and pastes (Cmd+V): it lands on the same lane there.
+#   4. Presses Backspace straight after a click on the ruler: the pasted clip goes.
+record: true
+motion: true
+pop_check: {undo: false}  # the runner's own undo and redo would drop the stretch this is about
+save_project: take-lanes-range
+steps:
+  - copyFixture: {name: eq-suggest-full.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-suggest-full.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: trackTakesButton, visible: true, within_ms: 3000}
+  - click: {id: trackTakesButton}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 1}, within_ms: 3000}
+  - key: {keys: alt+shift+t}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 2}, within_ms: 3000}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 28, to: timelineClipLaneArea, toX: 40, toY: 71, steps: 10}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 140, fromY: 28, to: timelineClipLaneArea, toX: 140, toY: 71, steps: 10}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 40, y: 71, instant: "a selection outline lands at once, as on a track"}
+  - click: {id: timelineClipLaneArea, x: 140, y: 71, mods: shift, instant: "a selection outline lands at once, as on a track"}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 71, to: timelineClipLaneArea, toX: 40, toY: 101, steps: 10}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 101, to: timelineClipLaneArea, toX: 40, toY: 71, steps: 10, mods: alt}
+  - wait: {}
+  - dropFiles: {id: timelineClipLaneArea, x: 6, y: 131, files: ["${FIXTURES}/sounds-keys/keys loop 120bpm Am.wav"]}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 4}, within_ms: 3000}
+  - key: {keys: "2"}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 1, fromY: 131, to: timelineClipLaneArea, toX: 96, toY: 131, steps: 10, instant: "the played stretch lands on the track at once, like any clip edit"}
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "keys loop 120bpm Am"}, within_ms: 2000}
+  - mark: {check: 1, name: a-bar-picked-with-the-range-tool}
+  - key: {keys: backspace, instant: "a deleted stretch leaves at once, like any range delete"}
+  - wait: {}
+  - mark: {check: 2, name: the-stretch-deleted-from-the-lane}
+  - key: {keys: cmd+z, instant: "a deleted stretch returns at once, like any range delete"}
+  - wait: {}
+  - key: {keys: cmd+c}
+  - wait: {}
+  - click: {id: timelineRuler, x: 390, y: 23}
+  - wait: {}
+  - key: {keys: cmd+v}
+  - wait: {}
+  - mark: {check: 3, name: the-stretch-pasted-at-bar-five}
+  - click: {id: timelineRuler, x: 200, y: 23}
+  - wait: {}
+  - key: {keys: backspace, instant: "a deleted clip leaves at once"}
+  - wait: {}
+  - mark: {check: 4, name: the-pasted-clip-deleted-after-a-ruler-click}
