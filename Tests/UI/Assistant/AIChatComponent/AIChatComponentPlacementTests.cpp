@@ -135,7 +135,7 @@ TEST_F(AIChatComponentTest, MergePlaysTogetherAndGoingBackAndForthNeverStacksVar
 TEST_F(AIChatComponentTest, TheRequestsWordsPickTheStartingChoice) {
     DrumsRig r;
     r.send("replace my drums", drumPlan(0, 16, 50));
-    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums, then puts the new part there");
+    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums. Puts the new part there");
     r.send("layer something on top of my drums", drumPlan(0, 16, 50));
     EXPECT_EQ(r.row().lineText(), "New notes play together with yours on Drums, with your sound");
 }
@@ -305,14 +305,14 @@ TEST_F(AIChatComponentTest, ASongOverMusicAsksAndTheChoiceSurvivesANewLength) {
     EXPECT_EQ(musicOf(s.rig.doc, "Kit"), "0:36") << "a plan never builds itself";
     pickByKeys(s.row(), 1);
     synth::test::flushMessageQueue();
-    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks. Puts the song there");
     s.rig.provider->planAnswers = {song_chat_rig::kRePlanData};
     s.rig.planCard()->chooseForTesting(2, s.rig.chat->getLastSongSessionForTesting()->detailIndex);
     synth::test::waitUntil([&] { return s.rig.provider->planBodies.size() >= 2; });
     synth::test::flushMessageQueue();
     ASSERT_NE(s.rig.planCard(), nullptr);
     EXPECT_EQ(s.rig.chat->getLastSongSessionForTesting()->place->choice, Choice::replace);
-    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks. Puts the song there");
 }
 
 TEST_F(AIChatComponentTest, TheSongsChoiceIsAppliedWhenTheBuildLands) {
