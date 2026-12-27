@@ -273,6 +273,8 @@ public:
     std::vector<int> stackOrder() const;
     /** Every selected point, ascending. */
     const std::vector<int>& getSelectedIndices() const noexcept { return selection_.selected(); }
+    /** Selects no point: for an owner that now shows another curve, whose points none were picked. */
+    void clearSelection() { setSelectedIndex(-1); }
 
     /** The selected point as spoken, e.g. "Point 3 of 5, time 0.25, level 0.80"; a summary when none is. */
     juce::String getAccessibilityValueText() const;

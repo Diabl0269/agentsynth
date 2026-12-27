@@ -22,6 +22,7 @@ public:
 
     bool isRestoring() const override { return undo_ != nullptr && undo_->isRestoring(); }
     int restoreSerial() const override { return undo_ != nullptr ? undo_->getRestoreSerial() : 0; }
+    void applyAsRestore(const std::function<void()>& edit) override;
 
     bool hasCursor() const override { return true; }
     juce::Point<float> getCursor() const override;
