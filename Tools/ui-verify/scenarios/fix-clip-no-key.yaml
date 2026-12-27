@@ -1,0 +1,35 @@
+# Feature: Fix clip on a melody in a song with no key. Scale lights beside Quantise and Functions; the Scale panel lists
+# the keys that fit the notes, best first. A picked key becomes the clip's own and Fit notes to key lights; Use for song
+# makes it the song's key too.
+record: true
+steps:
+  - copyFixture: {name: fix-clip-no-key.agsproj}
+  - openProject: {path: "${SCRATCH}/fix-clip-no-key.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Fix clip"}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, litFixes: "quantise,functions,scale", within_ms: 5000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: scale-lit}
+  - screenshot: {name: 1-scale-lit}
+  - click: {id: pianoRollScaleChip}
+  - expect: {id: pianoRollZoomState, fittingKeysShown: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: keys-that-fit}
+  - screenshot: {name: 2-keys-that-fit}
+  - click: {id: scaleAssistFittingKey0}
+  - expect: {id: pianoRollZoomState, contains: {litFixes: "fit"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: key-picked}
+  - screenshot: {name: 3-key-picked}
+  - click: {id: scaleAssistUseForSongButton}
+  - expect: {id: pianoRollZoomState, fittingKeysShown: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: used-for-song}
+  - screenshot: {name: 4-used-for-song}

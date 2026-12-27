@@ -762,7 +762,7 @@ drum clip."
 
 Test mode: `pianoRollZoomState` has `litFixes`, `fixGhosts`, `fixNote`, `fixTip` and `fittingKeysShown`;
 `timelineClipPitches` has `clipTip`. Scenarios: `hum-to-melody.yaml`, `fix-clip.yaml`, `fix-clip-no-key.yaml`,
-`fix-several-clips.yaml`.
+`fix-several-clips.yaml`, `hum-convert-lights.yaml`.
 
 ## Adding content
 

@@ -1,0 +1,19 @@
+# Feature: a messy hum converted with Convert to MIDI opens in the clip editor with Quantise, Fit notes to key and
+# Functions lit, straight after the new track and clip have eased in.
+record: true
+steps:
+  - copyFixture: {name: hum-messy.agsproj}
+  - openProject: {path: "${SCRATCH}/hum-messy.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Convert to MIDI"}
+  - glide: {name: convert, frames: 80, do: {key: {keys: return}}}
+  - expect: {id: pianoRollZoomState, litFixes: "quantise,fit,functions", within_ms: 15000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: converted-lit}
+  - screenshot: {name: 1-converted-lit}

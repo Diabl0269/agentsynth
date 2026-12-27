@@ -1,0 +1,105 @@
+# Feature: Fix clip. The clip menu's Fix clip opens a hummed clip in the clip editor with the buttons that can help it
+# lit: Quantise, Fit notes to key and Functions. Pointing at one shows where its notes would go as dashes; a press uses
+# it, the notes glide, the light goes out, and Cmd+Z brings the notes and the light back.
+#
+# What a user does: opens a project with a melody made from a hum (A minor; one note is out of the key, one jumps an
+# octave, one is a stray), right-clicks it and picks Fix clip, points at Fit notes to key, presses it, undoes it, presses
+# Quantise, picks Clean up short notes and Fix octave jumps from the Functions menu, sets a Quantise amount, and goes
+# Back to original take. Closed and opened again with a double-click, the clip shows no lights.
+record: true
+save_project: fix clip
+steps:
+  - copyFixture: {name: fix-clip.agsproj}
+  - openProject: {path: "${SCRATCH}/fix-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: menu}
+  - screenshot: {id: menu, name: 1-clip-menu}
+  - hover: {id: "menu > Fix clip"}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, litFixes: "quantise,fit,functions", within_ms: 5000}
+  - wait: {settleMs: 600}
+  - remember: {id: pianoRollZoomState, field: notePitches, as: sung}
+  - remember: {id: pianoRollZoomState, field: noteStarts, as: sungStarts}
+  - mark: {check: 1, name: lit}
+  - screenshot: {name: 2-lit}
+  # Check 2: point, press, undo.
+  - hover: {id: pianoRollQuantisePitchChip}
+  - wait: {settleMs: 400}
+  - expect: {id: pianoRollZoomState, fixGhosts: {differsFrom: sung}, contains: {fixTip: "2 notes are outside A Natural Minor"}, within_ms: 2000}
+  - mark: {check: 2, name: fit-dashes}
+  - screenshot: {name: 3-fit-dashes}
+  - slow_motion: {factor: 3}
+  - glide: {name: fit-press, frames: 40, do: {click: {id: pianoRollQuantisePitchChip}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, litFixes: "quantise,functions", notePitches: {differsFrom: sung}, within_ms: 3000}
+  - mark: {check: 2, name: fitted}
+  - screenshot: {name: 4-fitted}
+  - slow_motion: {factor: 3}
+  - glide: {name: fit-undo, frames: 40, do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, litFixes: "quantise,fit,functions", notePitches: {remembered: sung}, within_ms: 3000}
+  - mark: {check: 2, name: undone}
+  # Check 3: every fix in turn, each from the take.
+  - click: {id: pianoRollQuantisePitchChip}
+  - wait: {settleMs: 500}
+  - hover: {id: pianoRollQuantiseChip}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: quantise-dashes}
+  - screenshot: {name: 5-quantise-dashes}
+  - click: {id: pianoRollQuantiseChip}
+  - expect: {id: pianoRollZoomState, litFixes: functions, noteStarts: "0.000,1.000,1.500,2.000,3.000,3.500,4.000,5.000,5.500,6.000", within_ms: 3000}
+  - click: {id: pianoRollFunctionsChip}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: functions-menu}
+  - screenshot: {id: menu, name: 6-functions-menu}
+  - hover: {id: "menu > Clean up short notes"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: 7-clean-up-dashes}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,1.000,1.500,2.000,3.000,3.500,4.000,5.500,6.000", litFixes: functions, within_ms: 3000}
+  - click: {id: pianoRollFunctionsChip}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Fix octave jumps"}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, litFixes: "", contains: {notePitches: "62,64,60"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: all-fixed}
+  - screenshot: {name: 8-all-fixed}
+  # Check 4: how far to the grid.
+  - click: {id: pianoRollFunctionsChip}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Quantise amount..."}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: quantiseAmountSlider, x: 60}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: amount-panel}
+  - screenshot: {id: screen, name: 9-amount-panel}
+  - click: {id: quantiseAmountApply}
+  - wait: {settleMs: 500}
+  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: sungStarts}, within_ms: 2000}
+  - mark: {check: 4, name: amount-applied}
+  # Check 5: back to the take as sung.
+  - click: {id: pianoRollFunctionsChip}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Back to original take"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: pianoRollZoomState, notePitches: {remembered: sung}, noteStarts: {remembered: sungStarts}, within_ms: 3000}
+  - mark: {check: 5, name: original}
+  # Opened the ordinary way the clip shows no lights.
+  - click: {id: pianoRollBackChip}
+  - wait: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, litFixes: "", notePitches: {remembered: sung}, within_ms: 3000}
+  - mark: {check: 5, name: opened-plain}
