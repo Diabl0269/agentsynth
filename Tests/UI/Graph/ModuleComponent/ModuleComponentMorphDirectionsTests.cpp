@@ -244,3 +244,29 @@ TEST_F(ModuleComponentTest, ADirectionWithTooFewShapesLeftIsGreyedWithTheReason)
     ASSERT_NE(rig.stop("morphStrip4"), nullptr);
     EXPECT_TRUE(rig.stop("morphStrip4")->getTitle().contains("needs 5 shapes"));
 }
+
+TEST_F(ModuleComponentTest, InThreeDTheSelectionHaloSitsOnWhatTheBarsSet) {
+    DirectionRig rig(5);
+    auto& map = rig.map();
+    // 9 px right of a centre is on the selection halo and off the dot or ring inside it.
+    const auto haloPixel = [&map](juce::Point<float> centre) {
+        const auto image = map.createComponentSnapshot(map.getLocalBounds(), true, 4.0f);
+        return image.getPixelAt(juce::roundToInt((centre.x + 9.0f) * 4.0f), juce::roundToInt(centre.y * 4.0f));
+    };
+
+    click(map, map.getDotCentre(1));
+    const auto dotWithHalo = haloPixel(map.getDotCentre(1));
+    const auto ringWithout = haloPixel(map.getCursorCentre());
+    click(map, map.getCursorCentre());
+    ASSERT_TRUE(map.isCursorSelected());
+    EXPECT_NE(haloPixel(map.getDotCentre(1)), dotWithHalo);
+    EXPECT_NE(haloPixel(map.getCursorCentre()), ringWithout);
+
+    // Flat, there are no bars for a place: the dot keeps its halo as it always has.
+    *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(rig.module, "morph3d")) = false;
+    rig.settle();
+    click(map, map.getDotCentre(1));
+    const auto flatHalo = haloPixel(map.getDotCentre(1));
+    click(map, map.getCursorCentre());
+    EXPECT_EQ(haloPixel(map.getDotCentre(1)), flatHalo);
+}
