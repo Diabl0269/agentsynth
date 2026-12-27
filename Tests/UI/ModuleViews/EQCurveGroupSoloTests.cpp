@@ -122,6 +122,30 @@ TEST(EQGroupSolo, ABandSwitchedOffLeavesTheSoloAndComesBackWithIt) {
     EXPECT_FALSE(rig.curve().ownsSolo());
 }
 
+TEST(EQGroupSolo, TheHeadphonesStayLitAndWorkWhileAnyOfTheGroupIsHeard) {
+    GroupRig rig;
+    rig.curve().setSelection({0, 1, 2}, 2, 0);
+    rig.press('s');
+    rig.window->getStrip().getPowerButton().onClick(); // the open chip's own band goes off
+    ASSERT_FALSE(rig.eq.isBandEnabled(2));
+    EXPECT_EQ(rig.eq.getSoloBands(), bits({0, 1}));
+    EXPECT_TRUE(rig.headphones().getToggleState());
+    ASSERT_TRUE(rig.headphones().isEnabled());
+    rig.headphones().onClick();
+    EXPECT_EQ(rig.eq.getSoloBands(), 0u);
+    EXPECT_FALSE(rig.headphones().getToggleState());
+}
+
+TEST(EQGroupSolo, ClosingTheWindowRightAfterABandIsRemovedStillEndsTheSolo) {
+    GroupRig rig;
+    rig.curve().setSelection({0, 2}, 2, 0);
+    rig.press('s');
+    rig.eq.setBandEnabled(2, false); // no poll in between
+    ASSERT_EQ(rig.eq.getSoloBands(), bits({0}));
+    rig.window.reset();
+    EXPECT_EQ(rig.eq.getSoloBands(), 0u);
+}
+
 TEST(EQGroupSolo, EverySoloedDotIsRungAndOnlyTheOthersDim) {
     GroupRig rig;
     rig.curve().getSoloEaseForTest().forceAnimateForTest(true);

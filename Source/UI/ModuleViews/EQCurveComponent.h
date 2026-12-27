@@ -235,6 +235,10 @@ public:
     /** Solos every selected band that is on, or ends the solo when it already is theirs. False when there is neither a
      *  band to solo nor a solo of this curve's to end. The solo follows the selection while they share a band. */
     bool toggleSoloSelection();
+    /** Whether a selected band is on, so the selection can be soloed. */
+    bool canSoloSelection() const { return soloableSelection() != 0; }
+    /** Whether any selected band is being auditioned. */
+    bool isSelectionSoloed() const;
     /** Whether this curve started the solo now playing (it ends it when it is destroyed). */
     bool ownsSolo() const noexcept { return ownsSolo_; }
     /** How strongly band `band`'s dot shows as a soloed one (x, 0..1) and as dimmed by the others' solo (y, 0..1). */

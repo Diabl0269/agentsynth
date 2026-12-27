@@ -158,12 +158,34 @@ TEST(EQCurvePointEditing, ABoxFromTheTopLeavesTheCursorOnTheLowestBandItReachedL
     EXPECT_EQ(rig.curve->getSelectedBand(), 1);
 }
 
-TEST(EQCurvePointEditing, TheSoloFollowsTheBandTheBoxTookInLast) {
+TEST(EQCurvePointEditing, TheSoloTakesEveryBandTheBoxTookIn) {
     Rig rig;
     rig.boxWalk({rig.dot(1).x + 10.0f, 2.0f}, {rig.dot(1).x + 10.0f, 158.0f}, {rig.dot(0).x - 10.0f, 158.0f});
     ASSERT_EQ(rig.selected(), (std::set<int>{0, 1}));
     ASSERT_TRUE(rig.curve->toggleSoloSelection());
-    EXPECT_EQ(rig.eq.getSoloBand(), 0) << "the cursor, and so the solo, is the band added last";
+    EXPECT_EQ(rig.eq.getSoloBands(), 0b011u);
+}
+
+// The box passes through "none" and "only band 3" on its way: neither is a pick, so the solo waits for the release.
+TEST(EQCurvePointEditing, ABoxDrawnUnderASoloChangesItOnceOnRelease) {
+    Rig rig;
+    rig.click(rig.dot(1));
+    ASSERT_TRUE(rig.curve->toggleSoloSelection());
+    const auto from = juce::Point<float>(rig.dot(2).x + 10.0f, 2.0f);
+    const auto to = juce::Point<float>(rig.dot(1).x - 10.0f, 158.0f);
+    const int left = juce::ModifierKeys::leftButtonModifier;
+    rig.curve->mouseDown(rig.event(from, left, false, from));
+    for (int i = 1; i <= 24; ++i) {
+        rig.curve->mouseDrag(rig.event(from + (to - from) * ((float)i / 24.0f), left, true, from));
+        rig.curve->timerCallback();
+        ASSERT_EQ(rig.eq.getSoloBands(), 0b010u) << "step " << i;
+    }
+    rig.curve->mouseUp(rig.event(to, left, true, from));
+    EXPECT_EQ(rig.selected(), (std::set<int>{1, 2}));
+    EXPECT_EQ(rig.eq.getSoloBands(), 0b110u);
+
+    rig.box(0, 0);
+    EXPECT_EQ(rig.eq.getSoloBands(), 0u) << "a box over a separate band is a separate pick";
 }
 
 // ---- a group has no single-dot readout ----

@@ -17,12 +17,12 @@ public:
     static constexpr int kSlots = 24;
     static constexpr int kChannels = 2;
 
-    void reset() noexcept { state_ = {}; }
+    void reset() noexcept AS_NONBLOCKING { state_ = {}; }
     /** Where slot `slot`'s b0 b1 b2 a1 a2 (a0 = 1) are written. */
-    float* coefficients(int slot) noexcept { return coefs_[(size_t)slot].data(); }
+    float* coefficients(int slot) noexcept AS_NONBLOCKING { return coefs_[(size_t)slot].data(); }
     /** Takes over how `slots` ring in `from`, so a band heard in both goes on without a dip. */
-    void carryFrom(const SoloBank& from, std::uint32_t slots) noexcept;
-    void process(std::uint32_t slots, int channel, float* data, int numSamples) noexcept;
+    void carryFrom(const SoloBank& from, std::uint32_t slots) noexcept AS_NONBLOCKING;
+    void process(std::uint32_t slots, int channel, float* data, int numSamples) noexcept AS_NONBLOCKING;
 
 private:
     using State = std::array<float, 2>;
@@ -30,14 +30,14 @@ private:
     std::array<std::array<State, kSlots>, kChannels> state_{};
 };
 
-inline void SoloBank::carryFrom(const SoloBank& from, std::uint32_t slots) noexcept {
+inline void SoloBank::carryFrom(const SoloBank& from, std::uint32_t slots) noexcept AS_NONBLOCKING {
     for (size_t ch = 0; ch < (size_t)kChannels; ++ch)
         for (int slot = 0; slot < kSlots; ++slot)
             if ((slots >> slot & 1u) != 0)
                 state_[ch][(size_t)slot] = from.state_[ch][(size_t)slot];
 }
 
-inline void SoloBank::process(std::uint32_t slots, int channel, float* data, int numSamples) noexcept {
+inline void SoloBank::process(std::uint32_t slots, int channel, float* data, int numSamples) noexcept AS_NONBLOCKING {
     std::array<int, kSlots> playing{};
     int count = 0;
     for (int slot = 0; slot < kSlots; ++slot)

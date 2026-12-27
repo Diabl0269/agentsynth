@@ -141,10 +141,11 @@ before the app's own commands, so Cmd+D copies the band instead of duplicating t
 together, through `ParametricEQModule::setSoloBands` (Option-click on a dot outside the selection picks that dot
 first). Each soloed dot gets a bright outer ring and the other dots dim, eased through a `KeyedTween`
 (`getSoloLook`; Reduce Motion fades it, Animations Off lands it), and the open chip's headphones light in the
-solo colour while its band is one of them.
+solo colour while any selected band is heard.
 
 A solo the curve started follows the selection (`followSelectionSolo`): adding a band (Shift+arrow, Shift-click, a
-box) adds it to what is heard, dropping one drops it. Picking a separate band ends the solo, so that band is heard in
+box) adds it to what is heard, dropping one drops it. A box counts once, on
+release, not band by band while it is drawn. Picking a separate band ends the solo, so that band is heard in
 the mix first (as Waves F6 lets go on a band change; FabFilter Pro-Q and EQ Eight solo one band by hold). A band
 switched off leaves the solo and comes back into it when switched on; the solo ends with its last band. Escape ends
 it before the window closes. A solo a curve started ends when that curve is destroyed (closing the pop-out), so

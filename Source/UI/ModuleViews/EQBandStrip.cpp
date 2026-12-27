@@ -212,10 +212,10 @@ void EQBandStrip::hostIconButtons() {
     const juce::String n(selected + 1);
     power_->setToggleState(band.enabled, juce::dontSendNotification);
     power_->setTitle("Band " + n + " on");
-    solo_->setToggleState(curve_.isBandSoloed(selected), juce::dontSendNotification);
+    solo_->setToggleState(curve_.isSelectionSoloed(), juce::dontSendNotification);
     const int picked = (int)curve_.getSelectedBands().size();
     solo_->setTitle(picked > 1 ? "Solo " + juce::String(picked) + " bands" : "Solo band " + n);
-    solo_->setEnabled(band.enabled);
+    solo_->setEnabled(curve_.canSoloSelection());
     host->host(power_.get(), solo_.get());
     power_->setVisible(true);
     solo_->setVisible(true);
@@ -514,7 +514,7 @@ void EQBandStrip::refresh() {
         const auto& band = bands[(size_t)b];
         const auto typeName = eqBandTypeName(band.type);
         chip->setContent(juce::String(b + 1) + " " + typeName, band.type, band.enabled, b == curve_.getSelectedBand(),
-                         curve_.isBandSoloed(b));
+                         b == curve_.getSelectedBand() && curve_.isSelectionSoloed());
         chip->setCornerBadge(std::find(badged_.begin(), badged_.end(), b) != badged_.end());
         const auto title = describeEqBandChip(b, typeName, band.freqHz);
         if (chip->getTitle() != title)

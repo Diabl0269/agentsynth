@@ -63,7 +63,7 @@ void EQCurveComponent::setSelection(std::vector<int> bands, int cursor, int anch
         return;
     selectedBand = cursor;
     refreshAccessibilityValue();
-    if (ownsSolo_)
+    if (ownsSolo_ && !hold_->box.isActive())
         followSelectionSolo();
     syncReadouts();
     repaint();

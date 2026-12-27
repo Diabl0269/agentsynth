@@ -377,6 +377,8 @@ void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
     dragBand = -1;
     if (hold_->box.release() == synth::ui::PointBoxGesture::Release::click)
         collapseToSelectedBand();
+    if (ownsSolo_)
+        followSelectionSolo();
     syncReadouts();
 }
 

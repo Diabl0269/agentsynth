@@ -15,7 +15,7 @@ int MixerEqThumbnail::liveUnbindCallCountForTest_ = 0;
 
 namespace {
 
-/** " Band 2 is soloed." or " Bands 2, 5 and 7 are soloed."; empty when none is. */
+/** " Band 2 is soloed.", " Bands 2, 5 and 7 are soloed." or " 6 bands are soloed."; empty when none is. */
 juce::String soloSentence(std::uint32_t bands) {
     juce::StringArray names;
     for (int band = 0; band < ParametricEQModule::kMaxBands; ++band)
@@ -25,6 +25,8 @@ juce::String soloSentence(std::uint32_t bands) {
         return {};
     if (names.size() == 1)
         return " Band " + names[0] + " is soloed.";
+    if (names.size() > 3) // a tooltip is one short line
+        return " " + juce::String(names.size()) + " bands are soloed.";
     const auto last = names[names.size() - 1];
     names.remove(names.size() - 1);
     return " Bands " + names.joinIntoString(", ") + " and " + last + " are soloed.";

@@ -84,6 +84,9 @@ TEST(MixerEqThumbnailTests, ASoloedBandOutlinesTheThumbnailUntilItEnds) {
     eq.setSoloBands(0b1010010u);
     thumbnail.flushForTest();
     EXPECT_TRUE(thumbnail.getTooltip().contains("Bands 2, 5 and 7 are soloed")) << thumbnail.getTooltip();
+    eq.setSoloBands(ParametricEQModule::kAllBands);
+    thumbnail.flushForTest();
+    EXPECT_TRUE(thumbnail.getTooltip().contains("24 bands are soloed")) << thumbnail.getTooltip();
     const auto soloed = renderUnderTheme(thumbnail, "Obsidian Studio");
     EXPECT_FALSE(imagesHaveIdenticalPixels(plain, soloed));
 

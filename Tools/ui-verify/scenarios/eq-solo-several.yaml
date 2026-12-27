@@ -32,16 +32,17 @@ steps:
   - glide: {name: solo-two, frames: 20, do: {key: {keys: s, target: eqWindowCurve}}}
   - slowMotion: {factor: 1}
   - wait: {settleMs: 600}
-  - expect: {id: eqWindowStrip, soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - expect: {id: eqWindowStrip, soloBands: [2, 3], soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
   - expect: {id: "eqWindowStrip > eqChipSolo", toggleState: true}
-  - expect: {id: eqCardStrip, soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - expect: {id: eqCardStrip, soloBands: [2, 3], soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
   - screenshot: {id: eqWindowCurve, name: 1-two-soloed}
   - mark: {check: 1, name: two-bands-soloed}
   - slowMotion: {factor: 3}
   - glide: {name: add-third, frames: 20, do: {key: {keys: shift+right, target: eqWindowCurve}}}
   - slowMotion: {factor: 1}
   - wait: {settleMs: 600}
-  - expect: {id: eqWindowStrip, selectedCount: 3, soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - expect: {id: eqWindowStrip, selectedCount: 3, soloBands: [2, 3, 4], soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - expect: {id: eqCardStrip, soloBands: [2, 3, 4], within_ms: 2000}
   - screenshot: {id: eqWindowCurve, name: 2-three-soloed}
   - mark: {check: 1, name: third-band-joins}
   - key: {keys: s, target: eqWindowCurve}
@@ -50,8 +51,8 @@ steps:
   - screenshot: {id: eqWindowCurve, name: 3-solo-off}
   - click: {id: eqWindowCurve, x: 300, y: 120, mods: alt}
   - wait: {settleMs: 700}
-  - expect: {id: eqWindowStrip, selectedCount: 3, soloRing: 1.0, within_ms: 2000}
+  - expect: {id: eqWindowStrip, selectedCount: 3, soloBands: [2, 3, 4], soloRing: 1.0, within_ms: 2000}
   - click: {id: eqWindowCurve, x: 100, y: 280}
   - wait: {settleMs: 700}
-  - expect: {id: eqWindowStrip, selectedCount: 1, soloBand: 0, othersDimmed: 0.0, within_ms: 2000}
+  - expect: {id: eqWindowStrip, selectedCount: 1, soloBand: 0, soloBands: [], othersDimmed: 0.0, within_ms: 2000}
   - screenshot: {id: eqWindowCurve, name: 4-separate-pick-ends-it}

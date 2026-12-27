@@ -64,7 +64,8 @@ EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
 EQCurveComponent::~EQCurveComponent() {
     stopTimer();
     synth::ui::unregisterEqCurve(*this);
-    if (ownsSolo_ && eqModule.getSoloBands() == ownedSolo_)
+    // A band removed since leaves the module's solo at once, so what is left of it may be a part of what was started.
+    if (ownsSolo_ && (eqModule.getSoloBands() & ~ownedSolo_) == 0)
         eqModule.clearSolo();
 }
 
@@ -183,7 +184,7 @@ void EQCurveComponent::syncSolo() {
     auto solo = eqModule.getSoloBands();
     if (ownsSolo_ && solo != ownedSolo_ && solo != (ownedSolo_ & enabled))
         ownsSolo_ = false;
-    if (ownsSolo_) {
+    if (ownsSolo_ && !hold_->box.isActive()) {
         const auto wanted = soloableSelection();
         ownsSolo_ = wanted != 0;
         ownedSolo_ = wanted;
