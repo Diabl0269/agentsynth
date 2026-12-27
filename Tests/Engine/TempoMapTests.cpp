@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/RecordTapModule.h"
 #include "Timeline/MidiClipFile.h"
+#include "Timeline/TakeComp.h"
 #include "Timeline/TakePlacement.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineSnapshot.h"
@@ -80,8 +81,11 @@ void recordLoopTakes(const juce::File& bundleDir, double loopEnd, const TempoCha
 
     const auto* recorded = doc.getTrack(track);
     ASSERT_NE(recorded, nullptr);
-    ASSERT_EQ(recorded->takeSets.size(), 1u);
-    takes = recorded->takeSets.front().takes;
+    ASSERT_FALSE(recorded->takeLanes.empty());
+    takes.clear();
+    for (const auto& lane : recorded->takeLanes) // one pass per lane, the first at the top
+        for (const auto& clip : lane.clips)
+            takes.push_back({clip.assetRef, clip.sourceStartSeconds, clip.startBeat, clip.lengthBeats, clip.name});
 }
 
 void expectWholePasses(const std::vector<synth::Take>& takes, std::size_t count, double passSeconds, double loopEnd) {

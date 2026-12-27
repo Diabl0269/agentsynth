@@ -1,5 +1,6 @@
 // Concern: duplicateTrack copies every Track field that is meant to travel (the sibling-gap guard: a field added to
 // Track but not to duplicateTrack).
+#include "Timeline/TakeComp.h"
 #include "TimelineDocTestHelpers.h"
 
 using synth::AudioInputChoice;
@@ -29,10 +30,13 @@ TrackId buildFullyPopulatedTrack(TimelineDoc& doc) {
     doc.addClip(track, 12.0, 4.0, "Chorus");
     const auto lane = doc.addLane(track, "n1", "cutoff", makeRange(0.0f, 1.0f, 0.5f));
     doc.addBreakpoint(lane, 1.0, 0.5);
-    std::vector<Take> takes;
-    for (int i = 0; i < 3; ++i)
-        takes.push_back({"Audio/take-" + juce::String(i + 1) + ".wav", 0.0, 0.0, 8.0, {}});
-    doc.setTakeSets(track, {{1, takes, {{0.0, 4.0, 0}, {4.0, 8.0, 2}}}});
+    for (int i = 0; i < 2; ++i) {
+        const auto takeLane = doc.addTakeLane(track);
+        const auto clip = doc.addClip({track, takeLane}, 0.0, 8.0, "Take");
+        doc.setClipAsset(clip, "Audio/take-" + juce::String(i + 1) + ".wav", 0.25 * i);
+        doc.setSoloTakeLane(track, takeLane);
+    }
+    doc.setTakeLaneHeightScale(track, 1.5);
     doc.groupTracks({track}, "Group", 0xff445566);
     synth::TrackFreeze freeze;
     freeze.assetRef = "Audio/freeze-1.wav";
@@ -47,12 +51,12 @@ TrackId buildFullyPopulatedTrack(TimelineDoc& doc) {
 // as deliberately left out), then name it here and in the comparisons of the test.
 void bindsEveryTrackField(const Track& track) {
     const auto& [id, kind, name, colour, muted, soloed, armed, folder, collapsed, heightScale, bindingUuid, midiInputId,
-                 midiInputName, midiInputChannel, audioInput, monitorMode, clips, takeSets, lanes, freeze, orphaned] =
-        track;
+                 midiInputName, midiInputChannel, audioInput, monitorMode, clips, takeLanes, soloLane,
+                 takeLaneHeightScale, lanes, freeze, orphaned] = track;
     (void)id, (void)kind, (void)name, (void)colour, (void)muted, (void)soloed, (void)armed, (void)folder,
         (void)collapsed, (void)heightScale, (void)bindingUuid, (void)midiInputId, (void)midiInputName,
-        (void)midiInputChannel, (void)audioInput, (void)monitorMode, (void)clips, (void)takeSets, (void)lanes,
-        (void)freeze, (void)orphaned;
+        (void)midiInputChannel, (void)audioInput, (void)monitorMode, (void)clips, (void)takeLanes, (void)soloLane,
+        (void)takeLaneHeightScale, (void)lanes, (void)freeze, (void)orphaned;
 }
 
 } // namespace
@@ -67,7 +71,8 @@ TEST_F(TimelineDocTest, DuplicateTrackCopiesEveryField) {
 
     // Every field is non-default on the source, so a field the copy leaves out shows up below.
     ASSERT_TRUE(from.muted && from.soloed && from.armed && from.folder.isValid() && from.freeze.active());
-    ASSERT_FALSE(from.takeSets.empty());
+    ASSERT_EQ(from.takeLanes.size(), 2u);
+    ASSERT_TRUE(from.soloLane.isValid() && from.takeLaneHeightScale != 1.0);
 
     // Must differ: ids, the name and colour given, solo and armed (a copy starts off), freeze (the copy plays live),
     // collapsed (Folder rows only), orphaned (runtime).
@@ -90,7 +95,23 @@ TEST_F(TimelineDocTest, DuplicateTrackCopiesEveryField) {
     EXPECT_EQ(to.midiInputChannel, from.midiInputChannel);
     EXPECT_EQ(to.audioInput, from.audioInput);
     EXPECT_EQ(to.monitorMode, from.monitorMode);
-    EXPECT_EQ(to.takeSets, from.takeSets);
+    EXPECT_EQ(to.takeLaneHeightScale, from.takeLaneHeightScale);
+    ASSERT_EQ(to.takeLanes.size(), from.takeLanes.size());
+    for (size_t i = 0; i < from.takeLanes.size(); ++i) {
+        EXPECT_NE(to.takeLanes[i].id, from.takeLanes[i].id);
+        EXPECT_EQ(to.takeLanes[i].name, from.takeLanes[i].name);
+        ASSERT_EQ(to.takeLanes[i].clips.size(), from.takeLanes[i].clips.size());
+        for (size_t c = 0; c < from.takeLanes[i].clips.size(); ++c) {
+            const auto& was = from.takeLanes[i].clips[c];
+            const auto& now = to.takeLanes[i].clips[c];
+            EXPECT_NE(now.id, was.id);
+            EXPECT_EQ(now.assetRef, was.assetRef);
+            EXPECT_EQ(now.startBeat, was.startBeat);
+            EXPECT_EQ(now.lengthBeats, was.lengthBeats);
+            EXPECT_EQ(now.sourceStartSeconds, was.sourceStartSeconds);
+        }
+    }
+    EXPECT_EQ(to.soloLane, to.takeLanes[1].id) << "the copy solos its own lane, not the source's";
 
     ASSERT_EQ(to.clips.size(), from.clips.size());
     for (size_t i = 0; i < from.clips.size(); ++i) {
