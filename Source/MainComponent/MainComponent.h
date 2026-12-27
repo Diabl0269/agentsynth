@@ -808,10 +808,10 @@ private:
     synth::MidiRecorder midiRecorder;
 
     AppUndoManager undoManager;
-    AppUndoManager::Gesture nodeParameterGesture_; // setNodeParameter's drag, from its Begin to its End
-    std::unique_ptr<AudioEngine> ownedAudioEngine; // standalone paths only
-    AudioEngine& audioEngine;                      // the single access point either way
-    mutable synth::NodeUuidCache nodeUuidCache;    // findNodeByUuid's lookups
+    AppUndoManager::Gesture nodeParameterGesture_, nodeParameterHand_; // setNodeParameter's drag, Begin to End
+    std::unique_ptr<AudioEngine> ownedAudioEngine;                     // standalone paths only
+    AudioEngine& audioEngine;                                          // the single access point either way
+    mutable synth::NodeUuidCache nodeUuidCache;                        // findNodeByUuid's lookups
 
     synth::PluginCardLayoutStore pluginCardLayoutStore; // declared before graphEditor: outlives its listeners
     synth::ModuleCardLayoutStore moduleCardLayoutStore; // likewise: every built-in card resolves against it

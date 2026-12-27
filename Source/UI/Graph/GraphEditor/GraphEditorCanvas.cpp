@@ -867,7 +867,7 @@ void GraphEditor::mouseDown(const juce::MouseEvent& e) {
         auto attenId = getAttenuverterNodeAt(localPos.toFloat());
         if (attenId.uid != 0) {
             draggingAttenuverterNodeId = attenId;
-            beginModAmountGesture(); // shared with the card-knob ring-drag gesture
+            beginModAmountGesture(attenId); // shared with the card-knob ring-drag gesture
             return;
         }
 
