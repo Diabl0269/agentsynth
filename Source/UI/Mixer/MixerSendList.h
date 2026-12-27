@@ -2,7 +2,6 @@
 
 #include "MacroSet.h"
 #include "Mixer/MixerModel/MixerModel.h"
-#include "Mixer/MixerSends/MixerSends.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListPlan.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -17,6 +16,9 @@
 
 class AppUndoManager;
 class GraphEditor;
+namespace synth {
+struct SendTarget;
+}
 
 // MixerSendList.h (docs/mixer/sends-and-buses.md): a column's send rows, sibling of
 // MixerInsertList and laid out directly under it.
@@ -178,8 +180,8 @@ public:
     /** Moves the row, or the selection it is in, one place up (-1) or down (1). False when it cannot go there. */
     bool stepRow(int rowIndex, int delta);
     std::vector<juce::AudioProcessorGraph::NodeID> availableTargets() const;
-    /** Modules whose Key input this strip may feed (synth::enumerateKeySendTargets). */
-    std::vector<juce::AudioProcessorGraph::NodeID> availableKeyTargets() const;
+    /** The Key inputs this strip may feed (synth::enumerateKeySendTargets). */
+    std::vector<synth::SendTarget> availableKeyTargets() const;
     bool canAddSend() const;
     bool isAttachedForTest(int rowIndex) const;
     juce::Slider* getKnobForTest(int rowIndex) const;

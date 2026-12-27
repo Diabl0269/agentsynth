@@ -11,6 +11,7 @@
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SplitPreviewLine.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -50,11 +51,12 @@ using namespace detail;
 // computing them separately is how a drawn affordance drifts from the one a test pins (the same
 // reasoning GraphEditor::buildVisibleCables() states).
 juce::Rectangle<int> TimelineClipLaneArea::dragGhostRectFor(const TimelineRowLayout& layout,
-                                                            const DragOrigin& origin) const {
+                                                            const ClipDragOrigin& origin) const {
     // Drawn at the length the drop commits: the whole clip, because Option (the copy) makes the section it lands in
     // longer to hold it (TimelineDoc::growSectionsToFit); only a plain move is cut back to its section's end.
     const double start = origin.originalStart + previewDeltaBeats_;
-    return computeClipRect(viewState_, layout, origin.trackIndex + previewRowDelta_, start, origin.lengthBeats);
+    return computeClipRect(viewState_, layout, steppedRow(layout, origin.row, previewRowDelta_), start,
+                           origin.lengthBeats);
 }
 
 float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return copyGhostFade_->value(); }
@@ -104,9 +106,9 @@ void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
         // that vanished mid-drag, so an out-of-range index still paints something rather than
         // reading tracks[] out of bounds.
         juce::Colour base = juce::Colours::white;
-        if (juce::isPositiveAndBelow(origin.trackIndex, (int)tracks.size())) {
-            const auto& track = tracks[(std::size_t)origin.trackIndex];
-            base = drawnTrackColour(track, origin.trackIndex, clipColours_->muteStates.trackMuted(track.id));
+        if (juce::isPositiveAndBelow(origin.row.track, (int)tracks.size())) {
+            const auto& track = tracks[(std::size_t)origin.row.track];
+            base = drawnTrackColour(track, origin.row.track, clipColours_->muteStates.trackMuted(track.id));
         }
 
         const auto body = paintableRect(rect, g.getClipBounds()).toFloat().reduced(1.0f);
@@ -268,8 +270,8 @@ void TimelineClipLaneArea::updateLiveRecordings(const std::vector<LiveRecordingI
                 info.copyPeaks(strip.peaks, strip.rms);
             else
                 info.tap->copyLivePeaks(strip.peaks, &strip.rms);
-            strip.rect = computeClipRect(viewState_, getRowLayout(), (int)(found - tracks.begin()), info.punchBeat,
-                                         std::max(0.0, info.currentBeat - info.punchBeat));
+            strip.rect = computeClipRect(viewState_, getRowLayout(), rowRefOf(*doc_, {info.track, info.lane}),
+                                         info.punchBeat, std::max(0.0, info.currentBeat - info.punchBeat));
             next.push_back(std::move(strip));
         }
     }

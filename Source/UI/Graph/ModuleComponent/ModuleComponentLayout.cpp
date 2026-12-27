@@ -219,7 +219,8 @@ int ModuleComponent::getInputPortColumns() const {
     // floor on the card height before any control is placed. Keyed off the DRAWN jack count
     // (a knob-bound jack draws no gutter row, so it must not count towards this threshold)
     // rather than the type so a future high-jack module gets the same treatment for free.
-    if (getWidth() >= synth::LayoutUtil::kDoubleWidth)
+    // The EQ's curve fills the space between its two gutters, so its jacks stay one column and the card grows instead.
+    if (getWidth() >= synth::LayoutUtil::kDoubleWidth && getType(module) != ModuleType::ParametricEQ)
         if ((int)drawnInputJackIndices().size() > 10)
             return 2;
     return 1;

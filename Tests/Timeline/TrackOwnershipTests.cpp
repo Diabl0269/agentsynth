@@ -45,6 +45,26 @@ TEST(TrackOwnership, NodeBothTracksReachIsUnowned) {
     EXPECT_EQ(owners.count("master"), 0u);
 }
 
+// A kick that keys the bass's Compressor or EQ does not play the bass: each keeps its own chain. What only feeds the
+// key (the port the key enters the bass's macro by, a trigger oscillator) still joins the track it keys.
+TEST(TrackOwnership, AKeyNeverMakesTheKeyedChainShared) {
+    auto g = graphOf({"in1", "kick", "in2", "bass", "bassStrip", "port", "ghost", "master"}, {{"in1", "kick"},
+                                                                                              {"kick", "master"},
+                                                                                              {"in2", "bass"},
+                                                                                              {"bass", "bassStrip"},
+                                                                                              {"bassStrip", "master"},
+                                                                                              {"port", "bass"}});
+    g.keyEdges = {{"kick", "port"}, {"ghost", "bass"}};
+    const auto owners = synth::resolveTrackOwners(g, kTwoTracks);
+    EXPECT_EQ(owners.at("kick"), kTrack1);
+    for (auto n : {"bass", "bassStrip", "port", "ghost"}) {
+        ASSERT_EQ(owners.count(n), 1u) << n;
+        EXPECT_EQ(owners.at(n), kTrack2) << n;
+    }
+    const auto homes = synth::resolveLaneHomes(g, kTwoTracks);
+    EXPECT_EQ(homes.at("bass").home.track, kTrack2);
+}
+
 TEST(TrackOwnership, InstrumentFeedingATrackChainJoinsIt) {
     // The instrument is not reachable from Track In (it feeds the channel), but only track 1 touches it.
     const auto g = graphOf({"in1", "chan", "inst"}, {{"in1", "chan"}, {"inst", "chan"}});

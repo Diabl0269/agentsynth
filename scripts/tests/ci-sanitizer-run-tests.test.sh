@@ -60,7 +60,9 @@ check "a shard outside the total fails before any test runs" \
 
 # The TSAN workflow's jobs must cover every shard exactly once, or tests are skipped with a green check.
 listed="$(sed -nE "s/^ *shards: \"([0-9 ]+)\".*/\1/p" "$ROOT/.github/workflows/ci-tsan.yml" | tr ' ' '\n' | sort -n | tr '\n' ' ')"
-check "ci-tsan.yml's test jobs cover shards 0-7 exactly once (got: $listed)" [ "$listed" = "0 1 2 3 4 5 6 7 " ]
+total="$(sed -nE "s/^ *SANITIZER_TEST_SHARDS: ([0-9]+).*/\1/p" "$ROOT/.github/workflows/ci-tsan.yml")"
+expected="$(seq 0 $((${total:-0} - 1)) | tr '\n' ' ')"
+check "ci-tsan.yml's test jobs cover every one of its $total shards exactly once (got: $listed)" [ "$listed" = "$expected" ]
 
 echo
 echo "$pass passed, $fail failed"

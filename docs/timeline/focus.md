@@ -28,7 +28,10 @@ isMixerShowing()` — covers docked-and-on-the-Mixer-tab and detached-to-a-windo
 focus sits inside `MixerPanelComponent` (FRO18: the mixer's single focusable leaf — every column's
 own controls are `setWantsKeyboardFocus(false)`, so a column control's focus resolves here too);
 and `Graph` otherwise — including when every one of those panels is hidden outright, regardless of
-what a stale focus pointer inside one of them might point at.
+what a stale focus pointer inside one of them might point at. A press on the ruler leaves the keys on the timeline
+panel itself, which counts as `TimelineClips` while no clip editor covers the lanes, so copy, click the ruler, paste
+pastes at the new playhead (Delete there removes the selected clips or stretch through
+`TimelinePanelComponent::handleRootFocusKey`).
 
 **Nothing new grabs focus for this.** Every surface already does it on `mouseDown`
 (`GraphEditor::mouseDown` is the idiom's original; `TimelineClipLaneArea`, `PianoRollComponent` and

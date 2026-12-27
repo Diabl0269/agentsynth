@@ -352,13 +352,15 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
     // Params, denormalized (a choice by name). One no surface shows is left out at its default (see
     // detail::isUnexposedParam), so the JSON of a module that gained it is unchanged.
     juce::DynamicObject::Ptr params = new juce::DynamicObject();
+    const auto hiddenEqBands = forModel ? detail::untouchedEqBands(*processor) : 0u;
     for (auto* param : processor->getParameters()) {
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
             if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param);
                 r != nullptr && r->getValue() == r->getDefaultValue() &&
                 detail::isUnexposedParam(*processor, r->paramID))
                 continue;
-            if (forModel && detail::isDisabledDefaultEqBandParam(*processor, p->paramID))
+            if (const int band = hiddenEqBands != 0 ? detail::eqBandOf(p->paramID) : 0;
+                band > 0 && (hiddenEqBands >> (band - 1) & 1u) != 0)
                 continue;
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param)) {
                 params->setProperty(choice->paramID, choice->getCurrentChoiceName());

@@ -225,7 +225,7 @@ void ModuleComponent::paint(juce::Graphics& g) {
     std::vector<DualIOJackGlide::Drawn> drawnJacks;
     for (int i : drawnInputJackIndices()) {
         auto p = DualIOJackGlide::drawnPort(*this, i, true);
-        g.setColour(jackAccentColour);
+        g.setColour(jackAccentColour.withMultipliedAlpha(dg != nullptr ? dg->jackAlpha(i, true) : 1.0f));
         g.fillEllipse(p.x - 5, p.y - 5, 10, 10);
 
         const auto* moduleBase = dynamic_cast<ModuleBase*>(module);

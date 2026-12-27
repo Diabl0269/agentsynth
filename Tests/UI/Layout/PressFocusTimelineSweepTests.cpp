@@ -158,14 +158,14 @@ TEST_F(PressFocusTimelineSweep, TheTakeHeaders) {
     for (int i = 0; i < 3; ++i)
         takes.push_back({"Audio/take-" + juce::String(i + 1) + ".wav", 0.0, 0.0, 8.0, {}});
     const auto audio = doc().addTrack(synth::TrackKind::Audio, "Voice");
-    const int set = synth::addTakeSet(doc(), audio, takes, 0.5);
+    ASSERT_TRUE(synth::addTakes(doc(), audio, takes, {0.5}));
     auto& lanes = panel().takeLanes();
     lanes.setExpanded(audio, true);
-    lanes.landFoldForTest();
+    lanes.landMotionForTest();
     synth::test::flushMessageQueue();
-    ASSERT_NE(lanes.headerFor(audio, set, 1), nullptr);
-    sweep({"take header", [&](int i) { return bareSpot(lanes.headerFor(audio, set, i)); },
-           [&] { return focusedOf(lanes.bodyFor(audio, set, 0), lanes.bodyFor(audio, set, 1)); }});
+    const auto header = [&](int i) { return lanes.headerFor({audio, doc().getTrack(audio)->takeLanes[(size_t)i].id}); };
+    ASSERT_TRUE(header(0) != nullptr && header(1) != nullptr);
+    sweep({"take header", [&](int i) { return bareSpot(header(i)); }, [&] { return focusedOf(header(0), header(1)); }});
 }
 
 TEST_F(PressFocusTimelineSweep, ThePianoRollNotes) {

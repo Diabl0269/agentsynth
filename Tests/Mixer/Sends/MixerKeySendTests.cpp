@@ -56,6 +56,9 @@ bool keySendIsWired(juce::AudioProcessorGraph& graph, NodeID source, int slot, N
 }
 
 bool contains(const std::vector<NodeID>& ids, NodeID id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); }
+bool contains(const std::vector<SendTarget>& targets, NodeID id) {
+    return std::any_of(targets.begin(), targets.end(), [id](const SendTarget& target) { return target.node == id; });
+}
 
 /** kick strip ─► Master; bass osc ─► Compressor ─► bass strip ─► Master; plus an empty bus. The
  *  kick sends nothing yet -- each test wires the send it is about. */

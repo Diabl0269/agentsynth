@@ -4,9 +4,9 @@
 // (what a hard balance pan leaves), the view must still draw: a left-only tap goes blank when the sound is on the
 // right. Bug kind: leg-asymmetry.
 
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FX/BitcrusherModule.h"
 #include "Modules/FX/DistortionModule.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/PitchShifterModule.h"
 #include "Modules/FX/RingModulatorModule.h"
 #include "Modules/FilterModule.h"
@@ -62,7 +62,11 @@ struct Case {
 };
 
 std::vector<Case> cases() {
-    return {{"ParametricEQ", [] { return std::make_unique<ParametricEQModule>(); }},
+    return {{"ParametricEQ",
+             [] {
+                 return std::unique_ptr<ModuleBase>(
+                     dynamic_cast<ModuleBase*>(synth::AIStateMapper::createModule("Parametric EQ").release()));
+             }},
             {"Distortion", [] { return std::make_unique<DistortionModule>(); }},
             {"Bitcrusher", [] { return std::make_unique<BitcrusherModule>(); }},
             {"PitchShifter", [] { return std::make_unique<PitchShifterModule>(); }},

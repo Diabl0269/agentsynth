@@ -25,26 +25,26 @@ ModuleBase* moduleAt(juce::AudioProcessorGraph& graph, NodeID id) {
     return dynamic_cast<ModuleBase*>(processorFor(graph, id));
 }
 
-/** `module`'s PortRole::Sidechain (Key) raw input channels, ascending -- queried off the module's own
+/** The raw input channels of key `keyIndex` of `module`, ascending -- queried off the module's own
  *  input map rather than hard-coded, so any module that grows a Key pair is a Key target for free. */
-std::vector<int> keyInputChannels(juce::AudioProcessorGraph& graph, NodeID module) {
+std::vector<int> keyInputChannels(juce::AudioProcessorGraph& graph, NodeID module, int keyIndex) {
     std::vector<int> channels;
     if (auto* processor = moduleAt(graph, module))
         for (int raw = 0; raw < processor->getTotalNumInputChannels(); ++raw)
-            if (processor->mapInputChannel(raw).role == PortRole::Sidechain)
+            if (keyIndex >= 0 && processor->sidechainKeyIndexOf(raw) == keyIndex)
                 channels.push_back(raw);
     return channels;
 }
 
-/** The module whose Key input `conn` lands on, looking through macro ports (a send into a keyed
- *  module inside a macro enters through an auto-created port); an invalid id when it lands on none. */
-NodeID keyModuleOf(juce::AudioProcessorGraph& graph, const ConnectionIndex& cables, const Connection& conn) {
+/** The Key input `conn` lands on, looking through macro ports (a send into a keyed
+ *  module inside a macro enters through an auto-created port); an invalid target when it lands on none. */
+SendTarget keyTargetOf(juce::AudioProcessorGraph& graph, const ConnectionIndex& cables, const Connection& conn) {
     if (conn.destination.isMIDI())
         return {};
     const auto pin = resolveThroughPorts(graph, cables, conn.destination);
     auto* module = moduleAt(graph, pin.nodeID);
-    const bool isKey = module != nullptr && module->mapInputChannel(pin.channelIndex).role == PortRole::Sidechain;
-    return isKey ? pin.nodeID : NodeID{};
+    const int key = module != nullptr ? module->sidechainKeyIndexOf(pin.channelIndex) : -1;
+    return key >= 0 ? SendTarget{pin.nodeID, true, key} : SendTarget{};
 }
 
 /** Forward from `start`, expanding THROUGH strips, to see whether `goal` is reachable -- the cycle
@@ -101,13 +101,13 @@ std::vector<Connection> dropSlotCables(juce::AudioProcessorGraph& graph, NodeID 
 
 /** Wires `slot`'s stereo pair into `target`: a strip's own ch0 / kRightBase (a bus's chain head
  *  instead, so the bus's inserts process the send), or a Key
- *  target's first two PortRole::Sidechain channels (both legs onto the one Key channel if a module
+ *  target's own pair of key channels (both legs onto the one Key channel if a module
  *  ever declares a single one). Rolls the left leg back if the right one is refused, so a half-wired
  *  send never exists. */
 bool wireSlot(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot, const SendTarget& target) {
     int leftDest = 0, rightDest = ChannelStripModule::kRightBase;
     if (target.key) {
-        const auto keys = keyInputChannels(graph, target.node);
+        const auto keys = keyInputChannels(graph, target.node, target.keyIndex);
         if (keys.empty())
             return false;
         leftDest = keys[0];
@@ -129,18 +129,20 @@ bool wireSlot(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot, co
     return true;
 }
 
-/** The one legality rule behind every add/retarget and both menus: a strip target is another
- *  strip, a Key target a module with a Key input; either way its own output must not reach back
- *  to `sourceStrip` along ANY edge (reaches' own comment). */
-bool targetIsLegal(juce::AudioProcessorGraph& graph, NodeID sourceStrip, const SendTarget& target) {
+} // namespace
+
+// The one legality rule behind every add/retarget, both menus and the EQ's source list: a strip target is another
+// strip, a Key target a module with that Key input; either way its own output must not reach back to `sourceStrip`
+// along ANY edge (reaches' own comment).
+bool isSendTargetLegal(juce::AudioProcessorGraph& graph, NodeID sourceStrip, const SendTarget& target) {
     if (target.node == sourceStrip || stripAt(graph, sourceStrip) == nullptr)
         return false;
-    if (target.key ? keyInputChannels(graph, target.node).empty() : stripAt(graph, target.node) == nullptr)
+    if (target.key ? keyInputChannels(graph, target.node, target.keyIndex).empty()
+                   : stripAt(graph, target.node) == nullptr)
         return false;
     const auto connections = graph.getConnections();
     return !reaches(graph, connections, target.node, sourceStrip);
 }
-} // namespace
 
 std::vector<NodeID> findStripsFeedingStrip(juce::AudioProcessorGraph& graph, NodeID stripId) {
     if (stripAt(graph, stripId) == nullptr)
@@ -228,11 +230,11 @@ SendTarget resolveSendTarget(juce::AudioProcessorGraph& graph, const ConnectionI
 
     std::vector<SendTarget> queue; // key == true entries are Key hits, never expanded
     std::set<NodeID> visited{sourceStrip};
-    std::set<NodeID> keyHits;
+    std::set<std::pair<NodeID, int>> keyHits;
     const auto follow = [&](const Connection& conn) {
-        if (const auto keyed = keyModuleOf(graph, cables, conn); keyed != NodeID{}) {
-            if (keyHits.insert(keyed).second)
-                queue.push_back({keyed, true});
+        if (const auto keyed = keyTargetOf(graph, cables, conn); keyed.isValid()) {
+            if (keyHits.insert({keyed.node, keyed.keyIndex}).second)
+                queue.push_back(keyed);
             return;
         }
         if (!isSignalEdge(graph, cables, conn))
@@ -280,12 +282,15 @@ NodeID findKeyTargetChannel(juce::AudioProcessorGraph& graph, NodeID module) {
 }
 
 // The module half is the card title the canvas paints (synth::moduleTitle).
-juce::String keySendTargetName(juce::AudioProcessorGraph& graph, NodeID module, const juce::String& channelName) {
-    auto* node = graph.getNodeForId(module);
+juce::String keySendTargetName(juce::AudioProcessorGraph& graph, const SendTarget& target,
+                               const juce::String& channelName) {
+    auto* node = graph.getNodeForId(target.node);
     if (node == nullptr)
         return "No target";
     const auto title = synth::moduleTitle(*node);
-    return "Key: " + title + (channelName.isNotEmpty() ? " on " + channelName : juce::String());
+    const bool severalKeys = !keyInputChannels(graph, target.node, 1).empty();
+    const auto key = severalKeys ? "Key " + juce::String(target.keyIndex + 1) + ": " : juce::String("Key: ");
+    return key + title + (channelName.isNotEmpty() ? " on " + channelName : juce::String());
 }
 
 // Its grouping macro's name when `macros` has one, else the bus fallback name ("Bus N") or plain
@@ -305,7 +310,7 @@ juce::String sendTargetName(juce::AudioProcessorGraph& graph, const MacroSet* ma
     if (!target.key)
         return sendTargetName(graph, macros, target.node);
     const auto channel = findKeyTargetChannel(graph, target.node);
-    return keySendTargetName(graph, target.node,
+    return keySendTargetName(graph, target,
                              channel != NodeID{} ? sendTargetName(graph, macros, channel) : juce::String());
 }
 
@@ -341,15 +346,29 @@ std::vector<NodeID> enumerateSendTargets(juce::AudioProcessorGraph& graph, NodeI
     return targets;
 }
 
-std::vector<NodeID> enumerateKeySendTargets(juce::AudioProcessorGraph& graph, NodeID sourceStrip) {
-    std::vector<NodeID> targets;
+// A module with several keys offers the ones its card shows (every wired one and the next free one), so the menu and
+// the card always name the same keys.
+std::vector<SendTarget> enumerateKeySendTargets(juce::AudioProcessorGraph& graph, NodeID sourceStrip) {
+    std::vector<SendTarget> targets;
     if (stripAt(graph, sourceStrip) == nullptr)
         return targets;
 
-    for (auto* node : graph.getNodes())
-        if (node != nullptr && targetIsLegal(graph, sourceStrip, {node->nodeID, true}))
-            targets.push_back(node->nodeID);
-    std::sort(targets.begin(), targets.end(), [](NodeID a, NodeID b) { return a.uid < b.uid; });
+    for (auto* node : graph.getNodes()) {
+        auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        if (module == nullptr || !isSendTargetLegal(graph, sourceStrip, {node->nodeID, true}))
+            continue;
+        const int jacks = module->getVisibleInputPortCount();
+        int last = -1;
+        for (int raw = 0; raw < module->getTotalNumInputChannels(); ++raw)
+            if (const int key = module->sidechainKeyIndexOf(raw);
+                key > last && module->mapInputChannel(raw).visibleJackIndex < jacks) {
+                targets.push_back({node->nodeID, true, key});
+                last = key;
+            }
+    }
+    std::sort(targets.begin(), targets.end(), [](const SendTarget& a, const SendTarget& b) {
+        return std::tie(a.node.uid, a.keyIndex) < std::tie(b.node.uid, b.keyIndex);
+    });
     return targets;
 }
 
@@ -363,7 +382,7 @@ int addSend(juce::AudioProcessorGraph& graph, NodeID sourceStrip, NodeID target)
 // -- in every failing case NOTHING is changed, so the caller can abandon its undo transaction
 // rather than record a no-op step.
 int addSend(juce::AudioProcessorGraph& graph, NodeID sourceStrip, const SendTarget& target) {
-    if (!targetIsLegal(graph, sourceStrip, target))
+    if (!isSendTargetLegal(graph, sourceStrip, target))
         return -1;
 
     auto* strip = stripAt(graph, sourceStrip);
@@ -581,7 +600,7 @@ bool retargetSend(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot
 
 bool retargetSend(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot, const SendTarget& target) {
     auto* strip = stripAt(graph, sourceStrip);
-    if (strip == nullptr || !strip->isSendActive(slot) || !targetIsLegal(graph, sourceStrip, target))
+    if (strip == nullptr || !strip->isSendActive(slot) || !isSendTargetLegal(graph, sourceStrip, target))
         return false;
     // The whole SendTarget, not just the node: a Key send on a module and a strip send landing on
     // that same node would otherwise read as "already there".
@@ -593,7 +612,7 @@ bool retargetSend(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot
     // a path anything reaches today: juce::AudioProcessorGraph::canConnect checks node existence,
     // channel bounds and "not already connected" and nothing else -- notably it does NOT refuse a
     // cycle (measured: wiring one straight back through an Attenuverter is accepted), and
-    // targetIsLegal has already ruled out every case left. Same shape, one level up, as wireSlot's
+    // isSendTargetLegal has already ruled out every case left. Same shape, one level up, as wireSlot's
     // own left-leg rollback; it is what keeps the contract true if a future guard or channel-map
     // change ever makes a refusal reachable.
     const auto previous = dropSlotCables(graph, sourceStrip, slot);
