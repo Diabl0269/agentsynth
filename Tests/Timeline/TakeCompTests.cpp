@@ -3,6 +3,7 @@
 // (docs/timeline/take-comping.md).
 #include "AppUndoManager.h"
 #include "Timeline/AudioClipCrossfade.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineSnapshot.h"
@@ -443,4 +444,29 @@ TEST_F(TakeCompDocTest, AfterATempoChangeOnlyWhatStillPlaysTheSameMomentIsLit) {
     EXPECT_EQ(lit(3, 0.25), (std::vector<LitSpan>{{0.0, 4.0}}));
     EXPECT_TRUE(lit(0, 0.25).empty());
     EXPECT_EQ(lit(0), (std::vector<LitSpan>{{4.0, 8.0}})) << "and back at the old tempo it is lit again";
+}
+
+// The take and the track hold the same audio, so wherever the bars go they must still read the same place in the file.
+TEST_F(TakeCompDocTest, MovingASectionUnderAChangingTempoKeepsTheTakesInStepWithTheTrack) {
+    record();
+    TempoChangeList changes;
+    changes.items[0].bar = 1;
+    changes.items[0].bpm = 60.0;
+    changes.count = 1;
+    const TempoMapData map(120.0, 1, 4, changes);
+    const SongTempo song{kSpb, &map};
+    ASSERT_TRUE(doc.makeSection(1.0, 3.0, "Verse", 0xff808080, song).isValid());
+    ASSERT_TRUE(doc.movePlacement(doc.getPlacements().back().id, 3.0, SectionDropMode::MakeRoom, song));
+
+    const auto fileSecondsAt = [&](const std::vector<Clip>& clips, double beat) {
+        for (const auto& clip : clips)
+            if (clip.startBeat <= beat && beat < clip.startBeat + clip.lengthBeats)
+                return clip.sourceStartSeconds + clipSecondsBetween(clip, clip.startBeat, beat, song);
+        return -1.0;
+    };
+    for (double beat = 0.5; beat < 8.0; beat += 1.0) {
+        const double onTrack = fileSecondsAt(vox().clips, beat);
+        EXPECT_GE(onTrack, 0.0) << beat;
+        EXPECT_NEAR(fileSecondsAt(vox().takeLanes.at(3).clips, beat), onTrack, 1.0e-9) << beat;
+    }
 }

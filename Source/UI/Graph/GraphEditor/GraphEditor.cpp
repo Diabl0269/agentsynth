@@ -24,6 +24,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroCardHeader.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 GraphEditor::GraphEditor(AudioEngine& engine, AppUndoManager* undoMgr)
@@ -149,6 +150,12 @@ void GraphEditor::configureCardGlide() {
         }
         g.setColour(colour);
         g.strokePath(wire, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    hooks.paintFoldArrow = [this](juce::Graphics& g, const juce::String& macroId, juce::Rectangle<float> border,
+                                  float openness, float alpha) {
+        if (const auto* macro = getMacros().find(macroId))
+            synth::ui::paintCardFoldChip(g, *this, macro_card::foldChipIn(border, macro_card::headerCentreY(*macro)),
+                                         openness, alpha);
     };
     cardGlide_.setHooks(std::move(hooks));
 }

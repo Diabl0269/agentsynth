@@ -365,7 +365,7 @@ void MainComponent::commitAudioRecording() {
                 if (entry.take->punching())
                     synth::clearRangeForPunch(timelineDoc, entry.take->track, entry.placement.clipStartBeat,
                                               entry.placement.clipStartBeat + entry.placement.clipLengthBeats,
-                                              60.0 / entry.take->captureBpm);
+                                              {60.0 / entry.take->captureBpm, &entry.take->captureTempoMap});
                 if (addPassesAsTakes(timelineDoc, *entry.take, entry.result, entry.placement))
                     continue;
                 const auto clip = timelineDoc.addClip(entry.take->track, entry.placement.clipStartBeat,

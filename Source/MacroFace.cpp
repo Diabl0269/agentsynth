@@ -33,10 +33,52 @@ bool MacroFace::isWidthStep(double width) {
     return std::find(kWidthSteps.begin(), kWidthSteps.end(), width) != kWidthSteps.end();
 }
 
+namespace {
+
+// The words a face's header is saved in, in the order of each enum.
+const juce::StringArray kIconWords{"none", "wave", "bolt", "star"};
+const juce::StringArray kTitleWords{"small", "normal", "large"};
+const juce::StringArray kBetweenWords{"empty", "knobs", "wave"};
+
+template <typename Enum>
+void writeWord(juce::DynamicObject& into, const juce::Identifier& key, const juce::StringArray& words, Enum value,
+               Enum standard) {
+    if (value != standard)
+        into.setProperty(key, words[(int)value]);
+}
+
+template <typename Enum>
+Enum readWord(const juce::var& from, const juce::Identifier& key, const juce::StringArray& words, Enum standard) {
+    const auto word = from.getProperty(key, {});
+    const int index = word.isString() ? words.indexOf(word.toString()) : -1;
+    return index >= 0 ? (Enum)index : standard;
+}
+
+} // namespace
+
+juce::var MacroFaceHeader::toVar() const {
+    const MacroFaceHeader plain;
+    auto* obj = new juce::DynamicObject();
+    writeWord(*obj, "icon", kIconWords, icon, plain.icon);
+    writeWord(*obj, "title", kTitleWords, title, plain.title);
+    writeWord(*obj, "between", kBetweenWords, between, plain.between);
+    return juce::var(obj);
+}
+
+MacroFaceHeader MacroFaceHeader::fromVar(const juce::var& v) {
+    MacroFaceHeader header;
+    header.icon = readWord(v, "icon", kIconWords, header.icon);
+    header.title = readWord(v, "title", kTitleWords, header.title);
+    header.between = readWord(v, "between", kBetweenWords, header.between);
+    return header;
+}
+
 juce::var MacroFace::toVar() const {
     auto* obj = new juce::DynamicObject();
     obj->setProperty("width", widthStep);
     obj->setProperty("layout", layout.toVar());
+    if (header != MacroFaceHeader())
+        obj->setProperty("header", header.toVar());
     return juce::var(obj);
 }
 
@@ -59,6 +101,7 @@ std::optional<MacroFace> MacroFace::fromVar(const juce::var& v) {
         return std::nullopt;
     face.layout = std::move(parsed.layout);
     face.layout.version = CardLayout::kCurrentVersion;
+    face.header = MacroFaceHeader::fromVar(obj->getProperty("header"));
     return face;
 }
 

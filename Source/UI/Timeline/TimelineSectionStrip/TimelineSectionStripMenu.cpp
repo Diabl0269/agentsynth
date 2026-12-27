@@ -31,10 +31,10 @@ synth::PlacementId TimelineSectionStrip::makeSectionFromRange(double startBeat, 
     const int index = (int)doc_->getSections().size();
     const auto name = "Section " + juce::String(index + 1);
     const auto colour = sectionColourFor(index);
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     const auto before = doc_->getPlacements().size();
     performEdit(
-        [this, startBeat, endBeat, name, colour, spb] { doc_->makeSection(startBeat, endBeat, name, colour, spb); });
+        [this, startBeat, endBeat, name, colour, song] { doc_->makeSection(startBeat, endBeat, name, colour, song); });
     if (doc_->getPlacements().size() == before)
         return {}; // the model refused (an overlap, a cap): nothing changed
     // The new section's one placement starts at startBeat (placements are never overlapped, so it is the only one
@@ -70,9 +70,9 @@ bool TimelineSectionStrip::placeAgain(synth::PlacementId id, bool atEnd) {
         at = sectionstrip::ceilToBar(end, beatsPerBar());
     }
     const auto mode = dropMode();
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     synth::PlacementId placed;
-    performEdit([this, sectionId, at, mode, spb, &placed] { placed = doc_->placeSection(sectionId, at, mode, spb); });
+    performEdit([this, sectionId, at, mode, song, &placed] { placed = doc_->placeSection(sectionId, at, mode, song); });
     refresh();
     if (!placed.isValid())
         return false;
@@ -141,7 +141,7 @@ bool TimelineSectionStrip::applySectionMenuChoice(synth::PlacementId id, Section
         if (choice == SectionMenuChoice::RemoveKeepMusic || choice == SectionMenuChoice::DeleteWithBars)
             return deleteSelected(choice == SectionMenuChoice::RemoveKeepMusic);
     }
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     bool done = false;
     synth::PlacementId survivor;
     switch (choice) {
@@ -173,7 +173,7 @@ bool TimelineSectionStrip::applySectionMenuChoice(synth::PlacementId id, Section
         break;
     case SectionMenuChoice::DeleteWithBars:
         survivor = SectionDeleteSurvivor::pick(*doc_, {id});
-        performEdit([this, id, spb, &done] { done = doc_->deletePlacementAndBars(id, spb); });
+        performEdit([this, id, song, &done] { done = doc_->deletePlacementAndBars(id, song); });
         break;
     }
     refresh();                     // a removed block shrinks away from where it was (trackChangesForMotion)
@@ -190,10 +190,10 @@ bool TimelineSectionStrip::applyStripMenuChoice(StripMenuChoice choice) {
     case StripMenuChoice::MakeFromMarkers: {
         if (doc_->getMarkers().empty())
             return false;
-        const double spb = secondsPerBeat();
+        const auto song = songTempo();
         const double end = doc_->getArrangementEndBeat();
-        performEdit([this, end, spb, &made] {
-            made = doc_->makeSectionsFromMarkers(end, [](int index) { return sectionColourFor(index); }, spb);
+        performEdit([this, end, song, &made] {
+            made = doc_->makeSectionsFromMarkers(end, [](int index) { return sectionColourFor(index); }, song);
         });
         break;
     }

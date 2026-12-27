@@ -514,7 +514,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                         if (destRows[i].track.isValid() && !destRows[i].isLane())
                             spans.emplace_back(clips[i].originalStart + delta,
                                                clips[i].originalStart + delta + clips[i].lengthBeats);
-                    grown = doc_->growSectionsToFit(spans, currentBeatsPerBar(), secondsPerBeat());
+                    grown = doc_->growSectionsToFit(spans, currentBeatsPerBar(), songTempo());
                     if (grown.empty() && doc_->hasRefusal())
                         return; // the section cannot grow now: the whole drop is refused
                 }

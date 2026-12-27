@@ -1,0 +1,22 @@
+# Deleting a range of audio in a song whose tempo changes keeps the audio that was under the cut: the piece after the
+# range starts reading the file where the song's own tempo map puts it, not where one tempo would.
+#
+# The fixture is one 16-beat audio clip of a melody (a note every half second) at 120 bpm that drops to 90 bpm at bar 3
+# (beat 8). The range tool selects beats 10 to 12 and Delete removes them (check 1): the right piece reads the file
+# from 8 beats at 0.5 s plus 4 beats at 2/3 s, 6.6667 s (at one tempo it would be 6 s or 8 s).
+record: true
+save_project: "fro3333 tempo change range delete"
+steps:
+  - copyFixture: {name: tempo-change-audio.agsproj}
+  - openProject: {path: "${SCRATCH}/tempo-change-audio.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {id: timelineToolSelect, showing: true, within_ms: 3000}
+  - click: {id: timelineToolRange}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 240, fromY: 28, toX: 288, toY: 28, steps: 20}
+  - wait: {}
+  - key: {keys: delete}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "Melody:Audio/melody.wav,0.000,10.000,-;Melody:Audio/melody.wav,6.667,4.000,-", within_ms: 3000}
+  - mark: {check: 1, name: range-delete-keeps-audio}

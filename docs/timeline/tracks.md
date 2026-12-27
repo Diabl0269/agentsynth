@@ -234,6 +234,16 @@ transaction:
 | Colour swatch | One pick colours every selected track, live preview included. Every selected track that owns its channel macro has the macro recoloured too, inside the same undo step. |
 | Dragging a selected row | Pressing a selected row keeps the selection (a plain click without a drag collapses it on release), and the drop moves the whole selection as a block, keeping its relative order, to where the dragged row lands among the unselected tracks. The grabbed row is the one that lifts; the others glide into place on the drop. |
 
+**Settings > Preferences > Timeline, "Track buttons with several tracks selected"** (also in the command palette)
+decides what M, S, R and Monitor do in the three rows above that describe them, on timeline rows and mixer strips
+alike. **Change all selected** (the default) is what the table says. **Change only the clicked track** makes a press
+on a button change that track (or strip) alone, while the keys (**R**, **I**, **M**, **S**) still act on every
+selected track, each switching its own state, as one undo step. It is read at use time
+(`kTrackButtonsClickedOnlyKey`, `UI/Timeline/TrackButtonsWords.h`). Tests:
+`ClickedOnlyTrackButtonsTest`
+(`TimelinePanelBulkTrackActionsTests.cpp`) and `MixerStripGroupSwitch`
+(`MixerTrackDeleteStripTests.cpp`).
+
 Cmd+C and Cmd+V on a row are the rebindable `timelineCopyFocusedTracks` / `timelinePasteTracks`; the row claims
 Cmd+C only with two or more tracks selected and Cmd+V only while tracks are copied, so everywhere else they keep their
 General meaning (copy / paste modules). The track clipboard holds ids, so it survives nothing but the session.

@@ -4,6 +4,7 @@
 // verbs that act on the whole set: delete with or without the bars, and place again. Each verb is one undo step,
 // however many placements it touches. The class is declared in TimelineSectionStrip.h.
 
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/ListSelectionModel.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDeleteSurvivor.h"
 #include "UI/Timeline/TimelineSectionStrip/SelectedSections.h"
@@ -41,23 +42,47 @@ std::vector<synth::PlacementId> selectedSections(const TimelineSectionStrip& str
 
 bool TimelineSectionStrip::isPlacementSelected(synth::PlacementId id) const { return selection_->contains(id); }
 
+float TimelineSectionStrip::selectionAmount(synth::PlacementId id) const {
+    return selectGlide_->drawnAt(id.value, {isPlacementSelected(id) ? 1.0f : 0.0f, 0.0f}).x;
+}
+
+// Every change of the selection starts here, from where each block's look is drawn now.
+void TimelineSectionStrip::syncSelectionFade() {
+    std::set<std::int64_t> now;
+    for (const auto id : getSelectedPlacements())
+        now.insert(id.value);
+    const auto fade = [this](std::int64_t id, float was, float to) {
+        selectGlide_->retarget(id, selectGlide_->drawnAt(id, {was, 0.0f}), {to, 0.0f});
+    };
+    for (const auto id : now)
+        if (shownSelected_.count(id) == 0)
+            fade(id, 0.0f, 1.0f);
+    for (const auto id : shownSelected_)
+        if (now.count(id) == 0)
+            fade(id, 1.0f, 0.0f);
+    shownSelected_ = std::move(now);
+}
+
 void TimelineSectionStrip::selectPlacement(synth::PlacementId id) {
     extendEnd_ = {};
     if (selection_->size() == (id.isValid() ? 1 : 0) && (!id.isValid() || selection_->contains(id)))
         return;
     selection_->selectOnly(id);
+    syncSelectionFade();
     repaint();
 }
 
 void TimelineSectionStrip::togglePlacementSelected(synth::PlacementId id) {
     extendEnd_ = {};
     selection_->toggle(id);
+    syncSelectionFade();
     repaint();
 }
 
 void TimelineSectionStrip::extendPlacementSelectionTo(synth::PlacementId id) {
     selection_->extendTo(id, docOrder(doc_));
     extendEnd_ = id;
+    syncSelectionFade();
     repaint();
 }
 
@@ -73,6 +98,7 @@ void TimelineSectionStrip::selectPlacements(const std::vector<synth::PlacementId
     if (it != ordered.end())
         std::rotate(it, it + 1, ordered.end());
     selection_->selectAll(ordered);
+    syncSelectionFade();
     extendEnd_ = {};
     repaint();
 }
@@ -87,13 +113,13 @@ bool TimelineSectionStrip::deleteSelected(bool keepMusic) {
     auto ids = getSelectedPlacements();
     if (doc_ == nullptr || ids.empty())
         return false;
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     const auto survivor = SectionDeleteSurvivor::pick(*doc_, ids); // read before the edit moves anything
     bool done = false;
-    performEdit([this, &ids, keepMusic, spb, &done] {
+    performEdit([this, &ids, keepMusic, song, &done] {
         synth::TimelineDoc::SectionEditScope scope(*doc_);
         for (auto it = ids.rbegin(); it != ids.rend(); ++it)
-            done |= keepMusic ? doc_->removePlacementKeepMusic(*it) : doc_->deletePlacementAndBars(*it, spb);
+            done |= keepMusic ? doc_->removePlacementKeepMusic(*it) : doc_->deletePlacementAndBars(*it, song);
     });
     refresh(); // every removed block shrinks away from where it was (trackChangesForMotion)
     if (done)
@@ -113,9 +139,9 @@ bool TimelineSectionStrip::placeSelectedAgain() {
             if (const auto* section = doc_->getSection(placement->section))
                 at = std::max(at, placement->startBeat + section->lengthBeats);
     const auto mode = dropMode();
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     std::vector<synth::PlacementId> placed;
-    performEdit([this, &ids, at, mode, spb, &placed] { placed = doc_->placeSectionsTogether(ids, at, mode, spb); });
+    performEdit([this, &ids, at, mode, song, &placed] { placed = doc_->placeSectionsTogether(ids, at, mode, song); });
     refresh();
     if (placed.empty())
         return false;

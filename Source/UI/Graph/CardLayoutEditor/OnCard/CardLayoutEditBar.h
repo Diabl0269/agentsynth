@@ -1,7 +1,7 @@
 #pragma once
 
 // The on-card layout editor's bar: Preset and Apply to (each opens a menu the editor builds) or a macro face's
-// Rows / Columns switch, then Cancel and Done,
+// Rows / Columns switch and Header button, then Cancel and Done,
 // drawn as a chip floating above the card's top edge (CardLayoutEditTab), which grows out of that edge and shrinks back
 // into it (the shared grow of PopupMotion).
 // docs/layout/module-card-layout.md#editing-a-layout.
@@ -23,6 +23,11 @@ public:
     static constexpr int kPresetWidth = 52;
     static constexpr int kApplyToWidth = 60;
     static constexpr int kArrangeWidth = 124;
+    /** A face of several modules on the narrowest card has the switch and three buttons: they stand closer there. */
+    static constexpr int kNarrowHeaderWidth = 54;
+    static constexpr int kNarrowCancelWidth = 52;
+    static constexpr int kNarrowDoneWidth = 42;
+    static constexpr int kNarrowGap = 4;
     static constexpr int kGap = 6;
     /** The bar's width with all four buttons in it: it fits the narrowest card with the editor's margins. */
     static constexpr int kMinWidth = kPresetWidth + kApplyToWidth + kButtonWidth * 2 + kGap * 3 + 16;
@@ -31,13 +36,16 @@ public:
 
     std::function<void()> onPreset;
     std::function<void()> onApplyTo;
+    std::function<void()> onHeader;
     std::function<void()> onCancel;
     std::function<void()> onDone;
     std::function<void(FaceArrangement)> onArrange;
 
     /** Hides Preset and Apply to, leaving Cancel and Done (a folded macro's face). */
     void setScopeButtonsShown(bool shown);
-    /** The Rows / Columns switch left of Cancel (a face of several modules). */
+    /** The Header button left of Cancel (a folded macro's face): it opens the title strip's choices. */
+    void setHeaderShown(bool shown);
+    /** The Rows / Columns switch left of Header (a face of several modules). */
     void setArrangeShown(bool shown);
     /** Lights the side the face stands in; none lights neither. */
     void setArrangement(std::optional<FaceArrangement> arrangement);
@@ -53,12 +61,16 @@ public:
     juce::TextButton& getApplyToButton() noexcept { return applyTo_; }
     juce::TextButton& getCancelButton() noexcept { return cancel_; }
     juce::TextButton& getDoneButton() noexcept { return done_; }
+    juce::TextButton& getHeaderButton() noexcept { return header_; }
     CardSegmentedSwitch& getArrangeSwitch() noexcept { return arrange_; }
 
 private:
+    void showPart(juce::Component& part, bool shown);
+
     juce::TextButton preset_{"Preset"};
     juce::TextButton applyTo_{"Apply to"};
     CardSegmentedSwitch arrange_{"Arrange", {"Rows", "Columns"}};
+    juce::TextButton header_{"Header"};
     juce::TextButton cancel_{"Cancel"};
     juce::TextButton done_{"Done"};
 };

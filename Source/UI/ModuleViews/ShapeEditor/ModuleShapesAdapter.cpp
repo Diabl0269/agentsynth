@@ -60,6 +60,13 @@ void ModuleShapesAdapter::endEdit() {
         undo_->recordNodeExtraStateChange(graph_, nodeId_, before_, module_.getExtraState());
 }
 
+void ModuleShapesAdapter::applyAsRestore(const std::function<void()>& edit) {
+    if (undo_ != nullptr)
+        undo_->runAsRestore(AppUndoManager::NewNodes::comeBack, edit);
+    else
+        edit();
+}
+
 /** Where the morph cursor is now: on a Filter or an LFO the knobs plus their CV (so the map follows modulation),
     elsewhere the knobs. setCursor writes the knobs only. */
 juce::Point<float> ModuleShapesAdapter::getCursor() const {

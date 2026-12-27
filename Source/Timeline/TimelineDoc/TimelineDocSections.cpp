@@ -2,6 +2,7 @@
 //
 // Compound ops hold a SectionEditScope so an intermediate state never stamps one placement onto another; the scope
 // runs one sync when the op ends, and only if that sync would change something.
+#include "Timeline/ClipSourceTime.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -46,14 +47,38 @@ void TimelineDoc::removePlacementsOverlapping(double startBeat, double endBeat, 
 
 // ---------------------------------------------------------------- time edits --
 
-bool TimelineDoc::insertTime(double atBeat, double lengthBeats, double secondsPerBeat) {
-    return insertTimeSteps(atBeat, lengthBeats, secondsPerBeat, false);
+namespace {
+
+// Under a changing tempo, a move that takes bars out before it opens room would measure the second cut where the clip
+// has already landed, so that cut is made first, at the beat it sits on now.
+void splitBeforeMoving(TimelineDoc& doc, double beat, const SongTempo& song) {
+    if (!song.varies())
+        return;
+    std::vector<ClipId> crossing;
+    const auto collect = [&](const std::vector<Clip>& clips) {
+        for (const auto& clip : clips)
+            if (clip.startBeat < beat && clip.startBeat + clip.lengthBeats > beat)
+                crossing.push_back(clip.id);
+    };
+    for (const auto& track : doc.getTracks()) {
+        collect(track.clips);
+        for (const auto& lane : track.takeLanes)
+            collect(lane.clips);
+    }
+    for (const auto id : crossing)
+        splitClipAtSongBeat(doc, id, beat, song);
+}
+
+} // namespace
+
+bool TimelineDoc::insertTime(double atBeat, double lengthBeats, const SongTempo& song) {
+    return insertTimeSteps(atBeat, lengthBeats, song, false);
 }
 
 // `finishesSectionEdit`: the insert is the last step of a section edit begun by the caller, finished by its last
 // mutation here.
-bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, double secondsPerBeat, bool finishesSectionEdit) {
-    if (!isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(lengthBeats) || !isFinitePositive(secondsPerBeat))
+bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, const SongTempo& song, bool finishesSectionEdit) {
+    if (!isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(lengthBeats) || !isFinitePositive(song.secondsPerBeat))
         return false;
     if (refuseTimeEdit())
         return false;
@@ -78,7 +103,7 @@ bool TimelineDoc::insertTimeSteps(double atBeat, double lengthBeats, double seco
                     crossing.push_back(clip.id);
         for (const auto id : crossing)
             if (const auto* clip = getClip(id))
-                splitClipAtTempo(id, atBeat - clip->startBeat, secondsPerBeat);
+                splitClipAtTempo(id, atBeat - clip->startBeat, song);
 
         std::vector<std::pair<ClipId, double>> later;
         if (const auto* clips = getRowClips(row))
@@ -127,18 +152,18 @@ bool TimelineDoc::placementOverlaps(double startBeat, double endBeat) const {
 // moves later by `length` when another section or any clip overlaps the span (the strip's
 // sectionstrip::planGroupDrop opens room on the same condition, so the preview is the commit); a span nothing overlaps
 // opens nothing.
-void TimelineDoc::openRoomAt(double atBeat, double length, double secondsPerBeat) {
+void TimelineDoc::openRoomAt(double atBeat, double length, const SongTempo& song) {
     if (placementOverlaps(atBeat, atBeat + length))
-        insertTime(atBeat, length, secondsPerBeat);
+        insertTime(atBeat, length, song);
 }
 
-bool TimelineDoc::deleteTime(double startBeat, double endBeat, double secondsPerBeat) {
-    return deleteTimeSteps(startBeat, endBeat, secondsPerBeat, false);
+bool TimelineDoc::deleteTime(double startBeat, double endBeat, const SongTempo& song) {
+    return deleteTimeSteps(startBeat, endBeat, song, false);
 }
 
 // `finishesSectionEdit`: deleting a placement's bars is a section edit of its own, finished by the last step here.
-bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, double secondsPerBeat, bool finishesSectionEdit) {
-    if (!isValidSpan(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
+bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, const SongTempo& song, bool finishesSectionEdit) {
+    if (!isValidSpan(startBeat, endBeat) || !isFinitePositive(song.secondsPerBeat))
         return false;
     if (refuseTimeEdit())
         return false;
@@ -148,7 +173,7 @@ bool TimelineDoc::deleteTimeSteps(double startBeat, double endBeat, double secon
         beginSectionEdit();
     const double gap = endBeat - startBeat;
     applyMutation([&] { removePlacementsOverlapping(startBeat, endBeat, {}); });
-    deleteRowRange(allRows(), startBeat, endBeat, true, secondsPerBeat);
+    deleteRowRange(allRows(), startBeat, endBeat, true, song);
 
     applyMutation([&] {
         for (auto& track : tracks)
@@ -190,8 +215,8 @@ void TimelineDoc::finishSectionEdit() noexcept {
 // ------------------------------------------------------------------ sections --
 
 SectionId TimelineDoc::makeSection(double startBeat, double endBeat, const juce::String& name, juce::uint32 colourArgb,
-                                   double secondsPerBeat) {
-    if (!isValidSpan(startBeat, endBeat) || !isFinitePositive(secondsPerBeat) || !isValidSectionName(name))
+                                   const SongTempo& song) {
+    if (!isValidSpan(startBeat, endBeat) || !isFinitePositive(song.secondsPerBeat) || !isValidSectionName(name))
         return {};
     if (static_cast<int>(sections.size()) >= kMaxSections || static_cast<int>(placements.size()) >= kMaxPlacements)
         return {};
@@ -200,7 +225,7 @@ SectionId TimelineDoc::makeSection(double startBeat, double endBeat, const juce:
             return {};
 
     SectionEditScope scope(*this);
-    splitClipsAtRangeEdges(trackIds(false), startBeat, endBeat, secondsPerBeat);
+    splitClipsAtRangeEdges(trackIds(false), startBeat, endBeat, song);
     return applyMutation([&] {
         Section section;
         section.id = SectionId{nextSectionId++};
@@ -213,10 +238,10 @@ SectionId TimelineDoc::makeSection(double startBeat, double endBeat, const juce:
     });
 }
 
-PlacementId TimelineDoc::placeSection(SectionId id, double atBeat, SectionDropMode mode, double secondsPerBeat,
+PlacementId TimelineDoc::placeSection(SectionId id, double atBeat, SectionDropMode mode, const SongTempo& song,
                                       int letter) {
     const auto ids = placementsOf(id);
-    if (ids.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(secondsPerBeat) ||
+    if (ids.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(song.secondsPerBeat) ||
         static_cast<int>(placements.size()) >= kMaxPlacements || getVariation(id, letter) == nullptr)
         return {};
     if (refuseTimeEdit())
@@ -228,10 +253,10 @@ PlacementId TimelineDoc::placeSection(SectionId id, double atBeat, SectionDropMo
     SectionEditScope scope(*this);
     beginSectionEdit();
     if (mode == SectionDropMode::MakeRoom) {
-        openRoomAt(atBeat, length, secondsPerBeat);
+        openRoomAt(atBeat, length, song);
     } else {
         applyMutation([&] { removePlacementsOverlapping(atBeat, atBeat + length, {}); });
-        deleteRange(trackIds(true), atBeat, atBeat + length, false, secondsPerBeat);
+        deleteRange(trackIds(true), atBeat, atBeat + length, false, song);
         applyMutation([&] { eraseLanePoints(atBeat, atBeat + length); });
     }
     return applyMutation([&] {
@@ -243,9 +268,9 @@ PlacementId TimelineDoc::placeSection(SectionId id, double atBeat, SectionDropMo
     });
 }
 
-bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDropMode mode, double secondsPerBeat) {
+bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDropMode mode, const SongTempo& song) {
     const auto* found = getPlacement(id);
-    if (found == nullptr || !isFiniteAtOrAfterZero(newStartBeat) || !isFinitePositive(secondsPerBeat))
+    if (found == nullptr || !isFiniteAtOrAfterZero(newStartBeat) || !isFinitePositive(song.secondsPerBeat))
         return false;
     if (found->startBeat == newStartBeat)
         return true;
@@ -264,10 +289,11 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
     beginSectionEdit();
     const double target = newStartBeat;
     if (mode == SectionDropMode::MakeRoom) {
-        deleteTime(old.startBeat, oldEnd, secondsPerBeat); // takes the placement with it; the section stays alive
-        insertTime(target, length, secondsPerBeat);
+        splitBeforeMoving(*this, target < old.startBeat ? target : target + length, song);
+        deleteTime(old.startBeat, oldEnd, song); // takes the placement with it; the section stays alive
+        insertTime(target, length, song);
     } else {
-        deleteRowRange(allRows(), old.startBeat, oldEnd, false, secondsPerBeat);
+        deleteRowRange(allRows(), old.startBeat, oldEnd, false, song);
         applyMutation([&] {
             eraseLanePoints(old.startBeat, oldEnd);
             placements.erase(std::remove_if(placements.begin(), placements.end(),
@@ -275,7 +301,7 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
                              placements.end());
             removePlacementsOverlapping(target, target + length, {});
         });
-        deleteRowRange(allRows(), target, target + length, false, secondsPerBeat);
+        deleteRowRange(allRows(), target, target + length, false, song);
         applyMutation([&] { eraseLanePoints(target, target + length); });
     }
     applyMutation([&] {
@@ -311,7 +337,7 @@ std::vector<SectionPlacement> placementsInTimeOrder(const TimelineDoc& doc, cons
 // distance from the span's start. The layout with the span taken out is the same wherever the group sits, so the move
 // is reversible. A marker inside a member's bars goes, as in a single move.
 bool TimelineDoc::moveSpanTogether(const std::vector<SectionPlacement>& members, double landingBeat,
-                                   double secondsPerBeat) {
+                                   const SongTempo& song) {
     const double firstStart = members.front().startBeat;
     double end = firstStart;
     for (const auto& member : members)
@@ -335,8 +361,9 @@ bool TimelineDoc::moveSpanTogether(const std::vector<SectionPlacement>& members,
 
     SectionEditScope scope(*this);
     beginSectionEdit();
-    deleteTime(firstStart, end, secondsPerBeat); // takes every placement in the span with it; the sections stay alive
-    insertTime(landingBeat, span, secondsPerBeat);
+    splitBeforeMoving(*this, landingBeat < firstStart ? landingBeat : landingBeat + span, song);
+    deleteTime(firstStart, end, song); // takes every placement in the span with it; the sections stay alive
+    insertTime(landingBeat, span, song);
     applyMutation([&] {
         for (const auto& placement : inSpan)
             insertPlacementSorted({placement.id, placement.section, landingBeat + (placement.startBeat - firstStart),
@@ -358,18 +385,18 @@ bool TimelineDoc::moveSpanTogether(const std::vector<SectionPlacement>& members,
 // away and back restores the song. Cover clears every member's old bars, then each member's landed place (not the gaps
 // between them), and stamps the members over it.
 bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, double landingBeat, SectionDropMode mode,
-                                         double secondsPerBeat) {
+                                         const SongTempo& song) {
     const auto members = placementsInTimeOrder(*this, ids);
-    if (members.empty() || !isFiniteAtOrAfterZero(landingBeat) || !isFinitePositive(secondsPerBeat))
+    if (members.empty() || !isFiniteAtOrAfterZero(landingBeat) || !isFinitePositive(song.secondsPerBeat))
         return false;
     if (members.size() == 1)
-        return movePlacement(members.front().id, landingBeat, mode, secondsPerBeat);
+        return movePlacement(members.front().id, landingBeat, mode, song);
     if (members.front().startBeat == landingBeat)
         return true;
     if (refuseTimeEdit())
         return false;
     if (mode == SectionDropMode::MakeRoom)
-        return moveSpanTogether(members, landingBeat, secondsPerBeat);
+        return moveSpanTogether(members, landingBeat, song);
 
     std::vector<PlacementContent> contents;
     const double firstStart = members.front().startBeat;
@@ -380,7 +407,7 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
     beginSectionEdit();
     for (const auto& member : members) {
         const double end = member.startBeat + sectionLength(member.section);
-        deleteRowRange(allRows(), member.startBeat, end, false, secondsPerBeat);
+        deleteRowRange(allRows(), member.startBeat, end, false, song);
         applyMutation([&] {
             eraseLanePoints(member.startBeat, end);
             placements.erase(std::remove_if(placements.begin(), placements.end(),
@@ -392,7 +419,7 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
         const double from = landingBeat + (member.startBeat - firstStart);
         const double to = from + sectionLength(member.section);
         applyMutation([&] { removePlacementsOverlapping(from, to, {}); });
-        deleteRowRange(allRows(), from, to, false, secondsPerBeat);
+        deleteRowRange(allRows(), from, to, false, song);
         applyMutation([&] { eraseLanePoints(from, to); });
     }
     applyMutation([&] {
@@ -412,15 +439,15 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
 // distances from the group's left edge: make-room opens the group's span (first start to last end) once, cover clears
 // each copy's own place and leaves what sits between them.
 std::vector<PlacementId> TimelineDoc::placeSectionsTogether(const std::vector<PlacementId>& ids, double atBeat,
-                                                            SectionDropMode mode, double secondsPerBeat) {
+                                                            SectionDropMode mode, const SongTempo& song) {
     const auto members = placementsInTimeOrder(*this, ids);
-    if (members.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(secondsPerBeat) ||
+    if (members.empty() || !isFiniteAtOrAfterZero(atBeat) || !isFinitePositive(song.secondsPerBeat) ||
         static_cast<int>(placements.size() + members.size()) > kMaxPlacements)
         return {};
     if (refuseTimeEdit())
         return {};
     if (members.size() == 1) {
-        const auto placed = placeSection(members.front().section, atBeat, mode, secondsPerBeat);
+        const auto placed = placeSection(members.front().section, atBeat, mode, song);
         return placed.isValid() ? std::vector<PlacementId>{placed} : std::vector<PlacementId>{};
     }
 
@@ -435,13 +462,13 @@ std::vector<PlacementId> TimelineDoc::placeSectionsTogether(const std::vector<Pl
     SectionEditScope scope(*this);
     beginSectionEdit();
     if (mode == SectionDropMode::MakeRoom) {
-        openRoomAt(atBeat, span, secondsPerBeat);
+        openRoomAt(atBeat, span, song);
     } else {
         for (const auto& member : members) {
             const double from = atBeat + (member.startBeat - firstStart);
             const double to = from + sectionLength(member.section);
             applyMutation([&] { removePlacementsOverlapping(from, to, {}); });
-            deleteRange(trackIds(true), from, to, false, secondsPerBeat);
+            deleteRange(trackIds(true), from, to, false, song);
             applyMutation([&] { eraseLanePoints(from, to); });
         }
     }
@@ -471,9 +498,9 @@ bool TimelineDoc::removePlacementKeepMusic(PlacementId id) {
     });
 }
 
-bool TimelineDoc::deletePlacementAndBars(PlacementId id, double secondsPerBeat) {
+bool TimelineDoc::deletePlacementAndBars(PlacementId id, const SongTempo& song) {
     const auto* placement = getPlacement(id);
-    if (placement == nullptr || !isFinitePositive(secondsPerBeat))
+    if (placement == nullptr || !isFinitePositive(song.secondsPerBeat))
         return false;
     if (refuseTimeEdit())
         return false; // before beginSectionEdit, which the two refused steps would leave open
@@ -490,8 +517,9 @@ bool TimelineDoc::deletePlacementAndBars(PlacementId id, double secondsPerBeat) 
     // Everything after the bars shifts left, then everything from the run's old end on shifts back: only the run moved.
     SectionEditScope scope(*this);
     beginSectionEdit();
-    deleteTimeSteps(start, end, secondsPerBeat, false);
-    return insertTimeSteps(runEnd - (end - start), end - start, secondsPerBeat, true);
+    splitBeforeMoving(*this, runEnd, song);
+    deleteTimeSteps(start, end, song, false);
+    return insertTimeSteps(runEnd - (end - start), end - start, song, true);
 }
 
 SectionId TimelineDoc::makePlacementUnique(PlacementId id, const juce::String& newName, juce::uint32 newColourArgb) {
@@ -542,8 +570,8 @@ bool TimelineDoc::setSectionColour(SectionId id, juce::uint32 colourArgb) {
 }
 
 int TimelineDoc::makeSectionsFromMarkers(double endBeat, const std::function<juce::uint32(int index)>& colourFor,
-                                         double secondsPerBeat) {
-    if (!std::isfinite(endBeat) || !isFinitePositive(secondsPerBeat))
+                                         const SongTempo& song) {
+    if (!std::isfinite(endBeat) || !isFinitePositive(song.secondsPerBeat))
         return 0;
 
     struct Span {
@@ -566,7 +594,7 @@ int TimelineDoc::makeSectionsFromMarkers(double endBeat, const std::function<juc
 
     SectionEditScope scope(*this);
     for (const auto& span : spans)
-        splitClipsAtRangeEdges(trackIds(false), span.start, span.end, secondsPerBeat);
+        splitClipsAtRangeEdges(trackIds(false), span.start, span.end, song);
 
     int made = 0;
     std::map<juce::String, std::vector<SectionId>> createdByText;

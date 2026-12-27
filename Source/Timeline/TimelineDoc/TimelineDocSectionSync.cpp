@@ -136,7 +136,7 @@ double TimelineDoc::beatAfterGrowth(const std::vector<SectionGrowth>& growth, do
 }
 
 std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std::pair<double, double>>& spans,
-                                                          double beatsPerBar, double secondsPerBeat) {
+                                                          double beatsPerBar, const SongTempo& song) {
     std::map<std::int64_t, double> need; // section id -> beats to add
     for (const auto& [start, end] : spans) {
         const auto* placement = placementAt(start);
@@ -153,7 +153,7 @@ std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std:
         slot = std::max(slot, grow);
     }
     std::vector<SectionGrowth> growth;
-    if (need.empty() || !isFinitePositive(secondsPerBeat) || refuseTimeEdit())
+    if (need.empty() || !isFinitePositive(song.secondsPerBeat) || refuseTimeEdit())
         return growth;
     for (const auto& placement : placements)
         if (const auto it = need.find(placement.section.value); it != need.end())
@@ -163,7 +163,7 @@ std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std:
     SectionEditScope scope(*this);
     beginSectionEdit();
     for (const auto& step : growth)
-        insertTimeSteps(step.atBeat, step.lengthBeats, secondsPerBeat, false);
+        insertTimeSteps(step.atBeat, step.lengthBeats, song, false);
     applyMutation([&] {
         for (auto& section : sections)
             if (const auto it = need.find(section.id.value); it != need.end()) {

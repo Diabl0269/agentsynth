@@ -86,6 +86,9 @@ public:
      *  for an adapter with no undo. */
     virtual bool isRestoring() const { return false; }
     virtual int restoreSerial() const { return 0; }
+    /** Runs a new edit (one that records its own step) with the motion of an undo: isRestoring() is true inside and
+     *  restoreSerial() advances, so what it changes glides. With no undo it just runs. */
+    virtual void applyAsRestore(const std::function<void()>& edit) { edit(); }
 
     virtual bool hasCursor() const { return false; }
     virtual juce::Point<float> getCursor() const { return {0.5f, 0.5f}; }
@@ -121,6 +124,8 @@ public:
      *  morph cursor, Shift, Depth, Cutoff and Resonance applied: the same curve as the card's Show response. */
     virtual std::vector<float> responseDb() const { return {}; }
     virtual std::vector<ShapeStartFrom> getStartFrom() const { return {}; }
+    /** The built-in shapes Four corners fills an empty corner with, most wanted first. */
+    virtual std::vector<ShapeStartFrom> getCornerFills() const { return {}; }
     virtual ShapeDrawRange getDrawRange() const { return {}; }
     virtual juce::String getWindowTitle() const = 0;
 

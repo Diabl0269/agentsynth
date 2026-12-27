@@ -12,7 +12,7 @@
 // ambiguous about which of the two they act on.
 //
 // Every doc edit here is composed per gesture inside ONE AppUndoManager::recordTimelineChange, and
-// passes the doc the transport's tempo (secondsPerBeat) because the doc has none of its own: it is
+// passes the doc the song's tempo and tempo map (songTempo) because the doc has none of its own: it is
 // what lets an audio clip cut from the left keep playing the audio that was under it.
 
 #include "TimelineClipLaneArea.h"
@@ -374,24 +374,23 @@ bool TimelineClipLaneArea::applyRangeChoice(RangeChoice choice) {
                 if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
                     return false;
     }
-    const double spb = secondsPerBeat();
     const auto song = songTempo();
     const auto revisionBefore = doc_->getRevision();
 
-    auto mutate = [this, &span, &song, choice, spb] {
+    auto mutate = [this, &span, &song, choice] {
         switch (choice) {
         case RangeChoice::SplitAtEdges:
             splitRangeEdges(*doc_, *span, song);
             break;
         case RangeChoice::Delete:
-            doc_->deleteRowRange(span->rows(), span->startBeat, span->endBeat, false, spb);
+            doc_->deleteRowRange(span->rows(), span->startBeat, span->endBeat, false, song);
             break;
         case RangeChoice::DeleteCloseGap:
-            doc_->deleteRowRange(span->rows(), span->startBeat, span->endBeat, true, spb);
+            doc_->deleteRowRange(span->rows(), span->startBeat, span->endBeat, true, song);
             break;
         case RangeChoice::MakeSection:
             doc_->makeSection(span->startBeat, span->endBeat, "Section " + juce::String(doc_->getSections().size() + 1),
-                              sectionColourFor((int)doc_->getSections().size()), spb);
+                              sectionColourFor((int)doc_->getSections().size()), song);
             break;
         }
     };

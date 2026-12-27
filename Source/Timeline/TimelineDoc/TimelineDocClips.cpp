@@ -1,5 +1,6 @@
 // Concern: clips, including their audio (streamed-asset) fields.
 #include "Timeline/ClipPitch.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
@@ -399,14 +400,15 @@ bool TimelineDoc::setClipPitchSoloed(ClipId id, int pitch, bool soloed) {
     });
 }
 
-std::pair<ClipId, ClipId> TimelineDoc::splitClip(ClipId id, double atBeat) { return splitClipImpl(id, atBeat, 0.0); }
+std::pair<ClipId, ClipId> TimelineDoc::splitClip(ClipId id, double atBeat) {
+    return splitClipImpl(id, atBeat, nullptr);
+}
 
-// `secondsPerBeat` 0 is splitClip's documented behaviour: the right half's sourceStartSeconds is
-// COPIED UNCHANGED, because converting `atBeat` to seconds needs a tempo map and this document has
-// none by design (see the class comment). A positive value is the tempo-aware variant the range
-// edits need (splitClipAtTempo): the caller supplies the tempo, and an audio right half then starts
-// reading exactly where the left half stopped.
-std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, double secondsPerBeat) {
+// A null `song` is splitClip's documented behaviour: the right half's sourceStartSeconds is
+// COPIED UNCHANGED, because converting `atBeat` to seconds needs a tempo and this document has
+// none by design (see the class comment). With one (splitClipAtTempo) an audio right half starts
+// reading exactly where the left half stopped, through any tempo change.
+std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, const SongTempo* song) {
     std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
@@ -455,8 +457,9 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         right.sourceBpm = clip->sourceBpm;
         right.pitchSemitones = clip->pitchSemitones;
         // A warped clip knows its own beat length, so it advances even without a song tempo.
-        if (clip->assetRef.isNotEmpty() && (secondsPerBeat > 0.0 || clip->sourceBpm > 0.0))
-            right.sourceStartSeconds += atBeat * clipSecondsPerBeat(*clip, secondsPerBeat);
+        if (clip->assetRef.isNotEmpty() && (song != nullptr || clip->sourceBpm > 0.0))
+            right.sourceStartSeconds +=
+                clipSecondsBetween(*clip, clip->startBeat, rightStart, song != nullptr ? *song : SongTempo{0.0});
         // Both halves inherit the mute: cutting a muted clip in two is a cut, not an un-mute of
         // half of it. (The left half keeps its own flag by simply not being rewritten.) Each note's
         // own muted flag rides along in the struct copies above, including the straddling note's
