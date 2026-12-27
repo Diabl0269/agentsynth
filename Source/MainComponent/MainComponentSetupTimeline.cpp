@@ -108,14 +108,21 @@ void MainComponent::wireTimelinePanel() {
         bottomDock.rebuildMixer();
     };
     selectionHost.switchSelected = [this](synth::TrackId acted, synth::ui::TrackSwitch which,
-                                          const std::function<void()>& actOnStrip) {
+                                          const std::function<void()>& actOnStrip, bool fromKey) {
+        const bool each = trackButtonsActOnClickedOnly();
+        if (each && !fromKey) {
+            actOnStrip();
+            return;
+        }
         performTrackGroupEdit([&] {
             actOnStrip();
             const bool on = synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, acted, which);
             for (const auto id : tracksActedOnBy(acted))
                 if (id != acted)
-                    synth::ui::setTrackSwitch(timelineDoc, &trackChannelLink_, id, which, on,
-                                              [this](const std::function<void()>& edit) { performTrackEdit(edit); });
+                    synth::ui::setTrackSwitch(
+                        timelineDoc, &trackChannelLink_, id, which,
+                        each ? !synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, id, which) : on,
+                        [this](const std::function<void()>& edit) { performTrackEdit(edit); });
         });
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));

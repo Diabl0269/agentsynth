@@ -426,6 +426,7 @@ bool MixerPanelComponent::renameFocusedColumn() {
 }
 
 bool MixerPanelComponent::toggleFocusedMuted() {
+    const juce::ScopedValueSetter<bool> fromKey(switchFromKey_, true);
     if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
         return false;
     auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
@@ -441,6 +442,7 @@ bool MixerPanelComponent::toggleFocusedMuted() {
 }
 
 bool MixerPanelComponent::toggleFocusedSoloed() {
+    const juce::ScopedValueSetter<bool> fromKey(switchFromKey_, true);
     if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
         return false;
     auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
@@ -451,6 +453,7 @@ bool MixerPanelComponent::toggleFocusedSoloed() {
 }
 
 bool MixerPanelComponent::armFocusedTrack() {
+    const juce::ScopedValueSetter<bool> fromKey(switchFromKey_, true);
     if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
         return false;
     const auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
