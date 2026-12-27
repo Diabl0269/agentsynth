@@ -515,6 +515,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
     }
 
     paintClipGhosts(g, layout);
+    handles_->paintHeldReadout(g);
 
     if (belowTracksHint_ || isShowingSoundOutline())
         paintBelowTracksStrip(g);

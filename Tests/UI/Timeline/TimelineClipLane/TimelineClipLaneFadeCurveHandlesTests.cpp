@@ -265,3 +265,25 @@ TEST(ClipFadeCurveHandles, TheReadoutNeverSitsUnderThePointerOnANarrowClip) {
     EXPECT_FALSE(pill.intersects(cursorAt(left))) << "fade readout " << pill.toString();
     bed.lane.cancelDrag();
 }
+
+// The volume readout of a clip too narrow to hold it sits past the clip's edge; the next clip once painted over it.
+TEST(ClipFadeCurveHandles, TheHeldReadoutIsPaintedOverTheNextClip) {
+    CurveBed bed;
+    ASSERT_TRUE(bed.doc.resizeClip(bed.clip, 2.0)); // 80 px
+    const auto next = bed.doc.addClip(bed.track, 2.0, 8.0, "");
+    bed.doc.setClipAsset(next, "Audio/tone.wav", 0.0);
+    const auto line = centreOf(bed.rects().gain);
+    bed.lane.mouseDown(leftClick(bed.lane, line));
+    ASSERT_EQ(bed.handles().getActiveHandleForTest(), CurveHandle::Gain);
+    bed.lane.mouseDrag(leftDrag(bed.lane, line.translated(0.0f, 4.0f), line));
+    const auto pill = bed.handles().readoutBounds(bed.lane.getClipRect(bed.clip), bed.rects());
+    const auto past = pill.getIntersection(bed.lane.getClipRect(next).reduced(3));
+    ASSERT_GT(past.getWidth(), 6) << "the pill reaches over the next clip: " << pill.toString();
+
+    const auto held = bed.lane.createComponentSnapshot(bed.lane.getLocalBounds(), true, 1.0f);
+    bed.lane.cancelDrag();
+    const auto rest = bed.lane.createComponentSnapshot(bed.lane.getLocalBounds(), true, 1.0f);
+    // Just inside the pill's top edge, clear of its text.
+    const juce::Point<int> at{past.getCentreX(), pill.getY() + 1};
+    EXPECT_LT(held.getPixelAt(at.x, at.y).getBrightness(), 0.6f * rest.getPixelAt(at.x, at.y).getBrightness());
+}

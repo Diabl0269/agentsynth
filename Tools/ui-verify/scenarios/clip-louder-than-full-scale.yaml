@@ -15,23 +15,23 @@ steps:
   - wait: {}
   - click: {id: Show Timeline in the main area}
   - wait: {}
-  - hover: {id: timelineClipLaneArea, x: 50, y: 104}
+  - hover: {id: timelineClipLaneArea, x: 50, y: 60}
   - wait: {settleMs: 600}
   - screenshot: {name: at-0-db}
   - hover: {id: clipHandleGain}
   - mouseDown: {id: clipHandleGain}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 60}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 27}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 20}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 0}
   - mark: {check: 1, name: wave-at-plus-12-db}
-  - mouseUp: {id: timelineClipLaneArea, x: 48, y: 27, instant: "the dB readout beside the pointer goes when the button is released"}
+  - mouseUp: {id: timelineClipLaneArea, x: 48, y: 0, instant: "the dB readout beside the pointer goes when the button is released"}
   - wait: {}
-  - hover: {id: timelineClipLaneArea, x: 50, y: 104}
+  - hover: {id: timelineClipLaneArea, x: 50, y: 60}
   - wait: {settleMs: 400}
   - hover: {id: clipHandleGain}
   - mouseDown: {id: clipHandleGain}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 40}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: -30}
-  - mouseUp: {id: timelineClipLaneArea, x: 48, y: -30, instant: "the dB readout beside the pointer goes when the button is released"}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 10}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: -90}
+  - mouseUp: {id: timelineClipLaneArea, x: 48, y: -90, instant: "the dB readout beside the pointer goes when the button is released"}
   - wait: {}
   - hover: {id: timelineClipLaneArea, x: 400, y: 100}
   - wait: {settleMs: 600}
@@ -40,7 +40,15 @@ steps:
   - waitForIdle: {settleMs: 600}
   - key: {keys: cmd+shift+z}
   - waitForIdle: {settleMs: 600}
-  - click: {id: timelineClipLaneArea, x: 50, y: 104, clicks: 2}
+  - click: {id: timelineClipLaneArea, x: 50, y: 60, clicks: 2}
   - expect: {id: audioClipEditorState, open: true, clip: Kick, within_ms: 2000}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: editor-wave-at-plus-36-db}
+  # Ends on the clips, seen once in the light theme too, so the saved project is ready to play.
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: boosted-daylight}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}

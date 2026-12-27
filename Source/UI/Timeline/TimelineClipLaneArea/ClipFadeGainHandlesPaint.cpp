@@ -190,7 +190,14 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         return;
     if (const float amount = shownAmount(clip.id); amount > 0.0f)
         paintHandles(g, clip, clipRect, rects, amount);
-    if (active_ != Handle::None && clip.id == clip_)
+}
+
+void ClipFadeGainHandles::paintHeldReadout(juce::Graphics& g) const {
+    const auto* clip = active_ != Handle::None ? clipWithHandles(clip_) : nullptr;
+    if (clip == nullptr)
+        return;
+    const auto clipRect = host_.drawnClipRect(clip_);
+    if (const auto rects = rectsFor(*clip, clipRect); rects.shown)
         paintReadout(g, clipRect, rects);
 }
 

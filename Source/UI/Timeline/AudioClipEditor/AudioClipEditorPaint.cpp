@@ -81,6 +81,7 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
         g.fillRect(juce::Rectangle<float>((float)strip.getCentreX() - kPlayheadLineWidth * 0.5f, (float)strip.getY(),
                                           kPlayheadLineWidth, (float)strip.getHeight()));
     }
+    handles_->paintHeldReadout(g);
     handles_->syncAnchors();
 }
 

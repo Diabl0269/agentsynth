@@ -190,6 +190,8 @@ public:
     // clip is drawn.
     void paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
                    juce::Rectangle<int> clipRect);
+    // The held handle's value, painted after every clip: it may sit past a narrow clip's edge, over the next clip.
+    void paintHeldReadout(juce::Graphics& g) const;
     // Clips what is drawn next to the clip's body and, for a gain below 0 dB, scales it vertically about the clip's
     // middle. Returns the gain drawn now, which the painter bends the wave by above 0 dB (WaveformLevel).
     double applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
