@@ -38,6 +38,7 @@ namespace synth::ui {
 struct MixerRowLook;
 class MixerRowLookGlide;
 class MixerRowReveal;
+class MixerRowWash;
 
 class MixerSendList
     : public juce::Component
@@ -57,7 +58,9 @@ public:
     std::function<void()> onMutated;
     /** Fired as a press lands on the list, before any menu it opens, with the row (-1: none), and before a row's own
      *  button rebuilds the list. */
-    std::function<void(int row)> onRowPressed;
+    std::function<void(int row, bool keepSelection)> onRowPressed;
+    /** As MixerInsertList::onStepMove. */
+    std::function<void(bool moving)> onStepMove;
     /** The row at `position` in this list's coordinates, or -1. */
     int rowIndexAt(juce::Point<int> position) const;
     /** Fires with the new send's slot while an add is applied, before any rebuild it causes. */
@@ -109,6 +112,10 @@ public:
     /** -1 clears; any other row is scrolled into the section's frame. */
     void setFocusedRow(int rowIndex);
     int getFocusedRow() const noexcept { return focusedRow_; }
+    /** The rows selected together, first..last (fewer than two: none). An edit of one of them acts on all. */
+    void setSelectedRows(int first, int last);
+    /** The row's name for the selection: the send keeps it when a move puts it in another slot. Empty out of range. */
+    juce::String getRowKey(int rowIndex) const;
     /** The motion's view of the list: every row's key, and the rows on screen ("+ Send" excluded) in this list's
      *  coordinates. See MixerRowsMotion. */
     std::vector<juce::String> entryKeys() const;
@@ -152,6 +159,8 @@ public:
     void toggleBypassForRow(int rowIndex);
     /** Names the bypass key for the buttons' tooltips ("B"); null leaves the tooltips without a key. */
     std::function<juce::String()> bypassShortcutText;
+    /** The tooltip line naming the keys that select and move rows; null leaves it out. */
+    std::function<juce::String()> rowKeysText;
     /** The row's real bypass button. Null out of range. */
     MixerIconButton* getBypassButtonForTest(int rowIndex) const;
     /** Flips row `rowIndex`'s mono bit via synth::setSendMono, one recordGraphAndMacroChange
@@ -166,6 +175,8 @@ public:
      *  onMutated() normally rebuilds the mixer and destroys this list: nothing may follow moveRow(). The
      *  panel holds its own stale-check rebuild while moveSendRow runs, so the list outlives that call. */
     bool moveRow(int fromRow, int toRow);
+    /** Moves the row, or the selection it is in, one place up (-1) or down (1). False when it cannot go there. */
+    bool stepRow(int rowIndex, int delta);
     std::vector<juce::AudioProcessorGraph::NodeID> availableTargets() const;
     /** The Key inputs this strip may feed (synth::enumerateKeySendTargets). */
     std::vector<synth::SendTarget> availableKeyTargets() const;
@@ -303,6 +314,8 @@ private:
     void showRowTargetOnCanvas(int rowIndex);
     void showAddMenu();
     void mutateAndNotify(const std::function<bool()>& mutation);
+    std::vector<int> slotsActedOn(int rowIndex) const;
+    void editSlots(int rowIndex, const std::function<bool(int slot)>& edit);
     juce::String targetNameFor(juce::AudioProcessorGraph::NodeID target) const;
     /** "Bypass Send to Bus 1  (B)", or "Turn ... back on" while it is bypassed. */
     juce::String bypassTooltip(int rowIndex) const;
@@ -322,6 +335,7 @@ private:
     bool focusNewRow_ = false; // set around a user's pick; the add then reports its row
     std::vector<Row> rows_;
     std::unique_ptr<MixerRowReveal> reveal_;
+    std::unique_ptr<MixerRowWash> wash_;
     juce::AudioProcessorGraph::NodeID stripNodeId_;
     AddSendAccessibilityProxy addSendProxy_;
     /** The painted "+ Send" row fades with the proxy (its opacity is the text's); see paint(). */

@@ -20,7 +20,8 @@ A left or right press on an insert or send row, the EQ curve or its bypass butto
 loudness numbers puts the keys on that row (`pressRow` for the lists, `pressPartRow` for the single parts,
 `MixerPanelRowKeyboard.cpp`). A right press also shows the row's ring, with its menu open and after. A press anywhere
 else on the strip, the fader included, ends row mode, so Backspace never removes an insert the user has pressed away
-from. In the side pane's list a press with either button on a channel or its eye moves the list's cursor there. Tests:
+from. A left press on a row also ends a selection of [several rows](row-selection.md); a right press or a
+press on a row's button keeps one that the row is in. In the side pane's list a press with either button on a channel or its eye moves the list's cursor there. Tests:
 `Tests/UI/Layout/PressFocusAppSweepTests.cpp`.
 
 ## One mark per state
@@ -130,7 +131,7 @@ stop that unlinks on Return or Space.
 
 ## Test mode
 
-`getState` on `mixerFocusedColumn` (a hidden child of the panel) reports `focusedColumn`, the title of the column whose outline shows (empty when none), and `focusedRow` / `focusedRowIndex`, the focused row's screen-reader text and index (empty and -1 in column mode), and `zonesCursor`, the channel the side pane's list cursor is on while the list holds the keys.
+`getState` on `mixerFocusedColumn` (a hidden child of the panel) reports `focusedColumn`, the title of the column whose outline shows (empty when none), and `focusedRow` / `focusedRowIndex`, the focused row's screen-reader text and index (empty and -1 in column mode), `selectedRowCount` / `selectedRowFirst`, the rows selected together (0 and -1 for none), and `zonesCursor`, the channel the side pane's list cursor is on while the list holds the keys.
 `Tools/ui-verify/scenarios/mixer-strip-click-focus.yaml` clicks a strip, duplicates it three times, clicks the canvas
 and presses Cmd+Up; `Tests/UI/Mixer/MixerPanelKeyboardFocusTests.cpp` drives the same through the real ComponentPeer.
 `mixer-colour-key.yaml` opens the picker with C and with Return on the dot; `MixerColourDotTests.cpp` pins the keys.

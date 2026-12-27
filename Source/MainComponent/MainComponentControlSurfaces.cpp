@@ -14,7 +14,6 @@
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
@@ -121,7 +120,7 @@ void MainComponent::wireControlSurfaces() {
     auto& hooks = surfaces.hooks;
     hooks.selectNode = [this](juce::AudioProcessorGraph::NodeID node) {
         graphEditor.selectModule(node, /*additive=*/false);
-        bottomDock.getMixerPanel().revealColumn(node); // scrolls an open mixer; never opens the dock
+        bottomDock.revealMixerStrip(node);
     };
     hooks.isNodeSelected = [this](juce::AudioProcessorGraph::NodeID node) { return graphEditor.isNodeSelected(node); };
     hooks.toggleTrackArm = [this](synth::TrackId id) { toggleTrackArm(id); };

@@ -207,11 +207,11 @@ TEST(MixerInsertListReorderTests, TheFrontOfABusChainIsNeverOffered) {
     rig.list.mouseUp(listEvent(rig.list, drop, down, true));
 }
 
-TEST(MixerInsertListReorderTests, KeyboardMoveTargetsFollowTheSameRules) {
+TEST(MixerInsertListReorderTests, KeyboardMovesFollowTheSameRules) {
     ChainRig rig;
-    EXPECT_EQ(rig.list.keyboardMoveTarget(0, -1), -1);
-    EXPECT_EQ(rig.list.keyboardMoveTarget(0, 1), 1);
-    EXPECT_EQ(rig.list.keyboardMoveTarget(2, 1), -1) << "the + Insert row is not a place to move to";
+    EXPECT_FALSE(rig.list.canMoveRowForTest(0, -1));
+    EXPECT_TRUE(rig.list.canMoveRowForTest(0, 1));
+    EXPECT_FALSE(rig.list.canMoveRowForTest(2, 1)) << "the + Insert row is not a place to move to";
     EXPECT_TRUE(rig.list.moveRowTo(0, 1));
     EXPECT_EQ(rig.order(), (std::vector<juce::String>{"Delay", "Filter", "Reverb"}));
 }
