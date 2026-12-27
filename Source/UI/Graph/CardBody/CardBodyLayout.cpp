@@ -484,6 +484,8 @@ RowBlock rowBlockOf(const CardBodyPlan& plan, int sectionIndex, const cardbody::
 std::vector<RowBlock> rowBlocksFrom(const CardBodyPlan& plan, int first, const cardbody::BodyGeometry& g) {
     std::vector<RowBlock> blocks;
     for (int s = first; s < (int)plan.sections.size() && plan.sections[(size_t)s].row; ++s) {
+        if (plan.sections[(size_t)s].flows())
+            break;
         const auto& section = plan.sections[(size_t)s];
         if (section.visible || section.holding)
             blocks.push_back(rowBlockOf(plan, s, g));
@@ -622,8 +624,11 @@ int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor* modul
             continue;
         }
         if (section.row) {
-            if (s == 0 || !plan.sections[(size_t)s - 1].row)
-                y = layoutRowGroup(plan, module, s, y, g, apply);
+            const auto* before = s > 0 ? &plan.sections[(size_t)s - 1] : nullptr;
+            if (before == nullptr || !before->row || before->flow != section.flow)
+                y = section.flows()
+                        ? layoutCardBodyFlow(plan, module, s, placedAbove ? y + cardbody::kBlockGap : y, g, apply)
+                        : layoutRowGroup(plan, module, s, y, g, apply);
             placedAbove = placedAbove || y > groupTop;
             continue;
         }

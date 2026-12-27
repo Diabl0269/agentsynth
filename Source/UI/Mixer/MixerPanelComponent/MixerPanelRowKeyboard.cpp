@@ -439,6 +439,34 @@ void MixerPanelComponent::pressRowOfControl(juce::Component& control) {
         pressRow(*sends, MixerRowKind::Send, sends->rowIndexAt(centre));
 }
 
+// A press on a row that is a single part of the focused column (the EQ curve or its bypass button, the Output chip, a
+// loudness number) puts the keys on that row, as pressRow does for a list. A press on any other part of the strip ends
+// row mode, so Delete never acts on a row the user has left; the lists themselves have already said which row it is.
+void MixerPanelComponent::pressPartRow(const juce::MouseEvent& e) {
+    const auto* pressed = e.eventComponent;
+    const auto isOn = [pressed](const juce::Component& part) { return pressed == &part || part.isParentOf(pressed); };
+    for (const auto* c = pressed; c != nullptr && c != this; c = c->getParentComponent())
+        if (dynamic_cast<const MixerInsertList*>(c) != nullptr || dynamic_cast<const MixerSendList*>(c) != nullptr)
+            return;
+    std::optional<MixerRowRef> row;
+    if (auto* eq = focusedEqColumn(); eq != nullptr && (isOn(eq->getEqThumbnail()) || isOn(eq->getEqBypassButton())))
+        row = MixerRowRef{MixerRowKind::Eq, 0};
+    else if (auto* output = focusedOutputColumn(); output != nullptr && isOn(output->getOutputButton()))
+        row = MixerRowRef{MixerRowKind::Output, 0};
+    else if (auto* master = focusedLoudnessColumn(); master != nullptr && isOn(master->getLoudnessReadouts()))
+        for (int cell = 0; cell < MixerLoudnessReadouts::kNumCells; ++cell)
+            if (const auto& readouts = master->getLoudnessReadouts(); readouts.getCellBounds(cell).contains(
+                    e.getEventRelativeTo(&master->getLoudnessReadouts()).getPosition()))
+                row = MixerRowRef{MixerRowKind::Loudness, cell};
+    if (!row.has_value()) {
+        exitRows();
+        return;
+    }
+    if (isShowing())
+        grabKeyboardFocus();
+    setRowFocus(row);
+}
+
 // A menu or call-out of the app's own holds the keys: they come back to the row afterwards.
 bool MixerPanelComponent::popupHoldsKeys() const {
     const auto* now = juce::Component::getCurrentlyFocusedComponent();

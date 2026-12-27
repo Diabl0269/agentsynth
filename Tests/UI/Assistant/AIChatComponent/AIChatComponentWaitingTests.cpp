@@ -636,3 +636,27 @@ TEST(AIChatNoAnswerTest, AProviderTimeoutErrorOrAnEmptyAnswerIsNoAnswer) {
         }
     }
 }
+
+// Every way a request can fail, for both kinds of provider, puts a next step in the reply's place. A cancel is the
+// user's own act and is left out, as is None (no failure).
+TEST(AIChatNoAnswerTest, EveryErrorKindLeavesANextStepButton) {
+    using Kind = synth::AIProvider::AIErrorKind;
+    const Kind kinds[] = {Kind::Network,   Kind::Auth,           Kind::Quota,
+                          Kind::RateLimit, Kind::Server,         Kind::Schema,
+                          Kind::Timeout,   Kind::TrialExhausted, Kind::ServiceCapacityExceeded};
+    for (const bool hosted : {false, true}) {
+        for (const auto kind : kinds) {
+            SCOPED_TRACE((hosted ? "hosted, kind " : "local, kind ") + std::to_string((int)kind));
+            NoAnswerRig rig(hosted);
+            rig.send("hello");
+            synth::AIProvider::AIResponse response;
+            response.error = {kind, "Error: the server said no"};
+            rig.provider->resolvePrompt(response);
+            rig.waitForTheWaitToEnd();
+            auto* view = rig.newestNotice();
+            ASSERT_NE(view, nullptr) << "no notice stands where the reply would be";
+            EXPECT_TRUE(view->primaryButtonForTesting().getButtonText().isNotEmpty());
+            EXPECT_TRUE(view->primaryButtonForTesting().isEnabled());
+        }
+    }
+}

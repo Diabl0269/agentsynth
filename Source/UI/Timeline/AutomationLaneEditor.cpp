@@ -914,9 +914,13 @@ bool AutomationLaneEditor::handleEditorKey(const juce::KeyPress& key) {
 // own menu, which only the owner of the lane can build (the parameter, the track, the host).
 void AutomationLaneEditor::handlePopupClick(const juce::MouseEvent& e) {
     const auto pos = e.getPosition();
-    if (auto hit = hitTestHandle(pos))
+    if (auto hit = hitTestHandle(pos)) {
+        if (!selection_.contains(hit->beat))
+            selection_.setSelection({hit->beat});
+        selection_.setCursor(hit->beat);
+        repaint();
         showHandleContextMenu(hit->beat, pos);
-    else if (auto segIdx = onCurve(pos) ? hitTestSegmentLeftIndex(pos.x) : std::nullopt)
+    } else if (auto segIdx = onCurve(pos) ? hitTestSegmentLeftIndex(pos.x) : std::nullopt)
         showSegmentContextMenu(*segIdx, pos);
     else if (isInSelectedRange(pos) && addRangeMenuItems)
         showContextMenu({}, pos);

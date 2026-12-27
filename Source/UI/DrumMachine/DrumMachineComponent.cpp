@@ -8,6 +8,7 @@
 
 #include "DrumMachineComponent.h"
 #include "DrumSelectionState.h"
+#include "UI/Layout/HeaderMoreButton.h"
 
 #include "AppUndoManager.h"
 #include "DrumIdeasPanel.h"
@@ -90,6 +91,13 @@ DrumMachineComponent::DrumMachineComponent()
     viewSwitch_.setComponentID("drumViewSwitch");
     viewSwitch_.setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");
     viewSwitch_.setArrowsSelect(false); // Left/Right walk the header; the arrows must not open the piano roll
+    viewSwitch_.setGlidesSelection(true);
+    viewSwitch_.setSegmentGlyph(0, synth::theme::Glyph::ViewDrumGrid);
+    viewSwitch_.setSegmentGlyph(1, synth::theme::Glyph::ViewNotes);
+    moreButton_ = std::make_unique<HeaderMoreButton>();
+    addChildComponent(*moreButton_);
+    moreButton_->setComponentID("drumHeaderMore");
+    moreButton_->fill = [this](juce::PopupMenu& menu) { fillMoreMenu(menu); };
     viewSwitch_.setSelectedIndex(0, juce::dontSendNotification);
     viewSwitch_.onChange = [this](int index) {
         if (index == 1 && clipId_.isValid() && onPianoRollRequested)

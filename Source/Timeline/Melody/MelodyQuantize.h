@@ -1,5 +1,6 @@
 // Turns cut notes into melody notes in clip-relative beats: pitch to the nearest semitone as sung, or snapped to a key
-// with starts and ends snapped to a grid. Pure; no document types.
+// with starts and ends snapped to a grid; the take's own tuning is taken out first (TakeTuning.h). Pure; no document
+// types.
 #pragma once
 
 #include "Music/MusicalScale.h"
@@ -17,7 +18,8 @@ struct MelodyOptions {
     std::optional<MusicalScale> key; // SnapToKey only; empty means "detect it from the notes"
     double gridBeats = 0.25;         // SnapToKey only
     double secondsPerBeat = 0.5;
-    double lengthBeats = 4.0; // notes are clamped to 0..lengthBeats
+    double lengthBeats = 4.0;        // notes are clamped to 0..lengthBeats
+    double transposeSemitones = 0.0; // what playback adds to the analysed audio (a clip's pitch shift)
 };
 
 struct MelodyNote {

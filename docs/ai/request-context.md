@@ -9,6 +9,7 @@ A request used to carry the whole patch. On a big project most of it is channel 
 A track stays **expanded** when:
 
 - the request names it: its macro name appears as a whole word, ignoring case ("make the bass wobble" names `Bass`; "bassoon" does not);
+- it is the only track of a role the user asked for: "make the bass darker" opens `Reese Bass` when no other track is a bass. The role words are bass, drums, pad, lead and stabs, as whole words (`Source/AI/RequestTracks.cpp`). A word that fits two tracks opens neither, so the assistant still asks for the name. A track's exact name wins over its role (with `Bass` and `Reese Bass`, "the bass" is `Bass`), "bass drum" asks for the drums, and only the user's own words count, not the context blocks the chat adds;
 - a selected node is a member of it or of a macro inside it;
 - a [pinned](chat-pins.md) track, clip, card or control is in it;
 - it is an ancestor or descendant of an expanded macro.

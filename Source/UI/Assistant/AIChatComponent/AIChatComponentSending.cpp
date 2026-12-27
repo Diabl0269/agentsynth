@@ -124,6 +124,12 @@ void AIChatComponent::sendButtonClicked() {
     cardReply_->drop();     // the quote moves into the message it is sent with
     selection_->armChips(); // and so does the selection the chips show
     sendRequest(wordReplies_->armChips(field), true, replyTo);
+    if (!isWaitingForResponse)
+        return;
+    typed_ = std::make_shared<ChatNotice>(); // as typed, for a Cancel to put back
+    typed_->resendText = field;
+    typed_->resendReplyId = replyTo;
+    typed_->resendWords = wordReplies_->snapshot();
 }
 
 // `replyTo` is the id of the card this request is asked on top of, or 0. Everything below that routes reads `text`
@@ -137,6 +143,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     editWatch_->beginRequest();
     selection_->beginRequest();
     lastRequestText_ = text;
+    typed_.reset();
     cardReply_->setAnchor(replyTo);
     // One input, one kind of answer. With a timeline wired in, a message that asks for a change
     // (the classifier below; always on a hosted provider, which has no free-text chat) asks for an
@@ -155,7 +162,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
 
     // A song or a question asked while signed out is not sent: the chat asks to sign in and keeps the request.
-    if (askToSignInFirst(text, question))
+    if (askToSignInFirst(text, question, addBubble))
         return;
 
     // A message is going out to the assistant (usage statistics count requests, never their text).
@@ -310,19 +317,13 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // that one can run on a provider worker thread and only has aiService.chatHistory
         // (unsplit text+plan), not this component's own text/planJson-split `messages`.
         saveCurrentConversationLocally();
-    } else if (auto notice = noticeFor(error)) {
+    } else {
+        auto notice = noticeFor(error);
         recordFailure(turn, error.message);
         if (blank || dropped)
             notice->reason = dropped ? "The request was dropped" : "The answer came back empty";
         editWatch_->keepRequest(*notice);
         pushNotice(std::move(notice), elapsed);
-    } else {
-        // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
-        // prefixing those again read "Error: Error: ..." in the bubble.
-        const auto& text = error.message;
-        recordFailure(turn, text);
-        messages.push_back({"assistant", text.startsWith("Error: ") ? text : "Error: " + text, ""});
-        messages.back().responseMs = elapsed;
     }
 
     const int top = viewport.getViewPositionY();

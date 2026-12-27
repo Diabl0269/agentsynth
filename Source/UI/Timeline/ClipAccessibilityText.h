@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Timeline/ClipPitch.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -47,6 +48,8 @@ inline juce::String describeClipForAccessibility(const synth::Clip& clip, const 
         };
         if (clip.gainDb != 0.0)
             text += ", gain " + juce::String(clip.gainDb, 1) + " dB";
+        if (clip.pitchSemitones != 0.0)
+            text += ", pitch " + synth::clipPitchSpeech(clip.pitchSemitones);
         const auto bend = [](double curve) { // "curved +40%", like the curve dot's readout
             const int percent = (int)std::lround(curve * 100.0);
             return percent == 0 ? juce::String()

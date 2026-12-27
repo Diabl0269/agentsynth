@@ -110,7 +110,9 @@ const std::vector<Row>& rows() {
              "timelineClipFadeInCurveUp",
              "timelineClipFadeInCurveDown",
              "timelineClipFadeOutCurveUp",
-             "timelineClipFadeOutCurveDown"},
+             "timelineClipFadeOutCurveDown",
+             "timelineClipPitchUp",
+             "timelineClipPitchDown"},
             panel(kEditVerb));
         add({"timelineClipPrevious", "timelineClipNext", "timelineClipAbove", "timelineClipBelow", "timelineClipOpen"},
             panel(kNavigation));

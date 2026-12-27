@@ -231,16 +231,16 @@ every tooltip under the pane starts with a capital and has no em dash or double 
 
 ## Notices
 
-A failed song build says so in its own build card, not in a notice. When a request cannot go through, one notice stands where the reply would be (`AIChatNotice.h/.cpp`; what picks it and
+A failed song build says so in its own build card, not in a notice ([Build again](song-steps.md#build-again)). Every other request that cannot go through leaves one notice where the reply would be (`AIChatNotice.h/.cpp`; what picks it and
 what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with no blame and no em dash.
 
 | Notice | When | Buttons |
 |---|---|---|
 | Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
-| Sign in to continue | a question typed while signed out (held, not sent; no price and nothing about creating), or the hosted service answers `Auth` | Sign in |
+| Sign in to continue | a question typed while signed out (held, not sent; no price and nothing about creating), or the hosted service answers `Auth` or `TrialExhausted` (the small line then says the free trial is used up); takes the keyboard | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
-| That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| That request did not go through | every other failure: a standard line for a hosted `Network`, `Server`, `RateLimit` or capacity, and the provider's own words (without "Error:") for the rest and for a local provider (theme `warning`) | Try again, which takes the keyboard |
 | No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
 - Songs, builds and questions are not sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
@@ -250,8 +250,11 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 - Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
   (`ChatCrossFade.h`, through `FadeVisibility`).
 - Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
-- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` and "No answer"
-  are notices for every provider.
+- `noticeFor` names every `AIErrorKind` with no default, so a new kind does not compile until it has a next step. A new kind is
+  also added to `AIChatNoAnswerTest.EveryErrorKindLeavesANextStepButton`.
+- A resend (Try again, or the send after sign-in) adds no second user bubble, sends one request, and keeps the reply target,
+  quoted words and selection.
+- Cancel puts the typed words, with their reply and word chips, back into the request field if it is still empty.
 
 ## Follow-ups
 

@@ -8,6 +8,7 @@
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -147,7 +148,7 @@ void ModulatorRateLine::paintOverChildren(juce::Graphics& g) {
     if (hz_->isVisible()) {
         g.setColour(synth::theme::themeOf(*this).colors.textPrimary.withMultipliedAlpha(hz_->getAlpha()));
         g.setFont(juce::Font(juce::FontOptions(kReadoutFontSize)));
-        g.drawText(hz_->getTextFromValue(hz_->getValue()), readout_, juce::Justification::centredRight, false);
+        g.drawText(hz_->getTextFromValue(drawnValueOf(*hz_)), readout_, juce::Justification::centredRight, false);
     }
     for (juce::Component* c : std::initializer_list<juce::Component*>{&note_, hz_.get()})
         if (c->isVisible())

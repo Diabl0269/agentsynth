@@ -14,6 +14,7 @@
 #include "OnCardSurface.h"
 #include "UI/Graph/CardBody/CardBodyRaise.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/NeighbourPreview/NeighbourPreview.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/NonModalLabel.h"
@@ -195,11 +196,8 @@ public:
     juce::Rectangle<int> getLaneDrawnSlotForTest() const noexcept { return drag_.lane.drawnSlot; }
     // ---- The card's width (CardLayoutOnCardEditorWidth.cpp) ----------------------------------------------
     /** The edge handle on the card's right edge. */
-    /** Draws the card `widthChange` wider the way a drag preview does, with nothing written. */
-    void previewWidthForTest(int widthChange) {
-        beginWidthPreview();
-        previewWidth(widthChange);
-    }
+    /** Draws the card `widthChange` wider the way a drag of its edge does, with nothing written. */
+    void previewWidthForTest(int widthChange) { glideShapeTo(shapeAtWidth(cardWidthNow() + widthChange)); }
     EdgeResizeHandle* getWidthHandleForTest() const;
     /** The step a drag in progress would write on release, or 0 when no width drag is live. */
     double getWidthDragStepForTest() const noexcept { return widthDrag_.active ? widthDrag_.step : 0.0; }
@@ -218,6 +216,8 @@ public:
     bool sendEscapeToDragForTest();
     /** Lands every glide and fade at once (no frame arrives headless). */
     void finishMotionForTest();
+    /** Ends the shrinking pictures: a waiting hide is written and its glide begins. */
+    void finishShrinkForTest();
     /** Puts the glide in flight at `elapsedMs` since it began, as a frame would; nothing when none runs. */
     void stepGlideForTest(float elapsedMs) {
         if (glideFrame_)
@@ -257,6 +257,12 @@ private:
         int drawnLane = -1;             ///< The lane the last valid preview drew wider, by grid index.
         juce::Rectangle<int> drawnSlot; ///< Its slot as drawn then, in grid coordinates.
     };
+    /** A place among the controls of a group that arranges itself (CardRowFlow): how many others come before it. */
+    struct FlowSpot {
+        int section = -1;
+        int slot = 0;
+        bool operator==(const FlowSpot&) const = default;
+    };
     struct Drag {
         int cell = -1;
         bool pressed = false;
@@ -275,6 +281,7 @@ private:
         std::map<juce::String, juce::Rectangle<int>> keyBaseline; // every group title and view at the press
         std::map<juce::String, juce::Rectangle<int>> keyShown;    // where each of them is heading
         LaneDrag lane;
+        FlowSpot flow; // the place the preview shows now, on a face that arranges itself
     };
 
     // ---- Session and sync (CardLayoutOnCardEditor.cpp) -----------------------------------------
@@ -295,6 +302,11 @@ private:
     void animateRestore(const std::vector<OnCardCell>& before,
                         const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
                         const juce::Image& beforeImage, bool rebuilt);
+    struct HeldFrom {
+        std::vector<OnCardCell> cells;
+        std::map<juce::String, juce::Rectangle<int>> shapes;
+    };
+    HeldFrom heldFrom_; ///< Where all was drawn before a held write that changed the card's width.
     void rememberGroupShapes();
     void rememberCardImage();
     void reconcileOutlines();
@@ -322,6 +334,16 @@ private:
     void dragTo(const juce::MouseEvent& e);
     void releaseOn(const juce::MouseEvent& e);
     void moveCellTo(int cell, juce::Rectangle<int> rect);
+    // ---- A face that arranges itself (CardLayoutOnCardEditorFlowDrag.cpp) --------------------------
+    bool isFlowSection(int section) const;
+    juce::Rectangle<int> flowAreaOf(int section) const;
+    FlowSpot flowSpotAt(juce::Point<int> pointer) const;
+    FlowSpot flowSpotOf(int cell) const;
+    juce::StringArray flowNeighbourAfter(int cell, FlowSpot spot) const;
+    std::optional<CardLayout> withFlowMove(int cell, FlowSpot spot) const;
+    void dragFlowTo(juce::Point<int> pointer);
+    void commitFlowMove(int cell, const CardLayout& layout, FlowSpot spot);
+    void moveFlowByKey(const juce::String& key, int direction);
     void cancelDrag();
     void endDrag();
     void setHideZoneShown(bool shown);
@@ -370,6 +392,8 @@ private:
         double ms = 160.0;
         bool easeIn = false;
     };
+    void addShapeMoves(std::vector<Move>& moves, const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
+                       double ms) const;
     void startGlide(std::vector<Move> moves);
 
     /** The neighbours of a dragged control glide aside as the preview plans them: one Move per cell on the
@@ -476,8 +500,6 @@ private:
     int laidOutContentWidth() const;
     /** A glide key sent towards `want` during a drag, from where it is drawn. */
     void glideKeyTo(const juce::String& key, juce::Rectangle<int> want);
-    void beginWidthPreview();
-    void previewWidth(int widthChange);
     void previewLaneChrome(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
     void previewCardGrowth(int dw, int dh, int gridBottom, const std::map<juce::String, juce::Rectangle<int>>& wanted);
     juce::Rectangle<int> laneContentRect(juce::Rectangle<int> stood, int widthChange, int heightChange,
@@ -562,12 +584,41 @@ private:
     void beginWidthDrag();
     void dragWidthBy(int deltaPx);
     void endWidthDrag();
+    void cancelWidthDrag();
     void showWidthGuide();
-    void paintWidthGuide(juce::Graphics& g) const;
     void stepWidth(int direction);
     void resetWidth();
     void writeWidthStep(std::optional<double> step);
     CardLayout fitWidthStep(CardLayout layout) const;
+
+    // ---- The card at another width, live (CardLayoutOnCardEditorWidthGlide.cpp) ------------------
+    /** Where the card and everything on it stands. */
+    struct CardShape {
+        struct Part {
+            juce::Component::SafePointer<juce::Component> component;
+            juce::Rectangle<int> bounds;
+            bool visible = false;
+        };
+        juce::Rectangle<int> card;
+        std::vector<Part> parts;
+        std::vector<OnCardCell> cells;
+    };
+    CardShape readShape() const;
+    static constexpr const char* kCardKey = "card";            ///< The card's own edge, as a glide key.
+    static constexpr const char* kLineKey = "item:line:";      ///< The line left of a column (+ section id).
+    static constexpr const char* kRowTitleKey = "item:title:"; ///< A row section's title (+ section id).
+    void holdCard();
+    /** The card as `layOut` lays it out, read; `undo` puts the plan back before it is laid out at rest again. */
+    CardShape readLaidOut(const std::function<void()>& layOut, const std::function<void()>& undo = {});
+    CardShape shapeWithFlowMove(int cell, FlowSpot spot);
+    CardShape shapeAtWidth(int width);
+    void placeShape(const CardShape& from, const CardShape& to, float t);
+    void glideShapeTo(const CardShape& to);
+    void dropGlide();
+    std::optional<juce::Rectangle<int>> unwrittenFrom() const;
+    void showNeighboursAt(juce::Point<int> size);
+    void settleNeighbours();
+    void writeFromHome(const std::function<void()>& write);
 
     // ---- Preset and Apply to (CardLayoutOnCardEditorScope.cpp) -----------------------------------
     juce::PopupMenu buildApplyToMenu() const;
@@ -581,6 +632,9 @@ private:
     // ---- Controls: Shared | Separate (CardLayoutOnCardEditorTimeTempo.cpp) -----------------------
     void refreshTimeTempo();
     void chooseTimeTempo(int index);
+    /** The bar's Rows / Columns switch (CardLayoutOnCardEditorArrange.cpp). */
+    void refreshArrangement();
+    void arrangeAs(FaceArrangement wanted);
     bool hasSyncLooks() const;
     juce::RangedAudioParameter* syncParameter() const;
     void rememberSync();
@@ -632,14 +686,19 @@ private:
     ReorderFramePump hideZonePump_{*this};
     juce::OwnedArray<CardLayoutOutline> outlines_;
     std::unique_ptr<EdgeResizeHandle> widthHandle_; ///< The card's right edge: drag, arrows and Return set its width.
-    /** A width drag: the card's width at the press, the width the pointer asks for, the step that snaps to. */
+    /** A width drag: the card as it stood at the press, the width the pointer asks for, the step that snaps to and
+     *  the width shown for it. */
     struct WidthDrag {
         bool active = false;
         int start = 0;
         int wanted = 0;
         double step = 0.0;
+        int shownWidth = 0;
+        CardShape press;
     };
     WidthDrag widthDrag_;
+    CardLayoutDropChip widthTag_; ///< Names the step while the edge is held.
+    synth::ui::FadeVisibility widthTagFade_{&widthTag_};
     bool fitWidthOnWrite_ = true;                          ///< False while a write sets the width itself.
     juce::OwnedArray<CardLayoutGroupHandle> groupHandles_; ///< One per titled group that can move or be renamed.
     NonModalLabel renameLabel_;                            ///< The inline title editor, over the group's title.
@@ -727,7 +786,9 @@ private:
     bool forceAnimateForTest_ = false;
     juce::Rectangle<int> cardRest_; ///< The card's laid-out bounds while it is drawn at others (drawCardAt).
     bool cardHeld_ = false;
-    bool sizingCard_ = false; ///< Our own setBounds on the card is running.
+    bool sizingCard_ = false;    ///< Our own setBounds on the card is running.
+    bool measuringCard_ = false; ///< The card is laid out at a size nobody will see, and put back.
+    NeighbourPreview neighbours_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardLayoutOnCardEditor)
 };

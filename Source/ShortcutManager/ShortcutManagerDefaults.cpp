@@ -332,6 +332,10 @@ void ShortcutManager::addClipLevelDefaultBindings() {
     bindings["timelineClipFadeInCurveDown"] = juce::KeyPress(juce::KeyPress::downKey, shiftAlt, 0);
     bindings["timelineClipFadeOutCurveUp"] = juce::KeyPress(juce::KeyPress::upKey, ctrlAlt, 0);
     bindings["timelineClipFadeOutCurveDown"] = juce::KeyPress(juce::KeyPress::downKey, ctrlAlt, 0);
+    // Cmd+Up / Down (Ctrl off the Mac): an audio clip's pitch a semitone up or down. The Alt arrow chords belong to the
+    // track moves and the fades.
+    bindings["timelineClipPitchUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0);
+    bindings["timelineClipPitchDown"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0);
     // Shift+Opt+R / N: an audio clip's two process verbs (Reverse, Normalize), free everywhere in the app.
     bindings["timelineClipReverse"] =
         juce::KeyPress('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);

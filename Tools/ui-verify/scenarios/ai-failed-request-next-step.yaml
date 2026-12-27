@@ -1,0 +1,68 @@
+# Every failed request offers the next step (docs/ai/chat-component.md, Notices; docs/ai/song-steps.md#build-again).
+#
+# Check 1: signed out with the free trial used up, a request ends in a Sign in button; signing in sends it by itself.
+# Check 2: with no connection the notice has Try again, and pressing it gets the same request answered.
+# Check 3: a cancelled song build offers Build again with its price, and pressing it builds again.
+#
+# `aiServer` stands in for the hosted service (no network); `accountUsage` sets the account.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat redraws its bubbles whole; the proofs are the buttons and the glides"}
+save_project: ai failed request next step
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: trial}
+  - accountUsage: {state: signedOut}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the bass darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - glide: {name: trial-notice-arrives, do: {key: {keys: return}}}
+  - expect: {id: noticePrimary, contains: {text: "Sign in"}, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: trial-used-up-sign-in}
+  - aiServer: {mode: ok, text: "I turned the filter cutoff down, so the bass is darker now."}
+  - glide: {name: sign-in-sends-it, do: {accountUsage: {state: free, used: 0}}}
+  - wait: {settleMs: 2000}
+  - expect: {id: noticePrimary, exists: false, within_ms: 4000}
+  - mark: {check: 1, name: signed-in-answered}
+  - aiServer: {mode: network}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the lead brighter"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: noticePrimary, contains: {text: "Try again"}, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: no-connection-try-again}
+  - aiServer: {mode: ok, text: "I opened the filter a little, so the lead is brighter now."}
+  - glide: {name: retry-with-return, do: {key: {keys: return}}}
+  - wait: {settleMs: 2000}
+  - expect: {id: noticePrimary, exists: false, within_ms: 4000}
+  - mark: {check: 2, name: same-request-answered}
+  - aiServer: {mode: ok}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make me a dark techno song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: planBuildButton, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - click: {id: planBuildButton}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - glide: {name: build-again-fades-in, do: {click: {id: "Cancel song build"}}}
+  - expect: {id: songBuildAgain, showing: true, within_ms: 4000}
+  - expect: {id: songBuildAgain, contains: {text: "Build again"}}
+  - expect: {id: songBuildAgain, contains: {tooltip: "Spend 7 uses"}}
+  - hover: {id: songBuildAgain}
+  - wait: {settleMs: 1500}
+  - mark: {check: 3, name: cancelled-build-again}
+  - click: {id: songBuildAgain}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: building-again}

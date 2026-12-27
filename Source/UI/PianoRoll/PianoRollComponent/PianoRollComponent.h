@@ -45,13 +45,12 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // the doc exactly once on mouse-up via AppUndoManager::recordTimelineChange, so a multi-note
 // move/resize/velocity-scrub/delete is ONE undo step however many notes it touches.
 //
-// The roll owns its OWN horizontal (beatToX/xToBeat) and vertical (yForPitch/pitchForY) mapping,
-// independent of the panel-wide TimelineViewState (consulted only for the shared snap division) and
-// of the panel-wide TimelinePlayheadOverlay (this class implements
-// TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead instead); the full
-// coordinate-system contract is in PianoRollComponent.cpp. Notes are clip-relative in the doc (MidiNote::startBeat);
-// every doc read/write here converts to absolute beats via clip->startBeat and back. Gesture table:
-// docs/timeline/piano-roll.md#select-tool-gestures.
+// The roll owns its OWN horizontal (beatToX/xToBeat) and vertical (yForPitch/pitchForY) mapping, independent of the
+// panel-wide TimelineViewState (consulted only for the shared snap division) and of the panel-wide
+// TimelinePlayheadOverlay (this class implements TimelinePlayheadOverlay::LocalPlayheadClient to draw its own playhead
+// instead) — see PianoRollComponent.cpp for the full coordinate-system contract every unit in this directory shares.
+// Notes are clip-relative in the doc (MidiNote::startBeat); every doc read/write here converts to absolute beats via
+// clip->startBeat and back. Gesture table: docs/timeline/piano-roll.md#select-tool-gestures.
 namespace synth::ui {
 
 class PianoRollVelocityLane; // UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
@@ -63,6 +62,7 @@ class EdgeScrollTimer;       // UI/Timeline/EdgeScrollTimer.h
 class ClipLoopPreview;       // UI/Layout/ClipLoopPreview.h
 class HearNotes;             // UI/Layout/HearNotes.h
 
+class HeaderMoreButton;
 class PianoRollComponent
     : public juce::Component
     , public juce::TooltipClient
@@ -75,11 +75,10 @@ public:
     // The scale-assist panel's fixed width when open, carved from the LEFT of the keys column —
     // see leftGutterWidth() and PianoRollComponent.cpp's coordinate-system contract.
     static constexpr int kScalePanelWidth = 170;
-    // The CHIP TOOLBAR row's height — the roll's own chrome strip, at the very top of its rect and
-    // ABOVE the ruler band (see setRulerBandHeight and the layout note in resized()). Named as its own
-    // constant, and the single place the row's height is decided, because more context toolbars are
-    // expected here: adding one is a second `removeFromTop` in the one carve-up, not a hunt through
-    // every y-coordinate in the file.
+    // The CHIP TOOLBAR row's height — the roll's own chrome strip, at the very top of its rect and ABOVE the ruler band
+    // (see setRulerBandHeight and the layout note in resized()). Named as its own constant, and the single place the
+    // row's height is decided, because more context toolbars are expected here: adding one is a second `removeFromTop`
+    // in the one carve-up, not a hunt through every y-coordinate in the file.
     static constexpr int kToolbarHeight = 20;
     // Default vertical zoom, and its clamps (Cmd+Shift+wheel scales it — see mouseWheelMove).
     static constexpr double kPixelsPerSemitone = 10.0;
@@ -92,9 +91,8 @@ public:
     static constexpr double kMinNoteLengthBeats = 0.0625;
     // Resize handle zone at a note's right edge, in px (no left-edge resize in v1).
     static constexpr int kResizeZonePx = 5;
-    // Local playhead line: same width/strip margin the panel overlay uses, so the line reads as one
-    // stroke across the ruler and the roll.
-    // canvasTop()/setRulerBandHeight()/getRulerBandHeight() — see PianoRollEditTools.cpp.
+    // Local playhead line: same width/strip margin the panel overlay uses, so the line reads as one stroke across the
+    // ruler and the roll. canvasTop()/setRulerBandHeight()/getRulerBandHeight() — see PianoRollEditTools.cpp.
     int canvasTop() const noexcept;
     // The y where the note canvas ends: the component's bottom, less the velocity strip when shown.
     int canvasBottom() const noexcept;
@@ -127,13 +125,11 @@ public:
     // Cmd+Shift+wheel  -> vertical zoom (pixels per semitone) around the pitch under the cursor
     // Shift+wheel / trackpad deltaX -> horizontal scroll
     // plain wheel      -> vertical (pitch) scroll
-    // Nothing bubbles to the panel: the roll's zoom/scroll are its own, so the shared
-    // TimelineViewState must not move when the wheel lands here. See PianoRollMouse.cpp for the
-    // full per-branch contract.
+    // Nothing bubbles to the panel: the roll's zoom/scroll are its own, so the shared TimelineViewState must not move
+    // when the wheel lands here. See PianoRollMouse.cpp for the full per-branch contract.
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
-    // Trackpad pinch: plain = horizontal and vertical zoom around the pinch point, Shift or Option =
-    // vertical only, Cmd = horizontal only — the same mapping TimelinePanelComponent::mouseMagnify
-    // binds for the lanes.
+    // Trackpad pinch: plain = horizontal and vertical zoom around the pinch point, Shift or Option = vertical only, Cmd
+    // = horizontal only — the same mapping TimelinePanelComponent::mouseMagnify binds for the lanes.
     void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
     // Hover-only work: the Split tool's cut-position preview and the Select tool's resize-zone
     // cursor — see PianoRollMouse.cpp for the state-change gating that keeps this free while idle.
@@ -207,8 +203,7 @@ public:
     // ---- Note colouring & scale context ----
 
     // The per-pitch-class colour overrides (NoteColour.h) a note's fill is resolved through. See
-    // synth::ui::resolveNoteColour for the precedence (out-of-scale beats an override beats the
-    // theme default).
+    // synth::ui::resolveNoteColour for the precedence (out-of-scale beats an override beats the theme default).
     void setNoteColourOverrides(const synth::ui::NoteColourOverrides& overrides);
 
     // The scale the grid checks notes/rows against — `isInScale` empty means no scale at all; see
@@ -310,6 +305,8 @@ public:
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
     void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip); // the drum view's, so both match
+    std::pair<int, int> headerRestWidths() const; // the header after the switch: full, and narrowed but whole
+    HeaderMoreButton& getMoreButton() noexcept { return *moreButton_; }
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
@@ -683,7 +680,8 @@ private:
     int clampedVelocityLaneHeight(int desiredHeight) const noexcept;
     void onVelocityLaneResized(int desiredHeight);
     void onVelocityLaneResizeCommitted(int desiredHeight);
-    void layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas, bool showCaption);
+    void layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas, bool showCaption,
+                                bool shown);
     void commitVelocities(const std::vector<std::pair<synth::NoteId, int>>& targets);
     std::vector<synth::NoteId> velocityTargetIds() const;
     void syncVelocityValueBox();
@@ -714,9 +712,8 @@ private:
     juce::Rectangle<int> playheadStripFor(int x) const noexcept;
 
     TimelineViewState& viewState_; // shared: SNAP ONLY (see the class comment)
-    // The roll's own zoom/scroll. Reuses TimelineViewState purely for its clamped
-    // zoomAroundX/scrollBeats math; its x origin is the GRID's left edge, which beatToX/xToBeat
-    // offset by leftGutterWidth().
+    // The roll's own zoom/scroll. Reuses TimelineViewState purely for its clamped zoomAroundX/scrollBeats math; its x
+    // origin is the GRID's left edge, which beatToX/xToBeat offset by leftGutterWidth().
     TimelineViewState rollView_;
     double pixelsPerSemitone_ = kPixelsPerSemitone;
 
@@ -985,6 +982,10 @@ private:
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;
     std::array<std::unique_ptr<PianoRollHeaderChip>, 10> headerChips_; // indexed by HeaderButtonId - 1
     std::unique_ptr<CardSegmentedSwitch> viewSwitch_;
+    std::unique_ptr<HeaderMoreButton> moreButton_;
+    void layoutHeaderControls(juce::Rectangle<int> header, juce::Rectangle<int>& canvas, bool narrow);
+    void fillMoreMenu(juce::PopupMenu& menu);
+    juce::Rectangle<int> menuAnchor(juce::Rectangle<int> chip) const; // the More button's for a chip off the header
     juce::String announcedValueText_;
     bool focusRingForced_ = false;
     void addTestModeProbe();

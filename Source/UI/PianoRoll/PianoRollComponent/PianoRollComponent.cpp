@@ -66,6 +66,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/Layout/PointerState.h"

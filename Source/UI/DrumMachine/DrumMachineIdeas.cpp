@@ -3,6 +3,7 @@
 // right, and outlines the cells that changed.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/HeaderMoreButton.h"
 
 #include "DrumIdeasPanel.h"
 
@@ -99,14 +100,17 @@ void DrumMachineComponent::openIdeasPanel() {
         hook(std::move(panel));
         return;
     }
-    synth::ui::launchPopover(std::move(panel), ideasButton_.getScreenBounds(), &ideasButton_,
-                             {.trigger = &ideasButton_});
+    // A narrow header has Ideas in its More menu: the panel then comes out of that button.
+    juce::Button& anchor = ideasButton_.getWidth() > 0 ? static_cast<juce::Button&>(ideasButton_) : *moreButton_;
+    synth::ui::launchPopover(std::move(panel), anchor.getScreenBounds(), &anchor, {.trigger = &anchor});
 }
 
 void DrumMachineComponent::focusIdeasButton() {
     ++ideasFocusReturns_;
-    if (ideasButton_.isShowing()) // the editor may have gone from the screen with the panel still open
-        ideasButton_.grabKeyboardFocus();
+    // In a narrow header the panel came out of the More button, so focus goes back there.
+    juce::Component& opener = ideasButton_.getWidth() > 0 ? static_cast<juce::Component&>(ideasButton_) : *moreButton_;
+    if (opener.isShowing()) // the editor may have gone from the screen with the panel still open
+        opener.grabKeyboardFocus();
 }
 
 void DrumMachineComponent::announce(const juce::String& text) {

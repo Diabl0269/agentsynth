@@ -6,6 +6,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 #include "UI/Theme/ReadableText.h"
 
 #include <limits>
@@ -23,6 +24,10 @@ constexpr double kDotGlideMs = 140.0; // a word glides aside for (or back from) 
 constexpr double kDotGlideReducedMs = 80.0;
 constexpr double kFillGlideMs = 160.0; // the chosen segment's fill slides to the new choice
 constexpr double kFillFadeReducedMs = 80.0;
+constexpr double kCompactFadeMs = 140.0;
+constexpr double kHoverFadeMs = 90.0;
+constexpr float kHoverWash = 0.07f; // how much of the text colour a hovered segment takes
+constexpr float kGlyphSize = 14.0f;
 constexpr float kChosenAccentMix = 0.16f;  // how much accent the chosen segment's fill takes from the surface
 constexpr int kLabelTextInset = 4;         // the look-and-feel's own inset on each side of a button's label
 constexpr int kRingClear = 4;              // from a tight strip's end to its outer words, clear of its ring
@@ -60,7 +65,91 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
         };
         addAndMakeVisible(segment);
     }
+    glyphs_.resize((size_t)segments_.size());
     setLabelClearRight(0);
+}
+
+void CardSegmentedSwitch::setSegmentGlyph(int index, synth::theme::Glyph glyph) {
+    if (index >= 0 && index < segments_.size())
+        glyphs_[(size_t)index] = glyph;
+}
+
+void CardSegmentedSwitch::setCompact(bool compact) {
+    if (compact_ == compact)
+        return;
+    compact_ = compact;
+    const float target = compact ? 1.0f : 0.0f;
+    const float from = compactNow_;
+    if (!glides()) {
+        compactGlide_.stop();
+        compactNow_ = target;
+        repaint();
+        return;
+    }
+    compactGlide_.start(
+        vblank_, motionMs(kCompactFadeMs, kDotGlideReducedMs), easeOutCubic,
+        [this, from, target](float t) {
+            compactNow_ = from + t * (target - from);
+            repaint();
+        },
+        [this, target] { compactNow_ = target; });
+}
+
+void CardSegmentedSwitch::slideFrom(int index) {
+    if (index < 0 || index >= segments_.size() || index == selected_ || selected_ < 0)
+        return;
+    fillGlide_.stop();
+    fillNow_ = {(float)index, 1.0f};
+    moveFill();
+}
+
+void CardSegmentedSwitch::setHovered(int index) {
+    if (index >= 0 && (!isSegmentEnabled(index) || !isEnabled()))
+        index = -1;
+    if (hovered_ == index)
+        return;
+    hovered_ = index;
+    const float target = index >= 0 ? 1.0f : 0.0f;
+    if (index >= 0 && index != hoverShown_) {
+        hoverShown_ = index;
+        hoverNow_ = 0.0f;
+    }
+    const float from = hoverNow_;
+    if (!glides()) {
+        hoverGlide_.stop();
+        hoverNow_ = target;
+        repaint();
+        return;
+    }
+    hoverGlide_.start(
+        vblank_, kHoverFadeMs, easeOutCubic,
+        [this, from, target](float t) {
+            hoverNow_ = from + t * (target - from);
+            repaint();
+        },
+        [this, target] { hoverNow_ = target; });
+}
+
+void CardSegmentedSwitch::mouseMove(const juce::MouseEvent& e) { setHovered(segmentAt(e.getPosition())); }
+void CardSegmentedSwitch::mouseEnter(const juce::MouseEvent& e) { setHovered(segmentAt(e.getPosition())); }
+void CardSegmentedSwitch::mouseExit(const juce::MouseEvent&) { setHovered(-1); }
+
+// A picture has no words to read, so the hovered segment's word leads the tooltip.
+juce::String CardSegmentedSwitch::getTooltip() {
+    const auto tip = juce::SettableTooltipClient::getTooltip();
+    if (!compact_ || hovered_ < 0)
+        return tip;
+    return segments_[hovered_]->getButtonText() + (tip.isEmpty() ? juce::String() : ". " + tip);
+}
+
+juce::Rectangle<float> CardSegmentedSwitch::segmentArea(float position) const {
+    const int low = juce::jlimit(0, segments_.size() - 1, (int)position);
+    const int high = juce::jmin(low + 1, segments_.size() - 1);
+    const float t = juce::jlimit(0.0f, 1.0f, position - (float)low);
+    const auto a = segments_[low]->getBounds().toFloat();
+    const auto b = segments_[high]->getBounds().toFloat();
+    return {a.getX() + t * (b.getX() - a.getX()), a.getY(), a.getWidth() + t * (b.getWidth() - a.getWidth()),
+            a.getHeight()};
 }
 
 void CardSegmentedSwitch::setSegmentEnabled(int index, bool enabled) {
@@ -179,9 +268,12 @@ void CardSegmentedSwitch::paint(juce::Graphics& g) {
     const auto unchosenTitleColour =
         synth::theme::nudgeToContrast(theme.colors.textMuted, {theme.colors.surface, theme.colors.surfaceHi},
                                       synth::theme::kReadableTextContrast + 0.1);
-    for (auto* segment : segments_) {
-        segment->setColour(juce::TextButton::textColourOffId, unchosenTitleColour);
-        segment->setColour(juce::TextButton::textColourOnId, theme.colors.textPrimary);
+    for (int i = 0; i < segments_.size(); ++i) {
+        // A word gives way to its picture as the switch turns compact.
+        const float wordAlpha = glyphs_[(size_t)i].has_value() ? 1.0f - compactNow_ : 1.0f;
+        segments_[i]->setColour(juce::TextButton::textColourOffId, unchosenTitleColour.withMultipliedAlpha(wordAlpha));
+        segments_[i]->setColour(juce::TextButton::textColourOnId,
+                                theme.colors.textPrimary.withMultipliedAlpha(wordAlpha));
     }
     if (segments_.isEmpty() || fillNow_.alpha <= 0.0f)
         return;
@@ -191,14 +283,13 @@ void CardSegmentedSwitch::paint(juce::Graphics& g) {
     outline.addRoundedRectangle(inner, juce::jmax(0.0f, theme.metrics.pillRadius - border));
     g.saveState();
     g.reduceClipRegion(outline);
+    if (hoverShown_ >= 0 && hoverShown_ != selected_ && hoverNow_ > 0.0f) {
+        g.setColour(theme.colors.textPrimary.withAlpha(kHoverWash * hoverNow_));
+        g.fillRect(segmentArea((float)hoverShown_).getIntersection(inner));
+    }
     g.setColour(theme.colors.surface.interpolatedWith(theme.colors.accent, kChosenAccentMix)
                     .withMultipliedAlpha((isEnabled() ? 1.0f : 0.5f) * fillNow_.alpha));
-    // Between two segments while it slides, exactly one segment's bounds at rest.
-    const int left = juce::jlimit(0, segments_.size() - 1, (int)fillNow_.position);
-    const int right = juce::jmin(left + 1, segments_.size() - 1);
-    const auto area = AnimationDriver::lerpBounds(segments_[left]->getBounds(), segments_[right]->getBounds(),
-                                                  fillNow_.position - (float)left);
-    g.fillRect(area.toFloat().getIntersection(inner));
+    g.fillRect(segmentArea(fillNow_.position).getIntersection(inner));
     g.restoreState();
 }
 
@@ -275,6 +366,14 @@ void CardSegmentedSwitch::paintOverChildren(juce::Graphics& g) {
     g.drawRoundedRectangle(bounds.reduced(border * 0.5f), theme.metrics.pillRadius, border);
     for (int i = 1; i < segments_.size(); ++i) // a hairline between neighbours, none before the first
         g.fillRect((float)segments_[i]->getX(), border, border, bounds.getHeight() - 2.0f * border);
+    for (int i = 0; i < segments_.size() && compactNow_ > 0.0f; ++i) {
+        if (!glyphs_[(size_t)i].has_value())
+            continue;
+        const auto ink = i == selected_ ? theme.colors.textPrimary : theme.colors.textMuted;
+        synth::theme::paintGlyph(g, *glyphs_[(size_t)i],
+                                 segments_[i]->getBounds().toFloat().withSizeKeepingCentre(kGlyphSize, kGlyphSize),
+                                 ink.withMultipliedAlpha(compactNow_ * alpha));
+    }
     // The ring stands inside the border, one radius step in, so it never spills past the strip's outline. A strip too
     // narrow to pad its words has no room for that step: its ring lies over the border instead, curving a little less.
     if (tight_)

@@ -127,6 +127,10 @@ public:
     // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
     static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
                           int handleSize = kHandleSize);
+    // Where a clip's pitch tag is drawn: its bottom right, clear of the fade handles' row, so it does not move when
+    // they show. Only a volume line near silence or a fade bent far down reaches it. Empty when the clip is too small
+    // to hold it there.
+    static juce::Rectangle<int> pitchTagBounds(juce::Rectangle<int> clipRect, int tagWidth);
     // The fade handles are squares on top of the line's band, so a press where they meet takes the fade.
     static Handle handleAt(const Rects& rects, juce::Point<int> pos);
     // The line's height in a clip drawn in `clipRect`: -96 dB at the bottom, +36 at the top, kGainHitHeight / 2 in from

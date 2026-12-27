@@ -477,6 +477,10 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Bend Clip Fade Out Up";
     if (actionId == "timelineClipFadeOutCurveDown")
         return "Bend Clip Fade Out Down";
+    if (actionId == "timelineClipPitchUp")
+        return "Raise Audio Clip Pitch by a Semitone";
+    if (actionId == "timelineClipPitchDown")
+        return "Lower Audio Clip Pitch by a Semitone";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
     if (actionId == "pianoRollMidiFunctions")

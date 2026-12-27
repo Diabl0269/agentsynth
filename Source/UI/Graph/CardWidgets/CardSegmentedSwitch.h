@@ -3,6 +3,11 @@
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
+
+namespace synth::theme {
+enum class Glyph;
+}
 
 namespace synth::ui {
 
@@ -82,6 +87,21 @@ public:
     void stepDotGlideForTest(double ms) { dotGlide_.stepForTest(ms); }
     void setDotGlideOffScreenForTest(bool on) noexcept { dotGlideOffScreen_ = on; }
 
+    /** A picture standing for segment `index`'s word while the switch is compact. */
+    void setSegmentGlyph(int index, synth::theme::Glyph glyph);
+    /** Compact shows the segments' pictures in place of their words (a narrow header); the words stay the screen
+     *  reader's names and become the tooltip. Words and pictures cross-fade on screen. */
+    void setCompact(bool compact);
+    bool isCompact() const noexcept { return compact_; }
+    /** With setGlidesSelection: the fill slides from segment `index` to the chosen one, so an editor that takes over
+     *  from its sibling shows the choice moving. Off screen, or with animations off, it is already there. */
+    void slideFrom(int index);
+    int getHoveredSegment() const noexcept { return hovered_; }
+
+    juce::String getTooltip() override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseEnter(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
     void resized() override;
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -103,6 +123,10 @@ private:
         float position = 0.0f;
         float alpha = 0.0f;
     };
+    /** Whether a glide can be seen; otherwise a change lands at once. */
+    bool glides() const { return (isShowing() || dotGlideOffScreen_) && !animationsOff(); }
+    void setHovered(int index);
+    juce::Rectangle<float> segmentArea(float position) const;
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
@@ -118,6 +142,13 @@ private:
     bool tight_ = false;              ///< Too narrow to pad its words: the focus ring moves out over the border.
     bool arrowsSelect_ = true;
     bool upDownSelects_ = true;
+    std::vector<std::optional<synth::theme::Glyph>> glyphs_;
+    float compactNow_ = 0.0f; ///< 0 words, 1 pictures
+    bool compact_ = false;
+    int hovered_ = -1;
+    float hoverNow_ = 0.0f;
+    int hoverShown_ = -1; ///< the segment the hover wash is drawn on, kept while it fades out
+    AnimationDriver compactGlide_, hoverGlide_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };

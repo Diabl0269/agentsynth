@@ -200,17 +200,17 @@ inline std::pair<int, int> rangeFollowingRoot(int lo, int hi, int fromRoot, int 
     return {lo, std::min(127, lo + width)};
 }
 
-/** The major or natural minor key that best fits `weights` (how much each pitch class C..B sounds, e.g. summed note
- *  lengths), by correlation with the Krumhansl-Kessler key profiles; nullopt when nothing sounds. Ties go to the
- *  lower root, major before minor. */
-inline std::optional<MusicalScale> detectKey(const std::array<double, 12>& weights) {
+/** A major or natural minor key and how well it fits (a correlation, higher is better). */
+struct ScoredKey {
+    MusicalScale key;
+    double score = 0.0;
+};
+
+/** All 24 major and natural minor keys scored against `weights` (how much each pitch class C..B sounds, e.g. summed
+ *  note lengths) by correlation with the Krumhansl-Kessler key profiles; roots upward, major before minor. */
+inline std::array<ScoredKey, 24> scoreKeys(const std::array<double, 12>& weights) {
     static constexpr double kMajor[12] = {6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88};
     static constexpr double kMinor[12] = {6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17};
-    double total = 0.0;
-    for (double w : weights)
-        total += std::max(0.0, w);
-    if (total <= 0.0)
-        return std::nullopt;
 
     auto correlation = [&weights](const double* profile, int root) {
         double meanW = 0.0, meanP = 0.0;
@@ -231,19 +231,54 @@ inline std::optional<MusicalScale> detectKey(const std::array<double, 12>& weigh
         return dw > 0.0 ? num / std::sqrt(dw * dp) : 0.0;
     };
 
+    std::array<ScoredKey, 24> scored;
+    for (int root = 0; root < 12; ++root) {
+        scored[(size_t)(root * 2)] = {makeScale(root, scalePresetIndex("Major")), correlation(kMajor, root)};
+        scored[(size_t)(root * 2 + 1)] = {makeScale(root, scalePresetIndex("Natural Minor")),
+                                          correlation(kMinor, root)};
+    }
+    return scored;
+}
+
+/** The major or natural minor key that best fits `weights` (see scoreKeys); nullopt when nothing sounds. Ties go to the
+ *  lower root, major before minor. */
+inline std::optional<MusicalScale> detectKey(const std::array<double, 12>& weights) {
+    if (std::none_of(weights.begin(), weights.end(), [](double w) { return w > 0.0; }))
+        return std::nullopt;
     double best = -2.0;
     MusicalScale result;
-    for (int root = 0; root < 12; ++root) {
-        const double major = correlation(kMajor, root);
-        if (major > best + 1.0e-12) {
-            best = major;
-            result = makeScale(root, scalePresetIndex("Major"));
+    for (const auto& candidate : scoreKeys(weights)) {
+        if (candidate.score > best + 1.0e-12) {
+            best = candidate.score;
+            result = candidate.key;
         }
-        const double minor = correlation(kMinor, root);
-        if (minor > best + 1.0e-12) {
-            best = minor;
-            result = makeScale(root, scalePresetIndex("Natural Minor"));
-        }
+    }
+    return result;
+}
+
+/** Keys best first, detectKey's in front; of keys holding the same notes (a major and its relative minor) only the
+ *  better one is listed. Empty when nothing sounds. */
+inline std::vector<MusicalScale> rankKeys(const std::array<double, 12>& weights) {
+    const auto best = detectKey(weights);
+    if (!best.has_value())
+        return {};
+    const auto notesOf = [](const MusicalScale& key) {
+        int notes = 0;
+        for (int pitchClass = 0; pitchClass < 12; ++pitchClass)
+            notes |= key.contains(pitchClass) ? 1 << pitchClass : 0;
+        return notes;
+    };
+    auto scored = scoreKeys(weights);
+    std::stable_sort(scored.begin(), scored.end(),
+                     [](const ScoredKey& a, const ScoredKey& b) { return a.score > b.score; });
+    std::vector<MusicalScale> result{*best};
+    std::vector<int> listed{notesOf(*best)};
+    for (const auto& candidate : scored) {
+        const int notes = notesOf(candidate.key);
+        if (std::find(listed.begin(), listed.end(), notes) != listed.end())
+            continue;
+        listed.push_back(notes);
+        result.push_back(candidate.key);
     }
     return result;
 }

@@ -4,11 +4,16 @@
 #include <cstdint>
 #include <juce_core/juce_core.h>
 #include <map>
+#include <memory>
 #include <vector>
 
 // The timeline's ids, enums and small value types, for code that names them without needing the
 // document model. TimelineDoc.h includes this.
 namespace synth {
+
+namespace melody {
+struct HumTake; // Timeline/Melody/HumTake.h
+}
 
 enum class NoteKind; // Modules/Envelope/NoteLength.h
 

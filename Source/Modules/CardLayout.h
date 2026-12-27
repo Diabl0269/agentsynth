@@ -62,6 +62,10 @@ enum class CardView {
  *  is too narrow; Lane = consecutive sections form one lane grid: each section is a lane of a two-cell-high band,
  *  its cells packed column by column, lanes apart by a hairline, the card widening to fit them. */
 enum class CardPresentation { Grid, Tab, Row, Lane };
+/** How a run of Row sections takes the card's width. Packed = as many blocks as fit on a line, each block one line of
+ *  cells; Columns = up to three equal columns, fewer on a narrower card, cells wrapping inside each; Lines = one
+ *  section to a line. An untitled section leading a Columns or Lines run stands across the whole card. */
+enum class CardRowFlow { Packed, Columns, Lines };
 enum class CardConditionEffect { Show, Dim };
 
 /** Dim or show an item by another parameter's value: choice value strings, or "true"/"false". */
@@ -146,11 +150,12 @@ struct CardSection {
     /** A lane only (not the Out lane, which always has it): its knobs are drawn small and stack in the whole band, as
      *  the Out lane's do, from its top. */
     bool smallKnobs = false;
+    CardRowFlow flow = CardRowFlow::Packed; ///< Row sections only.
 
     bool operator==(const CardSection& other) const noexcept {
         return id == other.id && title == other.title && columns == other.columns &&
                presentation == other.presentation && visibleWhen == other.visibleWhen && items == other.items &&
-               smallKnobs == other.smallKnobs;
+               smallKnobs == other.smallKnobs && flow == other.flow;
     }
 };
 

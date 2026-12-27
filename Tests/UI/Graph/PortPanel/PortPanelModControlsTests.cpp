@@ -5,6 +5,7 @@
 // docs/layout/cables.md#port-connections-panel.
 
 #include "../ModDot/ModDotTestFixture.h"
+#include "UI/Graph/ModDot/ModDotAmountBar.h"
 
 #include "Modules/OscillatorModule.h"
 #include "UI/Graph/ModDot/ModDotSourceRow.h"

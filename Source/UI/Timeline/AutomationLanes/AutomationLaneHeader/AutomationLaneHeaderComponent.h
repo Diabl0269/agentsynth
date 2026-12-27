@@ -217,6 +217,7 @@ private:
     float lift_ = 0.0f;
     bool pressed_ = false;       // a left press is down on the header
     bool pressedOnName_ = false; // ...and landed on the parameter name button
+    void takePressFocus();       // a press on the header, either button
     int clickFocusRequests_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutomationLaneHeaderComponent)

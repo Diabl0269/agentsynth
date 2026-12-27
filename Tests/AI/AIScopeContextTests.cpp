@@ -222,3 +222,56 @@ TEST_F(AIScopeContext, ARequestThatNamesEveryTrackCollapsesNothing) {
     currentPatch("tune the lead and the bass"); // both named: nothing left out
     EXPECT_FALSE(service.lastContextWasCollapsed());
 }
+
+class AIScopeContextRoles : public AIScopeContext {
+protected:
+    void renameTrack(const juce::String& from, const juce::String& to) {
+        for (const auto& macro : editor.getMacros().getAll())
+            if (macro.name == from) {
+                editor.getMacros().find(macro.id)->name = to;
+                return;
+            }
+        FAIL() << "no track called " << from;
+    }
+    juce::String addTrack(const juce::String& name) {
+        const auto [trackIn, filter] = addTrackChain(800);
+        EXPECT_TRUE(editor.makeChannelFromNode(trackIn->nodeID, name));
+        return nodeUuid(filter);
+    }
+};
+
+TEST_F(AIScopeContextRoles, ARoleWordOpensTheOnlyTrackOfThatRoleAsItsFullNameDoes) {
+    renameTrack("Bass", "Reese Bass");
+    installScope();
+    const auto byRole = currentPatch("Make the bass darker, but keep my wobble");
+    EXPECT_TRUE(hasNode(byRole, bassUuid));
+    EXPECT_FALSE(hasNode(byRole, leadUuid));
+    EXPECT_EQ(juce::JSON::toString(byRole),
+              juce::JSON::toString(currentPatch("Make the Reese Bass darker, but keep my wobble")));
+
+    const auto prompt = service.buildProjectRequestBody("Make the bass darker")["userPrompt"].toString();
+    EXPECT_FALSE(prompt.contains("- \"Reese Bass\":")) << prompt;
+    EXPECT_TRUE(prompt.contains("- \"Lead\":")) << prompt;
+}
+
+TEST_F(AIScopeContextRoles, ARoleWordThatFitsTwoTracksOpensNeither) {
+    renameTrack("Bass", "Reese Bass");
+    const auto subUuid = addTrack("Sub");
+    installScope();
+    const auto json = currentPatch("make the bass darker");
+    EXPECT_FALSE(hasNode(json, bassUuid));
+    EXPECT_FALSE(hasNode(json, subUuid));
+
+    const auto prompt = service.buildProjectRequestBody("make the bass darker")["userPrompt"].toString();
+    EXPECT_TRUE(prompt.contains("- \"Reese Bass\":")) << prompt;
+    EXPECT_TRUE(prompt.contains("- \"Sub\":")) << prompt;
+    EXPECT_TRUE(prompt.contains("name the track in the request"));
+}
+
+TEST_F(AIScopeContextRoles, ARoleWordNoTrackPlaysOpensNothing) {
+    renameTrack("Bass", "Reese Bass");
+    installScope();
+    const auto json = currentPatch("make the pad wider");
+    EXPECT_FALSE(hasNode(json, bassUuid));
+    EXPECT_FALSE(hasNode(json, leadUuid));
+}

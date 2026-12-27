@@ -58,4 +58,50 @@ RenderEdgeFades measureRenderEdgeFades(const juce::File& file, const TempoMapDat
     return measureRenderEdgeFades(*reader, tempo, startBeat, endBeat, startSeconds, endSeconds);
 }
 
+namespace {
+std::unique_ptr<juce::AudioFormatReader> openWav(const juce::File& file) {
+    juce::WavAudioFormat wav;
+    auto stream = file.createInputStream();
+    if (stream == nullptr)
+        return nullptr;
+    return std::unique_ptr<juce::AudioFormatReader>(wav.createReaderFor(stream.release(), true));
+}
+} // namespace
+
+bool isSilentBetween(const juce::File& file, double fromSeconds, double toSeconds) {
+    const auto reader = openWav(file);
+    if (reader == nullptr)
+        return false;
+    const double half = std::max(0.0, toSeconds - fromSeconds) * 0.5;
+    // One frame in from each end: an edge's own sample belongs to the range that stops or starts there.
+    const double inner = half - 1.0 / reader->sampleRate;
+    return !(inner > 0.0) || peakAroundSeconds(*reader, fromSeconds + half, inner) <= kRenderEdgeSilentPeak;
+}
+
+bool trimWav(const juce::File& file, double startSeconds, double endSeconds) {
+    auto reader = openWav(file);
+    if (reader == nullptr)
+        return false;
+    const auto first = std::max<juce::int64>(0, std::llround(startSeconds * reader->sampleRate));
+    const auto last = std::min<juce::int64>(reader->lengthInSamples, std::llround(endSeconds * reader->sampleRate));
+    if (last <= first)
+        return false;
+    juce::TemporaryFile temp(file);
+    {
+        juce::WavAudioFormat wav;
+        auto stream = temp.getFile().createOutputStream();
+        if (stream == nullptr)
+            return false;
+        std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(
+            stream.get(), reader->sampleRate, reader->numChannels, (int)reader->bitsPerSample, {}, 0));
+        if (writer == nullptr)
+            return false;
+        stream.release(); // the writer owns it now
+        if (!writer->writeFromAudioReader(*reader, first, last - first))
+            return false;
+    }
+    reader.reset();
+    return temp.overwriteTargetFileWithTemporary();
+}
+
 } // namespace synth

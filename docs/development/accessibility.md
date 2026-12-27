@@ -140,6 +140,34 @@ never a flag of its own. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTh
 of every class in every focus region of every scene and compares the window after the press and after the next key; a
 painter that skips the question, or a region no scene opens, fails it. `FocusVisibleTests.cpp` pins the rule itself.
 
+A right press is the exception: it shows the ring at once on what it pressed, while its menu is open and after, so the
+ring says what the menu is about. It does so only when the keys end up on the pressed component or a parent of it (a
+parent may paint the ring on the pressed part of itself); a right press on something that takes no focus lights no ring
+elsewhere. This lives in `FocusVisible.cpp` alone, never in a widget: some parents take the keys from a mouse listener
+that runs after the watcher, so it asks again on each focus change until the next press or key, and that second look only
+turns the ring on. `ReachSweepShell.ARightPressShowsTheFocusRingOnWhatItPressedInEveryRegion` presses every region with
+the right button and judges with the menu still open.
+
+### A press moves the keys
+
+A left press or a right press on anything the keyboard can reach makes it what the keys act on, whether it is a real
+component or a cursor its owner paints (a step cell, a morph dot, a mixer row). A new painted cursor:
+
+- moves on **both** buttons, in `mouseDown`, **before** any `isPopupMenu()` return and before a menu opens;
+- on a right press does nothing else: no drag, seek, toggle or edit starts;
+- keeps a multi-selection when the pressed item is already in it, and selects the item alone when it is not;
+- joins the press sweep: a row in one of the `Tests/UI/Layout/PressFocus*SweepTests.cpp` tables (the curve
+  and morph map rows are in `Tests/UI/Layout/PointEditing/PointEditorSharedMouseTests.cpp`) and in `PressFocusSweepNames.h`. `PressFocusRegistry.EveryPaintedCursorIsInThePressSweepOrSaysWhyNot` fails for a file that
+  asks whether focus marks show and is on no row and has no stated reason.
+
+An owner whose `mouseDown` hands the keys to a part of itself or to a neighbour (a morph map's dot, the take a header
+names) calls `rightPressIsOn(part)` (`FocusVisible.h`) there, or the right press would show no ring on it.
+
+Where rows share one owner and a press can also land beside them, a press on another part ends the row
+(`MixerPanelComponent::pressPartRow`), or Delete would act on a row the user has left. A bar with a roving ring (`KeyRing`, `ToolbarComponent`, `CanvasToolbar`) moves its slot
+to the pressed button without starting the ring or taking the keys, so Return never presses an older one; the module
+library keeps its row the same way.
+
 Every ring is that one stroke: a painter never sets its own width. A ring that stands off a control (a fader's cap,
 a ticked box, the active dock tab, the Morph Map's plot) sits `kFocusRingGap` (3 px, `FocusRing.h`) outside it, or for the
 dock tab `kTabFocusRingGap` (`BottomDockTabModel.h`) inside its edge, where a band of the strip's background colour keeps

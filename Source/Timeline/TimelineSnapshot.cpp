@@ -416,6 +416,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                 clipInfo.fadeOutCurve = previewed ? preview->fadeOutCurve : clip.fadeOutCurve;
                 clipInfo.sourceStartSeconds = clip.sourceStartSeconds;
                 clipInfo.sourceBpm = clip.sourceBpm;
+                clipInfo.pitchSemitones = clip.pitchSemitones;
                 snapshot->audioClips.push_back(clipInfo);
             }
 

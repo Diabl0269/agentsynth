@@ -142,6 +142,12 @@ public:
     /** The Threshold view, or null. */
     ThresholdControlComponent* getThresholdView() const;
     const CardBodyPlan& getPlan() const { return plan_; }
+    /** Trades each section's item order for `items`, to read where a layout would put them; trade back before it draws.
+     */
+    void swapSectionItems(std::vector<std::vector<int>>& items) {
+        for (size_t i = 0; i < items.size() && i < plan_.sections.size(); ++i)
+            plan_.sections[i].items.swap(items[i]);
+    }
     /** The layout this body draws as explicit items: the resolved layout, or the automatic one
      *  written out (the same card when built from it). */
     CardLayout explicitLayout() const;

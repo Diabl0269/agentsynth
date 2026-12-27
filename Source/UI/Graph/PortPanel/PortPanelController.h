@@ -28,6 +28,7 @@ namespace synth::ui {
 
 class ModDotPanelFrame;
 class PortConnectionsPanel;
+class CableCardDrop;
 
 /** How far the cables other than the highlighted one are dimmed: their alpha is multiplied by this. */
 inline constexpr float kPortPanelDimAlpha = 0.35f;
@@ -77,6 +78,9 @@ public:
     void panelClosed(PortConnectionsPanel* panel);
     /** Removes every cable on the jack as one undo step (GraphEditor::disconnectPort). */
     void disconnectAll(const PortRef& port);
+
+    /** A cable let go on the body of a card. */
+    CableCardDrop& cardDrop() noexcept { return *cardDrop_; }
 
     // ---- cable highlight ----
     void setHighlightedCable(const GraphEditor::CableId& id);
@@ -133,6 +137,7 @@ private:
     std::optional<GraphEditor::CableId> highlighted_;
     std::optional<Preview> preview_;
     PendingOpen pending_;
+    std::unique_ptr<CableCardDrop> cardDrop_;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(PortPanelController)
 };

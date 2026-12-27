@@ -203,6 +203,7 @@ private:
     bool pressed_ = false;
     bool pressedOnName_ = false; // a left press landed on the name button
     bool dragged_ = false;       // ...and the pointer has really dragged the row since
+    void takePressFocus();       // a press on the row, either button
     int clickFocusRequests_ = 0;
     float lift_ = 0.0f;
     int fullHeight_ = 0;               // 0 = the owner never said: getHeight()

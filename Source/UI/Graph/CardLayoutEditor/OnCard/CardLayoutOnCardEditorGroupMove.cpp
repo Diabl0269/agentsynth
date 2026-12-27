@@ -280,6 +280,7 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
         return;
 
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> before; // move key, rect now
+    const auto cellsBefore = cells_;
     for (const auto& c : cells_)
         before.emplace_back(c.key, c.rect);
     for (const auto& g : run) {
@@ -306,6 +307,7 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
     const auto* after = card_ != nullptr ? surface()->getCardBody() : nullptr;
     std::vector<Move> moves;
     for (const auto& [key, rect] : before) {
+        auto from = rect;
         juce::Rectangle<int> to;
         if (key.startsWith(kGroupKey)) {
             const int section = planSectionOfGroup(key.substring(kGroupKey.length()));
@@ -317,11 +319,15 @@ void CardLayoutOnCardEditor::commitGroupOrder(const std::vector<GroupBase>& run,
                                             : nullptr)
                 to = component->getBounds();
         } else if (const int cell = indexOfCell(key); cell >= 0) {
-            to = cells_[(size_t)cell].rect;
+            const auto& now = cells_[(size_t)cell];
+            to = now.rect;
+            for (const auto& was : cellsBefore)
+                if (was.key == key)
+                    from = rectDrawnAs(now, was);
         }
         const bool isMoved =
             key == kGroupKey + movedId || std::find(movedKeys.begin(), movedKeys.end(), key) != movedKeys.end();
-        moves.push_back({key, rect, to, isMoved ? kSettleMs : kPushMs, false});
+        moves.push_back({key, from, to, isMoved ? kSettleMs : kPushMs, false});
     }
     startGlide(std::move(moves));
 }
@@ -376,8 +382,7 @@ void CardLayoutOnCardEditor::rememberGroupShapes() {
         for (const auto& view : collectViews(*surface(), i))
             groupShapes_[kViewKey + juce::String((int)view.view)] = view.rect;
     }
-    if (isLaneCard())
-        readLaneShapes(groupShapes_);
+    readLaneShapes(groupShapes_); // the card's edge and the parts no cell holds, on every card
 }
 
 // ---- Moving what is drawn ----------------------------------------------------------------------------------
@@ -408,8 +413,8 @@ void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<
         if (section < 0)
             return;
         auto* header = body->getPlan().sections[(size_t)section].header;
-        header->setTopLeftPosition(header->getX(), rect.getY());
-        groupShapes_[key] = header->getBounds();
+        header->setBounds(rect);
+        groupShapes_[key] = rect;
         if (auto* handle = getGroupHandleForTest(id))
             handle->setTopLeftPosition(handle->getX(), rect.getY() - CardLayoutGroupHandle::kPad + kTabRoom);
     } else if (key.startsWith(kViewKey)) {
@@ -473,6 +478,24 @@ std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEdi
             if (component != nullptr && component->isVisible() && !component->getBounds().isEmpty() &&
                 std::find(owned.begin(), owned.end(), component) == owned.end())
                 out.emplace_back(kItemKey + juce::String(i) + suffix, component, items[(size_t)i].section);
+    }
+    // The card's own buttons a face's footer row holds belong to the card, not to a plan item.
+    int footerSection = -1;
+    for (int i = 0; i < (int)body->getPlan().sections.size(); ++i)
+        if (body->getPlan().sections[(size_t)i].footer)
+            footerSection = i;
+    int extraIndex = 0;
+    for (auto* extra : surface()->footerExtras())
+        out.emplace_back(kItemKey + "e" + juce::String(extraIndex++), extra, footerSection);
+    // A row section's title and the line left of its column.
+    for (int i = 0; i < (int)body->getPlan().sections.size(); ++i) {
+        const auto& s = body->getPlan().sections[(size_t)i];
+        if (!s.row || s.lane || s.id.isEmpty())
+            continue;
+        if (s.header != nullptr && s.header->isVisible() && !s.header->getBounds().isEmpty())
+            out.emplace_back(kRowTitleKey + s.id, s.header, i);
+        if (s.divider != nullptr && s.divider->isVisible() && !s.divider->getBounds().isEmpty())
+            out.emplace_back(kLineKey + s.id, s.divider, i);
     }
     if (auto* more = body->getMoreButton(); more != nullptr && more->isVisible())
         out.emplace_back(kMoreKey, more, -1);

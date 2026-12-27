@@ -151,7 +151,8 @@ constexpr std::initializer_list<const char*> kClipKeys = {
     "assetRef",    "gainDb",    "fadeInBeats",  "fadeOutBeats", "sourceStartSeconds", "sourceBpm",
     "stepsPerBar", "swing",     "humanise",     "drumStyle",    "drumRows",           "mutedPitches",
     "soloPitches", "scale",     "scaleVisible", "noteRange",    "stretchOrigin",      "notes",
-    "drumStep",    "swingStep", "humaniseStep", "fadeInCurve",  "fadeOutCurve"};
+    "drumStep",    "swingStep", "humaniseStep", "fadeInCurve",  "fadeOutCurve",       "pitchSemitones",
+    "humTake"};
 constexpr std::initializer_list<const char*> kNoteKeys = {"id",      "startBeat", "lengthBeats", "pitch",    "velocity",
                                                           "channel", "muted",     "chance",      "repeat",   "flam",
                                                           "nudge",   "condition", "repeatStep",  "nudgeStep"};
@@ -283,6 +284,9 @@ TimelineValidationResult validateClip(const juce::var& clipVar, const juce::Stri
         return fail(Error::AssetNotAllowed, clipText + " has a \"stretchOrigin\", which names an audio asset. It is "
                                                        "written by the app when it stretches a clip, never supplied "
                                                        "here.");
+    if (cObj->hasProperty("humTake"))
+        return fail(Error::MalformedRoot, clipText + " has a \"humTake\". The app writes it when it converts a "
+                                                     "hummed take; it is never supplied here.");
 
     double gainDb = 0.0;
     double fadeInBeats = 0.0;

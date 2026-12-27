@@ -57,7 +57,9 @@ enum class Glyph {
     Reply,           // an arrow that turns back on itself: reply to the card it sits on (the AI panel)
     ReplyAdd,        // a speech bubble with a plus: add this reply to the message (the AI panel)
     Edit,            // a pencil, tip down-left: edit this message (the AI panel)
-    Sync             // a note between two beat lines: the speed follows the song tempo
+    Sync,            // a note between two beat lines: the speed follows the song tempo
+    ViewDrumGrid,    // two rows of three pads: the drum machine view
+    ViewNotes        // note bars at different heights: the piano roll view
 };
 
 // Fills or strokes `glyph` in `colour`, centred in the shorter side of `area`. Nothing else is drawn.

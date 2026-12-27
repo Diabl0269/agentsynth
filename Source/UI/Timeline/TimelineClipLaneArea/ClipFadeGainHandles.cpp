@@ -138,6 +138,18 @@ double ClipFadeGainHandles::gainDragStepPx(double dyPx, bool fine) noexcept {
     return fine ? dyPx * kFineDragFactor : dyPx;
 }
 
+juce::Rectangle<int> ClipFadeGainHandles::pitchTagBounds(juce::Rectangle<int> clipRect, int tagWidth) {
+    constexpr int kTagHeight = 12;
+    constexpr int kInsetX = 4;
+    constexpr int kInsetY = 2;
+    // Clear of the fade handles' row by a handle's height, so the tag never crowds them while they show.
+    const int minHeight = kEdgeMargin + 2 * kHandleSize + 2 + kTagHeight + kInsetY;
+    if (clipRect.getHeight() < minHeight || clipRect.getWidth() < tagWidth + 2 * kInsetX)
+        return {};
+    return {clipRect.getRight() - kInsetX - tagWidth, clipRect.getBottom() - kInsetY - kTagHeight, tagWidth,
+            kTagHeight};
+}
+
 ClipFadeGainHandles::Handle ClipFadeGainHandles::handleAt(const Rects& rects, juce::Point<int> pos) {
     if (!rects.shown)
         return Handle::None;
