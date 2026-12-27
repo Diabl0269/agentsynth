@@ -8,11 +8,12 @@
 
 #include "PianoRollComponent.h"
 #include "Timeline/ClipFixes.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/PianoRoll/Fixes/FixLights.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueBubble.h"
 
 namespace synth::ui {
+
+class PopoverSlot;
 
 class PianoRollFixes final : private juce::Timer {
 public:
@@ -57,7 +58,7 @@ public:
     /** True when `row` was one of ours. */
     bool pickMenuRow(int row);
     bool showAmountPanel();
-    juce::Component* amountPanel() const { return amountPopover_.content(); }
+    juce::Component* amountPanel() const;
 
     void paintGhosts(juce::Graphics& g);
     void paintNote(juce::Graphics& g) { note_.paint(g); }
@@ -82,7 +83,7 @@ private:
     PianoRollComponent& roll_;
     FixLights lights_;
     PointValueBubble note_;
-    PopoverSlot amountPopover_;
+    std::unique_ptr<PopoverSlot> amountPopover_;
     bool offering_ = false;
     bool functionsOnly_ = false;
     bool keysWanted_ = false; // the clip had no key at some point of this offer

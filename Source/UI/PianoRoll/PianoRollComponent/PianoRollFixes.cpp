@@ -8,7 +8,9 @@
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/HeaderMoreButton.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/Suggested.h"
+#include "UI/PianoRoll/Fixes/FittingKeysList.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
 #include <algorithm>
 #include <cmath>
@@ -60,9 +62,12 @@ PianoRollFixes::PianoRollFixes(PianoRollComponent& roll)
               roll_.repaint(0, 0, roll_.getWidth(), PianoRollComponent::kToolbarHeight);
           },
           [this] { roll_.repaint(); })
-    , note_(roll) {}
+    , note_(roll)
+    , amountPopover_(std::make_unique<PopoverSlot>()) {}
 
 PianoRollFixes::~PianoRollFixes() { stopTimer(); }
+
+juce::Component* PianoRollFixes::amountPanel() const { return amountPopover_->content(); }
 
 const synth::Clip* PianoRollFixes::clip() const {
     return roll_.doc_ != nullptr && roll_.clipId_.isValid() ? roll_.doc_->getClip(roll_.clipId_) : nullptr;
@@ -108,7 +113,7 @@ void PianoRollFixes::stop() {
     roll_.moreButton_->setSuggested(0.0f);
     note_.hide();
     stopTimer();
-    amountPopover_.close();
+    amountPopover_->close();
     roll_.scalePanel_.showFittingKeys({}, false);
     for (const auto id : kLightButtons)
         if (auto* chip = roll_.getHeaderChipButtonForTest(id))
@@ -257,7 +262,7 @@ void PianoRollFixes::preview(const fix::Plan& plan) {
 
 // The pointer wins over the focus; an open menu row or the amount panel over both.
 void PianoRollFixes::pointedAtChanged() {
-    if (hotRow_ != 0 || amountPopover_.isOpen())
+    if (hotRow_ != 0 || amountPopover_->isOpen())
         return;
     auto pointed = roll_.hoveredHeaderButton_;
     if (pointed == ButtonId::None)
@@ -403,7 +408,7 @@ bool PianoRollFixes::showAmountPanel() {
     const double grid = onGrid ? take->settings.gridBeats : fix::suitedGrid(*open);
     const int percent = onGrid ? (int)std::lround(take->settings.gridAmount * 100.0) : 100;
     juce::Component::SafePointer<PianoRollComponent> safe(&roll_);
-    const auto result = amountPopover_.open(
+    const auto result = amountPopover_->open(
         [&] {
             auto panel = std::make_unique<QuantiseAmountPanel>(synth::groove::divisionName(grid), percent);
             panel->onChanged = [safe](int amount) {

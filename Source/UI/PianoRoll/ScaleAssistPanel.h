@@ -24,7 +24,6 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/KeyField.h"
 #include "UI/Layout/NoteRangePicker/NoteRangePicker.h"
-#include "UI/PianoRoll/Fixes/FittingKeysList.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <array>
 #include <cstdint>
@@ -37,8 +36,10 @@
 
 namespace synth::ui {
 
-class KeyAuditioner; // Source/UI/Layout/KeyPicker/KeyAuditioner.h
-class KeyPicker;     // Source/UI/Layout/KeyPicker/KeyPicker.h
+class KeyAuditioner;   // Source/UI/Layout/KeyPicker/KeyAuditioner.h
+class KeyPicker;       // Source/UI/Layout/KeyPicker/KeyPicker.h
+class FittingKeysList; // Source/UI/PianoRoll/Fixes/FittingKeysList.h
+struct FittingKey;
 
 class ScaleAssistPanel : public juce::Component {
 public:
@@ -83,9 +84,7 @@ public:
 
     static constexpr int kKeysGap = 6;
     /** What the suggested keys take of the content, sliding with their fade like the custom editor's block. */
-    int keysBlockHeight() const {
-        return juce::roundToInt((float)(fittingKeys_.naturalHeight() + kKeysGap) * keysFade_.progress());
-    }
+    int keysBlockHeight() const;
 
     // Height the sidebar needs at full size: the 6 px inset on each side plus every row that
     // layoutContentInto consumes (the custom-editor block only while it is showing). It mirrors
@@ -113,7 +112,7 @@ public:
 
         keyField_.setBounds(bounds.removeFromTop(22));
         bounds.removeFromTop(4);
-        fittingKeys_.setBounds(bounds.removeFromTop(keysBlockHeight()).withTrimmedBottom(kKeysGap)); // clips its rows
+        layoutFittingKeys(bounds.removeFromTop(keysBlockHeight()).withTrimmedBottom(kKeysGap)); // clips its rows
 
         customScalesButton_.setBounds(bounds.removeFromTop(22));
         bounds.removeFromTop(6);
@@ -231,7 +230,7 @@ public:
     // ---- Test accessors (every interactive child also carries its own componentID) ----
     PaneKeys& getPaneKeysForTest() noexcept { return paneKeys_; }
     KeyField& getKeyField() noexcept { return keyField_; }
-    FittingKeysList& getFittingKeys() noexcept { return fittingKeys_; }
+    FittingKeysList& getFittingKeys() noexcept { return *fittingKeys_; }
     bool areFittingKeysShown() const { return keysFade_.isShown(); }
     juce::TextButton& getCustomScalesButton() noexcept { return customScalesButton_; }
     juce::ToggleButton& getPitchVisibilityToggle() noexcept { return pitchVisibilityToggle_; }
@@ -328,19 +327,17 @@ private:
         }
     }
 
+    void buildFittingKeys();
+    void layoutFittingKeys(juce::Rectangle<int> area);
+    void markPickedFittingKey();
+
     void buildKeyControls() {
         scaleContent_.addAndMakeVisible(keyField_);
         keyField_.setComponentID("scaleAssistKeyField");
         keyField_.onOpen = [this] { openKeyPicker(); };
         keyField_.setFollowing(true);
 
-        scaleContent_.addChildComponent(fittingKeys_);
-        keysFade_.onFrame = [this] { resized(); };
-        fittingKeys_.onPick = [this](const synth::MusicalScale& key) { pickOwnKey(key); };
-        fittingKeys_.onUseForSong = [this](const synth::MusicalScale& key) {
-            if (onUseKeyForSong)
-                onUseKeyForSong(key);
-        };
+        buildFittingKeys();
 
         scaleContent_.addAndMakeVisible(customScalesButton_);
         customScalesButton_.setComponentID("scaleAssistCustomScalesButton");
@@ -421,7 +418,7 @@ private:
     // D2-D5 in D), and keeps its place while there is no key.
     void showSelectedKey() {
         keyField_.setKey(selectedScale_);
-        fittingKeys_.setPicked(selectedScale_);
+        markPickedFittingKey();
         keyField_.setFollowing(following_);
         rangePicker_.setScale(selectedScale_.has_value() ? &*selectedScale_ : nullptr);
         if (selectedScale_.has_value() && selectedScale_->rootPitchClass != rangeRoot_) {
@@ -515,8 +512,8 @@ private:
     PaneKeys paneKeys_{*this};
 
     KeyField keyField_;
-    FittingKeysList fittingKeys_;
-    synth::ui::FadeVisibility keysFade_{&fittingKeys_};
+    std::unique_ptr<FittingKeysList> fittingKeys_;
+    synth::ui::FadeVisibility keysFade_;
     juce::TextButton customScalesButton_{"Custom scales..."};
 
     // The custom scale editor (the twelve keys, the name field and Save), held in one block so it can fade and be

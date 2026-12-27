@@ -4,6 +4,7 @@
 #include "PianoRollFixesFixture.h"
 
 #include "UI/Layout/PopupHost.h"
+#include "UI/PianoRoll/Fixes/FittingKeysList.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
 
 namespace {
