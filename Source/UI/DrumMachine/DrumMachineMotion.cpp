@@ -44,7 +44,7 @@ void DrumMachineComponent::beginHitMotion(drumgrid::CellKey key, bool growing, c
 }
 
 // Only the cells none of whose notes is left: a note the new grid still shows slides there instead (glideBlocks).
-void DrumMachineComponent::startLeavingHits(const CellIndex& previous, double stepBeats) {
+void DrumMachineComponent::startLeavingHits(const CellIndex& previous, const synth::DrumCellGrid& previousCells) {
     if (!motionAllowed())
         return;
     const auto kept = drumgrid::noteIds(cells_);
@@ -52,7 +52,10 @@ void DrumMachineComponent::startLeavingHits(const CellIndex& previous, double st
         const int pitch = static_cast<int>(key / 1000000);
         if (hits.velocity <= 0 || rowOfPitch(pitch) < 0 || drumgrid::holdsAny(hits, kept))
             continue;
-        leavingHits_.push_back({pitch, static_cast<double>(key % 1000000) * stepBeats, stepBeats, hits, nowMs()});
+        const int step = static_cast<int>(key % 1000000);
+        const double length = previousCells.length(step);
+        leavingHits_.push_back(
+            {pitch, previousCells.start(step), length, length / previousCells.step(), hits, nowMs()});
     }
     if (!leavingHits_.empty())
         startMotionClock();

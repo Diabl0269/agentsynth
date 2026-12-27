@@ -14,6 +14,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

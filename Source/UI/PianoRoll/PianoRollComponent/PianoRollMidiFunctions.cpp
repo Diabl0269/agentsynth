@@ -98,12 +98,13 @@ void PianoRollComponent::showFunctionsMenu() {
         }
     }
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(functionsButtonBounds_)),
-                       [safe](int result) {
-                           if (safe == nullptr || result <= 0)
-                               return;
-                           safe->performMidiFunction(synth::midifn::menuItems()[(std::size_t)result - 1].request);
-                       });
+    menu.showMenuAsync(
+        juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(menuAnchor(functionsButtonBounds_))),
+        [safe](int result) {
+            if (safe == nullptr || result <= 0)
+                return;
+            safe->performMidiFunction(synth::midifn::menuItems()[(std::size_t)result - 1].request);
+        });
 }
 
 juce::String PianoRollComponent::functionsTooltipText() const {

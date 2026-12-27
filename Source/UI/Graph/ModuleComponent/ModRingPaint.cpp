@@ -2,6 +2,7 @@
 #include "ModRingPaint.h"
 
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardFaderModBar.h"
 #include "UI/Graph/ModuleComponent/ModuleComponentModBand.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>

@@ -1,10 +1,12 @@
 // SampleRegionHandle.cpp -- placing, painting, hit testing, the drag (with the zero-crossing settle), the keys and the
 // typed value.
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "SampleRegionHandleSync.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/Layout/NonModalLabel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -51,6 +53,11 @@ float SampleRegionHandle::xFor(double proportion) const noexcept {
 }
 
 float SampleRegionHandle::lineX() const { return xFor(drawnProportionOf(const_cast<SampleRegionHandle&>(*this))); }
+
+void syncSampleRegionHandle(juce::Slider& slider) {
+    if (auto* handle = dynamic_cast<SampleRegionHandle*>(&slider))
+        handle->syncPosition();
+}
 
 void SampleRegionHandle::syncPosition() {
     if (track_.isEmpty())

@@ -1,0 +1,83 @@
+# Feature (FRO3090): a click or a right-click makes whatever it pressed the thing the keys act on, and a right-click
+# shows the focus ring there while its menu is open.
+#
+# What a user does:
+#   1. New project, an Oscillator track, the Mixer tab, a send to a new bus, and a Delay after the bus's Gate.
+#   2. Clicks the bus's Delay row and presses Backspace: the Delay goes. Cmd+Z brings it back (proof 1).
+#   3. Clicks the track's send row and presses Backspace: the send goes. Cmd+Z brings it back (proof 2).
+#   4. Right-clicks the Delay row, then the send row: the ring is on the row with its menu open (proof 3).
+#   5. Right-clicks a knob on the Oscillator card: the ring is on the knob with its menu open (proof 4).
+record: true
+motion: true
+pop_check: {off: "setup lands rows and popups at once; the glide strips are read by eye"}
+save_project: press-focus-rule
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                       # the bottom panel
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                 # the track strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                        # "New bus..."
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: window, x: 365, y: 620}                      # the bus's "+ Insert" row
+  - wait: {settleMs: 600}
+  - type: {text: delay}
+  - key: {keys: return}                                      # the bus now holds a Gate and a Delay
+  - wait: {settleMs: 800}
+  - key: {keys: escape}                                      # leave the row
+  - wait: {settleMs: 600}
+  - glide: {name: 1a-click-insert, frames: 8, instant: "a click only moves the keys, no ring shows", do: {click: {id: window, x: 380, y: 619}}}
+  - expect: {id: mixerFocusedColumn, focusRingShown: false, contains: {focusedRow: "Delay"}}
+  - glide: {name: 1b-backspace, frames: 30, do: {key: {keys: backspace}}}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1b-insert-gone}
+  - glide: {name: 1c-undo, frames: 30, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1c-insert-back}
+  - mark: {check: 1, name: insert-removed-and-back}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - glide: {name: 2a-click-send, frames: 8, instant: "a click only moves the keys, no ring shows", do: {click: {id: mixerSendList, x: 20, y: 10}}}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2a-send-clicked}
+  - key: {keys: escape}                                      # the click opened the send's target menu
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedRowIndex: 0, contains: {focusedRow: "Bus 1"}}
+  - glide: {name: 2b-backspace, frames: 30, do: {key: {keys: backspace}}}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 2b-send-gone}
+  - glide: {name: 2c-undo, frames: 30, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 2c-send-back}
+  - mark: {check: 2, name: send-removed-and-back}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - glide: {name: 3a-right-click-insert, frames: 12, do: {click: {id: window, x: 380, y: 619, button: right}}}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Bus 1", contains: {focusedRow: "Delay"}, focusRingShown: true, within_ms: 2000}
+  - mark: {check: 3, name: ring-on-insert-with-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - glide: {name: 3b-right-click-send, frames: 12, do: {click: {id: mixerSendList, x: 20, y: 10, button: right}}}
+  - expect: {id: mixerFocusedColumn, contains: {focusedRow: "Bus 1"}, focusRingShown: true, within_ms: 2000}
+  - mark: {check: 3, name: ring-on-send-with-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: Hide Panel}                                  # the canvas gets the whole height
+  - wait: {settleMs: 800}
+  - click: {id: macroCard, clicks: 2}                        # open the track's group on the canvas
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Oscillator > Level", showing: true}
+  - screenshot: {name: 4-before-knob}
+  - glide: {name: 4-right-click-knob, frames: 12, do: {click: {id: "card:Oscillator > Level", button: right}}}
+  - mark: {check: 4, name: ring-on-knob-with-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 5-knob-after-menu}

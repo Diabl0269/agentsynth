@@ -429,7 +429,8 @@ MainComponent::~MainComponent() {
     // freed parameter. End it here, while the parameters exist (see endAllGestures()'s comment).
     remoteEngine.endAllGestures();
     if (controlSurfaces_)
-        controlSurfaces_->controller.detachAll(); // same reason, for a touched Mackie Control fader
+        controlSurfaces_->controller.detachAll(); // same reason, for a touched controller fader
+    bottomDock.getMidiRemotePanel().setSurfaceController(nullptr);
     audioEngine.setAutomationRecorder(nullptr);
     audioEngine.setMidiCaptureSink(nullptr);
     automationRecorder.detach();

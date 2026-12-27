@@ -31,15 +31,18 @@ public:
 
     std::function<void()> onToggle;
     std::function<void()> onSoloShow;
+    std::function<void()> onPress; // either button, before the click does anything
 
+    void mouseDown(const juce::MouseEvent& e) override;
     void clicked(const juce::ModifierKeys& mods) override;
 };
 
 /** One channel in the list. Presses anywhere except the eye belong to the pane's row drag. */
 class MixerZonesRow : public juce::Component {
 public:
-    /** The pane's drag hooks; each receives the row's channel id. */
+    /** The pane's hooks; each receives the row's channel id. */
     struct Hooks {
+        std::function<void(const juce::String&)> onPress; // either button, on the row or its eye
         std::function<void(const juce::String&, const juce::MouseEvent&)> onGrab;
         std::function<void(const juce::MouseEvent&)> onDrag;
         std::function<void(const juce::MouseEvent&)> onRelease;

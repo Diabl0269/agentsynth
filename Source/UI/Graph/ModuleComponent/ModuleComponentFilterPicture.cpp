@@ -10,7 +10,7 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/ActionTexts.h"
-#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
 namespace {

@@ -539,6 +539,7 @@ void TimelinePanelComponent::resized() {
     // interchangeable there, and leaving an invisible component sitting over the ruler is the kind of
     // thing that reads as a bug); open, it also covers its toolbar row and the ruler band.
     pianoRoll_.setBounds(pianoRoll_.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
+    drum_->grid.setRollRestWidths(pianoRoll_.headerRestWidths());
     drum_->grid.setBounds(drum_->grid.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);
     auto& audioEditor = audioEditor_->editor;
     audioEditor.setBounds(audioEditor.isOpen() ? gridLanesBounds_.withTop(rollTop) : gridLanesBounds_);

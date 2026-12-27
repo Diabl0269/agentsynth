@@ -25,6 +25,12 @@ MixerZonesEye::MixerZonesEye()
     setDescription("Shows or hides this channel in the mixer. Alt-click shows only this channel.");
 }
 
+void MixerZonesEye::mouseDown(const juce::MouseEvent& e) {
+    if (onPress)
+        onPress();
+    IconButton::mouseDown(e);
+}
+
 void MixerZonesEye::clicked(const juce::ModifierKeys& mods) {
     if (mods.isAltDown() && onSoloShow)
         onSoloShow();
@@ -37,6 +43,10 @@ MixerZonesRow::MixerZonesRow(Hooks hooks)
     setWantsKeyboardFocus(false);
     setMouseCursor(dragGrabCursor());
     addAndMakeVisible(eye_);
+    eye_.onPress = [this] {
+        if (hooks_.onPress)
+            hooks_.onPress(channel_.id);
+    };
     eye_.onToggle = [this] {
         if (hooks_.onToggleHidden)
             hooks_.onToggleHidden(channel_.id);
@@ -120,6 +130,8 @@ void MixerZonesRow::paint(juce::Graphics& g) {
 }
 
 void MixerZonesRow::mouseDown(const juce::MouseEvent& e) {
+    if (hooks_.onPress)
+        hooks_.onPress(channel_.id);
     if (hooks_.onGrab && !e.mods.isPopupMenu())
         hooks_.onGrab(channel_.id, e);
 }

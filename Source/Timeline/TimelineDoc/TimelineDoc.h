@@ -31,7 +31,6 @@ struct Clip {
     std::vector<MidiNote> notes;
 
     std::vector<CcLane> ccLanes; // drawn controller curves, sorted by controller
-
     // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected (security).
     juce::String assetRef;
 
@@ -121,6 +120,7 @@ struct Clip {
         bool operator==(const StretchOrigin&) const = default;
     };
     std::optional<StretchOrigin> stretchOrigin;
+    std::shared_ptr<const melody::HumTake> humTake; // a converted clip's hum; cuts, glues, stretches drop it
 };
 
 // Seconds of a clip's asset that one timeline beat covers: the asset's own beat for a clip that follows the song's
@@ -549,6 +549,7 @@ public:
     bool setClipStretchOrigin(ClipId id, const std::optional<Clip::StretchOrigin>& origin);
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
+    bool setClipHumTake(ClipId id, std::shared_ptr<const melody::HumTake> take); // nullptr forgets; checks it
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are

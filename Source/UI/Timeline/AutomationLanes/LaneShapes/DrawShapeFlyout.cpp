@@ -75,7 +75,8 @@ public:
     void mouseEnter(const juce::MouseEvent&) override { hover_.setShown(true); }
     void mouseExit(const juce::MouseEvent&) override { hover_.setShown(false); }
     void mouseUp(const juce::MouseEvent& e) override {
-        if (getLocalBounds().contains(e.getPosition()) && e.getDistanceFromDragStart() < 6 && onPick_)
+        if (!e.mods.isPopupMenu() && getLocalBounds().contains(e.getPosition()) && e.getDistanceFromDragStart() < 6 &&
+            onPick_)
             onPick_();
     }
     void focusGained(FocusChangeType) override {

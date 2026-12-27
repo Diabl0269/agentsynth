@@ -22,6 +22,9 @@ struct OnCardMacroKnob {
     juce::AudioProcessorGraph::NodeID node;
 };
 
+/** The two ways a macro's face can be grouped by module: side by side, or one module to a line. */
+enum class FaceArrangement { Columns, Rows };
+
 class OnCardLayoutSource : public CardLayoutEditorSource {
 public:
     /** The card under the editor now (one OnCardSurface can read); null once gone. */
@@ -52,6 +55,13 @@ public:
     virtual std::optional<juce::String> addOwnControl(const juce::String& /*key*/) { return std::nullopt; }
     /** The module a face's control belongs to, spoken with it and part of its outline's id; empty for a module card. */
     virtual juce::String moduleOf(const juce::String& /*key*/) const { return {}; }
+
+    /** The bar's Rows / Columns switch: there when the card has several modules' controls to group. */
+    virtual bool offersArrangements() const { return false; }
+    /** How the controls stand now; none after a hand arrangement. */
+    virtual std::optional<FaceArrangement> arrangement() const { return std::nullopt; }
+    /** The current layout's own controls grouped the `wanted` way. */
+    virtual CardLayout arrangedAs(FaceArrangement /*wanted*/) const { return currentLayout(); }
 
     /** Done was chosen. */
     virtual void sessionDone() {}

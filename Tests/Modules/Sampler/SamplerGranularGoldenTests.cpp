@@ -20,7 +20,8 @@ constexpr double kRate = 44100.0;
 constexpr int kBlock = 512;
 constexpr int kBlocks = 8;
 constexpr int kStride = 97;
-// The values were recorded on arm64; x86 rounds the float grain math differently in the last bits (about 1e-6).
+// kTriggered was recorded on x86 and the other values on arm64; the two round the float grain math differently in the
+// last bits (about 1e-6).
 constexpr double kTolerance = 1e-5;
 constexpr int kPicked = (kBlock * kBlocks + kStride - 1) / kStride;
 

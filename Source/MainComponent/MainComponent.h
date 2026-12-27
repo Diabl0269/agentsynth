@@ -558,6 +558,7 @@ private:
                               const juce::String& verb, bool growFromSources = true);
     std::vector<synth::TrackId> trackClipboard_; // copyTracks' tracks, timeline order
     void performTrackEdit(const std::function<void()>& mutation) override;
+    void toggleTrackArm(synth::TrackId id); // one undo step
     void addMidiTrack() override;
     void addAudioTrack() override;
     void addInstrumentTrack(const juce::String& instrumentModuleType, bool poly) override;
@@ -731,7 +732,7 @@ private:
     void wirePluginScanAndRecents();
     void wireCommandsAndShortcuts();
     void wireMidiRemoteEngine();
-    void wireControlSurfaces(); // the Mackie Control router and controller, from wireMidiRemoteEngine()
+    void wireControlSurfaces(); // the control surfaces' router and controller, from wireMidiRemoteEngine()
     void addCanvasAndPanels();
     void addToolbarChrome();
     void addFileButtons();

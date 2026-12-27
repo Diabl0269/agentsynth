@@ -60,6 +60,13 @@ public:
         destData.reset();
         destData.append(state.toRawUTF8(), state.getNumBytesAsUTF8());
     }
+    void setStateInformation(const void* data, int sizeInBytes) override {
+        const auto values =
+            juce::StringArray::fromTokens(juce::String::fromUTF8(static_cast<const char*>(data), sizeInBytes), ",", "");
+        for (int i = 0; i < juce::jmin(values.size(), getParameters().size()); ++i)
+            if (values[i].isNotEmpty())
+                getParameters()[i]->setValueNotifyingHost(values[i].getFloatValue());
+    }
 };
 
 struct PluginCanvas : CardCanvas {

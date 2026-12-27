@@ -1,0 +1,64 @@
+# With more than eight channels, Track right on a Launch Control XL 3 moves its eight strips along by one channel.
+#
+# What a user does: has the controller added (fixture MidiRemoteLcxl3), nine Oscillator tracks, and the Controllers tab
+# open on it. Fader 1 is Oscillator 1; one press of Track right (CC 102 on channel 1) and every strip moves on by one:
+# the labels fade to the next channel, Track left lights up and Track right goes dark.
+record: true
+motion: true
+save_project: lcxl3-track-right
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteLcxl3"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: window, x: 1308, y: 671}
+  - wait: {settleMs: 600}
+  - drag: {from: window, fromX: 800, fromY: 657, to: window, toX: 800, toY: 300}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 64, y: 345}
+  - wait: {settleMs: 600}
+  - midiInject: {source: fake-lcxl3, bytes: [0xB0, 102, 0]}  # a release: it does nothing, but the port now counts as open
+  - wait: {settleMs: 800}
+  - screenshot: {name: before}
+  - glide: {name: strips-move-by-one, frames: 12, crop: {x: 200, y: 330, w: 760, h: 500}, do: {midiInject: {source: fake-lcxl3, bytes: [0xB0, 102, 127]}}}
+  - midiInject: {source: fake-lcxl3, bytes: [0xB0, 102, 0]}
+  - wait: {settleMs: 600}
+  - screenshot: {name: moved-by-one}
+  - mark: {check: 3, name: strips-move-by-one}

@@ -55,6 +55,8 @@ void ControllerSurfaceComponent::Content::paint(juce::Graphics& g) {
     for (int x = startX; x < clip.getRight(); x += step)
         for (int y = startY; y < clip.getBottom(); y += step)
             g.fillRect(x, y, 1, 1);
+
+    owner_.paintRowNames(g);
 }
 
 // The marquee band:

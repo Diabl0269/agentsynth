@@ -115,6 +115,8 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
         return false;
     if (panel_ != nullptr || addPanel_ != nullptr)
         dismissPanel();
+    else if (widthDrag_.active) // with the keys in the session, the press reaches it before the window's listener
+        cancelWidthDrag();
     else if (drag_.pressed)
         cancelDrag();
     else
@@ -144,6 +146,8 @@ void CardLayoutOnCardEditor::nudge(const juce::String& key, int dx, int dy) {
     int cell = indexOfCell(key);
     if (cell < 0 || cells_[(size_t)cell].panelOnly || cells_[(size_t)cell].lane)
         return; // a lane control moves by slot and nudges by Shift+Alt (CardLayoutOnCardEditorLaneKeyboard.cpp)
+    if (isFlowSection(cells_[(size_t)cell].section))
+        return moveFlowByKey(key, dx + dy < 0 ? -1 : 1);
     if (nudgeKey_ != key) {
         flushNudge();
         cell = indexOfCell(key);

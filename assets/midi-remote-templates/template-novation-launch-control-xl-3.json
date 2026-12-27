@@ -881,7 +881,7 @@
     },
     {
       "id": "soloArmToggle",
-      "name": "Solo/Arm toggle",
+      "name": "Solo/Arm",
       "kind": "button",
       "message": {
         "type": "cc",
@@ -897,7 +897,7 @@
     },
     {
       "id": "muteSelectToggle",
-      "name": "Mute/Select toggle",
+      "name": "Mute/Select",
       "kind": "button",
       "message": {
         "type": "cc",

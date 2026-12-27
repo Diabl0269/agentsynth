@@ -13,8 +13,6 @@ LaneControlChip::LaneControlChip(std::optional<LaneControl> control, LaneControl
     setComponentID(control.has_value() ? juce::String("laneControl.") + laneControlInfo(*control).key
                                        : juce::String("laneControlMore"));
     setWantsKeyboardFocus(true);
-    // A click never moves focus off the clips, whose Cmd+X/C/V the app routes by where real focus sits.
-    setMouseClickGrabsKeyboardFocus(false);
     setClickingTogglesState(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     applyNames();

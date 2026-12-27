@@ -567,6 +567,7 @@ private:
     void focusColumnFromClick(const juce::MouseEvent& e);
     void pressRow(juce::Component& list, MixerRowKind kind, int row);
     void pressRowOfControl(juce::Component& control);
+    void pressPartRow(const juce::MouseEvent& e);
     bool popupHoldsKeys() const;
     bool duplicateFocusedTrack(); // the Duplicate key: the focused strip's one feeding track
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.

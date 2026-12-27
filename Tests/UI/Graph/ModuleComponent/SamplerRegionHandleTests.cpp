@@ -9,6 +9,7 @@
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/LFOModule.h"
 #include "Modules/SamplerModule.h"
+#include "TestPaths.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
@@ -292,6 +293,30 @@ TEST(SamplerRegionHandle, ALayoutSavedWithTheKnobsKeepsWorking) {
     for (const auto& planned : plan.items)
         if (planned.param != nullptr && (planned.param->paramID == "start" || planned.param->paramID == "end"))
             EXPECT_LT(planned.section, 0) << "the handles edit it";
+}
+
+// The card nobody rearranged, as a project saved it against the revision 5 default: today's controls, and the width
+// the project has. Only that revision's own 560 px step follows the card down to 420.
+TEST(SamplerRegionHandle, AnUntouchedRevisionFiveCardTakesTodaysControlsAndKeepsItsWidth) {
+    const auto fixture = juce::File(TESTS_ROOT_DIR).getChildFile("fixtures/sampler-revision5-card-layout.json");
+    const auto saved = juce::JSON::parse(fixture.loadFileAsString());
+    ASSERT_TRUE(saved.getDynamicObject() != nullptr) << fixture.getFullPathName();
+    const auto& defaults = synth::DefaultCardLayouts::builtIn();
+    const auto today = synth::resolveModuleCardLayout("Sampler", {}, nullptr, defaults, nullptr);
+    ASSERT_TRUE(today.layout.has_value());
+
+    const std::pair<std::optional<double>, std::optional<double>> widths[] = {
+        {std::nullopt, std::nullopt}, {1.0, 1.0}, {1.5, 1.5}, {2.0, 1.5}, {2.5, 2.5}};
+    for (const auto& [before, after] : widths) {
+        const auto withWidth = saved.clone();
+        if (before)
+            withWidth.getDynamicObject()->setProperty("width", *before);
+        const auto resolved = synth::resolveModuleCardLayout("Sampler", withWidth, nullptr, defaults, nullptr);
+        ASSERT_TRUE(resolved.layout.has_value());
+        EXPECT_EQ(resolved.source, synth::ResolvedModuleCardLayout::Source::Instance);
+        EXPECT_EQ(resolved.layout->sections, today.layout->sections) << "the fixture is the revision 5 default";
+        EXPECT_EQ(resolved.layout->widthStep, after) << "saved at " << before.value_or(0.0);
+    }
 }
 
 TEST(SamplerRegionHandle, AMacroFaceStillShowsAStartKnob) {

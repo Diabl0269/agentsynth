@@ -254,7 +254,7 @@ void addSlot(const Assignment& assignment, juce::AudioProcessorGraph* graph, con
              const std::vector<ControllerProfile>& profiles, const ActionCommandLookup& actionLookup,
              const ContinuousParameterLookup& continuousLookup, RemoteMappingSnapshot& fresh,
              std::vector<std::pair<std::uint32_t, std::int32_t>>& lookupPending, std::vector<bool>& lookupEligible,
-             bool includeInLookup) {
+             bool includeInLookup, bool transient = false) {
     if (!assignment.enabled)
         return;
 
@@ -295,6 +295,7 @@ void addSlot(const Assignment& assignment, juce::AudioProcessorGraph* graph, con
                       controlIsButtonLike || dynamic_cast<juce::AudioParameterBool*>(slot.param) != nullptr;
 
     slot.onActivePage = includeInLookup;
+    slot.transient = transient;
     const int slotIndex = static_cast<int>(fresh.slots.size());
     fresh.slots.push_back(slot);
     lookupEligible.push_back(includeInLookup);
@@ -416,7 +417,8 @@ void RemoteEngine::rebuildAndPublish(juce::AudioProcessorGraph* graph) {
         if (transientBlockedByExplicit(assignment, assignments_, profiles_, activePage))
             continue;
         addSlot(assignment, graph, processorByUuid, nodeIdByUuid, previousResolution, profiles_, actionLookup_,
-                continuousLookup_, *fresh, lookupPending, lookupEligible, /*includeInLookup=*/true);
+                continuousLookup_, *fresh, lookupPending, lookupEligible, /*includeInLookup=*/true,
+                /*transient=*/true);
     }
 
     addPairedAliasEntries(profiles_, fresh->sources, *fresh, lookupEligible, lookupPending);

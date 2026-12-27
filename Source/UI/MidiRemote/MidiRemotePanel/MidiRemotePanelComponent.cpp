@@ -3,6 +3,7 @@
 // regions themselves (ControllersListComponent, ControllerSurfaceComponent, ControlInspectorComponent)
 // know nothing about RemoteEngine/MidiLearnController -- this is the one place that does.
 #include "MidiRemotePanelComponent.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/MidiRemote/Detect/DetectTypeRow.h"
 
 #include "AudioEngine/AudioEngine.h"
@@ -11,6 +12,7 @@
 #include "MidiRemote/MidiLearnController.h"
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 #include "MidiRemote/RemoteEngine/RemoteMessageSink.h"
+#include "MidiRemote/Surface/SurfaceController.h"
 #include "Modules/ChannelStripModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/AutomationBinding.h"
@@ -205,6 +207,12 @@ MidiRemotePanelComponent::MidiRemotePanelComponent() {
 
     // The strip acts on the SELECTED profile, never a profile id of its own -- it knows
     // nothing about which controller is showing (see docs/control/midi-remote.md#pages).
+    pageStrip_.onModeSelected = [this](int index) {
+        if (surfaces_ != nullptr)
+            surfaces_->selectMode(selectedProfileId_, index == 0 ? synth::midi::LaunchControlMode::mixer
+                                                                 : synth::midi::LaunchControlMode::control);
+    };
+    pageStrip_.onStepToControls = [this] { controllerSurface_.grabKeyboardFocus(); };
     pageStrip_.onPageSelected = [this](int page) {
         if (remoteEngine_ != nullptr && selectedProfileId_.isNotEmpty())
             remoteEngine_->setActivePage(selectedProfileId_, page); // onActivePageChanged refreshes the panel
@@ -363,6 +371,7 @@ void MidiRemotePanelComponent::refreshActivity() {
             controllersList_.setActivityLit(profile.id, lit);
         }
     }
+    refreshJobs();
 }
 
 bool MidiRemotePanelComponent::selectAssignmentForParameter(const juce::String& nodeUuid, const juce::String& paramId) {
@@ -425,6 +434,7 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
         controllerSurface_.setControls({}, {});
         pageStrip_.setPages(1, 1);
         pageStripFade_.setShown(false); // no controller -> no pages to switch or add
+        shownJobsLayout_ = shownJobsRevision_ = -1;
         return;
     }
     toolbar_.setLearnShown(!profile->isProtocolSurface());
@@ -432,8 +442,10 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
         controllerSurface_.setControls(profile->id, {});
         controllerSurface_.setEmptyMessage(protocolSurfaceSummary());
         pageStripFade_.setShown(false);
+        shownJobsLayout_ = shownJobsRevision_ = -1;
         return;
     }
+    showModes(*profile);
 
     // The strip always shows this controller's effective page count, even with only one page
     // (discoverability; see docs/control/midi-remote-ui.md#pages and docs/control/midi-remote.md#pages).
@@ -549,9 +561,11 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
             cell.assignmentLabel = "-";
         }
 
+        applyJob(control, cell);
         cells.push_back(cell);
     }
     controllerSurface_.setControls(profile->id, cells);
+    nameJobRows(*profile);
     if (cells.empty()) // after setControls(), which restores the default text
         controllerSurface_.setEmptyMessage(detect_.isActive() ? "Move a control to add it."
                                                               : "No controls yet. Press Detect to add them.");
@@ -648,6 +662,7 @@ void MidiRemotePanelComponent::refreshInspectorForSelection() {
         model.assignments.push_back(row);
     }
 
+    model.jobNote = shownJobNote_ = inspectorJobNote(model.control);
     inspector_.setControl(model);
 }
 
@@ -828,8 +843,8 @@ void MidiRemotePanelComponent::attachPaneKeys() {
     // Every control that takes focus, shown or not: Add controller fades in after the first layout.
     std::function<void(juce::Component&)> attachIn = [&](juce::Component& parent) {
         for (auto* child : parent.getChildren()) {
-            if (child == &controllerSurface_)
-                continue;
+            if (child == &controllerSurface_ || child == &pageStrip_.getModeSwitch())
+                continue; // both take some arrows themselves and let the rest through to keyPressed below
             if (child->getWantsKeyboardFocus() && dynamic_cast<juce::Viewport*>(child) == nullptr &&
                 dynamic_cast<juce::ScrollBar*>(child) == nullptr)
                 paneKeys_->attach(*child);

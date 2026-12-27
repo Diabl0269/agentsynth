@@ -8,6 +8,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 
@@ -350,7 +351,7 @@ TEST(DrumMachinePanelTest, SwitchingToPianoRollAndBackKeepsTheSameClip) {
 // Also where the drum header is too narrow to show the clip name and its switch starts where the name would.
 TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
     std::set<int> sharedSpots;
-    for (int width = 800; width <= 1700; width += 20) {
+    for (int width = 640; width <= 1700; width += 20) {
         for (const bool rollFirst : {false, true}) {
             PanelFixture f;
             f.panel.setSize(width, 360);
@@ -372,7 +373,7 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
                 ASSERT_TRUE(roll.isOpen());
                 readRoll();
             }
-            ASSERT_EQ(inGrid.getWidth(), 184);
+            ASSERT_EQ(inGrid.getWidth(), grid.getViewSwitch().isCompact() ? 56 : 184) << "panel width " << width;
             EXPECT_EQ(inRoll, inGrid) << "panel width " << width << (rollFirst ? ", roll opened first" : "");
             sharedSpots.insert(inGrid.getX());
         }
@@ -407,17 +408,85 @@ TEST(DrumMachinePanelTest, TheClipsChipAndNameSitInTheSameSpotInBothViews) {
     }
 }
 
-TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClippingTheValueBox) {
+// One switch place for both views at every width, and no control overlapping or gone without a More entry.
+TEST(DrumMachinePanelTest, ANarrowHeaderKeepsTheSwitchInPlaceAndPutsWhatDoesNotFitInMore) {
     PanelFixture f;
-    auto& roll = f.panel.getPianoRoll();
     f.panel.openPianoRoll(f.drumClip);
+    auto& roll = f.panel.getPianoRoll();
+    auto& grid = f.panel.getDrumMachine();
     const int trackColumn = f.panel.getWidth() - roll.getWidth();
-    f.panel.setSize(trackColumn + 764, 360); // the narrowest roll header that holds every control
-    const auto sw = rollViewSwitch(f.panel)->getBounds();
-    EXPECT_GE(sw.getX(), roll.getBackButtonBounds().getRight());
-    EXPECT_LT(sw.getRight(), roll.getQuantiseButtonBounds().getX());
-    auto* humanize = roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Humanize);
-    EXPECT_EQ(humanize->getWidth(), 60) << "the controls after the switch keep their room";
+    f.panel.closePianoRoll();
+    const auto menuTexts = [](const juce::PopupMenu& menu) {
+        juce::StringArray texts;
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+            texts.add(it.getItem().text);
+        return texts.joinIntoString("|");
+    };
+    const auto noOverlap = [](const std::vector<juce::Rectangle<int>>& parts, int right, const std::string& what) {
+        for (size_t i = 0; i < parts.size(); ++i) {
+            EXPECT_LE(parts[i].getRight(), right) << what << ": part " << i;
+            for (size_t j = i + 1; j < parts.size(); ++j)
+                EXPECT_FALSE(parts[i].intersects(parts[j])) << what << ": parts " << i << " and " << j;
+        }
+    };
+    for (const int width : {400, 520, 660, 860, 1200}) {
+        const auto what = "editor width " + std::to_string(width);
+        f.panel.setSize(trackColumn + width, 360);
+        f.panel.openDrumMachine(f.drumClip);
+        const auto inGrid = grid.getViewSwitch().getBounds();
+        const bool compact = grid.getViewSwitch().isCompact();
+        EXPECT_EQ(compact, width < 860) << what;
+        const auto drumMore = menuTexts(grid.getMoreButton().buildMenu());
+        std::vector<juce::Rectangle<int>> drumParts{inGrid};
+        const std::pair<juce::Component*, juce::String> groups[] = {{&grid.getStepsCombo(), "Grid"},
+                                                                    {&grid.getSwingField(), "Swing"},
+                                                                    {&grid.getHumaniseField(), "Humanise"},
+                                                                    {&grid.getIdeasButton(), "Ideas"}};
+        for (const auto& [control, name] : groups) {
+            if (control->getBounds().isEmpty())
+                EXPECT_TRUE(grid.getMoreButton().isVisible() && drumMore.contains(name)) << what << ": " << name;
+            else
+                drumParts.push_back(control->getBounds());
+            if (width >= 660)
+                EXPECT_FALSE(control->getBounds().isEmpty()) << what << ": " << name << " stays on the header";
+        }
+        if (grid.getMoreButton().isVisible())
+            drumParts.push_back(grid.getMoreButton().getBounds());
+        noOverlap(drumParts, width, what + " drum");
+
+        f.panel.openPianoRoll(f.drumClip);
+        auto* sw = rollViewSwitch(f.panel);
+        EXPECT_EQ(sw->getBounds(), inGrid) << what;
+        EXPECT_EQ(sw->isCompact(), compact) << what;
+        std::vector<juce::Rectangle<int>> rollParts{sw->getBounds()};
+        const auto rollMore = menuTexts(roll.getMoreButton().buildMenu());
+        using Id = PianoRollComponent::HeaderButtonId;
+        const std::pair<Id, const char*> chips[] = {
+            {Id::Quantise, "note starts"},    {Id::QuantiseLength, "note lengths"}, {Id::QuantisePitches, "pitches"},
+            {Id::Groove, "Groove"},           {Id::Functions, "Functions"},         {Id::Scale, "Scale panel"},
+            {Id::ScaleFilter, "scale notes"}, {Id::Velocity, "Velocity lane"},      {Id::Humanize, "Humanize"}};
+        for (const auto& [id, name] : chips) {
+            const auto bounds = roll.getHeaderChipBounds(id);
+            if (bounds.isEmpty())
+                EXPECT_TRUE(roll.getMoreButton().isVisible() && rollMore.contains(name)) << what << ": " << name;
+            else
+                rollParts.push_back(bounds);
+        }
+        if (roll.getMoreButton().isVisible())
+            rollParts.push_back(roll.getMoreButton().getBounds());
+        noOverlap(rollParts, width, what + " roll");
+        f.panel.closePianoRoll();
+    }
+}
+
+TEST(DrumMachinePanelTest, ChangingViewSlidesTheLitPartOnTheViewThatOpens) {
+    PanelFixture f;
+    f.panel.openDrumMachine(f.drumClip);
+    f.panel.openPianoRoll(f.drumClip);
+    auto* sw = rollViewSwitch(f.panel);
+    sw->setFillGlideOffScreenForTest(true);
+    sw->slideFrom(0);
+    EXPECT_FLOAT_EQ(sw->getFillPosition(), synth::ui::animationsOff() ? 1.0f : 0.0f);
 }
 
 TEST(DrumMachinePanelTest, ArrowsOnTheRollsViewSwitchWalkTheHeaderAndNeverSwitchViews) {

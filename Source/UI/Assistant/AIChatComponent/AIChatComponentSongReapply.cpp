@@ -2,6 +2,7 @@
 #include "AI/PlanRejectionReasons.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponentPlacement.h"
+#include "AIChatComponentSteer.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 
 namespace synth {
@@ -66,7 +67,32 @@ void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved
     data.planApplied = true;
 }
 
+// A song that was built (and charged) but refused by the project: the same edit once more, with no request.
+void AIChatComponent::applyRejectedSong(size_t index, const std::shared_ptr<SongSession>& session) {
+    AIIntegrationService::SongBuildOutcome outcome;
+    outcome.done = *session->rejectedResult;
+    if (!isWaitingForResponse && !projectLoading_) {
+        const auto request = Placing::songRequest(*session);
+        outcome.edit = aiService.applyProjectEdit(outcome.done.envelope, request.get());
+        juce::Logger::writeToLog("Song apply again: " +
+                                 (outcome.edit.ok ? juce::String("applied") : outcome.edit.message));
+    }
+    if (!outcome.edit.ok) {
+        session->notice = isWaitingForResponse ? "Wait for the current answer to finish, then apply again."
+                                               : "Still could not be added. Nothing was spent.";
+        session->noticeIsError = true;
+        refreshSongBubble(index);
+        return;
+    }
+    steer_->rejectedWentIn(index, session, outcome.edit);
+}
+
 void AIChatComponent::applySongAgain(size_t index) {
+    if (index < messages.size() && messages[index].song && messages[index].song->rejectedResult != nullptr &&
+        messages[index].song->phase == SongSession::Phase::failed) {
+        applyRejectedSong(index, messages[index].song);
+        return;
+    }
     if (index >= messages.size() || !messages[index].song || !messages[index].song->canApplyAgain)
         return;
     auto session = messages[index].song;

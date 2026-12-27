@@ -598,6 +598,12 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
     header->onSelectRequested = [this, trackId](const juce::ModifierKeys& mods) {
         selectTrackFromClick(trackId, mods);
     };
+    header->onFocusRequested = [this, trackId] {
+        if (trackSelection_->contains(trackId))
+            focusTrackKeepingSelection(trackId);
+        else
+            setFocusedTrack(trackId);
+    };
     header->onRowClickReleased = [this] {
         if (const auto id = std::exchange(pendingClickCollapse_, synth::TrackId{}); id.isValid())
             setFocusedTrack(id);
@@ -636,7 +642,12 @@ void TimelinePanelComponent::layoutTrackHeaders() {
     // into the lanes.
     const int viewHeight = trackHeaderViewport_.getMaximumVisibleHeight();
     const int slack = std::max(0, viewHeight - gridLanesBounds_.getHeight());
-    trackHeaderList_.setSize(width, std::max(layout.trackTop(count) + slack, viewHeight));
+    const int height = std::max(layout.trackTop(count) + slack, viewHeight);
+    trackHeaderList_.setSize(width, height);
+    // The list's old height can have the scrollbar up while `width` is read. The new height settles the bar, so read
+    // the room again, or the list stays narrower (or wider) than what the viewport shows and the rows are cut.
+    if (const int settled = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth()); settled != width)
+        trackHeaderList_.setSize(settled, height);
     placeTrackHeaders();
 }
 

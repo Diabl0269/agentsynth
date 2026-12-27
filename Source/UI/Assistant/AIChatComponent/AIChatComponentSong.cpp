@@ -63,16 +63,23 @@ juce::String replanFailureText(const AIIntegrationService::SongPlanOutcome& outc
     switch (outcome.error.kind) {
     case Kind::Auth:
         return "Sign in to update the plan. Nothing is spent.";
+    case Kind::TrialExhausted:
+        return "Your free trial is used up. Sign in to update the plan.";
     case Kind::Network:
         return "The plan could not be updated. Check your connection and try again.";
     case Kind::Timeout:
         return "No answer, so the plan is unchanged. Try again.";
     case Kind::Quota:
-    case Kind::TrialExhausted:
         return "You have no uses left this month.";
-    default:
-        return "The plan could not be updated. Try again in a moment.";
+    case Kind::Server:
+    case Kind::RateLimit:
+    case Kind::ServiceCapacityExceeded:
+    case Kind::Schema:
+    case Kind::Cancelled:
+    case Kind::None:
+        break;
     }
+    return "The plan could not be updated. Try again in a moment.";
 }
 
 } // namespace
@@ -271,6 +278,9 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
                 session->detailIndex = oldDetail;
                 session->notice = replanFailureText(o);
                 session->noticeIsError = true;
+                if (o.error.kind == AIProvider::AIErrorKind::Auth ||
+                    o.error.kind == AIProvider::AIErrorKind::TrialExhausted)
+                    session->needsSignIn = self->needsSignIn();
             }
             session->phase = SongSession::Phase::ready;
             self->refreshSongBubble(index);
@@ -343,6 +353,7 @@ void AIChatComponent::Steer::endWithoutSong(size_t index, const Session& session
     auto& text = chat.messages[index].text;
     text = kSongNotBuiltLine;
     session->phase = SongSession::Phase::failed;
+    session->reply = steering.builds.front().reply;
     session->usesToSay = outcome.kind == Kind::cancelled ? steering.usesSpent() : steering.usesReturned();
     switch (outcome.kind) {
     case Kind::quotaExceeded: {
@@ -376,8 +387,38 @@ void AIChatComponent::Steer::endWithoutSong(size_t index, const Session& session
         session->model.markFailed(session->failureText, steering.usesReturned() > 0);
         break;
     }
-    chat.updateChatDisplay();
+    chat.showEndedBuild(index, *session);
     chat.inputField.grabKeyboardFocus();
+}
+
+// The new card is drawn without its end buttons first, so they fade into the row the running card had.
+void AIChatComponent::showEndedBuild(size_t index, SongSession& session) {
+    session.holdActions = true;
+    updateChatDisplay();
+    session.holdActions = false;
+    refreshSongBubble(index);
+}
+
+// The same plan and token again, charged like any build; a token that has run out takes the expired path, which plans
+// again and waits for Build, so it cannot loop. Signed out, the plan card comes back and builds after sign-in.
+void AIChatComponent::buildSongAgain(size_t index) {
+    if (index >= messages.size() || !messages[index].song)
+        return;
+    auto session = messages[index].song;
+    if (session->phase != SongSession::Phase::failed)
+        return; // a second press: the first one already took the card out of this phase
+    if (isWaitingForResponse || projectLoading_) {
+        session->notice = "Wait for the current answer to finish, then build again.";
+        session->noticeIsError = true;
+        refreshSongBubble(index);
+        return;
+    }
+    messages[index].text = kSongPlanLine;
+    session->phase = SongSession::Phase::ready;
+    session->rejectedResult.reset();
+    session->notice = {};
+    updateChatDisplay();
+    buildSongAt(index);
 }
 
 AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
@@ -392,6 +433,7 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     };
     hooks.onBuild = [later, i] { later([i](AIChatComponent& c) { c.buildSongAt(i); }); };
     hooks.onCancelPlan = [later, i] { later([i](AIChatComponent& c) { c.dismissSong(i); }); };
+    hooks.onBuildAgain = [later, i] { later([i](AIChatComponent& c) { c.buildSongAgain(i); }); };
     hooks.onCancelBuild = [later] { later([](AIChatComponent& c) { c.cancelSongBuild(); }); };
     hooks.onApplyAgain = [later, i] { later([i](AIChatComponent& c) { c.applySongAgain(i); }); };
     hooks.probeUndo = cardUndoHooks(i).probe;
@@ -460,7 +502,7 @@ void AIChatComponent::cancelSongBuild() {
     // The use was spent when the build started and stays spent: re-read the count so the usage widget shows it.
     if (accountServicePtr != nullptr)
         accountServicePtr->refreshEntitlement();
-    updateChatDisplay();
+    showEndedBuild(index, *session);
     inputField.grabKeyboardFocus();
 }
 

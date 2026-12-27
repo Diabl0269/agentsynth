@@ -3,8 +3,7 @@
 // (docs/control/midi-remote-mcu-hui.md#3-surfacecontroller-message-thread-half).
 #include "SurfaceController.h"
 
-#include "AppUndoManager.h"
-#include "Modules/ModuleBase.h"
+#include "Mixer/MixerModel/MixerModel.h"
 #include "UI/Mixer/MixerFaderTaper.h"
 
 namespace synth::midi {
@@ -30,6 +29,9 @@ void SurfaceController::handleEvent(Unit& unit, const SurfaceEvent& event) {
     case SurfaceEventKind::encoderDelta:
     case SurfaceEventKind::jog:
         break; // decoded, not mapped in phase 1
+    case SurfaceEventKind::knob:
+    case SurfaceEventKind::mode:
+        break; // a Mackie Control sends neither
     }
 }
 
@@ -86,24 +88,14 @@ void SurfaceController::handleButton(Unit& unit, int note) {
         if (const auto node = nodeForStrip(note - mcu::kSoloFirstNote); stripParameter(node, "gain") != nullptr)
             invoker_.invokeNodeCommand(node, NodeCommandKind::toggleSolo);
     } else if (note >= mcu::kMuteFirstNote && note < mcu::kMuteFirstNote + mcu::kStripsPerUnit) {
-        const auto node = nodeForStrip(note - mcu::kMuteFirstNote);
-        auto* muted = stripParameter(node, "muted");
-        auto* module =
-            muted != nullptr ? dynamic_cast<ModuleBase*>(graph_.getNodeForId(node)->getProcessor()) : nullptr;
-        if (module == nullptr)
-            return;
-        if (undo_ != nullptr)
-            undo_->captureBeforeState(graph_);
-        module->setMuted(muted->getValue() < 0.5f);
-        if (undo_ != nullptr)
-            undo_->pushSnapshotFromCapture(graph_);
+        toggleStripMute(graph_, undo_, nodeForStrip(note - mcu::kMuteFirstNote));
     } else if (note >= mcu::kSelectFirstNote && note < mcu::kSelectFirstNote + mcu::kStripsPerUnit) {
         const auto node = nodeForStrip(note - mcu::kSelectFirstNote);
         if (node == NodeID{})
             return;
         selectedNode_ = node;
-        if (onSelectNode)
-            onSelectNode(node);
+        if (hooks.selectNode)
+            hooks.selectNode(node);
     } else if (note == mcu::kBankLeftNote || note == mcu::kBankRightNote) {
         moveBank(note == mcu::kBankLeftNote ? -mcu::kStripsPerUnit : mcu::kStripsPerUnit);
     } else if (note == mcu::kChannelLeftNote || note == mcu::kChannelRightNote) {
@@ -114,7 +106,7 @@ void SurfaceController::handleButton(Unit& unit, int note) {
 // Clamped so the last bank is full where possible. A real move ends every open gesture first (the
 // strips are about to mean other channels) and redraws every unit whole.
 void SurfaceController::moveBank(int delta) {
-    const int maxOffset = juce::jmax(0, static_cast<int>(slots_.size()) - mcu::kStripsPerUnit);
+    const int maxOffset = juce::jmax(0, static_cast<int>(strips_.size()) - mcu::kStripsPerUnit);
     const int next = juce::jlimit(0, maxOffset, bankOffset_ + delta);
     if (next == bankOffset_)
         return;

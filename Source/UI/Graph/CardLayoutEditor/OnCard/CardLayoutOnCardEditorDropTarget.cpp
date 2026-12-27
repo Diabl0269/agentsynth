@@ -30,7 +30,7 @@ bool CardLayoutOnCardEditor::sectionTakesDims(int section) const {
     if (body == nullptr || section < 0 || section >= (int)body->getPlan().sections.size())
         return false;
     const auto& s = body->getPlan().sections[(size_t)section];
-    return s.visible && !s.footer && s.tabGroup < 0 && !s.mode && !s.row;
+    return s.visible && !s.footer && s.tabGroup < 0 && !s.mode && (!s.row || s.flows());
 }
 
 // The group whose slot is lit: the one the dragged control would land in; none below the card (the hide area is lit

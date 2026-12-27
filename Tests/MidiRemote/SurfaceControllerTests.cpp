@@ -269,7 +269,7 @@ TEST(MidiRemoteSurfaceController, MutePressTogglesTheStripsMuteAsOneUndoStep) {
 TEST(MidiRemoteSurfaceController, SelectHandsTheStripsNodeToTheApp) {
     Harness h(3);
     juce::AudioProcessorGraph::NodeID selected;
-    h.surfaces.onSelectNode = [&](juce::AudioProcessorGraph::NodeID node) { selected = node; };
+    h.surfaces.hooks.selectNode = [&](juce::AudioProcessorGraph::NodeID node) { selected = node; };
     h.press(mcu::kSelectFirstNote + 2);
     EXPECT_EQ(selected, h.strips[2]);
     h.press(mcu::kSelectFirstNote + 7);
