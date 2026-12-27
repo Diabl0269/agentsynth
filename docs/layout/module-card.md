@@ -124,7 +124,7 @@ edits only its own table:
 |---|---|
 | Oscillator | 429 (452 wide) |
 | Noise | 251 |
-| Sampler | 521 (472 wide) |
+| Sampler | 521 (404 wide) |
 | Drum Kit | 669 (8 pads: the pads area is the `kBlockGap` under the Level box, the Pads row with its Show all chip, the grid, the caption and the picked pad's controls) |
 | LFO | 325 (316 wide) |
 | Wavetable | 565 (696 wide) |
