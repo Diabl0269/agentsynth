@@ -8,7 +8,6 @@
 #include "Mixer/MixerModel/MixerModel.h"
 #include "ShortcutManager/AppCommands.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
 // Called last from wireMidiRemoteEngine(): nothing may reach the sink before the engine and the
 // surfaces have their profiles. The feedback sink is standalone only, like RemoteEngine's own.
@@ -26,7 +25,7 @@ void MainComponent::wireControlSurfaces() {
     auto& hooks = surfaces.hooks;
     hooks.selectNode = [this](juce::AudioProcessorGraph::NodeID node) {
         graphEditor.selectModule(node, /*additive=*/false);
-        bottomDock.getMixerPanel().revealColumn(node); // scrolls an open mixer; never opens the dock
+        bottomDock.revealMixerStrip(node);
     };
     hooks.isNodeSelected = [this](juce::AudioProcessorGraph::NodeID node) { return graphEditor.isNodeSelected(node); };
     hooks.toggleTrackArm = [this](synth::TrackId id) { toggleTrackArm(id); };

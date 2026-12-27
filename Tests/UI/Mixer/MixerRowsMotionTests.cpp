@@ -878,7 +878,7 @@ using synth::ui::MixerRowsMotion;
 
 namespace {
 
-enum class Mode { InsertMove, SendMove, InsertBypass };
+enum class Mode { InsertMove, SendMove, InsertBypass, InsertKeyMove };
 
 class MixerRowsSurface : public Surface {
 public:
@@ -912,6 +912,8 @@ public:
     void move() override {
         if (mode_ == Mode::InsertMove)
             inserts().moveRowTo(1, 0);
+        else if (mode_ == Mode::InsertKeyMove)
+            inserts().moveRow(0, 1);
         else if (mode_ == Mode::SendMove)
             sends().moveRow(1, 0);
         else
@@ -970,6 +972,7 @@ private:
 
 std::unique_ptr<Surface> makeMixerInsertRowMove() { return std::make_unique<MixerRowsSurface>(Mode::InsertMove); }
 std::unique_ptr<Surface> makeMixerSendRowMove() { return std::make_unique<MixerRowsSurface>(Mode::SendMove); }
+std::unique_ptr<Surface> makeMixerInsertRowKeyMove() { return std::make_unique<MixerRowsSurface>(Mode::InsertKeyMove); }
 std::unique_ptr<Surface> makeMixerInsertBypassDim() { return std::make_unique<MixerRowsSurface>(Mode::InsertBypass); }
 
 } // namespace undo_glide_test

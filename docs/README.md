@@ -102,6 +102,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/mixer/strip-focus.md`](mixer/strip-focus.md) — a click focuses a mixer column, the outline follows the keyboard, Cmd+D duplicates the focused strip
 - [`docs/mixer/top-bar-keys.md`](mixer/top-bar-keys.md) — Cmd+Up puts a key ring on the mixer top bar (toolbar, zones filter and chips, pan law): stops, keys, screen-reader value
 - [`docs/mixer/edit-on-canvas.md`](mixer/edit-on-canvas.md) — the Edit on canvas button on every mixer column header: always shown, selects the channel and brings it into view
+- [`docs/mixer/row-selection.md`](mixer/row-selection.md) — Shift+Up/Down selects neighbouring insert or send rows; moving, removing and switching them as one
 - [`docs/mixer/row-motion.md`](mixer/row-motion.md) — how an added or removed insert or send row opens or closes, and what lands at once
 - [`docs/mixer/sends-and-buses.md`](mixer/sends-and-buses.md) — a bus is a Channel Strip, a send is an output leg, channel layout, parameter vs. state, pre/post and mute/bypass, the per-leg audible-solo mask, the send/bus UI, stems
 - [`docs/mixer/stem-export.md`](mixer/stem-export.md) — one render pass per strip, stem naming, buses are stems too, what sums back to the mix
