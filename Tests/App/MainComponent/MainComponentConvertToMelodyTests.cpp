@@ -3,6 +3,7 @@
 #include "../../TestWait.h"
 #include "../../Timeline/HumSynth.h"
 #include "../../Timeline/MessyHum.h"
+#include "../../UI/Layout/BottomDockActiveTabResetGuard.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponentConvertToMelody.h"
 #include "MainComponentTestFixture.h"
@@ -43,6 +44,7 @@ synth::ClipId addHumClip(MainComponent& mc, const juce::File& bundleDir, const s
 } // namespace
 
 TEST_F(MainComponentTest, ConvertToMelodyAddsOneInstrumentTrackWithTheNotesInOneUndoStep) {
+    const BottomDockActiveTabResetGuardMDT keepsTheMainView;
     MainComponent mc(std::make_unique<MockProvider>());
     mc.setSize(1600, 900);
     ASSERT_TRUE(mc.setMainViewForTest(synth::ui::BottomDockComponent::Tab::Timeline));
@@ -142,6 +144,7 @@ TEST_F(MainComponentTest, ConvertToMelodyIgnoresAClipDeletedDuringTheAnalysis) {
 namespace {
 // Two hummed clips on a track of their own, in A minor, with the piano roll's lights to look at.
 struct PresentRig {
+    BottomDockActiveTabResetGuardMDT keepsTheMainView; // the main view is saved for every later test
     MainComponent mc{std::make_unique<MockProvider>()};
     synth::ClipId first, second;
     PresentRig() {
