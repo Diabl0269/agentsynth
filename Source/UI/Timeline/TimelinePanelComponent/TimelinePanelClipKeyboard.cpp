@@ -6,11 +6,13 @@
 // in this directory hold the rest of the class. The key handling itself lives in
 // TimelineClipLaneArea (TimelineClipLaneKeyboard.cpp).
 
+#include "ClipEditorReach.h"
 #include "TimelinePanelComponent.h"
 #include "UI/Layout/KeyRing.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Timeline/ClipKeyboardNav.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 
 namespace synth::ui {
@@ -19,6 +21,16 @@ namespace synth::ui {
 // track rows and focused-track index following the clip the arrow keys are on.
 void TimelinePanelComponent::wireClipLaneCallbacks() {
     clipLaneArea_.onClipDoubleClicked = [this](synth::ClipId id) { openClipEditor(id); };
+    auto& fixes = clipLaneArea_.clipFixes();
+    fixes.isDrumClip = [this](synth::ClipId id) { return isDrumKitClip(id); };
+    fixes.onFixClip = [this](synth::ClipId id) {
+        openClipEditor(id);
+        offerFixes(*this, id, false, true);
+    };
+    fixes.onMessage = [this](const juce::String& message) {
+        if (onShowMessage)
+            onShowMessage(message);
+    };
     clipLaneArea_.onKeyboardClipChanged = [this](synth::ClipId id) { followKeyboardClip(id); };
     clipLaneArea_.onReturnToTrackHeaderRequested = [this](synth::TrackId id) { returnToTrackHeader(id); };
 }

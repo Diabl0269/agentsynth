@@ -415,7 +415,7 @@ public:
     /** A Functions-menu verb on the selected notes, or every note when none is selected; one undo step, the notes
      *  glide. False when no note changes. */
     bool performMidiFunction(const synth::midifn::Request& request);
-    PianoRollFixes& getFixes() noexcept { return *fixes_; } // the fixes offered for the open clip
+    PianoRollFixes& getFixes() const noexcept { return *fixes_; } // the fixes offered for the open clip
     pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
     int yForPitch(int pitch) const noexcept;

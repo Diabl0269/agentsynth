@@ -81,6 +81,7 @@ class RestoreWatch;
 class TrackFreezeUi;
 struct ClipColourGlide;
 class ClipProcess;
+class ClipFixMenu;
 struct TrackChannelLinkSurface;
 struct ClipLaneChange;
 struct WaveformInk;
@@ -321,17 +322,15 @@ public:
     bool isBelowTracksHintForTest() const noexcept { return belowTracksHint_; }
     juce::Rectangle<int> getBelowTracksStripForTest() const { return belowTracksStrip(); }
     // ---- Empty-row hint ----
-    // The exact hint line an EMPTY row of this kind paints, so a test pins the text without decoding pixels. Empty for
-    // Automation: nothing to author there.
+    // The hint line an EMPTY row of this kind paints; empty for Automation.
     static juce::String emptyRowHintFor(synth::TrackKind kind);
-    // Same, resolved against the doc: the hint row `trackIndex` paints; empty when it has clips or does not exist.
     juce::String getEmptyRowHintForTest(int trackIndex) const;
 
     // A Stretch edge drop on an AUDIO clip, with its new span; the owner records it. Unset: the clip resizes instead.
     std::function<void(synth::ClipId, double newStartBeat, double newLengthBeats)> onAudioClipStretchRequested;
 
-    // An audio clip's "Relink audio..." and "Convert to melody" menu items, hidden when unset (why callbacks, not
-    // choices: TimelineClipLaneEditTools.cpp). Convert gets the clip and whether to snap to key and grid, else as sung.
+    // An audio clip's "Relink audio..." and "Convert to MIDI" menu items, hidden when unset. Convert gets the clip and
+    // whether to snap to key and grid, else as sung.
     std::function<void(synth::ClipId)> onRelinkAudioRequested;
     std::function<void(synth::ClipId, bool snapToKey)> onConvertToMelodyRequested;
     // Fired after "New variation of this part" with the placement now playing it and the toast text to show.
@@ -605,6 +604,7 @@ public:
     KeyedRectTween& getClipGlideForTest() noexcept { return *clipGlide_; }
     ClipFadeGainHandles& getHandlesForTest() noexcept { return *handles_; }
     ClipProcess& clipProcess() noexcept { return *process_; } // Reverse and Normalize
+    ClipFixMenu& clipFixes() noexcept { return *fixes_; }     // Fix clip, and tips at a clip
     // The audio clip editor draws its clip large with the lane's painter and caches; false when no waveform resolves.
     bool paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
     ClipLaneEnterExit& getEnterExitForTest() noexcept { return *enterExit_; }
@@ -637,15 +637,14 @@ public:
     // Test seam: drives one edge-scroll frame (and its autoScrollTick()) without the display (see the timer's own
     // comment for why the callback can't be exercised at wall-clock speed in a headless test run).
     void tickAutoScrollForTest();
-    // Whether the edge-scroll timer is currently armed — the gating half of the timer contract a
-    // test pins (started only inside the zone with a drag live, stopped the instant either isn't
-    // true anymore).
+    // Whether the edge-scroll timer runs: only inside the zone with a drag live.
     bool isAutoScrollTimerRunningForTest() const noexcept;
 
 private:
     enum class DragMode { None, Move, ResizeLeft, ResizeRight, Marquee, Draw, Range, Handle };
     friend class ClipFadeGainHandles;
     friend class ClipProcess;
+    friend class ClipFixMenu;
     friend class ClipRenderDrop;
     friend class LiveMidiTakeLayer;
 
@@ -854,6 +853,7 @@ private:
     std::unique_ptr<RestoreWatch> restoreWatch_;
     std::unique_ptr<ClipColourGlide> clipColours_; // clip body colours by clip id: restore and mute
     std::unique_ptr<ClipProcess> process_;
+    std::unique_ptr<ClipFixMenu> fixes_;
     const AppUndoManager* watchedUndo_ = nullptr;
     // Screen area the real clip menu opens at while showContextMenuForKeyboardFocus() runs; empty = at the mouse.
     std::optional<juce::Rectangle<int>> keyboardMenuAnchor_;

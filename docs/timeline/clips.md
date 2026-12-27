@@ -92,7 +92,7 @@ marquees or double-click-authors. Switching away from Select disables all of it;
 | Drag within 6 px of the right edge | Resizes the clip's length, Snap-quantised, floored at 1/16 beat, and held at the end of the section placement the clip starts in (`capToPlacementEnd`; while held, "Make the section longer first" shows beside the pointer and no toast follows; no sections, no cap); the left edge likewise stops at the start of the placement the clip starts in, with the same hint; what happens to a MIDI clip's notes is the **Sizing** mode (see **Edge sizing**) |
 | Drag within 6 px of the left edge | Moves the start and shrinks or grows the length so the **end** stays fixed; the notes follow the **Sizing** mode (see **Edge sizing**). One undo step restores geometry and notes |
 | **Option** + drag an edge | Stretches that one drag whatever the Sizing mode says (Logic, Reaper and Bitwig's key). Option is re-read on every drag event, on a bare modifier change and on every display frame of the drag, so pressing or releasing it mid-drag switches the drag in place, the pointer still or not |
-| Right-click a clip | `PopupMenu`: **Split at pointer** (enabled only when the Snap-quantised pointer lands strictly inside the clip), **Split at playhead** (Opt+X; the clicked clip, or the whole selection when it is one of several; greyed unless the playhead is strictly inside one of them), **Glue with next** (enabled only when a legal join target exists — greyed out, not hidden, so the menu's items never move around), **Duplicate**, **Duplicate linked** (greyed for an audio clip) and, on a linked clip only, **Make unique** ([linked clips](linked-clips.md)), **Fit to key** (a MIDI clip with notes and a key; moves every note to the nearest note of the clip's key as one undo step; greyed otherwise), **Fit all clips to key** (only when the clicked clip is one of two or more selected clips: fits each selected MIDI clip to its own key, the song key when it has none, as one undo step; audio clips and clips with no key are skipped; greyed when none can be fitted; `synth::fitClipsToTheirKeys`), **Mute**/**Unmute** (one toggling item, labelled for what the click will do), **Rename…**, **Delete**, and — for an audio clip only (non-empty `assetRef`), below a separator — **Relink audio…**, **Convert to melody** and, below another separator, **Reverse** and **Normalize** ([below](#reverse-and-normalize)), **Pitch up a semitone**, **Pitch down a semitone** and **Reset pitch** ([below](#pitch)), then, below another separator, **Render to audio track** ([render to audio track](render-to-audio.md); greyed with "(no mixer channel)" when the clip's track reaches no channel). It preserves the existing selection, the same rule `GraphEditor`'s cable and canvas menus follow |
+| Right-click a clip | `PopupMenu`: **Split at pointer** (enabled only when the Snap-quantised pointer lands strictly inside the clip), **Split at playhead** (Opt+X; the clicked clip, or the whole selection when it is one of several; greyed unless the playhead is strictly inside one of them), **Glue with next** (enabled only when a legal join target exists — greyed out, not hidden, so the menu's items never move around), **Duplicate**, **Duplicate linked** (greyed for an audio clip) and, on a linked clip only, **Make unique** ([linked clips](linked-clips.md)), **Fix clip** (a MIDI clip with notes; **Fix N clips** when the clicked clip is one of several selected; [below](#fix-clip)), **Fit to key** (a MIDI clip with notes and a key; moves every note to the nearest note of the clip's key as one undo step; greyed otherwise), **Fit all clips to key** (only when the clicked clip is one of two or more selected clips: fits each selected MIDI clip to its own key, the song key when it has none, as one undo step; audio clips and clips with no key are skipped; greyed when none can be fitted; `synth::fitClipsToTheirKeys`), **Back to original take** (a clip made from a hum; greyed while it is as sung), **Mute**/**Unmute** (one toggling item, labelled for what the click will do), **Rename…**, **Delete**, and — for an audio clip only (non-empty `assetRef`), below a separator — **Relink audio…**, **Convert to MIDI** and **Convert to MIDI, snapped** ([below](#convert-to-midi)) and, below another separator, **Reverse** and **Normalize** ([below](#reverse-and-normalize)), **Pitch up a semitone**, **Pitch down a semitone** and **Reset pitch** ([below](#pitch)), then, below another separator, **Render to audio track** ([render to audio track](render-to-audio.md); greyed with "(no mixer channel)" when the clip's track reaches no channel). It preserves the existing selection, the same rule `GraphEditor`'s cable and canvas menus follow |
 | Double-click a clip | Opens its editor (`onClipDoubleClicked` → `TimelinePanelComponent::openClipEditor`): an audio clip the audio clip editor (see **The audio clip editor**), a MIDI clip the drum machine on a Drum Kit track, else the piano roll |
 | Double-click empty lane space | Authors content on the row under the pointer — see **Adding content** |
 | Drop an audio or MIDI file from the OS | Imports the first one onto the audio or MIDI row under the cursor, or onto new tracks under the last one — see **Adding content** |
@@ -314,7 +314,7 @@ the playhead's local client all include it, and opening any editor closes the ot
 
 ## Reverse and Normalize
 
-An audio clip's menu (right-click, or Shift+F10 on the keyboard clip), below Relink and Convert to melody, has **Reverse**
+An audio clip's menu (right-click, or Shift+F10 on the keyboard clip), below Relink and Convert to MIDI, has **Reverse**
 and **Normalize**. Both act on every audio clip of the selection when the clicked clip is one of several (MIDI clips and
 clips on a frozen track are left out), as one undo step; both are rebindable Timeline actions (`timelineClipReverse`,
 Shift+Opt+R, and `timelineClipNormalize`, Shift+Opt+N) and rows in the command palette, greyed until an audio clip is
@@ -658,17 +658,18 @@ The import lands in the current bundle's `Audio/`, or — with no bundle yet —
 `Recordings/` convention. Every other clip that shared the OLD ref is rewritten alongside the
 clicked one, as ONE undo step.
 
-## Convert to melody
+## Convert to MIDI
 
-Two items follow "Relink audio..." on an audio clip's menu: **Convert to melody (as sung)** and **Convert to melody
-(snap to key and grid)**. Both pitch-track the clip's audio, cut it into notes, and add a NEW instrument track named
+Two items follow "Relink audio..." on an audio clip's menu: **Convert to MIDI** (as sung) and **Convert to MIDI,
+snapped** (on the key and the grid). Both pitch-track the clip's audio, cut it into notes, and add a NEW instrument track named
 "<clip name> melody" (the plain Add track > Instrument > Oscillator build) holding a MIDI clip over the same bars. The
-track, the clip and its notes are one undo step, and the new clip is selected. They are a callback
+track, the clip and its notes are one undo step. The new track and clip ease in, then the clip editor opens on the new
+clip with the buttons that can help it lit ([Fix clip](#fix-clip)). They are a callback
 (`onConvertToMelodyRequested(id, snapToKey)`), like relinking, and are hidden when the host does not set it.
 
-- **As sung**: each note's pitch is the nearest semitone of its median pitch, each note on its own;
+- **Convert to MIDI**: each note's pitch is the nearest semitone of its median pitch, each note on its own;
   starts and ends stay where the singer put them (no grid).
-- **Snap to key and grid**: pitch goes to the key note nearest the sung pitch (tuning taken out, never rounded to a
+- **Convert to MIDI, snapped**: pitch goes to the key note nearest the sung pitch (tuning taken out, never rounded to a
   semitone first) in the song key; with no song key the key is detected from the notes
   (pitch classes weighted by length) and set on the new clip, so it carries the key it was snapped to. Starts and ends
   snap to the timeline's current snap division, never coarser than a 1/16 note (a quarter of a beat; the timeline's
@@ -693,16 +694,21 @@ it; splitting, joining, trimming the clip or giving it audio drops it.
 under 60 ms apart and under a semitone, then drop notes under 120 ms), octave (a note over 9 semitones from the median
 moves by whole octaves), key, grid (an amount from 0, as sung, to 1, on the grid). Key and grid are separate settings.
 `refixTake` changes the settings of a clip that was edited by hand: edited, deleted and added notes are left as they are
-and counted. `rankTakeKeys` lists the keys a take could be in with how many of its notes each holds. No menu or panel
-calls the fixes yet; Convert uses the take's settings for its two modes.
+and counted. `rankTakeKeys` lists the keys a take could be in with how many of its notes each holds. Convert uses the
+take's settings for its two modes; [Fix clip](#fix-clip) changes them afterwards.
+
+**When the user has moved on** by the time the melody is ready (a mouse button is down, a text field or a dialog has the
+keys, or another clip's editor is open), nothing opens. The clip gets a tip, "<name> is ready. Double-click to fix it.",
+and its buttons light the first time its editor opens (`ClipFixMenu::setWaiting`). The clip is selected unless a mouse
+button is held. A tip that has no clip in view to sit at is said in the status bar.
 
 The new melody clip can then be selected and a song asked for in the AI chat: the plan is built around that melody
 ([song steps](../ai/song-steps.md#a-given-melody)).
 
 The analysis runs on a background thread (`MainComponentConvertToMelody::request`): it reads the clip's range with its
 own reader, mixes it to mono, pitch-tracks and cuts it, and places the notes with `takeMelody`, while the status bar says "Finding the melody in
-...". The result is applied on the message thread only if the clip still exists; with no notes the status bar says
-"No melody found in this clip" and nothing changes. Limits: one voice (a chord or a full mix gives noise), a
+...". The result is applied on the message thread only if the clip still exists; with no notes a tip at
+the clip says "No melody found in this clip. Try a cleaner take with one voice." and nothing changes. Limits: one voice (a chord or a full mix gives noise), a
 60-1000 Hz range, at most the first 10 minutes of the clip, and at most `TimelineDoc::kMaxNotesPerClip` notes.
 
 A clip that does not follow the song's tempo plays in real time, so in a song whose tempo changes each note's time
@@ -713,6 +719,50 @@ split a note), `TakeTuning`, `TakeFixes` (the one quantiser), `TakeRefix`, `Take
 `humToMelody` entry. Tests: `Tests/Timeline/HumToMelodyTests.cpp` (synthetic hums), `TakeFixesTests.cpp` (tuning and
 fixes, with a real singer's cut notes), `TimelineDoc/ClipHumTakeTests.cpp` (the saved take), `Tests/UI/Timeline/TimelineClipLane/ConvertToMelodyMenuTests.cpp` (the menu) and
 `Tests/App/MainComponent/MainComponentConvertToMelodyTests.cpp` (the track, clip, notes and one undo step).
+
+## Fix clip
+
+Fix clip offers the fixes a hummed or loosely played clip may need, on buttons the piano roll already has. It opens the
+clip's editor with the buttons that would change something **lit** ([look](../layout/theming.md#suggested-controls)):
+**Quantise**, **Fit notes to key**, **Functions** and, while the clip has no key, **Scale**. Convert to MIDI opens the
+editor the same way; after Convert to MIDI, snapped only Functions can light, because the notes are on the key and the
+grid already. A clip opened any other way shows no lights. The state is `PianoRollFixes`; the maths is
+`Timeline/ClipFixes.h` (`clipfix::plan` gives every note's place after a fix, and preview, count and edit all read it).
+
+- **Point at a lit button** (or give it the keyboard focus): dashed notes show where its notes would go. A note that
+  would be removed gets a thin line. The tooltip says why: "Fit notes to key: 2 notes are outside A Natural Minor".
+- **Press it**: the notes glide there, one undo step, on the whole clip whatever is selected. A lit Quantise uses the
+  grid that suits the clip (the coarsest of 1/4, 1/8 and 1/16 that keeps every note on a step of its own and all but
+  one in twelve within 0.3 of a step), not Snap. An unlit Quantise or Fit notes to key works as it always does.
+- **A light goes** when its fix has nothing left to do or the clip closes, never on a timer. It is worked out from the
+  clip each time, so an undo brings it back.
+- **Nothing to fix**: no lights. After Fix clip a note under Functions says "Nothing to fix in this clip" and fades.
+- **Keyboard**: Return on either menu item opens the editor with the first lit button focused; Tab moves on, Return
+  uses it and the focus stays.
+
+**The Functions menu** holds the same fixes at any time ([rows](piano-roll.md#functions-the-everyday-note-fixes)):
+Clean up short notes, Fix octave jumps, Quantise amount and Back to original take.
+
+**No key.** With no clip key and no song key, Scale lights and the Scale panel lists the keys that fit the notes
+([scale assist](scale-assist.md#keys-that-fit-the-notes)).
+
+**Clips made from a hum** are recomputed from the take, so fixes can be used in any order and undone one by one. Notes
+edited by hand stay as they are and are counted in the note under Functions. **Clips without a take** are fixed from
+their notes: a stray is under 120 ms and under a third of the median length; pieces of one note join over a gap under
+60 ms, never two full notes of one pitch; octave jumps are only fixed in a one-voice melody where at most a quarter of
+the notes are far away. Drum clips and audio clips have no fixes.
+
+**Back to original take** (clip menu, Functions menu) puts the notes back as sung, notes edited by hand included, for a
+snapped conversion too. One undo step.
+
+**Several clips.** With several clips selected the item is **Fix N clips**: Clean up short notes, Fix octave jumps,
+Quantise, or All fixes, and fit to key. Each clip uses its own key (the song's when it has none; with no key its pitches
+stay), linked clips change together, and it is one undo step. A message says what happened: "Fixed 2 clips. Skipped 1
+drum clip."
+
+Test mode: `pianoRollZoomState` has `litFixes`, `fixGhosts`, `fixNote`, `fixTip` and `fittingKeysShown`;
+`timelineClipPitches` has `clipTip`. Scenarios: `hum-to-melody.yaml`, `fix-clip.yaml`, `fix-clip-no-key.yaml`,
+`fix-several-clips.yaml`.
 
 ## Adding content
 

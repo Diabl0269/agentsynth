@@ -1,12 +1,15 @@
-// Concern: "Convert to melody" in the app: a recorded hum on an audio clip becomes a new instrument track with a MIDI
+// Concern: "Convert to MIDI" in the app: a recorded hum on an audio clip becomes a new instrument track with a MIDI
 // clip of its notes, in one undo step, after an analysis that runs off the message thread.
 #include "../../TestWait.h"
 #include "../../Timeline/HumSynth.h"
+#include "../../Timeline/MessyHum.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponentConvertToMelody.h"
 #include "MainComponentTestFixture.h"
 #include "Timeline/Melody/HumTake.h"
 #include "Timeline/Melody/TakeFixes.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace {
@@ -55,6 +58,13 @@ TEST_F(MainComponentTest, ConvertToMelodyAddsOneInstrumentTrackWithTheNotesInOne
     MainComponentConvertToMelody::request(mc, clip, /*snapToKey=*/true);
     synth::test::waitUntil([&] { return doc.getTracks().size() == 2; }, 60000);
     ASSERT_EQ(doc.getTracks().size(), 2u);
+    auto& roll = mc.getTimelinePanel().getPianoRoll();
+    synth::test::waitUntil([&] { return roll.isOpen(); }, 5000);
+    ASSERT_TRUE(roll.isOpen()) << "the clip editor opens on the new clip";
+    EXPECT_EQ(roll.getClipId(), doc.getTracks().back().clips.at(0).id);
+    EXPECT_FALSE(roll.getFixes().isLit(synth::ui::PianoRollComponent::HeaderButtonId::Quantise))
+        << "a snapped melody is on the grid and the key";
+    mc.getTimelinePanel().closeClipEditor();
 
     const auto& track = doc.getTracks().back();
     EXPECT_EQ(track.kind, synth::TrackKind::Midi);
@@ -99,10 +109,16 @@ TEST_F(MainComponentTest, ConvertToMelodyWithNoNotesChangesNothing) {
     mc.getUndoManager().clearUndoHistory();
 
     MainComponentConvertToMelody::request(mc, clip, false);
-    // The analysis finds nothing; wait for the result to have been delivered (the status line changes).
-    synth::test::waitUntil([&] { return mc.getStatusBar().getAccessibilityText() == "No melody found in this clip"; },
-                           60000);
-    EXPECT_EQ(mc.getStatusBar().getAccessibilityText(), "No melody found in this clip");
+    // The analysis finds nothing; wait for the result to have been delivered (at the clip, or in the status bar when
+    // the clip is not in view).
+    const juce::String text = "No melody found in this clip. Try a cleaner take with one voice.";
+    const auto said = [&] {
+        return mc.getTimelinePanel().getClipLaneArea().clipFixes().tipText() == text ||
+               mc.getStatusBar().getAccessibilityText() == text;
+    };
+    synth::test::waitUntil(said, 60000);
+    EXPECT_TRUE(said());
+    EXPECT_FALSE(mc.getTimelinePanel().getPianoRoll().isOpen());
     EXPECT_EQ(mc.getTimelineDoc().getTracks().size(), 1u);
     EXPECT_FALSE(mc.getUndoManager().canUndo());
 }
@@ -120,4 +136,61 @@ TEST_F(MainComponentTest, ConvertToMelodyIgnoresAClipDeletedDuringTheAnalysis) {
     EXPECT_FALSE(made.isValid());
     EXPECT_EQ(mc.getTimelineDoc().getTracks().size(), 1u);
     EXPECT_FALSE(mc.getUndoManager().canUndo());
+}
+
+namespace {
+// Two hummed clips on a track of their own, in A minor, with the piano roll's lights to look at.
+struct PresentRig {
+    MainComponent mc{std::make_unique<MockProvider>()};
+    synth::ClipId first, second;
+    PresentRig() {
+        mc.setSize(1600, 900);
+        mc.getAudioEngine().suspendDeviceCallback();
+        mc.getAudioEngine().getTransport().setSongKey(synth::test::kAMinor);
+        auto& doc = mc.getTimelineDoc();
+        const auto track = doc.addTrack(synth::TrackKind::Midi, "Hum");
+        first = synth::test::addHummedClip(doc, track, synth::test::messyHum());
+        second = synth::test::addHummedClip(doc, track, synth::test::messyHum(), 8.0);
+        mc.getTimelinePanel().setVisible(true);
+    }
+    synth::ui::PianoRollComponent& roll() { return mc.getTimelinePanel().getPianoRoll(); }
+    bool fitLit() { return roll().getFixes().isLit(synth::ui::PianoRollComponent::HeaderButtonId::QuantisePitches); }
+};
+} // namespace
+
+TEST_F(MainComponentTest, AConvertedClipOpensLitAndALaterOpenIsPlain) {
+    PresentRig t;
+    MainComponentConvertToMelody::openWithLights(t.mc, t.first, false);
+    ASSERT_TRUE(t.roll().isOpen());
+    EXPECT_EQ(t.roll().getClipId(), t.first);
+    EXPECT_TRUE(t.fitLit());
+    t.mc.getTimelinePanel().closeClipEditor();
+    t.mc.getTimelinePanel().openClipEditor(t.first);
+    EXPECT_FALSE(t.fitLit());
+}
+
+TEST_F(MainComponentTest, AConvertedClipNeverTakesAnotherClipsEditorAndLightsWhenOpenedLater) {
+    PresentRig t;
+    auto& panel = t.mc.getTimelinePanel();
+    panel.openClipEditor(t.second);
+    MainComponentConvertToMelody::openWithLights(t.mc, t.first, false);
+    EXPECT_EQ(t.roll().getClipId(), t.second) << "the user is editing another clip";
+    EXPECT_FALSE(t.fitLit());
+    panel.closeClipEditor();
+    panel.openClipEditor(t.first);
+    EXPECT_TRUE(t.fitLit());
+}
+
+TEST_F(MainComponentTest, AConvertedClipUndoneBeforeItOpensIsLeftAlone) {
+    PresentRig t;
+    t.mc.getTimelineDoc().removeClip(t.first);
+    MainComponentConvertToMelody::openWithLights(t.mc, t.first, false);
+    EXPECT_FALSE(t.roll().isOpen());
+}
+
+TEST_F(MainComponentTest, FixClipOpensTheEditorWithItsLights) {
+    PresentRig t;
+    t.mc.getTimelinePanel().getClipLaneArea().clipFixes().onFixClip(t.first);
+    ASSERT_TRUE(t.roll().isOpen());
+    EXPECT_TRUE(t.fitLit());
 }

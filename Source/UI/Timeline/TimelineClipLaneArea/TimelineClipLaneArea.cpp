@@ -27,6 +27,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
@@ -70,6 +71,7 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
     , enterExit_(std::make_unique<ClipLaneEnterExit>(*this))
     , clipColours_(std::make_unique<ClipColourGlide>(*this))
     , process_(std::make_unique<ClipProcess>(*this))
+    , fixes_(std::make_unique<ClipFixMenu>(*this))
     , sampleCache_(std::make_unique<WaveformSampleCache>())
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this)) {
     limitHint_ = std::make_unique<SectionLimitHint>(*this);
@@ -534,6 +536,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
     if (dragMode_ == DragMode::Marquee)
         paintMarquee(g);
     limitHint_->paint(g);
+    fixes_->paint(g);
     handles_->syncAnchors();
 }
 
