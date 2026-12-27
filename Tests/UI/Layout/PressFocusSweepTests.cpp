@@ -211,6 +211,7 @@ const std::vector<Registered> kMarkReaders = {
     {"Graph/ModDot/ModDotButton.h", {kOwnFocus}},
     {"Graph/ModMatrixPickerRowAction.h", {kOwnFocus}},
     {"Graph/ModuleComponent/ModuleComponentShapedRing.cpp", {kOwnFocus}},
+    {"Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp", {kOwnFocus}},
     {"Graph/ModuleComponent/SamplerChrome/SamplerMapBlocks.cpp",
      {"exempt: a sample's block is a component of its own and selects itself on a press"}},
     {"Layout/BottomDockComponent/BottomDockComponentTabStrip.cpp",
