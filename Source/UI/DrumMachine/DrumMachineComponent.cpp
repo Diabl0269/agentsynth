@@ -199,7 +199,7 @@ const synth::DrumCellGrid& DrumMachineComponent::cellsOf(double stepBeats) const
     auto& cache = gridCache_;
     if (cache.clipStart != start || cache.clipLength != length || cache.transport != transport_ ||
         cache.tempoMapRevision != revision)
-        cache = {start, length, transport_, revision, {}};
+        cache = {start, length, transport_, revision, {}, {}, 0.0};
     const auto found = cache.byStep.find(stepBeats);
     if (found != cache.byStep.end())
         return found->second;
