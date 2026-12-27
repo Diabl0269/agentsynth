@@ -61,6 +61,8 @@ steps:
   - wait: {settleMs: 700}
   - screenshot: {name: switch-focused}
   - look: {motion: reduced}
+  # Past Header, Cancel and Done to the width edge.
+  - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}

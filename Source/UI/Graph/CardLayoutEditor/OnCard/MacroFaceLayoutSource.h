@@ -7,7 +7,6 @@
 
 #include "MacroFaceSuggestion.h"
 #include "MacroSet.h"
-#include "Modules/ModCurve.h"
 #include "OnCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroBankSnapshot.h"
 #include <tuple>

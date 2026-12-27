@@ -14,7 +14,7 @@ steps:
   - openProject: {path: "${SCRATCH}/fro2391-folded-lfo-macro.agsproj"}
   - wait: {}
   - click: {id: Hide Minimap}                                     # the minimap sits over the Filter's knobs
-  - wheel: {id: window, x: 900, y: 500, dy: -0.65}                 # pan down: the card and the whole Filter in view
+  - wheel: {id: window, x: 900, y: 500, dy: -0.7}                  # pan down: the whole Filter in view, its knob clear of the edge that scrolls a drag
   - wait: {}
   - expect: {id: "macroCard:Collapsed macro", collapsed: true, members: 3}
   - remember: {id: "macroCard:Collapsed macro", field: bounds, as: cardAt}

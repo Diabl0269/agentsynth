@@ -1,13 +1,28 @@
 #include "MacroBankSnapshot.h"
 #include "Modules/MacroControlModule.h"
+#include "Modules/ModCurve.h"
 #include "Modules/ModuleBase.h"
 
 namespace synth::ui {
 
+struct MacroBankSnapshot::Knob {
+    juce::String name;
+    bool bipolar = false;
+    synth::ModCurve curve;
+};
+
+MacroBankSnapshot::MacroBankSnapshot() = default;
+MacroBankSnapshot::MacroBankSnapshot(const MacroBankSnapshot&) = default;
+MacroBankSnapshot::MacroBankSnapshot(MacroBankSnapshot&&) noexcept = default;
+MacroBankSnapshot& MacroBankSnapshot::operator=(const MacroBankSnapshot&) = default;
+MacroBankSnapshot& MacroBankSnapshot::operator=(MacroBankSnapshot&&) noexcept = default;
+MacroBankSnapshot::~MacroBankSnapshot() = default;
+
 MacroBankSnapshot MacroBankSnapshot::capture(const MacroControlModule& bank) {
-    MacroBankSnapshot snapshot{bank.getMacroCount(), {}};
+    MacroBankSnapshot snapshot;
+    snapshot.count = bank.getMacroCount();
     for (int i = 0; i < MacroControlModule::kMaxMacros; ++i)
-        snapshot.knobs.emplace_back(bank.getMacroName(i), bank.isBipolar(i), bank.getMacroCurve(i));
+        snapshot.knobs.push_back({bank.getMacroName(i), bank.isBipolar(i), bank.getMacroCurve(i)});
     return snapshot;
 }
 
