@@ -129,20 +129,8 @@ ModDotPanelFrame* ModDotController::launchPopoverFrame(std::unique_ptr<juce::Com
         };
     }
     auto* frame = launchInFrame(std::move(content), anchor, anchor.getScreenBounds(), options);
-    // A row's curve box sits over this panel and is anchored to a chip in it: Esc takes the box first, wherever the
-    // keyboard focus is, and the box never outlives the panel.
-    frame->keepOpenOnPressAt = [](juce::Point<int> screenPoint) { return modCurvePopoverContains(screenPoint); };
-    frame->escapeGoesElsewhere = [] {
-        if (!isModCurvePopoverOpen())
-            return false;
-        closeModCurvePopover();
-        return true;
-    };
-    frame->onClosed = [closed = frame->onClosed] {
-        closeModCurvePopover();
-        if (closed)
-            closed();
-    };
+    if (frame != nullptr)
+        letCurveBoxSitOver(*frame);
     return frame;
 }
 

@@ -2,6 +2,7 @@
 // docs/layout/cables.md#port-connections-panel.
 
 #include "PortPanelController.h"
+#include "CableCardDrop.h"
 
 #include <utility>
 
@@ -15,7 +16,8 @@
 namespace synth::ui {
 
 PortPanelController::PortPanelController(GraphEditor& editor)
-    : editor_(editor) {}
+    : editor_(editor)
+    , cardDrop_(std::make_unique<CableCardDrop>(editor)) {}
 
 PortPanelController::~PortPanelController() {
     pending_.stopTimer();
@@ -178,7 +180,10 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
                     closeFrame();
                 };
         };
-    frame_ = launchInFrame(std::move(panel), anchor, jack, options);
+    auto* frame = launchInFrame(std::move(panel), anchor, jack, options);
+    frame_ = frame;
+    if (frame != nullptr)
+        letCurveBoxSitOver(*frame);
 }
 
 void PortPanelController::close() {
@@ -189,6 +194,7 @@ void PortPanelController::close() {
 }
 
 void PortPanelController::tick() {
+    cardDrop_->tick();
     if (auto* open = getPanel())
         open->sync();
 }

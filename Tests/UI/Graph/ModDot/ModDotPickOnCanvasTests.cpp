@@ -5,6 +5,8 @@
 #include "ModDotTestFixture.h"
 
 #include "AudioEngine/ModuleTitle.h"
+#include "Modules/OscillatorModule.h"
+#include "UI/Graph/CanvasPick/PickChoiceList.h"
 #include "UI/Graph/ModDot/ModDotCanvasPicker.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -111,6 +113,42 @@ TEST_F(ModuleComponentTest, ThePicksOwnCardAndASourceAlreadyOnTheKnobAreNotPicka
     EXPECT_TRUE(f.panel->isPicking()) << "a press on something that cannot be picked leaves the mode on";
     EXPECT_EQ(f.engine.getModulationRoutings().size(), 1u);
     EXPECT_FALSE(f.undo.canUndo());
+}
+
+TEST_F(ModuleComponentTest, APressOnAnOutputJackAddsThatOutputAndThePanelStaysOpen) {
+    NoMotion motion;
+    PickFixture f;
+    int closed = 0;
+    f.panel->onDismiss = [&] { ++closed; };
+    f.startPick();
+    auto* picker = f.panel->canvasPicker();
+    ASSERT_NE(picker, nullptr);
+
+    const auto at = picker->getLocalPoint(f.lfo2Card, f.lfo2Card->getPortCenter(0, false));
+    picker->mouseDown(makeModuleClickWithMods(*picker, at, kPlain));
+
+    EXPECT_FALSE(f.panel->isPicking());
+    EXPECT_EQ(f.engine.getModulationRoutings().size(), 2u);
+    ASSERT_EQ(f.panel->sourcesPage().rowCount(), 2);
+    EXPECT_EQ(f.panel->sourcesPage().rowAt(1)->source().sourceNodeId, f.lfo2);
+    EXPECT_EQ(closed, 0);
+}
+
+TEST_F(ModuleComponentTest, APressOnAnOscillatorEndsWithItModulatingTheKnob) {
+    NoMotion motion;
+    PickFixture f;
+    const auto osc = f.engine.getGraph().addNode(std::make_unique<OscillatorModule>())->nodeID;
+    f.refresh();
+    auto* card = findModuleComp(*f.editor, f.engine.getGraph().getNodeForId(osc)->getProcessor());
+    ASSERT_NE(card, nullptr);
+    f.startPick();
+    f.pressOn(*card);
+    if (auto* picker = f.panel->canvasPicker(); picker != nullptr && picker->choiceList() != nullptr)
+        picker->choiceList()->handleKey(juce::KeyPress(juce::KeyPress::returnKey)); // it offers more than one output
+
+    const auto routings = f.engine.getModulationRoutings();
+    EXPECT_TRUE(std::any_of(routings.begin(), routings.end(), [&](const auto& r) { return r.sourceNodeID == osc; }));
+    EXPECT_FALSE(f.panel->isPicking());
 }
 
 TEST_F(ModuleComponentTest, EscapeStopsThePickWithoutClosingThePanel) {
