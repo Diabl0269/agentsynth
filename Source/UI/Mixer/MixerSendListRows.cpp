@@ -1,12 +1,15 @@
 // Concern: MixerSendList's keyboard row focus -- scrolling a focused row into view, its screen-reader
 // text, the level nudge behind Left and Right, and the tooltip for each part of a row.
 #include "AppUndoManager.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "MixerDbAccessibilityText.h"
 #include "MixerRowLookGlide.h"
 #include "MixerRowReveal.h"
+#include "MixerRowWash.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "Modules/ChannelStripModule.h"
+#include "Modules/ModuleBase.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
@@ -62,18 +65,20 @@ std::vector<MixerRowLook> MixerSendList::drawnRowLooks() const { return lookGlid
 void MixerSendList::toggleBypassForRow(int rowIndex) {
     if (rowIndex < 0 || rowIndex >= (int)entries_.size())
         return;
-    const auto& entry = entries_[(size_t)rowIndex];
-    const int slot = entry.slot;
-    const bool newBypassed = !entry.bypassed;
+    const bool newBypassed = !entries_[(size_t)rowIndex].bypassed; // what every row of a selection turns to
     const auto looksBefore = drawnRowLooks();
-    mutateAndNotify([&] {
-        if (graph_ == nullptr || !synth::setSendBypassed(*graph_, stripNodeId_, slot, newBypassed))
-            return false;
-        // The row reads right even where nothing rebuilds the list afterwards (a bare list in a test).
-        entries_[(size_t)rowIndex].bypassed = newBypassed;
+    mutateAndNotify([&, slots = slotsActedOn(rowIndex)] {
+        std::vector<int> changed;
+        for (const int slot : slots)
+            if (synth::setSendBypassed(*graph_, stripNodeId_, slot, newBypassed))
+                changed.push_back(rowOfSlot(slot));
+        // The rows read right even where nothing rebuilds the list afterwards (a bare list in a test).
+        for (const int row : changed)
+            entries_[(size_t)row].bypassed = newBypassed;
         startLookGlide(looksBefore, true); // the dim eases to its new look, it does not pop
-        applyBypassLook(rowIndex);
-        return true;
+        for (const int row : changed)
+            applyBypassLook(row);
+        return !changed.empty();
     });
 }
 
@@ -122,7 +127,7 @@ float MixerSendList::getRowRevealForTest(int rowIndex) const { return reveal_->a
 
 void MixerSendList::pressFromButton(int rowIndex) {
     if (onRowPressed)
-        onRowPressed(rowIndex);
+        onRowPressed(rowIndex, true);
 }
 
 bool MixerSendList::isPanOffCentre(int rowIndex) const {
@@ -164,6 +169,36 @@ void MixerSendList::setFocusedRow(int rowIndex) {
             const auto row = getRowBounds(focusedRow_);
             viewport->revealRange(row.getY(), row.getBottom());
         }
+}
+
+void MixerSendList::setSelectedRows(int first, int last) { wash_->setRange(first, last); }
+
+// The bus it feeds, by uuid, since slots swap their contents on a move; a second send to the same bus counts on.
+juce::String MixerSendList::getRowKey(int rowIndex) const {
+    if (rowIndex < 0 || rowIndex >= (int)entries_.size())
+        return {};
+    const auto target = entries_[(size_t)rowIndex].targetNodeId;
+    int nth = 0;
+    for (int row = 0; row < rowIndex; ++row)
+        nth += entries_[(size_t)row].targetNodeId == target ? 1 : 0;
+    const auto* node = graph_ != nullptr ? graph_->getNodeForId(target) : nullptr;
+    const auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+    return (module != nullptr ? juce::String(module->getNodeUuid()) : "none") + ":" + juce::String(nth);
+}
+
+// The row a selection passes crosses it: one walk of swaps, so its lanes and MIDI mappings follow in the same step.
+bool MixerSendList::stepRow(int rowIndex, int delta) {
+    const auto [first, last] = wash_->rowsActedOn(rowIndex);
+    const int passed = delta < 0 ? first - 1 : last + 1;
+    if (first < 0 || passed < 0 || passed >= (int)entries_.size())
+        return false;
+    const auto announce = onStepMove; // a move that goes through frees this list
+    if (announce)
+        announce(true);
+    const bool moved = moveRow(passed, delta < 0 ? last : first);
+    if (!moved && announce)
+        announce(false);
+    return moved;
 }
 
 juce::String MixerSendList::describeRow(int rowIndex) const {
@@ -216,7 +251,8 @@ juce::String MixerSendList::getTooltip() {
         mixer_columns::kToggleColumnWidth + kKnobWidth + kPanKnobWidth + kBypassWidth + kMuteWidth;
     if (fromRight > preFaderStart && fromRight <= preFaderStart + kToggleWidth)
         return "Switch this send between pre-fader and post-fader";
-    return "Send to " + entries_[(size_t)row].targetName + ": click to change the target, drag to reorder";
+    return "Send to " + entries_[(size_t)row].targetName + ": click to change the target, drag to reorder" +
+           (rowKeysText ? "\n" + rowKeysText() : juce::String());
 }
 
 } // namespace synth::ui

@@ -7,10 +7,20 @@
 // hold the rest of the class.
 
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include <algorithm>
 
 namespace synth::ui {
+
+// The stops under one track row: its open take lanes, then its open automation lanes.
+static std::vector<juce::Component*> laneStopsOf(const synth::Track& track, const TimelineTakeLanes* takes,
+                                                 const TimelineAutomationLanes& automation) {
+    auto stops = takes != nullptr ? takes->keyboardStopsFor(track.id) : std::vector<juce::Component*>{};
+    for (auto* stop : automation.keyboardStopsFor(track))
+        stops.push_back(stop);
+    return stops;
+}
 
 // Every stop of the column in on-screen order: a track row, then (only while its lanes are open) that track's lane
 // headers and modulator rows. The Unassigned section's row is a stop like any track row.
@@ -24,7 +34,7 @@ std::vector<juce::Component*> TimelinePanelComponent::keyboardStops() const {
             continue; // folded away inside a collapsed folder
         stops.push_back(header);
         if (const auto* track = doc_->getTrack(header->getTrackId()))
-            for (auto* stop : automationLanes_.keyboardStopsFor(*track))
+            for (auto* stop : laneStopsOf(*track, takeLanes_.get(), automationLanes_))
                 stops.push_back(stop);
     }
     return stops;
@@ -81,7 +91,7 @@ void TimelinePanelComponent::focusKeyboardStop(juce::Component& stop) {
         const auto* track = doc_->getTrack(trackHeaderList_.headers.getUnchecked(i)->getTrackId());
         if (track == nullptr)
             continue;
-        const auto stops = automationLanes_.keyboardStopsFor(*track);
+        const auto stops = laneStopsOf(*track, takeLanes_.get(), automationLanes_);
         if (std::find(stops.begin(), stops.end(), &stop) != stops.end()) {
             if (focusedTrackIndex_ != i) {
                 focusedTrackIndex_ = i;

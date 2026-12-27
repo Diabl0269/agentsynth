@@ -14,26 +14,25 @@ namespace detail {
 
 std::unique_ptr<juce::AudioProcessor> makeParametricEq() { return std::make_unique<ParametricEQModule>(); }
 
-bool isDisabledDefaultEqBandParam(juce::AudioProcessor& processor, const juce::String& paramId) {
-    if (dynamic_cast<ParametricEQModule*>(&processor) == nullptr || !paramId.startsWith("band"))
-        return false;
-    const int band = paramId.substring(4).getIntValue();
-    if (band < 1 || band > ParametricEQModule::kMaxBands)
-        return false;
-    const juce::String prefix = "band" + juce::String(band);
-    if (!paramId.startsWith(prefix) || paramId.substring(prefix.length()).containsAnyOf("0123456789"))
-        return false;
-    int found = 0;
+int eqBandOf(const juce::String& paramId) {
+    if (!paramId.startsWith("band"))
+        return 0;
+    const auto rest = paramId.substring(4);
+    const auto digits = rest.initialSectionContainingOnly("0123456789");
+    return digits.isNotEmpty() && digits.length() < rest.length() ? digits.getIntValue() : 0;
+}
+
+juce::uint32 untouchedEqBands(const juce::AudioProcessor& processor) {
+    if (dynamic_cast<const ParametricEQModule*>(&processor) == nullptr)
+        return 0;
+    static_assert(ParametricEQModule::kMaxBands < 32);
+    juce::uint32 untouched = (1u << ParametricEQModule::kMaxBands) - 1u;
     for (auto* param : processor.getParameters())
-        if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param); r != nullptr && r->paramID.startsWith(prefix)) {
-            const auto rest = r->paramID.substring(prefix.length());
-            if (rest != "On" && rest != "Freq" && rest != "Gain" && rest != "Q" && rest != "Type" && rest != "Slope")
-                continue;
-            ++found;
-            if (r->getValue() != r->getDefaultValue())
-                return false;
-        }
-    return found == 6;
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param);
+            r != nullptr && r->getValue() != r->getDefaultValue())
+            if (const int band = eqBandOf(r->paramID); band >= 1 && band <= ParametricEQModule::kMaxBands)
+                untouched &= ~(1u << (band - 1));
+    return untouched;
 }
 
 } // namespace detail
@@ -76,23 +75,6 @@ juce::String parametricEqNote(juce::AudioProcessor& processor) {
            "\"band2Q\": 8}`.\n\n";
 }
 
-// The Parametric EQ's 24 bands share one parameter set, so the table lists it once: band 1's rows stand for
-// `bandN...` and bands 2-24 add no rows (the catalog and validation still carry every id).
-struct EqBandId {
-    bool isBand = false;
-    int band = 0;
-};
-
-EqBandId parseEqBandId(const juce::String& paramId) {
-    if (!paramId.startsWith("band"))
-        return {};
-    const auto rest = paramId.substring(4);
-    const int digits = rest.indexOfAnyOf("OFGQTS");
-    if (digits < 1 || !rest.substring(0, digits).containsOnly("0123456789"))
-        return {};
-    return {true, rest.substring(0, digits).getIntValue()};
-}
-
 } // namespace
 
 juce::String AIStateMapper::getModuleSchema(const juce::StringArray* only) {
@@ -116,10 +98,12 @@ juce::String AIStateMapper::getModuleSchema(const juce::StringArray* only) {
                 juce::String idStr = p->paramID;
                 juce::String defaultStr = juce::String(p->getDefaultValue());
                 if (entry.first == "Parametric EQ") {
-                    const auto eqBand = parseEqBandId(p->paramID);
-                    if (eqBand.isBand && eqBand.band != 1)
+                    // The 24 bands share one parameter set, so the table lists it once: band 1's rows stand for
+                    // `bandN...` (the catalog and validation still carry every id).
+                    const int eqBand = detail::eqBandOf(p->paramID);
+                    if (eqBand > 1)
                         continue;
-                    if (eqBand.isBand) {
+                    if (eqBand == 1) {
                         idStr = "band" + juce::String("N") + p->paramID.substring(5);
                         defaultStr = "per band";
                     }

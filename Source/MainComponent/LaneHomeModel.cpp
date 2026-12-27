@@ -2,10 +2,14 @@
 // docs/timeline/automation.md#which-track-a-lane-lands-on); this unit feeds it from the live graph, macros and doc.
 #include "LaneHomeModel.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/ConnectionIndex.h"
 #include "MacroSet.h"
 #include "MainComponentInternal.h"
+#include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/ChannelStripModule.h"
+#include "Modules/MacroInletModule.h"
+#include "Modules/MacroOutletModule.h"
 #include <algorithm>
 
 namespace synth {
@@ -39,6 +43,23 @@ void addNodes(juce::AudioProcessorGraph& graph, OwnershipGraph& input, std::map<
         if (type == ModuleType::Sequencer || type == ModuleType::PolySequencer)
             input.noteSources.insert(key);
     }
+}
+
+// The cable that carries a signal over to a sidechain key. A key inside a macro is reached through the macros' ports:
+// the ports the signal leaves by stay with its source, the ones it enters by with the module it keys, so the crossing
+// is the one cable between them.
+bool crossesIntoAKey(juce::AudioProcessorGraph& graph, const ConnectionIndex& cables,
+                     const juce::AudioProcessorGraph::Connection& c) {
+    const auto processorOf = [&graph](juce::AudioProcessorGraph::NodeID id) {
+        auto* node = graph.getNodeForId(id);
+        return node != nullptr ? node->getProcessor() : nullptr;
+    };
+    if (c.destination.isMIDI() || dynamic_cast<MacroInletModule*>(processorOf(c.source.nodeID)) != nullptr ||
+        dynamic_cast<MacroOutletModule*>(processorOf(c.destination.nodeID)) != nullptr)
+        return false;
+    const auto pin = resolveThroughPorts(graph, cables, c.destination);
+    const auto* module = dynamic_cast<ModuleBase*>(processorOf(pin.nodeID));
+    return module != nullptr && module->sidechainKeyIndexOf(pin.channelIndex) >= 0;
 }
 
 // A group is a track's when it holds that track's channel strip, by the mixer's link, so who else plays into the chain
@@ -79,14 +100,17 @@ OwnershipGraph LaneHomeModel::graphInput(const MacroSet& macros) const {
     auto& graph = engine_.getGraph();
     OwnershipGraph input;
     // The same edges auto-arrange flattens the canvas into (GraphEditorAutoArrange.cpp): every cable is a flow
-    // edge (except those touching an LFO/Attenuverter, see controlNodes), every modulation routing a mod edge.
+    // edge (except into a key, and those touching an LFO/Attenuverter, see controlNodes), every modulation routing a
+    // mod edge.
     std::map<juce::uint32, juce::String> keyOf;
     addNodes(graph, input, keyOf);
-    for (const auto& conn : graph.getConnections()) {
+    const ConnectionIndex cables(graph);
+    for (const auto& conn : cables.all()) {
         const auto from = keyOf.find(conn.source.nodeID.uid);
         const auto to = keyOf.find(conn.destination.nodeID.uid);
         if (from != keyOf.end() && to != keyOf.end())
-            input.flowEdges.push_back({from->second, to->second});
+            (crossesIntoAKey(graph, cables, conn) ? input.keyEdges : input.flowEdges)
+                .push_back({from->second, to->second});
     }
     for (const auto& r : engine_.getModulationRoutings()) {
         const auto from = keyOf.find(r.sourceNodeID.uid);

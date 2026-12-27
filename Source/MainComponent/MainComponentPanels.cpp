@@ -297,7 +297,10 @@ MainComponent::EditSurface MainComponent::resolveEditSurface() const {
                 return EditSurface::PianoRoll; // the drum machine shares the roll's verbs and zoom
             if (isOrIsChildOf(focused, timelinePanel.getAudioClipEditor()))
                 return EditSurface::AudioEditor;
-            if (isOrIsChildOf(focused, timelinePanel.getClipLaneArea()))
+            // The panel itself holds the keys after a press on its ruler or bare chrome: the clips keep the verbs, so
+            // "copy, click the ruler, paste" pastes there.
+            if (isOrIsChildOf(focused, timelinePanel.getClipLaneArea()) ||
+                (focused == &timelinePanel && !timelinePanel.clipEditorOpen()))
                 return EditSurface::TimelineClips;
             if (timelinePanel.getAutomationLanes().laneOwning(focused).isValid() ||
                 timelinePanel.getAutomationLanes().modulatorSourceOwning(focused).isNotEmpty())

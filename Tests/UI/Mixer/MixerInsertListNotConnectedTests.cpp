@@ -127,8 +127,7 @@ TEST(MixerInsertListNotConnected, AClickOrRightClickOnTheMarkedRowChangesNothing
 // Alt+Up/Down moves the chain row past the marked row as if it were not there.
 TEST(MixerInsertListNotConnected, AKeyboardMoveSkipsTheMarkedRow) {
     HungPatch rig;
-    EXPECT_EQ(rig.list.keyboardMoveTarget(0, 1), 1);
-    rig.list.moveRow(0, 1);
+    EXPECT_TRUE(rig.list.moveRow(0, 1));
     const auto rows = rig.rows();
     ASSERT_GE(rows.size(), 2u);
     EXPECT_TRUE(rows[0].contains("Chorus"));

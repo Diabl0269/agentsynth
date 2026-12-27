@@ -220,6 +220,10 @@ public:
     /** Cheap in-place re-tint of every mixer column from the current track colours (docked view and, if open, the
      *  mirror) -- called on every TimelineDoc notification; a no-op unless a track colour changed. */
     void refreshMixerTrackColours();
+    /** Scrolls the mixer to the strip `node`; never opens the dock. */
+    void revealMixerStrip(juce::AudioProcessorGraph::NodeID node);
+    /** The mixer's view as a new project starts: Master pinned right, nothing hidden. The next rebuild shows it. */
+    void resetMixerView();
     MixerPanelComponent& getMixerPanel() noexcept;
     // Const overload for resolveEditSurface(), a const member function.
     const MixerPanelComponent& getMixerPanel() const noexcept;

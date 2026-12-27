@@ -1,12 +1,12 @@
-# Feature FRO2658: every recording pass of a loop is kept as a take lane under its track, and a swipe across a lane
-# picks that take for those bars.
+# Feature FRO2658, FRO3081: every recording pass of a loop is kept on a take lane under its track, and the Range tool
+# dragged across a lane makes that take the playing one for those bars.
 #
 # What a user does:
-#   1. Opens a project whose Vocal track holds four loop-recording passes (the composite plays the last one).
-#   2. Clicks the Takes button in the track header (stacked lines and 4): four take lanes fold out right under the row.
-#   3. Swipes across the second lane across its first bar: that stretch of the composite now plays take 2.
+#   1. Opens a project whose Vocal track holds four loop-recording passes (the track plays the last one).
+#   2. Clicks the Takes button in the track header (stacked lines and 4): the lanes fold out right under the row.
+#   3. Presses 2 for the Range tool and drags across the first bar of the second lane: that bar now plays take 2.
 #   4. Undoes (one step) and redoes it.
-#   5. Collapses the lanes with the button, saves and reopens: the takes and the composite come back.
+#   5. Folds the lanes away with the button, saves and reopens: the takes and the comp come back.
 record: true
 motion: true
 save_project: take-comping
@@ -24,14 +24,19 @@ steps:
   - wait: {}
   - wait: {}
   - mark: {check: 2, name: four-take-lanes-open}
-  - drag: {from: "Take 2 of Vocal, plays 0.0 of 8.0 beats", fromX: 8, fromY: 14, to: "Take 2 of Vocal, plays 0.0 of 8.0 beats", toX: 98, toY: 14, instant: "a swipe commits the range at once, like any clip edit: the outlines and the composite clips redraw in one frame"}
+  - key: {keys: "2"}
   - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 1, fromY: 101, to: timelineClipLaneArea, toX: 96, toY: 101, steps: 10, instant: "the played stretch lights at once, like any clip edit"}
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "Audio/take-2.wav"}, within_ms: 2000}
   - mark: {check: 3, name: swiped-stretch-plays-take-two}
   - key: {keys: cmd+z}
   - wait: {}
+  - expect: {id: timelineClipPitches, clipPlayed: "Vocal:Audio/take-4.wav,0.000,8.000", within_ms: 2000}
   - mark: {check: 4, name: undo-one-step-back-to-the-last-pass}
   - key: {keys: cmd+shift+z}
   - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "Audio/take-2.wav"}, within_ms: 2000}
   - mark: {check: 5, name: redo-brings-the-swipe-back}
   - click: {id: "Hide takes of Vocal, 4 takes"}
   - wait: {}
@@ -41,4 +46,6 @@ steps:
   - openProject: {path: "${SCRATCH}/take-comping-saved.agsproj"}
   - wait: {}
   - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
+  - expect: {id: "Show takes of Vocal, 4 takes", visible: true, within_ms: 3000}
+  - expect: {id: timelineClipPitches, contains: {clipPlayed: "Audio/take-2.wav"}, within_ms: 2000}
   - mark: {check: 7, name: takes-button-after-reopen}

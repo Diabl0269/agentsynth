@@ -179,6 +179,7 @@ void MixerPanelComponent::configure(juce::AudioProcessorGraph& graph, synth::Tim
     };
     masterColumn_->onResetAllMetersRequested = [this] { resetAllMeterReadouts(); };
     masterColumn_->getInsertList().bypassShortcutText = [this] { return bypassShortcutText(); };
+    masterColumn_->getInsertList().rowKeysText = [this] { return rowKeysText(); };
     // Master's chain node is only known once its column is set; the settle names it per call.
     wireInsertReorder(masterColumn_->getInsertList(), {});
     wireHeaderMenus();
@@ -388,6 +389,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     staleCheckPending_ = false;
     rebuildPending_ = false;
     ++rebuildCount_;
+    const bool rowsMoved = std::exchange(rowsMoved_, false);
     // Whether this rebuild is an undo's or redo's: one inside the restore, or the first after it (a bypass or a rename
     // restores no structure, so the panel's refresh runs once the restore has finished). Same rule as RestoreWatch.
     if (undoManager_ != nullptr) {
@@ -483,7 +485,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
         if (snapshot.hasMaster) {
             for (const auto& column : snapshot.columns)
                 if (column.kind == synth::MixerColumn::Kind::Master) {
-                    masterColumn_->setRestoreRebuild(restoredRebuild_);
+                    masterColumn_->setRestoreRebuild(restoredRebuild_ || rowsMoved);
                     masterColumn_->setAddedInsertRows(rowArrivals_[column.uuid].inserts.newKeys());
                     masterColumn_->setColumn(column);
 
@@ -529,7 +531,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     for (const auto& [uuid, snapshot] : rowMotions)
         for (auto& column : stripColumns_)
             if (column != nullptr && column->getUuid() == uuid)
-                column->playRowMotion(snapshot, restoredRebuild_, rowArrivals_[uuid]);
+                column->playRowMotion(snapshot, restoredRebuild_, rowArrivals_[uuid], rowsMoved);
 
     // A dropped send row glides into its slot on the new column of the same strip; the pending
     // settle is cleared whether or not that column exists.

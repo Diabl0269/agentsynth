@@ -14,9 +14,16 @@ class StripBackdrop {
 public:
     virtual ~StripBackdrop() = default;
     virtual std::vector<juce::Colour> backdropFills() const = 0;
+    /** The fill as it is drawn now, part way while the wash fades. */
+    virtual juce::Colour drawnBackdrop() const = 0;
 };
+
+/** The strength of the accent wash that marks a selected strip, and a selected row inside one. */
+inline constexpr float kSelectionWashAlpha = 0.14f;
 
 /** `text` readable on every fill of the strip `part` sits in; unchanged when `part` is in no strip. */
 juce::Colour readableOnStrip(const juce::Component& part, juce::Colour text);
+/** The same with `wash` laid over each of those fills. */
+juce::Colour readableOnStrip(const juce::Component& part, juce::Colour text, juce::Colour wash);
 
 } // namespace synth::ui

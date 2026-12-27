@@ -20,6 +20,7 @@ struct MixerScrollCarry {
     int inserts = 0;
     int sends = 0;
     bool eqBypassFocused = false; // the keyboard goes back to the replacement's EQ bypass button
+    bool selected = false;        // it wore the selection wash, which the replacement keeps instead of fading it in
 };
 
 /** How one row of an insert or send list looks: where its top is drawn, how dimmed (0 bright, 1 bypassed) and its name.
