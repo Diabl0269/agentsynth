@@ -24,6 +24,7 @@
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
+#include "UI/Timeline/TrackButtonsWords.h"
 #include <gtest/gtest.h>
 #include <set>
 #include <typeinfo>
@@ -950,4 +951,25 @@ TEST(MixerStripGroupSwitch, APressOnMuteTestsTheSelectionBeforeTheButtonActs) {
     EXPECT_EQ(rig.selected(), Tracks({t[2]}));
     EXPECT_TRUE(muted(rig, 2));
     EXPECT_TRUE(muted(rig, 0) && muted(rig, 1)) << "the old selection is left as it was";
+}
+
+// With "Change only the clicked track" chosen in Settings, a press on a selected strip's M changes that strip alone,
+// while M and R from the keyboard flip each selected strip's own state.
+TEST(MixerStripGroupSwitch, ClickedTrackOnlyAPressActsAloneAndAKeyFlipsEachSelectedStrip) {
+    SelRig rig;
+    rig.settings().setValue(synth::ui::kTrackButtonsClickedOnlyKey, true);
+    rig.press(0);
+    rig.press(1, kCmd);
+    clickMute(rig, 1);
+    EXPECT_TRUE(!muted(rig, 0) && muted(rig, 1) && !muted(rig, 2));
+
+    ASSERT_TRUE(rig.key('m', 0));
+    EXPECT_TRUE(muted(rig, 0) && !muted(rig, 1) && !muted(rig, 2)) << "each selected strip flips its own";
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_TRUE(!muted(rig, 0) && muted(rig, 1)) << "one Cmd+Z for the whole key press";
+
+    rig.doc().setTrackArmed(rig.ids()[0], true);
+    ASSERT_TRUE(rig.key('r', 0));
+    EXPECT_EQ(armedTracks(rig), std::vector<bool>({false, true, false, false}));
+    rig.settings().removeValue(synth::ui::kTrackButtonsClickedOnlyKey);
 }

@@ -7,6 +7,7 @@
 #include "ProjectBundle.h"
 #include "TestPaths.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 // Topic: dragging a cable onto a collapsed macro card creates a port and wires it, with no
 // Configure I/O dialog involved (docs/macros/ports.md#a-port-shape-is-chosen-at-creation-and-then-fixed convenience

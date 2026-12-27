@@ -12,6 +12,7 @@
 #include "GraphEditor.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
@@ -199,25 +200,11 @@ void paintExpandedMacroHulls(juce::Graphics& g, GraphEditor& editor) {
         g.setColour(juce::Colours::white);
         g.drawText(label, chip.withLeft(chip.getX() + 12.0f), juce::Justification::centred, false);
 
-        // Collapse button: the chip's own drag/rename affordance never
-        // looked like "collapse me" — the only routes back to a collapsed card were the right-
-        // click menu and an undocumented double-click. A small button at the OTHER end of the
-        // same row, pointing the opposite way from MacroCardComponent's expand chevron, reads as
-        // the same control in its two states. macroCollapseButtonBounds is the ONE definition of
-        // this rect — hit-testing (GraphEditor::macroCollapseButtonAt, used by mouseDown) must see
-        // exactly what gets painted here.
-        const auto collapseBounds = editor.getMacroController().macroCollapseButtonBounds(macro.id).toFloat();
-        g.setColour(macroColour.withAlpha(0.85f));
-        g.fillRoundedRectangle(collapseBounds, 4.0f);
-
-        // The hull is the open macro, so this is the shared fold arrow open (points down), the pair of
-        // the folded card's closed one. White on the macro's own colour, not a theme token: the chip
-        // fill is user-chosen, so only a fixed contrast colour reads on every macro colour.
-        constexpr float kCollapseChevronSize = 8.0f;
-        synth::theme::paintDisclosureChevron(
-            g,
-            juce::Rectangle<float>(kCollapseChevronSize, kCollapseChevronSize).withCentre(collapseBounds.getCentre()),
-            1.0f, juce::Colours::white.withAlpha(0.85f));
+        // The folded card's arrow chip in the same corner, turned open. macroCollapseButtonBounds is the one definition
+        // of its place: mouseDown's hit test reads it too.
+        synth::ui::paintCardFoldChip(g, editor,
+                                     editor.getMacroController().macroCollapseButtonBounds(macro.id).toFloat(),
+                                     editor.getCardGlide().fold().opennessFor(macro.id).value_or(1.0f));
     }
 }
 

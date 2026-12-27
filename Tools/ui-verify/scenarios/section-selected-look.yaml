@@ -1,0 +1,51 @@
+# A selected section looks selected, not focused: after a click on a clip, a track header or empty space it keeps no
+# focus-like outline, and the arrow keys and Tab show exactly one ring.
+#
+# What a user does: makes a section, places it twice, clicks the first one, then clicks elsewhere and uses the keys.
+record: true
+motion: true
+pop_check: {off: "the selected look fades; the glides film it"}
+save_project: section selected look
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j, instant: "the bottom panel opens"}
+  - wait: {settleMs: 800}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: timelineSectionStrip, x: 40, y: 12}
+  - key: {keys: cmd+d}
+  - wait: {}
+  - glide: {name: section-selected, frames: 12, do: {click: {id: timelineSectionStrip, x: 40, y: 12}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: section-selected}
+  - glide: {name: click-empty-lane, frames: 12, do: {click: {id: timelineClipLaneArea, x: 300, y: 28}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: after-click-on-empty-area}
+  - click: {id: trackNameLabel}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: after-click-on-track-header}
+  - key: {keys: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: arrow-key-one-ring}
+  - click: {id: timelineSectionStrip, x: 40, y: 12}
+  - key: {keys: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: arrows-in-strip-one-ring}
+  - key: {keys: tab}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: tab-out-one-ring}
+  - key: {keys: shift+tab}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: tab-back-one-ring}

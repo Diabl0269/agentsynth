@@ -20,6 +20,9 @@ overlay, and timed by the pure `MacroFoldTimeline.h` (like `ExitEnterTimeline.h`
   current rect (`macro_fold::outlineRect`), so no frame shows a module outside it. An expanding macro's border is
   returned by `GraphEditor::paintedMacroHullBounds` (so the chip and buttons ride it); a collapsing macro's dashed
   border is drawn by the fold itself, since the macro is already collapsed.
+- **The fold arrow rides along.** The closed card's fold arrow and the open border's collapse button are one chip in one
+  corner ([the header](macro-cards.md#the-header)); through the fold it is drawn at the blended border's top-right corner,
+  turning between the two, and the real button takes over where it stops.
 - **Landing is exact:** the preview boxes come from one pure function, `macro_preview::boxes`
   (`MacroPreviewLayout.h`), used by `MacroCardComponent::paint` and by the fold, so a module lands on the box the card
   then draws.
