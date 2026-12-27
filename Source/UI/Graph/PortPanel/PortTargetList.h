@@ -1,6 +1,6 @@
 #pragma once
 
-// What a jack can be connected to from the port connections panel: the jacks (and, for a modulation output, the
+// What a jack can be connected to from the port connections panel: the jacks (and, for an output that is not MIDI, the
 // knobs) of the other modules that a cable from this jack may land on, grouped by module and nearest first, plus the
 // module types the search can create. Pure data like PortConnectionList, so it is tested without a window. The rules
 // are the cable drop's (GraphEditor::endConnectionDrag, now PortConnector::connectJacks): an output lists inputs, an

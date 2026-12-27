@@ -19,7 +19,9 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
+#include "UI/Graph/PortPanel/CableCardDrop.h"
 #include "UI/Graph/PortPanel/PortConnector.h"
+#include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UserSettings.h"
 
@@ -324,30 +326,14 @@ void GraphEditor::dragConnection(juce::Point<int> screenPos) {
         macroDrop = macroController_.cardCableDropAt(screenPos, dragSourceModule->getNodeId(), dragSourceChannel,
                                                      dragSourceIsInput, dragSourceIsMidi);
     showMacroCardDropHints(content.getMacroCards(), macroDrop);
+    if (dragSourceModule != nullptr)
+        portPanel_->cardDrop().dragMoved(*dragSourceModule, dragSourceChannel, dragSourceIsInput, dragSourceIsMidi,
+                                         screenPos);
 
     repaintCanvas();
 }
 
 namespace {
-// A drop on a plugin knob or a pad knob that is not modulated yet: claim a modulation slot for its parameter, so the
-// cable has a channel to land on. Claimed before the cable's undo step opens, so undo leaves the slot claimed with no
-// cable; AudioEngine::releaseUnconnectedHostedModSlots frees it on the next rebuild. Every slot taken: the drop is
-// refused.
-std::optional<ModuleComponent::Port> claimHostedModSlot(ModuleComponent& card, ModuleComponent::Port port,
-                                                        const std::function<void(const juce::String&)>& status) {
-    auto* host = dynamic_cast<synth::ModSlotHost*>(card.getModule());
-    const int channel = host != nullptr ? host->bindModSlot(card.hostedParamForDropChannel(port.index)) : -1;
-    if (channel < 0) {
-        if (host != nullptr && status)
-            status(card.cardTitle() + " already has " + juce::String(host->maxModSlots()) +
-                   (port.index <= ModuleComponent::kUnboundPadKnobChannelBase ? " modulated pad knobs"
-                                                                              : " modulated parameters"));
-        return std::nullopt;
-    }
-    port.index = channel;
-    return port;
-}
-
 // A cable from `source` released over a plugin card's body (the knobs were checked first): open the parameter search
 // there. True when a picker opened, so no other drop rule runs; the cable lands only if the person picks.
 bool offerHostedModTarget(GraphEditor& editor, ModuleComponent& source, int sourceJack, juce::Point<int> screenPos) {
@@ -541,8 +527,12 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
         // for a cable coming from an output — a mod source drives a destination, not the reverse.
         if (!port && !dragSourceIsInput && !dragSourceIsMidi && comp != dragSourceModule) {
             port = comp->getModTargetPortForPoint(localPos);
-            if (port && port->index <= ModuleComponent::kUnboundHostedKnobChannelBase)
-                port = claimHostedModSlot(*comp, *port, onStatusMessage);
+            if (port && port->index <= ModuleComponent::kUnboundHostedKnobChannelBase) {
+                if (const auto claimed = synth::ui::claimModSlotForDrop(*comp, port->index, onStatusMessage))
+                    port->index = *claimed;
+                else
+                    port.reset();
+            }
             // A knob names its CV jack by RAW channel (the ModulationTarget's channelIndex), while
             // everything below speaks in VISIBLE jack indices. On a collapsed stereo pair the two
             // differ by one (raw ch0/ch1 are the single "Audio" jack), so without this mapping a
@@ -652,12 +642,17 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
         }
     }
 
-    // A cable released on empty canvas offers the likely next modules (GraphEditorCableDropMenu.cpp). Captured here,
-    // before the drag state goes.
+    // A cable released on a card's body means the whole module, one on empty canvas offers the likely next modules.
+    // Captured here, before the drag state goes.
     std::optional<synth::ui::CableDropRequest> dropMenu;
-    if (!connectedToAModule && refusal.isEmpty() && dragSourceModule != nullptr)
+    std::optional<synth::ui::CableCardDrop::Request> cardDrop;
+    if (!connectedToAModule && refusal.isEmpty() && dragSourceModule != nullptr) {
+        cardDrop = portPanel_->cardDrop().at(*dragSourceModule, dragSourceChannel, dragSourceIsInput, dragSourceIsMidi,
+                                             screenPos);
         dropMenu = synth::ui::cableDropOnEmptyCanvas(*this, content, content.getMacroCards(), *dragSourceModule,
                                                      dragSourceChannel, dragSourceIsInput, dragSourceIsMidi, screenPos);
+    }
+    portPanel_->cardDrop().dragEnded();
 
     // A drop on a jack that cannot take this cable is not silent: a toast says why.
     if (!connectedToAModule && refusal.isNotEmpty())
@@ -681,6 +676,8 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
     clearModDropTargets();
     repaintCanvas();
     undoGroup.reset(); // the pick is its own undo step
-    if (dropMenu)
+    if (cardDrop)
+        portPanel_->cardDrop().land(*cardDrop);
+    else if (dropMenu)
         synth::ui::showCableDropMenu(*this, *dropMenu, showCanvasContextMenuHook_);
 }

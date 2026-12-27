@@ -631,6 +631,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
         g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
+        process_->paintPitchTag(g, clip, rect); // bottom right, in the name's ink
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));

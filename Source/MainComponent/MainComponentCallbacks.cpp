@@ -270,7 +270,7 @@ void MainComponent::timerCallback() {
     // record button itself) commits exactly the same way an explicit Record-off click does. Read
     // unconditionally (cheap, lock-free) rather than only when the panel is visible: recording must
     // not depend on the timeline panel staying open.
-    const auto position = audioEngine.getTransport().getPositionSnapshot();
+    const auto position = audioEngine.getTransport().getDisplaySnapshot();
     // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
     if (midiRecorder.isRecording())
         midiRecorder.drainLive();

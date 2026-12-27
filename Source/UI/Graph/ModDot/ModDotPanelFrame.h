@@ -11,6 +11,8 @@
 
 #include "ModDotPanelGeometry.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/HoverTipBlock.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Theme/PopoverTheme.h"
 #include <functional>
@@ -19,6 +21,8 @@
 
 namespace synth::ui {
 
+class ModDotCanvasPicker;
+class PickThroughVeil;
 class PressOutsideShape;
 
 class ModDotPanelFrame final
@@ -71,6 +75,13 @@ public:
      *  the owner's own click (it toggles the panel itself); a press elsewhere on that component closes the panel. */
     void setAnchorIsRegion(bool region) noexcept { anchorIsRegion_ = region; }
 
+    /** A canvas pick began: the panel fades back, and moves, presses and the wheel anywhere on it but `button` go to
+     *  `picker`, so what the panel covers can be picked too. */
+    void beginPickThrough(ModDotCanvasPicker& picker, juce::Component& button);
+    /** The pick ended: the panel comes back and takes its own presses. */
+    void endPickThrough();
+    bool isPickingThrough() const noexcept { return veil_ != nullptr; }
+
     std::function<void()> onClosed;
     /** Asked on a press outside the panel; true keeps the panel open. */
     std::function<bool()> keepOpenOnOutsideClick;
@@ -102,6 +113,10 @@ private:
     juce::Rectangle<int> dot_; // the anchor's bounds when the panel opened
     modDotPanel::Placement local_;
     juce::Path outline_;
+    std::unique_ptr<PickThroughVeil> veil_;        // up only while a canvas pick runs
+    std::unique_ptr<PickThroughVeil> retiredVeil_; // parked: a press on it can end the pick
+    FadeAmount fadedBack_{*this};
+    HoverTipBlock pickTipBlock_; // held while a canvas pick runs: its label by the pointer is the one readout
     std::unique_ptr<AppTooltipWindow> tooltipWindow_;
     bool closing_ = false;
     bool listening_ = false;

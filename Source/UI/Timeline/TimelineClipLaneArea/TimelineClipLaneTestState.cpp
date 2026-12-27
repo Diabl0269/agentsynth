@@ -1,5 +1,6 @@
 #include "TestMode/TestModeStateSource.h"
 #include "Timeline/AudioClipEdgeDeclick.h"
+#include "Timeline/ClipPitch.h"
 #include "Timeline/TakeComp.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SectionLimitHint.h"
@@ -145,6 +146,14 @@ void TimelineClipLaneArea::addTestModeProbe() {
                         mix.add(clip.name + ":fadeIn=" + juce::String(clip.fadeInBeats, 3) + ",fadeOut=" +
                                 juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1));
         into.setProperty("clipMix", mix.joinIntoString(";"));
+        // `clipPitch`, "Loop:+3 st": every shifted audio clip's pitch as the tag shows it.
+        juce::StringArray pitched;
+        if (doc_ != nullptr)
+            for (const auto& track : doc_->getTracks())
+                for (const auto& clip : track.clips)
+                    if (clip.assetRef.isNotEmpty() && clip.pitchSemitones != 0.0)
+                        pitched.add(clip.name + ":" + synth::clipPitchText(clip.pitchSemitones));
+        into.setProperty("clipPitch", pitched.joinIntoString(";"));
         into.setProperty("handleReadout", handles_->readout());
         juce::StringArray selected;
         if (doc_ != nullptr)

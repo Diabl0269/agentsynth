@@ -74,7 +74,7 @@ public:
     /** Swaps to the search page (focus in its field) or back to the list, cross-fading and settling the height. */
     void setSearchOpen(bool open);
     bool isSearchOpen() const noexcept { return searchOpen_; }
-    /** "Pick on canvas": the next press on a jack or knob the jack can connect to connects it; Esc stops. */
+    /** "Pick on canvas": the next press on a jack, knob or module the jack can connect to connects it; Esc stops. */
     void startPick();
     void stopPick();
     void togglePick();
@@ -135,7 +135,12 @@ private:
     class RowsHolder;
 
     void connectTarget(const PortTarget& target);
-    const PortTarget* pickableTargetFor(const ModDotCanvasPicker::JackHit& hit) const;
+    ModDotCanvasPicker::Verdict judgePick(const ModDotCanvasPicker::Hit& hit) const;
+    ModDotCanvasPicker::Verdict judgeModule(juce::AudioProcessorGraph::NodeID node) const;
+    const PortTarget* targetAt(const ModDotCanvasPicker::Hit& hit) const;
+    void pickHit(const ModDotCanvasPicker::Hit& hit, juce::Point<int> screenPoint);
+    void pickModule(juce::AudioProcessorGraph::NodeID node, juce::Point<int> screenPoint);
+    void selectRow(const GraphEditor::CableId& id);
     void applyPages();
     void wireRow(PortConnectionRow& row);
     void removeConnection(PortConnectionRow& row);
@@ -174,6 +179,7 @@ private:
     std::unique_ptr<ModDotCanvasPicker> picker_;
     std::unique_ptr<ModDotCanvasPicker> retiredPicker_; // parked: stopPick can run inside the layer's own handler
     std::vector<PortTargetModule> pickTargets_;
+    bool selectNewRow_ = false; // the next row that appears was asked for here: it comes in selected
     Fade disconnectFade_;
     int maxHeight_ = 0;
     int rowsTotal_ = 0;

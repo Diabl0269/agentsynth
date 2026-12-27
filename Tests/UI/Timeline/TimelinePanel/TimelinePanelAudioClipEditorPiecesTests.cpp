@@ -58,6 +58,17 @@ TEST(AudioClipEditorPieces, GlueJoinsThePieceItCheckedNotAnOlderClipThatStartsAt
     bed.expectOtherUntouched(4.0, 8.0);
 }
 
+TEST(AudioClipEditorPieces, GlueRefusesPiecesWithDifferentPitch) {
+    PiecesBed bed(4.0, 8.0);
+    bed.editor().setActiveTool(EditTool::Split);
+    clickBeat(bed.editor(), 4.0);
+    ASSERT_EQ(bed.layout(), "0-4 4-8");
+    ASSERT_TRUE(bed.doc.setClipPitchSemitones(bed.editor().pieces().back(), 2.0));
+    bed.editor().setActiveTool(EditTool::Glue);
+    clickBeat(bed.editor(), 1.0);
+    EXPECT_EQ(bed.layout(), "0-4 4-8");
+}
+
 TEST(AudioClipEditorPieces, ASeparateClipInsideTheOpenedOneIsLeftAloneByEveryEdit) {
     PiecesBed bed;
     EXPECT_EQ(bed.layout(), "0-8");

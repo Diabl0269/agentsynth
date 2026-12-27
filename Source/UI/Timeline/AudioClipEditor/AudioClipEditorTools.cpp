@@ -102,6 +102,7 @@ void AudioClipEditorComponent::selectPiece(synth::ClipId id) {
     handles_->cancel();
     clipId_ = id;
     currentStart_ = c->startBeat;
+    syncPitchBox();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
