@@ -7,12 +7,14 @@
 //     MainComponent: Cmd+Z undoes, Cmd+Shift+Z redoes, Space plays and stops, a popover that would show a stale
 //     project closes instead;
 //   - every popover goes through launchPopover (PopupOwnPathTests scans for a raw launch).
+#include "../../Macros/MacroFaceRig.h"
 #include "../../TestWait.h"
 #include "../Mixer/MixerHeaderTestRig.h"
 #include "../ModuleViews/StepGrid/StepGridCardFixture.h"
 #include "MainPopoverKeys.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutHeaderPanel.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
@@ -157,6 +159,64 @@ TEST(PopoverRelay, KeysThatActOnTheCanvasOrAreTypedStayWithThePanel) {
         EXPECT_FALSE(synth::ui::test_hooks::offerKeyToPopoverForTest(*open.box, key)) << key.getTextDescription();
     EXPECT_TRUE(host.received.empty()) << "declined at once, nothing queued";
     EXPECT_NE(stop, nullptr);
+}
+
+// Edit Layout's panels opened with no way back to the app, so Cmd+Z in one did nothing.
+TEST(PopoverRelay, CmdZInEditLayoutsHeaderPanelTakesTheLastPickBackAndKeepsItOpen) {
+    struct Host
+        : juce::Component
+        , juce::ApplicationCommandTarget {
+        explicit Host(macro_face_test::FaceRig& r)
+            : rig(r) {
+            rig.editor.getCardKeyboard().setShortcutManager(&shortcuts);
+            setSize(1600, 1200);
+            addAndMakeVisible(rig.editor);
+        }
+        ~Host() override {
+            rig.editor.getCardKeyboard().setShortcutManager(nullptr);
+            removeChildComponent(&rig.editor);
+        }
+        bool keyPressed(const juce::KeyPress& key) override {
+            ++received;
+            return key == kUndo && rig.undoOnce();
+        }
+        ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
+        void getAllCommands(juce::Array<juce::CommandID>&) override {}
+        void getCommandInfo(juce::CommandID, juce::ApplicationCommandInfo&) override {}
+        bool perform(const InvocationInfo&) override { return false; }
+
+        macro_face_test::FaceRig& rig;
+        ShortcutManager shortcuts;
+        int received = 0;
+    };
+    macro_face_test::FaceRig rig(true);
+    Host host(rig);
+    std::unique_ptr<juce::Component> owned;
+    std::unique_ptr<juce::CallOutBox> box;
+    synth::ui::test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> content,
+                                                          juce::Rectangle<int> area) {
+        owned = std::move(content);
+        box = std::make_unique<juce::CallOutBox>(*owned, area, &host);
+        return box.get();
+    };
+    synth::ui::CardLayoutOnCardEditor::setControlPanelLauncherForTest(nullptr);
+    auto* editing = rig.open();
+    ASSERT_NE(editing, nullptr);
+    editing->getEditBarForTest().getHeaderButton().onClick();
+    synth::ui::test_hooks::popoverLauncherForTest() = nullptr;
+    auto* panel = editing->getHeaderPanelForTest();
+    ASSERT_NE(panel, nullptr);
+    ASSERT_NE(box, nullptr);
+
+    ASSERT_TRUE(panel->getIconSwitch().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    ASSERT_EQ(rig.macro().face->header.icon, synth::MacroFaceHeader::Icon::Wave);
+    EXPECT_TRUE(dispatchKey(*box, panel->getIconSwitch(), kUndo));
+    synth::test::waitUntil([&] { return host.received == 1; });
+    EXPECT_EQ(rig.macro().face->header.icon, synth::MacroFaceHeader::Icon::None);
+    EXPECT_EQ(panel->getIconSwitch().getSelectedIndex(), 0) << "the panel shows what came back";
+    EXPECT_EQ(editing->getHeaderPanelForTest(), panel) << "and stays open";
+    box.reset();
+    editing->cancel();
 }
 
 // ---- The popovers the main window opens ------------------------------------------------------------------------

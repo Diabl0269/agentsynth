@@ -83,6 +83,10 @@ public:
         std::function<std::vector<graph_editor_types::VisibleCable>()> visibleCables;
         std::function<juce::Colour(synth::ui::ModuleCategory)> categoryColour;
         std::function<void(juce::Graphics&, const graph_editor_types::VisibleCable&, float)> paintCable;
+        /** The fold arrow on a folding macro's border (MacroFoldAnimator::Hooks::paintFoldArrow). */
+        std::function<void(juce::Graphics&, const juce::String& macroId, juce::Rectangle<float> border, float openness,
+                           float alpha)>
+            paintFoldArrow;
     };
 
     struct Captured {

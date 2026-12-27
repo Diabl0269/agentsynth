@@ -244,9 +244,12 @@ TEST(MacroFaceMotion, TheOutputJackAndItsCableStayOnTheEdgeInEveryFrameOfADrag) 
             EXPECT_EQ(cableFromEdge(), cableAtRest);
             auto* tag = w.editor->findChildWithID("cardWidthTag");
             ASSERT_NE(tag, nullptr);
-            const int tagBottom = w.rig.card()->getLocalArea(tag, tag->getLocalBounds()).getBottom();
+            const auto tagAt = w.rig.card()->getLocalArea(tag, tag->getLocalBounds());
+            EXPECT_LE(tagAt.getBottom(), w.rig.card()->titleStrip()) << "the width tag stays on the title strip";
+            EXPECT_LE((float)tagAt.getRight(), w.rig.card()->getToggleBadgeBoundsForTest(false).getX());
+            EXPECT_FALSE(tagAt.intersects(w.rig.card()->getEditButton()->getBounds()));
             for (const auto& port : controller.macroCardPortLayout(w.rig.macroId))
-                EXPECT_LE(tagBottom, port.jackPos.y - 7) << "the width tag clears the jack's dot";
+                EXPECT_LE(tagAt.getBottom(), port.jackPos.y - 7) << "and clears the jack's dot";
         }
         w.release(0);
     }
@@ -272,6 +275,49 @@ TEST(MacroFaceMotion, EscapeWhileTheEdgeIsHeldPutsTheFaceAndItsNeighboursBack) {
         EXPECT_EQ(w.drawn(kDelayNode), delayBefore);
         EXPECT_EQ(w.model(), modelBefore);
         EXPECT_NE(w.rig.onCard(), nullptr) << "Edit Layout goes on";
+    }
+}
+
+// Cancel put the plain card back at once while the dashed outlines of the suggested controls faded out round nothing,
+// with the frame and "+ Add control" already at the plain card's size over a card still shrinking to it.
+TEST(MacroFaceMotion, CancelLeavesNoOutlineWithoutItsControlInAnyFrame) {
+    enum class Case { Suggestion, MovedControl, Untouched };
+    for (const auto which : {Case::Suggestion, Case::MovedControl, Case::Untouched}) {
+        SCOPED_TRACE((int)which);
+        MotionRig w(which != Case::Suggestion);
+        ASSERT_NE(w.editor, nullptr);
+        if (which == Case::MovedControl) {
+            ASSERT_TRUE(w.rig.press(kResonance, juce::KeyPress::leftKey));
+            w.land();
+        }
+        const auto keys = w.rig.drawn();
+        ASSERT_GE(keys.size(), 3);
+        const auto opened = w.rig.card()->getBounds();
+        juce::Component::SafePointer<CardLayoutOnCardEditor> closing(w.editor);
+        w.editor->cancel();
+        for (float ms = 0.0f; ms < 170.0f; ms += 10.0f) {
+            SCOPED_TRACE(ms);
+            ASSERT_NE(closing.getComponent(), nullptr);
+            if (w.glide().isLive())
+                w.glide().applyTweenAt(std::min(1.0f, ms / 160.0f));
+            closing->stepFadeForTest(ms);
+            int shown = 0;
+            for (const auto& key : keys)
+                if (const auto* outline = closing->getOutlineForTest(key); outline != nullptr && outline->isVisible())
+                    ++shown;
+            if (which == Case::Untouched)
+                EXPECT_GT(shown, 0) << "a card that is as it was fades out with its outlines on their controls";
+            else
+                EXPECT_EQ(shown, 0) << "an outline with no control under it";
+            const auto moving = w.glide().currentRectFor(w.rig.card());
+            const auto card = moving.isEmpty() ? w.rig.card()->getBounds() : moving;
+            if (which == Case::Suggestion && ms == 0.0f)
+                EXPECT_EQ(card, opened) << "the card starts to shrink from its suggested size";
+            const auto frame = closing->getBounds()
+                                   .withTrimmedTop(CardLayoutOnCardEditor::kTabRoom)
+                                   .withTrimmedBottom(CardLayoutOnCardEditor::kAddStripHeight);
+            EXPECT_EQ(frame, card) << "the frame is on the card as drawn";
+        }
     }
 }
 

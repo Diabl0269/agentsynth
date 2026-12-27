@@ -7,6 +7,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Macros/MacroCardComponent/MacroFaceGeometry.h
     Source/UI/Macros/MacroCardComponent/MacroFaceBodyHost.h
     Source/UI/Macros/MacroCardComponent/MacroFaceBodyHost.cpp
+    Source/UI/Macros/MacroCardComponent/MacroCardHeader.h
+    Source/UI/Macros/MacroCardComponent/MacroCardHeader.cpp
+    Source/UI/Macros/MacroCardComponent/MacroCardBetween.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardFace.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardFaceGrowth.cpp
     Source/UI/Macros/MacroCardComponent/MacroFaceControls.cpp

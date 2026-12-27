@@ -452,7 +452,7 @@ spreading vertically instead of collapsing onto one pixel; that Y is then clampe
 port-row span, from the first row's top (`kMacroPortRowsTop`) down to the strip footer
 (`kMacroPortStripFooter` above the card's real bottom edge). X lands exactly
 on the card's boundary (`cardBounds.getX()`/`getRight()`), not inset the way a real port jack is
-(`kMacroCardJackInsetX`), so a no-port edge anchor never sits under a port dot occupying the same
+(`synth::ui::kJackInset`, the regular modules' own), so a no-port edge anchor never sits under a port dot occupying the same
 side.
 
 **The collapsed card's jacks are one definition read by three places.**
