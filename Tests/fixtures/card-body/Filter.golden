@@ -37,30 +37,37 @@ type Filter size 336x595
   child 35 label id="" at 272,427 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 36 knob id="Morph Z" at 0,0 0x0 visible=0 title="Morph Z" tip="Morph Z" focusOrder=0 wantsFocus=1
   child 37 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 38 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 39 component id="" at 12,334 73x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 40 label id="cardSectionHeader" at 12,318 73x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 41 component id="" at 91,318 1x265 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 42 component id="" at 98,334 77x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 43 label id="cardSectionHeader" at 98,318 77x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 181,318 1x265 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 45 component id="" at 188,334 71x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 46 label id="cardSectionHeader" at 188,318 71x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 47 component id="" at 265,318 1x265 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 48 component id="" at 272,334 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 49 label id="cardSectionHeader" at 272,318 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 50 component id="" at 8,52 12x12 visible=1 title="Audio L input" tip="" focusOrder=0 wantsFocus=1
-  child 51 component id="" at 8,72 12x12 visible=1 title="Audio R input" tip="" focusOrder=0 wantsFocus=1
-  child 52 component id="" at 8,92 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=1
-  child 53 component id="" at 316,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
-  child 54 component id="" at 316,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
-  child 55 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
-  child 56 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
-  child 57 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
-  child 58 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes, above the curve" focusOrder=0 wantsFocus=1
-  child 59 toggle id="" at 0,0 0x0 visible=0 title="3D" tip="Give the map a third direction, Morph Z" focusOrder=0 wantsFocus=1
-  child 60 component id="" at 0,0 0x0 visible=0 title="Filter shape curve" tip="Dot's shape: drag points (Ctrl + Shift + arrows: finely), double-click opens editor" focusOrder=0 wantsFocus=1
-  child 61 toggle id="" at 0,0 0x0 visible=0 title="Show Curve" tip="Show the shape under the morph cursor as a small curve" focusOrder=0 wantsFocus=1
+  child 38 knob id="Morph 4" at 0,0 0x0 visible=0 title="Morph 4" tip="Morph 4" focusOrder=0 wantsFocus=1
+  child 39 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 40 knob id="Morph 5" at 0,0 0x0 visible=0 title="Morph 5" tip="Morph 5" focusOrder=0 wantsFocus=1
+  child 41 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 42 knob id="Morph 6" at 0,0 0x0 visible=0 title="Morph 6" tip="Morph 6" focusOrder=0 wantsFocus=1
+  child 43 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 44 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 45 component id="" at 12,334 73x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 46 label id="cardSectionHeader" at 12,318 73x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 47 component id="" at 91,318 1x265 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 48 component id="" at 98,334 77x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 49 label id="cardSectionHeader" at 98,318 77x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 50 component id="" at 181,318 1x265 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 51 component id="" at 188,334 71x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 52 label id="cardSectionHeader" at 188,318 71x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 53 component id="" at 265,318 1x265 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 54 component id="" at 272,334 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 55 label id="cardSectionHeader" at 272,318 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 56 component id="" at 8,52 12x12 visible=1 title="Audio L input" tip="" focusOrder=0 wantsFocus=1
+  child 57 component id="" at 8,72 12x12 visible=1 title="Audio R input" tip="" focusOrder=0 wantsFocus=1
+  child 58 component id="" at 8,92 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=1
+  child 59 component id="" at 316,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 60 component id="" at 316,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  child 61 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
+  child 62 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
+  child 63 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
+  child 64 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes, above the curve" focusOrder=0 wantsFocus=1
+  child 65 toggle id="" at 0,0 0x0 visible=0 title="3D" tip="Give the map a third direction, Morph Z" focusOrder=0 wantsFocus=1
+  child 66 toggle id="" at 0,0 0x0 visible=0 title="Add Morph 4" tip="Morph 4 needs 5 shapes: add more first" focusOrder=0 wantsFocus=0
+  child 67 component id="" at 0,0 0x0 visible=0 title="Filter shape curve" tip="Dot's shape: drag points (Ctrl + Shift + arrows: finely), double-click opens editor" focusOrder=0 wantsFocus=1
+  child 68 toggle id="" at 0,0 0x0 visible=0 title="Show Curve" tip="Show the shape under the morph cursor as a small curve" focusOrder=0 wantsFocus=1
   in 0 14, 58
   in 1 14, 78
   in 2 25, 486
@@ -76,5 +83,8 @@ type Filter size 336x595
   in 12 283, 395
   in 13 283, 481
   in 14 14, 118
+  in 15 14, 118
+  in 16 14, 118
+  in 17 14, 118
   out 0 322, 58
   out 1 322, 78

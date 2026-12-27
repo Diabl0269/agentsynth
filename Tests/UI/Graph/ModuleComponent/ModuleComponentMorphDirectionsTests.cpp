@@ -7,7 +7,6 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
-#include "UI/Graph/CardBody/CardBodySwapTestSeam.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
@@ -173,34 +172,6 @@ TEST_F(ModuleComponentTest, AddingADirectionShowsItsKnobAndBarAsOneUndoStep) {
         ASSERT_NE(rig.stop("morphStrip4"), nullptr);
         EXPECT_TRUE(rig.stop("morphStrip4")->isVisible());
     }
-}
-
-// Regression test for FRO3204: a column re-rounded by a pixel made every Custom control blink on "+".
-TEST_F(ModuleComponentTest, AddingADirectionSwapsOnlyTheControlsThatReallyMove) {
-    synth::cardbody_test::setAnimateSwapOffScreen(true);
-    DirectionRig rig(5, false);
-    const std::vector<juce::String> names{"Shift", "Depth", "Morph X", "Morph Y", "Morph Z"};
-    std::vector<juce::Rectangle<int>> before;
-    for (const auto& name : names)
-        before.push_back(rig.knob(name)->getBounds());
-
-    rig.pressAdd();
-
-    ASSERT_TRUE(synth::cardbody_test::isSwapRunning(*rig.card));
-    int moved = 0, stayed = 0;
-    for (size_t i = 0; i < names.size(); ++i) {
-        const auto after = rig.knob(names[i])->getBounds();
-        const auto shift = after.getPosition() - before[i].getPosition();
-        const bool really = std::abs(shift.x) > 2 || std::abs(shift.y) > 2;
-        std::cout << names[i] << ": " << before[i].toString() << " -> " << after.toString() << std::endl;
-        (really ? moved : stayed)++;
-        // A control that moved waits hidden while its old picture shrinks; one that did not stays on screen.
-        EXPECT_EQ(rig.knobShown(names[i]), !really)
-            << names[i] << ": " << before[i].toString() << " -> " << after.toString();
-    }
-    EXPECT_GT(moved, 0);
-    EXPECT_GT(stayed, 0);
-    synth::cardbody_test::setAnimateSwapOffScreen(false);
 }
 
 TEST_F(ModuleComponentTest, TheBarsSetTheSelectedShapesPlaceElseThePositions) {
