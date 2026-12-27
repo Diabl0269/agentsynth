@@ -377,16 +377,18 @@ sends of a project saved with them on the strip, once, at bundle load, autosave 
 track straight from the mixer. It is still just a send: the same slot, the same cables, the same
 level, pan, mono, mute and pre/post, all applied to the slot's output leg exactly as for a bus.
 
-**Two target kinds, one value type.** `synth::SendTarget { node, key }`
+**Two target kinds, one value type.** `synth::SendTarget { node, key, keyIndex }`
 (`Source/Mixer/MixerSends/MixerSends.h`): a strip (`key == false`, wired into the strip's
 `ch0`/`kRightBase` as before) or a module's Key input (`key == true`, wired into the module's first
 two `PortRole::Sidechain` inputs, found by querying its own input map — nothing is hard-coded to
-Compressor or Gate, so any module that grows a Key pair becomes a target for free). `addSend` and
+Compressor or Gate, so any module that grows a Key pair becomes a target for free). A module with several keys (the
+Parametric EQ has eight) is one target per key it shows; `keyIndex` says which, 0 for Key 1. `addSend` and
 `retargetSend` take either kind with the same all-or-nothing rollback; the old strip-only overloads
 forward to them. Reordering needs nothing new: `swapSends`/`moveSendRow` remap cables by source
 channel, so a Key send moves like any other.
 
-**The target is still never stored.** `synth::resolveSendTarget` walks forward from the slot's raw
+**The target is still never stored**, the key number included: it is read from the channel the cable lands on, so a
+project saved before a module had several keys reads as Key 1. `synth::resolveSendTarget` walks forward from the slot's raw
 left output: an edge landing on a Sidechain input — looking through any macro ports in between, so a
 ported Key send still resolves — makes that module a Key target (checked *before*
 the `isSignalEdge` filter, which drops key edges by design); otherwise the first strip reached, as
@@ -403,7 +405,7 @@ on the (now silent) key and the ducking simply stops. **A bypassed Compressor/Ga
 "Key: \<module\> on \<channel\>" entry per legal Key target; `<module>` is the card title (its
 custom name, else the auto-numbered "Compressor 2"), `<channel>` is `sendTargetName` of the first
 strip the module's own output reaches (`synth::findKeyTargetChannel`), and a module that reaches no
-strip reads plain "Key: \<module\>". The row itself names the channel the way its column header
+strip reads plain "Key: \<module\>". A module with several keys says which: "Key 2: \<module\> on \<channel\>". The row itself names the channel the way its column header
 does (`stripColumnName`, so the track's name), which can read richer than the menu's doc-less
 `sendTargetName` — the same asymmetry strip targets already have. The knob's FRO301 title and the
 lane picker's `describeSendSlotLabel` read "Send to Key: Compressor 2 on Bass".
@@ -423,6 +425,24 @@ whatever feeds the kick feeding its key.
 copies a strip's main legs only (never a send leg), and a Key edge never makes the keyed channel a
 bus, so its stem keeps its own name. The keyed channel's stem does carry the ducked audio, because
 that is what its strip outputs.
+
+## An EQ band's source
+
+A [dynamic EQ band](../modules/fx-modules.md#dynamic-bands) can listen to another channel. `synth::pickEqBandSource`
+(`Source/Mixer/EqKeySource/`) makes that one choice instead of a cable and a jack number: it is an ordinary Key send, so
+it sounds, shows and saves exactly as if the user had wired it.
+
+- **Which key**: one that carries this channel alone already, a hand-made cable included; else the lowest free one. A
+  key another band still names is not free, even with no cable: a new cable there would make that band listen to a
+  stranger.
+- **All eight in use** (`allKeysInUse`), **no send left** on the source (`noFreeSend`) or **a loop** (`notAllowed`)
+  changes nothing at all. A pick never replaces another band's source.
+- **Leaving unplugs.** When the last band leaves a key a pick had wired, its cables go too, and the send with them
+  unless the user routed it elsewhere as well. So ten sources tried in a row leave one key and one send in use. A cable
+  the user made is never removed: the EQ remembers who plugged each key (`"pickedKeys"` in its extra state, with the
+  source's name so a lost source can still be named).
+- **No undo of its own**, like every other send flow: the caller wraps the pick in one graph transaction, which then
+  holds the parameter, the cables and the memory together.
 
 ## Stems
 

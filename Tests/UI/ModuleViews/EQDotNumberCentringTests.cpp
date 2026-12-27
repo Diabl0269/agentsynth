@@ -1,9 +1,7 @@
 // EQDotNumberCentringTests.cpp -- the helper that draws a number inside a dot balances its ink (the centroid of the
 // painted area) on a float point, for every number 1-24. The numbers as drawn on the real curve, in every theme, are
 // measured by EQDotSweepTests.cpp.
-#include "Modules/FX/ParametricEQModule.h"
 #include "UI/Layout/CentredLabel.h"
-#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>

@@ -34,6 +34,8 @@ FlowView buildFlowView(const OwnershipGraph& graph) {
         view.flowOut[from].push_back(to);
         hasFlowOut.insert(from);
     }
+    for (const auto& edge : graph.keyEdges)
+        hasFlowOut.insert(edge.first);
     for (const auto& [from, to] : graph.modEdges) {
         view.modOut[from].push_back(to);
         hasModIn.insert(to);
@@ -52,6 +54,10 @@ FlowView buildFlowView(const OwnershipGraph& graph) {
         view.flowNeighbours[from].push_back(to);
         view.flowNeighbours[to].push_back(from);
     }
+    // One way: a feeder may join what it keys, never the other way round.
+    for (const auto& [from, to] : graph.keyEdges)
+        if (view.modulators.count(from) == 0 && view.modulators.count(to) == 0)
+            view.flowNeighbours[from].push_back(to);
     return view;
 }
 
@@ -152,12 +158,10 @@ private:
     // happens to run into. Its cables are cut too, so nothing is adopted through it.
     std::map<juce::String, TrackId> cableOwnersOutside(const std::set<juce::String>& voiceNodes) const {
         auto trimmed = graph_;
-        auto& edges = trimmed.flowEdges;
-        edges.erase(std::remove_if(edges.begin(), edges.end(),
-                                   [&voiceNodes](const auto& edge) {
-                                       return voiceNodes.count(edge.first) != 0 || voiceNodes.count(edge.second) != 0;
-                                   }),
-                    edges.end());
+        for (auto* edges : {&trimmed.flowEdges, &trimmed.keyEdges})
+            std::erase_if(*edges, [&voiceNodes](const auto& edge) {
+                return voiceNodes.count(edge.first) != 0 || voiceNodes.count(edge.second) != 0;
+            });
         auto owners = resolveTrackOwners(trimmed, starts_);
         for (const auto& node : voiceNodes)
             owners.erase(node);
