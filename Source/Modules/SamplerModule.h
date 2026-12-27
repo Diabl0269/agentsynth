@@ -2,10 +2,12 @@
 
 #include "ModuleBase.h"
 #include "ModuleFileStateKeys.h"
+#include "Modules/Oscillator/PitchGlide.h"
 #include "Modules/ParameterText.h"
 #include "Modules/Sampler/SamplerInstrumentHost.h"
 #include "Modules/Sampler/SamplerInstrumentSlot.h"
 #include "Modules/Sampler/SamplerSampleData.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/VoiceCountSource.h"
 #include "Project/DeferredAssetLoads.h"
 #include <array>
@@ -19,6 +21,7 @@ class ChordVoices;
 class GrainCloud;
 class GrainFeed;
 struct GrainSpawn;
+struct GrainUnison;
 } // namespace synth::sampler
 
 /**
@@ -64,6 +67,11 @@ struct GrainSpawn;
  *   | 16     | Pitch Spread CV   | silent pass-through        |
  *   | 17     | Stereo Spread CV  | silent pass-through        |
  *   | 18     | Scan CV           | silent pass-through        |
+ *   | 19     | Unison CV         | silent pass-through        |
+ *   | 20     | Detune CV         | silent pass-through        |
+ *   | 21     | Blend CV          | silent pass-through        |
+ *   | 22     | Width CV          | silent pass-through        |
+ *   | 23     | Note Glide CV     | silent pass-through        |
  *
  * (*) ignored in Instrument mode (MIDI only). (**) Instrument mode only: read once per block over the knob's span.
  *
@@ -103,7 +111,12 @@ public:
     static constexpr int kPitchSpreadCVCh = 16; // the Granular motion CVs
     static constexpr int kStereoSpreadCVCh = 17;
     static constexpr int kScanCVCh = 18;
-    static constexpr int kNumChannels = 19;
+    static constexpr int kUnisonCVCh = 19; // the unison CVs and Note Glide's, read once per block in every mode
+    static constexpr int kDetuneCVCh = 20;
+    static constexpr int kBlendCVCh = 21;
+    static constexpr int kWidthCVCh = 22;
+    static constexpr int kNoteGlideCVCh = 23;
+    static constexpr int kNumChannels = 24;
 
     // ---- Limits --------------------------------------------------------------
     static constexpr int kMaxGrains = 24; ///< Grains one cloud holds at once; a spawn past it is dropped.
@@ -161,6 +174,7 @@ public:
         addMuteParameter();
         addInstrumentParameters();
         addGranularMotionParameters();
+        addUnisonParameters();
         enableVisualBuffer(true);
     }
 
@@ -377,6 +391,19 @@ private:
 
     void addInstrumentParameters();
     void addGranularMotionParameters();
+    void addUnisonParameters();
+
+    // ---- Unison and Note Glide (SamplerModuleUnison.cpp) ----
+    /** The knobs after their CV, into `blockUnison` and `blockGlideSeconds`. Call before the outputs are cleared. */
+    void readUnisonInputs(const juce::AudioBuffer<float>& buffer);
+    /** Advances the Sample-mode copies' gains for a block and, in Granular, fills what each new grain copies. */
+    void beginUnisonBlock(SampleBlock& block, int numSamples);
+    /** One frame of the Sample-mode read heads; sets the gate closing when the last one-shot head has ended. */
+    void renderSampleHeads(SampleBlock& block, int i, double increment, double regionStart, double regionEnd,
+                           float& left, float& right);
+    /** `increment` slid towards the newest note by Note Glide; unchanged when nothing is gliding. */
+    double glidedIncrement(double increment);
+    void retargetGlide();
 
     bool loadInstrument(const synth::sampler::InstrumentSource& source) {
         if (!instrumentSlot.load(source))
@@ -415,8 +442,10 @@ private:
     /** Updates `heldNotes`/`midiNote` from one message; true for a Note-On (the caller retriggers). */
     bool applyHeldNoteMessage(const juce::MidiMessage& message);
     void onGateRising(float baseStart, float positionCV, float endPosition, bool reverse, int sampleFrames);
-    void advanceForward(double increment, double regionStart, double regionEnd, bool looping, int sampleFrames);
-    void advanceReverse(double increment, double regionStart, double regionEnd, bool looping);
+    /** Each moves a read head by one frame; true when it ran off a region that does not loop. */
+    static bool advanceForward(double& head, double increment, double regionStart, double regionEnd, bool looping,
+                               int sampleFrames);
+    static bool advanceReverse(double& head, double increment, double regionStart, double regionEnd, bool looping);
     void advanceEnvelope();
 
     /** 4-point Catmull-Rom: linear interpolation of a pitched-down sample audibly dulls the top octave. */
@@ -450,6 +479,13 @@ private:
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLevel;
     double playhead = -1.0; // -1 == stopped (Sample mode)
+    synth::sampler::UnisonSpec blockUnison;
+    synth::sampler::UnisonStack sampleStack;                                  // Sample mode's copy gains
+    synth::sampler::UnisonHeads sampleHeads;                                  // and read heads; `playhead` is the first
+    std::unique_ptr<synth::sampler::GrainUnison, GranularDelete> grainUnison; // made with the parameters
+    float blockGlideSeconds = 0.0f;
+    synth::PitchGlide noteGlide; // fed the note's rate ratio against middle C
+    float glideTarget = 1.0f;
     float envelope = 0.0f;
     float envelopeTarget = 0.0f;
     bool lastGate = false;
@@ -467,6 +503,7 @@ private:
     struct GranularDelete {
         void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
         void operator()(synth::sampler::ChordVoices* voices) const noexcept;
+        void operator()(synth::sampler::GrainUnison* unison) const noexcept;
     };
     // Made with the parameters, never on the audio thread.
     std::shared_ptr<synth::sampler::GrainFeed> grainFeed; // births and voice levels for the card's picture
@@ -522,6 +559,11 @@ private:
     juce::AudioParameterFloat* scanParam = nullptr;
     juce::AudioParameterChoice* grainShapeParam = nullptr;
     juce::AudioParameterBool* chordsParam = nullptr;
+    juce::AudioParameterInt* unisonParam = nullptr;
+    juce::AudioParameterFloat* detuneParam = nullptr;
+    juce::AudioParameterFloat* blendParam = nullptr;
+    juce::AudioParameterFloat* widthParam = nullptr;
+    juce::AudioParameterFloat* noteGlideParam = nullptr;
 
     synth::sampler::InstrumentPlayer instrumentPlayer; // before the slot, which refers to it
     synth::sampler::InstrumentSlot instrumentSlot{instrumentPlayer, this};

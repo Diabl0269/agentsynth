@@ -49,18 +49,31 @@ void SamplerModule::addGranularMotionParameters() {
 void SamplerModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
     if (trusted && !storedParams.contains("chords"))
         *chordsParam = false;
+    // A state without them predates them: one copy and no slide, whatever this module holds now.
+    if (trusted && !storedParams.contains("unison"))
+        *unisonParam = 1;
+    if (trusted && !storedParams.contains("sampleGlide"))
+        *noteGlideParam = 0.0f;
 }
 
 void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
     ModuleBase::setStateInformation(data, sizeInBytes);
-    if (auto xml = getXmlFromBinary(data, sizeInBytes);
-        xml != nullptr && xml->hasTagName("ModuleState") && !xml->hasAttribute("chords"))
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName("ModuleState"))
+        return;
+    if (!xml->hasAttribute("chords"))
         *chordsParam = false;
+    if (!xml->hasAttribute("unison"))
+        *unisonParam = 1;
+    if (!xml->hasAttribute("sampleGlide"))
+        *noteGlideParam = 0.0f;
 }
 
 // Fine's CV adds semitones (kFineCVCh in both render paths) to a knob held in cents.
 float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
     if (&param == fineParam)
+        return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
+    if (&param == detuneParam)
         return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
     return ModuleBase::cvForModulatedValue(param, base, value);
 }
@@ -87,13 +100,20 @@ std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
             // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
             {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
             {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
-            {"Scan", kScanCVCh, "scan", true}};
+            {"Scan", kScanCVCh, "scan", true},
+            // Unison and Note Glide live in the More row: reached through their knobs only.
+            {"Unison", kUnisonCVCh, "unison", true},
+            {"Detune", kDetuneCVCh, "detune", true},
+            {"Blend", kBlendCVCh, "blend", true},
+            {"Width", kWidthCVCh, "width", true},
+            {"Note Glide", kNoteGlideCVCh, "sampleGlide", true}};
 }
 
 juce::String SamplerModule::getInputPortLabel(int i) const {
-    static const char* const labels[] = {
-        "Trig",   "Pitch",   "Start", "Grain Size", "Density", "Spray", "Level",        "Root Note",     "End", "Fine",
-        "Attack", "Release", "Tone",  "Feel",       "Voices",  "Glide", "Pitch Spread", "Stereo Spread", "Scan"};
+    static const char* const labels[] = {"Trig",  "Pitch",     "Start",  "Grain Size", "Density",      "Spray",
+                                         "Level", "Root Note", "End",    "Fine",       "Attack",       "Release",
+                                         "Tone",  "Feel",      "Voices", "Glide",      "Pitch Spread", "Stereo Spread",
+                                         "Scan",  "Unison",    "Detune", "Blend",      "Width",        "Note Glide"};
     static_assert(std::size(labels) == kNumChannels, "one label per input channel");
     return (i >= 0 && i < kNumChannels) ? juce::String(labels[i]) : ModuleBase::getInputPortLabel(i);
 }
@@ -209,6 +229,10 @@ void SamplerModule::resetPlayback() {
     triggerEverConnected = false;
     grainCloud->reset();
     scanOffset = 0.0;
+    sampleStack.reset();
+    sampleHeads = {};
+    noteGlide.reset();
+    glideTarget = 1.0f;
     chordVoices->reset();
     chordActive = false;
     chordTail = false;

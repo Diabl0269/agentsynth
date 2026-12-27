@@ -18,6 +18,9 @@ struct GrainLens {
     float alpha = 0.0f;
     float grow = 1.0f;     // 0.5 as it appears or leaves, 1 while it sounds
     float loudness = 0.0f; // what the drawing cap keeps the largest of
+    float detune = 0.0f;   // unison: semitones between the outer copies
+    float spread = 0.0f;   // unison: how far to the sides the copies sit
+    int copies = 1;
     int shape = 0;
     int row = 0; // -1, 0 or 1: a small step apart so overlapping grains read
 };

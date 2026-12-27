@@ -124,7 +124,8 @@ TEST(SamplerInstrumentMode, TheModeIsAppendedAndTheNewParametersComeLast) {
             ids.add(withId->paramID);
     ASSERT_GE(ids.size(), 13);
     juce::StringArray instrumentIds; // the Instrument parameters, then the Granular motion ones appended after them
-    for (int i = ids.size() - 13; i < ids.size() - 5; ++i)
+    // (then the five unison and Note Glide ones)
+    for (int i = ids.size() - 18; i < ids.size() - 10; ++i)
         instrumentIds.add(ids[i]);
     EXPECT_EQ(instrumentIds.joinIntoString(","), "attack,release,tone,feel,voices,releaseSound,glide,mono");
     EXPECT_LT(ids.indexOf("reverse"), ids.indexOf("muted"));

@@ -4,6 +4,7 @@
 
 #include "Modules/InstrumentVoiceUtil.h"
 #include "Modules/Sampler/SamplerInstrument.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include <array>
 #include <bitset>
 #include <cstdint>
@@ -20,6 +21,7 @@ struct VoiceParams {
     double pitchSemis = 0.0;   // transpose + fine + CV, applied to every voice live
     float glideSeconds = 0.0f; // a note slides from the previous note's pitch over this long; 0 = jumps
     bool mono = false;         // one note at a time: a key struck while another is held glides to it, no new attack
+    UnisonSpec unison;         // detuned copies of every voice; they share its envelope, filter and voice slot
 };
 
 class VoicePool {
@@ -91,6 +93,7 @@ private:
         float releaseCoef = 0.999f;
         float lowpassL = 0.0f, lowpassR = 0.0f;
         synth::voices::PeakWatch watch;
+        UnisonHeads heads; // the unison copies' read positions; `position` is the first one's
     };
 
     struct BlockContext;
@@ -108,6 +111,7 @@ private:
     void releaseKey(Voice& v, const VoiceParams& p);
     float releaseSecondsFor(const Voice& v, const VoiceParams& p) const;
     bool renderVoice(Voice& v, const BlockContext& ctx, float* left, float* right, int start, int end);
+    bool renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left, float* right, int start, int end);
 
     const Instrument* instrument_ = nullptr;
     double sampleRate_ = 44100.0;
@@ -123,6 +127,8 @@ private:
     // between its hits; a new instrument starts every key on its first take.
     std::array<std::array<int, 128>, 2> roundRobin_{};
     float lastReleaseSeconds_ = 0.3f;
+    UnisonStack unison_; // one set of copy gains for every voice, advanced once per rendered stretch
+    bool heard_ = false; // a voice was still sounding after the last render, so copies added now fade in
 };
 
 } // namespace synth::sampler
