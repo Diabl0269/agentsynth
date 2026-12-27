@@ -627,11 +627,8 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         // which app theme is active.
         g.setColour(juce::Colours::black.withAlpha(clip.muted ? kMutedClipLabelAlpha : 0.8f));
         g.setFont(juce::Font(11.0f));
-        auto nameArea = rect.reduced(4, 2);
-        nameArea.removeFromLeft(handles_->nameInset(rect, clip)); // clear of the fade-in handle
-        if (!markBounds.isEmpty())
-            nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
-        g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
+        g.drawText(synth::clipLabelOf(track, clip), ClipFadeGainHandles::nameBounds(rect, markBounds),
+                   juce::Justification::topLeft, true);
         process_->paintPitchTag(g, clip, rect); // bottom right, in the name's ink
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))

@@ -61,6 +61,8 @@ public:
     static constexpr double kFineDragFactor = 0.1;  // Shift: a tenth of the normal movement
     static constexpr double kKeyGainStepDb = 0.5;
     static constexpr int kHandleSize = 10;        // on the lane; the editor draws them larger
+    static constexpr int kHandleMargin = 3;       // from a clip's edge to a handle
+    static constexpr int kNameStripHeight = 13;   // the lane's clip name strip; its fade handles sit below it
     static constexpr int kGainHitHeight = 16;     // the volume line's grab band, centred on the line
     static constexpr int kGainHoverHitHeight = 4; // the same while the clip is only hovered
     static constexpr int kGainBandHeight = 12;    // the faint accent band drawn behind the line
@@ -106,6 +108,8 @@ public:
         virtual void clicked(synth::ClipId) {}
         virtual juce::Rectangle<int> clipRect(synth::ClipId id) const = 0;
         virtual juce::Rectangle<int> drawnClipRect(synth::ClipId id) const { return clipRect(id); }
+        // From the top of a clip to its fade handles.
+        virtual int handleTop() const { return kHandleMargin; }
         // The automatic edge ramps the clip plays (AudioClipEdgeDeclick.h), drawn like fades.
         virtual synth::ClipEdgeRamps edgeRamps(const synth::Track&, const synth::Clip&) = 0;
         virtual synth::ClipId keyTarget() const = 0;
@@ -126,7 +130,9 @@ public:
     // ---- Pure maths (no component state) ----
     // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
     static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
-                          int handleSize = kHandleSize);
+                          int handleSize = kHandleSize, int handleTop = kHandleMargin);
+    // Where a clip's name is drawn: pinned top left, short of the link mark. No fade, selection or hover moves it.
+    static juce::Rectangle<int> nameBounds(juce::Rectangle<int> clipRect, juce::Rectangle<int> linkMark);
     // Where a clip's pitch tag is drawn: its bottom right, clear of the fade handles' row, so it does not move when
     // they show. Only a volume line near silence or a fade bent far down reaches it. Empty when the clip is too small
     // to hold it there.
@@ -195,9 +201,6 @@ public:
     // Clips what is drawn next to the clip's body and, for a gain below 0 dB, scales it vertically about the clip's
     // middle. Returns the gain drawn now, which the painter bends the wave by above 0 dB (WaveformLevel).
     double applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
-    // How far in from its left edge the clip's name starts so the fade-in handle does not cover it.
-    int nameInset(juce::Rectangle<int> clipRect, const synth::Clip& clip) const;
-
     // Three invisible children of the lane, ids clipHandleFadeIn / clipHandleFadeOut / clipHandleGain, laid over the
     // fade handles and the centre of the volume line of the first selected (else the hovered) audio clip so a test-mode
     // scenario can press them by id. They take no clicks.

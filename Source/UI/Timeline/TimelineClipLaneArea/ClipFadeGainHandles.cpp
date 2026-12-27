@@ -18,7 +18,6 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kEdgeMargin = 3; // from the clip's edge to the handle
 constexpr int kMinClipHeightOverHandle = 14;
 
 juce::String beatsText(double beats) {
@@ -60,6 +59,7 @@ public:
     juce::Rectangle<int> drawnClipRect(synth::ClipId id) const override {
         return lane_.drawnClipRect(id, lane_.getClipRect(id));
     }
+    int handleTop() const override { return kNameStripHeight; }
     synth::ClipId keyTarget() const override { return lane_.keyboardVerbTarget(); }
     synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override {
         return lane_.clipEdgeRamps(track, clip);
@@ -90,7 +90,7 @@ ClipFadeGainHandles::ClipFadeGainHandles(Host& host, int handleSize, std::array<
     , anchorIds_(anchorIds) {}
 
 ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat,
-                                                         const Values& values, int handleSize) {
+                                                         const Values& values, int handleSize, int handleTop) {
     Rects rects;
     const int minWidth = 3 * handleSize + 8;
     const int minHeight = handleSize + kMinClipHeightOverHandle;
@@ -98,9 +98,9 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
         return rects;
     rects.shown = true;
     const int half = handleSize / 2;
-    const int lo = clipRect.getX() + half + kEdgeMargin;
-    const int hi = clipRect.getRight() - half - kEdgeMargin;
-    const int top = clipRect.getY() + kEdgeMargin;
+    const int lo = clipRect.getX() + half + kHandleMargin;
+    const int hi = clipRect.getRight() - half - kHandleMargin;
+    const int top = clipRect.getY() + handleTop;
     const auto at = [&](int centreX) { return juce::Rectangle<int>(centreX - half, top, handleSize, handleSize); };
     const int fadeInX = clipRect.getX() + (int)std::lround(values.fadeInBeats * pixelsPerBeat);
     const int fadeOutX = clipRect.getRight() - (int)std::lround(values.fadeOutBeats * pixelsPerBeat);
@@ -127,6 +127,13 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     return rects;
 }
 
+juce::Rectangle<int> ClipFadeGainHandles::nameBounds(juce::Rectangle<int> clipRect, juce::Rectangle<int> linkMark) {
+    auto area = clipRect.reduced(4, 2);
+    if (!linkMark.isEmpty())
+        area.setRight(linkMark.getX() - 2); // the name never runs under the link mark
+    return area;
+}
+
 int ClipFadeGainHandles::gainLineY(juce::Rectangle<int> clipRect, double gainDb) {
     const int top = clipRect.getY() + kGainHitHeight / 2;
     const int bottom = clipRect.getBottom() - kGainHitHeight / 2;
@@ -142,8 +149,8 @@ juce::Rectangle<int> ClipFadeGainHandles::pitchTagBounds(juce::Rectangle<int> cl
     constexpr int kTagHeight = 12;
     constexpr int kInsetX = 4;
     constexpr int kInsetY = 2;
-    // Clear of the fade handles' row by a handle's height, so the tag never crowds them while they show.
-    const int minHeight = kEdgeMargin + 2 * kHandleSize + 2 + kTagHeight + kInsetY;
+    // Clear of the fade handles' row under the name strip, so the tag never crowds them while they show.
+    const int minHeight = kNameStripHeight + kHandleSize + 2 + kTagHeight + kInsetY;
     if (clipRect.getHeight() < minHeight || clipRect.getWidth() < tagWidth + 2 * kInsetX)
         return {};
     return {clipRect.getRight() - kInsetX - tagWidth, clipRect.getBottom() - kInsetY - kTagHeight, tagWidth,
@@ -213,7 +220,7 @@ juce::String ClipFadeGainHandles::fadeText(const char* name, double beats) {
 }
 
 ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const {
-    auto rects = rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_);
+    auto rects = rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_, host_.handleTop());
     if (rects.shown && !host_.isSelected(clip.id))
         rects.gain = rects.gain.withSizeKeepingCentre(rects.gain.getWidth(), kGainHoverHitHeight);
     return rects;

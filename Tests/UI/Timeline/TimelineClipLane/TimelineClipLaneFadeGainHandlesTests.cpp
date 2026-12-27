@@ -348,13 +348,17 @@ TEST(ClipFadeGainHandles, ThePitchTagIsClearOfEveryHandleForAnyFadeAndWidth) {
         for (double fadeOut = 0.0; fadeOut <= 4.0; fadeOut += 0.125) {
             ClipFadeGainHandles::Values values;
             values.fadeOutBeats = fadeOut;
-            const auto rects = ClipFadeGainHandles::rectsFor(clipRect, width / 4.0, values);
+            const auto rects = ClipFadeGainHandles::rectsFor(
+                clipRect, width / 4.0, values, ClipFadeGainHandles::kHandleSize, ClipFadeGainHandles::kNameStripHeight);
             EXPECT_FALSE(tag.intersects(rects.fadeIn)) << width << " " << fadeOut;
             EXPECT_FALSE(tag.intersects(rects.fadeOut)) << width << " " << fadeOut;
             EXPECT_FALSE(tag.intersects(rects.curveOut)) << width << " " << fadeOut;
             for (const double gainDb : {-40.0, 0.0, 36.0}) {
                 values.gainDb = gainDb;
-                EXPECT_FALSE(tag.intersects(ClipFadeGainHandles::rectsFor(clipRect, width / 4.0, values).gain))
+                EXPECT_FALSE(tag.intersects(ClipFadeGainHandles::rectsFor(clipRect, width / 4.0, values,
+                                                                          ClipFadeGainHandles::kHandleSize,
+                                                                          ClipFadeGainHandles::kNameStripHeight)
+                                                .gain))
                     << width << " " << fadeOut << " " << gainDb;
             }
         }

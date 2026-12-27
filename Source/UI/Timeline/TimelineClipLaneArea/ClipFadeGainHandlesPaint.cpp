@@ -77,13 +77,6 @@ const std::vector<synth::CrossfadeFades>& ClipFadeGainHandles::crossfadeOf(const
     return crossfades_.emplace(track.id.value, synth::crossfadedFades(spans, {})).first->second;
 }
 
-int ClipFadeGainHandles::nameInset(juce::Rectangle<int> clipRect, const synth::Clip& clip) const {
-    const float amount = shownAmount(clip.id);
-    if (amount <= 0.0f || clip.assetRef.isEmpty() || !rectsFor(clip, clipRect).shown)
-        return 0;
-    return juce::roundToInt(amount * (float)(rectsFor(clip, clipRect).fadeIn.getRight() - clipRect.getX()));
-}
-
 double ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip& clip,
                                               juce::Rectangle<int> clipRect) const {
     const double db = valuesFor(clip).gainDb;
