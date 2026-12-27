@@ -131,7 +131,7 @@ TEST(MixerSendListKeyTargetTests, TheSendMenuOffersTheOtherChannelsKeyAndChoosin
     ASSERT_FALSE(items.empty()) << "clicking + Send must build the menu";
     int bassKeyIndex = -1, firstKeyIndex = -1, lastStripIndex = -1;
     for (int i = 0; i < (int)items.size(); ++i) {
-        if (items[(size_t)i].text.startsWith("Key: ")) {
+        if (items[(size_t)i].text.startsWith("Key")) { // "Key: Compressor ...", "Key 1: Parametric EQ ..."
             firstKeyIndex = firstKeyIndex < 0 ? i : firstKeyIndex;
             EXPECT_NE(items[(size_t)i].text, kickKeyLabel) << "the kick's own Compressor would be a cycle";
         } else {

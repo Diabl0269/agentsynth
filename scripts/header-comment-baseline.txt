@@ -6,7 +6,7 @@
 # instead. Adding a member with its own short one-line caller-facing contract in the header
 # (+1 comment, +1 code) never moves excess, so it never trips this ratchet.
 9 Source/AI/AIProvider.h
-85 Source/AI/AIStateMapper/AIStateMapper.h
+84 Source/AI/AIStateMapper/AIStateMapper.h
 30 Source/AI/PatchDiff.h
 6 Source/AI/RemoteProvider.h
 49 Source/AppUndoManager.h

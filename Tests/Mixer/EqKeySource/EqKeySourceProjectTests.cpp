@@ -146,7 +146,7 @@ TEST(EqKeySourceProject, ASavedProjectOpensWithItsSourceAndCanStillLetItGo) {
         ASSERT_TRUE(rig.app->saveProjectForTest(file));
     }
     EqProjectRig opened;
-    ASSERT_TRUE(opened.app->openProjectForTest(file));
+    ASSERT_TRUE(opened.app->openProjectForTest(file)) << opened.app->getStatusBar().getTransientMessageForTest();
     ASSERT_EQ(opened.listeningEqs().size(), 1u);
     const auto eq = opened.listeningEqs()[0];
     EXPECT_FALSE(opened.eqAt(eq)->isBandSourceMissing(1));

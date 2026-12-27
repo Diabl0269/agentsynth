@@ -75,8 +75,9 @@ TEST(EqKeySource, APickIsAnOrdinaryKeySendOnTheLowestFreeKey) {
     EXPECT_FALSE(rig.eq->isBandSourceMissing(1));
     EXPECT_EQ(synth::resolveSendTarget(rig.graph, rig.sources[0], 0), (synth::SendTarget{rig.eqId, true, 0}));
     for (int leg = 0; leg < 2; ++leg)
-        EXPECT_TRUE(rig.graph.isConnected({{rig.sources[0], ChannelStripModule::sendLeftChannel(0) + leg},
-                                           {rig.eqId, ParametricEQModule::kFirstKeyChannel + leg}}));
+        EXPECT_TRUE(rig.graph.isConnected(
+            {{rig.sources[0], ChannelStripModule::sendLeftChannel(0) + leg * ChannelStripModule::kMaxSends},
+             {rig.eqId, ParametricEQModule::kFirstKeyChannel + leg}}));
     ASSERT_EQ(rig.pick(2, rig.sources[1]), EqKeyPick::picked);
     EXPECT_EQ(rig.eq->getBandKey(2), 1);
     EXPECT_EQ(synth::resolveSendTarget(rig.graph, rig.sources[1], 0), (synth::SendTarget{rig.eqId, true, 1}));

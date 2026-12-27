@@ -22,6 +22,8 @@ struct KeyJackRig {
         editor.setSize(1600, 1200);
         auto& graph = engine.getGraph();
         strip = graph.addNode(std::make_unique<ChannelStripModule>())->nodeID;
+        dynamic_cast<juce::AudioParameterBool&>(
+            *findParameterByID(graph.getNodeForId(strip)->getProcessor(), "dualIO")) = false; // one jack, one cable
         auto node = graph.addNode(std::make_unique<ParametricEQModule>());
         node->properties.set("x", 500);
         eqId = node->nodeID;
@@ -147,4 +149,56 @@ TEST(GraphEditorKeyJacks, AJackFadesInAndOutInItsPlace) {
     }
     DualIOJackGlide::setAnimateOffScreenForTest(false);
     synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+}
+
+// A dragged channel lands on the EQ's audio inputs, never on a key: a key changes what a band listens to.
+TEST(GraphEditorKeyJacks, ASmartConnectionNeverPicksAKey) {
+    KeyJackRig rig;
+    auto* node = rig.engine.getGraph().getNodeForId(rig.eqId);
+    ASSERT_NE(node, nullptr);
+    ModuleComponent* strip = nullptr;
+    for (auto* c : rig.editor.getModuleComponents())
+        if (c != nullptr && c->getNodeId() == rig.strip)
+            strip = c;
+    ASSERT_NE(strip, nullptr);
+    auto* card = rig.card();
+    ASSERT_NE(card, nullptr);
+
+    SmartConnectionEngine engine(rig.editor.getCanvasHostForTest());
+    engine.setSmartConnectionMode(SmartConnectionEngine::SmartConnectionMode::AllMoves);
+    int suggested = 0;
+    // The ghost passes the EQ's whole left edge, so every key jack is the nearest one at some step.
+    for (int y = card->getY() - strip->getHeight(); y <= card->getBottom(); y += 10) {
+        SmartConnectionEngine::DragPreviewState drag;
+        drag.active = true;
+        drag.selfId = rig.strip;
+        drag.ghost =
+            juce::Rectangle<int>(card->getX() - strip->getWidth() - 20, y, strip->getWidth(), strip->getHeight());
+        engine.refreshSmartSuggestions(drag);
+        for (const auto& s : engine.getSmartSuggestions()) {
+            if (!s.ghostIsSource || s.neighborId != rig.eqId)
+                continue;
+            ++suggested;
+            EXPECT_FALSE(rig.eq->getInputPortLabel(s.neighborJack).startsWith("Key")) << "at y " << y;
+        }
+    }
+    EXPECT_GT(suggested, 0) << "the drag never came near enough to prove anything";
+}
+
+// A pasted EQ carries no cable, so its band keeps the choice and listens to the EQ's own sound until it is plugged.
+TEST(GraphEditorKeyJacks, APastedEqKeepsItsChoiceAndListensToItsOwnSound) {
+    KeyJackRig rig;
+    rig.plug(0);
+    rig.eq->setBandKey(1, 0);
+    rig.editor.setSelectedNodes({rig.eqId});
+    ASSERT_TRUE(rig.editor.copySelection());
+    ASSERT_TRUE(rig.editor.pasteClipboard());
+    const ParametricEQModule* pasted = nullptr;
+    for (auto* node : rig.engine.getGraph().getNodes())
+        if (auto* eq = dynamic_cast<ParametricEQModule*>(node->getProcessor()); eq != nullptr && eq != rig.eq)
+            pasted = eq;
+    ASSERT_NE(pasted, nullptr);
+    EXPECT_EQ(pasted->getBandKey(1), 0);
+    EXPECT_EQ(pasted->getShownKeys(), 0b1u) << "nothing feeds the copy's keys";
+    EXPECT_EQ(rig.eq->getShownKeys(), 0b11u) << "the original keeps its cable";
 }

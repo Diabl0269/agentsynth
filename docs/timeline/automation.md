@@ -596,7 +596,8 @@ A lane sits where its module sits: on the track that plays the module, else on t
    strip, the group is the one's whose Track In is in it, else the first in timeline order.
 2. **Cables.** Else a module one track plays belongs to it: what its start node (Track In / Track Audio)
    reaches, plus feeders whose owned cable neighbours all belong to it, never through a sink (Master, Audio
-   Output, bus strip). What a note source no track reaches plays on its own is not adopted as a feeder.
+   Output, bus strip) and never into a sidechain key (a kick that ducks a bass does not play it; what only feeds a
+   key joins the track it keys). What a note source no track reaches plays on its own is not adopted as a feeder.
 3. **Patch.** Everything else: a **voice** (what one unowned Sequencer alone reaches), **Shared** (two voices
    or two tracks play it), or the **Master** / bus it is. Modules no start reaches are grouped by cables.
 

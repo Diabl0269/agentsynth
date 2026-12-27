@@ -20,8 +20,11 @@ namespace synth {
 // somewhere arbitrary. Keep the two rules in step when either changes.
 struct OwnershipGraph {
     std::vector<juce::String> nodes;                              // node uuids
-    std::vector<std::pair<juce::String, juce::String>> flowEdges; // every graph connection (audio/CV/MIDI)
+    std::vector<std::pair<juce::String, juce::String>> flowEdges; // every other graph connection (audio/CV/MIDI)
     std::vector<std::pair<juce::String, juce::String>> modEdges;  // modulation routings, source -> destination
+    // Cables into a sidechain key, left out of `flowEdges`: a kick that ducks a bass does not play it, so no rule goes
+    // forward over one; what only feeds a key still joins the track it keys (rule 2).
+    std::vector<std::pair<juce::String, juce::String>> keyEdges;
     // Control-signal nodes (LFO, Attenuverter): a cable into or out of one carries modulation, not the track's
     // signal, so it never counts as flow. A cable OUT of one is a modulation edge to its consumer, and the node
     // follows what it modulates (rule 3), even when a Macro MIDI In -> LFO retrigger cable feeds it from another
