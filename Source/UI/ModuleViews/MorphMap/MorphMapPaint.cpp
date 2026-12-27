@@ -17,13 +17,15 @@ void MorphMap::paint(juce::Graphics& g) {
     morphplot::paintPlot(g, bounds, getTravelArea(), colors);
 
     g.setFont(juce::Font(10.0f));
+    // In 3D the selection halo marks what the bars edit: the ring takes it over from the dot.
+    const bool ringIsTarget = depthOn_ && cursorSelected_;
     for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);
         const float scale = getDotScale(i) * getDotDepthScale(i);
         const float alpha = getDotAlpha(i) * moveTween_.alphaFor(i) * getDotDepthAlpha(i);
         const float r = kDotRadius * scale;
-        if (i == selected_) {
+        if (i == selected_ && !ringIsTarget) {
             g.setColour(colors.textPrimary.withAlpha(0.9f * alpha));
             g.drawEllipse(c.x - (kDotRadius + kDotRingGap) * scale, c.y - (kDotRadius + kDotRingGap) * scale,
                           (kDotRadius + kDotRingGap) * 2.0f * scale, (kDotRadius + kDotRingGap) * 2.0f * scale, 1.5f);
@@ -54,6 +56,11 @@ void MorphMap::paint(juce::Graphics& g) {
         const auto c = toPixels(getDrawnCursor().x, getDrawnCursor().y);
         const float fade = moveTween_.alphaFor(kCursorKey);
         morphplot::paintCursor(g, c, fade, colors);
+        if (ringIsTarget) {
+            const float halo = kDotRadius + kDotRingGap;
+            g.setColour(colors.textPrimary.withAlpha(0.9f * fade));
+            g.drawEllipse(c.x - halo, c.y - halo, halo * 2.0f, halo * 2.0f, 1.5f);
+        }
     }
 
     if (cursorVisible_) {

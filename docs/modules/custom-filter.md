@@ -613,7 +613,8 @@ one until the count is back.
 
 - **Setting a place.** Every bar (Morph Z and 4 to 6) sets the same thing: the selected shape's place, or the cursor's
   place when the cursor is the selection. A caption above the plot says which ("Bars: ah" or "Bars: Position"), the
-  bar's tooltip and spoken name say it too, and the knobs always set the cursor's. To place a shape: click its dot, drag
+  bar's tooltip and spoken name say it too, and the knobs always set the cursor's. In 3D the selection halo marks
+  the same thing, on that dot or on the ring. To place a shape: click its dot, drag
   the bars; to move toward it, click the ring and drag the bars (or cable Morph *n*).
 - **Data.** A shape's `position` grows to six values; missing ones are 0.5 and nothing is truncated. A new shape takes
   the cursor's place on every switched-on direction, one inserted between two takes the value halfway, and Four corners
