@@ -14,7 +14,7 @@ using synth::shapes::ShapeFormula;
 namespace {
 
 constexpr int kPad = 10;
-constexpr int kGap = 7;
+constexpr int kGap = 8;
 constexpr int kTitleHeight = 16;
 constexpr int kPictureHeight = 80;
 constexpr int kHintHeight = 13;

@@ -24,7 +24,7 @@ class NoteRangePicker
 public:
     static constexpr int kStripHeight = 34;
     static constexpr int kOverviewHeight = 8;
-    static constexpr int kOverviewGap = 3;
+    static constexpr int kOverviewGap = 4;
     static constexpr int kPreferredWidth = 240;
     /** The overview bar, the gap and the strip. A picker given less height shows the strip alone. */
     static constexpr int kPreferredHeight = kOverviewHeight + kOverviewGap + kStripHeight;

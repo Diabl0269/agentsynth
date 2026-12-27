@@ -14,7 +14,7 @@ inline constexpr int kEditSlot = 1;               // Edit, beside it on a card w
 inline constexpr int kPlainHeaderCentreY = 16;    // the header line of a macro with no face
 inline constexpr float kPlainTitleHeight = 13.0f; // the name of a macro with no face
 inline constexpr int kIconSide = 14;              // the picture before the name
-inline constexpr int kIconGap = 5;                // between the two
+inline constexpr int kIconGap = 6;                // between the two
 
 /** The header line of `macro`'s card, and of its border while it is open. */
 inline int headerCentreY(const synth::Macro& macro) {

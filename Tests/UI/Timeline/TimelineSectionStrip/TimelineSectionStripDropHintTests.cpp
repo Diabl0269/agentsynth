@@ -390,7 +390,7 @@ TEST(TimelineSectionStripDropHintTest, TheWordsAreOnAClickThroughLayerOverTheBan
 TEST(TimelineSectionStripDropHintTest, ACarriedOriginalKeepsNoSelectionOutlineOrFocusRingOnAShiftDrag) {
     ThreeBlocks f;
     f.strip.selectPlacement(f.bridge);
-    // Row 2 is above the block (inset 3 px), where an outline or ring would sit; row 4 is the selected look's rim.
+    // Row 2 is above the block (inset 4 px), where an outline or ring would sit; row 4 is the selected look's rim.
     const auto pixel = [&](double beat, int y) { return renderStrip(f.strip).getPixelAt((int)f.x(beat) + 1, y); };
     const auto topEdge = [&](double beat) { return pixel(beat, 2); };
     const auto plain = topEdge(10.0);

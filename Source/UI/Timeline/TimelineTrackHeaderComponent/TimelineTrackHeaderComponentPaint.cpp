@@ -29,7 +29,7 @@ constexpr int kToggleWidth = 24;
 // the last) — see TimelineTrackHeaderComponent::resized(). Growing kToggleWidth alone would have
 // left them still touching.
 constexpr int kToggleGap = 4;
-constexpr int kRowPadding = 3;
+constexpr int kRowPadding = 4;
 // The name keeps the design system's space unit (6 px) off the mute button it sits beside.
 constexpr int kNameGap = 6;
 constexpr int kNameTopInset = 2; // evens out what the gap under the name takes
