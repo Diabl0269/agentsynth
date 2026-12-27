@@ -164,6 +164,11 @@ bool ShapeMapController::isStale(juce::Point<float> reading, bool restored) {
     return staleReading_.has_value();
 }
 
+juce::Point<float> ShapeMapController::getHeardCursor() const {
+    const auto reading = adapter_.getCursor();
+    return staleReading_.has_value() && !cursorDiffers(*staleReading_, reading) ? map_.getCursor() : reading;
+}
+
 bool ShapeMapController::syncCursor() {
     if (!adapter_.hasCursor())
         return false;
@@ -378,10 +383,14 @@ void ShapeMapController::fourCorners() {
     for (int i = 0; i < juce::jmin(kNumCorners, (int)shapes.size()); ++i)
         setPosition(shapes[(size_t)i], kCorners[i][0], kCorners[i][1]);
 
-    adapter_.beginCursorGesture();
-    adapter_.setShapes(shapes);
-    adapter_.setCursor({0.5f, 0.5f});
-    adapter_.endCursorGesture();
+    adapter_.applyAsRestore([this, &shapes] {
+        adapter_.beginCursorGesture();
+        adapter_.setShapes(shapes);
+        adapter_.setCursor({0.5f, 0.5f});
+        adapter_.endCursorGesture();
+    });
+    // This step is our own: taken now, so syncCursor does not treat the old reading as one an undo restored.
+    restoreSince(cursorWatch_);
     // The modulated reading is a block behind the knobs: until it changes, it must not pull the ring back.
     staleReading_ = readingBefore;
 

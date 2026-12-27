@@ -19,6 +19,9 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: morphStripZ, contains: {title: "Rise depth, 0.15"}}
   - screenshot: {id: "card:LFO 1", name: six-before-depth-of-dot-1}
+  # Pointer off the map, so the tooltip does not cover the dots in the still.
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - wait: {settleMs: 600}
   - mark: {check: 1, name: depth-before}
   - click: {id: morphCursor}
   - wait: {settleMs: 500}
@@ -40,6 +43,9 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: morphStripZ, contains: {title: "Rise depth, 0.15"}}
   - screenshot: {id: "card:LFO 1", name: six-after-depth-of-dot-1}
+  # Pointer off the map, so the tooltip does not cover the dots in the still.
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - wait: {settleMs: 600}
   - mark: {check: 3, name: depth-kept}
   - remember: {id: morphDot0, field: bounds, as: corner1}
   - remember: {id: morphDot1, field: bounds, as: corner2}

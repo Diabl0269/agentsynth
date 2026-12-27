@@ -86,6 +86,9 @@ public:
      *  for an adapter with no undo. */
     virtual bool isRestoring() const { return false; }
     virtual int restoreSerial() const { return 0; }
+    /** Runs a new edit (one that records its own step) with the motion of an undo: isRestoring() is true inside and
+     *  restoreSerial() advances, so what it changes glides. With no undo it just runs. */
+    virtual void applyAsRestore(const std::function<void()>& edit) { edit(); }
 
     virtual bool hasCursor() const { return false; }
     virtual juce::Point<float> getCursor() const { return {0.5f, 0.5f}; }

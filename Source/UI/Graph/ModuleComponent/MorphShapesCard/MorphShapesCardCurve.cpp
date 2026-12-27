@@ -127,7 +127,7 @@ void MorphShapesCard::syncCurveView(bool force) {
         lastCurveGeneration_ = -1; // loads as soon as the view shows
         return;
     }
-    const auto cursor = adapter_->getCursor();
+    const auto cursor = controller_->getHeardCursor();
     const int generation = adapter_->getGeneration();
     const int pinned = selectedDotForCurve();
     const auto depth = adapter_->is3D() ? std::optional(adapter_->getCursorDepth()) : std::nullopt;
@@ -149,8 +149,8 @@ void MorphShapesCard::syncCurveView(bool force) {
     const bool restored = curveWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial());
     curveShape_ = onDot ? nearest : -1;
     const auto& curve = onDot ? shapes[(size_t)nearest].curve : adapter_->makeShapeAt(cursor.x, cursor.y).curve;
-    // Another dot's curve glides in like an undo does (nodes of a same-shaped curve slide, others snap).
-    curveView_.setModel(curveModelFromWave(curve), (restored || selectionChanged) && onDot);
+    // What an undo (or Four corners) changes glides, the blend included; so does a newly selected dot's curve.
+    curveView_.setModel(curveModelFromWave(curve), restored || (selectionChanged && onDot));
     curveView_.setInterceptsMouseClicks(onDot, onDot);
     curveView_.setWantsKeyboardFocus(onDot);
     describeCurveView(curveShape_, (int)shapes.size());

@@ -9,7 +9,10 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/Layout/PointEditing/LineMorph.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
@@ -199,7 +202,86 @@ void expectDeletingBelowFourLeavesTheRestInPlace(bool threeD) {
     }
 }
 
+/** The curve view a card shows under the morph cursor: the LFO's custom wave editor or the Filter's curve view. */
+template <class Module>
+CurveEditorComponent& cardCurve(DepthRig<Module>& rig) {
+    if constexpr (std::is_same_v<Module, LFOModule>) {
+        for (auto* child : rig.card->getChildren())
+            if (child->getTitle() == "LFO custom wave")
+                return *dynamic_cast<CurveEditorComponent*>(child);
+        jassertfalse;
+    }
+    return rig.morph().getCurveView();
+}
+
+/** Animations on and no Reduce Motion, whatever the machine running the test is set to. */
+struct FullMotion {
+    FullMotion() {
+        setAnimationMode(AnimationMode::full);
+        setReducedMotionForTest(false);
+    }
+    ~FullMotion() {
+        setAnimationMode(AnimationMode::followSystem);
+        setReducedMotionForTest(std::nullopt);
+    }
+};
+
+/** How far the drawn line is from `from`, at its furthest column. */
+float lineDistance(const CurveEditorComponent& curve, const std::vector<juce::Point<float>>& from) {
+    const auto now = curve.getDrawnCurvePointsForTest();
+    float furthest = 0.0f;
+    for (float x = from.front().x; x <= from.back().x; x += 4.0f)
+        furthest = juce::jmax(furthest, std::abs(line_morph::lineYAt(now, x) - line_morph::lineYAt(from, x)));
+    return furthest;
+}
+
+/** Four corners changes which curve the card shows; frame by frame the line eases there, through a card tick too. */
+template <class Module>
+void expectFourCornersMorphsTheCardCurve() {
+    SCOPED_TRACE((std::is_same_v<Module, LFOModule> ? "LFO" : "Filter"));
+    const FullMotion motion;
+    DepthRig<Module> rig(4, false);
+    auto list = rig.module->getCustomShapes();
+    for (size_t i = 0; i < list.shapes.size(); ++i) {
+        list.shapes[i].curve.points = {{0.0f, 0.1f, 0.0f}, {0.5f, 0.3f * (float)i, 0.0f}, {1.0f, 0.1f, 0.0f}};
+        list.shapes[i].curve.sanitise();
+    }
+    rig.module->setCustomShapes(list);
+    rig.set("morphX", 0.4f); // on the last dot, whose curve peaks highest
+    rig.set("morphY", 0.4f);
+    rig.card->timerCallback();
+    auto& curve = cardCurve(rig);
+    if (curve.getWidth() == 0)
+        curve.setSize(200, 80);
+    curve.getMorphTweenForTest().forceAnimateForTest(true);
+    curve.getPointTweenForTest().forceAnimateForTest(true);
+    const auto before = curve.getDrawnCurvePointsForTest();
+
+    rig.morph().fourCorners();
+    rig.card->timerCallback();
+    std::vector<float> frames{lineDistance(curve, before)};
+    for (int i = 1; i <= 20; ++i) {
+        // Time since the glide began, not since the last step.
+        curve.getMorphTweenForTest().stepForTest(16.0 * i);
+        curve.getPointTweenForTest().stepForTest(16.0 * i);
+        if (i == 3)
+            rig.card->timerCallback();
+        frames.push_back(lineDistance(curve, before));
+    }
+    const float travelled = frames.back();
+    ASSERT_GT(travelled, 5.0f) << "the card shows another curve";
+    EXPECT_LT(frames.front(), 1.0f) << "the old line is still drawn when the choice is made";
+    for (size_t i = 1; i < frames.size(); ++i)
+        EXPECT_LT(std::abs(frames[i] - frames[i - 1]), travelled * 0.5f) << "no jump at frame " << i;
+    EXPECT_NEAR(rig.morph().getMap().getCursor().x, 0.5f, 1.0e-4f) << "the ring stays in the middle";
+}
+
 } // namespace
+
+TEST_F(ModuleComponentTest, FourCornersMorphsTheLfoAndFilterCardCurves) {
+    expectFourCornersMorphsTheCardCurve<LFOModule>();
+    expectFourCornersMorphsTheCardCurve<FilterModule>();
+}
 
 TEST_F(ModuleComponentTest, TheCardOpensTheShapesWindowForAnLfoWithItsTitleAndOneShape) {
     LfoWindowRig rig;
@@ -464,10 +546,13 @@ TEST_F(ModuleComponentTest, FourCornersSelectsNoneOfTheDotsItAdds) {
             other.card->openShapesWindow(0);
             test_hooks::shapeEditorWindowHookForTest() = nullptr;
             ASSERT_NE(window, nullptr);
-            window->getMap().setSelected(selected);
+            // The window always has a shape selected: its own, which Four corners leaves alone.
+            const int picked = selected < 0 ? count - 1 : selected;
+            window->setSelected(picked);
             juce::PopupMenu menu;
             window->getMap().extendMenu(menu);
             ASSERT_TRUE(runFourCorners(menu));
-            EXPECT_EQ(window->getMap().getSelected(), selected) << "window";
+            EXPECT_EQ(window->getSelected(), picked) << "window";
+            EXPECT_EQ(window->getMap().getSelected(), picked) << "window map";
         }
 }
