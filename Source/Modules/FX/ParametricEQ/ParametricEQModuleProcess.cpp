@@ -397,7 +397,7 @@ void ParametricEQModule::renderSoloed(juce::AudioBuffer<float>& buffer, int numA
                 float solo = soloScratch[heard].getReadPointer(ch)[i];
                 if (soloFading)
                     solo += (soloScratch[other].getReadPointer(ch)[i] - solo) * blend;
-                eq += (solo - eq) * m;
+                eq = eq * (1.0f - m) + solo * m; // exact at both ends, however loud the other side is
             }
         }
     }
