@@ -11,8 +11,9 @@ namespace synth::ui {
 
 inline constexpr float kSuggestedDotSize = 6.0f;
 
-/** The text colour of a chip painted with ChipState::suggested, `amount` of the way from `plain`. */
-juce::Colour suggestedInk(const synth::theme::Theme& theme, juce::Colour plain, float amount);
+/** The text colour, readable on `fill`, of a chip painted with ChipState::suggested, `amount` of the way from `plain`.
+ */
+juce::Colour suggestedInk(const synth::theme::Theme& theme, juce::Colour fill, juce::Colour plain, float amount);
 
 /** The dot at the top right corner of `chip`, ringed in the surface behind it. `on` is a chip that is also switched on
  *  (its fill is the accent already, so the dot takes `ink`). */

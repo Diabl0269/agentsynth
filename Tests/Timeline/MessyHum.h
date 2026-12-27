@@ -11,7 +11,7 @@
 
 namespace synth::test {
 
-inline const MusicalScale kAMinor{9, 0x5AD};
+inline const MusicalScale kAMinor{9, 0x5AD, "Natural Minor"};
 
 // The design's hum at 120 bpm, in eighths: an out-of-key B flat, an octave slip (the high one) and a stray.
 inline melody::HumTake messyHum() {

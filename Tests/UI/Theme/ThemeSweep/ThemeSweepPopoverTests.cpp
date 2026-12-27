@@ -17,6 +17,7 @@
 #include "UI/Graph/ModDot/ModDotPanelFrame.h"
 #include "UI/ModuleViews/EQKeyList.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
+#include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -119,6 +120,8 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                                 0, 100);
                         },
                         {}});
+        list.push_back(
+            {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, {}});
         list.push_back({"MetronomeOptionsPanel",
                         [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
                         {}});

@@ -238,7 +238,7 @@ TEST(ClipFixes, TheGridIsTheCoarsestThatKeepsTheRhythm) {
     EXPECT_DOUBLE_EQ(gridOf({0.05, 1.06, 1.97, 3.1}), 1.0);
     EXPECT_DOUBLE_EQ(gridOf({0.05, 1.06, 1.55, 1.97, 3.1}), 0.5);
     EXPECT_DOUBLE_EQ(gridOf({0.02, 0.27, 0.51, 0.74, 1.0}), 0.25);
-    EXPECT_DOUBLE_EQ(gridOf({0.02, 0.1, 0.2}), 0.25);
+    EXPECT_DOUBLE_EQ(gridOf({0.02, 0.2, 0.4}), 0.25) << "nothing suits, so the finest";
     FixDoc hum;
     hum.convert(test::messyHum());
     EXPECT_DOUBLE_EQ(suitedGrid(hum.clip()), 0.5);

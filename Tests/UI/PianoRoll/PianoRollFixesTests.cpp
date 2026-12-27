@@ -142,7 +142,7 @@ TEST(PianoRollFixes, NothingToFixIsSaidOnlyWhenTheUserAsked) {
     clean.secondsPerBeat = 0.5;
     clean.lengthBeats = 8.0;
     for (int i = 0; i < 4; ++i)
-        clean.notes.push_back({i * 0.5, i * 0.5 + 0.5, 57.0f + (i == 2 ? 3.0f : 0.0f), -20.0f});
+        clean.notes.push_back({i * 0.5, i * 0.5 + 0.5, 57.0f + (i % 2 == 1 ? 3.0f : 0.0f), -20.0f});
     OfferFixture t(true, clean);
     t.offer();
     EXPECT_EQ(t.lit(), kNone);
@@ -230,7 +230,7 @@ TEST(PianoRollFixes, ALitButtonReadsInEveryTheme) {
             state.suggested = 1.0f;
             const auto fill = synth::theme::paintChip(g, {0.0f, 0.0f, 40.0f, 20.0f}, theme, state);
             EXPECT_NE(fill, plain) << theme.name;
-            const auto ink = synth::ui::suggestedInk(theme, fill.contrasting(0.9f), 1.0f);
+            const auto ink = synth::ui::suggestedInk(theme, fill, fill.contrasting(0.9f), 1.0f);
             EXPECT_GE(synth::test::theme_sweep::contrastRatio(ink, fill), 4.5)
                 << theme.name << (hovered ? " hovered" : "");
             EXPECT_GE(synth::test::theme_sweep::contrastRatio(theme.colors.accent, theme.colors.surface), 3.0)

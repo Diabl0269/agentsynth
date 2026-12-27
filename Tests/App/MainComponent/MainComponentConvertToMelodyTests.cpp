@@ -45,6 +45,7 @@ synth::ClipId addHumClip(MainComponent& mc, const juce::File& bundleDir, const s
 TEST_F(MainComponentTest, ConvertToMelodyAddsOneInstrumentTrackWithTheNotesInOneUndoStep) {
     MainComponent mc(std::make_unique<MockProvider>());
     mc.setSize(1600, 900);
+    ASSERT_TRUE(mc.setMainViewForTest(synth::ui::BottomDockComponent::Tab::Timeline));
     mc.getAudioEngine().suspendDeviceCallback();
     humsynth::Spec spec;
     spec.notes = {60, 62, 64, 65, 67, 65, 64, 62};
@@ -151,7 +152,7 @@ struct PresentRig {
         const auto track = doc.addTrack(synth::TrackKind::Midi, "Hum");
         first = synth::test::addHummedClip(doc, track, synth::test::messyHum());
         second = synth::test::addHummedClip(doc, track, synth::test::messyHum(), 8.0);
-        mc.getTimelinePanel().setVisible(true);
+        EXPECT_TRUE(mc.setMainViewForTest(synth::ui::BottomDockComponent::Tab::Timeline));
     }
     synth::ui::PianoRollComponent& roll() { return mc.getTimelinePanel().getPianoRoll(); }
     bool fitLit() { return roll().getFixes().isLit(synth::ui::PianoRollComponent::HeaderButtonId::QuantisePitches); }

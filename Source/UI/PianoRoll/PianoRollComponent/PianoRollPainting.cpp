@@ -418,7 +418,7 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
         const auto fill = paintHeaderChip(bounds, active, hoveredHeaderButton_ == id, lit);
         const auto plain = fill.contrasting(0.9f);
         paintSuggestedDot(g, bounds.toFloat(), theme, lit, active, plain);
-        return active ? plain : suggestedInk(theme, plain.withMultipliedAlpha(enabled ? 1.0f : 0.45f), lit);
+        return active ? plain : suggestedInk(theme, fill, plain.withMultipliedAlpha(enabled ? 1.0f : 0.45f), lit);
     };
 
     // The shared left end of both clip editors: the Clips chip, then the clip's name (up to the view switch or, off a

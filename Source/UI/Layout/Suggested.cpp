@@ -1,5 +1,7 @@
 #include "Suggested.h"
 
+#include "UI/Theme/ReadableText.h"
+
 namespace synth::ui {
 
 namespace {
@@ -58,8 +60,9 @@ private:
 };
 } // namespace
 
-juce::Colour suggestedInk(const synth::theme::Theme& theme, juce::Colour plain, float amount) {
-    const auto lit = theme.colors.textPrimary.interpolatedWith(theme.colors.accent, kInkAccentShare);
+juce::Colour suggestedInk(const synth::theme::Theme& theme, juce::Colour fill, juce::Colour plain, float amount) {
+    const auto lit = synth::theme::nudgeToReadable(
+        theme.colors.textPrimary.interpolatedWith(theme.colors.accent, kInkAccentShare), {fill});
     return plain.interpolatedWith(lit, juce::jlimit(0.0f, 1.0f, amount));
 }
 
