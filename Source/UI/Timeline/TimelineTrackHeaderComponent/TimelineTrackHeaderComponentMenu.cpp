@@ -22,6 +22,8 @@ void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
         onFreezeRequested(trackId_);
         return;
     }
+    if (applyHiddenControlChoice(menuId))
+        return;
     if (host_ == nullptr)
         return;
     if (menuId == kDeleteTrackMenuId && bulkTargets(true).size() > 1)
