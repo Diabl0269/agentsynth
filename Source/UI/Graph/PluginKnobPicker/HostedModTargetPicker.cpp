@@ -3,6 +3,7 @@
 // it. docs/control/plugin-card-layout.md#modulating-plugin-parameters.
 #include "HostedModTargetPicker.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Modules/ModSlotHost.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CardLayoutEditor/HostedCardLayoutSource.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -41,6 +42,37 @@ std::vector<ModMatrixPicker::Item> hostedModTargetItems(HostedPluginModule& modu
     }
     onCard.insert(onCard.end(), std::make_move_iterator(rest.begin()), std::make_move_iterator(rest.end()));
     return onCard;
+}
+
+// Claimed before the cable's undo step opens, so undo leaves the slot claimed with no cable;
+// AudioEngine::releaseUnconnectedHostedModSlots frees it on the next rebuild. Every slot taken: the drop is refused.
+std::optional<int> claimModSlotForDrop(ModuleComponent& card, int channel,
+                                       const std::function<void(const juce::String&)>& status) {
+    auto* host = dynamic_cast<ModSlotHost*>(card.getModule());
+    const int claimed = host != nullptr ? host->bindModSlot(card.hostedParamForDropChannel(channel)) : -1;
+    if (claimed >= 0)
+        return claimed;
+    if (host != nullptr && status)
+        status(card.cardTitle() + " already has " + juce::String(host->maxModSlots()) +
+               (channel <= ModuleComponent::kUnboundPadKnobChannelBase ? " modulated pad knobs"
+                                                                       : " modulated parameters"));
+    return std::nullopt;
+}
+
+juce::String modTargetParamName(const ModuleComponent& card, const juce::String& paramId) {
+    auto* module = card.getModule();
+    if (auto* hosted = dynamic_cast<HostedPluginModule*>(module)) {
+        for (const auto& param : hosted->getInstanceParameters())
+            if (param.paramId == paramId)
+                return param.displayName;
+        return {};
+    }
+    if (module != nullptr)
+        for (auto* param : module->getParameters())
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param);
+                withId != nullptr && withId->paramID == paramId)
+                return withId->getName(64);
+    return {};
 }
 
 void showHostedModTargetPicker(GraphEditor& editor, ModuleComponent& card, juce::AudioProcessorGraph::NodeID sourceId,

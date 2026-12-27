@@ -6,6 +6,7 @@
 // so a render that starts cold, or ends on a one-sample step, fails them. Nothing here needs an audio device: the
 // engine is clocked by OfflineTransportDriver.
 
+#include "../../Modules/Sampler/SamplerTestWavs.h"
 #include "../../Timeline/TakeFileTestHelpers.h"
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
@@ -469,4 +470,54 @@ TEST_F(RenderColdStartTest, ATrimmedAndSplitAudioClipsEdgesDoNotClick) {
     ASSERT_TRUE(doFreeze(audioTrack));
     const auto frozen = bounceMaster();
     EXPECT_LT(residualDbBetween(split, 0, frozen, 0, split.getNumSamples()), -60.0) << "freeze plays the same ramps";
+}
+
+// A clip that cuts into its file at both ends already ramps when it plays, and the render holds that ramp: the
+// rendered clip must not ramp a second time (bug-classes/block-padded-render.md).
+TEST_F(RenderColdStartTest, ARenderOfATrimmedAudioClipDoesNotFadeItsEdgesTwice) {
+    ASSERT_TRUE(sampler_test::writeWav(
+        bundleDir.getChildFile("Audio/tone.wav"), (int)(4.0 * kRate), 2, kRate, [](int, int frame) {
+            return 0.4f * (float)std::cos(2.0 * juce::MathConstants<double>::pi * 220.0 * frame / kRate);
+        }));
+    auto& doc = mc->getTimelineDoc();
+    mc->simulateAddAudioTrackClick();
+    const auto track = doc.getTracks().back().id;
+    const auto clip = doc.addClip(track, 2.0, 4.0, "Cut");
+    ASSERT_TRUE(doc.setClipAsset(clip, "Audio/tone.wav", 0.5));
+    const auto source = bounceMaster();
+
+    ASSERT_TRUE(render({{track, 2.0, 6.0}}));
+    const auto rendered = bounceMaster();
+
+    const int from = (int)std::lround(1.0 * kRate); // beat 2
+    const int count = (int)std::lround(2.0 * kRate);
+    const int edge = (int)std::lround(0.02 * kRate);
+    ASSERT_GT(peakBetween(source, from, count), 0.05f);
+    const double middle = residualDbBetween(source, from + edge, rendered, from + edge, count - 2 * edge);
+    const double start = residualDbBetween(source, from, rendered, from, edge);
+    const double end = residualDbBetween(source, from + count - edge, rendered, from + count - edge, edge);
+    std::printf("[ DOUBLE FADE ] residual start %.2f, middle %.2f, end %.2f dBFS\n", start, middle, end);
+    EXPECT_LT(middle, -60.0) << "positive control";
+    EXPECT_LT(start, -60.0);
+    EXPECT_LT(end, -60.0);
+}
+
+// A range that cuts through the middle of a clip is a cut the source never had: the new clip fades both edges.
+TEST_F(RenderColdStartTest, ARangeThatCutsAnAudioClipStillFadesTheNewClipsEdges) {
+    ASSERT_TRUE(sampler_test::writeWav(
+        bundleDir.getChildFile("Audio/tone.wav"), (int)(4.0 * kRate), 2, kRate, [](int, int frame) {
+            return 0.4f * (float)std::cos(2.0 * juce::MathConstants<double>::pi * 220.0 * frame / kRate);
+        }));
+    auto& doc = mc->getTimelineDoc();
+    mc->simulateAddAudioTrackClick();
+    const auto track = doc.getTracks().back().id;
+    const auto clip = doc.addClip(track, 2.0, 4.0, "Cut");
+    ASSERT_TRUE(doc.setClipAsset(clip, "Audio/tone.wav", 0.5));
+
+    ASSERT_TRUE(render({{track, 2.5, 5.5}}));
+
+    const auto& made = doc.getTracks().back().clips;
+    ASSERT_EQ(made.size(), 1u);
+    EXPECT_GT(made[0].fadeInBeats, 0.0);
+    EXPECT_GT(made[0].fadeOutBeats, 0.0);
 }

@@ -1,0 +1,36 @@
+# A cable let go on a card's body, on no jack or knob, connects the two modules.
+#
+# What a user does:
+#   1. Drags a cable from the Noise output onto the Compressor's title bar. While it hovers a label says "Connect Noise
+#      to Audio"; letting go connects it. One Cmd+Z takes it back.
+#   2. Drags from the LFO's CV output to the same place: a small list of the Compressor's inputs opens there.
+#   3. Picks Key with Down and Return.
+motion: true
+record: true
+save_project: cable-drop-on-card-body
+steps:
+  - openProject: {path: "${FIXTURES}/pick-on-canvas.agsproj"}
+  - wait: {settleMs: 700}
+  - mouseDown: {id: "card:Noise > jack:out:Audio"}
+  - mouseMoveHeld: {id: "card:Filter", x: 150, y: 200}
+  - mouseMoveHeld: {id: "card:Compressor", x: 130, y: 16}
+  - mouseMoveHeld: {id: "card:Compressor", x: 150, y: 14}
+  - wait: {settleMs: 300}
+  - mark: {check: 5, name: label-while-hovering}
+  - glide: {name: cable-lands, frames: 14, do: {mouseUp: {id: "card:Compressor", x: 150, y: 14}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: noise-into-compressor}
+  - glide: {name: undo, frames: 12, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: "card:LFO > jack:out:CV"}
+  - mouseMoveHeld: {id: "card:Compressor", x: 130, y: 16}
+  - mouseMoveHeld: {id: "card:Compressor", x: 150, y: 14}
+  - glide: {name: list-opens, frames: 12, do: {mouseUp: {id: "card:Compressor", x: 150, y: 14}}}
+  - expect: {id: pickChoiceList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 5, name: list-on-drop}
+  - key: {keys: down, instant: "the list highlight moves"}
+  - glide: {name: picked, frames: 14, do: {key: {keys: return, instant: "the list closes and the cable grows"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: pickChoiceList, exists: false}
+  - mark: {check: 5, name: lfo-into-key}

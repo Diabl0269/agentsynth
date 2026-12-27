@@ -86,6 +86,15 @@ inline juce::Rectangle<int> placedRect(const std::vector<std::pair<int, juce::Re
     return fallback;
 }
 
+/** The rect `cell` has while its widget is drawn where `drawn`, the same control on another layout, draws it. A cell is
+ *  wider than its widget only where nothing stands beside it, so between two layouts the rects differ by more than the
+ *  control moved: a glide goes from here, never from `drawn.rect`. */
+juce::Rectangle<int> rectDrawnAs(const OnCardCell& cell, const OnCardCell& drawn);
+
+/** `from` part-way (0..1) to `to`, the same control on another layout: its rect and, inside it, the widget, caption,
+ *  riders and ink where they are then drawn, so an outline stays on a control whose width changes on the way. */
+OnCardCell cellBetween(const OnCardCell& from, const OnCardCell& to, float t);
+
 /** Moves the cell's widget and caption so the cell's top-left is `topLeft` (card pixels). */
 void placeCell(const OnCardCell& cell, juce::Point<int> topLeft);
 

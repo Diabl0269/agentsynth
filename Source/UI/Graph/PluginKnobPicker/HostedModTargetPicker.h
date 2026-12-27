@@ -4,6 +4,7 @@
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
+#include <optional>
 
 class GraphEditor;
 class ModuleComponent;
@@ -33,6 +34,15 @@ int bindHostedModTarget(GraphEditor& editor, juce::AudioProcessorGraph::NodeID n
  *  `sourceJack` to it with the cable-drop rules, all as one undo step. False when nothing was cabled. */
 bool applyHostedModTarget(GraphEditor& editor, juce::AudioProcessorGraph::NodeID nodeId,
                           juce::AudioProcessorGraph::NodeID sourceId, int sourceJack, const juce::String& paramId);
+
+/** A cable is landing on the knob `channel` stands in for (ModuleComponent::getModTargetPortForPoint), a plugin or pad
+ *  knob nothing modulates yet: claims its modulation slot and returns the raw channel. Call before the cable's undo
+ *  step opens. Empty when every slot is taken; `status` is then told. */
+std::optional<int> claimModSlotForDrop(ModuleComponent& card, int channel,
+                                       const std::function<void(const juce::String&)>& status);
+
+/** The name `card`'s plugin or pad parameter goes by; empty when it has none by that id. */
+juce::String modTargetParamName(const ModuleComponent& card, const juce::String& paramId);
 
 namespace test_hooks {
 /** Tests: receives the picker instead of a call-out box (none can open headless). */

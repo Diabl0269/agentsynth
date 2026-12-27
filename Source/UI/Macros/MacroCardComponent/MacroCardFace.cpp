@@ -22,6 +22,7 @@
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 
@@ -183,9 +184,11 @@ static int jackRowsOf(GraphEditor& owner, const juce::String& macroId) {
 // Measure and apply share this: the body from the lowest jack down, then the footer row, then the bottom padding.
 int MacroCardComponent::faceMeasuredHeight() const {
     const auto* macro = owner.getMacros().find(macroId);
-    if (faceBody_ == nullptr || macro == nullptr)
-        return 0;
-    const auto g = synth::cardbody::BodyGeometry::forCardWidth(macro_face::cardWidth(*macro->shownFace()));
+    return faceBody_ == nullptr || macro == nullptr ? 0 : faceHeightAt(macro_face::cardWidth(*macro->shownFace()));
+}
+
+int MacroCardComponent::faceHeightAt(int width) const {
+    const auto g = synth::cardbody::BodyGeometry::forCardWidth(width);
     int y = macro_face::bodyTop(jackRowsOf(owner, macroId));
     y = faceBody_->layout(y, g, false);
     y = faceBody_->layoutFooter(y, g, false, {polyPill_.get()});
@@ -222,6 +225,16 @@ void MacroCardComponent::layoutFace() {
 void MacroCardComponent::resized() {
     if (!faceHeld_)
         layoutFace();
+    else if (editButton_ != nullptr)
+        editButton_->setBounds(getEditButtonBounds()); // the header follows the drawn size
+}
+
+void MacroCardComponent::layOutAtWidth(int width) {
+    if (faceBody_ == nullptr)
+        return;
+    faceHeld_ = false;
+    setSize(width, faceHeightAt(width));
+    layoutFace();
 }
 
 void MacroCardComponent::faceContentChanged() {

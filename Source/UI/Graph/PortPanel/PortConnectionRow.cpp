@@ -95,11 +95,26 @@ void PortConnectionRow::mouseExit(const juce::MouseEvent&) {
     refreshHighlight();
 }
 
+void PortConnectionRow::setSelected(bool selected) {
+    if (mod_ != nullptr) {
+        mod_->setSelected(selected);
+        return;
+    }
+    if (selected_ == selected)
+        return;
+    selected_ = selected;
+    repaint();
+}
+
 void PortConnectionRow::paint(juce::Graphics& g) {
     if (mod_ != nullptr)
         return; // the mod row draws its own swatch, name and hover
     const auto p = modDotPaletteFor(*this);
     const auto area = juce::Rectangle<float>(0.0f, 0.0f, (float)getWidth(), (float)kHeight).reduced(2.0f, 1.0f);
+    if (selected_) {
+        g.setColour(p.accent.withAlpha(0.14f));
+        g.fillRoundedRectangle(area, 6.0f);
+    }
     if (hover_.value() > 0.0f) {
         g.setColour(p.hover.withAlpha(hover_.value()));
         g.fillRoundedRectangle(area, 6.0f);

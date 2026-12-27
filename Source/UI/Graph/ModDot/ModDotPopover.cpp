@@ -6,6 +6,7 @@
 #include "ModDotButton.h"
 #include "ModDotController.h"
 #include "ModDotMotion.h"
+#include "ModDotPanelLaunch.h"
 #include "ModSourceCatalog.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/ModSlotHost.h"
@@ -14,7 +15,6 @@
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/MidiRemote/NodeParamMenu.h"
 #include <algorithm>
-#include <set>
 
 namespace synth::ui {
 
@@ -212,31 +212,6 @@ void ModDotPopover::setListTarget(bool open) {
         addPage_.focusEntry();
 }
 
-void ModDotPopover::startPick() {
-    if (picker_ != nullptr)
-        return;
-    retiredPicker_.reset();
-    refreshChoicesIfChanged(/*fresh=*/true);
-    picker_ = std::make_unique<ModDotCanvasPicker>(
-        editor_, [this](juce::AudioProcessorGraph::NodeID node) { return pickable_.count(node.uid) > 0; });
-    picker_->onPicked = [this](juce::AudioProcessorGraph::NodeID node) { pickNode(node); };
-    picker_->onEscape = [this] { stopPick(); };
-    picker_->begin();
-    sourcesPage_.splitButton().setRightLit(true);
-    juce::AccessibilityHandler::postAnnouncement("Pick on canvas. Click a module to add it as a source. Escape stops.",
-                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
-}
-
-// The layer is parked, not deleted: this can run from inside one of its own event handlers, and its outline may
-// still be fading out.
-void ModDotPopover::stopPick() {
-    sourcesPage_.splitButton().setRightLit(false);
-    if (picker_ == nullptr)
-        return;
-    picker_->end();
-    retiredPicker_ = std::move(picker_);
-}
-
 void ModDotPopover::togglePick() {
     if (picker_ != nullptr)
         stopPick();
@@ -283,26 +258,21 @@ std::vector<ModDotAddSourcePage::Choice> ModDotPopover::buildChoices(bool fresh)
 void ModDotPopover::refreshChoicesIfChanged(bool fresh) {
     const auto choices = buildChoices(fresh);
     std::vector<int> signature;
-    pickable_.clear();
+    std::vector<ModDotAddSourcePage::Choice> onCanvas;
     for (const auto& c : choices) {
         if (c.newType.isNotEmpty())
             continue;
         signature.push_back(c.item.itemId());
         signature.push_back(c.added ? -1 - c.targets : c.targets);
-        if (!c.added)
-            pickable_.insert(c.item.node.uid);
+        onCanvas.push_back(c);
     }
     if (listOpen_ && signature != choiceSignature_)
         addPage_.setChoices(choices);
+    const bool changed = signature != choiceSignature_;
     choiceSignature_ = std::move(signature);
-}
-
-void ModDotPopover::pickNode(juce::AudioProcessorGraph::NodeID node) {
-    for (const auto& choice : buildChoices(true))
-        if (choice.item.node == node && choice.newType.isEmpty() && !choice.added) {
-            pickSource(choice.item);
-            return;
-        }
+    canvasSources_ = std::move(onCanvas);
+    if (picker_ != nullptr && changed)
+        picker_->targetsChanged();
 }
 
 // One undo step: the cable, its attenuverter at the new-source depth and any macro ports it crosses.
@@ -337,6 +307,8 @@ void ModDotPopover::dismiss() {
 }
 
 bool ModDotPopover::keyPressed(const juce::KeyPress& key) {
+    if (picker_ != nullptr && picker_->handleChoiceKey(key))
+        return true;
     if (key != juce::KeyPress::escapeKey)
         return false;
     if (isModCurvePopoverOpen()) { // a row's curve box takes Esc first, wherever the keyboard focus is
@@ -373,6 +345,8 @@ void ModDotPopover::ensureFocusInside() {
     // A click on the canvas moves the keys to the app window while the panel fades out; pulling the panel's window
     // to the front now would re-show it mid-fade (the double flicker on click-away).
     if (auto* window = getTopLevelComponent(); window != nullptr && PopupMotion::isDismissing(*window))
+        return;
+    if (somethingOverPanelHoldsKeys(picker_.get()))
         return;
     if (!peer->isFocused()) {
         if (auto* window = getTopLevelComponent())

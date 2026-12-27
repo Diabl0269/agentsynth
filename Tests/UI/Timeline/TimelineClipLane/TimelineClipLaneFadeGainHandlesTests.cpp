@@ -242,3 +242,21 @@ TEST(ClipFadeGainHandles, TheScreenReaderTextNamesGainAndFades) {
     EXPECT_TRUE(text.contains("fade in 1 beat")) << text;
     EXPECT_TRUE(text.contains("fade out 0.5 beats")) << text;
 }
+
+// The pitch tag ("-12.25 st") sits under the handles whatever the fades are, so none of the three covers it.
+TEST(ClipFadeGainHandles, ThePitchTagIsClearOfEveryHandleForAnyFadeAndWidth) {
+    for (const int width : {60, 120, 400}) {
+        const juce::Rectangle<int> clipRect(10, 20, width, 56);
+        const auto tag = ClipFadeGainHandles::pitchTagBounds(clipRect, 48);
+        ASSERT_FALSE(tag.isEmpty()) << width;
+        for (double fadeOut = 0.0; fadeOut <= 4.0; fadeOut += 0.125) {
+            ClipFadeGainHandles::Values values;
+            values.fadeOutBeats = fadeOut;
+            const auto rects = ClipFadeGainHandles::rectsFor(clipRect, width / 4.0, values);
+            EXPECT_FALSE(tag.intersects(rects.fadeIn)) << width << " " << fadeOut;
+            EXPECT_FALSE(tag.intersects(rects.fadeOut)) << width << " " << fadeOut;
+            EXPECT_FALSE(tag.intersects(rects.gain)) << width << " " << fadeOut;
+        }
+    }
+    EXPECT_TRUE(ClipFadeGainHandles::pitchTagBounds({0, 0, 200, 24}, 48).isEmpty());
+}

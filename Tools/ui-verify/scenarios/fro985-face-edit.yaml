@@ -3,6 +3,7 @@
 # Checks: 1 the folded card grows into a suggested face, 2 a removed control leaves and the face closes up, 3 Add control
 # lists every member's controls under its module, 4 search finds Detune and puts it on the face, 5 the renamed knob reads
 # Wobble, 6 Done keeps the face as edited, 7 Cmd+Z steps back one edit at a time.
+# faceControls counts the hidden half of the LFO's Rate and its Sync button too.
 record: true
 motion: true
 save_project: "FRO985 face editor"
@@ -68,21 +69,21 @@ steps:
   - mark: {check: 5, name: knob-renamed}
   - glide: {name: done, frames: 12, do: {click: {id: "Done"}}}
   - wait: {settleMs: 900}
-  - expect: {id: "macroCard:Wobble Bass", face: true, faceControls: 11}
+  - expect: {id: "macroCard:Wobble Bass", face: true, faceControls: 13}
   - hover: {id: statusBarStrip}
   - wait: {settleMs: 600}
   - mark: {check: 6, name: done-keeps-face}
   - glide: {name: undo-rename, frames: 10, do: {key: {keys: cmd+z}}, instant: "a caption changes in one step"}
   - wait: {settleMs: 900}
-  - expect: {id: "macroCard:Wobble Bass", faceControls: 11}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 13}
   - screenshot: {name: undo-1-rename, instant: "the knob's old name is back, Detune stays"}
   - glide: {name: undo-add, frames: 10, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 900}
-  - expect: {id: "macroCard:Wobble Bass", faceControls: 10}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 12}
   - screenshot: {name: undo-2-detune, instant: "Detune is gone, the two removals stay"}
   - glide: {name: undo-lfo, frames: 10, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 900}
-  - expect: {id: "macroCard:Wobble Bass", faceControls: 11}
+  - expect: {id: "macroCard:Wobble Bass", faceControls: 13}
   - screenshot: {name: undo-3-lfo, instant: "the LFO shape is back"}
   - glide: {name: undo-resonance, frames: 10, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 900}

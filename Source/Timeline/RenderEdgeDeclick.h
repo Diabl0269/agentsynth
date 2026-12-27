@@ -35,4 +35,10 @@ RenderEdgeFades measureRenderEdgeFades(juce::AudioFormatReader& reader, const Te
 RenderEdgeFades measureRenderEdgeFades(const juce::File& file, const TempoMapData& tempo, double startBeat,
                                        double endBeat, double startSeconds, double endSeconds);
 
+// Whether the file stays below kRenderEdgeSilentPeak over [fromSeconds, toSeconds] (true where that lies outside it).
+bool isSilentBetween(const juce::File& file, double fromSeconds, double toSeconds);
+
+// Cuts the WAV at `file` down to [startSeconds, endSeconds], in place. False, and the file kept, when it cannot.
+bool trimWav(const juce::File& file, double startSeconds, double endSeconds);
+
 } // namespace synth

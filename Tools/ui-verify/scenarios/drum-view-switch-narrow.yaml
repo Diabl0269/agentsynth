@@ -1,0 +1,74 @@
+# The "Drum machine | Piano roll" switch in a narrow window: two pictures in place of the words, at one place in both
+# views, with Humanise and Ideas still in the drum header at 900 px; at 640 px the rest is behind a More button.
+record: true
+motion: true
+save_project: drum view switch narrow
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 900, height: 700}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 600}
+  - expect: {id: drumHumanise, showing: true, within_ms: 3000}
+  - expect: {id: drumIdeas, showing: true}
+  - screenshot: {name: 1-drum-900}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: 1-drum-900-daylight}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: 1-drum-900-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: 1-drum-900-warm}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: 1-drum-900-obsidian}
+  - click: {id: drumViewSwitch, x: 14, y: 9}
+  - wait: {}
+  - mark: {check: 1, name: narrow-switch}
+  - glide: {name: to-piano-roll-900, frames: 12, do: {key: {keys: return}}}
+  - wait: {settleMs: 400}
+  - expect: {id: pianoRollViewSwitch, hasFocus: true}
+  - screenshot: {name: 2-roll-900}
+  - mark: {check: 1, name: narrow-switch-roll}
+  - glide: {name: to-drum-900, frames: 12, do: {key: {keys: return}}}
+  - wait: {settleMs: 400}
+  - resizeWindow: {id: toggleAiPanel, width: 640, height: 700}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 3-drum-640}
+  - click: {id: drumViewSwitch, x: 42, y: 9}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollHeaderMore, showing: true, within_ms: 3000}
+  - screenshot: {name: 4-roll-640}
+  - click: {id: pianoRollHeaderMore}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: roll-more-menu}
+  - screenshot: {name: 5-roll-640-more}
+  # A More row does what its button did: Scale panel opens the panel; in the drum header Ideas opens its popover
+  # from the More button, and More itself is reached and opened by key.
+  - hover: {id: "menu > Scale panel"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 6-roll-640-scale-panel}
+  - click: {id: pianoRollViewSwitch, x: 14, y: 9}
+  - wait: {settleMs: 600}
+  - expect: {id: drumHeaderMore, showing: true, within_ms: 3000}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: drumHeaderMore, hasFocus: true}
+  - screenshot: {name: 7-drum-640-keys}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: drum-more-menu}
+  - hover: {id: "menu > Ideas..."}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: drumIdeasPanel, showing: true}
+  - mark: {check: 2, name: drum-ideas-from-more}

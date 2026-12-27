@@ -354,6 +354,7 @@ using synth::CardCondition;
 using synth::CardConditionEffect;
 using synth::CardParamItem;
 using synth::CardPresentation;
+using synth::CardRowFlow;
 using synth::CardSection;
 using synth::CardView;
 using synth::CardViewItem;
@@ -714,6 +715,27 @@ TEST(CardLayoutV2Test, TheLaneOptionsRoundTripAreWrittenOnlyWhenOnAndMustBeBools
 
     EXPECT_EQ(layout(R"(,"smallKnobs":1)", "").status, CardLayout::ParseStatus::Malformed);
     EXPECT_EQ(layout("", R"(,"underColumns":"yes")").status, CardLayout::ParseStatus::Malformed);
+}
+
+TEST(CardLayoutV2Test, ARowsFlowRoundTripsIsWrittenOnlyWhenSetAndMustBeAKnownName) {
+    const auto layout = [](const juce::String& section) {
+        return CardLayout::fromVar(juce::JSON::parse(R"({"version":2,"sections":[{"id":"s","presentation":"row")" +
+                                                     section + R"(,"items":[{"paramId":"a"}]}]})"));
+    };
+    for (const char* name : {"columns", "lines"}) {
+        const auto read = layout(juce::String(R"(,"flow":")") + name + "\"");
+        ASSERT_EQ(read.status, CardLayout::ParseStatus::Ok) << name;
+        EXPECT_TRUE(read.layout.sections[0].flow != CardRowFlow::Packed) << name;
+        EXPECT_NE(read.layout, layout("").layout) << name;
+        EXPECT_EQ(CardLayout::fromVar(read.layout.toVar()).layout, read.layout) << name;
+    }
+    const auto packed = layout(R"(,"flow":"packed")");
+    ASSERT_EQ(packed.status, CardLayout::ParseStatus::Ok);
+    EXPECT_EQ(packed.layout, layout("").layout) << "packed is the same as absent";
+    EXPECT_FALSE(juce::JSON::toString(packed.layout.toVar()).contains("flow"));
+
+    EXPECT_EQ(layout(R"(,"flow":"diagonal")").status, CardLayout::ParseStatus::Malformed);
+    EXPECT_EQ(layout(R"(,"flow":2)").status, CardLayout::ParseStatus::Malformed);
 }
 
 TEST(CardLayoutTest, EveryUntitledSectionHasADisplayNameFromItsId) {
