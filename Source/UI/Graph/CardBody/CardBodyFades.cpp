@@ -94,11 +94,13 @@ std::vector<juce::Component*> CardBody::sectionTargets(int index) const {
 }
 
 // After every widget exists. The state each fade starts from is what the components show (applyVisibility sets it).
-void CardBody::attachMoreAndSectionFades() {
+// The row's fade manages the controls the row holds now; re-attached when a rule takes one out or puts it back.
+void CardBody::attachMoreFade() {
     std::vector<juce::Component*> moreTargets;
+    moreFadeCount_ = shownMoreCount();
     for (int i : plan_.more)
         for (auto* component : {plan_.items[(size_t)i].widget, plan_.items[(size_t)i].label})
-            if (component != nullptr)
+            if (component != nullptr && plan_.items[(size_t)i].shown)
                 moreTargets.push_back(component);
     if (!moreTargets.empty())
         moreFade_.attach(
@@ -107,7 +109,10 @@ void CardBody::attachMoreAndSectionFades() {
                 host_->updateLayout();
                 finishMoreResize(); // a peek's fold gives no room back: nothing was made
             });
+}
 
+void CardBody::attachMoreAndSectionFades() {
+    attachMoreFade();
     sectionFades_.resize(plan_.sections.size());
     for (int s = 0; s < (int)plan_.sections.size(); ++s)
         if (isFadeableSection(s))

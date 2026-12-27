@@ -201,6 +201,8 @@ public:
 
     // ---- The More row ----------------------------------------------------------------------------
     bool hasMoreRow() const { return !plan_.more.empty(); }
+    /** The More row's controls that no rule has taken out now. */
+    int shownMoreCount() const;
     bool isMoreUnfolded() const { return moreUnfolded_; }
     /** Shows or hides the More row's widgets and resizes the card (make room / give it back). */
     void setMoreUnfolded(bool unfolded);
@@ -299,6 +301,8 @@ private:
     // CardBodyFades.cpp
     void attachViewFade(int item);
     void attachMoreAndSectionFades();
+    void attachMoreFade();
+    int moreFadeCount_ = 0; ///< how many controls moreFade_ was attached over
     void relayoutForFade();
     void settleAfterFade();
     void refreshReveals() const;
