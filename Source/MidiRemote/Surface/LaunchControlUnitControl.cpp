@@ -18,6 +18,7 @@ constexpr int kTransportKnob = lcxl::kKnob + 2 * lcxl::kStrips;
 constexpr double kMinLoopBeats = 1.0;
 constexpr int kLoopSwitchThreshold = 64;
 constexpr double kBeatEpsilon = 1.0e-6;
+constexpr double kRedescribeMs = 500.0;
 
 const juce::Colour kTransportLight{0xffDDE3F0};
 const juce::Colour kLoopLight{0xff46C66B};
@@ -64,8 +65,15 @@ void LaunchControlUnit::pollControlState() {
         moduleStale_ = true;
         layoutStale_ = true;
     }
+    // A card can show other controls with no graph change (More, a mode switch): look again, but never mid-turn.
+    bool turning = false;
+    for (int knob = lcxl::kKnob; knob < lcxl::kKnob + kSettingsPerPage; ++knob)
+        turning = turning || heldKnobs_.test(static_cast<std::size_t>(knob));
+    if (!turning && nowMs_ - describedMs_ >= kRedescribeMs)
+        moduleStale_ = true;
     if (!moduleStale_)
         return;
+    describedMs_ = nowMs_;
     const bool exists = selected != NodeID() && context_.graph.getNodeForId(selected) != nullptr;
     std::optional<SurfaceModule> next;
     if (exists && hooks.describeModule)
@@ -75,11 +83,10 @@ void LaunchControlUnit::pollControlState() {
     moduleStale_ = false;
     if (next == module_)
         return;
-    if (module_ && (!next || next->params != module_->params)) {
+    if (module_ && (!next || next->params != module_->params))
         endSettingGestures();
-        settingsPage_ = 0;
-    }
     module_ = std::move(next);
+    settingsPage_ = juce::jmin(settingsPage_, lastSettingsPage());
     layoutStale_ = true;
 }
 
@@ -280,8 +287,11 @@ void LaunchControlUnit::turnLoopEdge(Kind kind, double travel) {
 void LaunchControlUnit::moveModulePage(int delta) {
     if (shift_) {
         const NodeID next = neighbourModule(delta);
-        if (next != NodeID() && context_.hooks.selectNode)
+        if (next != NodeID() && context_.hooks.selectNode) {
             context_.hooks.selectNode(next);
+            if (context_.hooks.revealModule)
+                context_.hooks.revealModule(next);
+        }
         return;
     }
     const int next = juce::jlimit(0, lastSettingsPage(), settingsPage_ + delta);

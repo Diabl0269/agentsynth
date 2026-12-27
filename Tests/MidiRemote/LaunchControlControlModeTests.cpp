@@ -30,6 +30,8 @@ struct GestureCount final : juce::AudioProcessorParameter::Listener {
 struct ControlRig : Rig {
     NodeID oscillator, lfo, filter;
     NodeID chosen;
+    NodeID revealed;
+    bool cardHidesFirstSetting = false;
     SurfaceScale zoom{24.0, 1.5, 512.0};
     SurfaceScale height{1.0, 0.5, 3.0};
     std::vector<SurfaceMarker> markerList;
@@ -51,6 +53,7 @@ struct ControlRig : Rig {
         auto& hooks = surfaces.hooks;
         hooks.selectNode = [this](NodeID node) { chosen = node; };
         hooks.selectedModule = [this] { return chosen; };
+        hooks.revealModule = [this](NodeID node) { revealed = node; };
         hooks.describeModule = [this](NodeID id) -> std::optional<SurfaceModule> {
             auto* node = engine.getGraph().getNodeForId(id);
             if (node == nullptr)
@@ -59,6 +62,8 @@ struct ControlRig : Rig {
             for (auto* p : node->getProcessor()->getParameters())
                 if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(p))
                     module.params.push_back({withId->paramID, -1});
+            if (cardHidesFirstSetting && !module.params.empty())
+                module.params.erase(module.params.begin());
             return module;
         };
         hooks.timelineZoom = [this] { return zoom; };
@@ -165,6 +170,15 @@ TEST(MidiRemoteLaunchControlControlMode, ChangingTheSelectionEndsTheGestureAndSh
     rig.select(rig.oscillator);
     EXPECT_EQ(rig.job(0).setting, rig.nameOf(rig.oscillator, 0));
     param->removeListener(&gestures);
+}
+
+TEST(MidiRemoteLaunchControlControlMode, AControlTheCardHidesLeavesTheKnobsWithoutAGraphChange) {
+    ControlRig rig;
+    rig.start(rig.filter);
+    EXPECT_EQ(rig.job(0).setting, rig.nameOf(rig.filter, 0));
+    rig.cardHidesFirstSetting = true;
+    rig.rest();
+    EXPECT_EQ(rig.job(0).setting, rig.nameOf(rig.filter, 1));
 }
 
 TEST(MidiRemoteLaunchControlControlMode, ADeletedModuleMidTurnLeavesTheKnobsDark) {

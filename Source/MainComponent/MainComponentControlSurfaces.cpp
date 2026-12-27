@@ -52,6 +52,11 @@ void wireSelectedModule(synth::midi::SurfaceHooks& hooks, GraphEditor& editor, A
     hooks.describeModule = [&editor, &engine](juce::AudioProcessorGraph::NodeID id) {
         return describeCard(editor, engine.getGraph(), id);
     };
+    hooks.revealModule = [&editor](juce::AudioProcessorGraph::NodeID id) {
+        for (auto* card : editor.getModuleComponents())
+            if (card != nullptr && card->getNodeId() == id && card->isVisible())
+                editor.flyViewTo(card->getBounds().toFloat().getCentre());
+    };
 }
 
 // Control mode's third knob row: the timeline's own zoom, the transport's loop and the song's markers.
@@ -92,7 +97,10 @@ void wireTimelineKnobs(synth::midi::SurfaceHooks& hooks, synth::ui::TimelinePane
         return markers;
     };
     hooks.transportState = [&transport] { return transport.getDocumentState(); };
-    hooks.setLoop = [&transport](double start, double end, bool enabled) { transport.setLoop(start, end, enabled); };
+    hooks.setLoop = [&transport](double start, double end, bool enabled) {
+        if (!transport.isDisplayHeld()) // an offline render is driving the transport
+            transport.setLoop(start, end, enabled);
+    };
 }
 
 } // namespace

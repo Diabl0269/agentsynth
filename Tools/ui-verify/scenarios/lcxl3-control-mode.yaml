@@ -47,6 +47,10 @@ steps:
   - wait: {settleMs: 600}
   - screenshot: {name: knob-turned}
   - mark: {check: 2, name: lcxl3-knob-moves-setting}
+  - click: {id: undoButton}
+  - wait: {settleMs: 900}
+  - screenshot: {name: knob-undone}
+  - mark: {check: 5, name: lcxl3-undo-restores-setting}
   - glide: {name: next-settings, frames: 12, do: {midiInject: {source: fake-lcxl3, bytes: [0xB0, 107, 127]}}}
   - midiInject: {source: fake-lcxl3, bytes: [0xB0, 107, 0]}
   - wait: {settleMs: 600}

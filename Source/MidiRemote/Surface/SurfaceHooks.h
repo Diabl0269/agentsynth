@@ -58,6 +58,8 @@ struct SurfaceHooks {
     std::function<NodeID()> selectedModule;
     /** Empty for a node with no card (yet). */
     std::function<std::optional<SurfaceModule>(NodeID)> describeModule;
+    /** Scrolls the canvas to a module picked from the device. */
+    std::function<void(NodeID)> revealModule;
 
     // ---- Control mode: the timeline and the transport ----
     std::function<SurfaceScale()> timelineZoom; // pixels per beat

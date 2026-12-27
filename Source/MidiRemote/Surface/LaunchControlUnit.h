@@ -145,7 +145,8 @@ private:
     NodeID moduleId_;                     // the selected module Control mode shows
     std::optional<SurfaceModule> module_; // empty with no module, or until its card is built
     bool moduleStale_ = true;
-    int settingsPage_ = 0; // which sixteen of its settings the first two knob rows hold
+    double describedMs_ = 0.0; // when the card was last read
+    int settingsPage_ = 0;     // which sixteen of its settings the first two knob rows hold
     bool hasMarkers_ = false;
     int markerStep_ = -1; // the marker the current turn of the marker knob last went to
 };

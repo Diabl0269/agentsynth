@@ -90,6 +90,8 @@ void MainComponentRemoteActionInvoker::setContinuousValue(synth::ContinuousTarge
     if (audioEngine_.isHosted())
         return;
     auto& transport = audioEngine_.getTransport();
+    if (transport.isDisplayHeld())
+        return; // an offline render is driving the transport
     if (kind == synth::ContinuousTargetKind::bpm) {
         const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, native);
         const double snapBpm = transport.getPositionSnapshot().bpm;
