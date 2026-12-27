@@ -155,8 +155,7 @@ void applyLayoutRange(juce::Slider& slider, const juce::RangedAudioParameter& pa
 }
 
 // The Oscillator waveform choice {"Sine", "Square", "Saw", "Triangle"} (in that order) gets a glyph per
-// item; ModuleComponent::refreshWaveformComboIcons re-tints them on a theme switch, finding the combo by
-// this same item set.
+// item; CardBody::retintWaveformItems draws them again on a theme switch, finding the combo by this same item set.
 bool isWaveformChoice(const juce::StringArray& choices) {
     return choices.size() == 4 && choices[0] == "Sine" && choices[1] == "Square" && choices[2] == "Saw" &&
            choices[3] == "Triangle";
@@ -182,6 +181,20 @@ void fillWaveformItems(juce::ComboBox& combo, const juce::StringArray& choices, 
 }
 
 } // namespace
+
+void CardBody::retintWaveformItems(juce::ComboBox& combo, juce::LookAndFeel& lnf) {
+    if (dynamic_cast<synth::theme::AppLookAndFeel*>(&lnf) == nullptr) // headless: no glyphs to draw
+        return;
+    juce::StringArray choices;
+    for (int i = 0; i < combo.getNumItems(); ++i)
+        choices.add(combo.getItemText(i));
+    if (!isWaveformChoice(choices))
+        return;
+    const int selected = combo.getSelectedId();
+    combo.clear(juce::dontSendNotification);
+    fillWaveformItems(combo, choices, lnf);
+    combo.setSelectedId(selected, juce::dontSendNotification); // no notification: the parameter does not move
+}
 
 CardBody::CardBody(ModuleComponent& card, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
                    const std::vector<CardDimRule>& dimRules)

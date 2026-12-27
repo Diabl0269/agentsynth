@@ -150,6 +150,8 @@ public:
     /** The Threshold view, or null. */
     ThresholdControlComponent* getThresholdView() const;
     const CardBodyPlan& getPlan() const { return plan_; }
+    /** Draws a waveform choice's glyphs in `lnf`'s theme, keeping what is picked; any other combo is left alone. */
+    static void retintWaveformItems(juce::ComboBox& combo, juce::LookAndFeel& lnf);
     /** Trades each section's item order for `items`, to read where a layout would put them; trade back before it draws.
      */
     void swapSectionItems(std::vector<std::vector<int>>& items) {

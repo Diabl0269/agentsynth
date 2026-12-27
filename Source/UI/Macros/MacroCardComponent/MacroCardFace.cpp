@@ -169,6 +169,14 @@ void MacroCardComponent::setBodyRebuiltCallback(std::function<void()> callback) 
     onFaceRebuilt_ = std::move(callback);
 }
 
+void MacroCardComponent::lookAndFeelChanged() {
+    if (faceBody_ == nullptr)
+        return;
+    for (const auto& item : faceBody_->getPlan().items)
+        if (auto* combo = dynamic_cast<juce::ComboBox*>(item.widget))
+            synth::CardBody::retintWaveformItems(*combo, getLookAndFeel());
+}
+
 void MacroCardComponent::FaceBodyDeleter::operator()(synth::CardBody* body) const noexcept { delete body; }
 
 void MacroCardComponent::dropFaceBody(bool processorsAlive) {

@@ -177,6 +177,7 @@ public:
     /** Test seam: the face control that counts as focused, where a headless test has no window to focus in. */
     void setFaceFocusForTest(juce::Component* control) { focusForTest_ = control; }
     void resized() override;
+    void lookAndFeelChanged() override; // the face's waveform glyphs take the new theme
 
     /** Opens the inline rename editor over the card. Public so a test can drive it without
      *  synthesising a right-click + menu selection. */

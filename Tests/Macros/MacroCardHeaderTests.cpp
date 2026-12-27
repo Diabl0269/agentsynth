@@ -136,6 +136,49 @@ TEST(MacroCardHeader, ThePanelIsTheSameColourWhateverTheMacrosInEveryTheme) {
     }
 }
 
+// A module card draws its waveform glyphs again on a theme switch; a face kept the first theme's, near-white on
+// Daylight.
+TEST(MacroCardHeader, AFacesWaveformGlyphsTakeTheThemeOnASwitchAndThePickStays) {
+    using synth::theme::Icon;
+    const auto drawn = [](const juce::Drawable& icon) {
+        juce::Image image(juce::Image::ARGB, 24, 24, true);
+        juce::Graphics g(image);
+        icon.drawWithin(g, {0.0f, 0.0f, 24.0f, 24.0f}, juce::RectanglePlacement::centred, 1.0f);
+        return image;
+    };
+    FaceRig rig(true);
+    juce::ComboBox* waveform = nullptr;
+    for (const auto& item : rig.card()->getFaceBody()->getPlan().items)
+        if (auto* combo = dynamic_cast<juce::ComboBox*>(item.widget);
+            combo != nullptr && combo->getItemText(2) == "Saw")
+            waveform = combo;
+    ASSERT_NE(waveform, nullptr);
+    waveform->setSelectedId(3, juce::sendNotificationSync);
+    const int serial = rig.undo.getEditSerial();
+    for (const auto& theme : sweepThemes()) {
+        SCOPED_TRACE(theme.id.toRawUTF8());
+        synth::theme::AppLookAndFeel lnf;
+        lnf.applyTheme(theme);
+        rig.editor.setLookAndFeel(&lnf);
+        const Icon icons[] = {Icon::WaveformSine, Icon::WaveformSquare, Icon::WaveformSaw, Icon::WaveformTriangle};
+        int at = 0;
+        for (juce::PopupMenu::MenuItemIterator it(*waveform->getRootMenu(), false); it.next(); ++at) {
+            ASSERT_LT(at, 4);
+            ASSERT_NE(it.getItem().image, nullptr);
+            const auto wanted = lnf.getIcon(icons[at]);
+            ASSERT_NE(wanted, nullptr);
+            const auto got = drawn(*it.getItem().image), want = drawn(*wanted);
+            for (int y = 0; y < 24; ++y)
+                for (int x = 0; x < 24; ++x)
+                    ASSERT_EQ(got.getPixelAt(x, y), want.getPixelAt(x, y)) << at << " at " << x << "," << y;
+        }
+        EXPECT_EQ(at, 4);
+        EXPECT_EQ(waveform->getSelectedId(), 3);
+        rig.editor.setLookAndFeel(nullptr);
+    }
+    EXPECT_EQ(rig.undo.getEditSerial(), serial) << "a theme switch is no edit";
+}
+
 TEST(MacroCardHeader, TheArrowOpensTheMacroInOneUndoStepAndTheOpenBorderHasItInTheSameCorner) {
     for (const bool faced : {true, false}) {
         SCOPED_TRACE(faced ? "faced" : "plain");
