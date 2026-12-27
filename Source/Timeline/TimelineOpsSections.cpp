@@ -15,9 +15,13 @@ namespace synth {
 
 namespace {
 
-// Seconds per beat the section edits split any audio clip at: the app's fallback tempo. The ops here only ever cut
-// clips the same batch placed, and a MIDI clip has no source offset to get wrong.
-constexpr double kSplitSecondsPerBeat = 0.5;
+// The tempo the section edits cut audio at: the host's song, else the app's fallback tempo.
+SongTempo sectionOpTempo(const TempoMapData* meter) {
+    if (meter == nullptr)
+        return {0.5};
+    return {60.0 / meter->bpmAtBeat(0.0), meter};
+}
+
 constexpr int kMaxPreviewedSections = 4;
 
 bool readNumber(const juce::var& v, double& out) {
@@ -125,7 +129,8 @@ juce::String readPlaceSectionOp(juce::DynamicObject& op, PlaceSectionOpFields& o
     return readBeat(op, "beat", out.beat);
 }
 
-juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress) {
+juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress,
+                              const TempoMapData* meter) {
     MakeSectionOpFields fields;
     if (const auto error = readMakeSectionOp(op, fields); error.isNotEmpty())
         return error;
@@ -141,7 +146,7 @@ juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Section
         taken.push_back(section.name);
     const auto made =
         doc.makeSection(fields.startBeat, fields.endBeat, uniqueNameAmong(fields.name, taken),
-                        sectionColourFor(static_cast<int>(doc.getSections().size())), kSplitSecondsPerBeat);
+                        sectionColourFor(static_cast<int>(doc.getSections().size())), sectionOpTempo(meter));
     if (!made.isValid())
         return "asks for bars that overlap another section.";
     progress.made.push_back(fields);
@@ -149,7 +154,8 @@ juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Section
     return {};
 }
 
-juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress) {
+juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress,
+                               const TempoMapData* meter) {
     PlaceSectionOpFields fields;
     if (const auto error = readPlaceSectionOp(op, fields); error.isNotEmpty())
         return error;
@@ -178,7 +184,7 @@ juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Sectio
         if (fields.beat < placement.startBeat + placedLength && placement.startBeat < fields.beat + length)
             return "places \"" + fields.name + "\" over another section at beat " + numberText(fields.beat) + ".";
     }
-    if (!doc.placeSection(id, fields.beat, SectionDropMode::Cover, kSplitSecondsPerBeat).isValid()) {
+    if (!doc.placeSection(id, fields.beat, SectionDropMode::Cover, sectionOpTempo(meter)).isValid()) {
         const auto refusal = doc.takeRefusal();
         return refusal.isNotEmpty() ? "is refused: " + refusal + "." : juce::String("could not place the section.");
     }

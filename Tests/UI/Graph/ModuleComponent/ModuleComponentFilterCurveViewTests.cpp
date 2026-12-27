@@ -1,10 +1,14 @@
 // The Filter card's small curve view of the shape under the morph cursor: on a dot it shows and edits that shape
 // (one undo step per drag), between dots it shows the blend and refuses edits, and the Show Curve pill is remembered.
 #include "../../Layout/ChipSweepLitChip.h"
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorSurfaces.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "../CardBody/CardCanvas.h"
 #include "ModuleComponentTestFixture.h"
+#include "Modules/CardViewState.h"
 #include "Modules/FilterModule.h"
+#include "Modules/LFOModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
@@ -801,4 +805,103 @@ TEST_F(ModuleComponentTest, TheModCurveWindowSnapChipsHaveRingRoomSoALitChipStay
             content.setLookAndFeel(nullptr);
         });
     EXPECT_GT(measured, 20);
+}
+
+// ---- one room request per change (the neighbours move once) ---------------------------------------------------
+
+namespace {
+/** Lands every running fade, the hidden callbacks included. */
+void landFades() { FadeVisibility::stepAllForTest(1.0f); }
+
+struct SquareCanvas {
+    cardbody_test::CardCanvas canvas;
+    cardbody_test::NodeID grower, neighbour;
+
+    /** A Filter or LFO on Custom with its map (and the Filter's curve) shown, and a card `gap` px under it. */
+    SquareCanvas(bool filter, bool squareOnOpen, int gap) {
+        std::unique_ptr<ModuleBase> module;
+        if (filter) {
+            auto f = std::make_unique<FilterModule>();
+            f->setCustomShapes(synth::CustomFilterShapes::defaultShapes());
+            *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(f.get(), "filterType")) =
+                FilterModule::kCustomTypeIndex;
+            module = std::move(f);
+        } else {
+            auto lfo = std::make_unique<LFOModule>();
+            auto* shape = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(lfo.get(), "shape"));
+            *shape = shape->choices.indexOf("Custom");
+            module = std::move(lfo);
+        }
+        auto view = module->getCardViewState();
+        view.showMorphMap = true;
+        view.showCurveView = true;
+        view.squareMap = squareOnOpen;
+        module->setCardViewState(view);
+        grower = canvas.add(std::move(module), 100, 40);
+        canvas.editor.updateComponents();
+        neighbour = canvas.add(std::make_unique<LFOModule>(), 100, card().getBottom() + gap);
+        canvas.editor.updateComponents();
+    }
+
+    ModuleComponent& card() { return *canvas.card(grower); }
+    MorphShapesCard& morph() { return *card().getMorphCard(); }
+    juce::Rectangle<int> beside() { return canvas.card(neighbour)->getBounds(); }
+};
+} // namespace
+
+TEST_F(ModuleComponentTest, ASquareMapToggleAsksForRoomOnceAtTheSizeTheCardEndsAt) {
+    for (const bool filter : {true, false}) {
+        SCOPED_TRACE(filter ? "Filter with the curve view" : "LFO");
+        SquareCanvas rig(filter, false, 24);
+        FadeAnimateGuard guard;
+        landFades();
+        const int small = rig.card().getHeight();
+        const int home = rig.beside().getY();
+        ASSERT_EQ(rig.morph().isCurveViewShown(), filter);
+
+        rig.morph().setSquareMap(true);
+        const int pushedAtStart = rig.beside().getY();
+        EXPECT_GT(pushedAtStart, home) << "the neighbour leaves as the card starts to grow";
+        landFades();
+        EXPECT_EQ(rig.morph().roomRequestsForTest(), 1);
+        EXPECT_EQ(rig.morph().roomHeightForTest(), rig.card().getHeight()) << "asked with the final height";
+        EXPECT_GT(rig.card().getHeight(), small);
+        EXPECT_EQ(rig.beside().getY(), pushedAtStart) << "and it moves only once";
+        EXPECT_FALSE(rig.card().getBounds().intersects(rig.beside()));
+
+        rig.morph().setSquareMap(false);
+        EXPECT_EQ(rig.beside().getY(), pushedAtStart) << "it waits while the card shrinks";
+        landFades();
+        EXPECT_EQ(rig.morph().roomRequestsForTest(), 1);
+        EXPECT_EQ(rig.card().getHeight(), small);
+        EXPECT_EQ(rig.beside().getY(), home);
+    }
+}
+
+// Several blocks fade out together here: only the last one to finish asks.
+TEST_F(ModuleComponentTest, LeavingCustomAsksForRoomOnceWhenTheCardHasShrunk) {
+    SquareCanvas rig(true, true, 24);
+    FadeAnimateGuard guard;
+    landFades();
+    const int tall = rig.card().getHeight();
+    auto* filter = dynamic_cast<FilterModule*>(rig.canvas.processor(rig.grower));
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) = 0;
+    rig.card().timerCallback(); // the card reads the type on its gated tick
+    landFades();
+    EXPECT_EQ(rig.morph().roomRequestsForTest(), 1);
+    EXPECT_EQ(rig.morph().roomHeightForTest(), rig.card().getHeight());
+    EXPECT_LT(rig.card().getHeight(), tall);
+}
+
+TEST_F(ModuleComponentTest, OpeningACanvasWithASquareMapMovesNothing) {
+    FadeAnimateGuard guard;
+    SquareCanvas rig(true, true, 24);
+    landFades();
+    const auto card = rig.card().getBounds();
+    const auto beside = rig.beside();
+    rig.canvas.editor.updateComponents();
+    rig.card().timerCallback();
+    landFades();
+    EXPECT_EQ(rig.card().getBounds(), card);
+    EXPECT_EQ(rig.beside(), beside);
 }

@@ -94,7 +94,4 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardFader)
 };
 
-/** Paints a fader's modulation bar: `bar` in `colour`, brighter and wider while `hovered`. */
-void paintCardFaderModBar(juce::Graphics& g, juce::Rectangle<float> bar, juce::Colour colour, bool hovered);
-
 } // namespace synth::ui

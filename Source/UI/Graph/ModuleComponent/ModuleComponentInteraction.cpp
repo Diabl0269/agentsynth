@@ -25,6 +25,7 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandleSync.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
@@ -63,6 +64,7 @@ void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter*
         // this is exactly the value the attachment itself would have pushed.
         const double denormalised = static_cast<double>(sliderParams[i]->convertFrom0to1(normalized));
         sliders[i]->setValue(denormalised, juce::dontSendNotification);
+        synth::ui::syncSampleRegionHandle(*sliders[i]);
         return;
     }
 

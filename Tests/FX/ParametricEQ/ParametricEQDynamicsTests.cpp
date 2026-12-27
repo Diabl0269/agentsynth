@@ -231,8 +231,15 @@ TEST(ParametricEQDynamics, TheBlockSizeNeverChangesTheSound) {
                                blockSize);
     };
     const auto whole = render(512);
-    for (const int blockSize : {1, 7, 16, 37, 256})
-        EXPECT_EQ(render(blockSize), whole) << blockSize;
+    // Within -90 dB, not to the bit: on Intel, juce::dsp::IIR::Filter zeroes a state below 1e-8 at each block's end.
+    for (const int blockSize : {1, 7, 16, 37, 256}) {
+        const auto split = render(blockSize);
+        ASSERT_EQ(split.size(), whole.size());
+        float furthest = 0.0f;
+        for (size_t i = 0; i < whole.size(); ++i)
+            furthest = std::max(furthest, std::abs(split[i] - whole[i]));
+        EXPECT_LT(furthest, 3.0e-5f) << blockSize;
+    }
 }
 
 // ---------- Dynamic off ----------

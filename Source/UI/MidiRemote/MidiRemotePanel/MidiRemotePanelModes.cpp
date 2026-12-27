@@ -35,6 +35,14 @@ juce::Colour valueColourOf(const Job& job, const decltype(synth::theme::Theme::c
     case Job::Kind::track:
     case Job::Kind::topRow:
     case Job::Kind::bottomRow:
+    case Job::Kind::playhead:
+    case Job::Kind::zoom:
+    case Job::Kind::trackHeight:
+    case Job::Kind::loopStart:
+    case Job::Kind::loopEnd:
+    case Job::Kind::loopOnOff:
+    case Job::Kind::marker:
+    case Job::Kind::tempo:
         return colors.accent;
     default:
         return job.litColour;
@@ -58,7 +66,14 @@ juce::String shownTextOf(const Job& job, int index) {
     return isStripButton(index) ? juce::String(job.lit ? "On" : "Off") : juce::String();
 }
 
-juce::String spokenOf(const Job& job) { return job.setting.isEmpty() ? job.label : job.label + ", " + job.setting; }
+// A module's settings and the transport knobs are all of one owner (the rows say which), so their cells name the job.
+bool namedBySetting(const Job& job) { return job.kind >= Job::Kind::setting; }
+
+juce::String spokenOf(const Job& job) {
+    if (job.label.isEmpty())
+        return job.setting.isNotEmpty() ? job.setting : job.valueText;
+    return job.setting.isEmpty() ? job.label : job.label + ", " + job.setting;
+}
 
 int modeIndexOf(synth::midi::LaunchControlMode mode) {
     switch (mode) {
@@ -129,11 +144,14 @@ void MidiRemotePanelComponent::applyJob(const synth::Control& control,
     cell.isMapped = false;
     cell.isWarning = false;
     look.state = job.available ? State::automatic : State::idle;
-    look.labelColour = index < lcxl::kTopButton ? job.colour : colors.textMuted;
     look.valueColour = valueColourOf(job, colors);
+    // The transport knobs have no owner whose colour they would wear.
+    const bool transport = job.kind > Job::Kind::setting;
+    look.labelColour = index >= lcxl::kTopButton ? colors.textMuted : transport ? look.valueColour : job.colour;
     look.centred = job.kind == Job::Kind::pan;
     look.spoken = spokenOf(job);
-    cell.assignmentLabel = job.label.isNotEmpty() ? job.label : juce::String("-");
+    const auto& name = namedBySetting(job) ? job.setting : job.label;
+    cell.assignmentLabel = name.isNotEmpty() ? name : juce::String("-");
     cell.initialValue = shownValueOf(job, index);
     cell.valueText = shownTextOf(job, index);
     cell.look = look;

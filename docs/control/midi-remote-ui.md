@@ -284,7 +284,9 @@ line ("Page 2 of 3"). Implemented in `Source/UI/MidiRemote/ControllerSurface/Con
 reusing `juce::TextButton` (no ad-hoc drawing) the same way `ControllerSurfaceToolbar`'s row does.
 
 A controller that runs by itself shows its mode switch before the pages, which are then labelled "Yours"
-([Launch Control XL 3](midi-remote-launch-control-xl3.md#in-the-controllers-panel)).
+([Launch Control XL 3](midi-remote-launch-control-xl3.md#in-the-controllers-panel)). In its
+[Control mode](midi-remote-launch-control-xl3.md#control-mode) the knob cells name the selected module's settings and
+the transport jobs, and glide and cross-fade as the selection or the page changes.
 
 ### Inspector (right)
 

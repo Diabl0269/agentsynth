@@ -514,9 +514,9 @@ public:
     // Every call below takes the caller's `secondsPerBeat` (finite, > 0, else rejected) — this doc
     // has no tempo, and moving an audio clip's left edge must advance its sourceStartSeconds.
     // splitClip plus that advance for an audio right half. Same rejections as splitClip.
-    std::pair<ClipId, ClipId> splitClipAtTempo(ClipId id, double atBeat, double secondsPerBeat);
+    std::pair<ClipId, ClipId> splitClipAtTempo(ClipId id, double atBeat, const SongTempo& song);
     // Left edge to absolute `newStartBeat`, strictly inside the clip; the end stays put.
-    bool trimClipStart(ClipId id, double newStartBeat, double secondsPerBeat);
+    bool trimClipStart(ClipId id, double newStartBeat, const SongTempo& song);
     // MIDI clips only: left edge to `newStartBeat`, end fixed, notes keep their absolute beat.
     bool resizeClipLeft(ClipId id, double newStartBeat);
     // The dragged edge to absolute `edgeBeat` (the other fixed), notes per `mode`. Audio: left Trim with `tempo` only.
@@ -525,15 +525,15 @@ public:
     // Right edge to absolute `newEndBeat`, strictly inside the clip; notes past it are cut.
     bool trimClipEnd(ClipId id, double newEndBeat);
     // Splits one clip at whichever of the two beats lie inside it; returns the piece between them (`id` if uncut).
-    ClipId splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, double secondsPerBeat);
+    ClipId splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, const SongTempo& song);
     // Splits `tracks`' clips at both edges; returns the clips then wholly inside [start, end).
     std::vector<ClipId> splitClipsAtRangeEdges(const std::vector<TrackId>& tracks, double startBeat, double endBeat,
-                                               double secondsPerBeat);
+                                               const SongTempo& song);
     // Clears [start, end) on `tracks`; `closeGap` pulls later clips left. False if nothing changed.
     bool deleteRange(const std::vector<TrackId>& tracks, double startBeat, double endBeat, bool closeGap,
-                     double secondsPerBeat);
+                     const SongTempo& song);
     // The part of `clip` inside [start, end) as a detached copy, or nullopt if they don't overlap.
-    static std::optional<Clip> clipToRange(const Clip& clip, double startBeat, double endBeat, double secondsPerBeat);
+    static std::optional<Clip> clipToRange(const Clip& clip, double startBeat, double endBeat, const SongTempo& song);
 
     // -- Audio clips ------------------------------------------------------------
     // Points the clip at an audio asset. `assetRef` MUST be bundle-root-relative — an absolute
@@ -752,30 +752,30 @@ public:
     // Every op validates first and changes nothing when it rejects. `secondsPerBeat` must be finite and > 0.
     // Splits clips at both edges on every non-Automation track, then adds the section and its first placement.
     SectionId makeSection(double startBeat, double endBeat, const juce::String& name, juce::uint32 colourArgb,
-                          double secondsPerBeat);
+                          const SongTempo& song);
     // Plays the section once more at atBeat, playing variation `letter` (rejected when the section has none). MakeRoom
     // pushes later what is at and after atBeat only when a section or a clip overlaps the new one's span; a free span
     // moves nothing (same for placeSectionsTogether; a move always opens its span again).
-    PlacementId placeSection(SectionId id, double atBeat, SectionDropMode mode, double secondsPerBeat, int letter = 0);
+    PlacementId placeSection(SectionId id, double atBeat, SectionDropMode mode, const SongTempo& song, int letter = 0);
     // Moves a placement, music and all; the placement keeps its id. `newStartBeat` is its start after the move (with
     // MakeRoom, counted with its old bars already closed up).
-    bool movePlacement(PlacementId id, double newStartBeat, SectionDropMode mode, double secondsPerBeat);
+    bool movePlacement(PlacementId id, double newStartBeat, SectionDropMode mode, const SongTempo& song);
     // Moves the placements as one group, its first start at `landingBeat` (its start after the move, as for
     // movePlacement); each keeps its distance from the group's first start, so gaps between them stay. With MakeRoom
     // the sections between them go along at their places. False, with nothing changed, when an id is unknown.
     bool movePlacementsTogether(const std::vector<PlacementId>& ids, double landingBeat, SectionDropMode mode,
-                                double secondsPerBeat);
+                                const SongTempo& song);
     // placeSection (variation A) for each placement's section, keeping their distances from the first one's start,
     // the first copy at atBeat; returns the new
     // placements in that order, or none when an id is unknown or the placement cap would be passed.
     std::vector<PlacementId> placeSectionsTogether(const std::vector<PlacementId>& ids, double atBeat,
-                                                   SectionDropMode mode, double secondsPerBeat);
+                                                   SectionDropMode mode, const SongTempo& song);
     // Removes the placement only; the section goes with its last placement.
     bool removePlacementKeepMusic(PlacementId id);
     // Removes the placement and its bars, closing the gap on every track only for the run of placements touching it
     // (each starting where the one before ends); what starts after a gap stays where it is, and with nothing touching,
     // the bars are left empty.
-    bool deletePlacementAndBars(PlacementId id, double secondsPerBeat);
+    bool deletePlacementAndBars(PlacementId id, const SongTempo& song);
     // Moves the placement to a new section of the same length. Rejected for a section's only placement.
     SectionId makePlacementUnique(PlacementId id, const juce::String& newName, juce::uint32 newColourArgb);
     bool renameSection(SectionId id, const juce::String& name);
@@ -803,10 +803,10 @@ public:
     bool remapAssetRefs(const std::map<juce::String, juce::String>& rewrite);
     // Turns each marker into a section up to the next marker (the last up to endBeat); returns placements made.
     int makeSectionsFromMarkers(double endBeat, const std::function<juce::uint32(int index)>& colourFor,
-                                double secondsPerBeat);
+                                const SongTempo& song);
     // Whole-song time edits on every track, lane, marker and placement.
-    bool insertTime(double atBeat, double lengthBeats, double secondsPerBeat);
-    bool deleteTime(double startBeat, double endBeat, double secondsPerBeat);
+    bool insertTime(double atBeat, double lengthBeats, const SongTempo& song);
+    bool deleteTime(double startBeat, double endBeat, const SongTempo& song);
 
     const std::vector<Section>& getSections() const noexcept { return sections; }
     const std::vector<SectionPlacement>& getPlacements() const noexcept { return placements; }
@@ -825,7 +825,7 @@ public:
     // Callers add the clips AFTER it and place them with beatAfterGrowth, since a span's start moves with what grew
     // before it.
     std::vector<SectionGrowth> growSectionsToFit(const std::vector<std::pair<double, double>>& spans,
-                                                 double beatsPerBar, double secondsPerBeat);
+                                                 double beatsPerBar, const SongTempo& song);
     // Where a beat that was `beat` before growSectionsToFit sits after it.
     static double beatAfterGrowth(const std::vector<SectionGrowth>& growth, double beat);
     std::vector<PlacementId> placementsOf(SectionId id) const;
@@ -918,7 +918,7 @@ private:
     // `list` with its Automation tracks moved last, each group keeping its order.
     static std::vector<Track> automationTracksLast(std::vector<Track> list);
     // splitClip's body; `secondsPerBeat` 0 keeps sourceStartSeconds unchanged.
-    std::pair<ClipId, ClipId> splitClipImpl(ClipId id, double atBeat, double secondsPerBeat);
+    std::pair<ClipId, ClipId> splitClipImpl(ClipId id, double atBeat, const SongTempo* song);
     ClipId duplicateClipImpl(ClipId id, bool linked);
     void syncLinkedClips(const Clip& source);
     void dissolveLoneLinkGroups();
@@ -937,8 +937,8 @@ private:
     void stampContent(const PlacementContent& source, double targetStart, double length, bool keepFreeIds = false);
     void stampTrack(Track& track, const PlacementContent& source, double targetStart, double length,
                     UsedIds* keepFree = nullptr);
-    bool deleteTimeSteps(double startBeat, double endBeat, double secondsPerBeat, bool finishesSectionEdit);
-    bool insertTimeSteps(double atBeat, double lengthBeats, double secondsPerBeat, bool finishesSectionEdit);
+    bool deleteTimeSteps(double startBeat, double endBeat, const SongTempo& song, bool finishesSectionEdit);
+    bool insertTimeSteps(double atBeat, double lengthBeats, const SongTempo& song, bool finishesSectionEdit);
     void beginSectionEdit() noexcept { sectionEditOpen = true; }
     void finishSectionEdit() noexcept;
     // Section variations (TimelineDocSectionVariations.cpp).
@@ -958,8 +958,8 @@ private:
     void handMembersToParent(TrackId folder);
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
-    void openRoomAt(double atBeat, double length, double secondsPerBeat);
-    bool moveSpanTogether(const std::vector<SectionPlacement>& members, double landingBeat, double secondsPerBeat);
+    void openRoomAt(double atBeat, double length, const SongTempo& song);
+    bool moveSpanTogether(const std::vector<SectionPlacement>& members, double landingBeat, const SongTempo& song);
     void insertPlacementSorted(const SectionPlacement& placement);
 
     Track* findTrack(TrackId id);

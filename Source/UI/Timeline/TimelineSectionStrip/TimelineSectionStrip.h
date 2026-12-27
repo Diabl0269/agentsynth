@@ -309,7 +309,7 @@ private:
     // The ONE undo seam every edit goes through (one lambda = one undo step), null-manager safe.
     void performEdit(const std::function<void()>& mutation);
     double beatsPerBar() const;
-    double secondsPerBeat() const;
+    synth::SongTempo songTempo() const;
     double beatAtX(double x) const noexcept;
     double xAtBeat(double beat) const noexcept;
 

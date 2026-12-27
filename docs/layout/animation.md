@@ -707,7 +707,7 @@ way, and the card's height follows (`CardBlockFade`, `Source/UI/Graph/CardBody/C
 plus `height(full)` = `full * progress()`): each frame re-measures the card, so the rows below slide, and the
 neighbours make room once per direction (a growing card asks for its final footprint when the fade starts, a
 shrinking one gives the room back when the fade has ended; never per frame, which would push and pull them and
-rebuild every cable 60 times a second). The panels' bounds shrink with the fade (they are never clipped, so nothing
+rebuild every cable 60 times a second). Blocks that can change together (the morph section's) all start first, then ask once, for the size the card ends at (`MorphShapesCard::requestRoomForFinalSize`): a request between two of them pulls a just-pushed neighbour back under the growing card. The panels' bounds shrink with the fade (they are never clipped, so nothing
 overlaps what is under them); the More row's controls sit at full size and the card's bottom edge clips them. A
 conditional section that is not a swap is laid out at once when it comes and fades in; when it goes it stays laid out
 (`holding`) until it has faded out, then the card closes up. A swap of controls in place keeps its own motion
