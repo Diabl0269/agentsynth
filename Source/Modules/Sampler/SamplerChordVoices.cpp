@@ -6,6 +6,7 @@
 // where it is and its sounding grains (they carry their own pitch and window), so the old note's grains finish under
 // the new note's first ones.
 #include "Modules/Sampler/SamplerChordVoices.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
 #include <juce_core/juce_core.h>
 
 namespace synth::sampler {
@@ -21,6 +22,20 @@ void ChordVoices::reset() noexcept {
         v.target = 0.0f;
         v.scanOffset = 0.0;
         v.cloud.reset();
+    }
+}
+
+void ChordVoices::setReporter(GrainFeed& feed) noexcept {
+    for (int i = 0; i < kMaxVoices; ++i)
+        voices[(size_t)i].cloud.setReporter(&feed, i + 1);
+}
+
+void ChordVoices::publish(GrainFeed& feed, double position, double regionEnd, double regionLength,
+                          double length) const noexcept {
+    for (int i = 0; i < kMaxVoices; ++i) {
+        const auto& v = voices[(size_t)i];
+        feed.publishVoice(i + 1, grainReadCentre(position, v.scanOffset, regionEnd, regionLength, length),
+                          v.sounding() ? v.envelope : 0.0f);
     }
 }
 

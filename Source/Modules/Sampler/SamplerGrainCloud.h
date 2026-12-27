@@ -2,6 +2,7 @@
 
 // The Sampler's Granular engine: one cloud of short windowed grains read from a sample.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -10,6 +11,8 @@ class Random;
 }
 
 namespace synth::sampler {
+
+class GrainFeed;
 
 /** A grain's window (the `grainShape` choice index; appended only). */
 enum class GrainShape { Hann = 0, Smooth = 1, Sharp = 2 };
@@ -47,6 +50,12 @@ class GrainCloud {
 public:
     static constexpr int kMaxGrains = 24;
 
+    /** Tells `feed` about each spawn as voice slot `voice`, and when reset() throws grains away. Before rendering. */
+    void setReporter(GrainFeed* feed, int voice) noexcept {
+        feed_ = feed;
+        voice_ = voice;
+    }
+
     /** Silences every grain and fires the next spawn at once. */
     void reset() noexcept;
     /** Fires the next spawn at once (a note start), leaving sounding grains alone. */
@@ -77,9 +86,23 @@ private:
     };
 
     void spawn(const GrainSpawn& spawn, double sampleRate, juce::Random& spray, juce::Random& motion) noexcept;
+    void report(const GrainSpawn& spawn, double sampleRate, double start, double increment, float pan,
+                int length) noexcept;
 
     std::array<Grain, kMaxGrains> grains{};
     double clock = 0.0;
+    GrainFeed* feed_ = nullptr;
+    int voice_ = 0;
 };
+
+/** Where grains read now, as a fraction of the sample: `position` moved on by the scan, wrapped in the region.
+ *  `position`, the region and `length` (the sample's last frame) are in frames. */
+inline float grainReadCentre(double position, double scanOffset, double regionEnd, double regionLength,
+                             double length) noexcept {
+    double centre = position + scanOffset;
+    if (scanOffset != 0.0 && centre >= regionEnd && regionLength > 0.0)
+        centre -= regionLength;
+    return length > 0.0 ? std::clamp((float)(centre / length), 0.0f, 1.0f) : 0.0f;
+}
 
 } // namespace synth::sampler
