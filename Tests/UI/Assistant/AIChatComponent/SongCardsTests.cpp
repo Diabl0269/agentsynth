@@ -190,14 +190,14 @@ TEST(BuildStepsCard, ASkippedStepIsMarkedAndTheFinishedCardBecomesTheResult) {
     EXPECT_EQ(card.nowIcon().getState(), StepIconState::done);
 }
 
-// Cancel consumes the usage, so the tooltip before the click and the line after it say the same.
+// Cancel charges for the part built, so the tooltip before the click and the line after it say the same.
 TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndTheCancelTooltipAndTheLineAfterItAgree) {
     auto session = makeSession();
     startBuild(session);
     BuildStepsCard building(session, {});
     auto* tip = dynamic_cast<juce::TooltipClient*>(&building.cancelButtonForTesting());
     ASSERT_NE(tip, nullptr);
-    EXPECT_EQ(tip->getTooltip(), juce::String("Stop building; the uses are not returned"));
+    EXPECT_EQ(tip->getTooltip(), juce::String("Stop building; only the part built so far is charged"));
 
     session.phase = SongSession::Phase::failed;
     session.cancelled = true;

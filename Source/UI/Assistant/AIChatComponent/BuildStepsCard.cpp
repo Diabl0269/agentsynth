@@ -94,7 +94,7 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     offerFade_.onFrame = [this] { layoutChanged(); };
     addAndMakeVisible(cancelButton);
     cancelButton.setTitle("Cancel song build");
-    cancelButton.setTooltip("Stop building; the uses are not returned");
+    cancelButton.setTooltip("Stop building; only the part built so far is charged");
     cancelButton.onClick = [this] {
         if (actions.onCancel)
             actions.onCancel();

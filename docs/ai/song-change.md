@@ -43,7 +43,7 @@ then the build. It never closes the question about a changed song that is ready,
 
 A new chat, another chat, a project opening and a replaced document close every stream and offer
 (`Steer::leave`). Signing out closes the offer and the field; the build that runs is paid for and goes on. Cancel after the
-first song landed stops the change only, and says its uses are not returned.
+first song landed stops the change only, and says how many uses it came to.
 
 ## Tests
 

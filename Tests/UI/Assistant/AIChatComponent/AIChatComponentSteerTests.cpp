@@ -614,7 +614,7 @@ TEST_F(AIChatComponentTest, SteerCancelAfterTheFirstSongLandedKeepsThatSong) {
     rig.settle();
     EXPECT_EQ(rig.session()->phase, Phase::built);
     EXPECT_EQ(rig.tracks(), kFirst);
-    EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped. Its 2 uses are not returned."));
+    EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped. It used 2 uses."));
     EXPECT_FALSE(rig.chat->isWaiting());
 }
 

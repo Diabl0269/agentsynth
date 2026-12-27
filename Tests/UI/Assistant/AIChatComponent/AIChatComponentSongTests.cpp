@@ -164,11 +164,27 @@ TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUses
               juce::String("The song was not built."));
     ASSERT_NE(rig.buildCard(), nullptr);
     EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled"));
-    // Cancel keeps the use spent; the card says what the Cancel tooltip said, never "returned".
+    // No `spent` was sent, so the card names the whole price.
     EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 5 uses."));
     EXPECT_FALSE(rig.chat->getLastSongSessionForTesting()->model.wasRefunded());
     EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->phase, synth::SongSession::Phase::failed);
     EXPECT_EQ(rig.engine.getGraph().getNumNodes(), 0);
+}
+
+TEST_F(AIChatComponentTest, CancellingABuildPartWayNamesOnlyWhatTheServerCharges) {
+    SongRig rig;
+    rig.send("dark drum and bass");
+    rig.planCard()->pressBuildForTesting();
+    synth::test::waitUntil([&] { return (rig.buildCard()) != (nullptr); });
+    rig.provider->line(R"({"type":"steps","spent":1,"steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}]})");
+    rig.provider->line(R"({"type":"step","id":"track:Kit","status":"running","spent":2})");
+    synth::test::waitUntil([&] { return rig.buildCard() != nullptr && rig.buildCard()->nowText() == "Kit sound"; });
+
+    rig.chat->simulateCancelClick();
+    synth::test::waitUntil(
+        [&] { return rig.buildCard() != nullptr && rig.buildCard()->headerText() == "Build cancelled"; });
+    ASSERT_NE(rig.buildCard(), nullptr);
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 2 uses."));
 }
 
 TEST_F(AIChatComponentTest, AnErrorLineEndsTheBuildInTheCardNotInABubble) {

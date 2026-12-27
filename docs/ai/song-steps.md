@@ -54,7 +54,8 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
   ends without a last line (the connection dropped) returns no uses: to the server that is the app leaving, the same as
   a cancel, so the card says what failed and nothing about uses coming back.
 - Cancel (the card's button, the input row's Cancel, Escape) closes the stream; the server aborts the remaining calls.
-  The uses of a cancelled build are **not returned**, and the card says how many it used.
+  A cancelled build is charged by how far it got (BAC335): the `steps` line and each `running` step line carry `spent`,
+  the uses a Cancel costs from then on, and the card names the last one received (the plan's price when none was sent).
 - A streamed build uses its own 11 minute ceiling rather than the one-answer timeout (`requestTimeoutMs`), and holds the
   provider's queue worker for the whole build. The requests that change it run beside it
   ([remote-provider.md](remote-provider.md#requests-beside-a-running-build)).

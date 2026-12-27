@@ -312,7 +312,7 @@ public:
     /** Spends the plan's price and builds it: streams the steps to `callbacks.onEvent`, and on the final `done`
      * previews and applies its edit plan as one undo step. `requestText` is the user's own words, kept in the chat
      * history with a one-line answer so later edits have the context. cancelRequest() on the returned id closes the
-     * stream; the uses stay spent. */
+     * stream; the server charges for the steps begun. */
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
 

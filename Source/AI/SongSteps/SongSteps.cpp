@@ -209,6 +209,8 @@ std::optional<StreamEvent> parseStreamLine(const juce::String& line) {
         auto* steps = json.getProperty("steps", {}).getArray();
         if (steps == nullptr)
             return std::nullopt;
+        if (json.hasProperty("spent"))
+            event.spent = intOf(json, "spent");
         for (const auto& s : *steps)
             event.steps.push_back({stringOf(s, "id"), stepKindFromString(stringOf(s, "kind")), stringOf(s, "label")});
     } else if (type == "step") {
@@ -221,6 +223,8 @@ std::optional<StreamEvent> parseStreamLine(const juce::String& line) {
         event.ms = intOf(json, "ms", -1);
         event.reused = (bool)json.getProperty("reused", false);
         event.stepSummary = stringOf(json, "summary");
+        if (json.hasProperty("spent"))
+            event.spent = intOf(json, "spent");
     } else if (type == "done") {
         event.type = EventType::done;
         event.envelope = json.getProperty("envelope", {});
@@ -275,10 +279,13 @@ bool BuildModel::apply(const StreamEvent& event) {
     switch (event.type) {
     case EventType::steps:
         stepStates.clear();
+        usesSpent = event.spent;
         for (const auto& info : event.steps)
             stepStates.push_back({info, StepStatus::waiting, -1, {}});
         return true;
     case EventType::step: {
+        if (event.spent)
+            usesSpent = event.spent;
         auto it = std::find_if(stepStates.begin(), stepStates.end(),
                                [&](const StepState& s) { return s.info.id == event.stepId; });
         if (it == stepStates.end())

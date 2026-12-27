@@ -18,7 +18,8 @@ struct AIChatComponent::Steer {
 
     /** Starts the build of a planned song whose card is messages[index]. */
     void build(size_t index, const Session& session);
-    /** The user stopped the build: every stream closes and its uses stay spent. A song already in stays. */
+    /** The user stopped the build: every stream closes and only the steps begun are charged. A song already in stays.
+     */
     void stop(const Session& session);
     /** The chat, project or account goes away: stops the build and drops the offer. */
     void leave();

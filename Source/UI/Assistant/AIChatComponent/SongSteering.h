@@ -21,6 +21,7 @@ struct SongSteering {
         juce::String asked;                          // the message that change answers
         bool paid = true;                            // false once the server refused it or gave the uses back
         bool refunded = false;
+        std::optional<int> cancelledAt; // closed from outside: what that cost
     };
     /** A song that went into the project, whole, so the card can go back to it when Cmd+Z does. */
     struct Song {
@@ -75,11 +76,21 @@ struct SongSteering {
                 base = n;
         return builds[base].words;
     }
+    /** What build `n` costs: a cancelled one only as far as it got (the server's number), any other its price. */
+    int usesOf(size_t n) const {
+        const auto& build = builds[n];
+        if (build.cancelledAt)
+            return *build.cancelledAt;
+        const auto& stream = chain.build((int)n);
+        if (stream.state == songsteps::SongBuildChain::State::running)
+            return stream.model.spent().value_or(build.reply.units);
+        return build.reply.units;
+    }
     /** Uses spent on the builds that were not refused or refunded. */
     int usesSpent() const {
         int uses = 0;
-        for (const auto& build : builds)
-            uses += build.paid ? build.reply.units : 0;
+        for (size_t n = 0; n < builds.size(); ++n)
+            uses += builds[n].paid ? usesOf(n) : 0;
         return uses;
     }
     int usesReturned() const {
