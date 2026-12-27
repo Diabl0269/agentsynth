@@ -85,13 +85,22 @@ TEST(GraphEditorKeyJacks, UnpluggingAKeyTakesItsJackAwayAndKeepsTheOthers) {
     KeyJackRig rig;
     for (const int key : {0, 1, 2})
         rig.plug(key);
-    const int tall = rig.card()->getHeight();
     rig.unplug(1);
     EXPECT_FALSE(rig.isPlugged(1));
     EXPECT_TRUE(rig.isPlugged(0));
     EXPECT_TRUE(rig.isPlugged(2)) << "a wired key past a gap keeps its jack and cable";
     EXPECT_EQ(rig.drawnKeyJacks().size(), 3u) << "Key 1, Key 3 and the free Key 2";
-    EXPECT_LT(rig.card()->getHeight(), tall);
+}
+
+TEST(GraphEditorKeyJacks, TheCardShrinksBackAsItsKeysAreUnplugged) {
+    KeyJackRig rig;
+    const int resting = rig.card()->getHeight();
+    for (int key = 0; key < ParametricEQModule::kNumKeys; ++key)
+        rig.plug(key);
+    EXPECT_GT(rig.card()->getHeight(), resting);
+    for (int key = ParametricEQModule::kNumKeys; --key >= 0;)
+        rig.unplug(key);
+    EXPECT_EQ(rig.card()->getHeight(), resting);
 }
 
 TEST(GraphEditorKeyJacks, TheCardGrowsSoNoJackSitsUnderItsControls) {

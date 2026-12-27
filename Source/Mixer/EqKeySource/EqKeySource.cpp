@@ -33,26 +33,43 @@ bool isBandListeningTo(const ParametricEQModule& eq, int key, int exceptBand) {
     return false;
 }
 
-/** The cables of one send slot, split by whether they land on key `key` of `eq`. */
+/** The cables of one send slot, macro ports followed: those only the way to key `key` of `eq` uses, and how many ends
+ * the slot reaches besides it. */
 struct SlotCables {
     std::vector<Connection> onKey;
     int elsewhere = 0;
 };
 
+/** Follows `conn` to every end it reaches (a port's cable may fan out, as to both EQs once a track was duplicated) and
+ *  returns whether all of them are the key; if so, `conn` joins `found.onKey`. */
+bool followToKey(juce::AudioProcessorGraph& graph, const ConnectionIndex& cables, const Connection& conn, NodeID eq,
+                 int key, SlotCables& found, int depth = 0) {
+    std::vector<Connection> onward;
+    if (depth < 16 && isMacroPortNode(processorFor(graph, conn.destination.nodeID)))
+        for (const auto& next : cables.outOf(conn.destination.nodeID))
+            if (next.source.channelIndex == conn.destination.channelIndex)
+                onward.push_back(next);
+    bool onlyKey = true;
+    if (onward.empty()) {
+        const auto* module = eqAt(graph, eq);
+        onlyKey = conn.destination.nodeID == eq && module != nullptr &&
+                  module->sidechainKeyIndexOf(conn.destination.channelIndex) == key;
+        found.elsewhere += onlyKey ? 0 : 1;
+    }
+    for (const auto& next : onward)
+        onlyKey = followToKey(graph, cables, next, eq, key, found, depth + 1) && onlyKey;
+    if (onlyKey)
+        found.onKey.push_back(conn);
+    return onlyKey;
+}
+
 SlotCables slotCablesOf(juce::AudioProcessorGraph& graph, const ConnectionIndex& cables, NodeID strip, int slot,
                         NodeID eq, int key) {
     SlotCables found;
-    const auto* module = eqAt(graph, eq);
-    for (const auto& conn : cables.outOf(strip)) {
-        if (conn.source.channelIndex != ChannelStripModule::sendLeftChannel(slot) &&
-            conn.source.channelIndex != ChannelStripModule::sendRightChannel(slot))
-            continue;
-        const auto pin = resolveThroughPorts(graph, cables, conn.destination);
-        if (pin.nodeID == eq && module != nullptr && module->sidechainKeyIndexOf(pin.channelIndex) == key)
-            found.onKey.push_back(conn);
-        else
-            ++found.elsewhere;
-    }
+    for (const auto& conn : cables.outOf(strip))
+        if (conn.source.channelIndex == ChannelStripModule::sendLeftChannel(slot) ||
+            conn.source.channelIndex == ChannelStripModule::sendRightChannel(slot))
+            followToKey(graph, cables, conn, eq, key, found);
     return found;
 }
 
