@@ -13,7 +13,6 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -316,7 +315,7 @@ void MainComponent::newPatch() {
     committedTransport_.songKey.reset();
     pendingTransport_.songKey.reset();
     // ...and starts with Master pinned right and nothing hidden; the reconcile below rebuilds the mixer.
-    bottomDock.getMixerPanel().getViewDoc() = synth::MixerViewDoc::forNewProject();
+    bottomDock.resetMixerView();
     aiChatComponent.getKnowledgeStore().loadProjectDoc(
         {}); // a new song has no notes of its own and Knowledge is on for it
     reconcileTimelineAfterGraphChange();
