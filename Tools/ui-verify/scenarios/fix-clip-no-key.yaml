@@ -3,6 +3,7 @@
 # makes it the song's key too.
 record: true
 steps:
+  - look: {motion: full}
   - copyFixture: {name: fix-clip-no-key.agsproj}
   - openProject: {path: "${SCRATCH}/fix-clip-no-key.agsproj"}
   - wait: {}

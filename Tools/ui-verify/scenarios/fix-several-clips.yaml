@@ -3,6 +3,7 @@
 record: true
 save_project: fix several clips
 steps:
+  - look: {motion: full}
   - copyFixture: {name: fix-several-clips.agsproj}
   - openProject: {path: "${SCRATCH}/fix-several-clips.agsproj"}
   - wait: {}
@@ -21,9 +22,7 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 1, name: fix-3-clips-menu}
   - screenshot: {id: screen, name: 1-fix-3-clips}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
+  - hover: {id: "All fixes, and fit to key"}
   - key: {keys: return}
   - expect: {id: toastState, message: "Fixed 2 clips. Skipped 1 drum clip.", within_ms: 3000}
   - expect: {id: timelineClipPitches, clipPitches: {differsFrom: sung}, within_ms: 2000}

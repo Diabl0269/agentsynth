@@ -2,6 +2,7 @@
 # Functions lit, straight after the new track and clip have eased in.
 record: true
 steps:
+  - look: {motion: full}
   - copyFixture: {name: hum-messy.agsproj}
   - openProject: {path: "${SCRATCH}/hum-messy.agsproj"}
   - wait: {}

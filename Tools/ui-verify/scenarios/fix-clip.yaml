@@ -9,6 +9,7 @@
 record: true
 save_project: fix clip
 steps:
+  - look: {motion: full}
   - copyFixture: {name: fix-clip.agsproj}
   - openProject: {path: "${SCRATCH}/fix-clip.agsproj"}
   - wait: {}
@@ -35,14 +36,14 @@ steps:
   - mark: {check: 2, name: fit-dashes}
   - screenshot: {name: 3-fit-dashes}
   - slow_motion: {factor: 3}
-  - glide: {name: fit-press, frames: 40, do: {click: {id: pianoRollQuantisePitchChip}}}
+  - glide: {name: fit-press, frames: 40, crop: {x: 600, y: 250, w: 640, h: 120}, do: {click: {id: pianoRollQuantisePitchChip}}}
   - slow_motion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, litFixes: "quantise,functions", notePitches: {differsFrom: sung}, within_ms: 3000}
   - mark: {check: 2, name: fitted}
   - screenshot: {name: 4-fitted}
   - slow_motion: {factor: 3}
-  - glide: {name: fit-undo, frames: 40, do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
+  - glide: {name: fit-undo, frames: 40, crop: {x: 600, y: 250, w: 640, h: 120}, do: {key: {keys: cmd+z, target: timelinePianoRoll}}}
   - slow_motion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, litFixes: "quantise,fit,functions", notePitches: {remembered: sung}, within_ms: 3000}
