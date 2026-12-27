@@ -552,7 +552,9 @@ driving nothing.
 with the selected module's own on-card parameter order (`ModuleComponent::collectPickCandidates`'s
 registry order, the same list the pick-target overlay reads, filtered to parameter candidates whose
 component is actually on screen). Bank control *i* drives on-card parameter *i*; a bank with more
-controls than the module has parameters leaves the extra ones idle, and vice versa.
+controls than the module has parameters leaves the extra ones idle, and vice versa. The bank itself does not page. The
+[Launch Control XL 3's Control mode](midi-remote-launch-control-xl3.md#control-mode) runs the same list in the same
+order, sixteen a page; while its Mixer or Control mode runs, the bank's bindings on that device stand aside.
 
 **The app layer polls the canvas selection, not the other way round.** `MidiLearnController`
 already runs a 200 ms `UiWatcher` timer for a learn's silent timeout; a second, always-running

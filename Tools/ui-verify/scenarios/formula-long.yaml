@@ -1,0 +1,41 @@
+# Feature: a formula can be thousands of characters long. The card shows how it starts, the box all of it: the field
+# grows line by line and then scrolls, Return still uses the formula, and the whole text is saved.
+#
+# What a user does: opens a project whose Wavetable plays a formula of 420 sines, opens the Formula box from its Table
+# menu, replaces the text with a short formula and types on until the field has grown, uses it, and undoes.
+settings:
+  themeId: warm
+record: true
+motion: true
+save_project: formula long
+steps:
+  - openProject: {path: "${FIXTURES}/long-formula.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Formula, within_ms: 10000}
+  - screenshot: {id: screen, name: card}
+  - mark: {check: 1, name: card-shows-the-start}
+  - click: {id: "card:Wavetable > wavetableTable"}
+  - wait: {settleMs: 600}
+  - key: {keys: down}   # from the ticked row, the formula that plays, to Formula...
+  - key: {keys: return, instant: "only the focus ring moves here; the box fades in as its own window"}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - screenshot: {id: screen, name: box-full}
+  - mark: {check: 2, name: field-scrolls}
+  - key: {keys: cmd+a}
+  - type: {text: "sin(pi*x)"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: box-one-line}
+  - type: {text: "+0.5*sin(2*pi*x+w)+0.3*sin(3*pi*x+w)+0.2*sin(4*pi*x+w)+0.1*sin(5*pi*x+w)"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: box-grown}
+  - mark: {check: 3, name: field-grows}
+  - expect: {id: formulaField, hasFocus: true}   # so a box that stays open below did get the Return
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, exists: false, within_ms: 3000}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Formula, within_ms: 3000}
+  - screenshot: {id: screen, name: undone}
+  - mark: {check: 4, name: undo-brings-the-long-one-back}

@@ -439,3 +439,23 @@ TEST_F(LaunchControlPanelTest, WithoutTheSurfacesItReadsLikeAnyOtherController) 
     EXPECT_TRUE(jobNote().isEmpty());
     panel_.setSurfaceController(surfaces_.get());
 }
+
+TEST_F(LaunchControlPanelTest, ControlModeNamesTheSelectedModulesSettingsAndChangesThemInPlace) {
+    juce::AudioProcessorGraph::NodeID chosen;
+    surfaces_->hooks.selectedModule = [&chosen] { return chosen; };
+    surfaces_->hooks.describeModule = [](juce::AudioProcessorGraph::NodeID) {
+        return std::optional<SurfaceModule>(SurfaceModule{"Kick", juce::Colours::orange, {{"gain", -1}, {"pan", -1}}});
+    };
+    cc(7, 30, 2);
+    const auto* first = &cell(0);
+    EXPECT_EQ(first->getAssignmentLabelForTest(), "-");
+    EXPECT_TRUE(cell(0).describeForScreenReader().contains("nothing to do")) << "a dark knob reads as any resting one";
+
+    chosen = strips_[0]->nodeID;
+    surfaces_->drain();
+    panel_.refreshActivity();
+    EXPECT_EQ(&cell(0), first) << "the cell is kept, so it cross-fades";
+    EXPECT_EQ(cell(0).getAssignmentLabelForTest(),
+              findParameterByID(strips_[0]->getProcessor(), "gain")->getName(lcxl::kScreenTextLength));
+    EXPECT_EQ(cell(2).getAssignmentLabelForTest(), "-") << "past the module's last setting";
+}
