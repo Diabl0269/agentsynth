@@ -446,17 +446,27 @@ TEST_F(TakeCompDocTest, AfterATempoChangeOnlyWhatStillPlaysTheSameMomentIsLit) {
     EXPECT_EQ(lit(0), (std::vector<LitSpan>{{4.0, 8.0}})) << "and back at the old tempo it is lit again";
 }
 
-// The take and the track hold the same audio, so wherever the bars go they must still read the same place in the file.
-TEST_F(TakeCompDocTest, MovingASectionUnderAChangingTempoKeepsTheTakesInStepWithTheTrack) {
-    record();
+// Moves sections over a take that runs past their edges. The take and the track hold the same audio, so wherever the
+// bars go both must still read the same place in the file, and nothing of the take may go missing.
+void expectTheTakeMovesWithItsTrack(double bpmAfterBeatOne, SectionDropMode mode, bool group) {
+    SCOPED_TRACE(testing::Message() << bpmAfterBeatOne << " bpm, mode " << (int)mode << (group ? ", two" : ", one"));
+    TimelineDoc doc;
+    const auto track = doc.addTrack(TrackKind::Audio, "Vox");
+    ASSERT_TRUE(addTakes(doc, track, fourPasses(), {kSpb}));
     TempoChangeList changes;
     changes.items[0].bar = 1;
-    changes.items[0].bpm = 60.0;
+    changes.items[0].bpm = bpmAfterBeatOne;
     changes.count = 1;
     const TempoMapData map(120.0, 1, 4, changes);
     const SongTempo song{kSpb, &map};
-    ASSERT_TRUE(doc.makeSection(1.0, 3.0, "Verse", 0xff808080, song).isValid());
-    ASSERT_TRUE(doc.movePlacement(doc.getPlacements().back().id, 3.0, SectionDropMode::MakeRoom, song));
+    ASSERT_TRUE(doc.makeSection(1.0, 2.0, "Verse", 0xff808080, song).isValid());
+    ASSERT_TRUE(doc.makeSection(2.0, 3.0, "Chorus", 0xff808080, song).isValid());
+    std::vector<PlacementId> ids;
+    for (const auto& placement : doc.getPlacements())
+        ids.push_back(placement.id);
+    if (!group)
+        ids.pop_back();
+    ASSERT_TRUE(doc.movePlacementsTogether(ids, 4.0, mode, song));
 
     const auto fileSecondsAt = [&](const std::vector<Clip>& clips, double beat) {
         for (const auto& clip : clips)
@@ -464,9 +474,15 @@ TEST_F(TakeCompDocTest, MovingASectionUnderAChangingTempoKeepsTheTakesInStepWith
                 return clip.sourceStartSeconds + clipSecondsBetween(clip, clip.startBeat, beat, song);
         return -1.0;
     };
-    for (double beat = 0.5; beat < 8.0; beat += 1.0) {
-        const double onTrack = fileSecondsAt(vox().clips, beat);
-        EXPECT_GE(onTrack, 0.0) << beat;
-        EXPECT_NEAR(fileSecondsAt(vox().takeLanes.at(3).clips, beat), onTrack, 1.0e-9) << beat;
-    }
+    const auto& vox = *doc.getTrack(track);
+    EXPECT_GE(fileSecondsAt(vox.clips, 4.5), 0.0) << "the moved bar plays";
+    for (double beat = 0.5; beat < 8.0; beat += 1.0)
+        EXPECT_NEAR(fileSecondsAt(vox.takeLanes.at(3).clips, beat), fileSecondsAt(vox.clips, beat), 1.0e-9) << beat;
+}
+
+TEST(TakeCompSectionTest, AMovedSectionCarriesItsPartOfATakeThatRunsPastItsEdges) {
+    for (const double bpm : {120.0, 60.0})
+        for (const auto mode : {SectionDropMode::MakeRoom, SectionDropMode::Cover})
+            for (const bool group : {false, true})
+                expectTheTakeMovesWithItsTrack(bpm, mode, group);
 }

@@ -49,21 +49,35 @@ void TimelineDoc::removePlacementsOverlapping(double startBeat, double endBeat, 
 
 namespace {
 
+void collectCrossing(const std::vector<Clip>& clips, double beat, std::vector<ClipId>& out) {
+    for (const auto& clip : clips)
+        if (clip.startBeat < beat && clip.startBeat + clip.lengthBeats > beat)
+            out.push_back(clip.id);
+}
+
+// Making a section cuts the clips that play at its edges but leaves the takes whole, so a take can run past the bars a
+// move is about to lift: its part inside them has to be a clip of its own to go along.
+void cutTakesAtEdges(TimelineDoc& doc, double startBeat, double endBeat, const SongTempo& song) {
+    for (const double beat : {startBeat, endBeat}) {
+        std::vector<ClipId> crossing;
+        for (const auto& track : doc.getTracks())
+            for (const auto& lane : track.takeLanes)
+                collectCrossing(lane.clips, beat, crossing);
+        for (const auto id : crossing)
+            splitClipAtSongBeat(doc, id, beat, song);
+    }
+}
+
 // Under a changing tempo, a move that takes bars out before it opens room would measure the second cut where the clip
 // has already landed, so that cut is made first, at the beat it sits on now.
 void splitBeforeMoving(TimelineDoc& doc, double beat, const SongTempo& song) {
     if (!song.varies())
         return;
     std::vector<ClipId> crossing;
-    const auto collect = [&](const std::vector<Clip>& clips) {
-        for (const auto& clip : clips)
-            if (clip.startBeat < beat && clip.startBeat + clip.lengthBeats > beat)
-                crossing.push_back(clip.id);
-    };
     for (const auto& track : doc.getTracks()) {
-        collect(track.clips);
+        collectCrossing(track.clips, beat, crossing);
         for (const auto& lane : track.takeLanes)
-            collect(lane.clips);
+            collectCrossing(lane.clips, beat, crossing);
     }
     for (const auto id : crossing)
         splitClipAtSongBeat(doc, id, beat, song);
@@ -280,13 +294,14 @@ bool TimelineDoc::movePlacement(PlacementId id, double newStartBeat, SectionDrop
     const SectionPlacement old = *found;
     const double length = sectionLength(old.section);
     const double oldEnd = old.startBeat + length;
-    const auto content = contentOf(old.startBeat, length);
 
     // `newStartBeat` is the start the block has AFTER the move, in the layout the user sees while dragging (the strip's
     // sectionstrip::planSectionDrop): with make-room its old bars close up first, so a later target is already counted
     // without them.
     SectionEditScope scope(*this);
     beginSectionEdit();
+    cutTakesAtEdges(*this, old.startBeat, oldEnd, song);
+    const auto content = contentOf(old.startBeat, length);
     const double target = newStartBeat;
     if (mode == SectionDropMode::MakeRoom) {
         splitBeforeMoving(*this, target < old.startBeat ? target : target + length, song);
@@ -357,10 +372,11 @@ bool TimelineDoc::moveSpanTogether(const std::vector<SectionPlacement>& members,
     for (const auto& marker : markers)
         if (marker.beat >= firstStart && marker.beat < end && !inMember(marker.beat))
             between.push_back(marker);
-    const auto content = contentOf(firstStart, span);
 
     SectionEditScope scope(*this);
     beginSectionEdit();
+    cutTakesAtEdges(*this, firstStart, end, song);
+    const auto content = contentOf(firstStart, span);
     splitBeforeMoving(*this, landingBeat < firstStart ? landingBeat : landingBeat + span, song);
     deleteTime(firstStart, end, song); // takes every placement in the span with it; the sections stay alive
     insertTime(landingBeat, span, song);
@@ -398,13 +414,15 @@ bool TimelineDoc::movePlacementsTogether(const std::vector<PlacementId>& ids, do
     if (mode == SectionDropMode::MakeRoom)
         return moveSpanTogether(members, landingBeat, song);
 
+    SectionEditScope scope(*this);
+    beginSectionEdit();
     std::vector<PlacementContent> contents;
     const double firstStart = members.front().startBeat;
     for (const auto& member : members)
+        cutTakesAtEdges(*this, member.startBeat, member.startBeat + sectionLength(member.section), song);
+    for (const auto& member : members)
         contents.push_back(contentOf(member.startBeat, sectionLength(member.section)));
 
-    SectionEditScope scope(*this);
-    beginSectionEdit();
     for (const auto& member : members) {
         const double end = member.startBeat + sectionLength(member.section);
         deleteRowRange(allRows(), member.startBeat, end, false, song);

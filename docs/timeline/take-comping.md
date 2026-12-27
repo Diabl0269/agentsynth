@@ -67,7 +67,7 @@ The panel's tiles are **Play as grains**, **Looped instrument**, **Cut into slic
 
 ## Limits
 
-Lanes belong to the track. Duplicating a track copies them; a section copies only what plays, a section that moves carries its lane clips along, and inserting or deleting time shifts lanes with the song.
+Lanes belong to the track. Duplicating a track copies them; a section copies only what plays, a section that moves carries its lane clips along (a take that runs past its edges is cut there first), and inserting or deleting time shifts lanes with the song.
 
 ## Punch
 
