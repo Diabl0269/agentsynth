@@ -1,5 +1,6 @@
-// Concern: M, S, Arm and Monitor on a track row when several tracks are selected -- the clicked row's new state for
-// every selected track (never a toggle of each), as ONE undo step.
+// Concern: M, S, Arm and Monitor on a track row when several tracks are selected, as ONE undo step: the clicked row's
+// new state for every selected track, or (the Settings choice) a press on the clicked track alone and a key flipping
+// each selected track.
 #include "TimelineTrackHeaderComponent.h"
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Assistant/AskSynthyMenu.h"
@@ -41,7 +42,7 @@ bool TimelineTrackHeaderComponent::handleTrackClipboardKey(const juce::KeyPress&
     if (host_ == nullptr)
         return false;
     if (matchesAction(key, "timelineCopyFocusedTracks", kCopyTracksKey)) {
-        const auto targets = bulkTargets();
+        const auto targets = bulkTargets(true);
         if (targets.size() > 1) {
             host_->copyTracks(targets);
             return true;
@@ -54,39 +55,45 @@ bool TimelineTrackHeaderComponent::handleTrackClipboardKey(const juce::KeyPress&
     return false;
 }
 
-std::vector<synth::TrackId> TimelineTrackHeaderComponent::bulkTargets() const {
-    return host_ != nullptr ? host_->tracksActedOnBy(trackId_) : std::vector<synth::TrackId>{trackId_};
+std::vector<synth::TrackId> TimelineTrackHeaderComponent::bulkTargets(bool fromKey) const {
+    if (host_ == nullptr || (!fromKey && host_->trackButtonsActOnClickedOnly()))
+        return {trackId_};
+    return host_->tracksActedOnBy(trackId_);
 }
 
-void TimelineTrackHeaderComponent::toggleMuted() {
-    const auto targets = bulkTargets();
+void TimelineTrackHeaderComponent::toggleMuted(bool fromKey) {
+    const auto targets = bulkTargets(fromKey);
     if (targets.size() < 2) {
         toggleMutedOne();
         return;
     }
-    host_->performTrackGroupEdit([this, &targets] {
+    const bool each = host_->trackButtonsActOnClickedOnly();
+    host_->performTrackGroupEdit([this, &targets, each] {
         toggleMutedOne();
         const bool muted = trackSwitchState(doc_, linkSurface(), trackId_, TrackSwitch::Mute);
         for (const auto id : targets)
             if (id != trackId_)
-                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Mute, muted,
+                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Mute,
+                               each ? !trackSwitchState(doc_, linkSurface(), id, TrackSwitch::Mute) : muted,
                                [this](const std::function<void()>& edit) { performEdit(edit); });
     });
     refreshFromDoc(); // a linked strip's state is not a doc change: nothing else tells the rows
 }
 
-void TimelineTrackHeaderComponent::toggleSoloed() {
-    const auto targets = bulkTargets();
+void TimelineTrackHeaderComponent::toggleSoloed(bool fromKey) {
+    const auto targets = bulkTargets(fromKey);
     if (targets.size() < 2) {
         toggleSoloedOne();
         return;
     }
-    host_->performTrackGroupEdit([this, &targets] {
+    const bool each = host_->trackButtonsActOnClickedOnly();
+    host_->performTrackGroupEdit([this, &targets, each] {
         toggleSoloedOne();
         const bool soloed = trackSwitchState(doc_, linkSurface(), trackId_, TrackSwitch::Solo);
         for (const auto id : targets)
             if (id != trackId_)
-                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Solo, soloed,
+                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Solo,
+                               each ? !trackSwitchState(doc_, linkSurface(), id, TrackSwitch::Solo) : soloed,
                                [this](const std::function<void()>& edit) { performEdit(edit); });
     });
     refreshFromDoc();
@@ -120,26 +127,32 @@ void TimelineTrackHeaderComponent::toggleSoloedOne() {
     performEdit([this, next] { doc_.setTrackSoloed(trackId_, next); });
 }
 
-void TimelineTrackHeaderComponent::toggleArmed() {
+void TimelineTrackHeaderComponent::toggleArmed(bool fromKey) {
     const auto* t = track();
     if (t == nullptr || t->kind == synth::TrackKind::Folder)
         return;
     const bool next = !t->armed;
-    onEachTarget(host_, bulkTargets(), [this, next](synth::TrackId id) {
-        setTrackSwitch(doc_, nullptr, id, TrackSwitch::Arm, next,
+    const bool each = host_ != nullptr && host_->trackButtonsActOnClickedOnly();
+    onEachTarget(host_, bulkTargets(fromKey), [this, next, each](synth::TrackId id) {
+        setTrackSwitch(doc_, nullptr, id, TrackSwitch::Arm,
+                       each ? !trackSwitchState(doc_, nullptr, id, TrackSwitch::Arm) : next,
                        [this](const std::function<void()>& edit) { performEdit(edit); });
     });
 }
 
 // Monitor is an audio track's own: other selected kinds are left alone.
-void TimelineTrackHeaderComponent::toggleMonitor() {
+void TimelineTrackHeaderComponent::toggleMonitor(bool fromKey) {
     const auto* t = track();
     if (t == nullptr || t->kind != synth::TrackKind::Audio)
         return;
-    const auto next = nextMonitorMode(t->monitorMode);
-    onEachTarget(host_, bulkTargets(), [this, next](synth::TrackId id) {
+    const auto shared = nextMonitorMode(t->monitorMode);
+    const bool each = host_ != nullptr && host_->trackButtonsActOnClickedOnly();
+    onEachTarget(host_, bulkTargets(fromKey), [this, shared, each](synth::TrackId id) {
         const auto* other = doc_.getTrack(id);
-        if (other != nullptr && other->kind == synth::TrackKind::Audio && other->monitorMode != next)
+        if (other == nullptr || other->kind != synth::TrackKind::Audio)
+            return;
+        const auto next = each ? nextMonitorMode(other->monitorMode) : shared;
+        if (other->monitorMode != next)
             performEdit([this, id, next] { doc_.setTrackMonitorMode(id, next); });
     });
 }

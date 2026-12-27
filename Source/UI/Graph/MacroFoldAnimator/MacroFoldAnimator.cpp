@@ -182,6 +182,19 @@ std::optional<juce::Rectangle<int>> MacroFoldAnimator::expandOutlineFor(const ju
     return std::nullopt;
 }
 
+// The arrow turns as the border travels between the closed card and the open macro.
+float MacroFoldAnimator::openness(const Live& live) const noexcept {
+    const double ms = localMs(live);
+    if (ms < 0.0)
+        return live.plan.collapsing ? 1.0f : 0.0f;
+    return 1.0f - live.timeline.outlineToCard(ms);
+}
+
+std::optional<float> MacroFoldAnimator::opennessFor(const juce::String& macroId) const {
+    const auto* live = reduced_ ? nullptr : liveFor(macroId);
+    return live != nullptr && !live->plan.collapsing ? std::optional<float>(openness(*live)) : std::nullopt;
+}
+
 juce::Rectangle<float> MacroFoldAnimator::nestedRectFor(const juce::String& macroId) const {
     for (const auto& live : lives_)
         for (size_t i = 0; i < live.plan.modules.size(); ++i)
@@ -362,6 +375,10 @@ void MacroFoldAnimator::paint(juce::Graphics& g) const {
                 hooks_.paintCable(g, drawn.cable, drawn.alpha);
         for (size_t i = 0; i < live.plan.modules.size(); ++i)
             paintModule(g, live, i);
+        // On top, where the card's own arrow takes over. A nested macro ends as a small box with no arrow.
+        if (live.plan.collapsing && hooks_.paintFoldArrow)
+            hooks_.paintFoldArrow(g, live.plan.macroId, outline(live), openness(live),
+                                  live.plan.cardComp != nullptr ? 1.0f - handover(live) : openness(live));
     }
 }
 

@@ -495,59 +495,8 @@ void ModuleComponent::applyHeaderButtonIcons() {
 }
 
 void ModuleComponent::refreshWaveformComboIcons() {
-    using synth::theme::AppLookAndFeel;
-    using synth::theme::Icon;
-
-    auto* lf = dynamic_cast<AppLookAndFeel*>(&getLookAndFeel());
-    // Headless / no themed LnF: nothing to refresh.
-    if (lf == nullptr)
-        return;
-
-    const Icon kIcons[4] = {Icon::WaveformSine, Icon::WaveformSquare, Icon::WaveformSaw, Icon::WaveformTriangle};
-    const juce::StringArray kChoices{"Sine", "Square", "Saw", "Triangle"};
-
-    for (auto* combo : comboBoxes) {
-        // Detect waveform combos by the same 4-element choice set used in createControls().
-        // We probe the root menu: it must have exactly 4 items with the right IDs and text.
-        const juce::PopupMenu* root = combo->getRootMenu();
-        if (root == nullptr)
-            continue;
-
-        // Count items and check texts match the waveform set.
-        bool isWaveform = true;
-        int itemCount = 0;
-        {
-            juce::PopupMenu::MenuItemIterator it(*root, false);
-            while (it.next()) {
-                const auto& item = it.getItem();
-                if (itemCount >= 4 || item.text != kChoices[itemCount]) {
-                    isWaveform = false;
-                    break;
-                }
-                ++itemCount;
-            }
-            if (itemCount != 4)
-                isWaveform = false;
-        }
-        if (!isWaveform)
-            continue;
-
-        // Save the current selection BEFORE rebuilding so we can restore it.
-        const int savedId = combo->getSelectedId();
-
-        // Rebuild the root menu items with freshly tinted icon clones.
-        // getRootMenu() returns a const pointer; clear via the combo's non-const accessor.
-        combo->clear(juce::dontSendNotification);
-        for (int i = 0; i < 4; ++i) {
-            std::unique_ptr<juce::Drawable> icon = lf->getIcon(kIcons[i]); // may be nullptr in headless
-            combo->getRootMenu()->addItem(i + 1, kChoices[i], true, false, std::move(icon));
-        }
-
-        // Restore selection without notifying listeners — the ComboBoxParameterAttachment
-        // is NOT disturbed (it listens on parameterValueChanged, not on the combo's onChange
-        // when dontSendNotification is passed), so no spurious parameter change fires.
-        combo->setSelectedId(savedId, juce::dontSendNotification);
-    }
+    for (auto* combo : comboBoxes)
+        synth::CardBody::retintWaveformItems(*combo, getLookAndFeel());
 }
 
 void ModuleComponent::applyKeyboardThemeColours() {

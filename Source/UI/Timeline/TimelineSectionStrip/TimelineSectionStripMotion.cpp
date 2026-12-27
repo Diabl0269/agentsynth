@@ -271,9 +271,10 @@ void TimelineSectionStrip::paintBlockDrag(juce::Graphics& g) const {
     const juce::Font countFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain));
     const float alpha = dragGhostAlpha();
     // While it settles, the ghost turns into the block it hands over to: the lifted look (shadow, raise, outline) goes
-    // with the lift, and the at-rest look (the selection outline, the focus ring on the anchor) comes in with it, so
-    // the frame where the real block takes over is the same picture.
-    const float rest = blockDragging_ ? 0.0f : 1.0f - lift;
+    // with the lift, and the at-rest look (the selected look, the focus ring on the anchor) comes in with it, so
+    // the frame where the real block takes over is the same picture. The selected look leaves the same way, as the
+    // block is picked up.
+    const float rest = 1.0f - lift;
     const bool landsSelected = !settlingIds_.empty();
     // The ring goes on the ghost of the block that will be the anchor: a copy's anchor is the copy of the pressed
     // block.
@@ -285,16 +286,14 @@ void TimelineSectionStrip::paintBlockDrag(juce::Graphics& g) const {
         const auto rect = at.translated(0.0f, -kLiftRaisePx * lift);
         juce::DropShadow(juce::Colours::black.withAlpha(0.35f * lift), 4, {0, 2})
             .drawForRectangle(g, rect.toNearestInt());
-        paintBlock(g, block, rect, alpha, nameFont, countFont);
+        const bool selected = landsSelected || isPlacementSelected(block.id);
+        paintBlock(g, block, rect, alpha, nameFont, countFont, false, selected ? rest : 0.0f);
         g.setColour((dragCopy_ ? colors.accent : colors.border).withAlpha(alpha * (blockDragging_ ? 1.0f : lift)));
         g.drawRect(rect, 1.0f);
-        if (rest <= 0.0f || !(landsSelected || isPlacementSelected(block.id)))
+        if (blockDragging_ || rest <= 0.0f || !selected || !anchor)
             return;
         g.beginTransparencyLayer(rest);
-        g.setColour(colors.accent);
-        g.drawRect(rect.expanded(1.0f), 2.0f);
-        if (anchor)
-            paintFocusRing(g, rect.expanded(3.0f), *this);
+        paintFocusRing(g, rect.expanded(3.0f), *this);
         g.endTransparencyLayer();
     };
     // The other members of a group drag ride beside the pressed one, which is drawn last, on top while it is held.

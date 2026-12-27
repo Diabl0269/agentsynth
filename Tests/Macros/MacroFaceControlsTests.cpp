@@ -255,14 +255,15 @@ TEST(MacroFaceControls, ArrowsReachTheFoldedCardAndReturnAndTabWalkItsFace) {
     EXPECT_TRUE(p.editor->getMacroController().isMacroSelected(p.macroId));
     ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::returnKey), handled, error));
     const auto stops = p.card()->getFaceKeyboardControls();
-    ASSERT_EQ(stops.size(), 6u) << "four controls, the Poly switch and the Edit button";
+    ASSERT_EQ(stops.size(), 7u) << "four controls, the Poly switch, the Edit button and the fold arrow";
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), stops.front());
     for (size_t i = 1; i < stops.size(); ++i) {
         ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::tabKey), handled, error));
         EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), stops[i]) << "stop " << i;
     }
     EXPECT_EQ(stops[4], p.polyPill());
-    EXPECT_EQ(stops.back(), p.card()->getEditButton()) << "Edit comes last, so Return still lands on the first control";
+    EXPECT_EQ(stops[5], p.card()->getEditButton()) << "the header comes last, so Return still lands on a control";
+    EXPECT_EQ(stops.back(), p.card()->getFoldButton());
     ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::escapeKey), handled, error));
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), p.editor.get());
 }
@@ -552,7 +553,7 @@ TEST(MacroFaceControls, TheFacedCardShowsAnEditButtonThatOpensEditLayoutLikeTheM
     EXPECT_NE(p.layoutEditor(), nullptr) << "the on-card editor is open over the face";
 }
 
-TEST(MacroFaceControls, TheEditButtonIsGoneWithTheFaceAndTheChevronSaysWhatItOpens) {
+TEST(MacroFaceControls, TheEditButtonIsGoneWithTheFaceAndTheArrowSaysWhatItOpens) {
     FaceControls p;
     ASSERT_TRUE(p.loaded);
     p.editor->getMacros().setFace(p.macroId, std::nullopt);
@@ -561,11 +562,9 @@ TEST(MacroFaceControls, TheEditButtonIsGoneWithTheFaceAndTheChevronSaysWhatItOpe
     EXPECT_EQ(p.card()->getEditButton(), nullptr) << "a plain folded macro has no face to edit";
     EXPECT_EQ(p.card()->findChildWithID("editFace"), nullptr);
 
-    const auto chevron = p.card()->getExpandButtonBoundsForTest().getCentre();
-    p.card()->mouseMove(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), chevron, {}, 0.0f, 0.0f,
-                                         0.0f, 0.0f, 0.0f, p.card(), p.card(), juce::Time::getCurrentTime(), chevron,
-                                         juce::Time::getCurrentTime(), 0, false));
-    EXPECT_EQ(p.card()->getTooltip(), "Show the modules inside");
+    ASSERT_NE(p.card()->getFoldButton(), nullptr);
+    EXPECT_EQ(p.card()->getFoldButton()->getTooltip(), "Show the modules inside");
+    EXPECT_EQ(p.card()->getFoldButton()->getTitle(), "Show the modules inside");
 }
 
 TEST(MacroFaceControls, TheEKeyOnTheFacedCardOpensEditLayout) {

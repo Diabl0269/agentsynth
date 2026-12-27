@@ -3,6 +3,7 @@
 // and mutes what they replace. The null test proves the point of the feature: the rendered track is not heard
 // differently from the source it replaces.
 
+#include "../../Timeline/AudioClipPlaybackRig.h"
 #include "../../Timeline/TakeFileTestHelpers.h"
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
@@ -272,6 +273,34 @@ TEST_F(RenderToAudioTest, AddsTheTrackRightBelowItsSourceAsOneUndoStep) {
     EXPECT_EQ(doc.getTracks().size(), 2u);
     EXPECT_EQ(doc.getTrack(lead)->clips.size(), 3u);
     EXPECT_EQ(stripCount(), strips + 1);
+}
+
+// Regression test for FRO3333: the source was split at the render's average tempo, so what was left read the wrong
+// audio.
+TEST_F(RenderToAudioTest, UnderATempoChangeTheSourceKeepsItsAudioAroundTheRender) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    auto& transport = mc->getAudioEngine().getTransport();
+    ASSERT_TRUE(transport.setTimeSignature(1, 4)); // one beat a bar, so the change can fall on beat 1
+    synth::TempoChangeList changes;
+    changes.items[0].bar = 1;
+    changes.items[0].bpm = 60.0;
+    changes.count = 1;
+    ASSERT_TRUE(transport.setTempoChanges(changes));
+    mc->simulateAddAudioTrackClick();
+    auto& doc = mc->getTimelineDoc();
+    const auto track = doc.getTracks().back().id;
+    const auto wav = bundleDir.getSiblingFile(bundleDir.getFileName() + "_tempo.wav");
+    recordingsToClean.push_back(wav);
+    ASSERT_TRUE(audio_clip_rig::writeSourceWav(wav, 6 * (juce::int64)audio_clip_rig::kSampleRate));
+    mc->importAudioFileToClipForTest(track, 0.0, wav);
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u);
+    ASSERT_TRUE(doc.resizeClip(doc.getTrack(track)->clips.front().id, 5.0));
+
+    ASSERT_TRUE(render({{track, 2.0, 3.0}})) << status();
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 3u);
+    for (const auto& clip : doc.getTrack(track)->clips)
+        EXPECT_NEAR(clip.sourceStartSeconds, transport.getTempoMap().secondsFromBeat(clip.startBeat), 1.0e-9)
+            << "beat " << clip.startBeat;
 }
 
 TEST_F(RenderToAudioTest, ADropPutsTheRenderOnThatAudioTrackAsOneUndoStep) {

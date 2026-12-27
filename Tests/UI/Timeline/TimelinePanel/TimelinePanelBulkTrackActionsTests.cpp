@@ -10,6 +10,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TrackButtonsWords.h"
 
 namespace {
 
@@ -412,4 +413,57 @@ TEST_F(BulkTrackSwitchesTest, MonitorSetsEverySelectedAudioTrackToTheActedRowsNe
         << "the audio tracks take row 1's new mode, the MIDI track has no monitor";
     ASSERT_TRUE(mc->getUndoManager().undo());
     EXPECT_EQ(monitors(), before);
+}
+
+// "Track buttons with several tracks selected: Change only the clicked track" (Settings > Preferences > Timeline).
+class ClickedOnlyTrackButtonsTest : public BulkTrackSwitchesTest {
+protected:
+    void SetUp() override {
+        BulkTrackSwitchesTest::SetUp();
+        settings().setValue(synth::ui::kTrackButtonsClickedOnlyKey, true);
+    }
+    void TearDown() override {
+        settings().removeValue(synth::ui::kTrackButtonsClickedOnlyKey);
+        BulkTrackSwitchesTest::TearDown();
+    }
+    juce::PropertiesFile& settings() { return *mc->getAppPropertiesForTest().getUserSettings(); }
+    std::vector<bool> mutes() {
+        std::vector<bool> out;
+        for (const auto& t : doc().getTracks())
+            out.push_back(t.muted);
+        return out;
+    }
+};
+
+TEST_F(ClickedOnlyTrackButtonsTest, APressChangesTheClickedTrackAloneAndAKeyFlipsEachSelectedTrack) {
+    addTracks(4);
+    select({1, 2, 3});
+
+    clickArm(2);
+    EXPECT_EQ(armed(), std::vector<bool>({false, true, false, false}));
+    ASSERT_TRUE(rowKey(2, 'r'));
+    EXPECT_EQ(armed(), std::vector<bool>({true, false, true, false})) << "each selected track flips its own";
+    ASSERT_TRUE(mc->getUndoManager().undo());
+    EXPECT_EQ(armed(), std::vector<bool>({false, true, false, false})) << "one Cmd+Z for the whole key press";
+}
+
+TEST_F(ClickedOnlyTrackButtonsTest, MuteAndMonitorKeysFlipMixedStatesTrackByTrack) {
+    addTracks(3, /*midi=*/true);
+    doc().setTrackMuted(ids()[0], true);
+    select({1, 2, 3});
+    clickButton(2, /*solo=*/false);
+    EXPECT_EQ(mutes(), std::vector<bool>({true, true, false})) << "the press mutes row 2 only";
+    ASSERT_TRUE(rowKey(2, 'm'));
+    EXPECT_EQ(mutes(), std::vector<bool>({false, false, true}));
+}
+
+TEST_F(ClickedOnlyTrackButtonsTest, TheMonitorKeyStepsEachSelectedAudioTrackFromItsOwnMode) {
+    addTracks(2);
+    doc().setTrackMonitorMode(ids()[1], synth::MonitorMode::On);
+    const auto before = monitors();
+    select({1, 2});
+    ASSERT_TRUE(rowKey(1, 'i'));
+    EXPECT_NE(monitors()[0], before[0]);
+    EXPECT_NE(monitors()[1], before[1]);
+    EXPECT_NE(monitors()[0], monitors()[1]) << "neither takes the other's mode";
 }

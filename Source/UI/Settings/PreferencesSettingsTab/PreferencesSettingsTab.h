@@ -133,6 +133,8 @@ public:
     void setShowSectionsStripEnabled(bool enabled);
     bool isSectionsCoverOnDropEnabled() const;
     void setSectionsCoverOnDropEnabled(bool enabled);
+    bool isTrackButtonsClickedOnlyEnabled() const; // "Track buttons with several tracks selected"
+    void setTrackButtonsClickedOnlyEnabled(bool enabled);
     bool isDoubleClickSpansLocatorsEnabled() const;
     void setDoubleClickSpansLocatorsEnabled(bool enabled);
     bool isAskBeforeRemovingLfoEnabled() const;
@@ -753,6 +755,9 @@ private:
     juce::Label sectionsDropLabel;
     juce::ComboBox sectionsDropCombo;
     juce::Label sectionsDropHint;
+    juce::Label trackButtonsLabel;
+    juce::ComboBox trackButtonsCombo;
+    juce::Label trackButtonsHint;
     juce::ToggleButton doubleClickSpansLocatorsToggle{"Timeline: double-click inside the locators spans them"};
     juce::ToggleButton askBeforeRemovingLfoToggle{"Ask before removing an LFO's last destination"};
     juce::ToggleButton toolHintToggle{"Timeline: show the tool name in the status bar when a tool is picked"};

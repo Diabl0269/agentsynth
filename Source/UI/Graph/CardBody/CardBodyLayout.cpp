@@ -35,6 +35,10 @@ std::vector<Cell> cellsOf(const CardBodyPlan& plan, const std::vector<int>& indi
             ++i;
             continue;
         }
+        if (item.inBand) { // it stands between a face's port names
+            ++i;
+            continue;
+        }
         if (item.collapses && !item.shown) { // a rule took its cell away: the controls after it close up
             ++i;
             continue;
@@ -487,7 +491,7 @@ std::vector<RowBlock> rowBlocksFrom(const CardBodyPlan& plan, int first, const c
         if (plan.sections[(size_t)s].flows())
             break;
         const auto& section = plan.sections[(size_t)s];
-        if (section.visible || section.holding)
+        if ((section.visible || section.holding) && !section.inBand)
             blocks.push_back(rowBlockOf(plan, s, g));
     }
     return blocks;
@@ -649,7 +653,7 @@ int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor* modul
             placedAbove = placedAbove || y > groupTop;
             continue;
         }
-        if (!section.visible && !section.holding) // a holding one is still on its way out
+        if (section.inBand || (!section.visible && !section.holding)) // a holding one is still on its way out
             continue;
         // An untitled section under another one keeps the block gap from it: its first captions would otherwise
         // sit against the value boxes above, and Edit Layout's outlines (which keep clear room round every caption)

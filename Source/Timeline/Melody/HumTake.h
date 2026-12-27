@@ -25,7 +25,7 @@ struct TakeFixSettings {
 };
 
 struct HumTake {
-    std::vector<CutNote> notes;
+    std::vector<CutNote> notes; // seconds / secondsPerBeat is the beat, so not audio time if the tempo changed
     double secondsPerBeat = 0.5;
     double lengthBeats = 4.0; // the length the notes were clamped to at conversion, not the clip's current one
     TakeFixSettings settings;
