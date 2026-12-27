@@ -315,6 +315,15 @@ juce::Rectangle<int> cellOf(const CardBodyItem& item) {
     return rect;
 }
 
+// A re-read can re-round the column widths and nudge a control that did not really move by a pixel; shrinking and
+// growing it for that reads as a blink, so only a bigger change of cell counts as a move.
+bool movedCell(juce::Rectangle<int> from, juce::Rectangle<int> to) {
+    constexpr int kRoundingPx = 2;
+    return std::abs(from.getX() - to.getX()) > kRoundingPx || std::abs(from.getY() - to.getY()) > kRoundingPx ||
+           std::abs(from.getRight() - to.getRight()) > kRoundingPx ||
+           std::abs(from.getBottom() - to.getBottom()) > kRoundingPx;
+}
+
 } // namespace
 
 CardBody::~CardBody() { *widgetsAlive_ = false; }
@@ -424,14 +433,15 @@ void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
         }
         const bool nowShown = item.widget->isVisible() && plan_.isOnCard(part.item) && item.shown;
         const auto now = cellOf(item);
-        if (!nowShown || now != part.rect) {
+        const bool moved = movedCell(part.rect, now);
+        if (!nowShown || moved) {
             const auto axis = cm::axisFor(part.rect);
             if (!part.image.isNull())
                 leaving.push_back({part.image, part.widgetRect, axis});
             if (!part.captionImage.isNull())
                 leaving.push_back({part.captionImage, part.captionRect, axis});
         }
-        if (nowShown && now != part.rect)
+        if (nowShown && moved)
             arriving.push_back({item.widget, item.label, now});
     }
     for (int i = 0; i < (int)plan_.items.size(); ++i) {

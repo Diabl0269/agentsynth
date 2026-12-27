@@ -7,6 +7,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodySwapTestSeam.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
@@ -174,6 +175,34 @@ TEST_F(ModuleComponentTest, AddingADirectionShowsItsKnobAndBarAsOneUndoStep) {
     }
 }
 
+// Regression test for FRO3204: a column re-rounded by a pixel made every Custom control blink on "+".
+TEST_F(ModuleComponentTest, AddingADirectionSwapsOnlyTheControlsThatReallyMove) {
+    synth::cardbody_test::setAnimateSwapOffScreen(true);
+    DirectionRig rig(5, false);
+    const std::vector<juce::String> names{"Shift", "Depth", "Morph X", "Morph Y", "Morph Z"};
+    std::vector<juce::Rectangle<int>> before;
+    for (const auto& name : names)
+        before.push_back(rig.knob(name)->getBounds());
+
+    rig.pressAdd();
+
+    ASSERT_TRUE(synth::cardbody_test::isSwapRunning(*rig.card));
+    int moved = 0, stayed = 0;
+    for (size_t i = 0; i < names.size(); ++i) {
+        const auto after = rig.knob(names[i])->getBounds();
+        const auto shift = after.getPosition() - before[i].getPosition();
+        const bool really = std::abs(shift.x) > 2 || std::abs(shift.y) > 2;
+        std::cout << names[i] << ": " << before[i].toString() << " -> " << after.toString() << std::endl;
+        (really ? moved : stayed)++;
+        // A control that moved waits hidden while its old picture shrinks; one that did not stays on screen.
+        EXPECT_EQ(rig.knobShown(names[i]), !really)
+            << names[i] << ": " << before[i].toString() << " -> " << after.toString();
+    }
+    EXPECT_GT(moved, 0);
+    EXPECT_GT(stayed, 0);
+    synth::cardbody_test::setAnimateSwapOffScreen(false);
+}
+
 TEST_F(ModuleComponentTest, TheBarsSetTheSelectedShapesPlaceElseThePositions) {
     DirectionRig rig(5);
     rig.pressAdd();
@@ -231,12 +260,18 @@ TEST_F(ModuleComponentTest, ADirectionWithTooFewShapesLeftIsGreyedWithTheReason)
     DirectionRig rig(5);
     rig.pressAdd();
     auto* lfo = static_cast<LFOModule*>(rig.module);
+    auto& graph = rig.engine.getGraph();
+    const auto source = graph.addNode(std::make_unique<LFOModule>());
+    const juce::AudioProcessorGraph::Connection cable{{source->nodeID, 0},
+                                                      {rig.node->nodeID, LFOModule::kMorph4Channel}};
+    ASSERT_TRUE(graph.addConnection(cable));
     auto shapes = lfo->getCustomShapes();
     shapes.shapes.resize(4);
     lfo->setCustomShapes(shapes);
     rig.settle();
 
     EXPECT_TRUE(rig.on("morph4d")) << "removing a shape never switches the direction off";
+    EXPECT_TRUE(graph.isConnected(cable)) << "nor unplugs its cable";
     ASSERT_TRUE(rig.knobShown("Morph 4"));
     EXPECT_FALSE(rig.knob("Morph 4")->isEnabled());
     EXPECT_TRUE(rig.knob("Morph 4")->getTooltip().contains("needs 5 shapes"));

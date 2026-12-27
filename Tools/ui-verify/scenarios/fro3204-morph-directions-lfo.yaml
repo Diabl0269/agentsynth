@@ -72,11 +72,11 @@ steps:
   - mark: {check: 3, name: ring-near}
   - hover: {id: "card:LFO 1 > morphStrip4"}
   - wait: {settleMs: 1200}
-  - screenshot: {id: "card:LFO 1", name: bar-tooltip}
+  - mark: {check: 3, name: bar-tooltip}
   # Five shapes are too few for Morph 5: + greys and says why.
   - hover: {id: "card:LFO 1 > Add Morph 5"}
   - wait: {settleMs: 1200}
-  - screenshot: {id: "card:LFO 1", name: add-greyed}
+  - mark: {check: 5, name: add-greyed}
   - hover: {id: Patch canvas, x: 40, y: 40}
   - look: {theme: daylight, instant: "the theme is swapped between stills"}
   - screenshot: {id: "card:LFO 1", name: card-daylight}
@@ -106,7 +106,7 @@ steps:
   # Switching 3D off and on, to compare how the curve and knobs move with removing a direction.
   - glide: {name: depth-off, frames: 16, do: {click: {id: "card:LFO 1 > 3D"}}}
   - wait: {settleMs: 700}
-  - click: {id: "card:LFO 1 > 3D"}
+  - glide: {name: undo-depth-off, frames: 16, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 700}
   # A shape removed while Morph 4 is on: its bar and knob grey with the reason, the value stays.
   - click: {id: "card:LFO 1 > morphDot4"}
@@ -119,4 +119,9 @@ steps:
   - mark: {check: 5, name: greyed-bar}
   - hover: {id: "card:LFO 1 > morphStrip4"}
   - wait: {settleMs: 1200}
-  - screenshot: {id: "card:LFO 1", name: greyed-tooltip}
+  - mark: {check: 5, name: greyed-tooltip}
+  # Put the deleted shape back, so the saved project opens with five shapes and Morph 4 on.
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - screenshot: {id: "card:LFO 1", name: restored}

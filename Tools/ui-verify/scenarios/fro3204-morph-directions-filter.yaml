@@ -38,7 +38,7 @@ steps:
   - wait: {settleMs: 600}
   - click: {id: "card:Filter > morphMap", x: 45, y: 35, clicks: 2}
   - wait: {settleMs: 600}
-  - click: {id: "card:Filter > 3D"}
+  - glide: {name: add-3d, frames: 16, do: {click: {id: "card:Filter > 3D"}}}
   - wait: {settleMs: 700}
   - screenshot: {id: "card:Filter", name: deep-before}
   - glide: {name: add-morph4, frames: 16, do: {click: {id: "card:Filter > Add Morph 4"}}}
