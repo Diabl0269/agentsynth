@@ -187,6 +187,27 @@ TEST(TakeRefix, NotesEditedByHandStayAndAreCounted) {
     EXPECT_EQ(pitchesOf(result.add), (std::vector<int>{65}));
 }
 
+// Regression test for FRO3333: a kept take's notes stay on their beats when a fix places them again.
+TEST(TakeFixes, ATakeKeepsATempoThatChangedUnderTheAudio) {
+    auto o = options();
+    // 120 bpm for two beats, then 60 bpm.
+    o.beatAtSeconds = [](double seconds) { return seconds <= 1.0 ? 2.0 * seconds : 2.0 + (seconds - 1.0); };
+    const auto take = makeHumTake({{2.0, 3.0, 60.0f, -20.0f}}, o);
+    auto onTheGrid = take;
+    onTheGrid.settings.gridAmount = 1.0;
+    for (const auto& placed : {takeMelody(take), takeMelody(onTheGrid)}) {
+        ASSERT_EQ(placed.size(), 1u);
+        EXPECT_DOUBLE_EQ(placed[0].startBeat, 3.0);
+        EXPECT_DOUBLE_EQ(placed[0].lengthBeats, 1.0);
+    }
+}
+
+TEST(TakeFixes, ATempoMapsRoundingNeverStoresANegativeTime) {
+    auto o = options();
+    o.beatAtSeconds = [](double seconds) { return 2.0 * seconds - 1.0e-12; };
+    EXPECT_GE(makeHumTake({{0.0, 1.0, 60.0f, -20.0f}}, o).notes.at(0).startSec, 0.0);
+}
+
 TEST(TakeKeys, RanksKeysWithHowManyNotesFit) {
     const auto notes = sung({60.0f, 62.0f, 64.0f, 65.0f, 67.0f, 69.0f, 71.0f, 72.0f, 61.0f, 60.0f});
     const auto keys = rankTakeKeys(notes);

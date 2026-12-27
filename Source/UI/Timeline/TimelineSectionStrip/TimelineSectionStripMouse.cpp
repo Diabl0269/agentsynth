@@ -472,9 +472,9 @@ void TimelineSectionStrip::commitBlockDrop(synth::SectionDropMode mode) {
     if (doc_->timeEditRefusal().isNotEmpty()) {
         performEdit([this, &ids, target, mode] {
             if (dragCopy_)
-                doc_->placeSectionsTogether(ids, target, mode, secondsPerBeat());
+                doc_->placeSectionsTogether(ids, target, mode, songTempo());
             else
-                doc_->movePlacementsTogether(ids, target, mode, secondsPerBeat());
+                doc_->movePlacementsTogether(ids, target, mode, songTempo());
         });
         cancelBlockDrag();
         return;
@@ -486,13 +486,14 @@ void TimelineSectionStrip::commitBlockDrop(synth::SectionDropMode mode) {
     for (auto& [id, ghost] : lastGhosts_)
         if (dragPlan_.isCovered(id))
             ghost.alpha = sectionstrip::kMovedOriginalAlpha;
-    const double spb = secondsPerBeat();
+    const auto song = songTempo();
     std::vector<synth::PlacementId> placed;
     if (dragCopy_)
-        performEdit(
-            [this, &ids, target, mode, spb, &placed] { placed = doc_->placeSectionsTogether(ids, target, mode, spb); });
+        performEdit([this, &ids, target, mode, song, &placed] {
+            placed = doc_->placeSectionsTogether(ids, target, mode, song);
+        });
     else
-        performEdit([this, &ids, target, mode, spb] { doc_->movePlacementsTogether(ids, target, mode, spb); });
+        performEdit([this, &ids, target, mode, song] { doc_->movePlacementsTogether(ids, target, mode, song); });
     // The doc now has every block where the plan drew it, so the glides in flight carry on toward the same places;
     // refreshing while the plan is still held tells trackChangesForMotion not to start glides of its own.
     refresh();
