@@ -89,6 +89,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.cpp
+    Source/UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h
+    Source/UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h
     Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorSections.h

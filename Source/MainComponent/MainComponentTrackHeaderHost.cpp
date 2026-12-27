@@ -18,6 +18,7 @@
 #include "Timeline/AutomationBinding.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
+#include "UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h"
 #include "UI/Timeline/TrackActivityDot.h"
 #include <map>
 #include <set>
@@ -416,6 +417,12 @@ void MainComponent::ensureInstrumentPluginsScanned() {
 juce::ApplicationProperties* MainComponent::getAppProperties() { return &appProperties; }
 
 synth::ui::TrackChannelLinkSurface* MainComponent::getChannelLinkSurface() { return &trackChannelLink_; }
+
+synth::ui::LfoCurveAccess* MainComponent::getLfoCurves() {
+    if (lfoCurves_ == nullptr)
+        lfoCurves_ = std::make_unique<synth::ui::GraphLfoCurves>(audioEngine, undoManager);
+    return lfoCurves_.get();
+}
 
 std::shared_ptr<void> MainComponent::holdTrackPolyStates() {
     return std::make_shared<synth::ui::PolyChainController::StateBatch>(graphEditor.getPolyChain());

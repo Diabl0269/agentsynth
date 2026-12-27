@@ -16,6 +16,8 @@
 #include "UI/DrumMachine/DrumRowLabels.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FrameStrip.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/HarmonicBars.h"
 #include "UI/ModuleViews/ShapeEditor/NoteKeyStrip.h"
 #include "UI/ModuleViews/StepGrid/StepGridPageStrip.h"
 #include <map>
@@ -76,6 +78,36 @@ TEST_F(PressFocusSweep, TheShapeEditorKeyStrip) {
           Button::right)
         .release();
     EXPECT_EQ(strip.getShapeFor(first), before) << "a right press edits nothing";
+}
+
+TEST_F(PressFocusSweep, TheWavetableFrameAndTheHarmonicBar) {
+    synth::ui::FrameStrip strip;
+    strip.setSize(400, synth::ui::FrameStrip::kHeight);
+    std::vector<wavetable::FramePtr> frames;
+    for (const char* text : {"x", "-x", "x^3", "abs(x)"})
+        frames.push_back(wavetable::DrawnFrame::fromFormula(text));
+    int chosen = 0;
+    strip.onSelect = [&](int frame) { strip.setFrames(frames, chosen = frame); };
+    strip.setFrames(frames, 0);
+    show(strip);
+    sweep({"wavetable frame", [&](int i) { return Spot{&strip, strip.getFrameBounds(1 + i).getCentre()}; },
+           [&] { return itemOf(chosen, 1, 2); }});
+
+    synth::ui::HarmonicBars bars;
+    bars.setSize(330, 60);
+    show(bars);
+    const auto spot = [&](int i) { return Spot{&bars, {i == 0 ? 60 : 160, 30}}; };
+    Press(spot(0), Button::right).release();
+    const int first = bars.getChosen();
+    Press(spot(1), Button::right).release();
+    const int second = bars.getChosen();
+    ASSERT_NE(first, second);
+    int edits = 0;
+    bars.onChange = [&](int, wavetable::Harmonic) { ++edits; };
+    sweep({"harmonic bar", spot, [&] { return itemOf(bars.getChosen(), first, second); }});
+    edits = 0;
+    Press(spot(0), Button::right).release();
+    EXPECT_EQ(edits, 0) << "a right press edits nothing";
 }
 
 TEST_F(PressFocusSweep, TheDrumGridItsRowNamesAndItsHitLane) {
@@ -235,6 +267,7 @@ const std::vector<Registered> kMarkReaders = {
      {"mixer insert row", "mixer send row", "mixer EQ row", "mixer output row"}},
     {"Mixer/MixerZonesPane/MixerZonesRow.cpp", {"mixer channel row", "mixer channel eye"}},
     {"ModuleViews/EQCompare/EQCompareRow.cpp", {kOwnFocus}},
+    {"ModuleViews/ShapeEditor/Formula/HarmonicBars.cpp", {"harmonic bar"}},
     {"ModuleViews/ShapeEditor/NoteKeyStrip.cpp", {"shape key strip"}},
     {"ModuleViews/StepGrid/StepGridChordPicker.cpp",
      {"exempt: StepGridChordPicker::mouseDown moves its cursor with either button and picks on the left only"}},

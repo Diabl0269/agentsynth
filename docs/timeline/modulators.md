@@ -75,7 +75,8 @@ The **top line** (20 px, `kTopLineHeight`):
   anywhere, the name included, still reorders or moves it and focuses nothing). The row is named "LFO 1 mod lane on Cutoff";
 - the **wave button** (`ModulatorShapeBox`, 32 px, a chip with the side-menu corner notch) shows the shape's picture
   (`ModulatorShapeIcon`, which cross-fades over 160 ms on a change) and **is** the Shape menu: it opens under the button
-  and names every shape beside its picture (Sine, Triangle, Sawtooth, Square, S&H, Custom). The name shows only there and
+  and names every shape beside its picture (Sine, Triangle, Sawtooth, Square, S&H, Custom), then **Draw your own...**, which opens the
+  ["Draw or type" box](../layout/shape-formula.md#the-box) on the shape that plays; Use makes it the Custom shape, one undo step. The name shows only there and
   in the tooltip ("Cutoff LFO shape: Sine"). While the shape is S&H the menu also has a **Smooth** bar under a rule,
   bound to the LFO's Glide parameter (the card's Smooth): a drag or a key press is one undo step; Down from the
   last shape reaches it, Left/Right change it and Up goes back. Other sources leave its place empty, so a lane's amounts line up;

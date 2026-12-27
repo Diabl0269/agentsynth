@@ -288,7 +288,8 @@ public:
 
     // A popover must not outlive the app being in front; it leaves through the same fade as every other close.
     void timerCallback() override {
-        if (!synth::testmode::appIsInFront())
+        const auto* content = dynamic_cast<const PopoverContent*>(content_.get());
+        if (!synth::testmode::appIsInFront() && (content == nullptr || !content->staysWhileAppIsBehind()))
             PopupMotion::dismissCallOut(box_);
     }
 

@@ -126,6 +126,8 @@ const std::vector<Registered> kRegistered = {
     {"EQCurveComponent", {"exempt: a band is written live inside one open gesture"}},
     {"MeterColourStopsEditor", {"exempt: the stop is written live, the committed change repeats the same value"}},
     {"BpmDragLabel", {"exempt: the tempo is written live while the label drags"}},
+    {"FrameStrip", {"test:FrameStripDrag.AFrameLandsWhereTheDragLastShowedIt"}},
+    {"HarmonicBars", {"exempt: each drag event sets the bars it passes; the release only closes the undo step"}},
     {"StepGridComponent", {"exempt: paints the cells live; the release only closes the undo step"}},
     {"EdgeResizeHandle", {"exempt: resizes the panel live, the release adds nothing"}},
     {"PanelResizeHandle", {"exempt: resizes the panel live, the release only stores the size already shown"}},
@@ -238,6 +240,8 @@ const std::vector<Follows> kFollow = {
     {"SoundBrowserComponent", kDragAndDrop},
     {"CurveEditorComponent", "follow-exempt: a card on the canvas with no scroll or zoom of its own; the point clamps "
                              "to a range frozen for the drag"},
+    {"FrameStrip", "follow:FrameStripDrag.AFrameHeldAtTheEdgeScrollsTheRowAndStaysUnderThePointer"},
+    {"HarmonicBars", "follow-exempt: 32 bars drawn whole, a height inside a fixed range"},
     {"StepGridComponent", "follow-exempt: a fixed page, paging is explicit; a paint stroke cannot leave the page"},
     {"DockTabButton",
      "follow-exempt: a fixed-width tab strip with no overflow scroll; the drag only reorders within it"},

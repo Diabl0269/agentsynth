@@ -4,6 +4,7 @@
 // undo glide. It walks one list of point editors (pointSurfaces) and checks what PointMarkerProbe records, so a new
 // marker is checked the day it is painted and a new point editor adds one entry.
 #include "../../Layout/KeyGlide/KeyGlideTestHost.h"
+#include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "PointMarkerProbe.h"

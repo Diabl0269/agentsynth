@@ -1,0 +1,78 @@
+# Feature: a shape drawn by hand is a formula you can edit, and the shape the Draw tool stamps.
+#
+# What a user does:
+#   1. Opens the Draw button's list and picks its last row, Draw your own...: the small box grows out of the button.
+#   2. Draws three teeth with the free pen: the formula appears, the sharp points are corners.
+#   3. Chooses Select, turns a tooth's tip round from its right-click menu, and undoes it in the box with Cmd+Z.
+#   4. Grows the box into the big editor and back, then presses Use on lane and drags a box on the lane.
+settings:
+  themeId: obsidian
+record: true
+motion: true
+save_project: formula draw lane
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: laneHeightHandle, y: 2}
+  - mouseMoveHeld: {id: laneHeightHandle, y: 182}
+  - mouseUp: {id: laneHeightHandle, y: 2}
+  - wait: {settleMs: 400}
+  - click: {id: timelineToolDraw, x: 20, y: 24}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineShapeRowFormula, exists: true}
+  - mark: {check: 1, name: list-ends-in-draw-your-own}
+  - glide: {name: box-grows-out, frames: 10, do: {click: {id: timelineShapeRowFormula}}}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - click: {id: formulaPenFree}
+  - mouseDown: {id: formulaPicture, x: 8, y: 104}
+  - mouseMoveHeld: {id: formulaPicture, x: 40, y: 60}
+  - mouseMoveHeld: {id: formulaPicture, x: 72, y: 16}
+  - mouseMoveHeld: {id: formulaPicture, x: 74, y: 60}
+  - mouseMoveHeld: {id: formulaPicture, x: 76, y: 100}
+  - mouseMoveHeld: {id: formulaPicture, x: 120, y: 58}
+  - mouseMoveHeld: {id: formulaPicture, x: 160, y: 18}
+  - mouseMoveHeld: {id: formulaPicture, x: 162, y: 60}
+  - mouseMoveHeld: {id: formulaPicture, x: 164, y: 98}
+  - mouseMoveHeld: {id: formulaPicture, x: 210, y: 56}
+  - mouseMoveHeld: {id: formulaPicture, x: 260, y: 14}
+  - mouseUp: {id: formulaPicture, x: 260, y: 14}
+  - wait: {settleMs: 500}
+  - expect: {id: formulaUse, enabled: true}
+  - mark: {check: 2, name: drawing-has-a-formula}
+  - click: {id: formulaPenSelect}
+  - click: {id: formulaPicture, x: 72, y: 16, button: right}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: point-menu}
+  - mark: {check: 3, name: corner-or-smooth}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - screenshot: {id: formulaPanel, scale: 3, name: tip-smooth}
+  - key: {keys: cmd+z, target: formulaPicture}
+  - wait: {settleMs: 500}
+  - screenshot: {id: formulaPanel, scale: 3, name: tip-corner-again}
+  - glide: {name: box-grows, frames: 12, do: {click: {id: formulaGrow}}}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaCancel, showing: true}
+  - screenshot: {id: screen, name: big-editor}
+  - mark: {check: 4, name: big-editor-for-a-lane}
+  - glide: {name: box-shrinks, frames: 12, do: {click: {id: formulaGrow}}}
+  - wait: {settleMs: 600}
+  - click: {id: formulaUse}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - drag: {from: automationLaneEditor, to: automationLaneEditor, fromX: 120, fromY: 12, toX: 420, toY: 190, steps: 12}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: stamped}
+  - mark: {check: 5, name: lane-takes-the-drawing}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: undone}

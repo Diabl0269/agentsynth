@@ -2,6 +2,7 @@
 // curve editor, morph map): time and value together while both are down, only the other axis once one is let go, and
 // the whole hold is still one undo step. The arrows are read through each editor's injected key host: synthetic key
 // events cannot set the OS key state, so these are the only proof of the diagonal hold.
+#include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "KeyGlideTestHost.h"

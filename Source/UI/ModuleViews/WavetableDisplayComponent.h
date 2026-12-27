@@ -44,10 +44,10 @@ public:
 
     explicit WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay);
 
-    void resized() override {
-        if (missingNotice != nullptr)
-            missingNotice->setBounds(getLocalBounds());
-    }
+    void resized() override;
+
+    /** The button at the top right that opens the "Draw or type" box; its owner sets onClick. */
+    juce::Button& getPencil() noexcept { return *pencil; }
 
     /** Null until the oscillator has had its table file missing. */
     juce::Component* getMissingNotice() noexcept { return missingNotice.get(); }
@@ -109,13 +109,16 @@ public:
         const int frames = module.getNumFrames();
         // The drawn trace is warped, so the warp mode and the live amount are part of what makes it change.
         const int warp = module.getWarpSignature(shownWarpAmount);
+        const int drawn = module.getDrawnSerial(); // two drawn tables can have the same name
 
-        if (tablePos == lastPosition && name == lastName && frames == lastFrames && warp == lastWarp)
+        if (tablePos == lastPosition && name == lastName && drawn == lastDrawn && frames == lastFrames &&
+            warp == lastWarp)
             return moving;
 
         lastPosition = tablePos;
-        const bool newTable = name != lastName;
+        const bool newTable = name != lastName || drawn != lastDrawn;
         lastName = name;
+        lastDrawn = drawn;
         lastFrames = frames;
         lastWarp = warp;
         refreshWaveform();
@@ -180,11 +183,15 @@ public:
         if (lastFrames > 0) {
             g.setColour(mutedText);
             g.setFont(11.0f);
-            g.drawText(getCaption(), getLocalBounds().reduced(6, 3), juce::Justification::topLeft, true);
+            g.drawText(getCaption(), getLocalBounds().reduced(6, 3).withTrimmedRight(kPencilRoom),
+                       juce::Justification::topLeft, true);
         }
     }
 
 private:
+    static constexpr int kPencilRoom = 30; // the caption stops before it
+
+    std::unique_ptr<juce::Button> pencil;
     std::unique_ptr<juce::Component> missingNotice;
     /** Builds a polyline for one trace. `depth` pushes the trace up and inwards so the
         ghost frames sit "behind" the active one. */
@@ -235,6 +242,7 @@ private:
     int lastPosition = -1;
     int lastFrames = -1;
     int lastWarp = -1;
+    int lastDrawn = -1;
     juce::String lastName;
     std::unique_ptr<synth::ui::MotionFramePump> framePump;
     void createFramePump();

@@ -3,21 +3,35 @@
 // header so the wide WavetableDisplayComponent.h does not pull MotionFramePump.h into every file that includes it.
 #include "UI/ModuleViews/WavetableDisplayComponent.h"
 
+#include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/MotionFramePump.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/BoxIconButton.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaField.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
 
 WavetableDisplayComponent::WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay)
     : module(moduleToDisplay) {
-    setInterceptsMouseClicks(false, true); // only the missing-sound notice takes clicks
+    setInterceptsMouseClicks(false, true); // the pencil and the missing-sound notice take clicks, the card the rest
     setComponentID("wavetableDisplay");
     setTitle("Wavetable display");
     setDescription("The wavetable frame the oscillator plays now");
     setTooltip("Wavetable display: the frame the oscillator plays now");
+    pencil = std::make_unique<synth::ui::BoxIconButton>("Draw your own wave",
+                                                        synth::ui::drawShapeIconPath(synth::ui::DrawShape::Free));
+    pencil->setComponentID("wavetablePencil");
+    synth::ui::setButtonTooltip(*pencil, "Draw your own wave, or type it as a formula (or double-click the wave)");
+    addAndMakeVisible(*pencil);
     startFromLivePosition();
     refreshWaveform();
     synth::ui::syncMissingSoundNotice(missingNotice, module, *this);
     startTimerHz(kRestHz);
     createFramePump();
+}
+
+void WavetableDisplayComponent::resized() {
+    pencil->setBounds(getLocalBounds().reduced(4).removeFromTop(23).removeFromRight(25));
+    if (missingNotice != nullptr)
+        missingNotice->setBounds(getLocalBounds());
 }
 
 WavetableDisplayComponent::~WavetableDisplayComponent() { stopTimer(); }

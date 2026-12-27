@@ -3,6 +3,7 @@
 // the shape editor (stops that survive a refresh, the arrow-hold glide and its model).
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterPeakMorph.h"
 #include "ShapeEditorTestHelpers.h"
