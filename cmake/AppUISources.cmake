@@ -83,6 +83,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
     Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineClockLabels.cpp
     Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp

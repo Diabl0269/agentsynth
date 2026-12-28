@@ -173,14 +173,14 @@ bool samePixels(const juce::Image& a, const juce::Image& b) {
 TEST(TimelineRulerTempoTest, ClockTimesAreDrawnWhenShownAndFollowTheTempo) {
     Rig rig;
     const auto barsOnly = paintRuler(rig.ruler);
-    rig.ruler.setShowClockLabels(true);
-    EXPECT_FLOAT_EQ(rig.ruler.getClockLabelAmountForTest(), 1.0f) << "off screen it lands at once";
+    rig.ruler.setTimeDisplayMode(synth::ui::TimeDisplayMode::Both);
+    EXPECT_FLOAT_EQ(rig.ruler.getUnitMix().beside, 1.0f) << "off screen it lands at once";
     rig.ruler.refreshClockLabels();
     const auto at120 = paintRuler(rig.ruler);
     EXPECT_FALSE(samePixels(barsOnly, at120));
     ASSERT_TRUE(rig.transport.setBpm(61.0));
     EXPECT_FALSE(samePixels(at120, paintRuler(rig.ruler)));
-    rig.ruler.setShowClockLabels(false);
+    rig.ruler.setTimeDisplayMode(synth::ui::TimeDisplayMode::Bars);
     EXPECT_TRUE(samePixels(barsOnly, paintRuler(rig.ruler)));
 }
 
@@ -197,6 +197,6 @@ TEST(TimelineRulerTempoTest, AClockTimeGivesWayToATempoFlag) {
     ASSERT_EQ(chips.size(), 1u);
     const auto flag = chips.front().bounds.getSmallestIntegerContainer();
     const auto barsOnly = paintRuler(rig.ruler).getClippedImage(flag);
-    rig.ruler.setShowClockLabels(true);
+    rig.ruler.setTimeDisplayMode(synth::ui::TimeDisplayMode::Both);
     EXPECT_TRUE(samePixels(barsOnly, paintRuler(rig.ruler).getClippedImage(flag)));
 }

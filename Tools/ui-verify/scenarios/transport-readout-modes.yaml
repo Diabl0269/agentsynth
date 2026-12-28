@@ -21,7 +21,7 @@ steps:
   - slow_motion: {factor: 1}
   - hover: {id: window, x: 800, y: 500}
   - wait: {settleMs: 600}
-  - expect: {id: timelineTransportReadout, contains: {title: "Minutes and seconds"}, within_ms: 2000}
+  - expect: {id: timelineTransportReadout, contains: {title: "Time"}, within_ms: 2000}
   - screenshot: {id: timelinePanel, name: 2-time, scale: 3}
   - mark: {check: 1, name: time-with-the-song-length}
   - click: {id: timelineRuler, x: 390, y: 23}
@@ -32,7 +32,7 @@ steps:
   - click: {id: timelineTransportReadout}
   - hover: {id: window, x: 800, y: 500}
   - wait: {settleMs: 600}
-  - expect: {id: timelineTransportReadout, contains: {title: "Bars and minutes"}, within_ms: 2000}
+  - expect: {id: timelineTransportReadout, contains: {title: "Both bars and time"}, within_ms: 2000}
   - screenshot: {id: timelinePanel, name: 4-both, scale: 3}
   - mark: {check: 3, name: both-lines}
   - slow_motion: {factor: 3}
@@ -56,6 +56,6 @@ steps:
   - expect: {id: timelineTopBarRing, contains: {topBarRing: "Position display"}, within_ms: 2000}
   - key: {keys: return}
   - wait: {settleMs: 900}
-  - expect: {id: timelineTransportReadout, contains: {title: "Minutes and seconds"}, within_ms: 2000}
+  - expect: {id: timelineTransportReadout, contains: {title: "Time"}, within_ms: 2000}
   - screenshot: {id: timelinePanel, name: 6-ring-return-switched, scale: 3}
   - mark: {check: 4, name: return-switches-from-the-keyboard}

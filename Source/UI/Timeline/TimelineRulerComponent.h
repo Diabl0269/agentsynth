@@ -5,6 +5,8 @@
 #include "Transport/TransportDoc.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -179,16 +181,27 @@ public:
     }
     synth::TransportService* getTransport() const noexcept { return transport_; }
 
-    /** Labels each bar's number with its clock time ("00:08") beside it; the transport readout's Time and Both modes.
-     *  The labels then keep further apart, so the extra text never overlaps the next. */
-    void setShowClockLabels(bool show);
-    bool getShowClockLabels() const noexcept { return showClockLabels_; }
+    /** The unit the strip reads in at every zoom, the same choice as the transport readout's; a change cross-fades. */
+    void setTimeDisplayMode(TimeDisplayMode mode);
+    TimeDisplayMode getTimeDisplayMode() const noexcept { return displayMode_; }
+    /** A pick from the strip's menu; the owner sets it on the transport readout, which hands it back here. */
+    std::function<void(TimeDisplayMode)> onTimeDisplayModeChosen;
+    /** How much of each unit shows, for whatever draws lines from the same ticks as this strip. */
+    struct UnitMix {
+        float musical = 1.0f; // bar numbers and musical ticks; clock ticks and times alone take the rest
+        float beside = 0.0f;  // clock times beside the bar numbers
+        float time() const noexcept { return 1.0f - musical; }
+    };
+    UnitMix getUnitMix() const noexcept { return unitMix_; }
+    /** The ticks finer than a beat moved or faded without the view moving: the owner repaints its grid. */
+    std::function<void()> onFineTicksChanged;
     /** The owner's transport poll: repaints when the tempo map the clock times are read from has changed. */
     void refreshClockLabels();
-    /** 0 = no clock times, 1 = fully shown; between while they fade. */
-    float getClockLabelAmountForTest() const noexcept { return clockAmount_; }
-    bool isClockFadingForTest() const noexcept { return clockAnim_.isRunning(); }
-    void completeClockFadeForTest() { clockAnim_.completeForTest(); }
+    bool isUnitFadingForTest() const noexcept { return unitAnim_.isRunning(); }
+    void stepUnitFadeForTest(double ms) { unitAnim_.stepForTest(ms); }
+    void completeUnitFadeForTest() { unitAnim_.completeForTest(); }
+    /** The right-click menu for `bar`: its tempo change, and the unit the strip reads in. */
+    juce::PopupMenu buildRulerMenu(int bar);
 
     // ---- Markers ----
     //
@@ -422,8 +435,14 @@ private:
     // which case the loop/playhead gesture below it must not also run.
     bool handleMarkerMouseDown(const juce::MouseEvent& e);
     void paintMarkers(juce::Graphics& g) const;
-    void paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& font,
-                        juce::Colour labelColour) const;
+    // What the strip reads in (TimelineRulerClock.cpp).
+    std::vector<juce::Range<float>> tempoChipSpans() const;
+    std::vector<FineRulerLabel> musicalFineLabels(double beatsPerBar) const;
+    void paintFineTicks(juce::Graphics& g, double beatsPerBar) const;
+    void paintFineLabels(juce::Graphics& g, const std::vector<FineRulerLabel>& labels, float amount, int labelRowHeight,
+                         const juce::Font& font, juce::Colour labelColour) const;
+    void paintClockLabels(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& barFont,
+                          const juce::Font& beatFont, juce::Colour labelColour) const;
 
     juce::Rectangle<float> tempoChipBounds(int bar, const juce::String& text, float glyph = 0.0f) const;
     void paintTempoChips(juce::Graphics& g) const;
@@ -431,8 +450,8 @@ private:
     struct LabelStride {
         juce::int64 plain = 1, withClock = 1;
     };
-    LabelStride labelStrideFor(double barWidthPx) const noexcept;
-    /** One bar's number (and clock time) at `x`, faded as the stride and the times come and go. */
+    LabelStride labelStrideFor(double beatsPerBar) const;
+    /** One bar's number (and, in Both, its clock time) at `x`, faded as the stride and the units come and go. */
     void paintBarLabel(juce::Graphics& g, juce::int64 bar, double barBeat, int x, int labelRowHeight,
                        LabelStride stride, juce::Colour numberColour,
                        const std::function<bool(int x, int width)>& covered) const;
@@ -496,11 +515,11 @@ private:
     double lastPostedLoopEnd_ = -1.0;
     double lastPostedSeekBeat_ = -1.0;
     int seekPostCount_ = 0;
-    bool showClockLabels_ = false;
-    float clockAmount_ = 0.0f;
+    TimeDisplayMode displayMode_ = TimeDisplayMode::Bars;
+    UnitMix unitMix_;
     std::optional<synth::TransportDoc> clockDoc_; // the tempo map the painted times came from
-    juce::VBlankAnimatorUpdater clockUpdater_{this};
-    AnimationDriver clockAnim_;
+    juce::VBlankAnimatorUpdater unitUpdater_{this};
+    AnimationDriver unitAnim_;
     bool zoneDragging_ = false; // a loop or scrub gesture is live (press to release)
     struct LoopBefore {
         double start = 0.0, end = 0.0;
