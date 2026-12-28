@@ -6,6 +6,7 @@
 //
 // A region may keep a chord for itself (Shift+Up on a volume control). Such a pair is listed in kFocusedAreaWins with
 // its reason, and the list may only shrink: a pair that runs after all fails too.
+#include "../../TestWait.h"
 #include "../PianoRoll/PianoRollTestHelpers.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
@@ -210,14 +211,11 @@ protected:
         return found;
     }
 
-    // Collapses the dock and finishes its slide: until then the editor is still on screen.
+    // Collapses the dock and waits for its slide to end: until then the editor is still on screen.
     void collapseDock() {
         mc_->toggleBottomPanelFromShortcut();
         ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
-        mc_->setPanelOpenProgressForTest(MainComponent::SlidingPanel::Timeline, 0.0f);
-        mc_->resized();
-        synth::test::flushMessageQueue();
-        ASSERT_FALSE(mc_->getBottomDock().isTimelineShowing());
+        ASSERT_TRUE(synth::test::waitUntil([this] { return !mc_->getBottomDock().isTimelineShowing(); }));
     }
 
     void sweep(Tab mainView, KeyOwner owner) {
