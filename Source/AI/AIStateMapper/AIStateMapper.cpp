@@ -247,6 +247,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Comparator";
         case ModuleType::MidiCc:
             return "MIDI CC";
+        case ModuleType::DrumSequencer:
+            return "Drum Sequencer";
         case ModuleType::ExternalMidi:
             return "External MIDI";
         case ModuleType::TimelineMidiSource:

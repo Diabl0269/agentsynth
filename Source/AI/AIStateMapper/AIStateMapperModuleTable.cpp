@@ -135,7 +135,8 @@ juce::String AIStateMapper::getModuleSchema(const juce::StringArray* only) {
     schema += "| :--- | :--- | :--- |\n";
 
     for (const auto& entry : detail::moduleFactory()) {
-        if (only != nullptr && !only->contains(entry.first))
+        // Its targets would tell the model about a module it may not create.
+        if (entry.first == "Drum Sequencer" || (only != nullptr && !only->contains(entry.first)))
             continue;
         auto processor = entry.second();
         if (!processor)

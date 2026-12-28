@@ -127,7 +127,8 @@ enum class ModuleType {
     ChannelStrip,
     // Internal-only: the mix bus every strip feeds (docs/mixer/mixer.md#node-types); excluded as ChannelStrip is.
     Master,
-    MidiCc // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
+    MidiCc,       // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
+    DrumSequencer // Eight drum patterns played into a kit; in no menu yet and never authorable by a model.
 };
 
 // True for a MIDI-DRIVEN INSTRUMENT type — the shared predicate behind MainComponent's add-track

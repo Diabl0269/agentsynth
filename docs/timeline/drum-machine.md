@@ -267,7 +267,9 @@ with the tooltip "Humanise: small random changes to each hit's loudness and timi
 ## Per-hit settings and per-drum length in playback
 
 A hit's chance, repeat, flam, nudge and condition, the clip's humanise and a drum's own length and swing are applied in
-`TimelineSnapshot::buildFrom` (`appendClipNotes`) and by Track In. They are never written into the notes, so the
+`TimelineSnapshot::buildFrom` and by Track In. The expansion itself is `clipNoteEvents`
+(`Source/Timeline/ClipNoteEvents.h`), which the [Drum Sequencer](../modules/drum-sequencer.md#the-same-notes-as-a-clip)
+plays its patterns through as well. The settings are never written into the notes, so the
 piano roll shows the notes as the user left them. All of it is deterministic: the same document gives the same events.
 
 For every note that survives mute and solo, with `step` the own step of the setting in question
