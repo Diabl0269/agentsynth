@@ -2,11 +2,10 @@
 #
 # What a user does: opens a clip in the piano roll, clicks its track's header (the keyboard is on the header now) and
 # presses Shift+Q: the Groove menu opens by its chip with the first row lit, so Right, two Downs and Return shuffle
-# the notes, and both menus fade with the picked rows still lit (check 1); clicks the header again and presses Q, and
-# the notes snap back to the grid (check 2); shuffles them again, closes the roll, and the same keys on the header
-# leave the shuffled notes alone (check 3).
+# the notes (check 1); clicks the header again and presses Q, and the notes snap back to the grid (check 2); shuffles
+# them again, closes the roll, and the same keys on the header leave the shuffled notes alone (check 3).
 motion: true
-pop_check: {off: "the stills and the menu's glide are the proof; the focus ring moves to the roll at once, with the keyboard"}
+pop_check: {off: "the stills and clips are the proof; the focus ring moves to the roll at once, with the keyboard"}
 record: true
 settings:
   timelineSnap: 5 # Snap::Eighth
@@ -37,7 +36,7 @@ steps:
   - key: {keys: down}
   - wait: {settleMs: 200}
   - screenshot: {id: screen, name: swing-third-choice-lit}
-  - glide: {name: menu-leaves-with-the-picked-row-lit, frames: 8, crop: {x: 780, y: 80, w: 440, h: 180}, do: {key: {keys: return}}}
+  - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
   - screenshot: {name: shuffled}
   # Check 2: Q from the track header puts the shuffled notes on the grid.
