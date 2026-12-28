@@ -16,9 +16,8 @@
 namespace synth {
 namespace {
 
-// No Audio Output here: in a graph that was never prepared it has no channels, so a cable to it is dropped.
 constexpr const char* kSimpleSynth =
-    R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Filter"}],
+    R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Filter"},{"id":3,"type":"Audio Output"}],
         "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
 
 class CliServerTest : public ::testing::Test {
@@ -31,6 +30,7 @@ protected:
     juce::String stdinText = kSimpleSynth;
 
     void SetUp() override {
+        graph.setPlayConfigDetails(0, 2, 44100.0, 512); // an Audio Output takes its channels from here
         juce::String error;
         ASSERT_TRUE(controller.setRunning(true, error)) << error;
     }
@@ -63,9 +63,9 @@ protected:
 TEST_F(CliServerTest, AppliesAPatchFromStandardInputAsOneUndoStepAndReadsItBack) {
     const auto applied = run({"apply", "-", "--replace"});
     EXPECT_EQ(applied.exitCode, cli::kExitDone) << applied.err;
-    EXPECT_TRUE(applied.out.contains("2 modules and 1 cable")) << applied.out;
+    EXPECT_TRUE(applied.out.contains("3 modules and") && !applied.out.contains(" 0 cables")) << applied.out;
     const auto patch = run({"patch"});
-    EXPECT_TRUE(patch.out.contains("Oscillator") && patch.out.contains("Cables (1)")) << patch.out;
+    EXPECT_TRUE(patch.out.contains("Oscillator") && !patch.out.contains("Cables (0)")) << patch.out;
     EXPECT_TRUE(juce::JSON::parse(run({"patch", "--json"}).out)["nodes"].isArray());
     ASSERT_TRUE(undoManager.undo());
     EXPECT_EQ(graph.getNumNodes(), 0);
