@@ -201,7 +201,11 @@ juce::Rectangle<int> DrumHitLane::barFor(int index, double value) const {
     if (index < 0 || index >= static_cast<int>(hits_.size()) || !mapping_.stepRange)
         return {};
     const auto area = barsArea();
-    const auto range = mapping_.stepRange(hits_[(size_t)index].step);
+    auto range = mapping_.stepRange(hits_[(size_t)index].step);
+    if (mapping_.barInsets) {
+        const auto [left, right] = mapping_.barInsets(hits_[(size_t)index].step);
+        range = {range.getStart() + left, std::max(range.getStart() + left + 1, range.getEnd() - right)};
+    }
     const double fraction = spec_.fractionOf(value);
     const double span = static_cast<double>(area.getHeight());
     int top = 0, height = 1;
@@ -241,7 +245,10 @@ void DrumHitLane::paintBlocks(juce::Graphics& g, int index) {
     const bool live = hasLiveValue(index);
     auto cell = hits_[(size_t)index].cell;
     drumgrid::shiftLoudness(cell, valueOf(index));
-    for (const auto& block : drumblocks::layOut(cell, bar.getX(), bar.getWidth(), theme.metrics.cornerRadiusSmall)) {
+    const auto bars =
+        mapping_.barCutsAt ? mapping_.barCutsAt(hits_[(size_t)index].step) : std::vector<drumblocks::BarCut>{};
+    for (const auto& block :
+         drumblocks::layOut(cell, bar.getX(), bar.getWidth(), theme.metrics.cornerRadiusSmall, 1.0, bars)) {
         const auto glide = glideOf(block.id);
         const auto shape = drumblocks::moved(block.shape, glide.offset);
         if (shape.getWidth() <= 0.0f)
@@ -309,6 +316,8 @@ void DrumHitLane::paint(juce::Graphics& g) {
         focusStepIn_.follow(ringed);
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
+        if (mapping_.barLineXs)
+            drumblocks::paintBarLines(g, theme, mapping_.barLineXs(), 0.0f, static_cast<float>(getHeight()));
     }
     // A lane with no hit to ring is still a Tab stop: its bar area takes the ring.
     if (showsFocusRing(*this) && focusedHit_ < 0)

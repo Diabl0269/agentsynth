@@ -42,7 +42,8 @@ std::vector<drumblocks::Block> DrumMachineComponent::restingBlocks(drumgrid::Cel
         return {};
     const double shown = std::min(cells.length(step), c->lengthBeats - start);
     const auto area = cellRectForSpan(row, start, shown).toFloat();
-    return drumblocks::layOut(hits, area.getX(), area.getWidth(), cellRadius(cells.step()), shown / cells.step());
+    return drumblocks::layOut(hits, area.getX(), area.getWidth(), cellRadius(cells.step()), shown / cells.step(),
+                              barCutsIn(step, cells));
 }
 
 //==============================================================================
@@ -169,8 +170,9 @@ juce::Path DrumMachineComponent::paintCellBlocks(juce::Graphics& g, const CellPa
     const auto area = cell.area.reduced(inset);
     const float bottom = area.getBottom();
     juce::Path all;
-    for (const auto& block : drumblocks::layOut(cell.hits, area.getX(), area.getWidth(),
-                                                std::max(0.0f, cell.radius - inset), cell.shownShare)) {
+    for (const auto& block :
+         drumblocks::layOut(cell.hits, area.getX(), area.getWidth(), std::max(0.0f, cell.radius - inset),
+                            cell.shownShare, barCutsIn(cell.step, cellGrid()))) {
         const auto shape = drumblocks::moved(block.shape, blockTween_.offsetFor(block.id.value));
         if (shape.getWidth() <= 0.0f)
             continue;
