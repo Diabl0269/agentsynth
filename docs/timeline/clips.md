@@ -738,7 +738,8 @@ grid already. A clip opened any other way shows no lights. The state is `PianoRo
   one in twelve within 0.3 of a step), not Snap. An unlit Quantise or Fit notes to key works as it always does.
 - **A light goes** when its fix has nothing left to do or the clip closes, never on a timer. It is worked out from the
   clip each time, so an undo brings it back.
-- **Nothing to fix**: no lights. After Fix clip a note under Functions says "Nothing to fix in this clip" and fades.
+- **Nothing to fix**: no lights. After Fix clip a note under Functions, below the ruler, says "Nothing to fix in
+  this clip" and fades.
 - **Keyboard**: Return on either menu item opens the editor with the first lit button focused; Tab moves on, Return
   uses it and the focus stays.
 

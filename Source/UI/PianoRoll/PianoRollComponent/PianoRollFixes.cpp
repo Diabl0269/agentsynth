@@ -438,9 +438,11 @@ bool PianoRollFixes::showAmountPanel() {
 //==============================================================================
 // ---- The small note under Functions ----
 
+// Under the ruler: the panel's ruler covers the band between the header and the grid (canvasTop), so a note drawn there
+// is never seen.
 void PianoRollFixes::say(const juce::String& text) {
     const auto button = roll_.menuAnchor(roll_.functionsButtonBounds_).toFloat();
-    note_.show({button.getCentreX(), (float)PianoRollComponent::kToolbarHeight + 34.0f}, text);
+    note_.show({button.getCentreX(), (float)roll_.canvasTop() + 30.0f}, text);
     startTimer(kNoteMs);
 }
 
