@@ -61,6 +61,7 @@ public:
     void stepGrowthForTest(double ms) { size_.stepForTest(ms); }
 
     bool growsFromOpener() const override { return true; }
+    juce::Point<int> largestSize() const override;
     bool staysWhileAppIsBehind() const override;
 
     void resized() override;

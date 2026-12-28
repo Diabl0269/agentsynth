@@ -5,6 +5,7 @@
 
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/MotionFramePump.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/BoxIconButton.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaField.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
@@ -57,3 +58,37 @@ bool WavetableDisplayComponent::framesRunning() const { return framePump->isRunn
 int WavetableDisplayComponent::movedFramesPerSecond() const { return framePump->movedFramesPerSecond(); }
 
 void WavetableDisplayComponent::frameForTest() { framePump->frameForTest(); }
+
+void WavetableDisplayComponent::startMorph(double nowMs) {
+    if (lastFrames <= 0 || !isShowing() || synth::ui::motionMs(kMorphMs, 0.0) <= 0.0) {
+        morphStartMs = -1.0;
+        morph = 1.0f;
+        return;
+    }
+    oldWaveform = waveform;
+    oldGhosts = ghostWaveforms;
+    morphStartMs = nowMs;
+}
+
+bool WavetableDisplayComponent::advanceMorph(double nowMs) {
+    if (morphStartMs < 0.0)
+        return false;
+    const float along = juce::jlimit(0.0f, 1.0f, (float)((nowMs - morphStartMs) / kMorphMs));
+    morph = synth::ui::easeOutCubic(along);
+    if (along >= 1.0f)
+        morphStartMs = -1.0;
+    return true;
+}
+
+void WavetableDisplayComponent::blendFromOldTable() {
+    if (morph >= 1.0f)
+        return;
+    const auto blend = [this](std::vector<float>& now, const std::vector<float>& old) {
+        if (old.size() == now.size())
+            for (size_t i = 0; i < now.size(); ++i)
+                now[i] = synth::ui::lerp(old[i], now[i], morph);
+    };
+    blend(waveform, oldWaveform);
+    for (size_t i = 0; i < ghostWaveforms.size(); ++i)
+        blend(ghostWaveforms[i], oldGhosts[i]);
+}

@@ -1,5 +1,6 @@
 // The "Draw or type" box, small: what it says while empty, on a mistake and on a formula that reads, a drawing and its
 // formula following each other, corners, its pens, keys and Tab order, undo, the Examples menu and Save.
+#include "../../../../TestWait.h"
 #include "../../../../UniqueTempDir.h"
 #include "../../../Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "Modules/Shapes/ShapeLibrary.h"
@@ -301,4 +302,15 @@ TEST(FormulaPanel, LettersTypedInOneRunAreOneStepBack) {
     back = history.undo(c);
     ASSERT_TRUE(back.has_value());
     EXPECT_EQ(back->shape().getText(), "x*2");
+}
+
+TEST(FormulaPanel, TheBoxOpensWithItsFormulaChosenSoTypingReplacesIt) {
+    FormulaPanel panel({.sketch = typedSketch("sin(pi*x)")});
+    panel.setVisible(true);
+    panel.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    if (!panel.isShowing())
+        GTEST_SKIP() << "no window";
+    EXPECT_TRUE(synth::test::waitUntil([&] { return panel.getField().getHighlightedRegion().getLength() == 9; }));
+    panel.getField().insertTextAtCaret("x");
+    EXPECT_EQ(panel.getField().getFormula(), "x");
 }

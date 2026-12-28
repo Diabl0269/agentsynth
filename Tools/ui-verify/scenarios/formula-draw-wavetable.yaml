@@ -16,9 +16,9 @@ steps:
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
-  - key: {keys: cmd+f}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
   - wait: {}
-  - key: {keys: cmd+a}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
   - type: {text: "wavetable"}
   - wait: {}
   - key: {keys: down, instant: "the highlighted row of a list"}
@@ -43,7 +43,7 @@ steps:
   - drag: {from: formulaPicture, to: formulaPicture, fromX: 60, fromY: 30, toX: 420, toY: 110, steps: 16}
   - wait: {settleMs: 500}
   - mark: {check: 4, name: one-frame-drawn}
-  - click: {id: formulaFrames, x: 30, y: 26}
+  - click: {id: formulaFrames, x: 30, y: 26, instant: "the frame is chosen already, only the keys move to it"}
   - key: {keys: cmd+d, target: formulaFrames}
   - wait: {settleMs: 500}
   - drag: {from: formulaHarmonics, to: formulaHarmonics, fromX: 60, fromY: 60, toX: 300, toY: 20, steps: 12}

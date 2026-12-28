@@ -364,6 +364,7 @@ private:
     bool showPointMenu(int index, juce::Point<int> screenPosition);
     void movePointTo(int index, juce::Point<double> place);
     bool showsPoint(int index) const;
+    bool isCrowded() const;
     void paintPoint(juce::Graphics& g, juce::Point<float> at, float radius, bool square, bool filled) const;
     void beginGesture();
     void endGesture();

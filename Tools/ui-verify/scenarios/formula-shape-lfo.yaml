@@ -14,14 +14,14 @@ steps:
   - key: {keys: return, target: "card:LFO 1 > Edit shapes"}
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
-  - expect: {id: formulaField, showing: true}
+  - expect: {id: shapeFormula, showing: true}
   - mark: {check: 1, name: formula-under-the-curve}
   - key: {keys: "2", target: Shape curve}
   - drag: {from: Shape curve, to: Shape curve, fromX: 90, fromY: 200, toX: 380, toY: 60, steps: 14}
   - wait: {settleMs: 500}
   - mark: {check: 2, name: drawing-writes-the-formula}
   - key: {keys: "1", target: Shape curve}
-  - click: {id: formulaField}
+  - click: {id: shapeFormula}
   - key: {keys: cmd+a}
   - type: {text: "sin(3*pi*x)*x"}
   - wait: {settleMs: 500}
@@ -33,5 +33,5 @@ steps:
   - screenshot: {id: screen, name: undone}
   - key: {keys: cmd+shift+z, target: Shape curve}
   - wait: {settleMs: 600}
-  - expect: {id: formulaField, text: "sin(3*pi*x)*x"}
+  - expect: {id: shapeFormula, text: "sin(3*pi*x)*x"}
   - screenshot: {id: screen, name: redone}

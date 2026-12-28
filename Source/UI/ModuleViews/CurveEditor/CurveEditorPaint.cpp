@@ -296,9 +296,11 @@ void CurveEditorComponent::buildCurvePaths(const CurveEditorGeometry& geometry, 
 
 // Points nearer than their own size would paint the line over: then only the picked and the pointed-at ones show.
 bool CurveEditorComponent::showsPoint(int index) const {
-    if (!corners_ || isSelected(index) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == index))
-        return true;
-    return (float)model_.getNumNodes() * kCornerRadius * 2.5f < plotBounds().getWidth();
+    return !isCrowded() || isSelected(index) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == index);
+}
+
+bool CurveEditorComponent::isCrowded() const {
+    return corners_ && (float)model_.getNumNodes() * kCornerRadius * 2.5f >= plotBounds().getWidth();
 }
 
 void CurveEditorComponent::paintPoint(juce::Graphics& g, juce::Point<float> at, float radius, bool square,
@@ -317,6 +319,8 @@ void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeom
             continue;
         const bool active =
             handle.segment >= 0 && hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == handle.segment;
+        if (!active && isCrowded())
+            continue;
         const float radius = active ? kBendHandleRadius + 1.5f : kBendHandleRadius;
         g.setColour(colours.accent.withAlpha((active ? 0.9f : 0.55f) * handle.alpha));
         g.drawEllipse(handle.at.x - radius, handle.at.y - radius, radius * 2.0f, radius * 2.0f, 1.5f);

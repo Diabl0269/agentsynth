@@ -85,7 +85,9 @@ inline void forEachCurveEditorSurface(const std::function<void(CurveEditorCompon
         check(card.getMorphCard()->getCurveView(), "Filter card curve");
     }
     {
+        // It opens with a pen in hand, which draws; its points are edited with the Select tool, as in the shape window.
         FormulaPanel box({.sketch = typedSketch("2*abs(x)-1")});
+        box.getPens().getButton(std::nullopt).onClick();
         check(box.getPicture(), "Draw or type box");
     }
 }

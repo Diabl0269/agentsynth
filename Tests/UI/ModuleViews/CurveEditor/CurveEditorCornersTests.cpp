@@ -143,3 +143,22 @@ TEST(CurveEditorCorners, TheStepsPenHoldsEachCellAndLeavesTheRestAlone) {
     EXPECT_GT(drawn.evaluate(0.45f), 0.1f) << "a fast hand's skipped cells step between";
     EXPECT_LT(drawn.evaluate(0.45f), 0.8f);
 }
+
+TEST(CurveEditorCorners, ACrowdedCurveIsDrawnAsItsLineWithoutDotsOrBendHandles) {
+    // A dot or handle is an outline round an empty middle; the bare line never leaves its own column's few pixels.
+    const auto inkPerColumn = [](int points) {
+        Editor e;
+        LfoCustomWave wave;
+        for (int i = 0; i <= points; ++i)
+            wave.points.push_back({(float)i / (float)points, 0.5f, 0.0f});
+        e.curve.setModel(curveModelFromWave(wave));
+        const auto image = e.curve.createComponentSnapshot(e.curve.getLocalBounds());
+        const int off = e.curve.getHeight() / 2 + 3; // just past the line, where only a dot or a handle reaches
+        int ink = 0;
+        for (int x = 0; x < image.getWidth(); ++x)
+            ink += image.getPixelAt(x, off) != image.getPixelAt(x, off + 12) ? 1 : 0;
+        return ink;
+    };
+    EXPECT_GT(inkPerColumn(8), 20);
+    EXPECT_LT(inkPerColumn(200), 20);
+}

@@ -13,9 +13,9 @@ steps:
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
-  - key: {keys: cmd+f}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
   - wait: {}
-  - key: {keys: cmd+a}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
   - type: {text: "wavetable"}
   - wait: {}
   - key: {keys: down, instant: "the highlighted row of a list"}

@@ -96,17 +96,19 @@ TEST_F(PressFocusSweep, TheWavetableFrameAndTheHarmonicBar) {
     synth::ui::HarmonicBars bars;
     bars.setSize(330, 60);
     show(bars);
-    const auto spot = [&](int i) { return Spot{&bars, {i == 0 ? 60 : 160, 30}}; };
-    Press(spot(0), Button::right).release();
-    const int first = bars.getChosen();
-    Press(spot(1), Button::right).release();
-    const int second = bars.getChosen();
-    ASSERT_NE(first, second);
+    // The middles of the 6th and the 16th of the 32 bars.
+    constexpr int first = 5, second = 15;
+    const auto spot = [&](int i) {
+        const int bar = i == 0 ? first : second;
+        return Spot{&bars, {(2 * bar + 1) * bars.getWidth() / (2 * wavetable::kShownHarmonics), 30}};
+    };
     int edits = 0;
     bars.onChange = [&](int, wavetable::Harmonic) { ++edits; };
     sweep({"harmonic bar", spot, [&] { return itemOf(bars.getChosen(), first, second); }});
     edits = 0;
+    const synth::test::IgnoreWindowOrder ignoreWindowOrder;
     Press(spot(0), Button::right).release();
+    EXPECT_EQ(bars.getChosen(), first);
     EXPECT_EQ(edits, 0) << "a right press edits nothing";
 }
 

@@ -2,6 +2,7 @@
 
 // PopoverContent.h -- what popover content implements to take part in the shared popover path (PopupHost.h). Kept apart
 // so a content class names its base without including the launch machinery.
+#include <juce_graphics/juce_graphics.h>
 
 namespace synth::ui {
 
@@ -24,6 +25,9 @@ public:
     /** True when the popover grows out of the row or button that opened it and shrinks back into it, instead of
      *  rising out of it. */
     virtual bool growsFromOpener() const { return false; }
+    /** The largest size the content takes while it is open. The box then opens on a side of its button that has room
+     * for it and stays on that side as the content resizes. Empty: the content keeps its size. */
+    virtual juce::Point<int> largestSize() const { return {}; }
     /** True keeps the popover open while another app is in front (something is about to be dragged in from there). */
     virtual bool staysWhileAppIsBehind() const { return false; }
 };

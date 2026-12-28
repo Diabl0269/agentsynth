@@ -65,6 +65,8 @@ and **Examples**, **Save...** and **Use**. The arrows at the top right grow it i
   key) offers the same, **Type its position...** and Delete.
 - **Grid.** The magnet, or the Snap key, turns the grid on and off; Shift skips it for one drag. The big editor also
   chooses its cells, 4 x 4 to 64 x 32.
+- **A crowded curve** (points nearer than their own size) is drawn as its line; a dot or bend handle shows under the
+  pointer or when chosen.
 - **A mistake changes nothing.** The picture keeps the last formula that read, the line below says what is wrong in the
   error colour, and Save and Use are off. Return on a mistake does nothing.
 - **Undo.** The box has an undo of its own (`SketchHistory`): Cmd+Z and Cmd+Shift+Z step through strokes and runs of
@@ -72,12 +74,12 @@ and **Examples**, **Save...** and **Use**. The arrows at the top right grow it i
 - **Long text.** The field grows a line at a time to six lines, over 160 ms (at once under Reduce Motion), and then
   scrolls. A pasted line break becomes a space. `FormulaField` puts line breaks of its own after an operator about every
   500 characters, because the text editor lays a whole paragraph out again on each key; `getFormula()` takes them out.
-- **Keys.** The formula has the keys when the box opens, Shift+Tab reaches the picture and the tools. The digits and `C`
+- **Keys.** The formula has the keys when the box opens and is chosen whole, so typing replaces it. Shift+Tab reaches the picture and the tools. The digits and `C`
   act only while the keys are outside the formula. Return uses the shape, Escape closes the box and gives the keys back.
 - **Save** adds the shape to the saved shapes, through the same naming question as the shape window (`ShapeSaveFlow`). For
   a wavetable it saves the frame in the picture.
 - **Motion.** The picture eases to a new curve over 160 ms, the box grows into the big editor over 220 ms with every part
-  gliding to its new place, and all of it lands at once under Reduce Motion or Animations: Off.
+  gliding to its new place, always on the same side of its button, and all of it lands at once under Reduce Motion or Animations: Off.
 - It starts from what plays (the table, the LFO's shape), else from what was last used from the same place.
 
 ### The big editor for a wavetable

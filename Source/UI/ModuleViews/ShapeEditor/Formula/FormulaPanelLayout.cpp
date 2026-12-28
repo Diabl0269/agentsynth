@@ -41,6 +41,8 @@ juce::Point<int> FormulaPanel::bigSize() const {
                                                juce::jmax(kHeight, juce::jmin(wanted.y, room_.y))};
 }
 
+juce::Point<int> FormulaPanel::largestSize() const { return bigSize(); }
+
 void FormulaPanel::setGrown(bool grown) {
     if (grown == grown_)
         return;
@@ -140,6 +142,7 @@ void FormulaPanel::addSmallSlots(std::vector<Slot>& slots) const {
     auto buttons = area.removeFromTop(kButtonHeight);
     place(examples_, buttons.removeFromLeft(80));
     place(use_, buttons.removeFromRight(kUseWidth));
+    place(cancel_, buttons.removeFromRight(0)); // opens up between its neighbours as they part
     buttons.removeFromRight(kGap);
     place(save_, buttons.removeFromRight(56));
 }
@@ -200,6 +203,10 @@ std::vector<FormulaPanel::Slot> FormulaPanel::slotsFor() {
         area.removeFromBottom(kGap);
     }
     add(picture_, area);
+    // A part only the big box has keeps its distance from the right edge while the box grows, or it would show cut off.
+    for (auto& slot : slots)
+        if (slot.onlyBig && slot.big.getX() >= smallSize().x)
+            slot.small = slot.big.translated(smallSize().x - bigSize().x, 0);
     addSmallSlots(slots);
     return slots;
 }
@@ -228,6 +235,7 @@ void FormulaPanel::takeKeysOnce() {
             return;
         safe->tookKeys_ = true;
         safe->field_.grabKeyboardFocus();
+        safe->field_.selectAll(); // typing starts a new formula, an arrow key edits this one
     });
 }
 

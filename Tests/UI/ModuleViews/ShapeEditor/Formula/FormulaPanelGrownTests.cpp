@@ -75,7 +75,12 @@ TEST(FormulaPanelGrown, OnScreenItGlidesAndUnderReduceMotionItIsThereAtOnce) {
     if (panel.isShowing()) {
         panel.setGrown(true);
         EXPECT_EQ(panel.getWidth(), FormulaPanel::kWidth) << "no jump on the first frame";
-        panel.stepGrowthForTest(60.0);
+        for (const double ms : {20.0, 60.0, 120.0, 180.0}) {
+            panel.stepGrowthForTest(ms);
+            const auto cancel = panel.getCancelButton().getBounds();
+            EXPECT_FALSE(cancel.intersects(panel.getUseButton().getBounds())) << ms;
+            EXPECT_FALSE(cancel.intersects(panel.getSaveButton().getBounds())) << ms;
+        }
         const int part = panel.getWidth();
         EXPECT_GT(part, FormulaPanel::kWidth);
         panel.stepGrowthForTest(1000.0);
