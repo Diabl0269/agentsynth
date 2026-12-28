@@ -32,6 +32,7 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: "Resonance automation lane", showing: true}
   - screenshot: {name: lane-grown}
+  - mark: {check: 1, name: lane-grown}
   # 4. Undo, redo, undo: the lane shrinks and grows again.
   - slow_motion: {factor: 4}
   - glide: {name: undo-lane, frames: 44, crop: {x: 0, y: 660, w: 660, h: 216}, do: {key: {keys: cmd+z}}}
