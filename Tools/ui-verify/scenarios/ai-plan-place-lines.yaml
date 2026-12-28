@@ -8,6 +8,7 @@ motion: true
 test_account: true
 pop_check: {off: "the card is built whole by the chat redraw; the row's own moves are filmed as glides"}
 save_project: fro3397 place lines
+save_project_chat: true
 steps:
   - click: {id: "No thanks"}
   - click: {id: "New empty project"}
@@ -46,3 +47,8 @@ steps:
   - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
   - wait: {settleMs: 900}
   - mark: {check: 1, name: replace-daylight}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: placeRow, within_ms: 3000, marks: "removed added", line: "Cleared bars 5-8 on Drums. Put the new part there"}
+  - hover: {id: window, x: 700, y: 60}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: applied-says-what-was-done}

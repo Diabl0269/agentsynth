@@ -185,6 +185,39 @@ TEST_F(AIChatComponentTest, AReopenedChatKeepsTheChoiceWaitingAndApplied) {
     }
 }
 
+TEST_F(AIChatComponentTest, AReopenedChatKeepsOneLinePerEffect) {
+    DrumsRig r;
+    r.send("write a drum part", drumPlan(16, 16, 50));
+    pickByKeys(r.row(), 1);
+    r.click("Apply edit plan");
+    const auto applied = r.row().lines();
+    ASSERT_EQ(applied.size(), 2u);
+    Reopened opened(r);
+    auto* row = lastRow(opened.chat);
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->lines() == applied) << row->lineText();
+}
+
+TEST_F(AIChatComponentTest, AChatSavedWithOneSentenceReadsBackAsOneChangedLine) {
+    DrumsRig r;
+    r.send("write a drum part", drumPlan(16, 16, 50));
+    r.click("Apply edit plan");
+    const auto saved = synth::LocalHistoryStore::list(r.rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    synth::LocalConversation conversation;
+    ASSERT_TRUE(synth::LocalHistoryStore::get(r.rig.historyDir, saved[0].id, conversation));
+    auto& content = conversation.messages[1].content;
+    const auto marker = juce::Base64::toBase64(juce::String(R"({"choice":"new","did":"Added as before"})"));
+    content = content.upToFirstOccurrenceOf("<!-- place:", true, false) + marker + " -->";
+    ASSERT_TRUE(
+        synth::LocalHistoryStore::save(r.rig.historyDir, conversation, synth::LocalHistoryStore::kRetainForever));
+    Reopened opened(r);
+    auto* row = lastRow(opened.chat);
+    ASSERT_NE(row, nullptr);
+    const std::vector<synth::planplace::Line> expected{{synth::planplace::Effect::changed, "Added as before"}};
+    EXPECT_TRUE(row->lines() == expected) << row->lineText();
+}
+
 TEST_F(AIChatComponentTest, TheExportSaysWhichWayThePlanWent) {
     DrumsRig r;
     r.send("write a drum part", drumPlan(16, 16, 50));
