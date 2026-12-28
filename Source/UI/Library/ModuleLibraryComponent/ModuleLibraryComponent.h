@@ -38,6 +38,7 @@ public:
         SubHeader, // non-interactive sub-label inside a section, e.g. a plugin format group ("VST3")
         Module,    // draggable module name
         Snippet,   // draggable saved group
+        ReadyMade, // draggable bundled card: read only, so no context menu
         Plugin,    // draggable scanned third-party plugin
         Action,    // clickable command row, e.g. "Scan for plugins…"
         EmptyHint  // non-interactive placeholder, e.g. "No snippets yet"
@@ -69,6 +70,7 @@ public:
     static constexpr int kHelpButtonMargin = 6;
 
     static constexpr const char* kSnippetsHeader = "Snippets";
+    static constexpr const char* kReadyMadeHeader = "Ready-made cards";
     static constexpr const char* kPluginsHeader = "Plugins";
     /** The one row the Plugins section always has: the scan trigger, and — when nothing has been
      *  scanned yet — the only thing in the section, so it doubles as the empty-state hint. */
@@ -87,6 +89,9 @@ public:
     void setSnippets(const juce::Array<synth::SnippetInfo>& newSnippets);
 
     int getSnippetCount() const noexcept { return snippets.size(); }
+
+    /** The bundled cards under "Ready-made cards"; with none, the section is not there at all. */
+    void setReadyMadeCards(const juce::Array<synth::SnippetInfo>& cards);
 
     /** Invoked when the user picks "Delete Snippet" from a snippet row's context menu. */
     std::function<void(const juce::String&)> onSnippetDeleteRequested;
@@ -151,8 +156,9 @@ public:
      *  disabled (already-in-patch singleton) row — see isEntryEnabled(). */
     std::function<void(const juce::String&)> onModuleActivated;
 
-    /** Fired by Enter-to-insert on a keyboard-focused Snippet row — same "no prior
-     *  click-to-add path" gap as onModuleActivated above. Snippet rows are never gated by
+    /** Fired by Enter-to-insert on a keyboard-focused Snippet or ReadyMade row (a bundled card arrives as its
+     *  ReadyMadeCards key) —
+     *  same "no prior click-to-add path" gap as onModuleActivated above. These rows are never gated by
      *  isModuleAvailable, so unlike onModuleActivated this fires unconditionally. */
     std::function<void(const juce::String&)> onSnippetActivated;
 
@@ -686,6 +692,7 @@ private:
 
     std::vector<Entry> entries;
     juce::Array<synth::SnippetInfo> snippets;
+    juce::Array<synth::SnippetInfo> readyMadeCards;
     std::vector<synth::PluginIdentity> plugins;
     std::set<juce::String> collapsedSections;
     int hoveredIndex = -1; // -1 = no hover; updated on mouseMove/mouseExit only

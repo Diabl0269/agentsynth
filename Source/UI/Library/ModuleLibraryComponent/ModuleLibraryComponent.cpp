@@ -2,6 +2,7 @@
 // plus the shared row-activation entry point (activateRow) and the enable/availability gate
 // (isEntryEnabled) that both the mouse and keyboard paths call through.
 #include "ModuleLibraryComponent.h"
+#include "SnippetManager/ReadyMadeCards.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/SearchPillField.h"
@@ -82,6 +83,16 @@ void ModuleLibraryComponent::setSnippets(const juce::Array<synth::SnippetInfo>& 
     repaint();
 }
 
+void ModuleLibraryComponent::setReadyMadeCards(const juce::Array<synth::SnippetInfo>& cards) {
+    readyMadeCards.clearQuick();
+    readyMadeCards.addArray(cards);
+    rebuildEntries();
+    clampHoverToVisibleRow();
+    clampKeyboardFocusToVisibleRow();
+    updateScrollBar();
+    repaint();
+}
+
 void ModuleLibraryComponent::setPlugins(const std::vector<synth::PluginIdentity>& newPlugins) {
     plugins = newPlugins;
     rebuildEntries();
@@ -112,6 +123,8 @@ void ModuleLibraryComponent::activateRow(int index) {
     }
     if (entry.kind == RowKind::Snippet && onSnippetActivated)
         onSnippetActivated(entry.text);
+    if (entry.kind == RowKind::ReadyMade && onSnippetActivated)
+        onSnippetActivated(synth::ReadyMadeCards::keyForName(entry.text));
 }
 
 // Every Module, Plugin and Snippet row in display order, whatever the collapse state or search filter; read when the
@@ -128,6 +141,8 @@ std::vector<synth::ui::AddListLibraryRow> ModuleLibraryComponent::getAddListRows
             row.kind = AddListLibraryKind::Plugin;
         else if (entry.kind == RowKind::Snippet)
             row.kind = AddListLibraryKind::Snippet;
+        else if (entry.kind == RowKind::ReadyMade)
+            row.kind = AddListLibraryKind::ReadyMade;
         else
             continue;
         row.text = entry.text;
@@ -149,9 +164,10 @@ std::vector<synth::ui::AddListLibraryRow> ModuleLibraryComponent::getAddListRows
 // name a different row by the time of the pick; the row's identity (kind, name, format, uid) is searched for instead.
 bool ModuleLibraryComponent::activateAddListRow(const synth::ui::AddListLibraryRow& row) {
     using synth::ui::AddListLibraryKind;
-    const auto wanted = row.kind == AddListLibraryKind::Module   ? RowKind::Module
-                        : row.kind == AddListLibraryKind::Plugin ? RowKind::Plugin
-                                                                 : RowKind::Snippet;
+    const auto wanted = row.kind == AddListLibraryKind::Module      ? RowKind::Module
+                        : row.kind == AddListLibraryKind::Plugin    ? RowKind::Plugin
+                        : row.kind == AddListLibraryKind::ReadyMade ? RowKind::ReadyMade
+                                                                    : RowKind::Snippet;
     for (int i = 0; i < (int)entries.size(); ++i) {
         const auto& entry = entries[(size_t)i];
         if (entry.kind != wanted || entry.text != row.text)

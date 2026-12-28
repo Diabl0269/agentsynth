@@ -19,6 +19,7 @@
 #include "Modules/MasterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/AppCommands.h"
+#include "SnippetManager/ReadyMadeCards.h"
 #include "ToastHost.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
@@ -477,8 +478,7 @@ void MainComponent::wireGraphEditorCallbacks() {
         bottomDock.selectMidiRemoteAssignment(nodeUuid, paramId);
     };
     graphEditor.snippetProvider = [this](const juce::String& name) -> juce::var {
-        return synth::SnippetManager::loadSnippet(
-            synth::SnippetManager::fileForName(synth::SnippetManager::getDefaultSnippetsDirectory(), name));
+        return synth::ReadyMadeCards::load(synth::SnippetManager::getDefaultSnippetsDirectory(), name);
     };
     moduleLibrary.onSnippetDeleteRequested = [this](const juce::String& name) {
         if (synth::SnippetManager::deleteSnippet(synth::SnippetManager::getDefaultSnippetsDirectory(), name)) {

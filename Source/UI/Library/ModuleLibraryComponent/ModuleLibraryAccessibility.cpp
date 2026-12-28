@@ -56,9 +56,10 @@ juce::String ModuleLibraryComponent::getAccessibilityValueText() const {
         if (index == keyboardFocusedIndex)
             position = count;
     }
-    // A snippet is always the user's own; the badge on its row is spoken with its name.
-    const auto spoken =
-        focused.kind == RowKind::Snippet ? spokenSnippetName(focused.text, focused.customModule) : focused.text;
+    // A saved and a bundled card are spoken alike (the section name that follows tells them apart); the badge on an
+    // ordinary snippet's row is spoken with its name.
+    const bool card = focused.kind == RowKind::Snippet || focused.kind == RowKind::ReadyMade;
+    const auto spoken = card ? spokenSnippetName(focused.text, focused.customModule) : focused.text;
     return describeLibraryRowForAccessibility(spoken, position, count, focused.section);
 }
 

@@ -123,7 +123,16 @@ bool GraphEditor::insertSnippetAt(const juce::var& snippet, juce::Point<int> can
             }
             macros.add(macro);
         }
+        // What lands grows in, and the output dock it pushes along glides, as for a single module's drop.
+        CardGlideAnimator::Scope glide(cardGlide_);
         updateComponents();
+        reflowOutputDock();
+        for (const auto id : added)
+            if (auto* comp = moduleComponentFor(id))
+                cardGlide_.noteEnter(comp, id.uid); // a folded member is hidden, so only its card grows
+        for (const auto& macro : addedMacros)
+            if (auto* card = macroController_.getMacroCard(macro.id))
+                cardGlide_.noteEnter(card, CardGlideAnimator::macroKey(macro.id));
     };
 
     if (undoManager)

@@ -20,6 +20,8 @@ target_sources(Core PRIVATE
 
 # Custom module snippets and a snippet file's Export and Import (docs/layout/snippets-clipboard.md).
 target_sources(Core PRIVATE
+    Source/SnippetManager/SnippetFileState.cpp
+    Source/SnippetManager/ReadyMadeCards.cpp
     Source/SnippetManager/SnippetManagerCustomModule.cpp
     Source/SnippetManager/SnippetManagerInternal.h
     Source/SnippetManager/SnippetManagerShare.cpp

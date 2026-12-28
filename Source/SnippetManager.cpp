@@ -96,12 +96,6 @@ struct SnippetNameComparator {
     static int compareElements(const SnippetInfo& a, const SnippetInfo& b) { return a.name.compareIgnoreCase(b.name); }
 };
 
-// A node whose "state" is pure data (no file or resource name) and re-parsed with clamping on load, so a snippet file
-// may carry it: the sequencers' pattern.
-bool stateIsSafeInSnippetFile(const juce::var& type) {
-    return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer");
-}
-
 // The node key that carries a module's still-missing sound names through the in-app clipboard.
 constexpr const char* kSavedWithKey = "savedWith";
 
@@ -424,7 +418,7 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
             n->setProperty("type", nObj->getProperty("type"));
             if (nObj->hasProperty("params"))
                 n->setProperty("params", nObj->getProperty("params"));
-            if ((includeExtraState || stateIsSafeInSnippetFile(nObj->getProperty("type"))) &&
+            if ((includeExtraState || snippet_detail::stateIsSafeInSnippetFile(nObj->getProperty("type"))) &&
                 nObj->hasProperty("state"))
                 n->setProperty("state", nObj->getProperty("state"));
             // The per-instance card layout rides the same rule as "state": kept by the in-app
@@ -538,7 +532,7 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
                 n->setProperty("params", nObj->getProperty("params"));
             // Dropped unless explicitly asked for: applyJSONToGraph honours `state` on the trusted
             // path, and a snippet read off disk must not be able to carry one.
-            if ((includeExtraState || stateIsSafeInSnippetFile(nObj->getProperty("type"))) &&
+            if ((includeExtraState || snippet_detail::stateIsSafeInSnippetFile(nObj->getProperty("type"))) &&
                 nObj->hasProperty("state"))
                 n->setProperty("state", nObj->getProperty("state"));
             // The per-instance card layout rides the same rule as "state": kept by the in-app
@@ -917,6 +911,18 @@ juce::var SnippetManager::loadSnippet(const juce::File& file) {
     return json;
 }
 
+SnippetInfo SnippetManager::describeSnippet(const juce::var& snippet, const juce::String& fallbackName) {
+    SnippetInfo info;
+    info.name = getSnippetName(snippet);
+    if (info.name.isEmpty())
+        info.name = fallbackName;
+    info.moduleCount = getModuleCount(snippet);
+    info.customModule = isCustomModuleSnippet(snippet);
+    if (info.customModule)
+        info.memberTypes = customModuleMemberTypes(snippet);
+    return info;
+}
+
 juce::Array<SnippetInfo> SnippetManager::listSnippets(const juce::File& dir) {
     juce::Array<SnippetInfo> result;
     if (!dir.isDirectory())
@@ -930,15 +936,8 @@ juce::Array<SnippetInfo> SnippetManager::listSnippets(const juce::File& dir) {
         if (!json.isObject())
             continue; // unreadable/corrupt file: skip it rather than surface a broken row
 
-        SnippetInfo info;
+        auto info = describeSnippet(json, file.getFileNameWithoutExtension());
         info.file = file;
-        info.name = getSnippetName(json);
-        if (info.name.isEmpty())
-            info.name = file.getFileNameWithoutExtension();
-        info.moduleCount = getModuleCount(json);
-        info.customModule = isCustomModuleSnippet(json);
-        if (info.customModule)
-            info.memberTypes = customModuleMemberTypes(json);
         result.add(info);
     }
 

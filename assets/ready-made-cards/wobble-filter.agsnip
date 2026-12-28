@@ -1,0 +1,211 @@
+{
+  "name": "Wobble",
+  "nodes": [
+    {
+      "id": 2,
+      "type": "Filter",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "cutoff": 699.99993896484375,
+        "resonance": 0.550000011920929,
+        "drive": 2.0,
+        "filterType": "LPF24",
+        "poly": false,
+        "keyTrack": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "shift": 0.0,
+        "depth": 1.0,
+        "resonanceMode": "Whole Shape",
+        "outputLevel": 1.0,
+        "muted": false,
+        "mix": 1.0,
+        "pan": 0.0,
+        "morphZ": 0.5,
+        "morph3d": false
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 3,
+      "type": "LFO",
+      "params": {
+        "bypassed": false,
+        "shape": "Sine",
+        "mode": true,
+        "bipolar": true,
+        "rateHz": 1.0,
+        "rateSync": "1/8",
+        "retrig": false,
+        "level": 0.600000023841858,
+        "glide": 0.0,
+        "phase": 0.0,
+        "fadeIn": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "muted": false,
+        "morphZ": 0.5,
+        "morph3d": false
+      },
+      "position": {
+        "x": 0,
+        "y": 400
+      }
+    },
+    {
+      "id": 6,
+      "type": "Macro In",
+      "params": {
+        "bypassed": false
+      },
+      "state": {
+        "shape": "stereo",
+        "voices": 1
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 7,
+      "type": "Macro Out",
+      "params": {
+        "bypassed": false
+      },
+      "state": {
+        "shape": "stereo",
+        "voices": 1
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": 2,
+      "srcPort": 0,
+      "dst": 7,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 2,
+      "srcPort": 11,
+      "dst": 7,
+      "dstPort": 4,
+      "isMidi": false
+    },
+    {
+      "src": 6,
+      "srcPort": 0,
+      "dst": 2,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 6,
+      "srcPort": 4,
+      "dst": 2,
+      "dstPort": 11,
+      "isMidi": false
+    }
+  ],
+  "modulations": [
+    {
+      "source": 3,
+      "sourcePort": 0,
+      "dest": 2,
+      "destPort": 1,
+      "amount": 0.450000047683716,
+      "bypass": false
+    }
+  ],
+  "macros": [
+    {
+      "name": "Wobble",
+      "colour": "ff5a7dff",
+      "collapsed": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 280,
+        "h": 90
+      },
+      "members": [
+        2,
+        3,
+        6,
+        7
+      ],
+      "ports": [
+        {
+          "node": 6,
+          "isInput": true,
+          "name": "In",
+          "order": 0,
+          "kind": "audioCV"
+        },
+        {
+          "node": 7,
+          "isInput": false,
+          "name": "Out",
+          "order": 0,
+          "kind": "audioCV"
+        }
+      ],
+      "face": {
+        "width": 1.5,
+        "layout": {
+          "version": 2,
+          "sections": [
+            {
+              "id": "main",
+              "columns": 3,
+              "presentation": "grid",
+              "items": [
+                {
+                  "paramId": "cutoff",
+                  "node": "2",
+                  "widget": "auto",
+                  "span": 1
+                },
+                {
+                  "paramId": "resonance",
+                  "node": "2",
+                  "widget": "auto",
+                  "span": 1
+                },
+                {
+                  "paramId": "drive",
+                  "node": "2",
+                  "widget": "auto",
+                  "span": 1
+                },
+                {
+                  "paramId": "rateSync",
+                  "node": "3",
+                  "widget": "auto",
+                  "span": 1
+                },
+                {
+                  "paramId": "level",
+                  "node": "3",
+                  "widget": "auto",
+                  "span": 1
+                }
+              ]
+            }
+          ],
+          "hidden": []
+        }
+      }
+    }
+  ]
+}

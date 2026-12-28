@@ -25,7 +25,7 @@ steps:
   - expect: {id: dockBack, showing: true, within_ms: 2000}
   - expect: {count: {root: "Patch canvas", prefix: "card:Oscillator", equals: 2}}
   # 1. The library row (main window) onto the canvas (its own window).
-  - drag: {from: Module library, fromX: 50, fromY: 169, to: Patch canvas, toX: 380, toY: 245, steps: 20}
+  - drag: {from: Module library, fromX: 50, fromY: 232, to: Patch canvas, toX: 380, toY: 245, steps: 20}
   - wait: {}
   - expect: {count: {root: "Patch canvas", prefix: "card:Oscillator", equals: 3}, within_ms: 2000}
   - mark: {check: 1, name: library-drop}

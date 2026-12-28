@@ -1,0 +1,44 @@
+# Feature: the library's "Ready-made cards" lists the custom modules that ship in the app. A row drags onto the canvas
+# with a card-sized outline and lands folded with its face, one Cmd+Z takes it out; from the search field Return adds
+# it. The rows have no menu.
+record: true
+motion: true
+save_project: ready-made-card
+steps:
+  - click: {id: New empty project}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: section-in-the-library}
+  - click: {id: "Module library", x: 60, y: 172, button: right}
+  - wait: {settleMs: 400}
+  - mouseDown: {id: "Module library", x: 60, y: 172}
+  - mouseMoveHeld: {id: "Module library", x: 120, y: 175}
+  - mouseMoveHeld: {id: window, x: 640, y: 320}
+  - mouseMoveHeld: {id: window, x: 660, y: 330}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: outline-while-dragging}
+  - mouseUp: {id: window, x: 660, y: 330}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble", collapsed: true, face: true, within_ms: 3000}
+  - mark: {check: 1, name: lands-folded}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble", exists: false, within_ms: 3000}
+  - key: {keys: "cmd+f"}
+  - type: {text: wobble}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: found-by-search}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble", collapsed: true, within_ms: 3000}
+  - mark: {check: 1, name: added-with-return}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: neon}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: daylight}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: warm}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}

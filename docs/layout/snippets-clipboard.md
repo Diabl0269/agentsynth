@@ -188,7 +188,13 @@ default**. A `.agsnip` is a hand-editable file that inserts on the *trusted* app
 `applyExtraStateToProcessor` reads `state` as a filename for `SamplerModule` — so a snippet file
 must not be able to carry one (audio travels as [references](#sounds-in-a-snippet) instead). The clipboard has no such exposure: its payload comes straight from
 the live graph and never leaves the process, so it opts in and a duplicated Sampler keeps its
-sample. (`SnippetExtraState.*`,
+sample.
+
+With the flag off a file still keeps the `state` of the types whose state can name no resource: Filter and LFO
+(drawn shapes), Macros (knob curves and names), Macro In and Macro Out (the jack's shape and voices), Sequencer and
+Poly Sequencer (the step grid). The list is in `SnippetFileState.cpp`; each of those setters clamps what it reads.
+A new module type joins it only if nothing in its state can be a path or load a plugin
+(`SnippetDrawnState.*`). (`SnippetExtraState.*`,
 `ClipboardCopy.CarriesNonParameterModuleStateSoADuplicatedSamplerKeepsItsSample`.)
 
 **A track preset is the second `includeExtraState=true` caller, and the one that DOES leave the

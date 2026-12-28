@@ -135,4 +135,6 @@ juce_add_binary_data(Assets SOURCES
     ${CMAKE_SOURCE_DIR}/assets/midi-remote-templates/template-arturia-minilab-3.json
     ${CMAKE_SOURCE_DIR}/assets/midi-remote-templates/template-novation-launch-control-xl-3.json
     ${CMAKE_SOURCE_DIR}/assets/midi-remote-templates/template-arturia-beatstep.json
+    # The library's Ready-made cards (docs/macros/custom-module-design.md), found by their extension.
+    ${CMAKE_SOURCE_DIR}/assets/ready-made-cards/wobble-filter.agsnip
 )
