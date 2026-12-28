@@ -7,6 +7,7 @@
 #include "Timeline/GrooveMath.h"
 
 #include "AppUndoManager.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
 #include <cmath>

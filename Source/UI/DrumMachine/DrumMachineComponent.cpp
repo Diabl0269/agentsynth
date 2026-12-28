@@ -24,6 +24,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "Transport/TransportService.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <algorithm>
@@ -64,7 +65,11 @@ int rankOfPitch(int pitch) {
 } // namespace
 
 DrumMachineComponent::DrumMachineComponent()
-    : viewSwitch_("View", juce::StringArray{"Drum machine", "Piano roll"}) {
+    : viewSwitch_("View", juce::StringArray{"Drum machine", "Piano roll"})
+    , swingOwner_(std::make_unique<CardStepper>("Swing"))
+    , humaniseOwner_(std::make_unique<CardStepper>("Humanise"))
+    , swingField_(*swingOwner_)
+    , humaniseField_(*humaniseOwner_) {
     tabWalk_ = std::make_unique<EditorTabWalk>(*this); // first: setupTabWalk and focusLost use it
     setComponentID("drumMachineComponent");
     setTitle("Drum machine grid");

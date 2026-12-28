@@ -10,6 +10,7 @@
 #include "DrumMachineDraft.h"
 #include "DrumPatternHost.h"
 #include "DrumToolbarCaption.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"

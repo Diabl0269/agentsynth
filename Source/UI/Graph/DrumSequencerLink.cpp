@@ -4,7 +4,6 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
-#include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/DrumSequencer/DrumSequencerModule.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CardBody/CardBody.h"
@@ -19,9 +18,10 @@ using NodeID = juce::AudioProcessorGraph::NodeID;
 
 NodeID kitPlayedBy(juce::AudioProcessorGraph& graph, NodeID sequencer) {
     for (const auto& leg : findMidiNodesReachedFrom(graph, sequencer))
-        if (const auto* node = graph.getNodeForId(leg.node);
-            node != nullptr && dynamic_cast<DrumKitModule*>(node->getProcessor()) != nullptr)
-            return leg.node;
+        if (const auto* node = graph.getNodeForId(leg.node))
+            if (const auto* module = dynamic_cast<const ModuleBase*>(node->getProcessor());
+                module != nullptr && module->getModuleType() == ModuleType::DrumKit)
+                return leg.node;
     return {};
 }
 

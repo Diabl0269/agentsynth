@@ -12,6 +12,7 @@
 #include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

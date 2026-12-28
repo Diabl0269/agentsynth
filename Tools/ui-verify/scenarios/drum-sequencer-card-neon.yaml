@@ -1,0 +1,41 @@
+# The Drum Sequencer's card in the neon theme: the pattern row, the grid, a faded skipped hit, a dashed added hit and the
+# whole-beat knobs stay readable. The full walk is drum-sequencer-card.yaml.
+settings:
+  themeId: neon
+  themeMode: Dark
+record: true
+save_project: drum-sequencer-card-neon
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: drum kit}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Drum Kit", equals: 1}, within_ms: 1500}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - click: {id: drumKitDrumMachineButton}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hasKit: true, rows: 8}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 145, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 245, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 346, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 447, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 245, y: 116}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 447, y: 116}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: 6}
+  - mark: {check: 1, name: neon-beat}
+  - screenshot: {id: "card:Drum Sequencer", name: neon-1-beat}
+  - click: {id: "card:Drum Sequencer > Pattern", x: 38, y: 12}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 2, hits: 0}
+  - screenshot: {id: "card:Drum Sequencer", name: neon-2-empty-pattern}

@@ -3,6 +3,7 @@
 // moves to it. Kinds: sibling-gap, silent-disabled, late-wired-hook.
 #include "../../../Modules/DrumSequencer/DrumSequencerTestSupport.h"
 #include "DrumSequencerCardFixture.h"
+#include "Modules/DrumKit/DrumKitModule.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 

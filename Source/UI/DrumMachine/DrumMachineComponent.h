@@ -10,7 +10,6 @@
 #include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
-#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
@@ -35,6 +34,7 @@
 class AppUndoManager;
 class ShortcutManager;
 namespace synth::ui {
+class CardStepper; // UI/Graph/CardWidgets/CardStepper.h
 class DrumIdeasPanel;
 class DrumMachineDraft;
 struct DrumDraftLook;
@@ -917,8 +917,9 @@ private:
     void fillMoreMenu(juce::PopupMenu& menu);
     std::unique_ptr<ClipLoopPreview> clipLoop_;
     std::unique_ptr<HearNotes> hearNotes_;
-    CardStepper swingField_{"Swing"};
-    CardStepper humaniseField_{"Humanise"};
+    std::unique_ptr<CardStepper> swingOwner_, humaniseOwner_; // held by pointer: keeps the header narrow
+    CardStepper& swingField_;
+    CardStepper& humaniseField_;
     LaneChipRow chips_;
     std::unique_ptr<EditorTabWalk> tabWalk_; // UI/Layout/EditorTabWalk.h
     std::array<LaneBand, kDrumLaneKindCount> bands_;

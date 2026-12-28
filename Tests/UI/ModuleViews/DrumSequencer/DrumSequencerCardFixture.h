@@ -2,7 +2,7 @@
 
 // DrumSequencerCardFixture.h -- a Drum Sequencer card on a canvas, with a Drum Kit beside it when a test cables one.
 #include "../../Graph/CardBody/CardCanvas.h"
-#include "Modules/DrumKit/DrumKitModule.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/DrumSequencer/DrumSequencerModule.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/DrumSequencerLink.h"
@@ -39,7 +39,7 @@ struct DrumCard {
         return node;
     }
     NodeID addKit(int x, int y) {
-        const auto node = canvas.add(std::make_unique<DrumKitModule>(), x, y);
+        const auto node = canvas.add(synth::AIStateMapper::createModule("Drum Kit"), x, y);
         canvas.editor.updateComponents();
         canvas.undo.getUndoManager().clearUndoHistory();
         return node;

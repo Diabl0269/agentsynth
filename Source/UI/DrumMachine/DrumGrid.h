@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Timeline/DrumCellGrid.h"
-#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
