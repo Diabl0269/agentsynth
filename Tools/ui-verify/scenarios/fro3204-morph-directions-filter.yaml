@@ -79,3 +79,39 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
   - screenshot: {id: "Filter shapes: Filter", name: window-morph4}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  # Morph 6 gives the card another knob column: with a card close on its right, neither edge may cross the other,
+  # adding or removing. Seven shapes are what Morph 6 needs.
+  - click: {id: "card:Filter > morphMap", x: 200, y: 30, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > morphMap", x: 60, y: 90, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Add Morph 5"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: lfo}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: Patch canvas, name: neighbour-placed}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 560, fromY: 406, toX: 1095, toY: 406}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Filter > morphCursor"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: Patch canvas, name: morph6-before}
+  - glide: {name: add-morph6, frames: 24, do: {click: {id: "card:Filter > Add Morph 6"}}}
+  - wait: {settleMs: 900}
+  - screenshot: {id: Patch canvas, name: morph6-added}
+  - click: {id: "card:Filter > morphStrip6", button: right}
+  - wait: {settleMs: 600}
+  - key: {keys: up}
+  - glide: {name: remove-morph6, frames: 24, do: {key: {keys: return}}}
+  - wait: {settleMs: 900}
+  - screenshot: {id: Patch canvas, name: morph6-removed}
+  - glide: {name: undo-remove-morph6, frames: 24, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 900}

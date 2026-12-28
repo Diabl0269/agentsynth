@@ -654,6 +654,7 @@ void expectCurveGlides(bool lfo, Change change) {
                                                    juce::ModifierKeys::rightButtonModifier));
         ASSERT_TRUE(morph_directions_test::runItem(captured, "Remove this direction"));
     }
+    rig.card->timerCallback(); // the card's own tick re-reads the module and must leave the ease running
     EXPECT_TRUE(curveGliding(*curve)) << "the curve eases to what the cursor hears now";
 }
 
