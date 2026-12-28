@@ -3,6 +3,7 @@
 #include "../../Layout/ChipSweepLitChip.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorSurfaces.h"
+#include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../CardBody/CardCanvas.h"
 #include "ModuleComponentTestFixture.h"
@@ -16,6 +17,7 @@
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include <algorithm>
 #include <cmath>
 

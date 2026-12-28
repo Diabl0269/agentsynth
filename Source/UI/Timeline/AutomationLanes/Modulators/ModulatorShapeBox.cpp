@@ -6,6 +6,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/SmoothRow.h"
 
 namespace synth::ui {
@@ -15,6 +16,8 @@ constexpr float kChipRadius = 5.0f; // the corner of the control chips beside it
 constexpr int kShapeCount = 6;
 constexpr int kSampleAndHold = 4;
 constexpr int kSmoothItemId = 100; // never picked: the row is not triggered by a click
+constexpr int kDrawItemId = 101;
+constexpr int kDrawRow = kShapeCount; // the "Draw your own..." row, beside the shapes' own indices
 constexpr int kSmoothRowWidth = 190;
 const juce::Identifier kSmoothKeyedId("smoothKeyed");
 
@@ -24,6 +27,8 @@ constexpr int kRowGap = 8;
 constexpr int kPictureWidth = 24;
 
 juce::String menuName(int shapeIndex) {
+    if (shapeIndex == kDrawRow)
+        return kDrawYourOwn;
     return shapeIndex == 4 ? juce::String("S&H") : ModulatorShapeIcon::nameForShape(shapeIndex);
 }
 
@@ -31,7 +36,7 @@ juce::Font rowFont(const juce::Component& c) {
     return juce::Font(juce::FontOptions(synth::theme::themeOf(c).type.label + 2.0f));
 }
 
-/** One menu row: the shape's picture and its name, both in the accent on the current shape. */
+/** One menu row: the shape's picture (kDrawRow: a pencil) and its name, both in the accent on the current shape. */
 class ShapeMenuRow : public juce::PopupMenu::CustomComponent {
 public:
     ShapeMenuRow(int shapeIndex, bool current)
@@ -55,8 +60,11 @@ public:
         }
         const auto ink = current_ ? c.accent : c.textPrimary;
         auto area = getLocalBounds().reduced(kRowPadding, 0);
-        ModulatorShapeIcon::paintShape(
-            g, shape_, area.removeFromLeft(kPictureWidth).toFloat().withSizeKeepingCentre(kPictureWidth, 17), ink);
+        const auto picture = area.removeFromLeft(kPictureWidth).toFloat().withSizeKeepingCentre(kPictureWidth, 17);
+        if (shape_ == kDrawRow)
+            paintDrawShapeIcon(g, DrawShape::Free, picture, ink);
+        else
+            ModulatorShapeIcon::paintShape(g, shape_, picture, ink);
         area.removeFromLeft(kRowGap);
         g.setColour(ink);
         g.setFont(rowFont(*this));
@@ -205,8 +213,19 @@ juce::PopupMenu::Options ModulatorShapeBox::menuOptions() {
 
 juce::PopupMenu ModulatorShapeBox::popupMenuForShowing() {
     juce::PopupMenu menu(*getRootMenu());
-    if (getSelectedId() - 1 != kSampleAndHold || readSmooth == nullptr)
-        return menu;
+    if (getSelectedId() - 1 == kSampleAndHold && readSmooth != nullptr)
+        addSmoothRow(menu);
+    if (onDraw) {
+        juce::PopupMenu::Item item(menuName(kDrawRow));
+        item.itemID = kDrawItemId;
+        item.customComponent = new ShapeMenuRow(kDrawRow, false);
+        menu.addSeparator();
+        menu.addItem(std::move(item));
+    }
+    return menu;
+}
+
+void ModulatorShapeBox::addSmoothRow(juce::PopupMenu& menu) {
     auto row = std::make_unique<SmoothRow>(readSmooth());
     const SafePointer<ModulatorShapeBox> self(this);
     row->onChange = [self](double value) {
@@ -226,7 +245,6 @@ juce::PopupMenu ModulatorShapeBox::popupMenuForShowing() {
     item.itemID = kSmoothItemId;
     item.customComponent = new SmoothMenuRow(std::move(row));
     menu.addItem(std::move(item));
-    return menu;
 }
 
 void ModulatorShapeBox::showPopup() {
@@ -241,6 +259,8 @@ void ModulatorShapeBox::showPopup() {
                            self->hidePopup(); // lowers the combo's own "menu is open" latch
                            if (picked > 0 && picked <= kShapeCount)
                                self->setSelectedId(picked);
+                           else if (picked == kDrawItemId && self->onDraw)
+                               self->onDraw();
                        });
 }
 

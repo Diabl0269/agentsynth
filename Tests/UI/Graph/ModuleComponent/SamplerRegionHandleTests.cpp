@@ -18,9 +18,11 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/GrainPicture.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 
 using namespace cardbody_test;
 using synth::ui::SamplerChrome;
@@ -607,4 +609,74 @@ TEST(SamplerRegionHandle, UncablingACrossedHandleEndsTheNoSoundWarning) {
     ASSERT_TRUE(hold != nullptr && hold->isTimerRunning()) << "no cable, so nothing is crossed any more";
     hold->timerCallback();
     EXPECT_FALSE(warning->isVisible());
+}
+
+namespace {
+
+// Granular mode with the grains on the wave, as after a few frames of a sounding note.
+void playAndStepGrains(Scene& scene, int frames) {
+    auto& grains = scene.chrome().getGrainPicture();
+    juce::AudioBuffer<float> buffer(SamplerModule::kNumChannels, 512);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < frames; ++i) {
+        for (int block = 0; block < 3; ++block) {
+            buffer.clear(); // its channels are inputs too
+            scene.sampler().processBlock(buffer, midi);
+        }
+        grains.frame(1.0 / 30.0);
+    }
+}
+
+void showGrains(Scene& scene) {
+    scene.sampler().prepareToPlay(44100.0, 512);
+    auto* mode = findParameterByID(&scene.sampler(), "playMode");
+    mode->setValueNotifyingHost(mode->convertTo0to1((float)SamplerModule::kModeGranular));
+    scene.chrome().getGrainPicture().setAnimateOffscreenForTest(true);
+    scene.chrome().poll();
+    playAndStepGrains(scene, 1);
+    scene.chrome().poll();
+    playAndStepGrains(scene, 6);
+}
+
+juce::Image paintCardPicture(Scene& scene) {
+    juce::Image target(juce::Image::ARGB, scene.card().getWidth(), scene.card().getHeight(), true,
+                       juce::SoftwareImageType());
+    juce::Graphics g(target);
+    scene.card().getCachedComponentImage()->paint(g);
+    return target;
+}
+
+} // namespace
+
+TEST(SamplerRegionHandle, TheHandlesStillWinTheMouseAndStayOnTopOfTheGrains) {
+    Scene scene;
+    scene.set("start", 0.5f);
+    const auto at = juce::Point<int>(juce::roundToInt(scene.start().lineX()), scene.start().getTrack().getY() + 30);
+    // The line is a pixel or two wide at a fraction of a pixel: compare its brightest pixel with and without grains.
+    const auto brightest = [at](const juce::Image& image) {
+        int red = 0;
+        for (int x = at.x - 1; x <= at.x + 1; ++x)
+            red = std::max(red, (int)image.getPixelAt(x, at.y).getRed());
+        return red;
+    };
+    const int before = brightest(paintCardPicture(scene));
+    showGrains(scene);
+    ASSERT_TRUE(scene.chrome().getGrainPicture().isShowingGrains());
+    EXPECT_EQ(scene.card().getComponentAt(at), &scene.start());
+    // Brighter is fine: the line's soft edge is drawn twice, and a grain can lie behind it.
+    EXPECT_GE(brightest(paintCardPicture(scene)), before - 24) << "the line is over the grains, not dimmed";
+}
+
+TEST(SamplerRegionHandle, DraggingStartStillWorksWhileGrainsSound) {
+    Scene scene;
+    scene.set("spray", 0.0f); // grains land on Start itself
+    showGrains(scene);
+    ASSERT_TRUE(scene.chrome().getGrainPicture().isShowingGrains());
+    drag(scene.start(), 0.5, 30.0f);
+    EXPECT_NEAR(scene.value("start"), 0.5f, 0.02f);
+    playAndStepGrains(scene, 12);
+    const auto& lenses = scene.chrome().getGrainPicture().getModel().lenses();
+    ASSERT_FALSE(lenses.empty());
+    for (const auto& lens : lenses)
+        EXPECT_GE(lens.from, 0.45f) << "grains now start at the dragged Start";
 }

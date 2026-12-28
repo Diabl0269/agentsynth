@@ -45,6 +45,8 @@ public:
         /** Drum Kit and Sampler: a control moved (another pad shown, a handle dragged), and with it where its cables
          * end. */
         std::function<void()> cableEndsMove;
+        /** Sampler: repaints `area` (card coords) of the card's live layer, keeping the card's cached picture. */
+        std::function<void(juce::Rectangle<int>)> repaintLive;
         /** Sampler: called just before the handles leave or rejoin the wave, so their cables glide. */
         std::function<void()> cableEndsGlide;
         /** Drum Kit: true when the card-local point is on a parked cable's dot, which a press passes through the pad
@@ -82,6 +84,12 @@ public:
     /** The button that opens the chrome's editor (the Sampler's instrument map, the Drum Kit's drum machine); null
      *  for a chrome or a mode that has none now. */
     virtual juce::Button* editorButton() { return nullptr; }
+    /** Whether the chrome draws in the card's live layer now (the Sampler's grains). */
+    virtual bool hasLivePicture() const { return false; }
+    /** The live layer under the card's rings, in card coords. */
+    virtual void paintLivePicture(juce::Graphics&) {}
+    /** After the rings: what the live picture covered, back on top. */
+    virtual void paintOverLivePicture(juce::Graphics&) {}
     /** The module is already freed: give up any parameter attachment without touching its parameters (leaks it). */
     virtual void releaseBindings() {}
 

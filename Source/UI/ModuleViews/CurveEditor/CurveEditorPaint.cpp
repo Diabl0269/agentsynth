@@ -7,6 +7,7 @@ namespace synth::ui {
 namespace {
 constexpr float kNodeRadius = CurveEditorGeometry::kNodeRadiusPx;
 constexpr float kBendHandleRadius = 4.0f;
+constexpr float kCornerRadius = 4.0f; // half the side of a corner, the radius of a smooth point
 constexpr int kCurveStepsPerSegment = 24;
 constexpr float kLandmarkThickness = 1.5f;
 constexpr float kLandmarkAlpha = 0.55f;
@@ -293,6 +294,24 @@ void CurveEditorComponent::buildCurvePaths(const CurveEditorGeometry& geometry, 
     fillPath.closeSubPath();
 }
 
+// Points nearer than their own size would paint the line over: then only the picked and the pointed-at ones show.
+bool CurveEditorComponent::showsPoint(int index) const {
+    return !isCrowded() || isSelected(index) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == index);
+}
+
+bool CurveEditorComponent::isCrowded() const {
+    return corners_ && (float)model_.getNumNodes() * kCornerRadius * 2.5f >= plotBounds().getWidth();
+}
+
+void CurveEditorComponent::paintPoint(juce::Graphics& g, juce::Point<float> at, float radius, bool square,
+                                      bool filled) const {
+    const auto area = juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(at);
+    if (filled)
+        square ? g.fillRect(area) : g.fillEllipse(area);
+    else
+        square ? g.drawRect(area, 1.5f) : g.drawEllipse(area.reduced(0.75f), 1.5f);
+}
+
 void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeometry& geometry,
                                         const ThemeColours& colours) const {
     for (const auto& handle : drawnBendHandles(geometry)) {
@@ -300,17 +319,30 @@ void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeom
             continue;
         const bool active =
             handle.segment >= 0 && hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == handle.segment;
+        if (!active && isCrowded())
+            continue;
         const float radius = active ? kBendHandleRadius + 1.5f : kBendHandleRadius;
         g.setColour(colours.accent.withAlpha((active ? 0.9f : 0.55f) * handle.alpha));
         g.drawEllipse(handle.at.x - radius, handle.at.y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
     }
 
     for (const int i : stackOrder()) {
+        if (!showsPoint(i))
+            continue;
         const auto& node = model_.getNode(i);
         const juce::Point<float> pos = geometry.nodePosition(i) + pointTween_.offsetFor(i);
         const bool active = isSelected(i) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == i);
         const float radius = (active ? kNodeRadius + 1.5f : kNodeRadius) * dotMorphScale(i);
 
+        if (corners_) {
+            const float fade = pointTween_.alphaFor(i) * dotMorphFade(i);
+            const float size = kCornerRadius * radius / kNodeRadius;
+            g.setColour(colours.background.withMultipliedAlpha(fade));
+            paintPoint(g, pos, size, !node.smooth, true);
+            g.setColour(colours.accent.withMultipliedAlpha(fade));
+            paintPoint(g, pos, size, !node.smooth, isSelected(i));
+            continue;
+        }
         if (active) {
             g.setColour(colours.accent.withAlpha(0.25f));
             g.fillEllipse(pos.x - radius - 4.0f, pos.y - radius - 4.0f, (radius + 4.0f) * 2.0f, (radius + 4.0f) * 2.0f);

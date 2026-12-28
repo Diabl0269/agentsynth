@@ -5,6 +5,7 @@
 // the project.
 #include "../../TestWait.h"
 #include "../../UI/Layout/RealKeyDelivery.h"
+#include "../../UnderTsan.h"
 #include "MainComponent/MakeASoundSlices.h"
 #include "MakeASoundTestFixture.h"
 #include "ShortcutManager/AppCommands.h"
@@ -852,8 +853,7 @@ TEST_F(MakeASoundTest, PreparingTheSoundLeavesThePlayButtonAndPlayheadStill) {
                                                         ok = success;
                                                     }));
     int samplesWhileRendering = 0;
-    // A sanitizer build needs just over a minute for this render; the wait ends as soon as it is done.
-    const auto deadline = juce::Time::getMillisecondCounter() + 240000;
+    const auto deadline = juce::Time::getMillisecondCounter() + (synth::test::kUnderTsan ? 600000 : 60000); // 800 beats
     while (!done && juce::Time::getMillisecondCounter() < deadline) {
         juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
         if (done)

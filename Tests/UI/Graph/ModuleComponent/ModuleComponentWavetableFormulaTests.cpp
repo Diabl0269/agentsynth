@@ -1,10 +1,13 @@
-// The Wavetable card's Table menu and its Formula row: the row stands apart from the choices, opens the box, and using
-// a formula is one undo step the card follows both ways.
+// The Wavetable card's ways to a wave of one's own: the pencil on the wave, a double-click on it and the Table menu's
+// last row open one box, and using a formula or a drawing is one undo step the card follows both ways.
 #include "../../../SoundBrowser/LongFormula.h"
+#include "../../../TestWait.h"
 #include "../CardBody/CardCanvas.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h"
+#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/WavetableDisplayComponent.h"
 
 using namespace cardbody_test;
@@ -57,7 +60,7 @@ struct WavetableCard {
 
 } // namespace
 
-TEST(WavetableFormulaCard, TheMenuEndsInFormulaAndEveryChoiceStillPicksItsOwnTable) {
+TEST(WavetableFormulaCard, TheMenuEndsInDrawYourOwnAndEveryChoiceStillPicksItsOwnTable) {
     WavetableCard c;
     ASSERT_NE(c.box, nullptr);
     juce::StringArray names;
@@ -65,10 +68,10 @@ TEST(WavetableFormulaCard, TheMenuEndsInFormulaAndEveryChoiceStillPicksItsOwnTab
     for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
         names.add(it.getItem().isSeparator ? "-" : it.getItem().text);
     juce::StringArray expected = c.table().choices;
-    expected.addArray({"-", "Formula..."});
+    expected.addArray({"-", "Draw your own..."});
     EXPECT_EQ(names, expected);
 
-    EXPECT_EQ(c.box->getNumItems(), c.table().choices.size()) << "Formula is no item of the combo";
+    EXPECT_EQ(c.box->getNumItems(), c.table().choices.size()) << "drawing is no item of the combo";
     for (int i = 0; i < c.box->getNumItems(); ++i) {
         c.box->setSelectedId(c.box->getItemId(i), juce::sendNotificationSync);
         EXPECT_EQ(c.table().getIndex(), i);
@@ -115,7 +118,7 @@ TEST(WavetableFormulaCard, ASecondFormulaIsItsOwnStepAndTheBoxOpensOnTheOnePlayi
     dynamic_cast<FormulaPanel*>(c.opened.get())->use();
     auto* box = c.open();
     ASSERT_NE(box, nullptr);
-    EXPECT_EQ(box->getField().getText(), "x");
+    EXPECT_EQ(box->getField().getFormula(), "x");
     box->setText("x^3");
     box->use();
     c.canvas.undo.undo();
@@ -164,4 +167,47 @@ TEST(WavetableFormulaCard, AFormulaSurvivesAStructuralUndoOfAnotherEdit) {
     ASSERT_NE(restored, nullptr);
     EXPECT_EQ(restored->getFormulaText(), "x");
     EXPECT_EQ(restored->getNumFrames(), 1);
+}
+
+TEST(WavetableFormulaCard, ThePencilAndADoubleClickOnTheWaveOpenTheSameBox) {
+    WavetableCard c;
+    auto* display = dynamic_cast<WavetableDisplayComponent*>(c.canvas.card(c.id)->findChildWithID("wavetableDisplay"));
+    ASSERT_NE(display, nullptr);
+    auto& pencil = display->getPencil();
+    EXPECT_TRUE(pencil.isVisible());
+    EXPECT_TRUE(pencil.getWantsKeyboardFocus());
+    EXPECT_TRUE(display->getLocalBounds().contains(pencil.getBounds()));
+    pencil.onClick();
+    EXPECT_NE(dynamic_cast<FormulaPanel*>(c.opened.get()), nullptr);
+
+    c.opened.reset();
+    auto& card = *c.canvas.card(c.id);
+    const auto at = display->getBounds().getCentre().toFloat();
+    card.mouseDoubleClick(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at,
+                                           juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &card, &card,
+                                           juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 2, false));
+    synth::test::flushMessageQueue();
+    EXPECT_NE(dynamic_cast<FormulaPanel*>(c.opened.get()), nullptr);
+}
+
+TEST(WavetableFormulaCard, ADrawingOnTheBuiltInTableIsOneUndoStepAndTheCardNamesIt) {
+    WavetableCard c;
+    auto* box = c.open();
+    ASSERT_NE(box, nullptr);
+    synth::LfoCustomWave dip;
+    dip.points = {{0, 1, 0}, {0.5f, 0, 0}, {1, 1, 0}};
+    box->getPicture().commitDrawnCurve(dip);
+    EXPECT_EQ(box->getField().getFormula(), "2*abs(x)-1");
+    box->use();
+    ASSERT_NE(c.module->getDrawnTable(), nullptr);
+    EXPECT_EQ(c.box->getText(), "Drawn");
+    EXPECT_EQ(c.table().getIndex(), WavetableOscillatorModule::kLoadedTableChoice);
+    ASSERT_TRUE(c.canvas.undo.undo());
+    EXPECT_FALSE(c.canvas.undo.canUndo()) << "one step";
+    EXPECT_EQ(c.module->getDrawnTable(), nullptr);
+    EXPECT_EQ(c.table().getIndex(), 0);
+    ASSERT_TRUE(c.canvas.undo.redo());
+    ASSERT_NE(c.module->getDrawnTable(), nullptr);
+    c.tickDisplay(100.0);
+    EXPECT_EQ(c.box->getText(), "Drawn");
 }

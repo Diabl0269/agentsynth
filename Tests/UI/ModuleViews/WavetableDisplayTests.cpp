@@ -2,8 +2,11 @@
 // Headless unit tests for WavetableDisplayComponent: the quantisePosition helper, the
 // gated-repaint contract, and paint smoke tests for built-in and loaded tables.
 
+#include "Modules/Shapes/ShapeFormula.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/WavetableDisplayComponent.h"
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -151,4 +154,67 @@ TEST(WavetableDisplayTest, PaintSmokeAtDegenerateSizes) {
         juce::Graphics g(img);
         EXPECT_NO_THROW(display.paint(g)) << size.x << "x" << size.y;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Another table eases in
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// How far the trace moved from frame to frame while `formula` took over a shown display, and where it ended.
+struct TableChange {
+    std::vector<float> steps;
+    float missAtEnd = 0.0f;
+};
+
+TableChange changeTable(bool reducedMotion) {
+    synth::ui::setReducedMotionForTest(reducedMotion);
+    WavetableOscillatorModule module;
+    WavetableDisplayComponent display(module);
+    display.setBounds(0, 0, 260, 80);
+    display.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    display.setVisible(true);
+    display.tick(1000.0);
+    const auto formula = synth::shapes::ShapeFormula::parse("-x", synth::shapes::ShapeFormula::Variables::xAndW);
+    module.setFormula(*formula.formula);
+    for (auto* param : module.getParameters())
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param); choice && choice->paramID == "table")
+            *choice = WavetableOscillatorModule::kLoadedTableChoice;
+    TableChange change;
+    auto before = display.getDrawnTrace();
+    for (double ms = 1016.0; ms < 1400.0; ms += 16.0) {
+        display.tick(ms);
+        const auto& now = display.getDrawnTrace();
+        float moved = 0.0f;
+        for (size_t i = 0; i < now.size(); ++i)
+            moved = juce::jmax(moved, std::abs(now[i] - before[i]));
+        change.steps.push_back(moved);
+        before = now;
+    }
+    std::vector<float> plays;
+    module.getDisplayWaveform(plays, WavetableDisplayComponent::kNumPoints);
+    for (size_t i = 0; i < plays.size(); ++i)
+        change.missAtEnd = juce::jmax(change.missAtEnd, std::abs(plays[i] - before[i]));
+    display.removeFromDesktop();
+    synth::ui::setReducedMotionForTest(std::nullopt);
+    return change;
+}
+
+} // namespace
+
+TEST(WavetableDisplayTest, AnotherTablesWaveEasesInAndLandsOnWhatPlays) {
+    const auto change = changeTable(false);
+    const auto moving = std::count_if(change.steps.begin(), change.steps.end(), [](float s) { return s > 0.001f; });
+    EXPECT_GE(moving, 6) << "the wave takes several frames to become the new one";
+    EXPECT_EQ(change.steps.back(), 0.0f) << "and then rests";
+    EXPECT_LT(change.missAtEnd, 1.0e-5f);
+}
+
+TEST(WavetableDisplayTest, WithReducedMotionAnotherTablesWaveIsThereAtOnce) {
+    const auto change = changeTable(true);
+    EXPECT_GT(change.steps.front(), 0.1f);
+    for (size_t i = 1; i < change.steps.size(); ++i)
+        EXPECT_EQ(change.steps[i], 0.0f);
+    EXPECT_LT(change.missAtEnd, 1.0e-5f);
 }

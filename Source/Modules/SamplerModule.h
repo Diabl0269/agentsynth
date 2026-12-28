@@ -12,10 +12,12 @@
 #include <bitset>
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <memory>
 
 namespace synth::sampler {
 class ChordVoices;
 class GrainCloud;
+class GrainFeed;
 struct GrainSpawn;
 } // namespace synth::sampler
 
@@ -253,6 +255,8 @@ public:
 
     /** True while playback is running (a sample is loaded and the gate is open). */
     bool isPlaying() const noexcept { return playingFlag.load(); }
+    /** What the card's grain picture reads (SamplerGrainFeed.h); shared so a view can outlive the module. */
+    std::shared_ptr<synth::sampler::GrainFeed> getGrainFeed() const noexcept { return grainFeed; }
 
     // =========================================================================
     // Instrument mode (message thread only unless noted)
@@ -397,6 +401,7 @@ private:
                            bool emptyRegion, float& left, float& right);
     void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,
                            const SampleBlock& block);
+    void publishGrainPicture(const SampleBlock& block, int numSamples);
     void processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
 
     // ---- Sample publication (SamplerModuleState.cpp) ----
@@ -464,6 +469,7 @@ private:
         void operator()(synth::sampler::ChordVoices* voices) const noexcept;
     };
     // Made with the parameters, never on the audio thread.
+    std::shared_ptr<synth::sampler::GrainFeed> grainFeed; // births and voice levels for the card's picture
     std::unique_ptr<synth::sampler::GrainCloud, GranularDelete> grainCloud;
     double scanOffset = 0.0;   // frames the single cloud's scan has moved since the note started
     juce::Random random;       // spray draws

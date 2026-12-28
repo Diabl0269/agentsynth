@@ -8,6 +8,8 @@
 
 namespace synth::sampler {
 
+class GrainFeed;
+
 /** How long a Granular note (the one cloud or a chord voice) takes to fade out once released. */
 constexpr double kGranularReleaseSeconds = 0.030;
 
@@ -52,6 +54,12 @@ public:
      *  of the envelopes (the caller's loudness normaliser). */
     float render(const ChordFrame& frame, juce::Random& spray, juce::Random& motion, float& left,
                  float& right) noexcept;
+
+    /** Voice i reports its grains to `feed` as slot i + 1. Before rendering. */
+    void setReporter(GrainFeed& feed) noexcept;
+    /** Publishes each voice's level and read centre; `position` and the region are in frames, `length` the sample's
+     *  last frame. */
+    void publish(GrainFeed& feed, double position, double regionEnd, double regionLength, double length) const noexcept;
 
 private:
     struct Voice {

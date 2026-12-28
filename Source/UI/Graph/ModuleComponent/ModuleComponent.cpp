@@ -322,11 +322,19 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
         // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
+        // The Sampler's grains move with the sound too: under the rings, then what they covered back on top.
         cache->setLivePainter(
-            [this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks(); },
+            [this] {
+                return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks() ||
+                       (instrumentChrome_ != nullptr && instrumentChrome_->hasLivePicture());
+            },
             [this](juce::Graphics& g) {
+                if (instrumentChrome_ != nullptr)
+                    instrumentChrome_->paintLivePicture(g);
                 paintModulationRings(g, dynamic_cast<ModuleBase*>(module), synth::theme::themeOf(*this).colors.accent,
                                      true);
+                if (instrumentChrome_ != nullptr)
+                    instrumentChrome_->paintOverLivePicture(g);
             });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership

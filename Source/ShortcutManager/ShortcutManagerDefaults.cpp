@@ -810,11 +810,11 @@ void ShortcutManager::addAIChatDefaultBindings() {
     bindings["aiExportChat"] = juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 'e' : 'x', optCmd, 0);
 }
 
-// The shape window's tools: 1 the plain cursor (the timeline's Select digit), 2..7 the Draw pens in flyout order.
+// The shape window's tools: 1 the plain cursor (the timeline's Select digit), 2..8 the Draw pens in flyout order.
 // Their own category: the window holds the keyboard alone, so the timeline's bare digits never meet them.
 void ShortcutManager::addShapeEditorDefaultBindings() {
     int digit = '1';
-    for (const char* tool : {"Select", "Free", "Line", "Sine", "Triangle", "Saw", "Square"})
+    for (const char* tool : {"Select", "Free", "Line", "Sine", "Triangle", "Saw", "Square", "Steps"})
         bindings["shapeEditorTool" + juce::String(tool)] = juce::KeyPress(digit++, juce::ModifierKeys::noModifiers, 0);
 }
 

@@ -44,6 +44,11 @@ this point", "No room: the curve has the most points it can hold") in the shape 
 | Delete / Backspace | Remove the selection; the point after it (else the last one left) becomes the selection, in a curve and in a lane (on the EQ curve both switch the band off and select the next chip along; Return is the toggle) |
 | Cmd+Z | Undo. Every press above that changes something is exactly one undo step; a press that changes nothing (a clamped end, a pinned axis, a full curve) opens none. Cmd+Z of a delete brings the point back selected, the cursor on it (all of them when several went), in every editor with an undo manager (lane, curve editors, morph map, EQ band); Cmd+Shift+Z deletes it again and the next point takes the selection, as Delete did; a returned point off screen brings the lane's view to it |
 
+**Corners and smooth points.** The LFO shape window and the ["Draw or type" box](../layout/shape-formula.md#the-box) also
+take `C`: it makes the selected dots smooth (round) or corners (square), and with both kinds selected all of them smooth
+first. The first and last dots are always corners. A right-click on a dot, or the menu key, offers the same, a position to
+type and Delete. Other curve editors leave `C` to the app.
+
 **Ctrl+T is the physical Control key.** On the Mac it is distinct from Cmd, so it never collides with the app's
 Cmd+T (Add Track). Off the Mac Cmd is Ctrl, so the same flag stands for both and Ctrl+T inserts while the editor has
 focus (Add Track is Ctrl+Alt+T there). The focused editor sees a key before the app's shortcut table does, so a rebound

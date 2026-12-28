@@ -264,8 +264,9 @@ void appendAIChatRows(std::vector<Entry>& rows) {
 // Shape Editor -- the tool keys read only by the shape window (ShapeToolKeys); last section.
 template <class Entry>
 void appendShapeEditorRows(std::vector<Entry>& rows) {
-    for (const char* id : {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
-                           "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"})
+    for (const char* id :
+         {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
+          "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare", "shapeEditorToolSteps"})
         rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
 }
 

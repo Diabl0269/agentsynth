@@ -765,3 +765,48 @@ TEST(PopupAnchorArea, AnEmptyRectangleKeepsItsPlaceAndGainsAPixel) {
     EXPECT_EQ(synth::ui::popupAnchorArea({440, 109, 0, 0}), juce::Rectangle<int>(440, 109, 1, 1));
     EXPECT_EQ(synth::ui::popupAnchorArea({10, 20, 30, 40}), juce::Rectangle<int>(10, 20, 30, 40));
 }
+
+namespace {
+
+struct GrowingContent final
+    : juce::Component
+    , PopoverContent {
+    GrowingContent() { setSize(290, 280); }
+    juce::Point<int> largestSize() const override { return {700, 400}; }
+};
+
+} // namespace
+
+// Regression test for FRO3240: a box that grew jumped from under its button to beside it, at the size where the other
+// side came nearer.
+TEST_F(PopupHostBehaviour, ContentThatGrowsStaysOnOneSideOfItsButtonAndNeverJumps) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen =
+        juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.getLargestIntegerWithin();
+    if (screen.getWidth() < 900 || screen.getHeight() < 500)
+        GTEST_SKIP() << "the screen is too small for the box";
+    for (const float down : {0.0f, 0.3f, 0.5f, 0.7f, 1.0f})
+        for (const float across : {0.0f, 0.5f, 1.0f}) {
+            SCOPED_TRACE(juce::String(across) + " across, " + juce::String(down) + " down");
+            const juce::Rectangle<int> button(screen.getX() + (int)(across * (float)(screen.getWidth() - 24)),
+                                              screen.getY() + (int)(down * (float)(screen.getHeight() - 24)), 24, 24);
+            PopoverSlot slot;
+            ASSERT_EQ(slot.open([] { return std::make_unique<GrowingContent>(); }, button, &app, {}),
+                      PopoverSlot::Result::Opened);
+            auto* content = slot.content();
+            ASSERT_NE(content, nullptr);
+            auto before = content->getScreenBounds();
+            constexpr int kSteps = 41;
+            for (int i = 1; i <= kSteps; ++i) {
+                content->setSize(290 + 10 * i, 280 + 120 * i / kSteps);
+                const auto now = content->getScreenBounds();
+                EXPECT_TRUE(screen.contains(now)) << now.toString();
+                for (const int moved : {now.getX() - before.getX(), now.getRight() - before.getRight(),
+                                        now.getY() - before.getY(), now.getBottom() - before.getBottom()})
+                    EXPECT_LE(std::abs(moved), 14) << "it jumped at step " << i;
+                before = now;
+            }
+            slot.close();
+            expectGone(slot);
+        }
+}

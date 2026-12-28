@@ -3,6 +3,7 @@
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGrid.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -57,8 +58,8 @@ ShapeItem FilterShapesAdapter::makeShapeAt(float x, float y) const {
 }
 
 /** Frequency across (100, 1k and 10k labelled on the log axis) and dB up, with 0 dB as the bright line. */
-std::optional<CurveEditorComponent::AxisGuides> FilterShapesAdapter::getAxisGuides() const {
-    CurveEditorComponent::AxisGuides guides;
+std::optional<curvegrid::AxisGuides> FilterShapesAdapter::getAxisGuides() const {
+    curvegrid::AxisGuides guides;
     guides.x = {{CustomFilterShapes::hzToX(100.0f), "100"},
                 {CustomFilterShapes::hzToX(1000.0f), "1k"},
                 {CustomFilterShapes::hzToX(10000.0f), "10k"}};

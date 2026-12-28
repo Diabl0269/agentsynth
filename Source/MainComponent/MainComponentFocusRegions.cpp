@@ -136,4 +136,6 @@ void MainComponent::rebuildFocusRegions() {
     focusRegions_.addRegion(
         {"modMatrix", &graphEditor.getModMatrix(),
          [this] { return graphEditor.isModMatrixVisible() && graphEditor.getModMatrix().isShowing(); }, nullptr});
+    // The status bar is last, at the bottom of the window: its transport buttons and mute, always on screen.
+    focusRegions_.addRegion({"statusBar", &statusBar, nullptr, nullptr});
 }
