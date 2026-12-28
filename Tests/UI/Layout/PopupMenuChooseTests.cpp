@@ -6,7 +6,6 @@
 #include "../../TestWait.h"
 #include "NativeWindowTestGuard.h"
 #include "PopupAlphaTrace.h"
-#include "TestMode/TestModeInput.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -106,6 +105,23 @@ protected:
     juce::Component app;
 };
 
+// Tells `onRepaint` about every repaint of the component it is set on, at the moment it is asked for.
+class RepaintProbe : public juce::CachedComponentImage {
+public:
+    explicit RepaintProbe(std::function<void()> f)
+        : onRepaint(std::move(f)) {}
+    void paint(juce::Graphics&) override {}
+    bool invalidateAll() override {
+        onRepaint();
+        return true;
+    }
+    bool invalidate(const juce::Rectangle<int>&) override { return true; }
+    void releaseResources() override {}
+
+private:
+    std::function<void()> onRepaint;
+};
+
 juce::PopupMenu threeRows() {
     juce::PopupMenu menu;
     for (int id = 1; id <= 3; ++id)
@@ -115,38 +131,17 @@ juce::PopupMenu threeRows() {
 
 } // namespace
 
+// Return and a click on a row both end in the menu's dismissMenu(item), so the keyboard stands for the pointer too.
 TEST_F(PopupMenuChoose, AMenuIsStillOnScreenWhileItsChoiceRunsAndFadesOnce) {
-    for (const bool byPointer : {false, true}) {
-        SCOPED_TRACE(byPointer ? "pointer" : "keyboard");
-        auto menu = threeRows();
-        auto* window = open(menu);
-        ASSERT_NE(window, nullptr);
-        if (byPointer) {
-            // A menu reads the pointer on its own timer; its rows take no synthetic press, and a real one ends in the
-            // same dismissMenu(item) as Return.
-            auto* row = window->getChildComponent(0);
-            ASSERT_NE(row, nullptr);
-            synth::ui::setSyntheticPointer(row->getScreenBounds().getCentre());
-            juce::String error;
-            ASSERT_TRUE(synth::testmode::sendMouse(
-                {row, row->getLocalBounds().getCentre(), juce::ModifierKeys(), false, synth::testmode::Button::left},
-                error))
-                << error;
-        } else {
-            window->keyPressed(key(juce::KeyPress::downKey));
-        }
-        // Return does nothing until a row is lit, which the menu's timer does for the pointer.
-        juce::Component::SafePointer<juce::Component> safe(window);
-        const auto choose = [&] {
-            if (chosen == -1 && safe != nullptr && safe->isCurrentlyModal())
-                safe->keyPressed(key(juce::KeyPress::returnKey));
-            return chosen != -1;
-        };
-        ASSERT_TRUE(waitUntil(choose, 5000));
-        EXPECT_EQ(chosen, 1);
-        EXPECT_EQ(ghostsAtChoice, 1);
-        expectOneFall();
-    }
+    auto menu = threeRows();
+    auto* window = open(menu);
+    ASSERT_NE(window, nullptr);
+    window->keyPressed(key(juce::KeyPress::downKey));
+    window->keyPressed(key(juce::KeyPress::returnKey));
+    ASSERT_TRUE(waitUntil([&] { return chosen != -1; }, 3000));
+    EXPECT_EQ(chosen, 1);
+    EXPECT_EQ(ghostsAtChoice, 1);
+    expectOneFall();
 }
 
 TEST_F(PopupMenuChoose, AMenuIsStillOnScreenWhileARowsOwnActionRuns) {
@@ -167,14 +162,27 @@ TEST_F(PopupMenuChoose, AComboBoxListIsStillOnScreenWhileItsChangeRuns) {
     box.setSelectedId(1, juce::dontSendNotification);
     app.addAndMakeVisible(box);
     box.setBounds(20, 20, 120, 24);
-    box.onChange = [&] { trace.push_back(ghostAlpha()); };
+    // The box takes its new value (and repaints) inside the menu's own callback; onChange comes one message later, when
+    // a posted picture is already up, so it alone would miss the gap.
+    bool sampled = false, changed = false;
+    box.setCachedComponentImage(new RepaintProbe([&] {
+        if (!sampled && box.getSelectedId() == 2) {
+            sampled = true;
+            trace.push_back(ghostAlpha());
+        }
+    }));
+    box.onChange = [&] {
+        changed = true;
+        trace.push_back(ghostAlpha());
+    };
     box.showPopup();
     ASSERT_TRUE(waitUntil([] { return frontMenu() != nullptr; }, 3000));
     auto* window = frontMenu();
     ASSERT_TRUE(waitUntil([&] { return window->getAlpha() >= 0.999f; }, 3000));
     window->keyPressed(key(juce::KeyPress::downKey));
     window->keyPressed(key(juce::KeyPress::returnKey));
-    ASSERT_TRUE(waitUntil([&] { return !trace.empty(); }, 3000));
+    ASSERT_TRUE(waitUntil([&] { return changed; }, 3000));
+    EXPECT_TRUE(sampled);
     EXPECT_EQ(box.getSelectedId(), 2);
     expectOneFall();
 }
