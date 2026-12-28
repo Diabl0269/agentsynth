@@ -146,8 +146,8 @@ TEST(MixerFocusRegionTest, RegisterMixerFocusRegionIsReusableAcrossIndependentRe
         << "the same helper call must keep honouring ITS OWN dockOpen predicate, not some fixed rule";
 
     // Registering against a second registry must not touch MainComponent's own -- still exactly
-    // the thirteen regions RegistersExactlyTheDocumentedRegionsInOrder documents.
-    EXPECT_EQ(mc.getFocusRegionsForTest().getRegions().size(), 13u);
+    // the fourteen regions RegistersExactlyTheDocumentedRegionsInOrder documents.
+    EXPECT_EQ(mc.getFocusRegionsForTest().getRegions().size(), 14u);
 }
 
 TEST(MixerFocusRegionTest, RegisterMixerFocusRegionTreatsANullDockOpenAsAlwaysOpen) {

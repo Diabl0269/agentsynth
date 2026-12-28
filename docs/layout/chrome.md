@@ -313,25 +313,38 @@ shrinking below the point where toolbar buttons could clip to zero width.
 - **Round trip**: `RT <n> ms`, immediately after the CPU figure (`x = 236`, 90 px wide),
   `textMuted`. Drawn only while it *fits* before the voice-count slot — a cramped window drops the
   segment rather than overlapping two readings — and only once a first reading has arrived.
-- **Transport cluster**: a 16x16 play/stop glyph button immediately after the round-trip segment
-  (`x = 236 + 90 + 6 = 332`), followed by a 118 px wide `"bar.beat.ticks   BPM"` readout. Drawn and
-  shown only while the whole cluster fits before the voice-count slot — the same fit-check-then-drop
-  the round-trip segment uses, computed in `resized()` rather than `paint()` because the button is a
-  live child component that must actually be hidden (`setVisible(false)`), not merely left undrawn.
-  The button is the shared `synth::ui::IconButton` (Bare style, Play glyph, Stop while on): accent
-  while playing, muted while stopped, the same glyphs as the timeline bar's play/stop
-  ([`theming.md`](theming.md#themed-widgets)); `IconButton` and `IconGlyphs` are compiled into `Core`
-  precisely so this bar can use them. **The
-  cluster is visible regardless of the timeline panel's visibility** — play/stop/position previously
-  existed only inside `TimelineTransportBar`, a child of the often-hidden timeline panel.
+- **Transport cluster**: Play, Record, Loop and Metronome buttons (the timeline bar's order), 20 px at a 22 px pitch,
+  followed by a 118 px wide `"bar.beat.ticks   BPM"` readout; it rests after the round-trip segment (`x = 332`).
+  **The four buttons are visible at every width and whether or not the timeline is open.** When the window narrows,
+  the round-trip reading leaves first and the cluster takes its place (`x = 236`), then the readout leaves too;
+  `StatusBarComponent::geometryFor()` is the one place that decides, read by layout, paint, tooltips and the
+  screen-reader text. Crossing a threshold fades the reading and slides the buttons (160 ms, turning round from where
+  they are if it is crossed back); Reduce Motion fades without the slide, Animations Off and an off-screen bar land at
+  once, and a resize that stays on one side places things with no motion. Each button is the shared
+  `synth::ui::IconButton` (Bare): Play (Stop while playing), Record (filled, in the timeline's record red,
+  `UI/Theme/RecordRed.h`, while recording), Loop and Metronome
+  ([`theming.md`](theming.md#themed-widgets)).
+  - **One state.** A click runs the same command as the key, menu and MIDI control (`transportRecord`,
+    `transportToggleLoop`, `transportToggleMetronome`), so the record gate and a held display apply. The buttons never
+    set their own state: `updateTransportSwitches()` is fed on every 10 Hz tick and right after a command or an undo
+    (`MainComponentStatusBarTransport.cpp`), Record and Metronome from the timeline bar's buttons, Loop from the
+    transport itself. Switching Loop on while the locators span no range leaves it off and the bar says how to set one.
+  - **Right-click** shows the same menu as the timeline's button (MIDI Learn and, on the metronome, its options, whose
+    popover then grows from this button); it never presses the button. MIDI-mapped dots and the armed outline show
+    here as on the timeline, and the tooltips carry the bound key and the mapping.
+  - **Keys.** The bar is the last Tab stop (`statusBar`, [focus-regions](../control/focus-regions.md)): Tab, Shift+Tab,
+    Left and Right walk Play, Record, Loop, Metronome and mute; Space or Return presses the focused one. A mouse click
+    leaves the keys where they were, so Space after it still plays.
+  - **Messages** run left of the buttons when they fit there, else after them, never under them.
 - Voice count: right-aligned before the mute button slot. Every sound source counts (Sampler in all modes,
   Oscillator, Wavetable, Pluck, Mallet, Drum Kit, Poly MIDI), and a count holds its peak for about 200 ms
   (`synth::VoiceCountLatch`) so a note shorter than the 5 Hz poll still shows.
-- **Messages** (`showMessage`, `showStickyMessage`) replace the centre text for about 2.5 s (the tool hint has its own duration) with a cross-fade and move
+- **Messages** (`showMessage`, `showStickyMessage`) replace the readings for about 2.5 s (the tool hint has its own duration) with a cross-fade and move
   none of the other fields. The timeline's tool hint (`Range tool (2)` when a tool is picked, switch in Settings,
   Preferences, Timeline; [edit-tools](../timeline/edit-tools.md#the-tool-selected-hint)) is one of them. The bar answers
   test-mode `getState` at id `statusBar` (`message`).
-- `masterMuteButton_` (a `DrawableButton`): positioned in `resized()` at `(w-28, 2, 20, h-4)`.
+- `masterMuteButton_` (a bare `IconButton`, a crossed loudspeaker): positioned in `resized()` at `(w-28, 2, 20, h-4)`.
+  It is lit in the warning colour while the engine's master is muted, and its tooltip then reads "Unmute master".
 
 **Each reading has its own gated setter**, so a moving CPU figure never repaints on account of an
 unchanged latency, or vice versa:
@@ -383,8 +396,8 @@ itself a `juce::TooltipClient`: `getTooltip()` delegates to
 using the exact x-ranges `paint()` draws into (`isRoundTripSegmentVisible()` is shared by both, so
 the two can never disagree about whether a segment is on screen).
 `juce::TooltipWindow::getTipFor()` checks only the exact component the mouse is over and does not
-walk up parents, so hovering `masterMuteButton_` or `transportButton_` — both real child components,
-both already `SettableTooltipClient` via `juce::Button` — reaches THEIR OWN tooltip text, and
+walk up parents, so hovering the mute or a transport button — real child components,
+already `SettableTooltipClient` via `juce::Button` — reaches THEIR OWN tooltip text, and
 `getTooltip()` is never invoked for them.
 
 The text, verified against what each value actually reads:
@@ -397,8 +410,8 @@ The text, verified against what each value actually reads:
   a recorded take is shifted back to line it up." Answered only while
   `isRoundTripSegmentVisible()` is true — a hidden segment has no tooltip.
 - **Transport readout**: "Playback position (bar.beat.ticks) and tempo (BPM)."
-- **Transport play/stop button**: "Play / Stop", set in the constructor — the same text
-  `TimelineTransportBar`'s own play/stop button uses.
+- **Transport buttons**: each names itself with its bound key (the metronome's also says to right-click for
+  options), plus a "MIDI: ..." line when mapped; refreshed on a rebind.
 
 A transient message (`showMessage()`) cross-fades over the normal text (160 ms in, 110 ms out; see
 [animation](animation.md#fading-things-in-and-out)) and suppresses every tooltip on the row —
@@ -410,7 +423,7 @@ accessibility value, `getAccessibilityText()`: the items currently drawn, in dra
 `Project clips, CPU 13%, RT 12.5 ms, position 001.1.000, 120 BPM, 0 voices`. It follows `paint()`'s own
 visibility rules: the round-trip and position/tempo items are left out when the bar is too narrow to draw
 them, an unavailable round trip reads "RT unavailable", and while a transient or sticky message covers the
-bar the message alone is read. The mute and play/stop buttons stay separate named children. The value is
+bar the message alone is read. The mute and transport buttons stay separate named children. The value is
 read when a screen reader reaches the bar; the 5 Hz updates do not announce themselves.
 
 ### The mod drop hint
@@ -739,10 +752,10 @@ out; while the audio clip editor is open it sits higher, above the place of the 
 state). One key shows one toast.
 
 **A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off
-screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
-the word read from the button's toggle state after the click (never inverted locally), and a key that changes only what the timeline shows (the snap
+screen, so a key that changes it would leave no trace. Loop, Record and Metronome show on the status bar's buttons ([status bar](#status-bar)) and toast nothing, undo and redo of a loop switch included;
+a key that changes only what the timeline shows (the snap
 grid values and cycle, Select Next / Previous Track, a tool, a locator jump, a draw shape, snap, follow, Make Section) acts and shows what it did ("Grid: 1/8", "Track: Bass", "Tool: Range", "Cursor: locator 1"). All carry the action "Show timeline",
-which opens the dock on the Timeline tab. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing (a popped-out window counts), no such toast appears, because the control
+which opens the dock on the Timeline tab. The toast sits over the canvas. With the timeline showing (a popped-out window counts), no such toast appears, because the control
 already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
 (`MainComponentTransportCommandRows.cpp`; the surface keys' toasts come from `forwardGlobalSurfaceKey`); `HiddenTimelineToast` walks every Transport and Timeline command and every global surface key.
 

@@ -29,6 +29,11 @@ TEST_F(StatusBarAccessibilityTest, LeavesOutWhatTheBarDropsWhenItIsTooNarrowToDr
     EXPECT_EQ(bar_.getAccessibilityText(), "Project clips, CPU 13%, 0 voices");
 }
 
+TEST_F(StatusBarAccessibilityTest, TheRoundTripReadingLeavesBeforeThePosition) {
+    feed(600);
+    EXPECT_EQ(bar_.getAccessibilityText(), "Project clips, CPU 13%, position 001.1.000, 120 BPM, 0 voices");
+}
+
 TEST_F(StatusBarAccessibilityTest, SpeaksFractionalTempoVoiceCountAndUnavailableLatency) {
     feed(1000);
     bar_.update(80.4f, 1, "Lead");
@@ -54,4 +59,7 @@ TEST_F(StatusBarAccessibilityTest, AMessageCoveringTheBarIsTheOnlyThingRead) {
 TEST_F(StatusBarAccessibilityTest, TheBarAndItsButtonsAreNamed) {
     EXPECT_FALSE(bar_.getTitle().isEmpty());
     EXPECT_FALSE(bar_.getTransportButton().getTitle().isEmpty());
+    EXPECT_EQ(bar_.getRecordButton().getTitle(), "Record");
+    EXPECT_EQ(bar_.getLoopButton().getTitle(), "Loop");
+    EXPECT_EQ(bar_.getMetronomeButton().getTitle(), "Metronome");
 }

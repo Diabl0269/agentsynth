@@ -461,6 +461,12 @@ protected:
     synth::ui::ToastComponent* toast_ = nullptr;
 };
 
+juce::Button& statusButton(MainComponent& mc, const juce::String& action) {
+    auto* button = mc.getStatusBar().getTransportButtonFor(action);
+    jassert(button != nullptr);
+    return *button;
+}
+
 juce::Button& toggleButton(MainComponent& mc, const juce::String& action) {
     auto& bar = mc.getTimelinePanel().getTransportBar();
     if (action == "transportToggleLoop")
@@ -477,10 +483,10 @@ bool stateOf(MainComponent& mc, const juce::String& action) {
     return toggleButton(mc, action).getToggleState();
 }
 
-// Every command of the two categories is one of: a toggle of a control on the bar (says "<word> on" or "<word> off"), a
-// timeline-only command (says the timeline is closed), or one of the plain transport moves that need no sentence.
-const std::map<std::string, std::string> kToggles = {
-    {"transportToggleLoop", "Loop"}, {"transportRecord", "Record"}, {"transportToggleMetronome", "Metronome"}};
+// Every command of the two categories is one of: a toggle of a control the status bar shows (its button lights, no
+// toast), a timeline-only command (says the timeline is closed), or one of the plain transport moves that need no
+// sentence.
+const std::set<std::string> kToggles = {"transportToggleLoop", "transportRecord", "transportToggleMetronome"};
 const std::set<std::string> kPlainTransportMoves = {
     "togglePlayback", "transportPlay", "transportStop", "setSongKey", "transportMetronomeOptions",
     "transportReturnToStart", "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar",
@@ -510,15 +516,13 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
         SCOPED_TRACE(actionId);
         if (kToggles.count(actionId) != 0) {
             ++toggles;
-            const juce::String word = kToggles.at(actionId);
             const auto key = keyFor(actionId);
             ASSERT_TRUE(key.isValid());
-            // Two presses: each toast names the state the press left, whichever way it started. (A headless run has
-            // no audio thread, so Loop and Record may refuse; the toast then says "off", as the control does.)
+            // Two presses: the status bar's button holds the state each press left, and nothing is toasted. (A headless
+            // run has no audio thread, so Record may refuse; the button then stays off, as the control does.)
             for (int press = 0; press < 2; ++press) {
-                const auto message = pressAndRead(key);
-                EXPECT_EQ(message, word + (stateOf(*mc_, actionId) ? " on" : " off")) << "press " << press;
-                EXPECT_EQ(toast().getActionButton().getButtonText(), "Show timeline");
+                EXPECT_EQ(pressAndRead(key), "") << "press " << press;
+                EXPECT_EQ(statusButton(*mc_, actionId).getToggleState(), stateOf(*mc_, actionId)) << "press " << press;
             }
         } else if (isTimelineOnly(category, actionId)) {
             ++timelineOnly;
@@ -538,7 +542,7 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
             ++plain;
         } else {
             ADD_FAILURE() << "unclassified " << category << " command '" << actionId
-                          << "': add it to kToggles (a state on the closed bar says what it did), the timeline-only "
+                          << "': add it to kToggles (a state the status bar's button shows), the timeline-only "
                              "commands, or kPlainTransportMoves (with the reason it needs no sentence)";
         }
     }
@@ -580,9 +584,9 @@ TEST_F(HiddenTimelineToast, NoCommandIsInactiveOnlyWhileTheTimelineIsClosed) {
     EXPECT_TRUE(onlyWhileClosed.empty()) << "first: " << (onlyWhileClosed.empty() ? "" : *onlyWhileClosed.begin());
 }
 
-// Regression test: undoing or redoing a loop switch with the timeline closed changed nothing on screen (the bar is off
-// screen), so the undo glide check found only a one-frame focus change. It says what it did, like the key.
-TEST_F(HiddenTimelineToast, UndoAndRedoOfALoopSwitchSayWhatTheyDidOnAClosedTimeline) {
+// Regression test for FRO3336: undoing or redoing a loop switch with the timeline closed shows on the status bar's Loop
+// button at once, with no toast.
+TEST_F(HiddenTimelineToast, UndoAndRedoOfALoopSwitchShowOnTheStatusBarWithoutAToast) {
     auto& transport = mc_->getAudioEngine().getTransport();
     const auto commit = [this] {
         mc_->pollTransportEditsForTest(1000);
@@ -592,25 +596,16 @@ TEST_F(HiddenTimelineToast, UndoAndRedoOfALoopSwitchSayWhatTheyDidOnAClosedTimel
     ASSERT_TRUE(transport.setLoop(0.0, 8.0, true));
     commit();
     ASSERT_TRUE(mc_->getUndoManager().canUndo());
+    auto& loopButton = mc_->getStatusBar().getLoopButton();
     toast().dismissNow();
     mc_->getUndoManager().undo();
+    EXPECT_FALSE(loopButton.getToggleState()) << "at once, not at the next poll";
     synth::test::flushMessageQueue();
-    toast().finishMotionForTest();
-    ASSERT_TRUE(toast().isToastShown());
-    EXPECT_EQ(toast().getMessageForTest(), "Loop off");
-    EXPECT_EQ(toast().getActionButton().getButtonText(), "Show timeline");
+    EXPECT_FALSE(toast().isToastShown());
     mc_->getUndoManager().redo();
+    EXPECT_TRUE(loopButton.getToggleState());
     synth::test::flushMessageQueue();
-    toast().finishMotionForTest();
-    EXPECT_EQ(toast().getMessageForTest(), "Loop on");
-
-    mc_->toggleBottomPanelFromShortcut();
-    ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());
-    mc_->resized();
-    toast().dismissNow();
-    mc_->getUndoManager().undo();
-    synth::test::flushMessageQueue();
-    EXPECT_FALSE(toast().isToastShown()) << "the open bar already shows the loop";
+    EXPECT_FALSE(toast().isToastShown());
 }
 
 // Regression test for FRO2833: a key the timeline's own handler answers (Snap on/off, follow) toasted without the
@@ -675,8 +670,6 @@ TEST_F(HiddenTimelineToast, APoppedOutTimelineCountsAsShowing) {
     mc_->getBottomDock().getTimelineHost().setDetached(true);
     ASSERT_TRUE(mc_->getBottomDock().getTimelineHost().isDetached());
     ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
-    pressAndRead(keyFor("transportToggleLoop"));
-    EXPECT_FALSE(toast().getActionButton().isVisible()) << toast().getMessageForTest();
     pressAndRead(keyFor("timelineSnapToggle"));
     EXPECT_FALSE(toast().getActionButton().isVisible()) << toast().getMessageForTest();
 }
@@ -685,7 +678,7 @@ TEST_F(HiddenTimelineToast, NothingIsToastedWhileTheTimelineShows) {
     mc_->toggleBottomPanelFromShortcut();
     ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());
     mc_->resized();
-    for (const auto& [actionId, word] : kToggles) {
+    for (const auto& actionId : kToggles) {
         const auto message = pressAndRead(keyFor(actionId));
         EXPECT_TRUE(message.isEmpty()) << actionId << " toasted '" << message << "' beside the bar that shows it";
         pressAndRead(keyFor(actionId)); // back to where it was (Record stops, so no take is left running)
@@ -705,8 +698,7 @@ TEST_F(HiddenTimelineToast, ATimelineInTheMainAreaCountsAsShowing) {
 }
 
 TEST_F(HiddenTimelineToast, TheShowTimelineActionOpensTheTimeline) {
-    const bool loopWas = stateOf(*mc_, "transportToggleLoop");
-    EXPECT_EQ(pressAndRead(keyFor("transportToggleLoop")), loopWas ? "Loop off" : "Loop on");
+    EXPECT_EQ(pressAndRead(keyFor("snapSetWhole")), "Grid: 1/1");
     ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
     toast().getActionButton().triggerClick();
     synth::test::flushMessageQueue();
