@@ -271,6 +271,29 @@ TEST_F(RemoteProviderTest, TrialExhaustedMapsToDistinctKindWithServerMessageInta
     EXPECT_EQ(result.error.message, juce::String("Your free trial has been used up. Sign in with Google to continue."));
 }
 
+// A second build of a plan still being built is refused; the card shows the server's sentence alone.
+TEST_F(RemoteProviderTest, BuildInProgressShowsTheServersSentenceAlone) {
+    auto performer = [](const juce::String&, const juce::StringPairArray&, const juce::String&, int,
+                        const std::atomic<bool>&) -> synth::RemoteProvider::HttpResult {
+        return makeStatus(409, R"({"error":{"code":"BUILD_IN_PROGRESS",)"
+                               R"("message":"This song is already being built."}})");
+    };
+
+    synth::RemoteProvider provider{kMockHost, performer};
+    provider.setTestMode(true);
+
+    MockPromptCallback callback;
+    provider.sendPrompt(
+        {{"user", "hi"}}, [&callback](const synth::AIProvider::AIResponse& r) { callback(r); }, makeSchema());
+
+    auto result = callback.getResult();
+    provider.stopThread(5000);
+
+    EXPECT_FALSE(result.success);
+    EXPECT_EQ(result.error.kind, synth::AIProvider::AIErrorKind::Server);
+    EXPECT_EQ(result.error.message, juce::String("This song is already being built."));
+}
+
 // A 402 with no TRIAL_EXHAUSTED code (e.g. a signed-in paid account genuinely out of quota) must
 // keep the pre-existing generic Quota mapping — this is a REGRESSION LOCK on the existing
 // StatusMappingCase{402, Quota} behavior now that 402 has a second branch.

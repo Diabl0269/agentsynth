@@ -50,7 +50,7 @@ void TimelineTransportBar::setMetronomeOptions(const MetronomeOptions& options) 
 // The release that ends a hold is not a press outside, so the popover the hold opened stays.
 const MetronomeOptions& TimelineTransportBar::getMetronomeOptions() const noexcept { return *metronomeOptions_; }
 
-void TimelineTransportBar::openMetronomeOptions() {
+void TimelineTransportBar::openMetronomeOptions(juce::Component* otherAnchor) {
     const auto make = [this]() -> std::unique_ptr<juce::Component> {
         auto panel = std::make_unique<MetronomeOptionsPanel>(*metronomeOptions_, countInBars_);
         panel->onChange = [safe = juce::Component::SafePointer<TimelineTransportBar>(this)](const MetronomeOptions& o) {
@@ -67,12 +67,13 @@ void TimelineTransportBar::openMetronomeOptions() {
         optionsSlot_ = std::make_unique<PopoverSlot>();
     juce::Component::SafePointer<MetronomeButton> button(&metronomeButton_);
     // Folded away, the popover grows from the More button that offered it.
-    juce::Component* anchor = &metronomeButton_;
-    if (isFolded && isFolded(metronomeButton_) && foldedAnchor)
+    juce::Component* anchor = otherAnchor != nullptr ? otherAnchor : static_cast<juce::Component*>(&metronomeButton_);
+    if (otherAnchor == nullptr && isFolded && isFolded(metronomeButton_) && foldedAnchor)
         anchor = foldedAnchor();
-    optionsSlot_->open(
-        make, anchor->getScreenBounds(), anchor,
-        {.trigger = anchor, .holdGestureDown = [button] { return button != nullptr && button->isHoldGestureDown(); }});
+    PopoverOptions options{.trigger = anchor};
+    if (otherAnchor == nullptr)
+        options.holdGestureDown = [button] { return button != nullptr && button->isHoldGestureDown(); };
+    optionsSlot_->open(make, anchor->getScreenBounds(), anchor, options);
 }
 
 juce::Component* TimelineTransportBar::getOpenMetronomeOptions() const {

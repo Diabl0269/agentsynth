@@ -732,6 +732,9 @@ RemoteProvider::Failure RemoteProvider::classifyFailure(const HttpResult& result
         return fail(AIErrorKind::ServiceCapacityExceeded,
                     detail.isNotEmpty() ? detail
                                         : "Error: The service is at capacity right now. Please try again shortly.");
+    // A refusal of a repeat (the song is already being built): the server's sentence says it all.
+    if (httpStatus == 409 && code == "BUILD_IN_PROGRESS" && detail.isNotEmpty())
+        return fail(AIErrorKind::Server, detail);
     if (httpStatus == 400 || httpStatus == 404)
         // A request-shape problem (or a client and service that disagree about what exists): not worth retrying as is.
         return fail(AIErrorKind::Schema,

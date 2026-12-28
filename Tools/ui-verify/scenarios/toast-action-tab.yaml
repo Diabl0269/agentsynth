@@ -1,4 +1,4 @@
-# A toast with an action is reachable by keyboard: with the timeline closed, L toasts "Loop on" with a "Show timeline"
+# A toast with an action is reachable by keyboard: with the timeline closed, J toasts "Snap off" with a "Show timeline"
 # button. A toast never takes focus by itself; Tab puts the focus ring on its button (the toast stays up while it holds
 # focus), Escape dismisses the toast and focus goes back to where it was, Return presses the button and opens the timeline.
 motion: true
@@ -9,11 +9,11 @@ steps:
   - wait: {}
   - expect: {id: timelineTransportLoop, showing: false}
   - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
-  - key: {keys: l}
-  - expect: {id: "Loop on", showing: true, within_ms: 1500}
+  - key: {keys: j}
+  - expect: {id: "Snap off", showing: true, within_ms: 1500}
   - expect: {id: "Show timeline", hasFocus: false}
   - mark: {check: 1, name: toast-not-focused}
-  # The run's own undo and redo checks after the L key click the bar, so the keys are wherever they landed: note it.
+  # The run's own undo and redo checks after the J key click the bar, so the keys are wherever they landed: note it.
   - remember: {id: toastState, field: focusedOn, as: keysBefore}
   - key: {keys: tab, instant: "the focus ring lands on the toast's button"}
   - expect: {id: "Show timeline", hasFocus: true, within_ms: 1500}
@@ -26,9 +26,8 @@ steps:
   - expect: {id: toastState, focusedOn: {remembered: keysBefore}}
   - mark: {check: 3, name: escape-restores-canvas-focus}
   # Second pass: Return on the focused button opens the timeline.
-  - key: {keys: l}
+  - key: {keys: j}
   - expect: {id: toastState, actionFocusable: true, within_ms: 1500}
-  # The loop edit becomes an undo step 300 ms later; the run's own undo and redo checks must be over before Tab.
   - mark: {check: 4, name: second-toast-up}
   - key: {keys: tab, instant: "the focus ring lands on the toast's button"}
   - expect: {id: "Show timeline", hasFocus: true, within_ms: 1500}
