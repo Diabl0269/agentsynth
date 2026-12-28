@@ -298,3 +298,15 @@ TEST(SamplerGrainPictureModel, ANotesSprayStretchGrowsAndShrinksWithIt) {
         e.step();
     EXPECT_EQ(e.model.sprayBand().size(), 1u);
 }
+
+TEST(SamplerGrainPictureModel, AShortGrainsDotTakesItsWholeTimeOnScreenToCross) {
+    Engine e;
+    auto b = e.birth(0.08f); // shorter than the least time on screen
+    b.start = 0.4f;
+    b.span = 0.2f;
+    e.model.add(b);
+    e.first();
+    e.step(GrainPictureModel::kMinLife * 0.5);
+    ASSERT_EQ(e.model.lenses().size(), 1u);
+    EXPECT_NEAR(e.model.lenses().front().core, 0.5f, 0.02f) << "half way at half its time on screen";
+}

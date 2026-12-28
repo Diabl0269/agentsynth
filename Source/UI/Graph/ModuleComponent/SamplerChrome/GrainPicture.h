@@ -44,6 +44,10 @@ public:
 
     /** Where `lens` is drawn on a wave filling `area`: at least 3 px wide, its height its pitch. */
     static juce::Rectangle<float> lensBox(const GrainLens& lens, juce::Rectangle<float> area);
+    /** The lens's outline for `shape` (0 Hann, 1 Smooth, 2 Sharp) filling `box`. */
+    static juce::Path lensOutline(int shape, juce::Rectangle<float> box);
+    /** The reading dot at `x`: sized by the lens's own height there, inside the outline, empty at the tips. */
+    static juce::Rectangle<float> dotBox(int shape, juce::Rectangle<float> box, float x);
     /** A grain's colour by its side: left violet, centre the text colour, right amber. */
     static juce::Colour sideColour(const synth::theme::Colors& colours, float pan);
 

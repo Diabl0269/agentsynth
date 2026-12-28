@@ -21,30 +21,86 @@ constexpr float kEdge = 10.0f; // where a grain an octave or more away sits, fro
 
 // A lens one wide and one tall around the origin's left middle, its thickest point where the shape's window peaks
 // early (Sharp) or in the middle (Hann, Smooth, which is narrower at the tips).
+struct LensCurve {
+    float peak, tip;
+};
+constexpr std::array<LensCurve, 3> kLensCurves{{{0.5f, 0.04f}, {0.5f, 0.18f}, {0.2f, 0.0f}}};
+
+int curveIndex(int shape) { return juce::jlimit(0, (int)kLensCurves.size() - 1, shape); }
+
 const juce::Path& unitLens(int shape) {
     static const std::array<juce::Path, 3> lenses = [] {
         std::array<juce::Path, 3> paths;
-        const auto make = [](juce::Path& p, float peak, float tip) {
+        for (size_t i = 0; i < paths.size(); ++i) {
+            auto& p = paths[i];
+            const float peak = kLensCurves[i].peak, tip = kLensCurves[i].tip;
             p.startNewSubPath(0.0f, 0.0f);
             p.cubicTo(tip, 0.0f, peak * 0.5f, -0.5f, peak, -0.5f);
             p.cubicTo(peak + (1.0f - peak) * 0.5f, -0.5f, 1.0f - tip, 0.0f, 1.0f, 0.0f);
             p.cubicTo(1.0f - tip, 0.0f, peak + (1.0f - peak) * 0.5f, 0.5f, peak, 0.5f);
             p.cubicTo(peak * 0.5f, 0.5f, tip, 0.0f, 0.0f, 0.0f);
             p.closeSubPath();
-        };
-        make(paths[0], 0.5f, 0.04f);
-        make(paths[1], 0.5f, 0.18f);
-        make(paths[2], 0.2f, 0.0f);
+        }
         return paths;
     }();
-    return lenses[(size_t)juce::jlimit(0, 2, shape)];
+    return lenses[(size_t)curveIndex(shape)];
+}
+
+// How far the unit lens reaches from its middle line at `u` (0..1): the same curves as unitLens, solved for x.
+float halfHeightAt(int shape, float u) {
+    if (!(u > 0.0f && u < 1.0f))
+        return 0.0f;
+    const auto [peak, tip] = kLensCurves[(size_t)curveIndex(shape)];
+    const bool rising = u <= peak;
+    const float x1 = rising ? tip : peak + (1.0f - peak) * 0.5f, x2 = rising ? peak * 0.5f : 1.0f - tip;
+    const float x0 = rising ? 0.0f : peak, x3 = rising ? peak : 1.0f;
+    const auto bezier = [](float a, float b, float c, float d, float t) {
+        const float r = 1.0f - t;
+        return r * r * r * a + 3.0f * r * r * t * b + 3.0f * r * t * t * c + t * t * t * d;
+    };
+    float low = 0.0f, high = 1.0f;
+    for (int i = 0; i < 20; ++i) {
+        const float mid = 0.5f * (low + high);
+        (bezier(x0, x1, x2, x3, mid) < u ? low : high) = mid;
+    }
+    const float t = 0.5f * (low + high);
+    return rising ? bezier(0.0f, 0.0f, 0.5f, 0.5f, t) : bezier(0.5f, 0.5f, 0.0f, 0.0f, t);
 }
 
 } // namespace
 
 juce::Colour GrainPicture::sideColour(const synth::theme::Colors& colours, float pan) {
     const auto side = pan < 0.0f ? colours.hueViolet : colours.hueAmber;
-    return colours.textPrimary.interpolatedWith(side, juce::jlimit(0.0f, 1.0f, std::abs(pan) * 1.5f));
+    return colours.textPrimary.interpolatedWith(side, juce::jlimit(0.0f, 1.0f, std::abs(pan) * 2.5f));
+}
+
+juce::Path GrainPicture::lensOutline(int shape, juce::Rectangle<float> box) {
+    juce::Path path = unitLens(shape);
+    path.applyTransform(
+        juce::AffineTransform::scale(box.getWidth(), box.getHeight()).translated(box.getX(), box.getCentreY()));
+    return path;
+}
+
+juce::Rectangle<float> GrainPicture::dotBox(int shape, juce::Rectangle<float> box, float x) {
+    if (box.getWidth() <= 0.0f)
+        return {};
+    const auto reach = [&](float at) {
+        return box.getHeight() * halfHeightAt(shape, (at - box.getX()) / box.getWidth());
+    };
+    const juce::Point<float> centre(juce::jlimit(box.getX(), box.getRight(), x), box.getCentreY());
+    // As big as the lens there allows, shrunk until the circle's sides are inside the outline too.
+    float radius = 0.7f * reach(centre.x);
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        bool fits = true;
+        for (const float side : {-0.9f, -0.6f, -0.3f, 0.3f, 0.6f, 0.9f})
+            fits = fits && reach(centre.x + side * radius) >= radius * std::sqrt(1.0f - side * side);
+        if (fits)
+            break;
+        radius *= 0.75f;
+    }
+    if (!(radius > 0.05f))
+        return {};
+    return juce::Rectangle<float>(2.0f * radius, 2.0f * radius).withCentre(centre);
 }
 
 GrainPicture::GrainPicture(Host host, SamplerModule& sampler, SampleWaveformComponent& wave)
@@ -283,15 +339,16 @@ void GrainPicture::paintLens(juce::Graphics& g, const GrainLens& lens, juce::Rec
     const auto box = lensBox(lens, area);
     const float left = box.getX(), length = box.getWidth(), height = box.getHeight(), middle = box.getCentreY();
     const float width = area.getWidth() - 1.0f;
-    const auto shape = [&](float y) { return juce::AffineTransform::scale(length, height).translated(left, y); };
 
     const auto colour = sideColour(colours, lens.pan);
     g.setColour(colour.withAlpha(alpha * 0.75f));
-    g.fillPath(unitLens(lens.shape), shape(middle));
+    g.fillPath(unitLens(lens.shape), juce::AffineTransform::scale(length, height).translated(left, middle));
     if (lens.core >= 0.0f) { // where it reads now
-        const float x = juce::jlimit(left, left + length, area.getX() + lens.core * width);
-        g.setColour(colour.withAlpha(alpha));
-        g.fillEllipse(x - height * 0.35f, middle - height * 0.35f, height * 0.7f, height * 0.7f);
+        const auto dot = dotBox(lens.shape, box, area.getX() + lens.core * width);
+        if (!dot.isEmpty()) { // fades with the lens's own height, so there is nothing at the tips
+            g.setColour(colour.withAlpha(alpha * juce::jlimit(0.0f, 1.0f, dot.getHeight() / (0.7f * height))));
+            g.fillEllipse(dot);
+        }
     }
 }
 

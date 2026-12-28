@@ -263,6 +263,8 @@ TEST(SamplerGrainPicture, SideIsColourAndPitchIsHeight) {
     EXPECT_EQ(GrainPicture::sideColour(colours, 0.0f), colours.textPrimary);
     EXPECT_EQ(GrainPicture::sideColour(colours, -1.0f), colours.hueViolet);
     EXPECT_EQ(GrainPicture::sideColour(colours, 1.0f), colours.hueAmber);
+    EXPECT_EQ(GrainPicture::sideColour(colours, -0.4f), colours.hueViolet) << "full colour well before hard left";
+    EXPECT_EQ(GrainPicture::sideColour(colours, 0.4f), colours.hueAmber);
     const juce::Rectangle<float> area(0.0f, 0.0f, 300.0f, 72.0f);
     synth::ui::GrainLens low, mid, high;
     low.semitones = -7.0f;
@@ -307,4 +309,29 @@ TEST(SamplerGrainPicture, PaintingNinetySixGrainsIsCheap) {
     const double each = (juce::Time::getMillisecondCounterHiRes() - started) / kPaints;
     std::cout << "[grain paint] " << each << " ms per frame, 96 lenses, 2x software" << std::endl;
     EXPECT_LT(each, 1000.0 / 30.0) << "a frame has to fit its own interval";
+}
+
+TEST(SamplerGrainPicture, TheReadingDotStaysInsideTheLensAndVanishesAtTheTips) {
+    for (int shape = 0; shape < 3; ++shape)
+        for (const float width : {3.0f, 8.0f, 60.0f}) {
+            const juce::Rectangle<float> box(10.0f, 20.0f, width, 4.4f);
+            const auto outline = GrainPicture::lensOutline(shape, box);
+            EXPECT_TRUE(GrainPicture::dotBox(shape, box, box.getX()).isEmpty());
+            EXPECT_TRUE(GrainPicture::dotBox(shape, box, box.getRight()).isEmpty());
+            for (int step = 1; step < 40; ++step) {
+                const auto dot = GrainPicture::dotBox(shape, box, box.getX() + width * (float)step / 40.0f);
+                if (dot.isEmpty())
+                    continue;
+                for (int i = 0; i < 16; ++i) {
+                    const float angle = juce::MathConstants<float>::twoPi * (float)i / 16.0f;
+                    const auto rim = dot.getCentre() +
+                                     juce::Point<float>(std::cos(angle), std::sin(angle)) * (0.45f * dot.getWidth());
+                    EXPECT_TRUE(outline.contains(rim.x, rim.y, 0.01f))
+                        << "shape " << shape << " width " << width << " at step " << step << " point " << i;
+                }
+            }
+            const float peak = shape == 2 ? 0.2f : 0.5f;
+            EXPECT_GT(GrainPicture::dotBox(shape, box, box.getX() + width * peak).getWidth(),
+                      0.9f); // still a dot in the 3 px lens
+        }
 }

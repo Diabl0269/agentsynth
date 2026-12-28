@@ -191,8 +191,9 @@ void GrainPictureModel::addLenses(const Grain& grain, const Frame& frame, float 
     if (!(end > 0.0f))
         return;
     const float start = wrapped(birth.start, end);
-    const float progress =
-        birth.seconds > 0.0f ? juce::jlimit(0.0f, 1.0f, (float)(grain.shown / (double)birth.seconds)) : 1.0f;
+    // Over its time on screen, as the window: a short grain stays kMinLife, and its dot must not park at the end.
+    const double life = std::max((double)birth.seconds, frame.still ? kStillMinLife : kMinLife);
+    const float progress = juce::jlimit(0.0f, 1.0f, (float)(grain.shown / life));
     const float core = wrapped(start + birth.span * progress, end);
 
     GrainLens lens;

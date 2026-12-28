@@ -26,6 +26,7 @@ steps:
   - audioPump: {note: 67, down: true}
   - wait: {settleMs: 1500}
   - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: true, above: {grainsDrawn: 0}, within_ms: 3000}
+  - expect: {id: statusBar, voices: 3, within_ms: 3000}
   - expect: {id: "card:Sampler > Sample waveform", grainsListening: true, grainFramesRunning: true, above: {grainsDrawn: 0}}
   - screenshot: {name: chord}
   - mark: {check: 1, name: chord}
