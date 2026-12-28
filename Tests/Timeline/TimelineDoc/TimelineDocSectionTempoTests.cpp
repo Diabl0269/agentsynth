@@ -50,7 +50,7 @@ TEST_F(TimelineDocTest, ACutInASectionReadsEachRepeatFromItsOwnSecond) {
 
 TEST_F(TimelineDocTest, ACutInTheLaterRepeatReadsTheEarlierOneFromItsOwnSecond) {
     SectionTempo s(doc);
-    ASSERT_TRUE(doc.splitClipAtTempo(idAt(doc, s.track, 8.0), 12.0, s.song).second.isValid());
+    ASSERT_TRUE(doc.splitClipAtTempo(idAt(doc, s.track, 8.0), 4.0, s.song).second.isValid());
     EXPECT_DOUBLE_EQ(offsetAt(doc, s.track, 12.0), 4.0);
     EXPECT_DOUBLE_EQ(offsetAt(doc, s.track, 4.0), 2.0);
 }

@@ -50,7 +50,7 @@ void paintBentPeaks(juce::Graphics& g, juce::Rectangle<int> rect, const synth::P
     const double fileRate = data.sampleRate > 0.0 ? data.sampleRate : transportRate;
     if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0 || data.bucketSize <= 0 || !(fileRate > 0.0))
         return;
-    const auto visible = detail::paintableRect(bounds, g.getClipBounds());
+    const auto visible = paintableRect(bounds, g.getClipBounds());
     if (visible.getWidth() <= 0)
         return;
     const int first = visible.getX() - bounds.getX();

@@ -63,17 +63,17 @@ struct ClickScene {
         return image;
     }
 
-    // The first x of the clip, mid-drag or at rest, where the waveform stands far off the silent line. Read above and
-    // below the clip's middle band, where only a loud column has ink that differs from the clip's own fill.
+    // The first x of the clip, mid-drag or at rest, where the waveform stands far off the silent line. Read in the
+    // lower half (a selected clip draws handles along its top), against its own silent first column.
     int burstX() {
         const auto image = paint();
         const auto rect = f.lane.getClipRect(clip);
-        const int y = rect.getY() + rect.getHeight() / 4;
-        for (int x = std::max(rect.getX() + 3, 0); x < std::min(rect.getRight() - 3, image.getWidth()); ++x) {
-            const auto quiet = image.getPixelAt(x, rect.getY() + 3);
-            if (std::abs(image.getPixelAt(x, y).getBrightness() - quiet.getBrightness()) > 0.05f)
+        const int y = rect.getY() + rect.getHeight() * 3 / 4;
+        const int from = std::max(rect.getX() + 3, 0); // silent in every scene
+        const float quiet = image.getPixelAt(from, y).getBrightness();
+        for (int x = from; x < std::min(rect.getRight() - 3, image.getWidth()); ++x)
+            if (std::abs(image.getPixelAt(x, y).getBrightness() - quiet) > 0.05f)
                 return x;
-        }
         return -1;
     }
     int xOfBeat(double beat) const { return juce::roundToInt(f.state.beatToX(beat)); }
@@ -122,12 +122,12 @@ TEST(TimelineClipLaneTempoWaveformTest, AMovePreviewDrawsTheSoundWhereTheDropWil
     scene.f.lane.mouseDown(leftClick(scene.f.lane, from));
     scene.f.lane.mouseDrag(leftDrag(scene.f.lane, to, from));
     const auto image = scene.paint();
-    const int y = rect.getY() + rect.getHeight() / 4;
+    const int y = rect.getY() + rect.getHeight() * 3 / 4;
     const int x = scene.xOfBeat(9.0); // 1 s after beat 8
     bool drawn = false;
     for (int dx = -2; dx <= 2; ++dx)
-        drawn |= std::abs(image.getPixelAt(x + dx, y).getBrightness() -
-                          image.getPixelAt(x + dx, rect.getY() + 3).getBrightness()) > 0.05f;
+        drawn |=
+            std::abs(image.getPixelAt(x + dx, y).getBrightness() - image.getPixelAt(x - 12, y).getBrightness()) > 0.05f;
     EXPECT_TRUE(drawn);
     scene.f.lane.mouseUp(leftDrag(scene.f.lane, to, from));
     EXPECT_NEAR(scene.burstX(), x, 2);
@@ -145,11 +145,11 @@ TEST(TimelineClipLaneTempoWaveformTest, AStretchPreviewScalesTheSoundByTheTimeOf
     scene.f.lane.mouseDown(leftClick(scene.f.lane, from));
     scene.f.lane.mouseDrag(leftDrag(scene.f.lane, to, from));
     const auto image = scene.paint();
-    const int y = rect.getY() + rect.getHeight() / 4;
+    const int y = rect.getY() + rect.getHeight() * 3 / 4;
     int first = -1;
+    const float quiet = image.getPixelAt(rect.getX() + 3, y).getBrightness();
     for (int x = rect.getX() + 3; first < 0 && x < scene.xOfBeat(12.0) - 3; ++x)
-        if (std::abs(image.getPixelAt(x, y).getBrightness() - image.getPixelAt(x, rect.getY() + 3).getBrightness()) >
-            0.05f)
+        if (std::abs(image.getPixelAt(x, y).getBrightness() - quiet) > 0.05f)
             first = x;
     EXPECT_NEAR(first, scene.xOfBeat(8.0), 3);
     scene.f.lane.cancelDrag();

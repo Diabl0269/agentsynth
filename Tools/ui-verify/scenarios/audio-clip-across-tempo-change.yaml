@@ -27,6 +27,7 @@ steps:
   - wait: {}
   - expect: {id: timelineClipPitches, contains: {clipAudio: ",12.000,Audio/clicks.wav@0.000*0.600"}, within_ms: 5000}
   - screenshot: {name: 3-stretched}
+  - mark: {check: 1, name: stretched}
   - key: {keys: cmd+z}
   - expect: {id: timelineClipPitches, clipAudio: "Clicks:Audio/clicks.wav,0.000,8.000,-", within_ms: 3000}
   - screenshot: {name: 4-undone}
