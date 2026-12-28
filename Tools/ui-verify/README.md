@@ -122,6 +122,9 @@ hummed melody with an out-of-key note, an octave jump and a stray; `python3 fixt
 them, and `scenarios/fix-clip.yaml`, `fix-clip-no-key.yaml`, `fix-several-clips.yaml` and `hum-convert-lights.yaml`
 drive them.
 
+`fixtures/tempo-change-clip.agsproj` holds one audio clip of clicks, a second apart, across a change from 120 to 60 bpm;
+`python3 fixtures/make_tempo_change_clip.py` writes it, and `scenarios/audio-clip-across-tempo-change.yaml` drives it.
+
 `fixtures/fro830-test.agsproj` is a copy of a real saved project (two track macros, three folded macros and the
 output dock, with no audio); `scenarios/open-macro-pushes-neighbour-right.yaml` drives it.
 

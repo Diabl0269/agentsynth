@@ -27,13 +27,13 @@ void resizeInstead(MainComponent& mc, synth::ClipId id, double newStartBeat, dou
 
 // The window to stretch, read through the clip's origin when that original file is still there; without it the clip's
 // current asset is the best source left, and the new stretch starts a fresh origin from it.
-std::optional<synth::AudioStretchWindow> windowFor(MainComponent& mc, const synth::Clip& clip, double newLength,
-                                                   double secondsPerBeat) {
+std::optional<synth::AudioStretchWindow> windowFor(MainComponent& mc, const synth::Clip& clip, double newStartBeat,
+                                                   double newLength, const synth::SongTempo& song) {
     bool useOrigin = clip.stretchOrigin.has_value();
     if (useOrigin)
         useOrigin =
             mc.getAudioEngine().getAudioClipStreamer().resolveAssetRef(clip.stretchOrigin->assetRef).existsAsFile();
-    return synth::audioStretchWindow(clip, newLength, secondsPerBeat, useOrigin);
+    return synth::audioStretchWindow(clip, newStartBeat, newLength, song, useOrigin);
 }
 
 } // namespace
@@ -64,10 +64,8 @@ void MainComponentAudioImport::stretchAudioClip(MainComponent& mc, synth::ClipId
     }
     const auto snap = mc.audioEngine.getTransport().getPositionSnapshot();
     const auto& tempo = mc.audioEngine.getTransport().getTempoMap();
-    const double bpm = tempo.hasTempoChanges() ? tempo.averageBpm(clip->startBeat, clip->startBeat + newLengthBeats)
-                       : snap.bpm > 0.0        ? snap.bpm
-                                               : kFallbackBpm;
-    const auto window = windowFor(mc, *clip, newLengthBeats, 60.0 / bpm);
+    const synth::SongTempo song{60.0 / (snap.bpm > 0.0 ? snap.bpm : kFallbackBpm), &tempo};
+    const auto window = windowFor(mc, *clip, newStartBeat, newLengthBeats, song);
     const juce::File source =
         window ? mc.audioEngine.getAudioClipStreamer().resolveAssetRef(window->sourceRef) : juce::File();
     const int percent = window ? juce::roundToInt(100.0 / window->tempoRatio) : 100;
@@ -106,7 +104,7 @@ void MainComponentAudioImport::stretchAudioClip(MainComponent& mc, synth::ClipId
     const double sourceStart = window->backToOriginal ? window->startSeconds : 0.0;
     mc.undoManager.recordTimelineChange(mc.timelineDoc, [&] {
         synth::applyAudioClipStretch(mc.timelineDoc, id, newStartBeat, newLengthBeats, stretchedRef, sourceStart,
-                                     window->origin);
+                                     window->origin, song);
     });
     mc.statusBar.showMessage("Stretched " + name + " to " + juce::String(percent) + "%");
 }
