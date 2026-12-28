@@ -209,7 +209,9 @@ void AIChatComponent::Steer::onFinished(const Session& session, int number, cons
     case Kind::cancelled:
     case Kind::expired:
     case Kind::quotaExceeded:
-        if (outcome.kind == Kind::cancelled)
+        // A stream that ends without a refund, a dropped connection too, is charged by the steps begun. A rejected
+        // song arrived, so it costs its price.
+        if (!outcome.refunded && (outcome.kind == Kind::cancelled || outcome.kind == Kind::failed))
             build.cancelledAt = steering.chain.build(number).model.spent();
         build.refunded = outcome.refunded;
         build.paid = !outcome.refunded && (outcome.httpStatus < 400 || steering.chain.build(number).stepsKnown);
@@ -304,11 +306,11 @@ void AIChatComponent::Steer::changeEnded(const Session& session, int number, con
     }
     if (chat.accountServicePtr != nullptr)
         chat.accountServicePtr->refreshEntitlement(); // the uses may be back
-    const int units = steering.builds[(size_t)number].reply.units;
+    const int units = steering.usesOf((size_t)number);
     juce::String uses;
     if (units > 0 && (started || outcome.refunded)) // before its first line nobody here knows what was taken
         uses = outcome.refunded ? (units == 1 ? "Its use was returned. " : "Its uses were returned. ")
-                                : (units == 1 ? "Its use is not returned. " : "Its uses are not returned. ");
+                                : "It used " + juce::String(units) + (units == 1 ? " use. " : " uses. ");
     refuse(session, "The change could not be made. " + uses + "The song goes on as planned.", true);
 }
 
