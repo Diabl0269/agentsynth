@@ -112,7 +112,7 @@ void DrumMachineComponent::commitLane(DrumLaneKind kind, const std::vector<DrumH
     }
     if (edits.empty() || clip() == nullptr)
         return;
-    record([this, kind, edits] {
+    record([this, kind, edits](synth::ClipId) {
         for (const auto& [hits, value] : edits)
             applyDrumLaneValue(*doc_, kind, hits, value);
     });

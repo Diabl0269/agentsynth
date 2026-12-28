@@ -48,6 +48,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineBlocks.cpp
     Source/UI/DrumMachine/DrumMachineIdeas.cpp
     Source/UI/DrumMachine/DrumMachineEdit.cpp
+    Source/UI/DrumMachine/DrumMachineDraft.h
+    Source/UI/DrumMachine/DrumMachineDraft.cpp
     Source/UI/DrumMachine/DrumMachineMotion.cpp
     Source/UI/DrumMachine/DrumMachinePainting.cpp
     Source/UI/DrumMachine/DrumMachineMouse.cpp

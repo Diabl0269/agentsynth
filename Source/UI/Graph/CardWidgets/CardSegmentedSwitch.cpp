@@ -104,6 +104,7 @@ void CardSegmentedSwitch::slideFrom(int index) {
 }
 
 void CardSegmentedSwitch::setHovered(int index) {
+    pointerSegment_ = index;
     if (index >= 0 && (!isSegmentEnabled(index) || !isEnabled()))
         index = -1;
     if (hovered_ == index)
@@ -137,6 +138,8 @@ void CardSegmentedSwitch::mouseExit(const juce::MouseEvent&) { setHovered(-1); }
 // A picture has no words to read, so the hovered segment's word leads the tooltip.
 juce::String CardSegmentedSwitch::getTooltip() {
     const auto tip = juce::SettableTooltipClient::getTooltip();
+    if (disabledTooltip_.isNotEmpty() && pointerSegment_ >= 0 && !isSegmentEnabled(pointerSegment_))
+        return disabledTooltip_;
     if (!compact_ || hovered_ < 0)
         return tip;
     return segments_[hovered_]->getButtonText() + (tip.isEmpty() ? juce::String() : ". " + tip);

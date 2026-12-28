@@ -62,10 +62,9 @@ void DrumMachineComponent::showSwing() {
 
 void DrumMachineComponent::setSwing(double swing) {
     const auto* c = clip();
-    if (c == nullptr || !synth::Clip::isValidSwing(swing) || swing == c->swing)
+    if (c == nullptr || isDraft() || !synth::Clip::isValidSwing(swing) || swing == c->swing)
         return;
-    const auto id = clipId_;
-    record([this, id, swing] { doc_->setClipSwing(id, swing); });
+    record([this, swing](synth::ClipId id) { doc_->setClipSwing(id, swing); });
     refreshFromDoc();
 }
 
@@ -105,10 +104,9 @@ void DrumMachineComponent::showHumanise() {
 
 void DrumMachineComponent::setHumanise(double amount) {
     const auto* c = clip();
-    if (c == nullptr || !synth::Clip::isValidHumanise(amount) || amount == c->humanise)
+    if (c == nullptr || isDraft() || !synth::Clip::isValidHumanise(amount) || amount == c->humanise)
         return;
-    const auto id = clipId_;
-    record([this, id, amount] { doc_->setClipHumanise(id, amount); });
+    record([this, amount](synth::ClipId id) { doc_->setClipHumanise(id, amount); });
     refreshFromDoc();
 }
 

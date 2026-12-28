@@ -43,9 +43,7 @@ int DrumMachineComponent::edgeHandleRowAt(juce::Point<int> pos) const {
 }
 
 void DrumMachineComponent::updateEdgeHover(juce::Point<int> pos) {
-    const int row = gesture_.kind == Gesture::Kind::EdgeDrag ? gesture_.cell.row
-                    : clipId_.isValid()                      ? edgeHandleRowAt(pos)
-                                                             : -1;
+    const int row = gesture_.kind == Gesture::Kind::EdgeDrag ? gesture_.cell.row : isOpen() ? edgeHandleRowAt(pos) : -1;
     if (row == hoverEdgeRow_)
         return;
     hoverEdgeRow_ = row;
