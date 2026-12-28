@@ -75,6 +75,17 @@ steps:
   - wait: {settleMs: 600}
   - mark: {check: 3, name: all-fixed}
   - screenshot: {name: 8-all-fixed}
+  # Asked again, a clip with nothing left to fix says so under the ruler.
+  - click: {id: pianoRollBackChip}
+  - wait: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Fix clip"}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, litFixes: "", fixNote: "Nothing to fix in this clip", within_ms: 3000}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: nothing-to-fix}
+  - screenshot: {id: screen, name: 8b-nothing-to-fix}
   # Check 4: how far to the grid.
   - click: {id: pianoRollFunctionsChip}
   - wait: {settleMs: 500}

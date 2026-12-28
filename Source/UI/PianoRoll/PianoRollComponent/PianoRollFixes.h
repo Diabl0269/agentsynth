@@ -63,6 +63,7 @@ public:
     void paintGhosts(juce::Graphics& g);
     void paintNote(juce::Graphics& g) { note_.paint(g); }
     juce::String noteText() const { return note_.isShown() ? note_.getText() : juce::String(); }
+    juce::Rectangle<int> noteBounds() const { return note_.getBounds(); }
     FixLights& lights() noexcept { return lights_; }
     const FixLights& lights() const noexcept { return lights_; }
 

@@ -8,13 +8,14 @@
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <vector>
 
 namespace synth {
 
 // The "Place" row of an edit plan card and a song plan card (docs/ai/plan-placement.md): New
-// track / Replace / Merge as one row of segments, and under them a line that says what the chosen one will do. One Tab
-// stop: Left and Right move the choice past a segment that is off, whose reason is its tooltip. The row grows in and
-// folds away, the highlight slides, the line cross-fades; after Apply only the line is left, saying what was done.
+// track / Replace / Merge as one row of segments, and under them what the chosen one will do, one marked line per
+// effect. One Tab stop: Left and Right move the choice past a segment that is off, whose reason is its tooltip. The row
+// grows in and folds away, the highlight slides, the lines cross-fade; after Apply only they are left.
 class PlaceRow
     : public juce::Component
     , public juce::TooltipClient {
@@ -49,7 +50,9 @@ public:
 
     // Test hooks.
     bool isShown() const { return fade_.isShown(); }
-    juce::String lineText() const { return line_; }
+    /** The lines as one sentence: what a screen reader says. */
+    juce::String lineText() const { return planplace::joinedText(lines_); }
+    const std::vector<planplace::Line>& lines() const { return lines_; }
     juce::Rectangle<int> segmentBounds(planplace::Choice c) const { return segments(getWidth()).at[(size_t)c]; }
     /** The word drawn on a segment: "Merge into Lead gui..." when the track's name does not fit. */
     juce::String shownLabel(planplace::Choice c) const { return shortLabel(c, segmentBounds(c).getWidth()); }
@@ -66,7 +69,8 @@ private:
     Segments segments(int width) const;
     juce::String shortLabel(planplace::Choice c, int width) const;
     juce::Rectangle<float> pillNow(const Segments& s) const;
-    int lineHeight(const juce::String& line, int width) const;
+    int linesHeight(const std::vector<planplace::Line>& lines, int width) const;
+    void paintLines(juce::Graphics& g, const std::vector<planplace::Line>& lines, float top, float alpha) const;
     float shownHeight(int width) const;
     float fold() const;
     int segmentAt(juce::Point<int> p) const;
@@ -78,7 +82,7 @@ private:
 
     std::array<planplace::Option, 3> options_;
     planplace::Choice choice_ = planplace::Choice::newTrack, previousChoice_ = planplace::Choice::newTrack;
-    juce::String line_, previousLine_;
+    std::vector<planplace::Line> lines_, previousLines_;
     float slide_ = 1.0f; // 0 the previous choice and line, 1 the ones in force
     bool pickable_ = true;
     int hovered_ = -1;

@@ -302,7 +302,8 @@ public:
     bool canCopySelection() const;
     bool canPasteSelection() const;
     /** Each acts on the selection, else the focus cell, and returns false when it changed nothing. Paste lands on the
-     *  focused step; duplicate lands right after the block. */
+     *  focused step, as many drums up or down as the focus moved since the copy; duplicate lands right after the
+     *  block on its own drums. */
     bool copySelection();
     bool cutSelection();
     bool pasteSelection();
@@ -354,6 +355,8 @@ public:
     bool isVelocityGlideActive() const noexcept { return velocityTween_.isAnimating(); }
     /** The blocks the cell's hits are drawn as right now (x and width as they stand in this component). */
     std::vector<drumblocks::Block> drawnBlocksForTest(int row, int step) const;
+    /** The bar lines strictly inside the open clip, in beats from its start. */
+    const std::vector<double>& barLineBeats() const;
     /** True while the blocks of a changed grid slide to their new places. */
     bool isBlockGlideActive() const noexcept { return blockTween_.isAnimating(); }
     /** Tests: slide the blocks as if the grid were on screen, and step the slide's clock. */
@@ -614,6 +617,12 @@ private:
     int laneViewportHeight() const noexcept;
     int gridHeight() const noexcept;
     juce::Range<int> stepXRange(int step) const;
+    // ---- Bar lines (DrumMachineGeometry.cpp, DrumMachinePainting.cpp) ----
+    bool isBarLine(double beatInClip) const;
+    std::pair<int, int> barLineInsets(int width, int inset, double startBeatInClip, double lengthBeats) const;
+    std::vector<drumblocks::BarCut> barCutsIn(int step, const synth::DrumCellGrid& cells) const;
+    std::vector<float> barLineXs() const;
+    void paintBarLines(juce::Graphics& g);
 
     // DrumMachineEdgeScroll.cpp
     bool gridDragFollows() const noexcept;
@@ -701,8 +710,10 @@ private:
     // DrumMachineClipboard.cpp
     DrumCopyBlock captureBlock(const std::set<drumgrid::CellKey>& cells) const;
     DrumCopyPlan planCopies(const DrumCopyBlock& block, double anchorBeat, int rowDelta) const;
+    int pasteRowDelta(const DrumCopyBlock& block) const;
+    void focusCopiedDrum();
     int applyCopies(const DrumCopyPlan& plan, bool fromDrag);
-    void selectPlacedCopy(const DrumCopyPlan& plan);
+    void selectPlacedCopy(const DrumCopyPlan& plan, bool keepRow);
     void beginCopyDrag(Cell cell, juce::Point<int> pos);
     double copyDragBeat(const Gesture& drag) const;
     void updateCopyDrag(juce::Point<int> pos);
@@ -763,6 +774,8 @@ private:
         const synth::TransportService* transport = nullptr;
         std::uint32_t tempoMapRevision = 0;
         std::map<double, synth::DrumCellGrid> byStep;
+        std::optional<std::vector<double>> barLines;
+        double barLinesBeatsPerBar = 0.0;
     };
     mutable CellGridCache gridCache_;
     Cell focus_{0, 0};

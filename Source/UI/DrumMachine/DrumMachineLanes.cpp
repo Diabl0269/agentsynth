@@ -36,6 +36,14 @@ void DrumMachineComponent::setupLanes() {
         mapping.gutterWidth = kLabelColumnWidth;
         mapping.stepRange = [this](int step) { return stepXRange(step); };
         mapping.stepAt = [this](int x) { return stepAtX(x); };
+        mapping.barCutsAt = [this](int step) { return barCutsIn(step, cellGrid()); };
+        mapping.barLineXs = [this] { return barLineXs(); };
+        // A bar beside a bar line gives up what the grid's cell does, so a bar and its hit stay the same width.
+        mapping.barInsets = [this](int step) {
+            const auto& cells = cellGrid();
+            const auto range = stepXRange(step);
+            return barLineInsets(range.getLength(), 2, cells.start(step), cells.length(step));
+        };
         auto* lane = band.lane.get();
         mapping.glideOf = [this](synth::NoteId id) {
             return DrumHitLane::BlockGlide{blockTween_.offsetFor(id.value), blockTween_.alphaFor(id.value)};

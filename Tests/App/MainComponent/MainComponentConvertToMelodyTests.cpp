@@ -121,6 +121,7 @@ TEST_F(MainComponentTest, ConvertToMelodyWithNoNotesChangesNothing) {
     };
     synth::test::waitUntil(said, 60000);
     EXPECT_TRUE(said());
+    EXPECT_EQ(mc.getStatusBar().getAccessibilityText(), text) << "it no longer says it is finding the melody";
     EXPECT_FALSE(mc.getTimelinePanel().getPianoRoll().isOpen());
     EXPECT_EQ(mc.getTimelineDoc().getTracks().size(), 1u);
     EXPECT_FALSE(mc.getUndoManager().canUndo());
@@ -197,4 +198,18 @@ TEST_F(MainComponentTest, FixClipOpensTheEditorWithItsLights) {
     t.mc.getTimelinePanel().getClipLaneArea().clipFixes().onFixClip(t.first);
     ASSERT_TRUE(t.roll().isOpen());
     EXPECT_TRUE(t.fitLit());
+}
+
+TEST_F(MainComponentTest, TheNothingToFixNoteIsNotUnderTheRuler) {
+    PresentRig t;
+    auto& panel = t.mc.getTimelinePanel();
+    auto& doc = t.mc.getTimelineDoc();
+    const auto empty = doc.addClip(doc.getTracks().front().id, 16.0, 8.0, "Empty");
+    panel.getClipLaneArea().clipFixes().onFixClip(empty);
+    ASSERT_TRUE(t.roll().isOpen());
+    ASSERT_EQ(t.roll().getFixes().noteText(), "Nothing to fix in this clip");
+    const auto note = panel.getLocalArea(&t.roll(), t.roll().getFixes().noteBounds());
+    EXPECT_FALSE(note.isEmpty());
+    EXPECT_FALSE(note.intersects(panel.getRuler().getBounds())) << "the ruler is drawn over the editor";
+    EXPECT_TRUE(panel.getLocalArea(&t.roll(), t.roll().getLocalBounds()).contains(note));
 }

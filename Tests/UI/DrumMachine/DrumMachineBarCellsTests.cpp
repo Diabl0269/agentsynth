@@ -1,11 +1,15 @@
 // The drum machine on a clip that crosses a time-signature change: its cells start again at each bar line, and
-// clicking, the keyboard, a drum's length, saving and the ideas all use those cells.
+// clicking, the keyboard, a drum's length, saving and the ideas all use those cells. Also how a bar line is drawn so
+// that it stands out in the grid and its lanes.
 
 #include "DrumMachineGrooveFixture.h"
 #include "Timeline/TimelineSnapshot.h"
 #include "Transport/TransportService.h"
+#include "UI/DrumMachine/DrumHitBlocks.h"
 #include "UI/DrumMachine/DrumIdeas.h"
 #include "UI/DrumMachine/DrumIdeasCounts.h"
+
+using synth::ui::drumblocks::kGapPx;
 
 namespace {
 
@@ -50,8 +54,13 @@ constexpr double kStarts[] = {0, 0.75, 1.5, 2.25, 3.0, 3.75, 4.0, 4.75, 5.5, 6.2
 TEST(DrumMachineBarCellsTest, CellsAreDrawnFromEachBarLineAndAClickLandsThere) {
     BarCellsFixture f;
     ASSERT_EQ(f.grid.getStepCount(), 16);
-    for (int step = 0; step < 16; ++step)
-        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), step).getX(), f.grid.beatToX(kStarts[step]) + 2.0, 1.0) << step;
+    // A cell that starts on a bar line stands 2 px further in than the rest.
+    for (int step = 0; step < 16; ++step) {
+        const bool onBarLine = step == 6 || step == 11;
+        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), step).getX(),
+                    f.grid.beatToX(kStarts[step]) + (onBarLine ? 4.0 : 2.0), 1.0)
+            << step;
+    }
     EXPECT_LT(f.grid.cellBounds(f.kickRow(), 5).getWidth(), f.grid.cellBounds(f.kickRow(), 4).getWidth());
 
     for (const int step : {5, 6, 11})
@@ -179,4 +188,116 @@ TEST(DrumMachineBarCellsTest, CopiesLandOnTheCellUnderThePointerAndRepeatFromThe
 
     f.setSignature(0, 0);
     EXPECT_EQ(f.grid.getSelectedCellCount(), 0) << "its steps were cells of the old bars";
+}
+
+//==============================================================================
+namespace {
+
+// Two 4/4 bars, so one bar line at beat 4.
+struct BarLineFixture : drumtest::GrooveFixture {
+    synth::TransportService transport;
+
+    BarLineFixture() {
+        grid.setTransport(&transport);
+        doc.resizeClip(clip, 8.0);
+        grid.refreshFromDoc();
+        pick("1/16");
+    }
+    void pick(const char* name) {
+        grid.getStepsCombo().setCurrentName(name, juce::sendNotificationSync);
+        grid.finishMotionsForTest();
+    }
+    void add(double beat) {
+        doc.addNote(clip, makeNote(beat, kKick, 0.25));
+        grid.refreshFromDoc();
+        grid.finishMotionsForTest();
+    }
+    int row() { return grid.rowOfPitch(kKick); }
+    float gap(int left, int right) {
+        return static_cast<float>(grid.cellBounds(row(), right).getX() - grid.cellBounds(row(), left).getRight());
+    }
+    float blockGap(int step) {
+        const auto blocks = grid.drawnBlocksForTest(row(), step);
+        EXPECT_EQ(blocks.size(), 2u);
+        return blocks.size() < 2 ? -1.0f : blocks[1].shape.getX() - blocks[0].shape.getRight();
+    }
+};
+
+} // namespace
+
+TEST(DrumMachineBarLineTest, CellsEitherSideOfABarLineStandFurtherApartThanOthers) {
+    BarLineFixture f;
+    EXPECT_EQ(f.grid.barLineBeats(), (std::vector<double>{4.0}));
+    EXPECT_FLOAT_EQ(f.gap(14, 15), 4.0f);
+    EXPECT_FLOAT_EQ(f.gap(16, 17), 4.0f);
+    EXPECT_GE(f.gap(15, 16), 8.0f);
+}
+
+TEST(DrumMachineBarLineTest, TwoHitsOfOneCellArePulledApartAtTheBarLine) {
+    BarLineFixture f;
+    f.add(3.75);
+    f.add(4.0);
+    f.add(6.0);
+    f.add(6.25);
+    f.pick("1/8D"); // cells of 0.75 beat: 3.75 to 4.5 crosses the line
+    ASSERT_EQ(f.grid.getStepCount(), 11);
+    EXPECT_NEAR(f.blockGap(5), 4.0f, 0.5f);
+    const auto blocks = f.grid.drawnBlocksForTest(f.row(), 5);
+    const float line = static_cast<float>(std::lround(f.grid.beatToX(4.0)));
+    EXPECT_NEAR(blocks[0].shape.getRight(), line - 2.0f, 0.5f) << "the gap stands on the line";
+    EXPECT_NEAR(blocks[1].shape.getX(), line + 2.0f, 0.5f);
+    EXPECT_NEAR(f.blockGap(8), kGapPx, 0.01f) << "two hits of the same bar keep the thin gap";
+    const auto cell = f.grid.cellBounds(f.row(), 5);
+    EXPECT_NEAR(cell.getX(), f.grid.beatToX(3.75) + 2.0, 1.0) << "a crossing cell does not move";
+    EXPECT_EQ(f.c().notes.size(), 4u);
+    EXPECT_NEAR(f.c().notes[1].startBeat, 4.0, 1e-9);
+}
+
+TEST(DrumMachineBarLineTest, TheLoudnessLanesBarsStandWithTheCellsAndAClickAtTheLineStillLands) {
+    BarLineFixture f;
+    f.add(3.75);
+    f.add(4.0);
+    f.grid.getRowLabels().getNameButton(kKick)->onClick();
+    f.grid.setLaneShown(synth::ui::DrumLaneKind::Loudness, true);
+    f.grid.finishMotionsForTest();
+    auto& lane = f.grid.getLane(synth::ui::DrumLaneKind::Loudness);
+    ASSERT_EQ(lane.getHits().size(), 2u);
+    EXPECT_EQ(lane.barBounds(0).getRight(), f.grid.cellBounds(f.row(), 15).getRight());
+    EXPECT_EQ(lane.barBounds(1).getX(), f.grid.cellBounds(f.row(), 16).getX());
+
+    // Just left of the line, outside the drawn bar, is still the first hit's column.
+    const juce::Point<float> press{static_cast<float>(std::floor(f.grid.beatToX(4.0))) - 2.0f,
+                                   static_cast<float>(lane.getHeight()) * 0.5f};
+    ASSERT_GE(press.x, static_cast<float>(lane.barBounds(0).getRight()));
+    lane.mouseDown(leftClick(lane, press));
+    EXPECT_EQ(lane.getFocusedHit(), 0);
+    EXPECT_NE(lane.valueOf(0), 100);
+    EXPECT_EQ(lane.valueOf(1), 100);
+    lane.mouseUp(leftClick(lane, press));
+}
+
+TEST(DrumMachineBarLineTest, LinesFollowTheClipsPlaceAndTheMeter) {
+    BarLineFixture f;
+    f.doc.moveClip(f.clip, 2.0); // starts in the middle of a bar
+    f.grid.refreshFromDoc();
+    EXPECT_EQ(f.grid.barLineBeats(), (std::vector<double>{2.0, 6.0}));
+    f.doc.moveClip(f.clip, 0.0);
+    synth::TempoChangeList changes;
+    changes.put({1, 0.0, 7, 8});
+    ASSERT_TRUE(f.transport.setTempoChanges(changes));
+    f.grid.refreshFromDoc();
+    EXPECT_EQ(f.grid.barLineBeats(), (std::vector<double>{4.0, 7.5}));
+}
+
+TEST(DrumMachineBarLineTest, NarrowCellsAndBlocksKeepTheirWidthWhenZoomedFarOut) {
+    BarLineFixture f;
+    f.add(3.75);
+    f.add(4.0);
+    f.pick("1/64");
+    f.grid.setHorizontalView(20.0, 0.0);
+    for (int step = 0; step < f.grid.getStepCount(); ++step)
+        EXPECT_GE(f.grid.cellBounds(f.row(), step).getWidth(), 1) << step;
+    f.pick("1/8D");
+    for (const auto& block : f.grid.drawnBlocksForTest(f.row(), 5))
+        EXPECT_GE(block.shape.getWidth(), 1.0f);
 }

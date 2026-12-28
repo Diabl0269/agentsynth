@@ -310,10 +310,21 @@ void DrumMachineComponent::paint(juce::Graphics& g) {
         paintCells(g);
         paintRowEdges(g);
         paintCopyPreview(g);
+        paintBarLines(g); // over a preview too
         paintSelection(g);
         paintPlayhead(g);
     }
     paintCopyHint(g);
+}
+
+// One line down the rows, in the colour of the timeline's bar lines.
+void DrumMachineComponent::paintBarLines(juce::Graphics& g) {
+    if (slots_.empty())
+        return;
+    const int last = static_cast<int>(slots_.size()) - 1;
+    const int bottom = std::min(gridRegion().getBottom(), rowTop(last) + rowHeightOf(slots_[(size_t)last]));
+    drumblocks::paintBarLines(g, synth::theme::themeOf(*this), barLineXs(), static_cast<float>(canvasTop()),
+                              static_cast<float>(bottom));
 }
 
 // Row by row: the cells first, then the hits, so a hit on its way to another grid's cell is never covered by the cell
