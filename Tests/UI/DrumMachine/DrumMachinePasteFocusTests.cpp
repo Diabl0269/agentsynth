@@ -15,8 +15,16 @@ namespace {
 
 constexpr int kKick = 36, kSnare = 38, kClap = 39, kHat = 42;
 
+// The bottom panel's visibility is saved, and each test toggles it open: without a reset the next test in the same
+// process would toggle it shut.
+struct HiddenBottomDock {
+    HiddenBottomDock() { resetBottomDockVisibleKey(); }
+    ~HiddenBottomDock() { resetBottomDockVisibleKey(); }
+};
+
 // One 4/4 bar at 1/16 on the default rows (Kick, Snare, Clap, Closed hat, ...).
 struct PasteFixture : ::testing::Test {
+    HiddenBottomDock hiddenDock; // before mc, which reads the saved visibility as it is built
     MainComponent mc{std::make_unique<FocusMockProvider>()};
     ClipId clip, other;
 
