@@ -1,7 +1,7 @@
 # A fade dragged past the other one shortens it (it used to stop there). One 4 beat clip at 24 px a beat.
 #
-# What a user does: sets a 1 beat fade out, then drags the fade in handle right across it: the fade out gives way and the
-# readout names both. Dragged back in the same gesture, the fade out is 1 beat again. Released past it, one Cmd+Z puts
+# What a user does: sets a 2 beat fade out, then drags the fade in handle right across it: the fade out gives way and the
+# readout names both. Dragged back in the same gesture, the fade out is 2 beats again. Released past it, one Cmd+Z puts
 # both fades back. A fade can take the whole clip, and both handles still sit side by side.
 record: true
 save_project: clip-fade-push
@@ -17,23 +17,23 @@ steps:
   - click: {id: timelineClipLaneArea, x: 50, y: 40}
   - wait: {}
   - expect: {id: clipHandleFadeIn, visible: true, within_ms: 2000}
-  - drag: {from: clipHandleFadeOut, to: timelineClipLaneArea, toX: 64, toY: 20}
+  - drag: {from: clipHandleFadeOut, to: timelineClipLaneArea, toX: 40, toY: 20}
   - wait: {}
-  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=1.000,gainDb=0.0", within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=2.000,gainDb=0.0", within_ms: 2000}
   - mouseDown: {id: clipHandleFadeIn}
   - mouseMoveHeld: {id: timelineClipLaneArea, x: 50, y: 20}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 92, y: 20}
-  - expect: {id: timelineClipPitches, handleReadout: "Fade in 3.5 · out 0.5", within_ms: 2000}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 80, y: 20}
+  - expect: {id: timelineClipPitches, handleReadout: "Fade in 3 · out 1", within_ms: 2000}
   - mark: {check: 1, name: drag-past}
   - mouseMoveHeld: {id: timelineClipLaneArea, x: 32, y: 20}
   - expect: {id: timelineClipPitches, handleReadout: "Fade in 1 beat", within_ms: 2000}
   - mark: {check: 2, name: drag-back}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 92, y: 20}
-  - mouseUp: {id: timelineClipLaneArea, x: 92, y: 20}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 80, y: 20}
+  - mouseUp: {id: timelineClipLaneArea, x: 80, y: 20}
   - wait: {}
-  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=3.500,fadeOut=0.500,gainDb=0.0", within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=3.000,fadeOut=1.000,gainDb=0.0", within_ms: 2000}
   - key: {keys: cmd+z}
-  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=1.000,gainDb=0.0", within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=2.000,gainDb=0.0", within_ms: 2000}
   - wait: {}
   - mark: {check: 3, name: undo}
   - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 150, toY: 20}

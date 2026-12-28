@@ -121,7 +121,9 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     rects.gainLineY = gainLineY(clipRect, values.gainDb);
     rects.gain = juce::Rectangle<int>(clipRect.getX() + 1, rects.gainLineY - kGainHitHeight / 2,
                                       std::max(0, clipRect.getWidth() - 2), kGainHitHeight);
-    // A curve dot on each fade wide enough to hold it clear of its corner handle, half way along the slope.
+    // A curve dot on each fade wide enough to hold it clear of its corner handle, half way along the slope, or as far
+    // down the slope as keeps it below the clip's name.
+    const int minDotY = top + half;
     const auto body = clipRect.reduced(1);
     const double inWidth = std::min(values.fadeInBeats * pixelsPerBeat, (double)body.getWidth());
     const double outWidth = std::min(values.fadeOutBeats * pixelsPerBeat, (double)body.getWidth());
@@ -131,10 +133,10 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     };
     if (inWidth >= minFade)
         rects.curveIn =
-            dot(curveDotCentre(body, (double)body.getX(), (double)body.getX() + inWidth, values.fadeInCurve));
+            dot(curveDotCentre(body, (double)body.getX(), (double)body.getX() + inWidth, values.fadeInCurve, minDotY));
     if (outWidth >= minFade)
-        rects.curveOut =
-            dot(curveDotCentre(body, (double)body.getRight(), (double)body.getRight() - outWidth, values.fadeOutCurve));
+        rects.curveOut = dot(curveDotCentre(body, (double)body.getRight(), (double)body.getRight() - outWidth,
+                                            values.fadeOutCurve, minDotY));
     for (auto* dot : {&rects.curveIn, &rects.curveOut}) // a handle pushed aside on a narrow clip takes the space
         if (dot->intersects(rects.fadeIn) || dot->intersects(rects.fadeOut))
             *dot = {};

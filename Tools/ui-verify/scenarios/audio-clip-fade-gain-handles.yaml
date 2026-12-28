@@ -22,12 +22,13 @@ steps:
   - screenshot: {name: 1-handles-shown}
   # Fade in: the handle two beats to the right. The handle's centre sits 8 px in from the clip edge at fade 0 and the fade
   # follows the move from there, so the drop is x 56 (beat 2 is x 48, plus those 8 px).
-  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 56, toY: 8}
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 56, toY: 20}
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
   - mark: {check: 1, name: fade-in-drag}
-  # Volume: the line (grabbed at its centre) down 24 px is 6 dB quieter; its anchor sits at y 19 at 0 dB.
-  - drag: {from: clipHandleGain, to: timelineClipLaneArea, toX: 48, toY: 43}
+  # Volume: the line down 24 px is 6 dB quieter. At 0 dB it lies at y 20; it is grabbed three quarters along, clear of the
+  # fade in handle, which now covers the line's centre.
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 70, fromY: 20, toX: 70, toY: 44}
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=-6.0", within_ms: 2000}
   - mark: {check: 2, name: gain-drag}

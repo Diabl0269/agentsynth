@@ -178,8 +178,8 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
 - **The name stays put.** A clip's name is pinned at its top left (`ClipFadeGainHandles::nameBounds`, short of the link
   mark): no fade, selection or hover moves it. The lane's fade handles start 13 px down, under that name strip
   (`kNameStripHeight`), so they never cover it; the audio clip editor names its clip in its header, so its handles stay at the
-  top. A row too short for the strip and a handle (under 24 px of clip) shows the name and no handles. A strongly up-bent
-  curve dot rides its curve and can pass over the strip.
+  top. A row too short for the strip and a handle (under 24 px of clip) shows the name and no handles. On a strongly
+  up-bent fade the curve dot moves down its slope, toward the silent end, to stay under the strip.
 - **Selected or hovered.** One list, `ClipFadeGainHandles::shownClips()` (the selected clips, the clip under the pointer and
   the one being dragged), is what the painter, the press, the cursor, the tooltip, the double-click and the anchors all ask,
   so a handle that is drawn works and one that is not drawn never takes a press. Hover needs the Select tool and a track that

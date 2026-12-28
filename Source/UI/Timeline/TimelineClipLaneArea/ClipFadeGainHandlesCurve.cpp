@@ -21,10 +21,15 @@ double ClipFadeGainHandles::clampCurve(double curve) {
 // Half way along the fade in time, at the height the curve reaches there: the dot rides the drawn slope, so dragging
 // it up bows the slope up under the pointer.
 juce::Point<int> ClipFadeGainHandles::curveDotCentre(juce::Rectangle<int> body, double silentX, double fullX,
-                                                     double curve) {
-    const double gain = synth::fadeCurveGain(0.5, curve);
-    const double y = (double)body.getBottom() - gain * (double)body.getHeight();
-    return {(int)std::lround((silentX + fullX) * 0.5), (int)std::lround(y)};
+                                                     double curve, int minCentreY) {
+    constexpr double kStep = 0.01;
+    const auto yAt = [&](double t) {
+        return (int)std::lround((double)body.getBottom() - synth::fadeCurveGain(t, curve) * (double)body.getHeight());
+    };
+    double t = 0.5;
+    while (t > kStep && yAt(t) < minCentreY) // towards the silent end, where the slope is lower
+        t -= kStep;
+    return {(int)std::lround(silentX + t * (fullX - silentX)), yAt(t)};
 }
 
 juce::String ClipFadeGainHandles::curveText(double curve) {

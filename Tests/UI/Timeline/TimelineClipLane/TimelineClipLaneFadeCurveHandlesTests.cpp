@@ -46,7 +46,10 @@ TEST(ClipFadeCurveHandles, EachFadeShowsADotHalfWayAlongItsSlopeOnTheCurve) {
 
     bed.doc.setClipFadeCurves(bed.clip, 1.0, 0.0);
     const auto bent = bed.rects();
-    EXPECT_NEAR(bent.curveIn.getCentreY(), body.getBottom() - synth::fadeCurveGain(0.5, 1.0) * body.getHeight(), 1)
+    const double along = (bent.curveIn.getCentreX() - body.getX()) / 80.0;
+    EXPECT_LT(along, 0.5) << "half way would be in the name strip, so the dot moves towards the silent end";
+    EXPECT_GE(bent.curveIn.getY(), bed.lane.getClipRect(bed.clip).getY() + ClipFadeGainHandles::kNameStripHeight);
+    EXPECT_NEAR(bent.curveIn.getCentreY(), body.getBottom() - synth::fadeCurveGain(along, 1.0) * body.getHeight(), 3)
         << "the dot rides the bent slope";
     EXPECT_EQ(ClipFadeGainHandles::handleAt(bent, bent.curveIn.getCentre()), CurveHandle::CurveIn);
     EXPECT_EQ(ClipFadeGainHandles::handleAt(bent, bent.fadeIn.getCentre()), CurveHandle::FadeIn) << "corner first";

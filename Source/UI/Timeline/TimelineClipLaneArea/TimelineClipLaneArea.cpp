@@ -617,6 +617,9 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         }
     }
 
+    // The fades go on before the name and the link mark, so no ramp line or shade runs over either.
+    handles_->paintOver(g, clip, track, rect);
+
     const auto group = linkGroupSizes_.find(clip.linkGroup);
     const bool linked =
         (clip.linkGroup != 0 && group != linkGroupSizes_.end() && group->second > 1) || sectionFollowOf(clip).plays > 1;
@@ -633,7 +636,6 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));
-    handles_->paintOver(g, clip, track, rect);
     if (clip.id == activeClip_)
         paintSizingReadout(g, shown);
 }

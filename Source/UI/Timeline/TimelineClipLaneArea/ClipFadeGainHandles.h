@@ -154,8 +154,10 @@ public:
                           double dy);
     static double clampGainDb(double db);
     static double clampCurve(double curve); // to -1..1 in kCurveStep steps
-    // Where a fade's curve dot sits: half way along the fade, on the curve. `silentX` / `fullX` are the fade's ends.
-    static juce::Point<int> curveDotCentre(juce::Rectangle<int> body, double silentX, double fullX, double curve);
+    // Where a fade's curve dot sits: on the curve, half way along the fade, moved towards its silent end while that is
+    // above `minCentreY`. `silentX` / `fullX` are the fade's ends.
+    static juce::Point<int> curveDotCentre(juce::Rectangle<int> body, double silentX, double fullX, double curve,
+                                           int minCentreY);
     static juce::String gainText(double db);
     static juce::String fadeText(const char* name, double beats);
     static juce::String curveText(double curve); // "Curve +40%", "Straight" at 0
