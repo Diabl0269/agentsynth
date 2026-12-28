@@ -10,10 +10,10 @@ bool isOpenContextMenuKeyPress(const juce::KeyPress& key, const ShortcutManager&
 
 // A Down press lights the row. Options::withInitiallySelectedItem finds a row by its id, which a row that opens a
 // submenu does not have, and giving it one makes Return on it dismiss the menu with that id.
-void showMenuFromKey(juce::PopupMenu& menu, const juce::PopupMenu::Options& options,
+void showMenuFromKey(juce::PopupMenu& menu, const juce::PopupMenu::Options& options, juce::Rectangle<int> screenArea,
                      std::function<void(int)> onResult) {
     auto* modalBefore = juce::Component::getCurrentlyModalComponent();
-    menu.showMenuAsync(options, std::move(onResult));
+    menu.showMenuAsync(options.withTargetScreenArea(screenArea), std::move(onResult));
     if (auto* window = juce::Component::getCurrentlyModalComponent(); window != nullptr && window != modalBefore)
         window->keyPressed(juce::KeyPress(juce::KeyPress::downKey));
 }

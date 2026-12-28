@@ -114,15 +114,15 @@ void PianoRollComponent::showFunctionsMenu(bool byKey) {
     }
     fixes_->addMenuRows(menu);
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    const auto options =
-        juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(menuAnchor(functionsButtonBounds_)));
+    const auto chip = localAreaToGlobal(menuAnchor(functionsButtonBounds_));
+    const auto options = juce::PopupMenu::Options().withTargetScreenArea(chip);
     const auto picked = [safe](int result) {
         if (safe == nullptr || result <= 0 || safe->fixes_->pickMenuRow(result))
             return;
         safe->performMidiFunction(synth::midifn::menuItems()[(std::size_t)result - 1].request);
     };
     if (byKey)
-        showMenuFromKey(menu, options, picked);
+        showMenuFromKey(menu, options, chip, picked);
     else
         menu.showMenuAsync(options, picked);
 }

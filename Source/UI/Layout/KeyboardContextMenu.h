@@ -34,9 +34,10 @@ inline bool openContextMenuForFocusedComponent(juce::Component* focused) {
  *  command table does. */
 bool isOpenContextMenuKeyPress(const juce::KeyPress& key, const ShortcutManager& shortcutManager);
 
-/** Shows `menu` with its first usable row highlighted, as a menu opened by a key should: Return, Right and the arrows
- *  act at once. `onResult` is PopupMenu::showMenuAsync's. */
-void showMenuFromKey(juce::PopupMenu& menu, const juce::PopupMenu::Options& options, std::function<void(int)> onResult);
+/** Shows `menu` beside `screenArea` with its first usable row highlighted, as a menu opened by a key should: Return,
+ *  Right and the arrows act at once. `onResult` is PopupMenu::showMenuAsync's. */
+void showMenuFromKey(juce::PopupMenu& menu, const juce::PopupMenu::Options& options, juce::Rectangle<int> screenArea,
+                     std::function<void(int)> onResult);
 
 // Recolouring the focused item (the rebindable "recolourFocusedItem" action, Alt+C by default): the same walk as above
 // with its own provider, so a surface that has both a menu and a colour opts into each separately.

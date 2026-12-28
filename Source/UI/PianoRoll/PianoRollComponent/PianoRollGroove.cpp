@@ -167,8 +167,9 @@ void PianoRollComponent::showGrooveMenu(bool byKey) {
 
     juce::Component::SafePointer<PianoRollComponent> safe(this);
     // Directly under the chip (it opens below the area it points at), as wide as the chip's group of rows needs.
+    const auto chip = localAreaToGlobal(menuAnchor(grooveButtonBounds_));
     const auto options = juce::PopupMenu::Options()
-                             .withTargetScreenArea(localAreaToGlobal(menuAnchor(grooveButtonBounds_)))
+                             .withTargetScreenArea(chip)
                              .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
                              .withMinimumWidth(menuAnchor(grooveButtonBounds_).getWidth() + 120);
     const auto picked = [safe](int result) {
@@ -182,7 +183,7 @@ void PianoRollComponent::showGrooveMenu(bool byKey) {
             safe->performGroove(result - kSwingBase, 0.0);
     };
     if (byKey)
-        showMenuFromKey(menu, options, picked);
+        showMenuFromKey(menu, options, chip, picked);
     else
         menu.showMenuAsync(options, picked);
 }
