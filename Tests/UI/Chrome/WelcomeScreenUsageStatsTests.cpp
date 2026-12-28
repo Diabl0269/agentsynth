@@ -1,4 +1,5 @@
 #include "../../App/MainComponent/MainComponentTestFixture.h"
+#include "../../Telemetry/UsageStatsSendingGuard.h"
 #include "../../TestSettingsHelpers.h"
 #include "../../TestWait.h"
 #include "ShortcutManager/AppCommands.h"
@@ -57,6 +58,7 @@ protected:
         synth::telemetry::TelemetryRecorder::defaultQueueFile().deleteFile();
     }
     std::unique_ptr<synth::test::PersistedKeysGuard> keyGuard;
+    synth::test::UsageStatsSendingGuard releaseBuild; // the running-service assertions need a release
 };
 
 } // namespace

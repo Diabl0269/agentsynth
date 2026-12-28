@@ -6,6 +6,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "Telemetry/TelemetryService.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UsageStatsSendingGuard.h"
 
 // Topic: MainComponent's usage statistics wiring: nothing is recorded or written while the setting is off, the
 // setting switches recording on and off live, and each user action reaches its counter once.
@@ -51,6 +52,7 @@ protected:
     }
 
     std::unique_ptr<synth::test::PersistedKeysGuard> keyGuard;
+    synth::test::UsageStatsSendingGuard releaseBuild;
 };
 } // namespace
 
@@ -157,4 +159,54 @@ TEST_F(TelemetryWiringTest, TheSettingSwitchesRecordingOnAndOffWhileRunning) {
     EXPECT_FALSE(service->getRecorder().isEnabled());
     EXPECT_FALSE(service->getRecorder().getToday().has_value());
     EXPECT_TRUE(synth::telemetry::TelemetryIdStore().load().isEmpty());
+}
+
+// A build made from source (the default): no service, and the id and queue of the installed release stay as they are.
+namespace {
+class TelemetryNonReleaseBuildTest : public TelemetryWiringTest {
+protected:
+    static juce::File idFile() { return synth::telemetry::TelemetryIdStore().getFile(); }
+    static juce::File queueFile() { return synth::telemetry::TelemetryRecorder::defaultQueueFile(); }
+
+    static void seedReleaseFiles() {
+        synth::telemetry::TelemetryIdStore().create();
+        ASSERT_TRUE(queueFile().replaceWithText("left by the installed release"));
+    }
+
+    synth::test::UsageStatsSendingGuard sourceBuild{false};
+};
+} // namespace
+
+TEST_F(TelemetryNonReleaseBuildTest, LaunchingMakesNoServiceAndLeavesTheReleaseFilesAlone) {
+    // Off is the case that matters most: a service started with the setting off would delete both files.
+    for (const bool shared : {false, true}) {
+        setShareSetting(shared);
+        seedReleaseFiles();
+        const auto id = idFile().loadFileAsString();
+        {
+            MainComponent mc(std::make_unique<MockProvider>());
+            EXPECT_EQ(mc.getTelemetryServiceForTest(), nullptr);
+            mc.getGraphEditor().addModuleAtCanvasPosition("Oscillator", {100, 100}, {});
+        }
+        EXPECT_EQ(idFile().loadFileAsString(), id) << "setting on: " << shared;
+        EXPECT_EQ(queueFile().loadFileAsString(), "left by the installed release") << "setting on: " << shared;
+    }
+}
+
+TEST_F(TelemetryNonReleaseBuildTest, TurningSharingOnKeepsTheExistingFilesAndOffStillDeletesThem) {
+    seedReleaseFiles();
+    const auto id = idFile().loadFileAsString();
+    MainComponent mc(std::make_unique<MockProvider>());
+    auto& settings = *mc.getAppPropertiesForTest().getUserSettings();
+
+    synth::telemetry::applyShareUsageStatsChoice(settings, true); // the Preferences toggle
+    mc.applyTelemetryPreference();
+    EXPECT_EQ(mc.getTelemetryServiceForTest(), nullptr);
+    EXPECT_EQ(idFile().loadFileAsString(), id);
+    EXPECT_EQ(queueFile().loadFileAsString(), "left by the installed release");
+
+    // Opting out is a promise about the shared files, whichever build the person does it in.
+    synth::telemetry::applyShareUsageStatsChoice(settings, false);
+    EXPECT_FALSE(idFile().existsAsFile());
+    EXPECT_FALSE(queueFile().existsAsFile());
 }
