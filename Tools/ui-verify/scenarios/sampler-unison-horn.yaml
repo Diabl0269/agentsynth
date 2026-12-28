@@ -37,7 +37,7 @@ steps:
   - click: {id: "card:Sampler > Mode", x: 86, y: 12}
   - wait: {settleMs: 600}
   - audioPump: {run: true}
-  - audioPump: {note: 60, down: true}
+  - glide: {name: unison-chord-appears, frames: 30, do: {audioPump: {note: 60, down: true}}}
   - audioPump: {note: 64, down: true}
   - audioPump: {note: 67, down: true}
   - wait: {settleMs: 900}
@@ -47,8 +47,10 @@ steps:
   - hover: {id: "card:Audio Output", x: 150, y: 90}
   - wait: {settleMs: 900}
   - screenshot: {name: granular-unison-chord}
+  - glide: {name: unison-chord-held, frames: 30, do: {hover: {id: "card:Audio Output", x: 150, y: 90}}}
   - mark: {check: 3, name: granular-unison-chord}
-  - audioPump: {note: 60, down: false}
   - audioPump: {note: 64, down: false}
   - audioPump: {note: 67, down: false}
+  - glide: {name: unison-release, frames: 30, do: {audioPump: {note: 60, down: false}}}
+  - mark: {check: 3, name: granular-unison-release}
   - audioPump: {run: false}
