@@ -3,7 +3,7 @@
   "nodes": [
     {
       "id": 1,
-      "type": "MIDI Keyboard",
+      "type": "Midi Input",
       "uuid": "7c1a0f30-3b51-4a57-9d52-2c9a0f7d1a01",
       "params": {},
       "position": {

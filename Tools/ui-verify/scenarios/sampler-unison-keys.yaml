@@ -6,6 +6,8 @@ pop_check: {undo: false}
 save_project: sampler unison keys
 steps:
   - openProject: {path: "${FIXTURES}/sampler-unison.agsproj"}
+  - key: {keys: cmd+-}   # zoom out so the card with its open More row fits the window
+  - key: {keys: cmd+-}
   - wait: {settleMs: 900}
   - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
   - wait: {settleMs: 900}
@@ -15,6 +17,8 @@ steps:
   - key: {keys: up, instant: "a key step lands at once, as on a knob"}
   - key: {keys: up, instant: "a key step lands at once, as on a knob"}
   - wait: {}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
   - mark: {check: 1, name: unison-focused}
   - key: {keys: tab, instant: "the focus ring moves to the next stop"}
   - wait: {}
@@ -34,7 +38,7 @@ steps:
   - wait: {}
   - expect: {id: "card:Sampler > Width", hasFocus: true}
   - remember: {id: "card:Sampler > Width", as: width}
-  - key: {keys: up, instant: "a key step lands at once, as on a knob"}
+  - key: {keys: down, instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler > Width", value: {differsFrom: width}}
   - key: {keys: tab, instant: "the focus ring moves to the next stop"}
@@ -44,4 +48,6 @@ steps:
   - key: {keys: up, instant: "a key step lands at once, as on a knob"}
   - wait: {}
   - expect: {id: "card:Sampler > Note Glide", value: {differsFrom: glide}}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
   - mark: {check: 1, name: walked-to-glide}

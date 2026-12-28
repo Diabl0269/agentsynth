@@ -6,11 +6,17 @@ pop_check: {undo: false}
 save_project: sampler unison horn
 steps:
   - openProject: {path: "${FIXTURES}/sampler-unison.agsproj"}
+  - key: {keys: cmd+-}   # zoom out so the card with its open More row fits the window
+  - key: {keys: cmd+-}
   - wait: {settleMs: 900}
   - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
   - wait: {settleMs: 900}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
   - mark: {check: 1, name: horn-loaded}
   - glide: {name: more-opens, frames: 30, do: {click: {id: "card:Sampler > cardMoreRow"}}}
+  - wait: {settleMs: 600}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
   - wait: {settleMs: 600}
   - mark: {check: 1, name: more-open}
   - audioPump: {run: true}
@@ -21,10 +27,13 @@ steps:
   - wait: {}
   - drag: {from: "card:Sampler > Width", to: "card:Sampler > Width", fromX: 28, fromY: 30, toX: 28, toY: -60}
   - wait: {}
-  - hover: {id: Patch canvas, x: 1100, y: 250}   # the last knob's tooltip off the card
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the last knob's tooltip off the card
   - wait: {settleMs: 600}
   - mark: {check: 2, name: sample-unison-note}
   - audioPump: {note: 60, down: false}
+  - key: {keys: cmd+=}   # back to 100%: the grain picture is the point of what follows
+  - key: {keys: cmd+=}
+  - wait: {settleMs: 900}
   - click: {id: "card:Sampler > Mode", x: 86, y: 12}
   - wait: {settleMs: 600}
   - audioPump: {run: true}
@@ -33,8 +42,9 @@ steps:
   - audioPump: {note: 67, down: true}
   - wait: {settleMs: 900}
   - expect: {id: "card:Sampler > Chords", toggleState: true}
+  - expect: {id: statusBar, voices: 3, within_ms: 3000}
   - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: true, above: {grainsDrawn: 0}, within_ms: 3000}
-  - hover: {id: Patch canvas, x: 1100, y: 250}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
   - wait: {settleMs: 900}
   - screenshot: {name: granular-unison-chord}
   - mark: {check: 3, name: granular-unison-chord}
