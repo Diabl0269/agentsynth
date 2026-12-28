@@ -11,6 +11,7 @@
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 namespace {
@@ -60,6 +61,12 @@ void ModuleComponent::createSamplerControls() {
             owner.notifyModuleContentChanged();
         };
         host.cableEndsGlide = [this] { glideCableEnds(); };
+        host.repaintLive = [this](juce::Rectangle<int> area) {
+            if (rasterCache != nullptr)
+                rasterCache->repaintLive(area);
+            else
+                repaint(area);
+        };
         host.isParkedCableDot = [this](juce::Point<int> p) { return parkedDotChannelAt(p).has_value(); };
         instrumentChrome_ = std::make_unique<synth::ui::SamplerChrome>(host, *sampler);
     } else if (auto* kit = dynamic_cast<DrumKitModule*>(module)) {

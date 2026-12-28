@@ -40,6 +40,7 @@ CurveEditorComponent::Clip CurveEditorComponent::selectionAsClip() const {
             bend.bend = model_.getBend(i);
             bend.hasBend = true;
         }
+        bend.smooth = model_.getNode(i).smooth;
         bends.push_back(bend);
     }
     return makePointClip(xs, levels, bends);
@@ -77,6 +78,8 @@ bool CurveEditorComponent::insertClip(const Clip& clip, double startX) {
             model_.setBend(index, points[k].extra.bend);
         added.push_back(index);
     }
+    for (size_t k = 0; k < added.size(); ++k)
+        model_.setSmooth(added[k], points[k].extra.smooth);
     if (!added.empty()) {
         // One pasted dot grows in with the others steady, like an add; several morph the line like their undo does.
         glideLineFrom(std::move(drawnBefore), added.size() == 1 ? EditMorph{true, added.front()} : EditMorph());

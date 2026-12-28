@@ -10,10 +10,8 @@
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Library/SoundBrowser/ShapeDropTarget.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.h"
-#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowMap.h"
 #include <functional>
@@ -25,6 +23,8 @@
 class ShortcutManager;
 
 namespace synth::ui {
+
+class ShapeDropCurveEditor;
 
 class MorphShapesCard : public ShapeDropTarget {
 public:
@@ -200,7 +200,8 @@ private:
     double glideLastFrameMs_ = 0.0;
     double glideLongestGapMs_ = 0.0;
     int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
-    ShapeDropCurveEditor curveView_;
+    std::unique_ptr<ShapeDropCurveEditor> curveViewOwned_;
+    ShapeDropCurveEditor& curveView_;
     juce::ToggleButton curveToggle_{"Show Curve"};
     int curveShape_ = -1; ///< the shape the view edits; -1 while it shows the blend
     int lastCurveGeneration_ = -1;

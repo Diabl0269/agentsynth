@@ -12,7 +12,7 @@
 
 namespace synth::ui {
 
-static constexpr int kSeparatorHeight = 9; // the rule above the Formula row and above the Smooth row
+static constexpr int kSeparatorHeight = 9; // the rule above the "Draw your own..." row and above the Smooth row
 
 // Concern: the flyout's rows, its keyboard and the pick/close path.
 
@@ -29,7 +29,7 @@ public:
         , onPick_(std::move(onPick))
         , onFocus_(std::move(onFocus)) {
         const juce::String title = !shape                         ? juce::String("Select tool")
-                                   : *shape == DrawShape::Formula ? juce::String("Formula: type maths for the shape")
+                                   : *shape == DrawShape::Formula ? juce::String("Draw or type your own shape")
                                                                   : juce::String(drawShapeName(*shape)) + " shape";
         setComponentID(shape ? "timelineShapeRow" + juce::String(drawShapeName(*shape))
                              : juce::String("shapeToolRowSelect"));
@@ -90,11 +90,12 @@ private:
     juce::String rowText() const {
         if (!shape_)
             return "Select";
-        return juce::String(drawShapeName(*shape_)) + (*shape_ == DrawShape::Formula ? "..." : "");
+        return *shape_ == DrawShape::Formula ? kDrawYourOwn : drawShapeName(*shape_);
     }
     void paintIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
         if (shape_) {
-            paintDrawShapeIcon(g, *shape_, area.withSizeKeepingCentre(20.0f, 20.0f), ink);
+            const auto icon = *shape_ == DrawShape::Formula ? DrawShape::Free : *shape_; // the pencil of every way in
+            paintDrawShapeIcon(g, icon, area.withSizeKeepingCentre(20.0f, 20.0f), ink);
             return;
         }
         // The arrow the timeline's Select button draws, already tinted for the theme.

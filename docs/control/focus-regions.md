@@ -8,15 +8,16 @@ base for arrow-key navigation within the module library and for Up/Down + M/S/R 
 track header rows ([`shortcuts.md`](shortcuts.md#library-keyboard-navigation), [Timeline](shortcuts.md#timeline)); both build on top of it without changing the registry itself. A
 `synth::ui::FocusRegionRegistry` is a plain member of `MainComponent` (never a `Desktop`-global
 singleton — a host process can run multiple plugin instances, and a future separate-window
-mixer/timeline would need its own registry), populated with twelve regions once every root component
+mixer/timeline would need its own registry), populated with thirteen regions once every root component
 exists: **Toolbar** (always open — the top strip), **Library** (`isLibraryVisible`), **Canvas toolbar** (`canvasToolbar`: the strip on the canvas's top row, open while it is visible; its `open` callback reveals the canvas, see [chrome](../layout/chrome.md#canvas-toolbar)), **Canvas**
 (open while the `graphEditor` is visible: always in the main area, in the bottom panel only while its Canvas tab shows; its `open` callback reveals it, see [chrome](../layout/chrome.md#the-canvas-as-a-tab)), **Dock tabs** (`isBottomDockVisible` with at least one docked tab; the
 dock's tab strip, ahead of the panel it selects), **Timeline** (`isBottomDockVisible` with the Timeline the active dock tab, or the Timeline in the main area: `MainComponent::isViewOnScreen`),
 **Routing pane** (`timelineRouting`: the Timeline showing with its side pane open) and **Scale pane** (`scaleAssist`: the Timeline showing with the piano roll's scale panel on screen), both straight after Timeline and with no `open` callback, **Mixer** (`isBottomDockVisible && bottomDock.isMixerTabActive()`, no `open` callback — like Mod
 Matrix, no direct-focus shortcut targets it), **Controllers** (`isBottomDockVisible` with the Controllers the active dock tab, or the panel in the
 main area, FRO131 — same dock-tab shape as Mixer, but does take a direct
-`open` callback, which changes nothing while the panel is in the main area), **AI Panel** (`isAiPanelVisible`) and **Mod Matrix**
-(`graphEditor.isModMatrixVisible()`). Timeline, Mixer and Controllers share one dock
+`open` callback, which changes nothing while the panel is in the main area), **AI Panel** (`isAiPanelVisible`) **Mod Matrix**
+(`graphEditor.isModMatrixVisible()`) and **Status bar** (`statusBar`: always open; Tab walks its transport buttons and mute
+before leaving, [chrome](../layout/chrome.md#status-bar)). Timeline, Mixer and Controllers share one dock
 (`BottomDockComponent`) with one tab visible at a time, so `isBottomDockVisible` alone (the dock's own
 open/closed state) stopped being enough to say the Timeline region is on screen the moment a second
 tab exists — each region's `isOpen` also checks which of the dock's tabs is active, and each
@@ -25,7 +26,7 @@ closed" step every panel toggle already does. See [**Mixer column navigation**](
 below for the Mixer region's own keyboard behaviour.
 
 - **The order follows the layout** — Toolbar, Library, the view in the main area, Dock tabs, then the views in the
-  panel (Canvas, Timeline, Mixer, Controllers), AI Panel, Mod Matrix; the Timeline's two side panes stay right after
+  panel (Canvas, Timeline, Mixer, Controllers), AI Panel, Mod Matrix, Status bar; the Timeline's two side panes stay right after
   the Timeline, and the Canvas toolbar stop sits right before the Canvas wherever the canvas is. A swap (icon or
   Opt+Cmd+1-3, [shortcuts](shortcuts.md)) re-registers the regions, so with the Timeline in the main area Tab goes
   Library, Timeline, Dock tabs, Canvas toolbar, Canvas (both while the Canvas tab shows).

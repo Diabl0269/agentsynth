@@ -140,6 +140,11 @@ void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
     if (e.eventComponent != this || e.mods.isPopupMenu() || e.getPosition().y < kHeaderHeight ||
         getPortForPoint(e.getPosition()))
         return;
+    // The wave lets clicks through, so a drag on it still moves the card.
+    if (wavetableDisplay != nullptr && wavetableDisplay->getBounds().contains(e.getPosition())) {
+        wavetableDisplay->getPencil().triggerClick();
+        return;
+    }
     if (auto* button = cardEditorButton(); button != nullptr && button->onClick)
         button->onClick();
 }

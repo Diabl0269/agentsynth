@@ -115,6 +115,7 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"shapeEditorToolSelect", {nullptr, kShapeTool}},
         {"shapeEditorToolSine", {nullptr, kShapeTool}},
         {"shapeEditorToolSquare", {nullptr, kShapeTool}},
+        {"shapeEditorToolSteps", {nullptr, kShapeTool}},
         {"shapeEditorToolTriangle", {nullptr, kShapeTool}},
         {"soundPreviewToggle", {soundSearchBoxClaimsShiftSpace, nullptr}},
         {"timelineArmFocusedTrack", {nullptr, kSurfaceLocal}},

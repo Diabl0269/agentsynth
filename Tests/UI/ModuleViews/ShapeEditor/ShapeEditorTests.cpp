@@ -2,6 +2,7 @@
 // mouse events, the buttons, Pick shape, the lane draw shapes, undo and Escape.
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "ShapeEditorTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"

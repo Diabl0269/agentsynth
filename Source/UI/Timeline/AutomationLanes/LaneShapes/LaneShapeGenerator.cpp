@@ -28,9 +28,18 @@ std::vector<CyclePoint> formulaCyclePoints(const synth::LfoCustomWave& wave, dou
     std::vector<CyclePoint> points;
     const bool jumps = std::abs(wave.points.back().y - wave.points.front().y) > 1e-4f;
     const double drop = jumps ? sawDropBeats(cycleBeats) : 0.0;
-    for (const auto& p : wave.points)
-        if ((double)p.x * cycleBeats < cycleBeats - drop)
-            points.push_back({(double)p.x, lo + (hi - lo) * (double)p.y, kLinear, 0.0});
+    // A step inside the cycle is two points at one place, and beats are unique on a lane: the first one holds its
+    // value from just before, like the saw's top.
+    const double stepDrop = sawDropBeats(cycleBeats);
+    for (size_t i = 0; i < wave.points.size(); ++i) {
+        const auto& p = wave.points[i];
+        const double beat = (double)p.x * cycleBeats, value = lo + (hi - lo) * (double)p.y;
+        const bool steps = i + 1 < wave.points.size() && wave.points[i + 1].x == p.x;
+        if (steps && beat > stepDrop && (i == 0 || (double)wave.points[i - 1].x * cycleBeats < beat - stepDrop))
+            points.push_back({1.0, value, kHold, cycleBeats - beat + stepDrop});
+        else if (!steps && beat < cycleBeats - drop)
+            points.push_back({(double)p.x, value, kLinear, 0.0});
+    }
     if (jumps)
         points.push_back({1.0, lo + (hi - lo) * (double)wave.points.back().y, kHold, drop});
     return points;
@@ -69,6 +78,7 @@ std::vector<CyclePoint> cyclePointsFor(DrawShape shape, double cycleBeats, doubl
     case DrawShape::Free:
     case DrawShape::Line:
     case DrawShape::Noise: // not one cycle repeated: generateNoisePoints()
+    case DrawShape::Steps:
         break;
     }
     return points;
@@ -91,6 +101,7 @@ double valueBefore(DrawShape shape, double phase, double lo, double hi, const sy
     case DrawShape::Free:
     case DrawShape::Line:
     case DrawShape::Noise:
+    case DrawShape::Steps:
         break;
     }
     return lo;

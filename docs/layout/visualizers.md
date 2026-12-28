@@ -474,7 +474,7 @@ Position (Warp) cable at the end of the last audio block while a note sounds, th
 with the sound, and a released note or a removed cable settles it on the knob. What counts as
 "sounding" is in [wavetable](../modules/wavetable.md#the-display). Between the audio thread's values
 the drawn position glides toward the live one (a one-pole of `kGlideMs`, 60 ms, under full
-Animations; a jump under Reduce Motion or Off, `motionMs`). The 15 Hz tick notices a moving position or warp
+Animations; a jump under Reduce Motion or Off, `motionMs`). Another table's wave eases in over 160 ms the same way. The 15 Hz tick notices a moving position or warp
 and starts a `MotionFramePump`, which draws it on display-rate frames until it rests (the tick never speeds
 up; test mode: `positionFramesPerSecond`). Getter, glide and frames:
 `WavetableLiveDisplayTests.cpp`. The guard over every display that does the same is

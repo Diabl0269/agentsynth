@@ -262,7 +262,6 @@ public:
     /** Opens a `.agsproj` named on the command line (or by the OS), guarded like any Open. Message thread only. */
     void openProjectFromCommandLine(const juce::File& bundle);
 
-    // ---- Snippets ----
     void refreshSnippetLibrary();
     void promptSaveSnippet();
     void promptRepeatSelection();
@@ -283,7 +282,6 @@ public:
     void refreshPluginLibrary(); // pushes the scan list into the library sidebar's Plugins section
     /** Shared with the plugin processor, which restores the same list. */
     static constexpr const char* kPluginScanListKey = synth::kPluginScanListSettingKey;
-    // ---- Recent projects ----
     synth::RecentProjects& getRecentProjects() noexcept { return recentProjects; }
     void saveRecentProjects(); // writes the recent-projects list into appProperties under kRecentProjectsKey
     static constexpr const char* kRecentProjectsKey = synth::kRecentProjectsSettingKey;
@@ -649,6 +647,7 @@ private:
     synth::ui::TrackChannelLinkSurface* getChannelLinkSurface() override;
     std::shared_ptr<void> holdTrackPolyStates() override;
     synth::ui::TrackAudioInputSurface* getAudioInputSurface() override { return &audioInputSurface_; }
+    synth::ui::LfoCurveAccess* getLfoCurves() override;
     synth::ui::TrackPolyState getTrackPolyState(synth::TrackId track) override;
     void setTrackPoly(synth::TrackId track, bool poly) override;
     bool everyHeaderRefreshFollows() const override;
@@ -868,6 +867,7 @@ private:
     synth::ui::TrackChannelLinkController trackChannelLink_{audioEngine, timelineDoc, undoManager, graphEditor};
     synth::maincomponent::AudioInputSurface audioInputSurface_{audioEngine, timelineDoc,
                                                                [this] { launchSettingsWindow("Audio"); }};
+    std::unique_ptr<synth::ui::LfoCurveAccess> lfoCurves_; // before timelinePanel, whose rows use it
     synth::ui::TimelinePanelComponent timelinePanel;
     synth::ui::MainViewHolder mainViewHolder_; // before bottomDock: outlives the host the dock may have moved into it
     synth::ui::BottomDockComponent bottomDock{timelinePanel, audioEngine,   timelineDoc, undoManager,

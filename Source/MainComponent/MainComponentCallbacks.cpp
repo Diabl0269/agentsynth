@@ -5,6 +5,7 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
 #include "MainComponentShortcutHints.h"
@@ -385,6 +386,9 @@ void MainComponent::timerCallback() {
         // repaints only when new peak buckets actually arrived, never merely because the transport moved.
         updateLiveRecordingStrips(position.ppq);
     }
+
+    // The status bar's transport buttons follow on every tick: they show with the timeline closed too.
+    MainComponentStatusBarTransport::sync(*this);
 
     // The mixer's meters, on the SAME existing 10 Hz tick -- no new timer, nothing
     // at all while the mixer isn't showing ANYWHERE, exactly the Timeline panel's own precedent

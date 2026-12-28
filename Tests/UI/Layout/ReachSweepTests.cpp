@@ -263,6 +263,7 @@ protected:
             {"toolbar", "its buttons take no keyboard focus: the bar is one stop with a roving ring"},
             {"dockTabs", "a pressed tab hands the keys to the view it opens"},
             {"timelineRouting", "its controls leave the keys with the timeline"},
+            {"statusBar", "a pressed transport button leaves the keys where they were, so Space still plays"},
         };
         synth::test::reach::PressWalker::Coverage covered;
         auto all = scenes();

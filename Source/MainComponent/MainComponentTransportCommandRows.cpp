@@ -2,6 +2,7 @@
 // (MainComponentCommandTable.cpp appends them after the focus and help rows).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "ShortcutManager/AppCommands.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "ToastHost.h"
@@ -29,16 +30,6 @@ bool glidedJump(MainComponent& m, bool jumped) {
     if (jumped)
         m.getTimelinePanel().getPlayhead().armLocateGlide();
     return jumped;
-}
-
-// With the timeline closed the transport bar is off screen, so a toggle key says what it did and offers to show the
-// timeline. Button::triggerClick() posts its click, so the new state exists one message later: the toast is queued
-// behind the click and reads the state then, never inverting a copy here.
-void sayAfterClick(MainComponent& m, const juce::String& what, std::function<bool()> isOn) {
-    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainComponent>(&m), what, isOn] {
-        if (safe != nullptr)
-            safe->toastHiddenTimeline(what + (isOn() ? " on" : " off"));
-    });
 }
 
 // What Set Punch Range to Selection reads, as Set Loop to Selection does: a live range, else the selected clips' span.
@@ -207,12 +198,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportToggleLoop",
          {},
          [](MainComponent& m) {
-             m.timelinePanel.getTransportBar().getLoopButton().triggerClick();
-             // The button's own light follows the transport on the next poll; the transport document holds the answer
-             // at once (and says off when the locators span no range).
-             sayAfterClick(m, "Loop", [safe = juce::Component::SafePointer<MainComponent>(&m)] {
-                 return safe != nullptr && safe->getAudioEngine().getTransport().getDocumentState().loopEnabled;
-             });
+             MainComponentStatusBarTransport::toggleLoop(m);
              return true;
          }},
         {AppCommands::transportRecord,
@@ -222,11 +208,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportRecord",
          {},
          [](MainComponent& m) {
-             auto& button = m.timelinePanel.getTransportBar().getRecordButton();
-             button.triggerClick();
-             sayAfterClick(m, "Record", [safe = juce::Component::SafePointer<juce::Button>(&button)] {
-                 return safe != nullptr && safe->getToggleState();
-             });
+             m.timelinePanel.getTransportBar().getRecordButton().triggerClick();
+             MainComponentStatusBarTransport::syncAfterClick(m);
              return true;
          }},
         {AppCommands::transportToggleMetronome,
@@ -236,11 +219,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportToggleMetronome",
          {},
          [](MainComponent& m) {
-             auto& button = m.timelinePanel.getTransportBar().getMetronomeButton();
-             button.triggerClick();
-             sayAfterClick(m, "Metronome", [safe = juce::Component::SafePointer<juce::Button>(&button)] {
-                 return safe != nullptr && safe->getToggleState();
-             });
+             m.timelinePanel.getTransportBar().getMetronomeButton().triggerClick();
+             MainComponentStatusBarTransport::syncAfterClick(m);
              return true;
          }},
         {AppCommands::setSongKey,
@@ -369,7 +349,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
 }
 
 // ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
-// (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
+// (the grid, the selected track, a punch range) toasts what it did, with a button that opens the timeline.
 // A popped-out timeline is on screen in its own window, so it is told plainly like a docked one.
 void MainComponent::showTimelineMessage(const juce::String& message) {
     if (!isTimelineReachable() && !bottomDock.getTimelineHost().isDetached())
