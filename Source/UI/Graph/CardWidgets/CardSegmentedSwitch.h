@@ -55,6 +55,8 @@ public:
     /** A greyed segment (default: all are live) cannot be picked by a press, a key or a screen reader; keys step
      *  over it. setSelectedIndex still selects it. */
     void setSegmentEnabled(int index, bool enabled);
+    /** What the tooltip says while the pointer is on a greyed segment. */
+    void setDisabledSegmentTooltip(const juce::String& tip) { disabledTooltip_ = tip; }
     bool isSegmentEnabled(int index) const noexcept {
         return index >= 0 && index < segments_.size() && segments_[index]->isEnabled();
     }
@@ -146,6 +148,8 @@ private:
     float compactNow_ = 0.0f; ///< 0 words, 1 pictures
     bool compact_ = false;
     int hovered_ = -1;
+    int pointerSegment_ = -1; ///< the segment under the pointer, greyed or not
+    juce::String disabledTooltip_;
     float hoverNow_ = 0.0f;
     int hoverShown_ = -1; ///< the segment the hover wash is drawn on, kept while it fades out
     AnimationDriver compactGlide_, hoverGlide_;

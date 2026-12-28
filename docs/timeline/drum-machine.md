@@ -56,9 +56,30 @@ While a pad is struck, its row name lights in the row colour, the Drum Kit card'
 
 Besides double-clicking a clip, a "Drum machine" button opens it from the Drum Kit card on the canvas and from the
 header of every Drum Kit track (only those; other tracks show no button). The button opens the clip under the
-playhead on the track; with none there, it adds a one-bar clip named "Beat N" (the first free N) at the start of the
-bar the playhead is in, as ONE undo step. On the canvas the button is disabled, with a tooltip saying why, while no
-track plays that kit; it opens the timeline tab and the first track playing the kit.
+playhead on the track. On the canvas the button is disabled, with a tooltip saying why, while no track plays that kit;
+it opens the timeline tab and the first track playing the kit.
+
+### The empty grid
+
+With no clip under the playhead the button adds nothing. It opens an empty grid on the bar the playhead is in, with
+"No clip yet" in place of the clip name and a dashed line round the rows. Where a clip already covers part of the bar,
+the grid takes the free stretch of it: from that clip's end, or up to the next clip's start.
+
+The first hit, stroke, paste, starter, fill or take makes the clip "Beat N" (the first free N) with those hits, as ONE
+undo step, and selects it. Undo returns to the empty grid, still open; redo brings the clip back into it. Closing the
+empty grid leaves no trace: no clip, no undo step, the project not marked as changed. A clip whose hits were all removed
+stays a clip.
+
+On the empty grid, Mute, Solo, Grid and a drum's own length and swing work: they are kept with the grid and written
+into the clip when it is made. Swing, Humanise, Play clip and the Piano roll half of the view switch need a clip; they
+are greyed with the tooltip "Add a hit first", and Play clip's shortcut announces the same. The grid follows clips and
+time signatures added around it, and closes when no room is left in the bar, when its track is removed or frozen, and
+when another project is loaded.
+
+The screen reader value adds "No clip yet, add a hit to make one". In test mode `drumMachineState` reports `draft`,
+`draftStart` and `draftLength`. Source: `DrumMachineDraft` (the bounds and the making of the clip); guard: the
+`DrumMachineEmptyGridTest` cases in `Tests/UI/DrumMachine/DrumMachinePreviewTests.cpp`; scenario
+`drum-empty-grid.yaml`.
 
 ## Play clip
 
@@ -267,7 +288,9 @@ with the tooltip "Humanise: small random changes to each hit's loudness and timi
 ## Per-hit settings and per-drum length in playback
 
 A hit's chance, repeat, flam, nudge and condition, the clip's humanise and a drum's own length and swing are applied in
-`TimelineSnapshot::buildFrom` (`appendClipNotes`) and by Track In. They are never written into the notes, so the
+`TimelineSnapshot::buildFrom` and by Track In. The expansion itself is `clipNoteEvents`
+(`Source/Timeline/ClipNoteEvents.h`), which the [Drum Sequencer](../modules/drum-sequencer.md#the-same-notes-as-a-clip)
+plays its patterns through as well. The settings are never written into the notes, so the
 piano roll shows the notes as the user left them. All of it is deterministic: the same document gives the same events.
 
 For every note that survives mute and solo, with `step` the own step of the setting in question

@@ -10,6 +10,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/DrumSequencer/DrumSequencerModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/Lfo/LfoCustomShapes.h"
@@ -248,6 +249,20 @@ std::vector<Variant> hostedVariants(const std::string& type) {
             auto pattern = seq.getPattern();
             pattern.seed = 1; // a fixed seed, so Chance rolls the same dice every render
             seq.setPattern(pattern);
+            set(m, "run", 1);
+        }));
+    else if (type == "Drum Sequencer")
+        v.push_back(plain("running", [](juce::AudioProcessor& m) {
+            auto bank = synth::DrumSequencerBank::empty(1); // a fixed seed, so Variation rolls the same every render
+            for (int i = 0; i < 16; ++i) {
+                synth::MidiNote note;
+                note.id = synth::NoteId{i + 1};
+                note.startBeat = i * 0.25;
+                note.lengthBeats = 0.1;
+                note.pitch = 36;
+                bank.patterns[0].clip.notes.push_back(note);
+            }
+            dynamic_cast<synth::DrumSequencerModule&>(m).setExtraState(bank.toVar());
             set(m, "run", 1);
         }));
     else if (type == "Channel Strip")
