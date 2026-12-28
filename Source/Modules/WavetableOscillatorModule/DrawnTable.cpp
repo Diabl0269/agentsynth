@@ -229,7 +229,8 @@ std::optional<DrawnTable> DrawnTable::fromVar(const juce::var& state) {
             return std::nullopt;
         juce::MemoryInputStream in(packed.getData(), packed.getDataSize(), false);
         juce::GZIPDecompressorInputStream unzip(in);
-        unzip.readIntoMemoryBlock(raw, (ssize_t)((size_t)kMaxFrames * kFrameBytes)); // never more than a table holds
+        unzip.readIntoMemoryBlock(raw,
+                                  (std::ptrdiff_t)((size_t)kMaxFrames * kFrameBytes)); // never more than a table holds
     }
 
     DrawnTable drawn;
