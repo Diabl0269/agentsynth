@@ -1,29 +1,29 @@
-type Parametric EQ size 560x386
+type Parametric EQ size 560x387
   child 0 component id="eqCardCurve" at 88,60 384x150 visible=1 title="EQ curve" tip="EQ curve: Left / Right pick, Alt + Left / Alt + Right move, Ctrl + Shift + arrows finely" focusOrder=0 wantsFocus=1
   child 1 component id="eqCardStrip" at 8,214 540x26 visible=1 title="EQ bands" tip="" focusOrder=0 wantsFocus=0
-  child 2 knob id="B1 Freq" at 29,290 84x84 visible=1 title="B1 Freq" tip="B1 Freq" focusOrder=0 wantsFocus=1
-  child 3 label id="" at 12,270 119x20 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 4 knob id="B1 Gain" at 148,290 84x84 visible=1 title="B1 Gain" tip="B1 Gain" focusOrder=0 wantsFocus=1
-  child 5 label id="" at 131,270 119x20 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 6 knob id="B1 Q" at 267,290 84x84 visible=1 title="B1 Q" tip="B1 Q" focusOrder=0 wantsFocus=1
-  child 7 label id="" at 250,270 119x20 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 2 knob id="B1 Freq" at 29,291 84x84 visible=1 title="B1 Freq" tip="B1 Freq" focusOrder=0 wantsFocus=1
+  child 3 label id="" at 12,271 119x20 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 4 knob id="B1 Gain" at 148,291 84x84 visible=1 title="B1 Gain" tip="B1 Gain" focusOrder=0 wantsFocus=1
+  child 5 label id="" at 131,271 119x20 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 6 knob id="B1 Q" at 267,291 84x84 visible=1 title="B1 Q" tip="B1 Q" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 250,271 119x20 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 8 label id="cardSectionHeader" at 12,248 359x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 9 component id="" at 12,264 359x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 10 label id="cardSectionHeader" at 384,248 164x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 11 component id="" at 384,264 164x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 component id="" at 377,248 1x126 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 component id="" at 377,248 1x127 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 13 toggle id="" at 427,31 28x28 visible=1 title="Show Spectrum" tip="Show Spectrum: Draw the EQ's live output behind the curve" focusOrder=0 wantsFocus=1
   child 14 toggle id="eqPopOut" at 449,31 28x28 visible=1 title="Open EQ Window" tip="Open EQ Window: Edit in a larger window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
   child 15 drawableButton id="" at 501,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 16 drawableButton id="" at 477,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 17 drawableButton id="" at 525,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 18 drawableButton id="" at 453,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
-  child 19 knob id="Output" at 496,303 52x50 visible=1 title="Output" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 20 label id="" at 496,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 21 knob id="Mix" at 384,303 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
-  child 22 label id="" at 384,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 23 knob id="Pan" at 440,303 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
-  child 24 label id="" at 440,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 19 knob id="Output" at 496,304 52x50 visible=1 title="Output" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 20 label id="" at 496,284 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 21 knob id="Mix" at 384,304 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
+  child 22 label id="" at 384,284 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 23 knob id="Pan" at 440,304 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
+  child 24 label id="" at 440,284 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 25 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
   child 26 component id="" at 8,72 12x12 visible=1 title="Key 1 input" tip="" focusOrder=0 wantsFocus=1
   child 27 component id="" at 540,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
@@ -32,16 +32,16 @@ type Parametric EQ size 560x386
   in 2 12, 229
   in 3 12, 229
   in 4 12, 229
-  in 5 44, 349
-  in 6 163, 349
+  in 5 44, 350
+  in 6 163, 350
   in 7 12, 229
   in 8 12, 229
-  in 9 282, 349
+  in 9 282, 350
   in 10 12, 229
   in 11 12, 229
   in 12 12, 229
-  in 13 507, 337
-  in 14 395, 337
-  in 15 451, 337
+  in 13 507, 338
+  in 14 395, 338
+  in 15 451, 338
   in 16 14, 78
   out 0 546, 58

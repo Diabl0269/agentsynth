@@ -22,7 +22,7 @@ namespace {
 // Every button is a neutral chip (neutralChipSpec) with this much between two of a group; groups stand kGroupGap apart.
 constexpr int kButtonGap = 4;
 constexpr int kGroupGap = 12;
-constexpr int kGap = 7; // between the readouts
+constexpr int kGap = 8; // between the readouts
 // The bar's own padding inside its strip.
 constexpr int kEdgePaddingX = 4;
 constexpr int kEdgePaddingY = 2;

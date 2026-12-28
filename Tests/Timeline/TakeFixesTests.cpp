@@ -52,6 +52,16 @@ std::vector<ClipMelodyNote> onClip(const std::vector<MelodyNote>& notes) {
     return clip;
 }
 
+// Every note the refix gives, in time order.
+std::vector<MelodyNote> recomputed(const RefixResult& result) {
+    auto notes = result.fresh;
+    for (const auto& move : result.moves)
+        notes.push_back(move.to);
+    std::sort(notes.begin(), notes.end(),
+              [](const MelodyNote& a, const MelodyNote& b) { return a.startBeat < b.startBeat; });
+    return notes;
+}
+
 const MusicalScale kCMajor{0, 0xAB5};
 
 } // namespace
@@ -137,6 +147,16 @@ TEST(TakeFixes, CleanUpJoinsFragmentsThenDropsStrays) {
     EXPECT_NEAR(notes[0].lengthBeats, 0.34, 1.0e-9);
 }
 
+TEST(TakeFixes, CleanUpKeepsASungSemitoneStepThatIsALittleNarrow) {
+    // E then F, legato, sung 0.75 of a semitone apart; then one long note that wobbles and breaks.
+    auto take = takeOf({{1.00, 1.52, 64.08f, -20.0f},
+                        {1.50, 2.02, 64.83f, -20.0f},
+                        {3.00, 3.50, 67.0f, -20.0f},
+                        {3.52, 4.00, 67.3f, -20.0f}});
+    take.settings.cleanUp = true;
+    EXPECT_EQ(pitchesOf(takeMelody(take)), (std::vector<int>{64, 65, 67}));
+}
+
 TEST(TakeFixes, OctaveJumpsFoldBackTowardsTheMedian) {
     auto take = takeOf(sung({60.0f, 62.0f, 76.0f, 64.0f, 50.0f, 69.0f}));
     take.settings.fixOctaves = true;
@@ -164,12 +184,13 @@ TEST(TakeRefix, ChangingBackGivesIdenticalNotes) {
     const auto there = refixTake(take, snapped.settings, onClip(original));
     EXPECT_EQ(there.skipped, 0);
     EXPECT_TRUE(there.keep.empty());
-    const auto back = refixTake(snapped, take.settings, onClip(there.add));
-    ASSERT_EQ(back.add.size(), original.size());
+    const auto back = refixTake(snapped, take.settings, onClip(recomputed(there)));
+    const auto again = recomputed(back);
+    ASSERT_EQ(again.size(), original.size());
     for (std::size_t i = 0; i < original.size(); ++i) {
-        EXPECT_EQ(back.add[i].pitch, original[i].pitch);
-        EXPECT_DOUBLE_EQ(back.add[i].startBeat, original[i].startBeat);
-        EXPECT_DOUBLE_EQ(back.add[i].lengthBeats, original[i].lengthBeats);
+        EXPECT_EQ(again[i].pitch, original[i].pitch);
+        EXPECT_DOUBLE_EQ(again[i].startBeat, original[i].startBeat);
+        EXPECT_DOUBLE_EQ(again[i].lengthBeats, original[i].lengthBeats);
     }
 }
 
@@ -184,7 +205,59 @@ TEST(TakeRefix, NotesEditedByHandStayAndAreCounted) {
     const auto result = refixTake(take, settings, clip);
     EXPECT_EQ(result.skipped, 3);
     EXPECT_EQ(result.keep, (std::vector<std::size_t>{0, 1}));
-    EXPECT_EQ(pitchesOf(result.add), (std::vector<int>{65}));
+    EXPECT_EQ(pitchesOf(recomputed(result)), (std::vector<int>{65}));
+}
+
+TEST(TakeRefix, AVelocitySetByHandIsKeptAndDoesNotHoldTheNoteBack) {
+    const auto take = takeOf(sung({60.0f, 61.0f, 64.0f}));
+    auto clip = onClip(takeMelody(take));
+    clip[1].note.velocity = 33;
+    auto settings = take.settings;
+    settings.key = kCMajor;
+    const auto result = refixTake(take, settings, clip);
+    EXPECT_EQ(result.skipped, 0);
+    ASSERT_EQ(result.moves.size(), 3u);
+    EXPECT_NE(result.moves[1].to.pitch, 61);
+    EXPECT_EQ(result.moves[1].to.velocity, 33);
+    EXPECT_EQ(result.moves[0].to.velocity, clip[0].note.velocity);
+}
+
+// A fixed note is still the same note on the clip, so it can glide to its new place.
+TEST(TakeRefix, NotesKeepTheirPlaceInTheClipAndOnlyCleanedOnesGo) {
+    // The second note is split in two by a 20 ms gap; the last is a stray.
+    const auto take = takeOf(
+        {{0.0, 0.5, 60.0f, -20.0f}, {0.6, 0.9, 62.0f, -20.0f}, {0.92, 1.2, 62.1f, -20.0f}, {1.4, 1.45, 70.0f, -20.0f}});
+    auto settings = take.settings;
+    settings.cleanUp = true;
+    const auto cleaned = refixTake(take, settings, onClip(takeMelody(take)));
+    ASSERT_EQ(cleaned.moves.size(), 2u);
+    EXPECT_EQ(cleaned.moves[0].clip, 0u);
+    EXPECT_EQ(cleaned.moves[1].clip, 1u);
+    EXPECT_NEAR(cleaned.moves[1].to.lengthBeats, 1.2, 1.0e-6);
+    EXPECT_EQ(cleaned.gone, (std::vector<std::size_t>{2, 3}));
+    EXPECT_TRUE(cleaned.fresh.empty());
+
+    auto after = take;
+    after.settings = settings;
+    const auto back = refixTake(after, take.settings, onClip(recomputed(cleaned)));
+    EXPECT_EQ(back.moves.size(), 2u);
+    EXPECT_EQ(back.fresh.size(), 2u);
+}
+
+TEST(TakeRefix, RestoringGivesUpHandEditsToo) {
+    const auto take = takeOf(sung({60.0f, 62.0f, 64.0f, 65.0f}));
+    const auto original = takeMelody(take);
+    auto clip = onClip(original);
+    clip[1].note.pitch = 70;                       // repitched: the same note goes back
+    clip[2].touched = true;                        // muted: replaced by a plain one
+    clip.erase(clip.begin());                      // deleted: comes back
+    clip.push_back({{20.0, 1.0, 50, 100}, false}); // drawn by hand: goes
+    const auto result = restoreTake(take, take.settings, clip);
+    EXPECT_TRUE(result.keep.empty());
+    EXPECT_EQ(result.skipped, 0);
+    EXPECT_EQ(result.gone, (std::vector<std::size_t>{1, 3}));
+    EXPECT_EQ(pitchesOf(recomputed(result)), pitchesOf(original));
+    ASSERT_EQ(result.moves.size(), 2u);
 }
 
 // Regression test for FRO3333: a kept take's notes stay on their beats when a fix places them again.

@@ -363,10 +363,16 @@ for after playing or importing a part: **Legato** (each note is stretched, or sh
 that start together count as one place and the last note stays), **Fixed length** (the grid step, 1/16 to a whole note),
 **Transpose** (up or down 1 to 7 semitones or 12), **Scale velocity** (50 to 150%, kept inside 1 to 127), **Set
 velocity** (32 to 127), **Delete overlapping notes** (of two notes of one pitch where the later starts before the
-earlier ends, the later goes) and **Delete duplicate notes** (same pitch and start, the later goes). They act on the
+earlier ends, the later goes) and **Delete duplicate notes** (same pitch and start, the later goes). These act on the
 selected notes, or every note when none is selected, like Quantise, and each pick is ONE undo step (`performMidiFunction`
 in `PianoRollMidiFunctions.cpp`: `moveNote`, `resizeNote`, `setNoteVelocity` and `removeNote` in one
 `recordTimelineChange`; linked clips share the result through the usual sync).
+
+Below them are the fixes of [Fix clip](clips.md#fix-clip), on the whole clip whatever is selected: **Clean up short
+notes**, **Fix octave jumps**, **Quantise amount...** (a panel at the chip: how far each note goes to the grid, 0 to
+100%, previewed as dashed notes; Apply is one undo step, Cancel and Esc change nothing) and **Back to original take**. A
+row that would help has a dot and the number of notes it would change, a row with nothing to do is dimmed, and the row
+under the pointer or the arrow keys shows its result as dashed notes (`PianoRollFixes`).
 
 The maths is pure, in `Timeline/MidiFunctions.h` (`plan()` answers what each target note becomes; the notes outside the
 targets are never read as neighbours). Six verbs are also rebindable actions, unbound by default and in the command

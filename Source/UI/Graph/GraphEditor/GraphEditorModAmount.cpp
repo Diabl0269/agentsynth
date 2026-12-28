@@ -8,14 +8,17 @@
 #include "GraphEditor.h"
 
 #include "Modules/AttenuverterModule.h"
+#include "UI/Graph/ParameterHand.h"
 
 // Captures the undo snapshot BEFORE any adjustment lands, mirroring every other drag gesture in
 // this file (e.g. the macro chip drag's undo gesture begun in mouseDown) -- the whole point of
 // "before" is that undo restores the value the knob had when the finger first touched it, not
 // wherever the drag happened to start adjusting from.
-void GraphEditor::beginModAmountGesture() {
+void GraphEditor::beginModAmountGesture(juce::AudioProcessorGraph::NodeID attenuverterNodeID) {
     if (undoManager)
         modAmountUndo_ = undoManager->beginGesture(audioEngine.getGraph());
+    modAmountHand_.reset();
+    modAmountHand_ = synth::ui::holdParameter(audioEngine.getGraph(), attenuverterNodeID, "amount");
 }
 
 // One adjust step: read-modify-write the attenuverter's "amount" (-1..1), same increment/clamp the
@@ -37,6 +40,7 @@ void GraphEditor::adjustModAmount(juce::AudioProcessorGraph::NodeID attenuverter
 }
 
 void GraphEditor::commitModAmountGesture() {
+    modAmountHand_.reset(); // before the undo step closes, so a recorded take lands on top of it
     if (undoManager)
         undoManager->endGesture(audioEngine.getGraph(), modAmountUndo_);
 }

@@ -240,6 +240,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
         projectLoad_->graphBuilt(false);
         return false;
     }
+    automationRecorder.onDocumentReplaced();
     assetSourceDir_ = juce::File(); // the timeline came from this bundle too
     // The engine's own pan law follows the just-loaded bundle -- absent means Balance
     // (an existing project's mix is never changed underfoot), never left at whatever the
@@ -335,6 +336,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
         projectLoad_->graphBuilt(false);
         return false;
     }
+    automationRecorder.onDocumentReplaced();
     assetSourceDir_ = juce::File();
     // Same "follows the just-loaded state" rule as loadBundleFromFile.
     audioEngine.setMixerPanLaw(loadedPanLaw);

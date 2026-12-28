@@ -213,6 +213,13 @@ undo step, so an already-quantised clip costs zero history entries.
 The selection is deliberately left untouched: this only ever moves pitches, never adds, removes or
 reselects notes.
 
+## Keys that fit the notes
+
+While [Fix clip](clips.md#fix-clip) is on and the clip has no key, the panel lists up to four keys under the key field,
+the one that holds the most of the clip's notes first ("C Major 10 of 11 fit"; `melody::rankTakeKeys` settles a tie). Picking one
+makes it the clip's own key, one undo step, and Fit notes to key lights if notes are outside it. **Use for song** also
+makes it the song key. The list goes when the song has a key or the clip closes.
+
 ## Random generation
 
 **Generate** (`onGenerate(minPitch, maxPitch, addToExisting)`) calls `generateRandomNotesIntoClip`,

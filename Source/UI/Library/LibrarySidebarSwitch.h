@@ -18,7 +18,7 @@ public:
     /** The air the sidebar leaves round the switch: the switch is its track, so its focus ring is flush with its
      * bounds. */
     static constexpr int kInsetX = 8;
-    static constexpr int kInsetY = 5;
+    static constexpr int kInsetY = 6;
 
     /** The user chose a view (click or arrow key). */
     std::function<void(SidebarView)> onViewChosen;

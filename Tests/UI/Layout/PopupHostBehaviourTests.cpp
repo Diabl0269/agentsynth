@@ -38,6 +38,7 @@
 #include "UI/ModuleViews/ShapeEditor/ShapeStackPanel.h"
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
+#include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MakeASoundPanel.h"
@@ -175,6 +176,7 @@ std::vector<ContentEntry> contentEntries() {
                  0, 100);
          },
          nullptr},
+        {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, nullptr},
         {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
          nullptr},
         {"MidiDestinationPicker",

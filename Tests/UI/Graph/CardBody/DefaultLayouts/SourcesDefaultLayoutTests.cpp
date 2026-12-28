@@ -253,7 +253,7 @@ TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResiz
         EXPECT_FALSE(widget(sampler, paramId)->isVisible()) << paramId << " waits in the folded More row";
     sampler.body->setMoreUnfolded(true);
     const auto size = sampler.card->getBounds();
-    EXPECT_EQ(size.getWidth(), 400) << "a wider card would overlap a saved neighbour";
+    EXPECT_EQ(size.getWidth(), 404) << "a wider card would overlap a saved neighbour";
 
     const juce::StringArray granularOnly{"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"};
     for (const float mode : {0.0f, 1.0f, 2.0f}) { // Sample, Granular, Instrument

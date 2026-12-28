@@ -618,6 +618,7 @@ add_executable(Tests
     UI/Layout/TabStripKeysTests.cpp
     UI/Layout/TextFieldKeysTests.cpp
     UI/Layout/TooltipBoundsTests.cpp
+    UI/Layout/EvenSpacingTests.cpp
     UI/Layout/ListBoxFocusRingTests.cpp
     UI/Mixer/MixerPanelComponentTests.cpp
     UI/Mixer/MixerPanelColumnDragTests.cpp

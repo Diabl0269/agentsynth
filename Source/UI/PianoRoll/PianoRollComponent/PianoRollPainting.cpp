@@ -13,9 +13,11 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
+#include "PianoRollFixes.h"
 #include "PianoRollInternal.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Layout/Suggested.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include <algorithm>
@@ -41,6 +43,7 @@ void PianoRollComponent::paint(juce::Graphics& g) {
     paintDrawPreview(g);
     paintCopyGhosts(g);
     paintGrooveGhosts(g);
+    fixes_->paintGhosts(g);
     paintSplitPreview(g);
     paintFocusedNoteRing(g);
     // Before the keys column and the header, so both clip the line the same way they clip a note
@@ -52,6 +55,7 @@ void PianoRollComponent::paint(juce::Graphics& g) {
     if (dragMode_ == DragMode::Marquee)
         paintMarquee(g);
     limitHint_->paint(g);
+    fixes_->paintNote(g);
 }
 
 PianoRollComponent::LineRange PianoRollComponent::visibleLineRange(double spacingBeats) const noexcept {
@@ -399,12 +403,22 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     // toolActive, the token the timeline's edit-tool strip and follow-playhead button use for their lit
     // state, so "this control is switched on" reads identically everywhere in the timeline. Returns the
     // fill actually painted, so the caller's text/glyph colour can contrast against THAT.
-    const auto paintHeaderChip = [&](juce::Rectangle<int> bounds, bool active, bool hovered) {
+    const auto paintHeaderChip = [&](juce::Rectangle<int> bounds, bool active, bool hovered, float suggested = 0.0f) {
         ChipState state;
         state.hovered = hovered;
         state.active = active;
         state.raised = true;
+        state.suggested = suggested;
         return paintChip(g, bounds.toFloat(), theme, state);
+    };
+    // The four buttons a fix can light: the chip, its dot, and the ink for its glyph or word (dim when it would do
+    // nothing).
+    const auto paintFixChip = [&](juce::Rectangle<int> bounds, HeaderButtonId id, bool active, bool enabled) {
+        const float lit = fixes_->litAmount(id);
+        const auto fill = paintHeaderChip(bounds, active, hoveredHeaderButton_ == id, lit);
+        const auto plain = fill.contrasting(0.9f);
+        paintSuggestedDot(g, bounds.toFloat(), theme, lit, active, plain);
+        return active ? plain : suggestedInk(theme, fill, plain.withMultipliedAlpha(enabled ? 1.0f : 0.45f), lit);
     };
 
     // The shared left end of both clip editors: the Clips chip, then the clip's name (up to the view switch or, off a
@@ -421,14 +435,12 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     // division chosen, or an empty clip). The momentary press flash — ended by the one-shot timer in
     // timerCallback() — sits ON TOP of whichever base fill is showing, so every press is acknowledged
     // even when the click is a no-op.
-    const auto quantiseFill =
-        paintHeaderChip(quantiseButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Quantise);
+    const auto quantiseInk = paintFixChip(quantiseButtonBounds_, HeaderButtonId::Quantise, false, isQuantiseEnabled());
     if (quantiseFlash_) {
         g.setColour(c.textPrimary.withAlpha(0.25f));
         g.fillRoundedRectangle(quantiseButtonBounds_.toFloat(), cornerRadius);
     }
-    drawQuantiseGlyph(g, quantiseButtonBounds_,
-                      quantiseFill.contrasting(0.9f).withMultipliedAlpha(isQuantiseEnabled() ? 1.0f : 0.45f));
+    drawQuantiseGlyph(g, quantiseButtonBounds_, quantiseInk);
 
     // QUANTISE LENGTH (note lengths -> grid): Alt+Q's visible twin, and the length twin of the chip
     // above — same action-and-dimmed treatment, SAME isQuantiseEnabled() gate (performQuantiseLength()
@@ -445,10 +457,9 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     // QUANTISE PITCHES (note pitches -> scale): the same action-and-dimmed treatment, and a glyph
     // that differs from the one above on the AXIS it snaps along — horizontal blocks onto vertical
     // gridlines up there, a note head onto horizontal rows here.
-    const auto pitchFill = paintHeaderChip(quantisePitchButtonBounds_, /*active=*/false,
-                                           hoveredHeaderButton_ == HeaderButtonId::QuantisePitches);
-    drawQuantisePitchGlyph(g, quantisePitchButtonBounds_,
-                           pitchFill.contrasting(0.9f).withMultipliedAlpha(isPitchQuantiseEnabled() ? 1.0f : 0.45f));
+    drawQuantisePitchGlyph(
+        g, quantisePitchButtonBounds_,
+        paintFixChip(quantisePitchButtonBounds_, HeaderButtonId::QuantisePitches, false, isPitchQuantiseEnabled()));
 
     // GROOVE: a word, like Scale and Humanize (a glyph for "swing" would be a guess); an action that opens its menu.
     const auto grooveFill =
@@ -460,18 +471,14 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     const auto* openClip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr;
     const bool hasNotes = openClip != nullptr && !openClip->notes.empty();
     // FUNCTIONS: a word too (the menu of everyday note fixes); an action that opens its menu.
-    const auto functionsFill =
-        paintHeaderChip(functionsButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Functions);
-    g.setColour(functionsFill.contrasting(0.9f).withMultipliedAlpha(hasNotes ? 1.0f : 0.45f));
+    g.setColour(paintFixChip(functionsButtonBounds_, HeaderButtonId::Functions, false, hasNotes));
     g.drawText("Functions", functionsButtonBounds_, juce::Justification::centred, false);
 
     // Scale button: keeps its word, because "Scale" is the one label here that names a NOUN (a panel)
     // rather than a verb, and a glyph for "the scale picker" would be a guess. Lit state tracks the
     // LOGICAL target (scalePanelVisible_ — what the panel is animating TOWARDS) rather than the child
     // component's own on-screen flag, which stays true for the whole close slide too.
-    const auto scaleFill =
-        paintHeaderChip(scaleButtonBounds_, scalePanelVisible_, hoveredHeaderButton_ == HeaderButtonId::Scale);
-    g.setColour(scaleFill.contrasting(0.9f));
+    g.setColour(paintFixChip(scaleButtonBounds_, HeaderButtonId::Scale, scalePanelVisible_, true));
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
     g.drawText("Scale", scaleButtonBounds_, juce::Justification::centred, false);
 
@@ -721,6 +728,7 @@ void PianoRollComponent::updateHeaderButtonHover(juce::Point<int> pos) {
         requestRepaintHeaderButtonStrip(oldRect);
     if (!newRect.isEmpty())
         requestRepaintHeaderButtonStrip(newRect);
+    fixes_->pointedAtChanged();
 }
 
 void PianoRollComponent::setPlayheadBeat(double absoluteBeat) {
