@@ -107,6 +107,8 @@ void GrainPictureModel::step(const Frame& frame) {
         const float target = stalled_ < kStall ? frame.voices[v].level : 0.0f;
         if (frame.still)
             level_[v] = target > 0.0f ? 1.0f : 0.0f;
+        else if (target > level_[v]) // never 0 on the way up, so a note just started does not read as idle
+            level_[v] = std::min(target, level_[v] + std::max(0.001f, (float)(frame.seconds / kFadeIn)));
         else
             level_[v] = std::max(target, level_[v] - (float)(frame.seconds / kRelease));
     }
@@ -226,11 +228,12 @@ void GrainPictureModel::buildVoiceMarks(const Frame& frame) {
             continue;
         const float centre = frame.voices[v].centre;
         readLines_.push_back({centre, level_[v]});
-        if (!(reach > 0.0f))
+        const float own = reach * level_[v]; // grows and shrinks with its note, never pops
+        if (!(own > 0.0f))
             continue;
         std::array<GrainStretch, 2> parts{};
         const float at = wrapped(centre, end);
-        const int count = wrapStretch(at - reach, at + reach, end, parts);
+        const int count = wrapStretch(at - own, at + own, end, parts);
         for (int i = 0; i < count; ++i)
             band_.push_back(parts[(size_t)i]);
     }

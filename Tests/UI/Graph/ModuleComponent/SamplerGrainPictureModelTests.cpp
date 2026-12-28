@@ -220,6 +220,7 @@ TEST(SamplerGrainPictureModel, SprayShadesItsReachRoundEachNote) {
     Engine e;
     e.state.spray = 0.1f;
     e.first();
+    e.step();
     ASSERT_EQ(e.model.sprayBand().size(), 1u);
     EXPECT_NEAR(e.model.sprayBand().front().from, 0.4f, 1.0e-4f);
     EXPECT_NEAR(e.model.sprayBand().front().to, 0.6f, 1.0e-4f);
@@ -243,4 +244,57 @@ TEST(SamplerGrainPictureModel, ALouderGrainIsBrighterAndEachHeldNoteHasItsOwnRea
     EXPECT_NEAR(e.model.lenses()[0].to - e.model.lenses()[0].from, 0.1f, 1.0e-4f) << "length is the share read";
     ASSERT_EQ(e.model.readLines().size(), 2u);
     EXPECT_FLOAT_EQ(e.model.readLines()[1].at, 0.2f);
+}
+
+TEST(SamplerGrainPictureModel, AReadLineFadesInWithItsNote) {
+    Engine e;
+    e.state.seconds = 0.01;
+    e.first();
+    ASSERT_EQ(e.model.readLines().size(), 1u);
+    const float born = e.model.readLines().front().alpha;
+    EXPECT_GT(born, 0.0f);
+    EXPECT_LT(born, 0.3f);
+    e.step(0.02);
+    EXPECT_GT(e.model.readLines().front().alpha, born);
+    EXPECT_LT(e.model.readLines().front().alpha, 1.0f);
+    e.step();
+    EXPECT_FLOAT_EQ(e.model.readLines().front().alpha, 1.0f);
+
+    Engine still;
+    still.state.still = true;
+    still.first();
+    ASSERT_EQ(still.model.readLines().size(), 1u);
+    EXPECT_FLOAT_EQ(still.model.readLines().front().alpha, 1.0f);
+}
+
+TEST(SamplerGrainPictureModel, TheFirstFrameOfANoteDoesNotReadAsIdle) {
+    Engine e;
+    e.state.seconds = 0.0; // the frame that wakes the picture
+    e.first();
+    EXPECT_FALSE(e.model.isIdle());
+}
+
+TEST(SamplerGrainPictureModel, ANotesSprayStretchGrowsAndShrinksWithIt) {
+    Engine e;
+    e.state.spray = 0.1f;
+    e.state.voices[0].centre = 0.3f;
+    e.first();
+    e.step();
+    e.state.voices[1].level = 1.0f;
+    e.state.voices[1].centre = 0.7f;
+    e.step(0.01);
+    ASSERT_EQ(e.model.sprayBand().size(), 2u);
+    const auto width = [&] { return e.model.sprayBand()[1].to - e.model.sprayBand()[1].from; };
+    EXPECT_LT(width(), 0.1f) << "a second note's stretch starts small";
+    e.step();
+    e.step();
+    EXPECT_NEAR(width(), 0.2f, 1.0e-4f);
+    e.state.voices[1].level = 0.0f;
+    e.step();
+    ASSERT_EQ(e.model.sprayBand().size(), 2u);
+    EXPECT_LT(width(), 0.2f) << "and shrinks away";
+    EXPECT_GT(width(), 0.0f);
+    for (int i = 0; i < 5; ++i)
+        e.step();
+    EXPECT_EQ(e.model.sprayBand().size(), 1u);
 }

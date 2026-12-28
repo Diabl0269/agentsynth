@@ -54,7 +54,8 @@ the playhead. Brightness follows the grain's window and its note's envelope, not
   view is attached, and publishes each voice's level and read centre, the region's end, Spray (both after CV) and a
   sample clock once per block. No allocation or lock, no extra random draw: the sound is the same watched or not.
 - **Clock**: the picture runs one block behind the engine, so a large audio buffer's grains appear one after another.
-- **Motion**: grains fade and grow in and out, and stay at least 160 ms. 30 frames a second only while something
+- **Motion**: grains fade and grow in and out, and stay at least 160 ms; a note's read line and its Spray stretch ease
+  in and out with it. 30 frames a second only while something
   sounds; none when silent, off screen or in another mode, and none after the engine stops publishing for 0.3 s. At
   most 96 lenses are drawn, the loudest. Under Reduce Motion (or Animations off) a grain appears, holds still and
   leaves, for at least 250 ms.

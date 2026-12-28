@@ -256,3 +256,14 @@ TEST(SamplerGrainFeed, OneWriterAndOneReaderThread) {
     EXPECT_GE(last, 0);
     EXPECT_GT(levels, 0.0f);
 }
+
+TEST(SamplerGrainFeed, AOneFrameSamplePublishesNothingUndefined) {
+    Rig rig;
+    rig.module.installSample(sampler_test::makeSample(1, 1, kRate, [](int, int) { return 0.5f; }), false);
+    rig.feed->attach();
+    for (int i = 0; i < 4; ++i)
+        rig.block();
+    EXPECT_TRUE(std::isfinite(rig.feed->getRegionEnd()));
+    EXPECT_FLOAT_EQ(rig.feed->getVoice(0).level, 0.0f);
+    EXPECT_EQ(rig.feed->getNumReady(), 0);
+}

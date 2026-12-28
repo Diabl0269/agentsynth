@@ -663,11 +663,13 @@ TEST(SamplerRegionHandle, TheHandlesStillWinTheMouseAndStayOnTopOfTheGrains) {
     showGrains(scene);
     ASSERT_TRUE(scene.chrome().getGrainPicture().isShowingGrains());
     EXPECT_EQ(scene.card().getComponentAt(at), &scene.start());
-    EXPECT_NEAR(brightest(paintCardPicture(scene)), before, 24) << "the line is over the grains, not dimmed";
+    // Brighter is fine: the line's soft edge is drawn twice, and a grain can lie behind it.
+    EXPECT_GE(brightest(paintCardPicture(scene)), before - 24) << "the line is over the grains, not dimmed";
 }
 
 TEST(SamplerRegionHandle, DraggingStartStillWorksWhileGrainsSound) {
     Scene scene;
+    scene.set("spray", 0.0f); // grains land on Start itself
     showGrains(scene);
     ASSERT_TRUE(scene.chrome().getGrainPicture().isShowingGrains());
     drag(scene.start(), 0.5, 30.0f);
