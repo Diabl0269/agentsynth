@@ -4,6 +4,7 @@
 // inside the choice's own callbacks, where a test that samples between message pumps cannot see it, so these tests read
 // the screen from there. docs/layout/animation.md#popup-windows.
 #include "../../TestWait.h"
+#include "CountsAsForeground.h"
 #include "NativeWindowTestGuard.h"
 #include "PopupAlphaTrace.h"
 #include "UI/Layout/PointerState.h"
@@ -63,6 +64,13 @@ protected:
         juce::LookAndFeel::setDefaultLookAndFeel(previousLaf);
     }
 
+    // `window` once it has finished fading in; null when it closed first.
+    static juce::Component* whenShown(juce::Component* window) {
+        juce::Component::SafePointer<juce::Component> safe(window);
+        waitUntil([&] { return safe == nullptr || safe->getAlpha() >= 0.999f; }, 3000);
+        return safe.getComponent();
+    }
+
     // Opens `menu` and waits until it has finished fading in.
     juce::Component* open(juce::PopupMenu& menu) {
         chosen = -1;
@@ -73,10 +81,7 @@ protected:
             ghostsAtChoice = PopupMotion::getNumLeavingGhosts();
             trace.push_back(ghostAlpha());
         });
-        auto* window = frontMenu();
-        if (window != nullptr)
-            waitUntil([&] { return window->getAlpha() >= 0.999f; }, 3000);
-        return window;
+        return whenShown(frontMenu());
     }
 
     // Reads the rest of the fade into `trace` and checks the whole of it is one fall from full opacity.
@@ -102,6 +107,7 @@ protected:
 
     synth::theme::AppLookAndFeel laf;
     juce::LookAndFeel* previousLaf = nullptr;
+    synth::test::CountsAsForeground foreground; // else JUCE closes the menu before the test has chosen
     juce::Component app;
 };
 
@@ -182,8 +188,8 @@ TEST_F(PopupMenuChoose, AComboBoxListIsStillOnScreenWhileItsChangeRuns) {
     };
     box.showPopup();
     ASSERT_TRUE(waitUntil([] { return frontMenu() != nullptr; }, 3000));
-    auto* window = frontMenu();
-    ASSERT_TRUE(waitUntil([&] { return window->getAlpha() >= 0.999f; }, 3000));
+    auto* window = whenShown(frontMenu());
+    ASSERT_NE(window, nullptr);
     window->keyPressed(key(juce::KeyPress::downKey));
     window->keyPressed(key(juce::KeyPress::returnKey));
     ASSERT_TRUE(waitUntil([&] { return changed; }, 3000));
@@ -226,9 +232,10 @@ TEST_F(PopupMenuChoose, ASubmenuLeavesOnAPictureOfItselfWithItsRowLit) {
         root->keyPressed(key(juce::KeyPress::rightKey));
         juce::Component::SafePointer<juce::Component> submenu(frontMenu());
         ASSERT_NE(submenu.getComponent(), root);
-        ASSERT_TRUE(waitUntil([&] { return submenu->getAlpha() >= 0.999f; }, 3000));
+        ASSERT_NE(whenShown(submenu.getComponent()), nullptr);
         submenu->keyPressed(key(juce::KeyPress::downKey)); // the lit row is no longer the one it opened with
         flushMessageQueue();
+        ASSERT_NE(submenu.getComponent(), nullptr);
         const auto bounds = submenu->getScreenBounds();
         const auto rowSpot = [&](int row) {
             const auto r = submenu->getChildComponent(row)->getBounds();

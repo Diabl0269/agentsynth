@@ -10,6 +10,7 @@
 #include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "../ModuleViews/EQScan/ClashPlacesPopoverFixture.h"
 #include "AudioEngine/AudioEngine.h"
+#include "CountsAsForeground.h"
 #include "NativeWindowTestGuard.h"
 #include "PopoverRegistry.h"
 #include "PopupAlphaTrace.h"
@@ -680,22 +681,6 @@ TEST_F(PopupHostBehaviour, APressWhileTheOpeningHoldIsStillDownIsNotADismissal) 
 
 namespace {
 
-// juce gives no hover tip outside the foreground app, and a CI test process never is; a hidden automation process
-// counts as foreground, so the real tip path runs on every platform.
-struct TipsCountAsForeground {
-    TipsCountAsForeground() {
-        juce::ComponentPeer::hideWindowsForAutomation = true;
-        juce::ComponentPeer::ignoreWindowOrderForHitTests =
-            true; // as the automation launch does: a hover finds its window
-    }
-    ~TipsCountAsForeground() {
-        juce::ComponentPeer::hideWindowsForAutomation = previous;
-        juce::ComponentPeer::ignoreWindowOrderForHitTests = previousOrder;
-    }
-    const bool previous = juce::ComponentPeer::hideWindowsForAutomation;
-    const bool previousOrder = juce::ComponentPeer::ignoreWindowOrderForHitTests;
-};
-
 void collectTipCarriers(juce::Component& root, std::vector<juce::Component*>& into) {
     if (auto* client = dynamic_cast<juce::TooltipClient*>(&root);
         client != nullptr && client->getTooltip().isNotEmpty())
@@ -716,7 +701,7 @@ AppTooltipWindow* tooltipWindowOf(juce::Component& box) {
 // Regression test for FRO1729: a popover is its own native window, so the main window's tooltip window drew its tips
 // under it and nothing in a popover ever showed one. The tip text was asserted as a string, never as a shown tip.
 TEST_F(PopupHostBehaviour, EveryContentWithATipHostsATooltipWindowAboveItInItsOwnWindow) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     int withTips = 0;
     for (const auto& entry : contentEntries()) {
         if (!entry.make)
@@ -748,7 +733,7 @@ TEST_F(PopupHostBehaviour, EveryContentWithATipHostsATooltipWindowAboveItInItsOw
 // Regression test for FRO1729: the greyed "Play the scale" row says why while the song plays. The real pointer events
 // go through the popup's peer; the tip must show in the popup, naming the reason.
 TEST_F(PopupHostBehaviour, TheGreyedPlayTheScaleRowShowsItsReasonWhenHovered) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     ModeGuard guard(Mode::AnimationsOff);
     PopoverSlot slot;
     ASSERT_EQ(slot.open(
