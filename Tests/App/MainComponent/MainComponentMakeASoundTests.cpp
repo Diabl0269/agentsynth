@@ -852,7 +852,8 @@ TEST_F(MakeASoundTest, PreparingTheSoundLeavesThePlayButtonAndPlayheadStill) {
                                                         ok = success;
                                                     }));
     int samplesWhileRendering = 0;
-    const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+    // A sanitizer build needs just over a minute for this render; the wait ends as soon as it is done.
+    const auto deadline = juce::Time::getMillisecondCounter() + 240000;
     while (!done && juce::Time::getMillisecondCounter() < deadline) {
         juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
         if (done)
