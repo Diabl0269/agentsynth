@@ -131,6 +131,21 @@ TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheS
         << "the built song's details open with the words it was asked with";
 }
 
+// Two presses before the card is redrawn are one paid request.
+TEST_F(AIChatComponentTest, PressingBuildTwiceSendsOneBuildRequest) {
+    SongRig rig;
+    rig.send("dark drum and bass");
+    auto* card = rig.planCard();
+    card->pressBuildForTesting();
+    card->pressBuildForTesting();
+    // Both presses are queued on the message loop, and it runs in order: once this has run, so have they.
+    bool both = false;
+    juce::MessageManager::callAsync([&both] { both = true; });
+    synth::test::waitUntil([&] { return both; });
+
+    EXPECT_EQ(std::count(rig.provider->routes.begin(), rig.provider->routes.end(), juce::String("/v1/song/build")), 1);
+}
+
 TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesWereSpent) {
     SongRig rig;
     rig.send("dark drum and bass");

@@ -48,6 +48,8 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 - `PLAN_EXPIRED` (the token lasts 30 minutes): the chat plans again from the same plan, nothing was charged, the card
   says so and the user presses Build again.
 - `QUOTA_EXCEEDED` (429): the existing quota bubble with the Upgrade button.
+- `BUILD_IN_PROGRESS` (409, this plan is already being built): the card shows the server's sentence, nothing was
+  charged, and `Build again` asks once more.
 - An `error` line: the card shows what failed, and that the uses came back when the line says `refunded`. A stream that
   ends without a last line (the connection dropped) returns no uses: to the server that is the app leaving, the same as
   a cancel, so the card says what failed and nothing about uses coming back.
