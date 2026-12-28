@@ -53,6 +53,8 @@ steps:
   - hover: {id: window, x: 1100, y: 150}
   - wait: {settleMs: 900}
   - mark: {check: 1, name: pasted-three-rows-down, before_s: 7}   # from before the keypress
+  - hover: {id: window, x: 1090, y: 150}   # the clip ends on the landed paste, before the next step's paste
+  - wait: {settleMs: 2500}
   - key: {keys: cmd+v}
   - wait: {settleMs: 600}
   - expect: {id: drumMachineState, hits: "36:0;38:1;42:5;46:6", focusRow: 4}
