@@ -40,10 +40,10 @@ ShapeFormulaRow::ShapeFormulaRow() {
 }
 
 void ShapeFormulaRow::setWave(const LfoCustomWave& wave) {
-    if ((shape_.isUsable() && shape_.getWave() == wave) || typing_)
+    if ((shape_.isUsable() && shape_.getPicture() == wave) || typing_)
         return;
     const auto known =
-        std::find_if(typed_.begin(), typed_.end(), [&wave](const auto& typed) { return typed.getWave() == wave; });
+        std::find_if(typed_.begin(), typed_.end(), [&wave](const auto& typed) { return typed.getPicture() == wave; });
     if (known != typed_.end())
         shape_ = *known;
     else
@@ -66,7 +66,7 @@ void ShapeFormulaRow::read() {
     }
     shape_.type(text);
     if (shape_.isUsable() && onWave)
-        onWave(shape_.getWave());
+        onWave(shape_.getPicture());
     describe();
     field_.idealHeight(); // shows or hides the scroll bar
 }

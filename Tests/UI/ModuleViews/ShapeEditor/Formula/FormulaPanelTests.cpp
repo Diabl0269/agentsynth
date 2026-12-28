@@ -72,6 +72,9 @@ TEST(FormulaPanel, AFormulaIsPicturedAsItIsTypedAndReturnUsesIt) {
     EXPECT_NEAR(box.heightAt(0.0), 0.0f, 0.01f);
     EXPECT_NEAR(box.heightAt(0.999), 0.5f, 0.01f);
     EXPECT_TRUE(box.panel.getUseButton().isEnabled());
+    box.panel.setText("sin(3*pi*x)*0.5");
+    EXPECT_TRUE(box.panel.getPicture().getSelectedIndices().empty()) << "typing picks no point";
+    box.panel.setText("x*0.5");
     box.panel.getField().onReturnKey();
     ASSERT_EQ(box.used.size(), 1u);
     EXPECT_EQ(box.used[0].shape().getText(), "x*0.5");

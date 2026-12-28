@@ -51,7 +51,4 @@ private:
     float miss_ = 0.0f;
 };
 
-/** The points a person would draw `wave` with: at most `maxPoints`, or `wave` itself when it needs more. */
-LfoCustomWave withFewPoints(const LfoCustomWave& wave, int maxPoints = 64);
-
 } // namespace synth::shapes

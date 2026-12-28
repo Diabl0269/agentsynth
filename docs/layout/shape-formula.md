@@ -45,7 +45,9 @@ answer**: it takes the shortest of three ways of writing it, and the last of the
 The result carries how far off it is at most, and the box says it: "Matches your drawing" or "Within 2 % of your drawing".
 
 `DrawnFormula` keeps a drawing and its text in step. **The side edited last leads**: a typed formula plays as typed (a
-Wavetable's exactly as before, from the text), a drawing plays as drawn and only its text is worked out.
+Wavetable's exactly as before, from the text), a drawing plays as drawn and only its text is worked out. A typed
+formula is pictured with the few points one would draw it with, smooth where the formula is and corners only where it has
+them; in the LFO's shape window those points are also what plays, within 1 % of the height.
 
 **Corners and smooth points.** A curve point is a corner or smooth (`LfoCustomWave::Point::smooth`). Through a smooth
 point the curve keeps one slope on both sides and never passes the levels it joins (`SmoothCurve.h`). The free pen decides

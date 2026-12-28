@@ -229,6 +229,8 @@ void FormulaPanel::show(From from) {
         field_.setFormula(shape.getText());
     if (!(waveFromCurveModel(picture_.getModel()) == shape.getPicture()))
         picture_.setModel(curveModelFromWave(shape.getPicture()), true);
+    if (from == From::field)
+        picture_.clearSelection(); // no point of a typed curve was picked
     hint_.setText(mistake_ ? shape.getProblem() : restingHint(), juce::dontSendNotification);
     field_.setDescription(hint_.getText());
     save_.setEnabled(sketch_.isUsable());

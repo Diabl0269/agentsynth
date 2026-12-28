@@ -137,6 +137,22 @@ TEST(DrawnFormula, WhicheverSideWasEditedLastLeads) {
     EXPECT_LE(shape.getPicture().points.size(), 20u) << "a formula is pictured with points one can drag";
     EXPECT_TRUE(shape.getMatchText().isEmpty());
 
+    shape.type("sin(3*pi*x)*x");
+    EXPECT_LE(shape.getPicture().points.size(), 40u);
+    for (const char* curved : {"sin(pi*x)", "sin(3*pi*x)*x", "x^2", "cos(5*pi*x)*0.5"}) {
+        shape.type(curved);
+        const auto& points = shape.getPicture().points;
+        EXPECT_LE(points.size(), 64u) << curved;
+        for (size_t i = 1; i + 1 < points.size(); ++i)
+            EXPECT_TRUE(points[i].smooth) << curved << " has a corner at " << points[i].x;
+    }
+    shape.type("abs(x)");
+    ASSERT_EQ(shape.getPicture().points.size(), 3u);
+    EXPECT_FALSE(shape.getPicture().points[1].smooth) << "a corner in the formula stays one";
+    shape.type("sign(x)");
+    EXPECT_NEAR(shape.getPicture().evaluate(0.498f), 0.0f, 1e-3f) << "a jump stays a jump";
+    EXPECT_NEAR(shape.getPicture().evaluate(0.502f), 1.0f, 1e-3f);
+
     LfoCustomWave ramp;
     ramp.points = {{0, 0, 0}, {1, 1, 0}};
     shape.draw(ramp);
