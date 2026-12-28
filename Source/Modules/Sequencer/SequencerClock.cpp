@@ -41,7 +41,9 @@ SequencerClockBlock SequencerClock::synced(const BlockTimeInfo& info, double rat
     double endPpq = info.endPpq;
 
     if (wraps) {
-        endPpq = info.loopStartPpq + (info.endPpq - info.loopEndPpq);
+        // Where the transport really lands: past the wrap the song may run at another tempo, and the loop end is
+        // rounded to a sample. A guess here would make the next block look like a locate.
+        endPpq = info.nextStartPpq >= 0.0 ? info.nextStartPpq : info.loopStartPpq + (info.endPpq - info.loopEndPpq);
         block.segments[1] = {info.loopStartPpq / rateBeats,
                              endPpq / rateBeats,
                              info.loopWrapSample,
