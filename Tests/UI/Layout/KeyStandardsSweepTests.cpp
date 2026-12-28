@@ -552,7 +552,7 @@ TEST_F(HiddenTimelineToast, EveryTransportAndTimelineCommandIsClassifiedAndAnswe
 }
 
 TEST_F(HiddenTimelineToast, TheTapAndCycleKeysSayWhatTheyDidOnAClosedTimeline) {
-    EXPECT_EQ(pressAndRead(keyFor("transportCycleTimeDisplay")), "Time display: Minutes and seconds");
+    EXPECT_EQ(pressAndRead(keyFor("transportCycleTimeDisplay")), "Time display: Time");
     double nowMs = 10000.0;
     mc_->getTimelinePanel().getTransportBar().setTapClockForTest([&nowMs] { return nowMs; });
     EXPECT_EQ(pressAndRead(keyFor("transportTapTempo")), "") << "one tap is no tempo";
