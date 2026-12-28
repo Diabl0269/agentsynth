@@ -407,8 +407,7 @@ TEST_F(VisibleEditorKeySweep, TheKeyReachesTheRollInADetachedTimelineWindow) {
     openFresh(KeyOwner::pianoRoll);
     auto* detach = mc_->getBottomDock().getDetachIcon(Tab::Timeline);
     ASSERT_NE(detach, nullptr);
-    detach->mouseDown(leftClick(*detach, detach->getLocalBounds().getCentre().toFloat()));
-    detach->mouseUp(leftClick(*detach, detach->getLocalBounds().getCentre().toFloat()));
+    detach->onClick();
     synth::test::flushMessageQueue();
     ASSERT_TRUE(mc_->getBottomDock().getTimelineHost().isDetached());
     ASSERT_TRUE(roll().isOpen());

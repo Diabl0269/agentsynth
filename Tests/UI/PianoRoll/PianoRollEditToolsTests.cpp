@@ -7,6 +7,7 @@
 #include "PianoRollKeyPickerHelpers.h"
 #include "PianoRollTestHelpers.h"
 
+#include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/Timeline/EditTool.h"
 #include <set>
 

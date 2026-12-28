@@ -6,6 +6,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "ShortcutManager/ShortcutScope.h"
 #include "TimelinePanelComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 
 namespace synth::ui {
 
