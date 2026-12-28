@@ -49,7 +49,8 @@ While Granular plays, the card's wave shows every grain as a soft lens: its plac
 length how much of the file it reads (at least 3 px), its height its pitch (an octave up or down reaches the edge,
 further stays there), its brightness how loud it is now, its colour its side (violet left, text colour centre, amber
 right). The wave dims behind the grains, a shade shows Spray's reach, and each held note has a read line in place of
-the playhead. Brightness follows the grain's window and its note's envelope, not the Level knob.
+the playhead. Under Unison one set of copies is one lens with a faint shadow above and below: apart by the detune,
+tinted by how wide the copies sit. Brightness follows the grain's window and its note's envelope, not the Level knob.
 
 - **Feed** (`SamplerGrainFeed.h`): the audio thread queues one birth per spawn (512 entries, dropped when full) while a
   view is attached, and publishes each voice's level and read centre, the region's end, Spray (both after CV) and a

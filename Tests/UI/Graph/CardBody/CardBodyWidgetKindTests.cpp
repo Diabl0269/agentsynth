@@ -151,7 +151,10 @@ TEST(CardBodyWidgetKind, TheAutomaticLayoutWrittenOutBuildsTheSameCard) {
         if (card == nullptr || card->getCardBody() == nullptr || !card->getCardBody()->drawsFromLayout())
             continue;
         const auto explicitLayout = card->getCardBody()->explicitLayout();
-        EXPECT_TRUE(explicitLayout.hidden.isEmpty());
+        // Only what the code default itself keeps in the More row (the Sampler's Note Glide) is written as hidden.
+        const auto codeDefault = card->getCardBody()->codeDefaultLayout();
+        for (const auto& id : explicitLayout.hidden)
+            EXPECT_TRUE(codeDefault.has_value() && codeDefault->hidden.contains(id)) << id;
         const auto written = canvas.add(synth::AIStateMapper::createModule(type), 0, 0, explicitLayout);
         canvas.editor.updateComponents();
         auto* rebuilt = canvas.card(written);
@@ -159,6 +162,7 @@ TEST(CardBodyWidgetKind, TheAutomaticLayoutWrittenOutBuildsTheSameCard) {
         ASSERT_NE(rebuilt, nullptr);
         EXPECT_EQ(rebuilt->getWidth(), card->getWidth());
         EXPECT_EQ(rebuilt->getHeight(), card->getHeight());
+        EXPECT_EQ(rebuilt->getCardBody()->shownMoreCount(), card->getCardBody()->shownMoreCount());
         ASSERT_EQ(rebuilt->getNumChildComponents(), card->getNumChildComponents());
         for (int i = 0; i < card->getNumChildComponents(); ++i) {
             EXPECT_EQ(rebuilt->getChildComponent(i)->getBounds(), card->getChildComponent(i)->getBounds()) << i;
