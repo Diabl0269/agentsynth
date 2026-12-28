@@ -2,6 +2,7 @@
 #include "Modules/ModulationLaws.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
 #include "Modules/SamplerModule.h"
 
 // Instrument-mode parameters sit after every older one (saved projects keep their order); time knobs are skewed.
@@ -32,6 +33,9 @@ void SamplerModule::GranularDelete::operator()(synth::sampler::ChordVoices* voic
 void SamplerModule::addGranularMotionParameters() {
     grainCloud.reset(new synth::sampler::GrainCloud());
     chordVoices.reset(new synth::sampler::ChordVoices());
+    grainFeed = std::make_shared<synth::sampler::GrainFeed>();
+    grainCloud->setReporter(grainFeed.get(), 0);
+    chordVoices->setReporter(*grainFeed);
     addParameter(pitchSpreadParam = synth::newRangedParameter("pitchSpread", "Pitch Spread", 0.0f, kMaxPitchSpread,
                                                               0.0f, synth::semitonesAttributes()));
     addParameter(stereoSpreadParam = synth::newFractionParameter("stereoSpread", "Stereo Spread", 0.0f));

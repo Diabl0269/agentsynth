@@ -4,6 +4,7 @@
 // and types: a grain with no pitch spread, no pan, no scan and the Hann shape runs the arithmetic it always did, and
 // the second Random (pitch and pan) is drawn only while a spread is above 0, so the spray sequence never moves.
 #include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
 #include "Modules/Sampler/SamplerSampleData.h"
 
 namespace synth::sampler {
@@ -38,6 +39,8 @@ float grainWindow(GrainShape shape, float phase) noexcept {
 }
 
 void GrainCloud::reset() noexcept {
+    if (feed_ != nullptr && anyActive())
+        feed_->silenceVoice(voice_);
     clock = 0.0;
     for (auto& g : grains)
         g.active = false;
@@ -95,10 +98,11 @@ void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& 
         const float semis = next.pitchSpread * ((motion.nextFloat() * 2.0f) - 1.0f);
         increment *= std::pow(2.0, (double)semis / 12.0);
     }
+    float pan = 0.0f;
     slot->panned = next.stereoSpread > 0.0f;
     if (slot->panned) {
         // Constant power, exactly 1.0 / 1.0 at the centre: L^2 + R^2 = 2 for every pan.
-        const float pan = juce::jlimit(-1.0f, 1.0f, next.stereoSpread * ((motion.nextFloat() * 2.0f) - 1.0f));
+        pan = juce::jlimit(-1.0f, 1.0f, next.stereoSpread * ((motion.nextFloat() * 2.0f) - 1.0f));
         slot->gainL = std::sqrt(1.0f - pan);
         slot->gainR = std::sqrt(1.0f + pan);
     }
@@ -109,6 +113,25 @@ void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& 
     slot->increment = increment;
     slot->elapsed = 0;
     slot->length = juce::jmax(8, (int)(next.grainMs * 0.001 * sampleRate));
+    if (feed_ != nullptr && feed_->wantsBirths())
+        report(next, sampleRate, start, increment, pan, slot->length);
+}
+
+// The picture's view of one spawn: read-only arithmetic on what the spawn already drew.
+void GrainCloud::report(const GrainSpawn& next, double sampleRate, double start, double increment, float pan,
+                        int length) noexcept {
+    if (!(next.sampleLength > 0.0) || !(sampleRate > 0.0))
+        return;
+    const double speed = std::abs(increment);
+    GrainBirth birth;
+    birth.voice = (std::uint8_t)voice_;
+    birth.shape = (std::uint8_t)next.shape;
+    birth.start = (float)(start / next.sampleLength);
+    birth.span = (float)(increment * (double)length / next.sampleLength);
+    birth.seconds = (float)((double)length / sampleRate);
+    birth.semitones = speed > 0.0 ? (float)(12.0 * std::log2(speed / feed_->getRateRatio())) : 0.0f;
+    birth.pan = pan;
+    feed_->push(birth);
 }
 
 void GrainCloud::render(const float* srcL, const float* srcR, int sampleFrames, double regionEnd, float& left,
