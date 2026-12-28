@@ -662,7 +662,7 @@ private:
     void importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
     friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
-    friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step
+    friend struct MainComponentConvertToMelody;  // Convert to MIDI: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
     friend struct MainComponentMakeASound;       // Make a sound: the flatten, its panel and the Sampler track it builds
     std::shared_ptr<void> makeASound_;           // MainComponentMakeASound's panel slot and the file it flattened
@@ -808,10 +808,10 @@ private:
     synth::MidiRecorder midiRecorder;
 
     AppUndoManager undoManager;
-    AppUndoManager::Gesture nodeParameterGesture_; // setNodeParameter's drag, from its Begin to its End
-    std::unique_ptr<AudioEngine> ownedAudioEngine; // standalone paths only
-    AudioEngine& audioEngine;                      // the single access point either way
-    mutable synth::NodeUuidCache nodeUuidCache;    // findNodeByUuid's lookups
+    AppUndoManager::Gesture nodeParameterGesture_, nodeParameterHand_; // setNodeParameter's drag, Begin to End
+    std::unique_ptr<AudioEngine> ownedAudioEngine;                     // standalone paths only
+    AudioEngine& audioEngine;                                          // the single access point either way
+    mutable synth::NodeUuidCache nodeUuidCache;                        // findNodeByUuid's lookups
 
     synth::PluginCardLayoutStore pluginCardLayoutStore; // declared before graphEditor: outlives its listeners
     synth::ModuleCardLayoutStore moduleCardLayoutStore; // likewise: every built-in card resolves against it

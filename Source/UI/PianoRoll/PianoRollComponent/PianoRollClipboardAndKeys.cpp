@@ -9,6 +9,7 @@
 #include "UI/PianoRoll/NoteGlide.h"
 
 #include "AppUndoManager.h"
+#include "PianoRollFixes.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include <algorithm>
@@ -510,6 +511,8 @@ void PianoRollComponent::timerCallback() {
 }
 
 void PianoRollComponent::performQuantise() {
+    if (fixes_->press(HeaderButtonId::Quantise))
+        return;
     if (!isQuantiseEnabled())
         return;
     noteGlide_->arm(); // the notes ease to their snapped place

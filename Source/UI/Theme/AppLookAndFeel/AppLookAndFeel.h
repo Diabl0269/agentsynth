@@ -67,13 +67,15 @@ juce::Colour windowBackgroundFor(const Theme& theme);
 
 // What a chip is painted for. `raised` fills with surfaceHi instead of surface (a chip on a surface-
 // coloured strip would vanish); `active` is the lit state (toolActive); `warning` outlines in the
-// warning colour.
+// warning colour; `suggested` (0 to 1) tints it with the accent, no border: a control worth using next
+// (UI/Layout/Suggested.h has its ink and dot).
 struct ChipState {
     bool hovered = false;
     bool down = false;
     bool warning = false;
     bool active = false;
     bool raised = false;
+    float suggested = 0.0f;
 };
 
 // The one chip: fill (brighter on hover and press), 1 px border, theme corner radius, and no content.

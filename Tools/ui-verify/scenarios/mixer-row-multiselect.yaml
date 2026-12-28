@@ -50,14 +50,14 @@ steps:
   - mark: {check: 1, name: three-rows-selected}
   - screenshot: {name: 1-selected, scale: 2}
   - slow_motion: {factor: 3}
-  - glide: {name: block-moves, frames: 16, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: alt+down}}}
+  - glide: {name: block-moves, frames: 32, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: alt+down}}}
   - slow_motion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: mixerFocusedColumn, focusedRowIndex: 4, selectedRowCount: 3, selectedRowFirst: 2, within_ms: 2000}
   - mark: {check: 2, name: block-moved-one-place}
   - screenshot: {name: 2-moved, scale: 2}
   - slow_motion: {factor: 3}
-  - glide: {name: undo-block, frames: 16, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-block, frames: 32, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: cmd+z}}}
   - slow_motion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: mixerFocusedColumn, focusedRowIndex: 3, selectedRowCount: 3, selectedRowFirst: 1, within_ms: 2000}
@@ -95,7 +95,7 @@ steps:
   - key: {keys: up}
   - expect: {id: mixerFocusedColumn, focusedRowIndex: 1, selectedRowCount: 0}
   - slow_motion: {factor: 3}
-  - glide: {name: send-moves, frames: 16, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: alt+up}}}
+  - glide: {name: send-moves, frames: 32, crop: {x: 198, y: 530, w: 146, h: 180}, do: {key: {keys: alt+up}}}
   - slow_motion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: mixerFocusedColumn, focusedRowIndex: 0, within_ms: 2000}

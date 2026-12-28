@@ -302,6 +302,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/HitLight.cpp
     Source/UI/Layout/FocusVisible.h
     Source/UI/Layout/FocusVisible.cpp
+    Source/UI/Layout/Suggested.h
+    Source/UI/Layout/Suggested.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h

@@ -201,7 +201,7 @@ TEST_F(ModuleComponentTest, AnAmountChangeUnderAStillSourceRepaintsTheRingOnTheN
     EXPECT_EQ(cache->getLiveRepaintCountForTest(), repaints) << "nothing changed, so nothing repaints";
 
     const auto knob = f.gainKnob->getBounds().expanded(8);
-    f.editor->beginModAmountGesture();
+    f.editor->beginModAmountGesture(f.attenId);
     for (const float target : {0.8f, 0.3f, -0.4f}) {
         f.editor->adjustModAmount(f.attenId, target - f.amount(f.attenId)); // the cable midpoint drag's own step
         paintCardCache(*f.vcaCard, *cache); // what the step's own repaint drew, from the routing cache before the tick
