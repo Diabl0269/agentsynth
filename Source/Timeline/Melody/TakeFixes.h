@@ -11,7 +11,8 @@
 namespace synth::melody {
 
 inline constexpr double kJoinGapSec = 0.060;        // fragments closer than this (or overlapping) ...
-inline constexpr double kJoinSemitones = 1.0;       // ... and nearer in pitch than this are one note
+inline constexpr double kJoinSemitones = 1.0;       // ... and nearer in pitch than this are one note, ...
+inline constexpr double kJoinNotesSemitones = 0.5;  // ... or than this when neither is short: a semitone step is two
 inline constexpr double kStrayNoteSec = 0.120;      // shorter notes are dropped by clean up
 inline constexpr double kOctaveJumpSemitones = 9.0; // further than this from the median is an octave slip
 

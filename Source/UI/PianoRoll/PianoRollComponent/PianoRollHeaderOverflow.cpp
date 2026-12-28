@@ -2,6 +2,7 @@
 // and the Set caption narrow first; then whole controls leave from the right for the More button's menu, so none is
 // cut off or silently gone. Message thread only.
 #include "PianoRollComponent.h"
+#include "PianoRollFixes.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
 #include "UI/Layout/ClipEditorHeader.h"
@@ -71,10 +72,14 @@ void PianoRollComponent::fillMoreMenu(juce::PopupMenu& menu) {
     const auto add = [&](HeaderButtonId id, const juce::String& text, bool enabled, bool ticked) {
         if (!headerButtonBoundsFor(id).isEmpty())
             return;
-        menu.addItem(text, enabled, ticked, [safe, id] {
+        const auto pick = [safe, id] {
             if (safe != nullptr)
                 safe->activateHeaderButton(id);
-        });
+        };
+        if (fixes_->isLit(id))
+            fixes_->addMoreRow(menu, id, text, ticked, pick);
+        else
+            menu.addItem(text, enabled, ticked, pick);
     };
     add(HeaderButtonId::Quantise, "Quantise note starts", isQuantiseEnabled(), false);
     add(HeaderButtonId::QuantiseLength, "Quantise note lengths", isQuantiseEnabled(), false);

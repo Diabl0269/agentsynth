@@ -1,4 +1,4 @@
-// HumToMelodyTests.cpp -- the pitch tracker, note cutter and quantiser behind "Convert to melody", on synthetic sung
+// HumToMelodyTests.cpp -- the pitch tracker, note cutter and quantiser behind "Convert to MIDI", on synthetic sung
 // melodies (HumSynth.h). Every case would fail with the feature absent: it asserts the notes the hum contains.
 #include "HumSynth.h"
 #include "Music/SongKey.h"

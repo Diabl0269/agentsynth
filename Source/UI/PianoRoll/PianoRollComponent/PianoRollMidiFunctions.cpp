@@ -6,6 +6,7 @@
 
 #include "AppUndoManager.h"
 #include "PianoRollComponent.h"
+#include "PianoRollFixes.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/MidiFunctions.h"
@@ -44,8 +45,14 @@ bool PianoRollComponent::performMidiFunction(const synth::midifn::Request& asked
                 doc_->setNoteVelocity(change.id, change.velocity);
         }
     };
-    noteGlide_
-        ->arm(); // the refresh the edit causes eases the notes; an edit that changes nothing must not leave it set
+    commitGlidingEdit(mutate);
+    return true;
+}
+
+// Arming makes the refresh the edit causes ease the notes; settle() is for a refresh that never came (an edit that
+// changed nothing must not leave the glide armed).
+void PianoRollComponent::commitGlidingEdit(const std::function<void()>& mutate) {
+    noteGlide_->arm();
     if (undoManager_ != nullptr)
         undoManager_->recordTimelineChange(*doc_, mutate);
     else
@@ -60,7 +67,6 @@ bool PianoRollComponent::performMidiFunction(const synth::midifn::Request& asked
     }
     syncVelocityValueBox();
     repaint();
-    return true;
 }
 
 std::optional<synth::midifn::Request> PianoRollComponent::functionRequestForKey(const juce::KeyPress& key) const {
@@ -73,8 +79,10 @@ std::optional<synth::midifn::Request> PianoRollComponent::functionRequestForKey(
 // Async (a mouse-down is still unwinding) and guarded by a SafePointer, since the roll can go away while it is open.
 void PianoRollComponent::showFunctionsMenu() {
     const auto* clip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr;
-    if (clip == nullptr || clip->notes.empty())
+    // With every note deleted the way back to the original take is still there.
+    if (clip == nullptr || (clip->notes.empty() && clip->humTake == nullptr))
         return;
+    const bool hasNotes = !clip->notes.empty();
     const auto& items = synth::midifn::menuItems();
     juce::PopupMenu menu;
     std::map<std::string, juce::PopupMenu> groups;
@@ -87,21 +95,22 @@ void PianoRollComponent::showFunctionsMenu() {
         }
         if (groups.count(items[i].group) == 0)
             order.push_back(items[i].group);
-        groups[items[i].group].addItem(id, items[i].label);
+        groups[items[i].group].addItem(id, items[i].label, hasNotes);
     }
     for (const auto& entry : order) {
         if (entry.front() == '#') {
             const auto& item = items[(std::size_t)std::stoi(entry.substr(1))];
-            menu.addItem((int)std::stoi(entry.substr(1)) + 1, item.label);
+            menu.addItem((int)std::stoi(entry.substr(1)) + 1, item.label, hasNotes);
         } else {
             menu.addSubMenu(entry, groups[entry]);
         }
     }
+    fixes_->addMenuRows(menu);
     juce::Component::SafePointer<PianoRollComponent> safe(this);
     menu.showMenuAsync(
         juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(menuAnchor(functionsButtonBounds_))),
         [safe](int result) {
-            if (safe == nullptr || result <= 0)
+            if (safe == nullptr || result <= 0 || safe->fixes_->pickMenuRow(result))
                 return;
             safe->performMidiFunction(synth::midifn::menuItems()[(std::size_t)result - 1].request);
         });

@@ -354,6 +354,15 @@ The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); appl
 On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
 A translucent colour is taken as drawn over `bg0`. A footer toggle pill's off outline shares the floor: it is nudged to 3:1 against `surface` and `bg0` at paint time (a lit pill's rim mixes to the tick colour and is unchanged).
 
+### Suggested controls
+
+A control the app suggests using next (the piano roll's [Fix clip](../timeline/clips.md#fix-clip) buttons) is painted
+through `Layout/Suggested.h`, never at the call site. A chip takes `ChipState::suggested` (0 to 1): an accent tint over
+its surface (24%, 38% hovered), text and glyph mixed towards the accent (`suggestedInk`), and a 6 px dot at the top
+right corner (`paintSuggestedDot`), so the state never rests on colour alone. A chip that is also on keeps its full
+accent fill and its dot takes the text colour. In a menu, `addSuggestedMenuRow` gives a row the dot and a count. The
+light fades in over 250 ms and out over 220 ms, and never blinks.
+
 ## Colour-code kinds
 
 Every type label in the app is colour-coded: one hue per kind, so a row's kind reads at a glance without reading the

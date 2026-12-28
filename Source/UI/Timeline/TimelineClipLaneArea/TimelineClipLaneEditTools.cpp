@@ -9,6 +9,7 @@
 #include "Timeline/ClipSourceTime.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneFixes.h"
 #include "TimelineClipLaneProcess.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FadeAmount.h"
@@ -507,6 +508,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     if (doc_->placementForClip(id) != nullptr)
         menu.addItem("New variation of this part",
                      [this, id] { applyClipContextChoice(id, ClipContextChoice::NewVariationOfPart, 0.0); });
+    menu.addSeparator();
+    fixes_->addFixItem(menu, id);
     // Greyed, not hidden, unless the clip is a MIDI clip with notes and a key (its own or the song's) to fit to.
     juce::PopupMenu::Item fitToKey("Fit to key");
     fitToKey.setEnabled(clip->assetRef.isEmpty() && !clip->notes.empty() && resolvedKeyFor(*clip).has_value());
@@ -525,6 +528,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         fitAll.action = [this, id] { applyClipContextChoice(id, ClipContextChoice::FitSelectionToKey, 0.0); };
         menu.addItem(fitAll);
     }
+    fixes_->addOriginalItem(menu, id);
+    menu.addSeparator();
     // One toggling item rather than two, labelled for what the click will DO.
     menu.addItem(clip->muted ? "Unmute" : "Mute",
                  [this, id] { applyClipContextChoice(id, ClipContextChoice::ToggleMute, 0.0); });
@@ -546,8 +551,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Relink audio...", [this, id] { onRelinkAudioRequested(id); });
     }
     if (clip->assetRef.isNotEmpty() && onConvertToMelodyRequested) {
-        menu.addItem("Convert to melody (as sung)", [this, id] { onConvertToMelodyRequested(id, false); });
-        menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
+        menu.addItem("Convert to MIDI", [this, id] { onConvertToMelodyRequested(id, false); });
+        menu.addItem("Convert to MIDI, snapped", [this, id] { onConvertToMelodyRequested(id, true); });
     }
     if (clip->assetRef.isNotEmpty())
         process_->addMenuItems(menu, id);
