@@ -8,6 +8,7 @@
 
 #include "DrumMachineComponent.h"
 #include "DrumMachineDraft.h"
+#include "DrumPatternHost.h"
 #include "DrumSelectionState.h"
 #include "UI/Layout/HeaderMoreButton.h"
 
@@ -342,11 +343,17 @@ void DrumMachineComponent::requestClose() {
 }
 
 // Frames the clip: its start at the label column's right edge, zoomed so the whole clip fits the grid width.
+// A pattern on a card shows one page of cells, each as wide as on a full page.
 void DrumMachineComponent::fitViewToClip() {
     const auto* c = clip();
     if (c == nullptr)
         return;
     const double gridWidth = std::max(1.0, static_cast<double>(getWidth() - kLabelColumnWidth));
+    if (host_ != nullptr) {
+        const double pageBeats = getStepsPerPage() * getStepBeats();
+        setHorizontalView(gridWidth / pageBeats, c->startBeat + page_ * pageBeats);
+        return;
+    }
     const double fitted = c->lengthBeats > 0.0 ? gridWidth / c->lengthBeats : view_.pixelsPerBeat;
     setHorizontalView(fitted, c->startBeat);
 }
@@ -384,13 +391,16 @@ void DrumMachineComponent::refreshFromDoc() {
         resetSelection(); // its steps were cells of the old grid
     else if (restored)
         clearSelection();
-    rebuildCells();
+    followsNotes_ = host_ != nullptr && (followsNotes_ || restored);
+    rebuildCells(host_ == nullptr || sameGrid);
+    splitWrappedGlides();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);
     showGridChoice();
     const int steps = getStepCount();
     focus_.step = juce::jlimit(0, std::max(0, steps - 1), focus_.step);
     layoutRows();
+    followPattern(sameGrid);
     if (returned) // an undo put a hit back: the keys stand on it, as the lane's cursor stands on a returned dot
         setFocusCell(*returned);
     refreshGroove();
@@ -479,6 +489,8 @@ void DrumMachineComponent::syncLanes(bool animate) {
     pruneSelection();
     if (changed)
         startRowMotion();
+    else
+        tellHost(host_, DrumHeightStage::landed);
 }
 
 void DrumMachineComponent::layoutRows() {

@@ -39,6 +39,7 @@ class DrumIdeasPanel;
 class DrumMachineDraft;
 struct DrumDraftLook;
 struct DrumIdeasContext;
+struct DrumPatternHost; // DrumPatternHost.h
 } // namespace synth::ui
 namespace synth::ui::test_hooks {
 /** A test sets this to receive the Ideas panel instead of showing it in a popover. */
@@ -405,6 +406,35 @@ public:
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
     juce::Rectangle<int> getBackButtonBounds() const { return backButton_.getBounds(); }
 
+    // ---- A pattern on a card instead of a clip on the timeline (DrumMachinePatternHost.cpp) ----
+    /** Shows `host`'s pattern in pages, with no ruler, zoom, Back, view switch or Play clip. Call once, before the
+     *  first openClip; `host` outlives this. */
+    void setPatternHost(DrumPatternHost* host);
+    /** The height that shows every row and open lane, now or once running motion has landed. */
+    int patternHeight(bool landed) const noexcept;
+    /** Runs `load`, which replaces the shown clip's content from outside, and follows it without an outline; `fade`
+     *  cross-fades the grid. Any gesture in flight is dropped. */
+    void swapPattern(const std::function<void()>& load, bool fade);
+    /** The beat in the pattern that plays, or none while it does not. */
+    void setPatternPlayhead(std::optional<double> beat);
+    int getStepsPerPage() const;
+    int getPageCount() const;
+    int getPage() const noexcept { return page_; }
+    void showPage(int page);
+    /** Each is one undo step. Shifting moves every hit `direction` steps and wraps at the ends; false when empty. */
+    bool shiftPattern(int direction);
+    void randomizePattern(int seed);
+    void setPatternSteps(int steps);
+    /** Where the host puts its own controls: beside Hear notes in the tools row, and under the lane chips. */
+    juce::Rectangle<int> patternToolsArea() const noexcept { return toolsArea_; }
+    juce::Rectangle<int> patternFieldsArea() const noexcept;
+    /** The height of the two tool rows and the page row over the grid. */
+    static int patternHeaderHeight();
+    /** The step holding `beatInClip`, and the grid's controls in Tab order (its own cells are one more stop). */
+    int stepOfBeat(double beatInClip) const;
+    std::vector<juce::Component*> patternStops() { return tabStops(); }
+    void repaintStep(int pitch, int step) { repaint(rectForKey(drumgrid::cellKey(pitch, step))); }
+
     // ---- juce::Component ----
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -768,6 +798,20 @@ private:
     bool showsPlayhead() const noexcept { return playing_ || isClipPreviewing(); }
     void refreshClipLoopShortcut();
 
+    // DrumMachinePatternHost.cpp
+    void layoutPatternToolbar();
+    void paintPatternToolbar(juce::Graphics& g);
+    void paintAddedHits(juce::Graphics& g, const LaneSlot& slot, int row, const std::vector<CellPaint>& cells);
+    float patternHitShare(drumgrid::CellKey key) const;
+    void followPattern(bool sameGrid);
+    void splitWrappedGlides();
+    void capturePatternGrid();
+    juce::Rectangle<int> patternGridArea() const noexcept;
+
+    DrumPatternHost* host_ = nullptr;
+    int page_ = 0;
+    bool followsNotes_ = false; ///< the next rebuild matches hits by note, so moved ones slide
+    juce::Rectangle<int> toolsArea_;
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
     synth::TransportService* transport_ = nullptr;

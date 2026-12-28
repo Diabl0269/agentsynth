@@ -289,6 +289,7 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
+    static void showModuleOnCanvas(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id);
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
     /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
@@ -893,7 +894,6 @@ private:
 
     // Builds the Sampler's or Drum Kit's instrument chrome. No-op for other modules.
     void createSamplerControls();
-    static void showModuleOnCanvas(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id);
 
     // Repoints the file-name label at whatever the module currently holds.
     void refreshSampleLabel(const juce::String& fallbackMessage = {});
@@ -928,6 +928,7 @@ private:
     void wireSequencerCard();
     // The 15 Hz tick: lets the step grid read the module (playhead, pattern generation, parameters).
     void pollSequencerCard();
+    void pollDrumSequencerCard(); // ModuleComponentDrumSequencerCard.cpp; wires the view on its first call
 
     // --- Parametric EQ card ---
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().

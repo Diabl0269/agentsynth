@@ -42,11 +42,11 @@ public:
 
     InstrumentPickerRow& getRow() noexcept { return row_; }
     juce::Button& getDrumMachineButton() noexcept { return drumMachineButton_; }
-    juce::Button* editorButton() override { return drumMachineButton_.isEnabled() ? &drumMachineButton_ : nullptr; }
+    juce::Button* editorButton() override { return &drumMachineButton_; }
     DrumKitPadsSection& getPads() noexcept { return pads_; }
     /** Null until the kit has had a sound missing. */
     MissingSoundNotice* getMissingNotice() noexcept { return notice_.get(); }
-    /** Re-reads whether a track plays the kit and enables the button to match. */
+    /** Re-reads what a press will open and words the button's tooltip to match. */
     void refreshDrumMachineButton();
 
 private:

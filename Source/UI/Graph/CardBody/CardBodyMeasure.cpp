@@ -142,7 +142,8 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
 
 int cardContentWidth(ModuleType type, int lanesWidth) {
     return type == ModuleType::MacroControl ? synth::LayoutUtil::kDoubleWidth
-           : type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer
+           : type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer ||
+                   type == ModuleType::DrumSequencer
                ? std::max(synth::LayoutUtil::kDoubleWidth, lanesWidth)
                : std::max(synth::LayoutUtil::kSingleWidth, lanesWidth);
 }

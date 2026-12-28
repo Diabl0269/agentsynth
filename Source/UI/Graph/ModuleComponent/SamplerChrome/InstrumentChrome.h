@@ -24,6 +24,7 @@ public:
         juce::AudioProcessorGraph* graph = nullptr;
         std::function<void()> kitChanged;           ///< Called when the loaded instrument changed (may be empty).
         std::function<bool()> drumMachineAvailable; ///< Drum Kit: does a track play it? (empty: no)
+        std::function<bool()> drumSequencerCabled;  ///< Drum Kit: does a Drum Sequencer play it? (empty: no)
         std::function<void()> openDrumMachine;      ///< Drum Kit: the "Drum machine" button was pressed.
         std::function<void()> relayout;             ///< The chrome's height changed: lay the card out again.
         std::function<void(juce::AudioProcessorGraph::NodeID)> showNode; ///< Drum Kit: show a module on the canvas.

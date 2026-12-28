@@ -56,8 +56,9 @@ While a pad is struck, its row name lights in the row colour, the Drum Kit card'
 
 Besides double-clicking a clip, a "Drum machine" button opens it from the Drum Kit card on the canvas and from the
 header of every Drum Kit track (only those; other tracks show no button). The button opens the clip under the
-playhead on the track. On the canvas the button is disabled, with a tooltip saying why, while no track plays that kit;
-it opens the timeline tab and the first track playing the kit.
+playhead on the track. From the canvas it opens the timeline tab and the first track playing the kit; while no track
+plays the kit it adds a [Drum Sequencer](../modules/drum-sequencer.md#the-kit) cabled to it, or moves to the one that
+plays it already. The tooltip says which it will be.
 
 ### The empty grid
 

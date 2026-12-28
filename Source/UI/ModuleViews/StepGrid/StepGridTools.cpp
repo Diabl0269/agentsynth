@@ -185,6 +185,13 @@ const juce::Button& StepGridTools::getButton(Tool tool) const noexcept { return 
 
 juce::String StepGridTools::tooltipFor(Tool tool) { return infoOf(tool).tooltip; }
 
+std::unique_ptr<juce::Button> StepGridTools::makeButton(Tool tool) { return std::make_unique<ToolButton>(tool); }
+
+int StepGridTools::buttonWidth(const juce::Button& button) {
+    const auto* tool = dynamic_cast<const ToolButton*>(&button);
+    return tool != nullptr ? tool->preferredWidth() : button.getWidth();
+}
+
 void StepGridTools::setHearNotesSettings(juce::ApplicationProperties* settings) { hearNotes_->setSettings(settings); }
 
 void StepGridTools::setAvailability(bool canDouble, bool canFit) {

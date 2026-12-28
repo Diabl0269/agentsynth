@@ -138,6 +138,8 @@ bool EditorTabWalk::stepAlongStops(const juce::KeyPress& key, juce::Component* o
 // The listener sits on the grid, so a key reaches it from the grid and from every child the key bubbles through; the
 // focused component says which one sent it. A child that is not a stop keeps the region cycle.
 bool EditorTabWalk::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) {
+    if (passive_)
+        return false;
     if (stepRoundRing(key, originatingComponent) || stepAlongStops(key, originatingComponent))
         return true;
     if (originatingComponent != &home_)

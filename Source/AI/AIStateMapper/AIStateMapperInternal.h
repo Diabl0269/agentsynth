@@ -226,8 +226,8 @@ inline const std::set<juce::String> kNonAuthorableModuleTypes = {
     // The mix bus. A singleton spliced in front of the output by the app (synth::ensureMasterNode);
     // a model-authored second Master would split the mix and defeat the solo gate on Direct.
     "Master",
-    // The Drum Sequencer has no card or menu entry yet, and its patterns live in "state", which a model cannot write
-    // for this type: one it authored would be a silent module the user cannot edit.
+    // The Drum Sequencer's patterns live in "state", which a model cannot write for this type: one it authored would
+    // be an empty beat that plays nothing.
     "Drum Sequencer",
 };
 

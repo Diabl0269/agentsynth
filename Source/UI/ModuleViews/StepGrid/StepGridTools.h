@@ -36,6 +36,11 @@ public:
     /** The words a button's tooltip and accessibility name say. */
     static juce::String tooltipFor(Tool tool);
 
+    /** One tool on its own, in the row's look, for a card with a row of its own; the owner sets onClick. */
+    static std::unique_ptr<juce::Button> makeButton(Tool tool);
+    /** The width a button of makeButton() asks for. */
+    static int buttonWidth(const juce::Button& button);
+
     /** Double is off when the pattern cannot double; Fit to scale is off when it would change nothing. */
     void setAvailability(bool canDouble, bool canFit);
 
