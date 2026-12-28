@@ -343,7 +343,8 @@ shrinking below the point where toolbar buttons could clip to zero width.
   none of the other fields. The timeline's tool hint (`Range tool (2)` when a tool is picked, switch in Settings,
   Preferences, Timeline; [edit-tools](../timeline/edit-tools.md#the-tool-selected-hint)) is one of them. The bar answers
   test-mode `getState` at id `statusBar` (`message`).
-- `masterMuteButton_` (a `DrawableButton`): positioned in `resized()` at `(w-28, 2, 20, h-4)`.
+- `masterMuteButton_` (a bare `IconButton`, a crossed loudspeaker): positioned in `resized()` at `(w-28, 2, 20, h-4)`.
+  It is lit in the warning colour while the engine's master is muted, and its tooltip then reads "Unmute master".
 
 **Each reading has its own gated setter**, so a moving CPU figure never repaints on account of an
 unchanged latency, or vice versa:

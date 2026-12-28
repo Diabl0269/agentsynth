@@ -496,7 +496,10 @@ void MainComponent::wireStatusBar() {
     statusBar.getMasterMuteButton().setTitle("Mute master");
     statusBar.getMasterMuteButton().onClick = [this] {
         audioEngine.setMasterMute(!audioEngine.isMasterMuted());
-        statusBar.repaint();
+        // Lit and named by what the engine says, not by counting clicks.
+        const bool muted = audioEngine.isMasterMuted();
+        statusBar.getMasterMuteButton().setToggleState(muted, juce::dontSendNotification);
+        statusBar.getMasterMuteButton().setTooltip(muted ? "Unmute master" : "Mute master");
     };
 
     // Status bar play/stop: the SAME TransportService actions TimelineTransportBar's own play/stop

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Layout/IconButton.h"
-#include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include <array>
 #include <functional>
@@ -139,7 +138,7 @@ public:
     // covers the bar, that message alone. Exposed as the bar's accessibility value.
     juce::String getAccessibilityText() const;
 
-    juce::DrawableButton& getMasterMuteButton() noexcept { return masterMuteButton_; }
+    synth::ui::IconButton& getMasterMuteButton() noexcept { return masterMuteButton_; }
 
     // The play/stop button. "The transport is the truth": its toggle state is set ONLY by
     // updateTransport() above, never by the click itself (setClickingTogglesState(false) in the
@@ -294,8 +293,7 @@ private:
     double transportBpm_{0.0};
     int transportRepaintCount_{0};
 
-    synth::ui::SpaceClaimingButton<juce::DrawableButton> masterMuteButton_{"MasterMute",
-                                                                           juce::DrawableButton::ImageFitted};
+    synth::ui::IconButton masterMuteButton_{"MasterMute", synth::theme::Glyph::Mute}; // lit while muted
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StatusBarComponent)
 };

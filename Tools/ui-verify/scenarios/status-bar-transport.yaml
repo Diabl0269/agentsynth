@@ -82,6 +82,14 @@ steps:
   - wait: {}
   - expect: {id: metronomeVolume, exists: false, within_ms: 2000}
   - expect: {id: statusBarTransportMetronome, toggleState: true}
+  # Master mute: a crossed loudspeaker, lit while the master is muted.
+  - click: {id: masterMute}
+  - expect: {id: masterMute, toggleState: true, within_ms: 1500}
+  - mark: {check: 9, name: muted}
+  - click: {id: masterMute}
+  - expect: {id: masterMute, toggleState: false, within_ms: 1500}
+  - mark: {check: 9, name: unmuted}
+  - click: {id: masterMute}
   # Every built-in theme, resting with Loop and Metronome lit.
   - look: {theme: obsidian}
   - wait: {}
@@ -97,6 +105,7 @@ steps:
   - screenshot: {name: theme-daylight}
   - look: {theme: obsidian}
   - wait: {}
+  - click: {id: masterMute}
   # Keyboard: from the canvas, Shift+Tab walks back round to the status bar, then Tab walks its buttons.
   - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
   - key: {keys: shift+tab, instant: "the focus ring moves"}

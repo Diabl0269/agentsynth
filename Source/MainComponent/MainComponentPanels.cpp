@@ -486,10 +486,9 @@ void MainComponent::applyToolbarIcons() {
     toggleBottomPanelButton.setIcon(Icon::TogglePanel, Group::View);
     themeToggleButton.setIcon(Icon::ThemeToggle, Group::Housekeeping);
 
-    // Master-mute uses the transport-stop glyph (no real play/stop transport this phase).
+    // Muted lights in the warning colour, as a module card's Mute does.
     if (lf != nullptr)
-        if (auto d = lf->getIcon(Icon::TransportStop))
-            statusBar.getMasterMuteButton().setImages(d.get());
+        statusBar.getMasterMuteButton().setOnColour(lf->getTheme().colors.warning);
 
     // The lit (solid chip) state AppLookAndFeel::drawToolbarButton paints.
     // dontSendNotification: onClick already flips the visibility flag by hand; sendNotification

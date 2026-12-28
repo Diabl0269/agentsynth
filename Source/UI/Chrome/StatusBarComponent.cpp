@@ -71,8 +71,7 @@ StatusBarComponent::StatusBarComponent() {
 
     masterMuteButton_.setTooltip("Mute master");
     masterMuteButton_.setMouseClickGrabsKeyboardFocus(false);
-    masterMuteButton_.setEdgeIndent(4); // keeps the glyph clear of the focus ring inside this 20 px button
-    setWantsKeyboardFocus(true);        // a focus region: taking it hands the keys to Play (focusGained)
+    setWantsKeyboardFocus(true); // a focus region: taking it hands the keys to Play (focusGained)
     setMouseClickGrabsKeyboardFocus(false);
 
     transportButton_.setGlyphWhenOn(synth::theme::Glyph::Stop); // playing: accent, shows the stop square

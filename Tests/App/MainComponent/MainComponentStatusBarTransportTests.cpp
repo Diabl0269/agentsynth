@@ -218,6 +218,21 @@ TEST_F(StatusBarTransportApp, OnePollAsksForTheMidiMappingsOnce) {
     EXPECT_EQ(queries, 1);
     MainComponentStatusBarTransport::sync(*mc_);
     EXPECT_EQ(queries, 2);
+    bar().onQueryMidiMappingsForActions = nullptr; // `queries` dies here and the app's timer keeps polling
+}
+
+TEST_F(StatusBarTransportApp, TheMuteButtonLightsWhileTheMasterIsMuted) {
+    auto& button = status().getMasterMuteButton();
+    EXPECT_EQ(button.currentGlyph(), synth::theme::Glyph::Mute);
+    click(button);
+    EXPECT_TRUE(mc_->getAudioEngine().isMasterMuted());
+    EXPECT_TRUE(button.getToggleState());
+    EXPECT_EQ(button.getTooltip(), "Unmute master");
+    EXPECT_EQ(button.getTitle(), "Mute master");
+    click(button);
+    EXPECT_FALSE(mc_->getAudioEngine().isMasterMuted());
+    EXPECT_FALSE(button.getToggleState());
+    EXPECT_EQ(button.getTooltip(), "Mute master");
 }
 
 // One rule for Space on both bars: a focused button answers it (SpaceClaimingButton) and playback does not.
