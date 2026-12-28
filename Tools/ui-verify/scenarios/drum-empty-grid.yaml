@@ -17,7 +17,7 @@ steps:
   - wait: {}
   - key: {keys: cmd+t}
   - wait: {}
-  - key: {keys: escape}
+  - key: {keys: escape, instant: "moves the keys to the Add track button; its ring is instant, like every key ring"}
   - click: {id: timelineAddTrackButton}
   - wait: {}
   - type: {text: dru}
