@@ -10,6 +10,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TempoChangeEditor.h"
 #include "UI/Timeline/TimelineClockLabels.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
 #include <cmath>
 

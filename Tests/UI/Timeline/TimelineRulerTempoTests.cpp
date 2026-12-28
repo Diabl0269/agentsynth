@@ -5,6 +5,7 @@
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TempoChangeEditor.h"
 #include "UI/Timeline/TimelineRulerComponent.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>

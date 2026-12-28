@@ -5,8 +5,6 @@
 #include "Transport/TransportDoc.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Timeline/TimelineZoomDepth.h"
-#include "UI/Timeline/TransportReadout.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -22,6 +20,8 @@ class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
 
 namespace synth::ui {
 class EdgeScrollTimer;
+struct FineRulerLabel;      // UI/Timeline/TimelineZoomDepth.h
+enum class TimeDisplayMode; // UI/Timeline/TransportReadout.h
 class ReorderCancelKey;
 } // namespace synth::ui
 
@@ -515,7 +515,7 @@ private:
     double lastPostedLoopEnd_ = -1.0;
     double lastPostedSeekBeat_ = -1.0;
     int seekPostCount_ = 0;
-    TimeDisplayMode displayMode_ = TimeDisplayMode::Bars;
+    TimeDisplayMode displayMode_{}; // Bars
     UnitMix unitMix_;
     std::optional<synth::TransportDoc> clockDoc_; // the tempo map the painted times came from
     juce::VBlankAnimatorUpdater unitUpdater_{this};
