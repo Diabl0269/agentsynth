@@ -277,7 +277,6 @@ TEST(SamplerGrainPicture, SideIsColourAndPitchIsHeight) {
     EXPECT_NEAR(GrainPicture::lensBox(mid, area).getWidth(), 0.2f * 299.0f, 0.01f) << "length is the share of file";
 }
 
-// The cost of one painted frame with the cap's 96 lenses, at the 2x scale of a Retina screen.
 TEST(SamplerGrainPicture, AUnisonSetIsOneLensThatKnowsItsCopies) {
     Scene scene;
     const auto set = [&](const char* id, float value) {
@@ -296,9 +295,37 @@ TEST(SamplerGrainPicture, AUnisonSetIsOneLensThatKnowsItsCopies) {
         EXPECT_GT(lens.detune, 0.0f);
         EXPECT_GT(lens.spread, 0.0f);
     }
-    EXPECT_TRUE(scene.paintCache().isValid());
+
+    // One hand-set lens, painted twice: only its copy count differs, so every changed pixel is a shadow.
+    auto& drawn = const_cast<std::vector<synth::ui::GrainLens>&>(lenses);
+    drawn.resize(1);
+    auto& lens = drawn.front();
+    lens.from = 0.3f;
+    lens.to = 0.7f;
+    lens.core = -1.0f;
+    lens.semitones = lens.pan = 0.0f;
+    lens.spread = lens.alpha = lens.grow = 1.0f;
+    lens.row = 0;
+    const auto paint = [&](int copies) {
+        lens.copies = copies;
+        juce::Image target(juce::Image::ARGB, scene.card().getWidth() * 2, scene.card().getHeight() * 2, true,
+                           juce::SoftwareImageType());
+        juce::Graphics g(target);
+        g.addTransform(juce::AffineTransform::scale(2.0f));
+        scene.grains().paint(g);
+        return target;
+    };
+    const auto one = paint(1), three = paint(3);
+    const auto box = GrainPicture::lensBox(lens, scene.wave().getBounds().toFloat());
+    const int x = juce::roundToInt(box.getCentreX() * 2.0f);
+    const int above = juce::roundToInt((box.getCentreY() - 4.0f) * 2.0f);
+    const int below = juce::roundToInt((box.getCentreY() + 4.0f) * 2.0f);
+    EXPECT_NE(three.getPixelAt(x, above), one.getPixelAt(x, above)) << "a shadow above the grain";
+    EXPECT_NE(three.getPixelAt(x, below), one.getPixelAt(x, below)) << "and one below";
+    EXPECT_NE(three.getPixelAt(x, above), three.getPixelAt(x, below)) << "each in its side's colour";
 }
 
+// The cost of one painted frame with the cap's 96 lenses, at the 2x scale of a Retina screen.
 TEST(SamplerGrainPicture, PaintingNinetySixGrainsIsCheap) {
     Scene scene;
     scene.sampler().setMidiInputWired(true);

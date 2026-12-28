@@ -19,6 +19,9 @@ steps:
   - wait: {}
   - drag: {from: "card:Sampler > Detune", to: "card:Sampler > Detune", fromX: 28, fromY: 30, toX: 28, toY: -40}
   - wait: {}
+  - drag: {from: "card:Sampler > Width", to: "card:Sampler > Width", fromX: 28, fromY: 30, toX: 28, toY: -60}
+  - wait: {}
+  - hover: {id: Patch canvas, x: 1100, y: 250}   # the last knob's tooltip off the card
   - wait: {settleMs: 600}
   - mark: {check: 2, name: sample-unison-note}
   - audioPump: {note: 60, down: false}
@@ -30,6 +33,10 @@ steps:
   - audioPump: {note: 67, down: true}
   - wait: {settleMs: 900}
   - expect: {id: "card:Sampler > Chords", toggleState: true}
+  - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: true, above: {grainsDrawn: 0}, within_ms: 3000}
+  - hover: {id: Patch canvas, x: 1100, y: 250}
+  - wait: {settleMs: 900}
+  - screenshot: {name: granular-unison-chord}
   - mark: {check: 3, name: granular-unison-chord}
   - audioPump: {note: 60, down: false}
   - audioPump: {note: 64, down: false}

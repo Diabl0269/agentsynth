@@ -204,8 +204,8 @@ bool CardBody::moreRowWidgetAt(juce::Point<int> cardLocal) const {
     return false;
 }
 
-// A code rule can take a control out of the row (the Sampler's Glide in Instrument mode). Rules hide only the last
-// controls declared, so the ones before them never move.
+// A code rule can take a control out of the row (the Sampler's Glide in Instrument mode, the LFO's Morph Z with 3D
+// off).
 int CardBody::shownMoreCount() const {
     return (int)std::count_if(plan_.more.begin(), plan_.more.end(),
                               [this](int i) { return plan_.items[(size_t)i].shown; });
