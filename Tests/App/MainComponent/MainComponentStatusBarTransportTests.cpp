@@ -34,8 +34,23 @@ protected:
     StatusBarComponent& status() { return mc_->getStatusBar(); }
     synth::ui::TimelineTransportBar& bar() { return mc_->getTimelinePanel().getTransportBar(); }
 
+    // The timeline's Loop button reads the transport's published snapshot, which follows the document by one audio
+    // block: wait for it (or publish it by hand where no device runs) before the next press.
+    void settle() {
+        const auto published = [this] {
+            const auto doc = transport().getDocumentState();
+            const auto snap = transport().getPositionSnapshot();
+            return snap.looping == doc.loopEnabled && snap.loopStartPpq == doc.loopStartBeat &&
+                   snap.loopEndPpq == doc.loopEndBeat;
+        };
+        if (!waitUntil(published, 500))
+            transport().tick(64);
+        ASSERT_TRUE(published());
+    }
+
     // A click posts, the command clicks the timeline's button (posted), and the status bar syncs behind it.
     void click(juce::Button& button) {
+        settle();
         button.triggerClick();
         for (int i = 0; i < 3; ++i)
             flushMessageQueue();
@@ -43,6 +58,7 @@ protected:
     void press(const juce::String& actionId) {
         const auto key = mc_->getShortcutManager().getBinding(actionId);
         ASSERT_TRUE(key.isValid()) << actionId;
+        settle();
         juce::Component& target = *mc_;
         synth::test::real_keys::deliver(target, key);
         for (int i = 0; i < 3; ++i)
@@ -110,8 +126,10 @@ TEST_F(StatusBarTransportApp, TheTimelinesOwnClickReachesTheStatusBar) {
     const bool metronome = bar().getMetronomeButton().getToggleState();
     click(bar().getLoopButton());
     click(bar().getMetronomeButton());
-    EXPECT_TRUE(waitUntil([&] { return status().getLoopButton().getToggleState(); })) << "the next poll";
-    EXPECT_EQ(status().getMetronomeButton().getToggleState(), !metronome);
+    EXPECT_TRUE(waitUntil([&] {
+        return status().getLoopButton().getToggleState() &&
+               status().getMetronomeButton().getToggleState() == !metronome;
+    })) << "the next poll";
     click(bar().getMetronomeButton());
 }
 
@@ -166,8 +184,11 @@ TEST_F(StatusBarTransportApp, MetronomeOptionsOpenFromTheStatusBarsButton) {
     flushMessageQueue();
     auto* panel = bar().getOpenMetronomeOptions();
     ASSERT_NE(panel, nullptr);
-    EXPECT_LT(panel->getScreenBounds().getBottom(), button.getScreenBounds().getY() + 1)
-        << "it grows up from the button";
+    // Above or below the button, as the screen has room (below a small window in a test, above a maximised one).
+    const auto popover = panel->getScreenBounds(), anchor = button.getScreenBounds();
+    EXPECT_FALSE(popover.intersects(anchor));
+    EXPECT_LT(juce::jmax(anchor.getY() - popover.getBottom(), popover.getY() - anchor.getBottom()), 50)
+        << "it grows from the button";
     EXPECT_LT(std::abs(panel->getScreenBounds().getCentreX() - button.getScreenBounds().getCentreX()),
               panel->getWidth());
     EXPECT_EQ(button.getToggleState(), was);
@@ -206,6 +227,7 @@ TEST_F(StatusBarTransportApp, SpaceOnAFocusedLoopButtonPressesItOnBothBars) {
     const juce::KeyPress space(juce::KeyPress::spaceKey);
     for (juce::Button* button :
          {static_cast<juce::Button*>(&status().getLoopButton()), static_cast<juce::Button*>(&bar().getLoopButton())}) {
+        settle();
         const bool looping = transport().getDocumentState().loopEnabled;
         EXPECT_TRUE(static_cast<juce::Component*>(button)->keyPressed(space))
             << "consumed, so it never reaches play/stop";
@@ -225,8 +247,10 @@ TEST_F(StatusBarTransportApp, TooltipsCarryTheBoundKeyAndFollowARebind) {
                                juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier),
                                0);
     shortcuts.setBinding("transportRecord", chord);
+    shortcuts.saveToProperties(); // as the Settings tab does after every rebind
     EXPECT_TRUE(waitUntil([&] { return status().getRecordButton().getTooltip().contains("F5"); }));
     shortcuts.setBinding("transportRecord", before);
+    shortcuts.saveToProperties();
 }
 
 // Tab walks the four buttons and mute, and only then goes on to the next area.
