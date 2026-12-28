@@ -72,11 +72,14 @@ steps:
   - wait: {}
   - expect: {id: "Metronome Options...", showing: true, within_ms: 2000}
   - mark: {check: 6, name: metronome-menu}
-  - glide: {name: options-grow, frames: 10, do: {click: {id: "Metronome Options..."}}}
+  - hover: {id: "Metronome Options..."}
+  - glide: {name: options-grow, frames: 10, do: {key: {keys: return}}}
   - wait: {}
   - expect: {id: metronomeVolume, showing: true, within_ms: 2000}
   - mark: {check: 6, name: options-from-status-bar}
-  - click: {id: statusBarTransportMetronome}
+  # The popover window's transparent margin lies over the button; a press there falls through to it, as a hand's does.
+  - click: {id: statusBarTransportMetronome, x: 4, y: 10, click_through_windows: "the press on the button that closes the popover"}
+  - wait: {}
   - expect: {id: metronomeVolume, exists: false, within_ms: 2000}
   - expect: {id: statusBarTransportMetronome, toggleState: true}
   # Every built-in theme, resting with Loop and Metronome lit.
@@ -116,8 +119,7 @@ steps:
   - mark: {check: 7, name: space-presses-focused}
   # Cmd held: each button carries its key cap, readable at this pitch.
   - holdModifiers: {mods: cmd}
-  - wait: {}
-  - wait: {}
+  - wait: {settleMs: 1200} # the key caps wait half a second before they show
   - screenshot: {name: cmd-hold}
   - mark: {check: 8, name: cmd-hold}
   - holdModifiers: {mods: []}
