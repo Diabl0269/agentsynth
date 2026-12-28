@@ -9,6 +9,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTransportBar.h"
 #include <gtest/gtest.h>
@@ -180,17 +181,22 @@ TEST_F(StatusBarTransportApp, MetronomeOptionsOpenFromTheStatusBarsButton) {
     });
     auto& button = status().getMetronomeButton();
     const bool was = button.getToggleState();
+    // Where it grows from, read off the launch: the test window can be taller than a CI machine's screen, and a popover
+    // for a button below the screen's edge is moved up onto the screen.
+    juce::Rectangle<int> grownFrom;
+    synth::ui::test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component>, juce::Rectangle<int> area) {
+        grownFrom = area;
+        return static_cast<juce::CallOutBox*>(nullptr);
+    };
     static_cast<juce::Component&>(button).mouseDown(rightPress(button));
     flushMessageQueue();
-    auto* panel = bar().getOpenMetronomeOptions();
-    ASSERT_NE(panel, nullptr);
-    // Above or below the button, as the screen has room (below a small window in a test, above a maximised one).
-    const auto popover = panel->getScreenBounds(), anchor = button.getScreenBounds();
-    EXPECT_FALSE(popover.intersects(anchor));
-    EXPECT_LT(juce::jmax(anchor.getY() - popover.getBottom(), popover.getY() - anchor.getBottom()), 50)
-        << "it grows from the button";
-    EXPECT_LT(std::abs(panel->getScreenBounds().getCentreX() - button.getScreenBounds().getCentreX()),
-              panel->getWidth());
+    synth::ui::test_hooks::popoverLauncherForTest() = nullptr;
+    EXPECT_EQ(grownFrom, button.getScreenBounds()) << "it grows from the status bar's button, not the timeline's";
+    ASSERT_EQ(bar().getOpenMetronomeOptions(), nullptr);
+
+    static_cast<juce::Component&>(button).mouseDown(rightPress(button));
+    flushMessageQueue();
+    ASSERT_NE(bar().getOpenMetronomeOptions(), nullptr);
     EXPECT_EQ(button.getToggleState(), was);
     static_cast<juce::Component&>(button).mouseDown(rightPress(button)); // the same request again closes it
     EXPECT_TRUE(waitUntil([&] { return bar().getOpenMetronomeOptions() == nullptr; }));
