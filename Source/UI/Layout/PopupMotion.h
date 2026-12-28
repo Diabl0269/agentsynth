@@ -183,6 +183,10 @@ public:
      *  engine is disabled, is left exactly as JUCE would show it. */
     static void attach(juce::Component& window, popup_motion::Style style = {});
 
+    /** attach() for a PopupMenu window (a menu, a submenu or a ComboBox list): choosing a row fades it out in place
+     *  like every other close, although JUCE deletes the window without hiding it. */
+    static void attachMenu(juce::Component& menuWindow);
+
     /** attach() whose `style` also replaces the style of a window that is already attached (the look and feel attaches
      *  a call-out with the shared style from inside its constructor, before its owner can say better). Call it before
      *  the window is first shown. */

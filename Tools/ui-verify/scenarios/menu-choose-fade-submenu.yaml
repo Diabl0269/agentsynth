@@ -1,0 +1,35 @@
+# Choosing from a right-click menu's submenu fades both menus out once, together, with the chosen row still lit.
+#
+# What a user does: right-clicks a Custom filter's Cutoff knob, opens Snap to notes and picks Notes. Then the same menu
+# closed with Esc while its submenu is open: the same single fade.
+record: true
+motion: true
+save_project: fro3106 submenu
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 600}
+  - hover: {id: "menu > Custom"}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Filter > Cutoff", button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Snap to notes"}
+  - key: {keys: right}
+  - key: {keys: down}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: submenu-open}
+  - glide: {name: submenu-choose, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - expect: {id: menu, exists: false, within_ms: 2000}
+  - mark: {check: 2, name: submenu-choose}
+  - click: {id: "card:Filter > Cutoff", button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Snap to notes"}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - glide: {name: submenu-escape, frames: 14, do: {key: {keys: escape}}}
+  - wait: {settleMs: 500}
+  - expect: {id: menu, exists: false, within_ms: 2000}
+  - mark: {check: 2, name: submenu-escape}
