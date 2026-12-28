@@ -228,9 +228,9 @@ when it is not the default. An unknown word reads as the default and never costs
   path) and the user's own recordings are copied into the saved module when they choose ("Include recordings (3 files,
   12 MB)", on by default); left out, the card names them and offers "Find in sound browser". A saved module with
   recordings exports as a bundle (the description plus the copied audio, size-capped, names checked). Details:
-  [sounds in a snippet](../layout/snippets-clipboard.md#sounds-in-a-snippet). Other extra state is still dropped from
-  a snippet file: if a module type keeps something there (an LFO's drawn wave, a filter's custom shapes), saving it
-  as a module loses it, a known gap to close by moving it to parameters or a validated key.
+  [sounds in a snippet](../layout/snippets-clipboard.md#sounds-in-a-snippet). Drawn state travels too (a filter's and
+  an LFO's shapes, a Macros bank's curves and names, a macro jack's shape, a cable's curve); which module types keep
+  their other state in a file is [a short allow-list](../layout/snippets-clipboard.md#non-parameter-state).
 - **Sharing.** (Q8 A, decided, built.) Export... on a snippet row (every snippet row, since a snippet file is the same
   thing) and Import... on the Snippets header (also its right-click and menu-key menu) copy a `.agsnip` out of and into the snippets folder.
   Import runs the full untrusted insert path (`validatePatch` strict, then `validateMacroFace`, as an insert into a
@@ -299,7 +299,8 @@ The founder's picks on the Custom Module Design board (round 2, 2026-10-18).
   outside the macro. Mitigation: prune in `MacroSet` itself whenever members change, and have the reader
   drop items whose node is not a descendant (a test per membership path).
 - **Older builds drop the face** on re-save. Acceptable; noted in the release note.
-- **Lost extra state** in saved modules (possibly drawn LFO waves; audio is covered) can surprise users.
+- **Lost extra state** in saved modules (a Channel Strip's sends and solo, a Drum Kit's pad table without
+  recordings) can surprise users.
 - **AI pass rate.** A larger schema can lower the pass rate of ordinary patches; measured, and the key
   can be offered only when asked for.
 - **Face height.** A double-width face with many controls can be very tall; the make-room path handles
