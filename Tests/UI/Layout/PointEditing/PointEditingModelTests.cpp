@@ -68,6 +68,16 @@ TEST(PointSelectionModel, AGroupWithNoAnchorGrowsFromEitherEndWhicheverDotHoldsT
     }
 }
 
+TEST(PointSelectionModel, AGroupWithGapsGrowsWithoutFillingThem) {
+    const std::vector<int> dots{0, 1, 2, 3, 4};
+    PointSelectionModel<int> curve;
+    curve.assign({1, 3}, 1, std::nullopt);
+    EXPECT_EQ(curve.extend(1, dots, kCurveLike), std::optional<int>(4));
+    EXPECT_EQ(curve.selected(), (std::vector<int>{1, 3, 4}));
+    EXPECT_EQ(curve.extend(-1, dots, kCurveLike), std::optional<int>(0));
+    EXPECT_EQ(curve.selected(), (std::vector<int>{0, 1, 3, 4}));
+}
+
 TEST(PointSelectionModel, SelectAllPlacesTheCursorByTheEditorsRule) {
     PointSelectionModel<int> curve, lane;
     curve.setCursor(2); // a cursor on an unselected dot

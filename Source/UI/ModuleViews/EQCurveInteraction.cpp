@@ -129,7 +129,7 @@ void EQCurveComponent::removeBand(int band) {
             selectNextAfterRemoval(band); // the sole selection was deleted: the next chip takes it, as Delete does
         } else {
             const int cursor = selectedBand == band ? rest.back() : selectedBand;
-            setSelection(std::move(rest), cursor, cursor);
+            setSelection(std::move(rest), cursor, -1);
         }
     }
 }
@@ -325,16 +325,16 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
         if (at != bands.end()) {
             bands.erase(at);
             const int cursor = band == selectedBand ? (bands.empty() ? -1 : bands.back()) : selectedBand;
-            setSelection(std::move(bands), cursor, cursor);
+            setSelection(std::move(bands), cursor, -1); // no anchor, as after a box: Shift+arrow keeps the group
         } else {
             bands.push_back(band);
-            setSelection(std::move(bands), band, band);
+            setSelection(std::move(bands), band, -1);
         }
         return;
     }
     if (hold_->selection.size() > 1 && hold_->selection.contains(dragBand)) { // a drag moves the whole group
         collapseOnRelease_ = true;
-        setSelection(hold_->selection.selected(), dragBand, dragBand);
+        setSelection(hold_->selection.selected(), dragBand, -1);
     } else {
         setSelectedBand(dragBand);
     }

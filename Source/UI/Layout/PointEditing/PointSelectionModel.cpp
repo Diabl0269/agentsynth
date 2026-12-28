@@ -140,8 +140,9 @@ std::optional<Key> PointSelectionModel<Key>::step(int direction, const std::vect
 }
 
 // Range-from-anchor walks the cursor and reselects the whole span, so reversing shrinks it back toward the anchor.
-// A group with no anchor (a box) has no such end yet: the first press walks from its end on that side and anchors the
-// other end, so nothing in the group is dropped whichever dot holds the cursor.
+// A group with no anchor (a box, Shift-clicks) has no such end yet: the press walks from its end on that side and
+// anchors the other end, so nothing in it is dropped whichever dot holds the cursor. A group with gaps only gains the
+// next dot: a dot the user left out is never filled in.
 // Grow-past-end only ever adds, walking from the selection's end on that side (from the cursor while one dot is
 // selected).
 template <typename Key>
@@ -155,6 +156,12 @@ std::optional<Key> PointSelectionModel<Key>::extend(int direction, const std::ve
         const auto next = neighbour(from, direction, pickable);
         if (!next.has_value())
             return std::nullopt;
+        const auto inGroup = [this](Key k) { return !(k < selected_.front()) && !(selected_.back() < k); };
+        if (looseGroup && std::count_if(pickable.begin(), pickable.end(), inGroup) > (std::ptrdiff_t)selected_.size()) {
+            add(*next);
+            cursor_ = next;
+            return next;
+        }
         const Key anchor = !looseGroup ? anchor_.value_or(from) : direction > 0 ? selected_.front() : selected_.back();
         std::vector<Key> range;
         for (const Key k : pickable)

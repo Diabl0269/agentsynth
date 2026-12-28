@@ -86,10 +86,10 @@ bool CurveEditorComponent::toggleSelected(int index) {
     if (isSelected(index)) {
         next.erase(std::remove(next.begin(), next.end(), index), next.end());
         const int cursor = cursorIndex() == index ? (next.empty() ? -1 : next.back()) : cursorIndex();
-        setSelection(next, cursor, cursor);
+        setSelection(next, cursor, -1); // no anchor, as after a box: Shift+arrow keeps the group
     } else {
         next.push_back(index);
-        setSelection(next, index, index);
+        setSelection(next, index, -1);
     }
     return true;
 }

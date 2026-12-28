@@ -18,7 +18,7 @@ struct PointSelectionRules {
     };
     enum class Extend {
         rangeFromAnchor, // Shift+arrow moves the cursor and selects every dot between it and the anchor (shrinks too);
-                         // a group with no anchor grows from its end on that side first
+                         // a group with no anchor grows from its end on that side
         growPastEnd      // Shift+arrow adds the next dot past the selection's end on that side (never shrinks)
     };
     enum class SelectAllCursor {

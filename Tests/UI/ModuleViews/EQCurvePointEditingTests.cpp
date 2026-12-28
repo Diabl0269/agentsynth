@@ -182,6 +182,14 @@ TEST(EQCurvePointEditing, ABoxPulledInOneQuickMoveStillGrowsWithShiftArrow) {
     EXPECT_EQ(rig.selected(), (std::set<int>{0, 1, 2}));
 }
 
+TEST(EQCurvePointEditing, ShiftArrowAfterAShiftClickKeepsTheClickedBands) {
+    Rig rig;
+    rig.click(rig.dot(0));
+    rig.click(rig.dot(1), kEqShift);
+    EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kEqShift));
+    EXPECT_EQ(rig.selected(), (std::set<int>{0, 1, 2}));
+}
+
 TEST(EQCurvePointEditing, ABoxFromTheRightGrowsToTheLeftWithShiftArrow) {
     Rig rig;
     rig.boxWalk({rig.dot(2).x + 10.0f, 2.0f}, {rig.dot(2).x + 10.0f, 158.0f}, {rig.dot(1).x - 10.0f, 158.0f});

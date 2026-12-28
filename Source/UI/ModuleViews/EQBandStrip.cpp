@@ -134,7 +134,7 @@ bool EQBandStrip::forwardKeyToCurve(int band, const juce::KeyPress& key) {
     const bool used = curve_.keyPressed(key);
     if (!used && picked) {
         if (selected.size() > 1)
-            curve_.setSelection(selected, cursor, cursor);
+            curve_.setSelection(selected, cursor, -1);
         else
             curve_.setSelectedBand(cursor);
     }
