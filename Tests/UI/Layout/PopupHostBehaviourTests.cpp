@@ -16,6 +16,7 @@
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeInput.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AIChatComponent/ChatChipList.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -133,6 +134,14 @@ std::vector<ContentEntry> contentEntries() {
     return {
         {"ColourPickerPopup", colourPicker, nullptr},
         {"ModMatrixPicker", matrixPicker, nullptr},
+        {"ChatChipList",
+         [] {
+             auto list = std::make_unique<synth::ChatChipList>();
+             list->setItems(
+                 {{"a", synth::selectionctx::Kind::cards, "LFO 1"}, {"b", synth::selectionctx::Kind::clips, "Intro"}});
+             return list;
+         },
+         nullptr},
         {"UsageCard",
          [] {
              auto summary = synth::UsageSummary::of(true, 7, 30);

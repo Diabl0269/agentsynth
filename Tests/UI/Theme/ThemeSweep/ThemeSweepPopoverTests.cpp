@@ -8,6 +8,7 @@
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AIChatComponent/ChatChipList.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -74,6 +75,14 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         {}});
         list.push_back({"MakeASoundPanel",
                         [] { return std::make_unique<synth::ui::MakeASoundPanel>("Create adds a new track."); },
+                        {}});
+        list.push_back({"ChatChipList",
+                        [] {
+                            auto content = std::make_unique<synth::ChatChipList>();
+                            content->setItems({{"a", synth::selectionctx::Kind::cards, "LFO 1"},
+                                               {"b", synth::selectionctx::Kind::clips, "Intro"}});
+                            return content;
+                        },
                         {}});
         list.push_back({"UsageCard",
                         [] {

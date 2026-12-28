@@ -87,18 +87,18 @@ TEST_F(AIChatComponentTest, TwoPinsStayThroughASelectionChangeAndASend) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     PinRig rig;
     rig.chat->askAboutSelection({pin("Cutoff on Filter", "card:1:cutoff"), pin("Fader on Bass", "strip:2:fader")});
-    ASSERT_EQ(rig.chips().chipRow->count(), 2) << "one chip per pinned thing";
-    EXPECT_EQ(rig.chips().chipRow->chip(0).getTitle(), "Pinned: About: Cutoff on Filter");
+    ASSERT_EQ(rig.chips().chipRow->count(), 1) << "one chip per kind";
+    EXPECT_EQ(rig.chips().chipRow->chip(0).getTitle(), "Pinned: 2 controls: Cutoff on Filter, Fader on Bass");
     rig.select(twoCards());
-    EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter | About: Fader on Bass | Selected: Filter, Reverb");
-    EXPECT_EQ(rig.chips().chipRow->chip(2).getTitle(), "Selected: Filter, Reverb");
+    EXPECT_EQ(rig.chips().chipTexts(), "2 controls: Cutoff on Filter, Fader on Bass | Selected: Filter, Reverb");
+    EXPECT_EQ(rig.chips().chipRow->chip(1).getTitle(), "Selected: Filter, Reverb");
 
     rig.typeAndSend("make it brighter");
-    EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter | About: Fader on Bass")
+    EXPECT_EQ(rig.chips().chipTexts(), "2 controls: Cutoff on Filter, Fader on Bass")
         << "the pins stay, the selection chip leaves";
     ASSERT_EQ(rig.sent().parts.size(), 3u) << "the message keeps what it was sent with";
     rig.typeAndSend("and louder");
-    EXPECT_EQ(rig.chips().chipRow->count(), 2);
+    EXPECT_EQ(rig.chips().chipRow->count(), 1);
 }
 
 TEST_F(AIChatComponentTest, WithTheSettingOffPinsLeaveWithTheMessageAndNoSelectedChipTakesTheirPlace) {
@@ -128,17 +128,17 @@ TEST_F(AIChatComponentTest, AThingPinnedAndSelectedShowsOnlyThePinnedChipAndRemo
     EXPECT_EQ(rig.chips().chipTexts(), "Selected: Filter, Reverb") << "selected afresh, it shows again";
 }
 
-TEST_F(AIChatComponentTest, BackspaceOnAPinnedChipRemovesOnlyItAndTheKeysMoveToTheNext) {
+TEST_F(AIChatComponentTest, BackspaceOnAGroupChipRemovesItsWholeKind) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     PinRig rig;
-    rig.chat->askAboutSelection({pin("A", "card:1:a"), pin("B", "card:2:b"), pin("C", "card:3:c")});
+    rig.chat->askAboutSelection({pin("A", "card:1:a"), pin("B", "card:2:b"), *sc::presetPart("Night Bass")});
     auto& row = *rig.chips().chipRow;
-    auto& chip = row.chip(1);
-    synth::ChipRemoveKeys keys([&] { row.onRemove(1); });
+    auto& chip = row.chip(0);
+    synth::ChipRemoveKeys keys([&] { row.onRemove(0); });
     ASSERT_TRUE(keys.keyPressed(juce::KeyPress(juce::KeyPress::backspaceKey), &chip));
-    EXPECT_EQ(rig.chips().chipTexts(), "About: A | About: C");
+    EXPECT_EQ(rig.chips().chipTexts(), "Preset: Night Bass");
     rig.chips().poll();
-    EXPECT_EQ(rig.chips().pinTexts(), "About: A|About: C");
+    EXPECT_EQ(rig.chips().pinTexts(), "Preset: Night Bass");
 }
 
 TEST_F(AIChatComponentTest, AtMostEightThingsArePinnedAndANewChatClearsThem) {
@@ -148,7 +148,7 @@ TEST_F(AIChatComponentTest, AtMostEightThingsArePinnedAndANewChatClearsThem) {
     for (int i = 0; i < 10; ++i)
         many.push_back(pin("P" + juce::String(i), "card:" + juce::String(i) + ":x"));
     rig.chat->askAboutSelection(many);
-    EXPECT_EQ(rig.chips().chipRow->count(), 8);
+    EXPECT_EQ(rig.chips().chipRow->itemsOf(0), 8);
     rig.chips().clear();
     EXPECT_EQ(rig.chips().chipRow->count(), 0);
     EXPECT_EQ(rig.chips().pinTexts(), "");
@@ -169,7 +169,7 @@ TEST_F(AIChatComponentTest, ANinthPinIsRefusedWithANoticeAndTheFieldKeepsTheKeys
     ASSERT_EQ(notices.size(), 1);
     EXPECT_EQ(notices[0], "8 things is the most a message can carry. Remove one first.");
     EXPECT_GT(rig.chat->getInputFocusRequestsForTesting(), asked) << "the field still gets the keys";
-    EXPECT_EQ(rig.chips().chipRow->count(), 8);
+    EXPECT_EQ(rig.chips().chipRow->itemsOf(0), 8);
 }
 
 TEST_F(AIChatComponentTest, SeveralAddedAtOncePinWhatFitsAndSayItOnce) {
@@ -181,7 +181,7 @@ TEST_F(AIChatComponentTest, SeveralAddedAtOncePinWhatFitsAndSayItOnce) {
     for (int i = 0; i < 11; ++i)
         many.push_back(pin("P" + juce::String(i), "card:" + juce::String(i) + ":x"));
     rig.chat->askAboutSelection(many);
-    EXPECT_EQ(rig.chips().chipRow->count(), 8);
+    EXPECT_EQ(rig.chips().chipRow->itemsOf(0), 8);
     EXPECT_EQ(notices.size(), 1);
 }
 
@@ -767,6 +767,7 @@ struct MotionRig {
     static ChatChipRow::Entry pinned(const juce::String& name) {
         ChatChipRow::Entry entry{name, name, name};
         entry.key = name;
+        entry.itemKeys = {name};
         entry.style = ChatChipRow::Style::pinned;
         return entry;
     }
@@ -834,7 +835,7 @@ TEST_F(AIChatComponentTest, ASelectedChipThatIsPinnedFillsWhereItStands) {
     MotionRig rig(synth::ui::AnimationMode::full);
     ChatChipRow::Entry selected{"Selected: Bass", "Selected: Bass", "tip"};
     selected.key = "selection";
-    selected.pinKey = "Bass";
+    selected.itemKeys = {"Bass"};
     selected.style = ChatChipRow::Style::selected;
     rig.start({selected});
     auto* chip = &rig.chip(0);

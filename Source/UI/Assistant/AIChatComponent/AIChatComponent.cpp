@@ -24,6 +24,7 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TextFit.h"
 #include "UI/Layout/TextLinkButton.h"
@@ -232,7 +233,8 @@ void AIChatComponent::openUpgradePage() {
 }
 
 AIChatComponent::~AIChatComponent() {
-    knowledge_->slot.close();
+    if (knowledge_->slot != nullptr)
+        knowledge_->slot->close();
     knowledge_->store.removeChangeListener(knowledge_->listener.get());
     aiService.setKnowledgeSource({}); // the source reads this component's store
     inputField.removeKeyListener(&inputKeys_);
