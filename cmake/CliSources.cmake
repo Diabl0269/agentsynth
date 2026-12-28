@@ -14,6 +14,8 @@ set(SYNTH_CLI_SOURCES
 )
 
 juce_add_console_app(AgentSynthCli PRODUCT_NAME "agent-synth")
+# JUCE names a console program after its target, whatever PRODUCT_NAME says.
+set_target_properties(AgentSynthCli PROPERTIES OUTPUT_NAME "agent-synth")
 target_sources(AgentSynthCli PRIVATE
     ${SYNTH_CLI_SOURCES}
     Source/Cli/CliMain.cpp

@@ -479,6 +479,10 @@ jobs:
           exit 1
         fi
         echo "Found app at: $APP_PATH"
+        if [ ! -x "$APP_PATH/Contents/MacOS/agent-synth" ]; then
+          echo "agent-synth is not in the app!"
+          exit 1
+        fi
 
         # Ad-hoc code sign the app bundle
         codesign --force --deep -s - "$APP_PATH"
