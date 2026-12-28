@@ -1,0 +1,123 @@
+# Feature: the bottom status bar carries Play, Record, Loop and Metronome, one state with the timeline bar's buttons and
+# with their keys, at every window width and with the timeline closed or open.
+#   1. Clicks Loop on the status bar (it lights), then L turns it off.
+#   2. Clicks Metronome (it lights), then Ctrl+M turns it off.
+#   3. Clicks Record, then clicks it again to stop.
+#   4. Opens the timeline: both places show the same states.
+#   5. Narrows the window to 600 and then 480: the readings leave, all four buttons stay.
+#   6. Right-clicks the status bar's metronome: its menu; Metronome Options grows the popover out of that button.
+motion: true
+record: true
+save_project: "fro3336 bottom bar"
+skip_reopen_check: "the loop, record and metronome switches are transport and app state, not project content"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - expect: {id: timelineTransportLoop, showing: false}
+  - expect: {id: statusBarTransportRecord, showing: true}
+  - expect: {id: statusBarTransportLoop, showing: true}
+  - expect: {id: statusBarTransportMetronome, showing: true}
+  - screenshot: {name: closed-rest}
+  - glide: {name: loop-click, frames: 8, do: {click: {id: statusBarTransportLoop}}}
+  - wait: {}
+  - expect: {id: statusBarTransportLoop, toggleState: true, within_ms: 1500}
+  - mark: {check: 1, name: loop-on-by-click}
+  - key: {keys: l}
+  - expect: {id: statusBarTransportLoop, toggleState: false, within_ms: 1500}
+  - mark: {check: 1, name: loop-off-by-key}
+  - glide: {name: metronome-click, frames: 8, do: {click: {id: statusBarTransportMetronome}}}
+  - wait: {}
+  - expect: {id: statusBarTransportMetronome, toggleState: true, within_ms: 1500}
+  - mark: {check: 2, name: metronome-on-by-click}
+  - key: {keys: ctrl+m}
+  - expect: {id: statusBarTransportMetronome, toggleState: false, within_ms: 1500}
+  - mark: {check: 2, name: metronome-off-by-key}
+  - glide: {name: record-click, frames: 8, do: {click: {id: statusBarTransportRecord}}}
+  - wait: {}
+  - expect: {id: statusBarTransportRecord, toggleState: true, within_ms: 1500}
+  - mark: {check: 3, name: record-on}
+  - glide: {name: record-stop, frames: 8, do: {click: {id: statusBarTransportRecord}}}
+  - wait: {}
+  - expect: {id: statusBarTransportRecord, toggleState: false, within_ms: 1500}
+  - mark: {check: 3, name: record-off}
+  - click: {id: statusBarTransportLoop}
+  - expect: {id: statusBarTransportLoop, toggleState: true, within_ms: 1500}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - expect: {id: timelineTransportLoop, showing: true, within_ms: 4000}
+  - expect: {id: timelineTransportLoop, toggleState: true, within_ms: 1500}
+  - expect: {id: timelineTransportMetronome, toggleState: false}
+  - expect: {id: timelineTransportRecord, toggleState: false}
+  - mark: {check: 4, name: open-both-agree}
+  - click: {id: timelineTransportMetronome}
+  - expect: {id: statusBarTransportMetronome, toggleState: true, within_ms: 1500}
+  - mark: {check: 4, name: timeline-click-lights-status-bar}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - expect: {id: timelineTransportLoop, showing: false, within_ms: 4000}
+  - glide: {name: narrow-600, frames: 8, do: {resizeWindow: {id: statusBarStrip, width: 600, height: 700}}}
+  - wait: {}
+  - expect: {id: statusBarTransportMetronome, showing: true}
+  - mark: {check: 5, name: width-600}
+  - glide: {name: narrow-480, frames: 8, do: {resizeWindow: {id: statusBarStrip, width: 480, height: 700}}, instant: "below 600 nothing but the readout leaves"}
+  - wait: {}
+  - expect: {id: statusBarTransportPlayStop, showing: true}
+  - expect: {id: statusBarTransportRecord, showing: true}
+  - expect: {id: statusBarTransportLoop, showing: true}
+  - expect: {id: statusBarTransportMetronome, showing: true}
+  - mark: {check: 5, name: width-480}
+  - resizeWindow: {id: statusBarStrip, width: 1500, height: 900}
+  - wait: {}
+  - click: {id: statusBarTransportMetronome, button: right}
+  - wait: {}
+  - expect: {id: "Metronome Options...", showing: true, within_ms: 2000}
+  - mark: {check: 6, name: metronome-menu}
+  - glide: {name: options-grow, frames: 10, do: {click: {id: "Metronome Options..."}}}
+  - wait: {}
+  - expect: {id: metronomeVolume, showing: true, within_ms: 2000}
+  - mark: {check: 6, name: options-from-status-bar}
+  - click: {id: statusBarTransportMetronome}
+  - expect: {id: metronomeVolume, exists: false, within_ms: 2000}
+  - expect: {id: statusBarTransportMetronome, toggleState: true}
+  # Every built-in theme, resting with Loop and Metronome lit.
+  - look: {theme: obsidian}
+  - wait: {}
+  - screenshot: {name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {}
+  - screenshot: {name: theme-neon}
+  - look: {theme: warm}
+  - wait: {}
+  - screenshot: {name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {}
+  - screenshot: {name: theme-daylight}
+  - look: {theme: obsidian}
+  - wait: {}
+  # Keyboard: from the canvas, Shift+Tab walks back round to the status bar, then Tab walks its buttons.
+  - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - expect: {id: statusBarTransportPlayStop, hasFocus: true, within_ms: 1500}
+  - mark: {check: 7, name: tab-play}
+  - key: {keys: tab, instant: "the focus ring moves"}
+  - expect: {id: statusBarTransportRecord, hasFocus: true}
+  - mark: {check: 7, name: tab-record}
+  - key: {keys: tab, instant: "the focus ring moves"}
+  - expect: {id: statusBarTransportLoop, hasFocus: true}
+  - mark: {check: 7, name: tab-loop}
+  - key: {keys: tab, instant: "the focus ring moves"}
+  - expect: {id: statusBarTransportMetronome, hasFocus: true}
+  - mark: {check: 7, name: tab-metronome}
+  - key: {keys: space}
+  - expect: {id: statusBarTransportMetronome, toggleState: false, within_ms: 1500}
+  - mark: {check: 7, name: space-presses-focused}
+  # Cmd held: each button carries its key cap, readable at this pitch.
+  - holdModifiers: {mods: cmd}
+  - wait: {}
+  - wait: {}
+  - screenshot: {name: cmd-hold}
+  - mark: {check: 8, name: cmd-hold}
+  - holdModifiers: {mods: []}
