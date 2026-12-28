@@ -17,13 +17,14 @@ steps:
   - wait: {settleMs: 500}
   - hover: {id: "menu > Snap to notes"}
   - key: {keys: right}
-  - key: {keys: down}
+  - key: {keys: down} # Free, the row the knob is on
+  - key: {keys: down} # Notes
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: submenu-open}
   - glide: {name: submenu-choose, frames: 14, do: {key: {keys: return}}}
   - wait: {settleMs: 500}
   - expect: {id: menu, exists: false, within_ms: 2000}
-  - mark: {check: 2, name: submenu-choose}
+  - mark: {check: 2, name: submenu-choose, before_s: 3.5}
   - click: {id: "card:Filter > Cutoff", button: right}
   - wait: {settleMs: 500}
   - hover: {id: "menu > Snap to notes"}
@@ -32,4 +33,4 @@ steps:
   - glide: {name: submenu-escape, frames: 14, do: {key: {keys: escape}}}
   - wait: {settleMs: 500}
   - expect: {id: menu, exists: false, within_ms: 2000}
-  - mark: {check: 2, name: submenu-escape}
+  - mark: {check: 2, name: submenu-escape, before_s: 3.5}
