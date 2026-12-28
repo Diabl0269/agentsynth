@@ -705,6 +705,8 @@ void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor* module, const C
 
 int CardBody::layout(int y, const cardbody::BodyGeometry& g, bool apply) const {
     refreshReveals();
+    if (apply)
+        rideDx_ = 0;
     const int bottom = layoutCardBodySections(plan_, module_, y, g, apply);
     if (apply)
         fitCaptionInsets(plan_);

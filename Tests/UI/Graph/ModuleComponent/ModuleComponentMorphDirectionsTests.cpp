@@ -16,6 +16,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 
 using namespace synth::ui;
@@ -200,10 +201,29 @@ TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItP
     editor.finishCardGlideForTest();
     ASSERT_GE(next->getX(), card->getRight());
 
-    for (const bool on : {true, false}) {
-        SCOPED_TRACE(on ? "Morph 6 added" : "Morph 6 removed");
+    // What stands at the right end (the mode row's pills and the Out lane) keeps its distance from the drawn edge.
+    std::vector<juce::Component*> anchored;
+    for (auto* child : card->getChildren()) {
+        auto* toggle = dynamic_cast<juce::ToggleButton*>(child);
+        if (child->getComponentID() == "Mix" || child->getComponentID() == "Pan" ||
+            child->getComponentID() == "Level" || child->getComponentID() == "Filter Type" ||
+            (toggle != nullptr && toggle->getButtonText() == "Poly"))
+            anchored.push_back(child);
+    }
+    ASSERT_EQ(anchored.size(), 5u);
+    const auto fromRight = [&] {
+        std::vector<int> distances;
+        for (auto* part : anchored)
+            distances.push_back(card->getWidth() - part->getX());
+        return distances;
+    };
+    const auto resting = fromRight();
+
+    for (const auto& [id, on] :
+         {std::pair<const char*, bool>{"morph6d", true}, {"morph6d", false}, {"morph3d", false}, {"morph3d", true}}) {
+        SCOPED_TRACE(juce::String(id) + (on ? " on" : " off"));
         const int from = card->getWidth();
-        set("morph6d", on);
+        set(id, on);
         const double ms = synth::CardHeightGlide::durationMs();
         for (const double at : {0.0, 0.2, 0.5, 0.8}) {
             card->heightGlideForTest().stepForTest(at * ms);
@@ -212,14 +232,70 @@ TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItP
             if (drawn.isEmpty())
                 drawn = next->getBounds();
             EXPECT_LE(card->getRight(), drawn.getX()) << "at " << at << " of the glide";
+            EXPECT_EQ(fromRight(), resting) << "the right end rides the edge, at " << at << " of the glide";
             if (at == 0.0)
                 EXPECT_EQ(card->getWidth(), from) << "the first frame is still the old width";
         }
         card->heightGlideForTest().stepForTest(1000.0);
         editor.finishCardGlideForTest();
         EXPECT_NE(card->getWidth(), from);
-        EXPECT_EQ(card->getWidth() > narrow, on);
+        if (juce::String(id) == "morph6d")
+            EXPECT_EQ(card->getWidth() > narrow, on);
+        EXPECT_EQ(fromRight(), resting) << "landed";
         EXPECT_LE(card->getRight(), next->getX());
+    }
+}
+
+// Removing a direction moves the whole response at once: the picture eases there, and back again.
+TEST_F(ModuleComponentTest, SwitchingADirectionEasesTheFilterResponseInsteadOfSnapping) {
+    FadeAnimateGuard animate;
+    FilterModule filter;
+    auto shapes = synth::CustomFilterShapes::defaultShapes();
+    while (shapes.shapes.size() < 5)
+        shapes.shapes.push_back(shapes.shapes.front());
+    spread(shapes.shapes);
+    for (size_t i = 0; i < shapes.shapes.size(); ++i)
+        shapes.shapes[i].position = {shapes.shapes[i].position[0], shapes.shapes[i].position[1], 0.5f,
+                                     i % 2 == 0 ? 1.0f : 0.0f};
+    filter.setCustomShapes(shapes);
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&filter, "filterType")) =
+        FilterModule::kCustomTypeIndex;
+    auto set = [&](const char* id, float value) { findParameterByID(&filter, id)->setValueNotifyingHost(value); };
+    set("morph3d", 1.0f);
+    set("morph4d", 1.0f);
+    set("morph4", 1.0f);
+
+    FrequencyResponseComponent view(filter);
+    view.setSize(300, 150);
+    view.tick();
+    const auto plot = [&] {
+        std::vector<float> db;
+        for (int i = 0; i < 1024; ++i)
+            db.push_back(view.getMagnitudeDbForTest(i));
+        return db;
+    };
+    auto& ease = view.getDirectionEaseForTest();
+    EXPECT_FALSE(ease.isRunning()) << "the first picture is not a change";
+
+    for (const float on : {0.0f, 1.0f}) {
+        SCOPED_TRACE(on > 0.5f ? "brought back" : "removed");
+        const auto before = plot();
+        set("morph4d", on);
+        view.tick();
+        ASSERT_TRUE(ease.isRunning());
+        const auto first = plot();
+        ease.stepForTest(80.0);
+        const auto mid = plot();
+        ease.stepForTest(1000.0);
+        const auto after = plot();
+        size_t far = 0;
+        for (size_t i = 1; i < before.size(); ++i)
+            if (std::abs(after[i] - before[i]) > std::abs(after[far] - before[far]))
+                far = i;
+        ASSERT_GT(std::abs(after[far] - before[far]), 1.0f) << "the removal must change the curve";
+        EXPECT_FLOAT_EQ(first[far], before[far]) << "the first frame is what was drawn";
+        EXPECT_GT(mid[far], std::min(before[far], after[far]));
+        EXPECT_LT(mid[far], std::max(before[far], after[far]));
     }
 }
 

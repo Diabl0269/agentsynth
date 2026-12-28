@@ -620,7 +620,7 @@ one until the count is back.
 - **Data.** A shape's `position` grows to six values; missing ones are 0.5 and nothing is truncated. A new shape takes
   the cursor's place on every switched-on direction, one inserted between two takes the value halfway, and Four corners
   changes x and y only.
-- **Removing.** Right-click a bar, or Shift+F10 on it, and pick **Remove this direction** (one undo step). The card's curve eases to its new shape, as on an undo. The dots keep
+- **Removing.** Right-click a bar, or Shift+F10 on it, and pick **Remove this direction** (one undo step). The card's curve and response picture ease to their new shape, as on an undo (the picture also on an add; `ResponseCurveEase`). The dots keep
   their values, so adding it back restores them.
 - **Card.** A knob per direction joins the Morph lane (the filter and LFO revisions of the default layout include them);
   dot size and brightness follow the distance over depth and every counting direction together.

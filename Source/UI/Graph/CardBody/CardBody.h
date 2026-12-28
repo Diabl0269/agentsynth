@@ -62,6 +62,9 @@ public:
     // ---- Layout ----------------------------------------------------------------------------------
     /** Lays the sections out from `y`; returns the y below them. */
     int layout(int y, const cardbody::BodyGeometry& g, bool apply) const;
+    /** While the card is drawn `dx` px from the width it is laid out at, draws what stands on the right edge (the Out
+     *  lane, the mode row's right end) `dx` from its laid-out place; 0 puts it back (CardBodyRide.cpp). */
+    void rideRightEdge(int dx) const;
     /** Lays out the More row (a no-op without hidden parameters); returns the y below it. */
     int layoutMoreRow(int y, const cardbody::BodyGeometry& g, bool apply) const;
     /** True when the layout has a footer section. */
@@ -323,6 +326,7 @@ private:
     juce::WeakReference<ModuleCardLayoutStore> store_;
     int builtFromRevision_ = 0;
     bool moreUnfolded_ = false;
+    mutable int rideDx_ = 0;           ///< How far rideRightEdge has moved its parts; a layout pass puts them home.
     bool moreOpenedByDrag_ = false;    ///< Set while a cable drag, not the person, holds the row open.
     bool peekHoldsNeighbours_ = false; ///< A cable opened the row: it grows over its neighbours without making room.
     /** The pause between a cable leaving the card and the row folding, so crossing the edge does not flicker. */

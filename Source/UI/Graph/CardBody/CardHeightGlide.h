@@ -7,7 +7,8 @@
 // when the card is not on screen). A measure that arrives mid-glide with another height continues from the drawn one.
 // A card whose width changes by a control its conditions add or take (beginSize) glides the width the same way, on
 // the curve and time the neighbours slide with, so the two edges never cross: the owner lays the body out at the final
-// width and holds it there (`heldSize`) while the card's drawn edge clips or follows.
+// width and holds it there (`heldSize`) while the card's drawn edge clips or follows. What is anchored to the right
+// edge (the Out lane, the mode row's right end) is drawn `rideOffset` away from there, so it rides that edge.
 // The neighbours are made room for once, by the owner (a growing card asks for its final footprint when the glide
 // starts, a shrinking one gives the room back when it has landed: `settled`), never per frame.
 #include "UI/Graph/CardBody/MacroJackFade.h"
@@ -50,6 +51,10 @@ public:
             return std::nullopt;
         return juce::Point<int>(drawnWidth_, drawn_);
     }
+
+    /** How far the drawn right edge is from the final one; 0 at rest. Right from a glide's first frame, which is
+     *  drawn before the driver reports itself running. */
+    int rideOffset() const noexcept { return wide_ ? drawnWidth_ - toWidth_ : 0; }
 
     /** Starts drawing the card at `from` and easing to `to`; the caller has measured the card at `to` and asked
      *  the neighbours for the room a growth needs. `settled` runs once when the glide has landed. */

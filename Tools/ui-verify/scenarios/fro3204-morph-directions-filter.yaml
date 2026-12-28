@@ -107,6 +107,16 @@ steps:
   - glide: {name: add-morph6, frames: 24, do: {click: {id: "card:Filter > Add Morph 6"}}}
   - wait: {settleMs: 900}
   - screenshot: {id: Patch canvas, name: morph6-added}
+  # Morph 6 well away from its default, for one shape's place and for the cursor, so removing it changes the curve.
+  - click: {id: "card:Filter > morphDot1"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Filter > morphStrip6", to: "card:Filter > morphStrip6", fromX: 5, fromY: 34, toX: 5, toY: 4}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > morphCursor"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Filter > morphStrip6", to: "card:Filter > morphStrip6", fromX: 5, fromY: 34, toX: 5, toY: 4}
+  - wait: {settleMs: 900}
+  - screenshot: {id: Patch canvas, name: morph6-moved}
   - click: {id: "card:Filter > morphStrip6", button: right}
   - wait: {settleMs: 600}
   - key: {keys: up}
@@ -115,3 +125,11 @@ steps:
   - screenshot: {id: Patch canvas, name: morph6-removed}
   - glide: {name: undo-remove-morph6, frames: 24, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 900}
+  - screenshot: {id: Patch canvas, name: morph6-restored}
+  # 3D off and on again with the neighbour in place: the same width glide.
+  - glide: {name: depth-off, frames: 24, do: {click: {id: "card:Filter > 3D"}}}
+  - wait: {settleMs: 900}
+  - screenshot: {id: Patch canvas, name: depth-off-done}
+  - glide: {name: undo-depth-off, frames: 24, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 900}
+  - screenshot: {id: Patch canvas, name: depth-off-undone}

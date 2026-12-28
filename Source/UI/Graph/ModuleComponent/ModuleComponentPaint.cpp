@@ -888,6 +888,8 @@ void ModuleComponent::resized() {
     // puts it (setLayoutHeld), and the full-width blocks follow the drawn size.
     if (layoutHeld_) {
         layoutHeldBlocks();
+        if (cardBody_ != nullptr) // only a width glide moves anything: Edit Layout's held body is the editor's to place
+            cardBody_->rideRightEdge(heightGlide_ != nullptr ? heightGlide_->rideOffset() : 0);
         syncModDotButtons();
         return;
     }
