@@ -41,7 +41,7 @@ steps:
   - expect: {id: placeRow, showing: true, choice: new, within_ms: 8000}
   - key: {keys: right, target: placeRow}
   - expect: {id: placeRow, choice: replace}
-  - expect: {id: placeRow, line: "Clears bars 5-8 on Drums, then puts the new part there"}
+  - expect: {id: placeRow, line: "Clears bars 5-8 on Drums. Puts the new part there"}
   - hover: {id: window, x: 700, y: 60}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: card-says-bars-5-to-8}
