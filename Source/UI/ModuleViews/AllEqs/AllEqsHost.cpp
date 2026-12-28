@@ -72,13 +72,12 @@ AllEqsHost::Node* AllEqsHost::findEq(const juce::String& uuid) const {
     return nullptr;
 }
 
-juce::String AllEqsHost::neighbourOf(const juce::String& uuid) const {
-    if (pickNeighbour)
-        return pickNeighbour(uuid);
-    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
-        if (isEq(*node) && uuidOf(*node).isNotEmpty())
-            return uuidOf(*node);
-    return {};
+// By the order the list still has from before the removal; a window with no EQ has none to go by.
+AllEqsHost::Node* AllEqsHost::neighbourOf(const juce::String& uuid) {
+    const auto exists = [this](const juce::String& eq) { return findEq(eq) != nullptr; };
+    if (auto* next = findEq(window_->getShell().getList().getDirectory().neighbourOf(uuid, exists)))
+        return next;
+    return findEq(directory().neighbourOf(uuid, exists));
 }
 
 void AllEqsHost::showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks) {
@@ -113,61 +112,84 @@ void AllEqsHost::handleAsyncUpdate() {
     if (window == nullptr || node == nullptr || getEditedEq() == pending_)
         return;
     gesture(false); // a drag on the old curve is a step of its own
-    const auto state = EqBodyState::of(*getBody()).forAnotherEq();
+    const auto state = getBody() != nullptr ? EqBodyState::of(*getBody()).forAnotherEq() : EqBodyState();
     window->toFront(true);
-    replaceBody(*node, state);
-    state.focusIn(*getBody());
+    const bool fromList = window->getShell().getList().hasKeyboardFocus(true); // which keeps the keys to walk on
+    replaceBody(node, state);
+    if (!fromList)
+        state.focusIn(*getBody());
 }
 
 void AllEqsHost::close() {
     cancelPendingUpdate();
+    followProject(false);
     delete window_.getComponent();
     gesture_.reset();
 }
 
 void AllEqsHost::beforeNodesRemoved(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
-    const auto* window = window_.getComponent();
-    const auto* edited = window != nullptr ? window_->getShell().getNode() : nullptr;
+    if (window_ == nullptr)
+        return;
+    window_->getShell().getList().letGo();
+    const auto* edited = window_->getShell().getNode();
     if (edited != nullptr && std::find(nodes.begin(), nodes.end(), edited->nodeID) != nodes.end())
         beforeAnyNodeRemoved();
 }
 
 // A drag still held must not record a step that would swallow the removal now under way: letting go of its token ends
 // it without one.
-void AllEqsHost::beforeAnyNodeRemoved() { gesture_.reset(); }
+void AllEqsHost::beforeAnyNodeRemoved() {
+    gesture_.reset();
+    if (window_ != nullptr)
+        window_->getShell().getList().letGo();
+}
 
 void AllEqsHost::graphSettled() {
     auto* window = getWindow();
     if (window == nullptr)
         return;
-    const auto edited = getEditedEq();
-    if (auto* node = findEq(edited)) {
-        if (node->getProcessor() == window->getShell().getNode()->getProcessor())
-            linkToCard(*getBody(), *node); // its card may be a new one
-        else
-            replaceBody(*node, EqBodyState::of(*getBody()));
+    auto* body = getBody();
+    const auto state = body != nullptr ? EqBodyState::of(*body) : EqBodyState();
+    if (auto* node = findEq(lastEdited_)) {
+        if (body != nullptr && node->getProcessor() == window->getShell().getNode()->getProcessor()) {
+            linkToCard(*body, *node); // its card may be a new one
+            refreshList();
+        } else
+            replaceBody(node, state);
         return;
     }
-    if (auto* next = findEq(neighbourOf(edited)))
-        replaceBody(*next, EqBodyState::of(*getBody()).forAnotherEq());
+    if (auto* next = neighbourOf(lastEdited_); next != nullptr || body != nullptr)
+        replaceBody(next, state.forAnotherEq());
     else
-        window->closeButtonPressed();
+        refreshList();
 }
 
 void AllEqsHost::refreshTheme() {
-    if (window_ != nullptr)
-        window_->sendLookAndFeelChange();
+    if (window_ == nullptr)
+        return;
+    window_->sendLookAndFeelChange();
+    refreshList();
 }
 
 // The keyboard stays where it was: an undo made from the main window must not pull it over here.
-void AllEqsHost::replaceBody(Node& node, const EqBodyState& state) {
+void AllEqsHost::replaceBody(Node* node, const EqBodyState& state) {
     auto& shell = window_->getShell();
     const bool hadFocus = state.focus != EqBodyState::Focus::none;
     shell.setBody(nullptr, nullptr); // the old one goes first: it ends its solo and lets go of its listeners
     gesture_.reset();
-    auto body = makeBody(node);
+    if (node == nullptr) {
+        refreshList();
+        if (hadFocus && shell.getListPane().isShown())
+            shell.getList().focusRows();
+        else if (hadFocus)
+            shell.getToolbar().getListButton().grabKeyboardFocus();
+        return;
+    }
+    lastEdited_ = uuidOf(*node);
+    auto body = makeBody(*node);
     state.applyTo(*body);
-    shell.setBody(std::move(body), &node);
+    shell.setBody(std::move(body), node);
+    refreshList();
     if (hadFocus)
         state.focusIn(*shell.getBody());
 }
@@ -200,12 +222,24 @@ void AllEqsHost::open(Node& node) {
     if (createsNativeWindows() && !synth::hasMainDisplay())
         return;
     auto* owner = mainWindow_ != nullptr ? mainWindow_.getComponent() : &editor_;
-    window_ = new AllEqsWindow(settings_, *owner, createsNativeWindows());
+    window_ = new AllEqsWindow(*this, settings_, *owner, createsNativeWindows());
     window_->onAppShortcut = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {
         return weak != nullptr && weak->relayKey(key);
     };
+    lastEdited_ = uuidOf(node);
     window_->getShell().setBody(makeBody(node), &node);
+    followProject(true);
+    refreshList();
     PopupMotion::launchNonModalDialog(*window_, owner, fadeOnly);
+}
+
+// Names, colours and tracks change without a change of the graph.
+void AllEqsHost::followProject(bool follow) {
+    if (project_ != nullptr)
+        project_->removeChangeListener(this);
+    project_ = follow ? keys_.getEqCompareSource() : nullptr;
+    if (project_ != nullptr)
+        project_->addChangeListener(this);
 }
 
 // The menu of a control in the window names the EQ's card.

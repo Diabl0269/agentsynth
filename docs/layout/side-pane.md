@@ -1,9 +1,10 @@
 # Side pane
 
 A bottom-panel tab can have its own **left side pane**: a column at the left of the tab's body that
-holds context for that tab. Two tabs have one: the Mixer (its Zones and visibility list, see
+holds context for that tab. Two tabs and one window have one: the Mixer (its Zones and visibility list, see
 [the Mixer's side pane](../mixer/panel.md#side-pane-zones-and-visibility)) and the Timeline (the
-selected track's routing, see [Routing from the side pane](../timeline/tracks.md#routing-from-the-side-pane)).
+selected track's routing, see [Routing from the side pane](../timeline/tracks.md#routing-from-the-side-pane)),
+and the All EQs window (its [track list](visualizers.md#the-track-list)).
 The container is reusable, so a new pane is a content class and a few lines of wiring, never a second
 implementation of the open/close, width or persistence logic.
 
@@ -40,6 +41,15 @@ accent line on hover) sets the width, **clamped to 160-320 px**. The width is st
 ends, not on every step. The content keeps its full width while the pane tweens, so opening reveals it
 instead of re-flowing it every frame.
 
+`setFixedWidth(width)` gives a pane one width for good: no resize edge and no stored width.
+
+## When there is no room
+
+An owner that can get too narrow for its pane calls `setHasRoom(bool)` from `resized()`. Without room the pane slides
+away and comes back when there is, and the stored open state does not change: `isOpen()` is what the user chose,
+`isShown()` what they see. The toggle button follows `isShown()`; a press on it while there is no room calls
+`onNeedsRoom`, so the owner can make some.
+
 ## Motion
 
 Follows the [Motion rules](animation.md#motion-rules): the pane opens in **160 ms `easeOutCubic`**
@@ -50,12 +60,13 @@ VBlank callbacks) and hides only once it has closed. A pane whose panel is not o
 so it lands at its target at once (this is also what keeps headless tests deterministic). Nothing
 repaints once it has settled.
 
-## The two panes
+## The three panes
 
 | Tab | Key | Content | First time |
 |---|---|---|---|
 | Mixer | `mixer` | `MixerZonesPane`: zones, show/hide | open |
 | Timeline | `timeline` | `TimelineRoutingPane`: the selected track's Canvas node / Input / MIDI destinations / Mixer channel | closed |
+| All EQs window | `allEqs` | `AllEqsTrackList`: every channel and its EQs, 305 px | open |
 
 The Timeline panel owns its pane like the Mixer panel does: the pane sits at the left of the body under
 the transport strip, the toggle button at the left end of that strip, and the header column, ruler and

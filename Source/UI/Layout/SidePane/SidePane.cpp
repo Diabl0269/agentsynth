@@ -83,10 +83,11 @@ void SidePane::setPersistence(juce::PropertiesFile* settings, const juce::String
     if (settings_ == nullptr)
         return;
     open_ = settings_->getBoolValue(openKeyFor(tabKey_), defaultOpen);
-    width_ = juce::jlimit(kMinWidth, kMaxWidth, settings_->getIntValue(widthKeyFor(tabKey_), kDefaultWidth));
+    if (!fixedWidth_)
+        width_ = juce::jlimit(kMinWidth, kMaxWidth, settings_->getIntValue(widthKeyFor(tabKey_), kDefaultWidth));
     driver_.stop(updater_);
     animating_ = false;
-    applyFraction(open_ ? 1.0f : 0.0f);
+    applyFraction(isShown() ? 1.0f : 0.0f);
     sendSynchronousChangeMessage();
 }
 
@@ -94,7 +95,8 @@ void SidePane::persist() {
     if (settings_ == nullptr)
         return;
     settings_->setValue(openKeyFor(tabKey_), open_);
-    settings_->setValue(widthKeyFor(tabKey_), width_);
+    if (!fixedWidth_)
+        settings_->setValue(widthKeyFor(tabKey_), width_);
     settings_->saveIfNeeded();
 }
 
@@ -113,8 +115,33 @@ void SidePane::setOpen(bool open) {
         return;
     open_ = open;
     persist();
-    animateTo(open_ ? 1.0f : 0.0f);
+    animateTo(isShown() ? 1.0f : 0.0f);
     sendSynchronousChangeMessage();
+}
+
+void SidePane::toggle() {
+    if (isShown()) {
+        setOpen(false);
+        return;
+    }
+    if (!hasRoom_ && onNeedsRoom)
+        onNeedsRoom();
+    setOpen(true);
+}
+
+void SidePane::setHasRoom(bool hasRoom) {
+    if (hasRoom_ == hasRoom)
+        return;
+    hasRoom_ = hasRoom;
+    animateTo(isShown() ? 1.0f : 0.0f);
+    sendSynchronousChangeMessage();
+}
+
+void SidePane::setFixedWidth(int width) {
+    fixedWidth_ = true;
+    width_ = width;
+    edge_.setVisible(false);
+    resized();
 }
 
 void SidePane::animateTo(float target) {
@@ -155,7 +182,7 @@ void SidePane::applyFraction(float fraction) {
 
 void SidePane::setContentWidth(int width) {
     const int clamped = juce::jlimit(kMinWidth, kMaxWidth, width);
-    if (clamped == width_)
+    if (fixedWidth_ || clamped == width_)
         return;
     width_ = clamped;
     resized();

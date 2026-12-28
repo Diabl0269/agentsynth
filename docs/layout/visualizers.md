@@ -240,7 +240,34 @@ A switch the user asks for happens on the next message, because the control that
 route that removes nodes calls `beforeNodesRemoved(ids)` (or `beforeAnyNodeRemoved()` when it cannot name them), which
 drops an open drag's undo step. `GraphEditor::updateComponents()` then calls `graphSettled()`: the same module changes
 nothing; a new module under the same uuid (an undo that rebuilt the graph) gets a new body with its state back; an EQ
-that is gone gives way to `pickNeighbour`'s choice, or closes the window. Loading another project closes it at once.
+that is gone gives way to the next one down [the track list](#the-track-list) (else the nearest above); with none left
+the window stays, says so and offers to add one. Loading another project closes it at once.
+
+The window opens at 1125x526: a 32 px toolbar, the list (305 px) and the 820x494 body. Without the list it is 820 wide.
+
+### The track list
+
+`AllEqsTrackList`, at the left of the shell in a [`SidePane`](side-pane.md): every channel of the project in track
+order, then buses and Master, then the EQs no channel holds under "Not in the mixer". `EqDirectory` is the pure model
+behind it: the rows, and which EQ comes next when one goes. A channel with several EQs lists each under its own row.
+
+- **Edit**: the name switches the window to that EQ; beside it the EQ's curve (`MixerEqThumbnail` in its line style,
+  6 dB to either edge) and its power, one undo step. A channel without an EQ offers **Add EQ**, which puts one at the end
+  of its chain and edits it, in one undo step (`addToChain`, which the Mixer's "+ Insert" uses too). Where the chain
+  cannot be edited row by row the button is disabled and its tooltip says why.
+- **Compare**: a box per channel, the same ticks as the Compare button's list, since both change the one
+  `EQCompareModel`. A folder or bus box stands for the tracks in it and shows a dash when only some are ticked;
+  "Playing at the same time" does the same for those tracks. A channel the EQ plays into has a disabled box
+  (`CompareChannels::playsInto`).
+- **Filter**: by name; Escape clears it first, then does what it does in the body.
+- **Keys**: the rows are one Tab stop. Up, Down, Home and End move the cursor, Return edits (or adds an EQ), Right ticks,
+  Left unticks, P switches the EQ off or on. Space stays play/stop.
+- **Room**: the list hides itself in a window too narrow for it and the smallest body (785 px) and comes back with the
+  room; that never changes the stored choice. Pressing its button while there is no room widens the window.
+
+**Lifetime.** Every row listens to its EQ's module. `beforeNodesRemoved` and `beforeAnyNodeRemoved` make every row let go,
+whichever nodes go, and `graphSettled()` binds them again. A row also holds its `Node::Ptr`, so a removal route that
+forgets the call still frees nothing a row listens to.
 
 ### EQ window sizes and hints
 

@@ -224,6 +224,8 @@ CompareChannels findCompareChannels(juce::AudioProcessorGraph& graph, const Time
             result.editedName = column.name;
         if (onMaster && column.kind == MixerColumn::Kind::Master)
             result.editedName = column.name;
+        if (downstream.count(column.nodeId) != 0 && editedStrips.count(column.nodeId) == 0 && column.uuid.isNotEmpty())
+            result.playsInto.push_back(column.uuid);
         if (column.kind != MixerColumn::Kind::Strip || downstream.count(column.nodeId) != 0 || column.uuid.isEmpty())
             continue;
         result.tracks.push_back({CompareRow::Kind::Track, column.uuid, column.name, column.colour, {column.uuid}});

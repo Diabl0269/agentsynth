@@ -1,0 +1,38 @@
+# FRO3241: an EQ that is listed but not edited is deleted while the window is open; its track then offers Add EQ. With
+# the last EQ gone the window stays and says how to add one, and Add EQ puts one on a track and edits it.
+record: true
+save_project: all-eqs-list-delete
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - expect: {id: "allEqsRow:Oscillator 2 > Edit Oscillator 2", exists: true, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100}
+  - key: {keys: delete}
+  - wait: {settleMs: 1000}
+  - expect: {id: "card:Parametric EQ 2", exists: false, within_ms: 3000}
+  - expect: {id: "allEqsRow:Oscillator > Editing Oscillator", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Oscillator 2 > Edit Oscillator 2", exists: false, within_ms: 3000}
+  - mark: {check: 1, name: a-listed-eq-deleted}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1000}
+  - expect: {id: "allEqsRow:Oscillator 2 > Edit Oscillator 2", exists: true, within_ms: 3000}
+  - mark: {check: 2, name: and-back}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100}
+  - key: {keys: delete}
+  - wait: {settleMs: 1000}
+  - expect: {id: "card:Parametric EQ 2", exists: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ", x: 6, y: 100}
+  - key: {keys: delete}
+  - wait: {settleMs: 1000}
+  - expect: {id: "card:Parametric EQ", exists: false, within_ms: 3000}
+  - expect: {id: "eqWindowCurve", exists: false, within_ms: 3000}
+  - expect: {id: "allEqsEmpty", contains: {text: "Add EQ"}}
+  - mark: {check: 3, name: no-eq-left}
+  - click: {id: "allEqsRow:Oscillator 2 > Add EQ to Oscillator 2"}
+  - wait: {settleMs: 1000}
+  - expect: {id: "eqWindowCurve", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Oscillator 2 > Editing Oscillator 2", exists: true, within_ms: 3000}
+  - mark: {check: 4, name: added-from-the-list}

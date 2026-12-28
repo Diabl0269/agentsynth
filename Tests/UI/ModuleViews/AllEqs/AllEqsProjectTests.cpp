@@ -1,60 +1,10 @@
 // AllEqsProjectTests.cpp -- the All EQs window in the whole app: closed by another project and by
 // the app going away; and, where a real window can open, where the keyboard is.
 
-#include "../../../TestWait.h"
-#include "../../../fixtures/saved-project/SavedProjectFixture.h"
-#include "../../Layout/NativeWindowTestGuard.h"
-#include "AI/AIStateMapper/AIStateMapper.h"
-#include "MainComponent/MainComponent.h"
-#include "Modules/FX/ParametricEQModule.h"
-#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
-#include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
-#include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
+#include "AllEqsAppRig.h"
 #include "UI/ModuleViews/EQWindow.h"
-#include <gtest/gtest.h>
 
-using synth::ui::AllEqsHost;
-using synth::ui::AllEqsWindow;
-
-namespace {
-
-/** The app with two audio tracks, each with an EQ on its channel. */
-struct AppRig {
-    std::unique_ptr<MainComponent> app;
-
-    explicit AppRig(bool native = false) {
-        AllEqsHost::setCreatesNativeWindowsForTest(native);
-        app = std::make_unique<MainComponent>(std::make_unique<synth::test::SavedProjectFixtureProvider>());
-        app->setSize(1400, 900);
-        app->getAudioEngine().suspendDeviceCallback();
-        app->newPatchForTest();
-        app->simulateAddAudioTrackClick();
-        app->simulateAddAudioTrackClick();
-        synth::test::flushMessageQueue();
-    }
-    ~AppRig() {
-        app.reset();
-        AllEqsHost::setCreatesNativeWindowsForTest(true);
-    }
-
-    AllEqsHost& host() { return app->getGraphEditor().getCardKeyboard().getAllEqs(); }
-    juce::AudioProcessorGraph::Node* eq(int i) {
-        for (auto* node : app->getAudioEngine().getGraph().getNodes())
-            if (dynamic_cast<ParametricEQModule*>(node->getProcessor()) != nullptr && i-- == 0)
-                return node;
-        return nullptr;
-    }
-    juce::String uuid(int i) { return synth::AIStateMapper::ensureNodeUuid(eq(i)); }
-    void open(int i) {
-        ASSERT_NE(eq(i), nullptr);
-        host().showEq(uuid(i));
-        synth::test::flushMessageQueue();
-    }
-    juce::Component::SafePointer<AllEqsWindow> window() { return host().getWindow(); }
-};
-
-} // namespace
+using AppRig = synth::test::AllEqsAppRig;
 
 TEST(AllEqsInTheApp, AnotherProjectClosesItAlsoWithASwitchOnItsWay) {
     AppRig rig;

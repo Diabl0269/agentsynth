@@ -60,29 +60,6 @@ void rememberPick(const juce::String& type) {
         recent.remove(recent.size() - 1);
 }
 
-juce::String nodeUuid(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
-    return module != nullptr ? juce::String(module->getNodeUuid()) : juce::String();
-}
-
-juce::AudioProcessorGraph::NodeID nodeWithUuid(juce::AudioProcessorGraph& graph, const juce::String& uuid) {
-    for (auto* node : graph.getNodes())
-        if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
-            if (uuid.isNotEmpty() && juce::String(module->getNodeUuid()) == uuid)
-                return node->nodeID;
-    return {};
-}
-
-// True when `from` cables straight into `to` on a signal edge -- the one place an add can splice in.
-bool cablesInto(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID from,
-                juce::AudioProcessorGraph::NodeID to) {
-    const auto connections = graph.getConnections();
-    return std::any_of(connections.begin(), connections.end(), [&](const auto& c) {
-        return c.source.nodeID == from && c.destination.nodeID == to && isSignalEdge(graph, connections, c);
-    });
-}
-
 } // namespace
 
 const juce::StringArray& MixerInsertList::getAddableModuleTypes() noexcept { return addableModuleTypes(); }
@@ -165,7 +142,7 @@ void MixerInsertList::mouseDown(const juce::MouseEvent& event) {
         else if (row >= 0)
             showRowMenu(row);
         else if (canAddAtEnd())
-            showAddPicker(endTarget(), juce::Rectangle<int>(event.x, event.y, 1, 1));
+            showAddPicker(*endTarget_, juce::Rectangle<int>(event.x, event.y, 1, 1));
         return;
     }
     if (isSplitRow(row))
@@ -450,58 +427,15 @@ void MixerInsertList::removeRow(int rowIndex) {
     });
 }
 
-// An add lands at the end of the chain, between its last top-level row and the strip. A chain whose last top-level
-// row is a split meets the strip on several cables: the add then goes across all of them, so the merged paths run
-// through it.
-bool MixerInsertList::canAddAtEnd() const noexcept {
-    if (!isEditable() || stripNodeId_ == juce::AudioProcessorGraph::NodeID{})
-        return false;
-    for (auto it = entries_.rbegin(); it != entries_.rend(); ++it)
-        if (it->depth == 0)
-            return it->kind == Kind::Module || (it->kind == Kind::Split && endAcrossTarget_.has_value());
-    return isSet(sourceNodeId_) || isEmptyBusChain();
-}
-
-// A bus has no source to add after, so an emptied chain adds straight in front of the strip.
-bool MixerInsertList::isEmptyBusChain() const noexcept {
-    return !isSet(sourceNodeId_) && graph_ != nullptr && synth::isBusStrip(*graph_, stripNodeId_);
-}
-
-MixerInsertList::AddTarget MixerInsertList::endTarget() const {
-    for (auto it = entries_.rbegin(); it != entries_.rend(); ++it)
-        if (it->depth == 0) {
-            if (it->kind == Kind::Split && endAcrossTarget_.has_value())
-                return *endAcrossTarget_;
-            return {it->nodeId, stripNodeId_};
-        }
-    if (isEmptyBusChain()) {
-        AddTarget target(stripNodeId_, stripNodeId_);
-        target.busHead = true;
-        return target;
-    }
-    return {sourceNodeId_, stripNodeId_};
-}
-
 // The node whose cables feed the split's paths: the module on the row above it, or the track source at the top.
 juce::AudioProcessorGraph::NodeID MixerInsertList::forkOfSplit(int splitEntry) const {
     if (graph_ == nullptr || splitEntry < 0 || splitEntry >= (int)entries_.size())
         return {};
-    return nodeWithUuid(*graph_, entries_[(size_t)splitEntry].uuid);
+    return moduleWithUuid(*graph_, entries_[(size_t)splitEntry].uuid);
 }
 
-// Every node of the split's paths, plus its fork (a dry path is the fork's own cable to the merge).
 std::vector<juce::AudioProcessorGraph::NodeID> MixerInsertList::splitRegion(int splitEntry) const {
-    std::vector<juce::AudioProcessorGraph::NodeID> region;
-    const auto push = [&region](juce::AudioProcessorGraph::NodeID id) {
-        if (isSet(id) && std::find(region.begin(), region.end(), id) == region.end())
-            region.push_back(id);
-    };
-    push(forkOfSplit(splitEntry));
-    for (int i = splitEntry + 1; i < subtreeEnd(splitEntry); ++i) {
-        const auto& entry = entries_[(size_t)i];
-        push(entry.kind == Kind::Module ? entry.nodeId : nodeWithUuid(*graph_, entry.uuid));
-    }
-    return region;
+    return nodesOfSplit(*graph_, entries_, splitEntry);
 }
 
 std::optional<MixerInsertList::AddTarget>
@@ -518,35 +452,17 @@ MixerInsertList::beforeSplitTarget(int splitEntry, juce::AudioProcessorGraph::No
 }
 
 std::optional<MixerInsertList::AddTarget> MixerInsertList::afterSplitTarget(int splitEntry) const {
-    if (graph_ == nullptr || splitEntry < 0 || splitEntry >= (int)entries_.size() ||
-        entries_[(size_t)splitEntry].kind != Kind::Split)
-        return std::nullopt;
-    const auto region = splitRegion(splitEntry);
-    const auto exits = synth::liveExitsOf(*graph_, region, stripNodeId_);
-    if (region.empty() || exits.size() != 1) // a split's paths meet at one node
-        return std::nullopt;
-    // The card anchors on a path's last module, the fork only when every path is dry.
-    for (size_t i = 0; i < region.size(); ++i) {
-        const auto node = region[(i + 1) % region.size()];
-        if (cablesInto(*graph_, node, exits.front())) {
-            AddTarget target(node, exits.front());
-            target.behindPaths = true;
-            target.acrossPredecessors = region;
-            target.acrossSuccessors = exits;
-            return target;
-        }
-    }
-    return std::nullopt;
+    return graph_ != nullptr ? addAfterSplit(*graph_, entries_, splitEntry, stripNodeId_) : std::nullopt;
 }
 
 void MixerInsertList::addModule(const juce::String& moduleTypeName) {
     if (canAddAtEnd())
-        addModuleAt(moduleTypeName, endTarget());
+        addModuleAt(moduleTypeName, *endTarget_);
 }
 
 void MixerInsertList::activateAddRow() {
     if (hasAddRow())
-        showAddPicker(endTarget(), getRowBounds(getAddRowIndex()));
+        showAddPicker(*endTarget_, getRowBounds(getAddRowIndex()));
 }
 
 // The line between two rows offers an add when the two share a cable: two neighbouring modules on the same path, or
@@ -623,7 +539,7 @@ std::optional<MixerInsertList::AddTarget> MixerInsertList::pathAddTarget(int row
     // A dry path: the fork cables straight into the merge.
     const auto fork = forkOfSplit(entryIndex);
     const auto exits = synth::liveExitsOf(*graph_, splitRegion(entryIndex), stripNodeId_);
-    if (!isSet(fork) || exits.size() != 1 || !cablesInto(*graph_, fork, exits.front()))
+    if (!isSet(fork) || exits.size() != 1 || !cablesStraightInto(*graph_, fork, exits.front()))
         return std::nullopt;
     return AddTarget{fork, exits.front()};
 }
@@ -690,45 +606,21 @@ void MixerInsertList::addModuleAndFocus(const juce::String& moduleTypeName, AddT
 }
 
 void MixerInsertList::addModuleAt(const juce::String& moduleTypeName, AddTarget target) {
-    if (graph_ == nullptr || undoManager_ == nullptr || macros_ == nullptr || graphEditor_ == nullptr || !isEditable())
+    if (graph_ == nullptr || undoManager_ == nullptr || macros_ == nullptr || graphEditor_ == nullptr)
         return;
-    const auto predecessor = target.predecessor;
-    const auto successor = isSet(target.successor)
-                               ? target.successor
-                               : synth::soleSignalNeighbour(*graph_, predecessor, false, stripNodeId_);
-    if (!isSet(predecessor) || !isSet(successor) ||
-        (!target.busHead && !target.isAcross() && !cablesInto(*graph_, predecessor, successor)))
-        return;
-    const auto neighbourUuid =
-        nodeUuid(*graph_, target.busHead ? stripNodeId_ : (predecessor == sourceNodeId_ ? successor : predecessor));
-    rememberPick(moduleTypeName);
     juce::Component::SafePointer<MixerInsertList> alive(this); // the edit can rebuild the mixer, as in mutateAndNotify
-    const auto added = synth::insertModuleAfterNode(
-        *graphEditor_, *undoManager_, *macros_, moduleTypeName, predecessor,
-        [this, predecessor, successor, neighbourUuid, target](juce::AudioProcessorGraph::NodeID node) {
-            const bool spliced = target.busHead      ? synth::spliceInBusHead(*graph_, stripNodeId_, node)
-                                 : target.isAcross() ? synth::spliceInInsertAcross(*graph_, target.acrossPredecessors,
-                                                                                   target.acrossSuccessors, node)
-                                                     : synth::spliceInInsert(*graph_, predecessor, successor, node);
-            if (!spliced)
-                return false;
-            const auto uuid = nodeUuid(*graph_, node);
-            if (macros_->findByMember(uuid) == nullptr)
-                if (const auto* neighbourMacro = macros_->findByMember(neighbourUuid))
-                    macros_->addMember(neighbourMacro->id, uuid);
-            // Told here, not after the edit: the edit's own graph change can rebuild the mixer and free this list.
-            if (std::exchange(focusNewRow_, false) && onModuleAdded)
-                onModuleAdded(node);
-            return true;
-        },
-        // The first insert of an empty bus feeds the strip, so its card trades places with the strip's card and the
-        // signal reads left to right on the canvas. Captures no `this`: the edit can rebuild the mixer.
-        [editor = graphEditor_, strip = stripNodeId_,
-         busHead = target.busHead](juce::AudioProcessorGraph::NodeID node) {
-            if (busHead)
-                synth::followReorderOnCanvas(*editor, {strip, node}, {node, strip});
-        });
-    if (isSet(added) && alive != nullptr && onMutated)
+    const auto type = moduleTypeName;                          // it may live in the list
+    const auto added = addToChain(*graphEditor_, *undoManager_, *macros_, chain(), type, target,
+                                  [this](juce::AudioProcessorGraph::NodeID node) {
+                                      // Told here, not after the edit: the edit's own graph change can rebuild the
+                                      // mixer and free this list.
+                                      if (std::exchange(focusNewRow_, false) && onModuleAdded)
+                                          onModuleAdded(node);
+                                  });
+    if (!isSet(added))
+        return;
+    rememberPick(type);
+    if (alive != nullptr && onMutated)
         onMutated();
 }
 

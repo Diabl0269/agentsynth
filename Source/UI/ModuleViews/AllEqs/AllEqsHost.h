@@ -2,6 +2,7 @@
 // (docs/layout/visualizers.md#the-all-eqs-window). Every way to open an EQ comes here.
 #pragma once
 
+#include "AllEqsTrackList.h"
 #include "AppUndoManager.h"
 #include "EqBodyState.h"
 #include <functional>
@@ -18,14 +19,18 @@ class GraphEditor;
 namespace synth::ui {
 
 class AllEqsWindow;
+class EqCompareSource;
 
 /** The strips compared with the edited EQ, in the order they were ticked. */
 using EqTicks = std::vector<juce::String>;
 
 /** Message thread only. The window is not modal, so anything can happen to the project behind it. The edited EQ is
  *  remembered by its node uuid: an edit that rebuilds the graph puts the same EQ back, and only an EQ that is really
- *  gone moves the window to another. */
-class AllEqsHost : private juce::AsyncUpdater {
+ *  gone moves the window to another, or empties it when there is none. */
+class AllEqsHost
+    : private juce::AsyncUpdater
+    , private juce::ChangeListener
+    , private EqTrackListHost {
 public:
     AllEqsHost(GraphEditor& editor, CanvasCardKeyboard& keys, AppUndoManager* undo);
     ~AllEqsHost() override;
@@ -47,17 +52,14 @@ public:
     /** The same when it is not known which nodes go. */
     void beforeAnyNodeRemoved();
     /** The graph is whole again. The same module: nothing changes. The same EQ with a new module: a new body in the
-     *  same state. No such EQ: another one, or the window closes. */
+     *  same state. No such EQ: the next one down the list, or none. */
     void graphSettled();
 
     /** Re-skins an open window after a theme change, which only reaches the main one. */
     void refreshTheme();
 
-    /** Picks the EQ to go to when the edited one is gone; empty closes the window. Unset: the first EQ of the graph. */
-    std::function<juce::String(const juce::String& goneUuid)> pickNeighbour;
-
     const EqTicks& getTicks() const noexcept { return *ticks_; }
-    /** The edited EQ's node uuid; empty while the window is closed. */
+    /** The edited EQ's node uuid; empty while the window is closed or has no EQ to show. */
     juce::String getEditedEq() const;
 
     /** The open window; null when there is none or it is fading out. */
@@ -71,11 +73,23 @@ private:
     using Node = juce::AudioProcessorGraph::Node;
 
     void handleAsyncUpdate() override;
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+
+    // ---- AllEqsHostList.cpp ----
+    EqDirectory directory() override;
+    Node::Ptr eqNode(const juce::String& eq) override;
+    juce::String editedEq() override;
+    void editEq(const juce::String& eq) override;
+    void addEq(const juce::String& strip) override;
+    void toggleEq(const juce::String& eq) override;
+    void refreshList();
+
     Node* findEq(const juce::String& uuid) const;
-    juce::String neighbourOf(const juce::String& uuid) const;
+    Node* neighbourOf(const juce::String& uuid);
     std::unique_ptr<EQWindow> makeBody(Node& node);
     void open(Node& node);
-    void replaceBody(Node& node, const EqBodyState& state);
+    void replaceBody(Node* node, const EqBodyState& state);
+    void followProject(bool follow);
     void linkToCard(EQWindow& body, const Node& node) const;
     bool relayKey(const juce::KeyPress& key) const;
     void gesture(bool begins);
@@ -87,6 +101,8 @@ private:
     juce::ApplicationProperties* settings_ = nullptr;
     juce::Component::SafePointer<AllEqsWindow> window_; // it deletes itself when it closes
     juce::String pending_;
+    juce::String lastEdited_;                      // an undo that brings it back into an empty window shows it again
+    juce::WeakReference<EqCompareSource> project_; // the one listened to
     std::shared_ptr<EqTicks> ticks_ = std::make_shared<EqTicks>(); // the list popover can outlive a body by its fade
     AppUndoManager::Gesture gesture_;
 

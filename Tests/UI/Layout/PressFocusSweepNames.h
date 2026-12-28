@@ -29,6 +29,7 @@ inline constexpr const char* kRows[] = {
     "mixer EQ row",
     "mixer output row",
     "mixer loudness cell",
+    "all EQs row",
     "mixer channel row",
     "mixer channel eye",
     "library row",

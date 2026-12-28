@@ -229,15 +229,36 @@ TEST_F(AllEqs, AnEqWithANewModuleIsShownAgainAsItWas) {
     EXPECT_FALSE(host().getBody()->getCurve().getShowSpectrum());
 }
 
-TEST_F(AllEqs, DeletingTheEditedEqsCardMovesToAnotherEqThenCloses) {
+TEST_F(AllEqs, DeletingTheEditedEqsCardMovesToAnotherEqThenStaysEmpty) {
     openFromCard(a);
     canvas->editor.requestDeleteModule(a);
     ASSERT_NE(host().getWindow(), nullptr);
     EXPECT_EQ(host().getEditedEq(), uuid(b));
     canvas->editor.requestDeleteModule(b);
-    EXPECT_EQ(host().getWindow(), nullptr);
+    ASSERT_NE(host().getWindow(), nullptr) << "it can still add one";
+    EXPECT_EQ(host().getBody(), nullptr);
+    EXPECT_TRUE(host().getEditedEq().isEmpty());
+    EXPECT_TRUE(host().getWindow()->getShell().getEmptyText().isNotEmpty());
+    EXPECT_TRUE(dispatchKey(*host().getWindow(), host().getWindow()->getShell(), kEscape));
     synth::test::flushMessageQueue();
-    EXPECT_EQ(openAllEqsWindows(), 0);
+    EXPECT_EQ(openAllEqsWindows(), 0) << "Escape closes it empty too";
+}
+
+TEST_F(AllEqs, ATickInTheListAndInTheCompareButtonsListIsOneTick) {
+    auto source = std::make_unique<synth::test::FakeEqCompareSource>();
+    source->add("Kick");
+    canvas->editor.getCardKeyboard().setEqCompareSource(std::move(source));
+    for (const auto id : {a, b}) { // also with the body of a switch
+        openFromCard(id);
+        auto& model = host().getBody()->getCompare()->getModel();
+        auto& box = host().getWindow()->getShell().getList().getPlayingRow().getTickBox();
+        EXPECT_FALSE(box.isEnabled()) << "nothing plays with it";
+        model.toggle({"Kick"});
+        EXPECT_EQ(host().getTicks(), (synth::ui::EqTicks{"Kick"}));
+        model.untick({"Kick"});
+        EXPECT_TRUE(host().getTicks().empty());
+    }
+    host().close();
 }
 
 TEST_F(AllEqs, AnUndoThatRemovesTheEditedEqMovesToAnother) {
@@ -352,7 +373,8 @@ TEST_F(AllEqs, TheWindowOpensWhereItWasLeft) {
     host().setApp(nullptr, &settings);
 
     openFromCard(a);
-    EXPECT_EQ(host().getWindow()->getShell().getBounds().getWidth(), synth::ui::AllEqsShell::kWidth);
+    EXPECT_EQ(host().getWindow()->getShell().getWidth(),
+              synth::ui::AllEqsShell::kBodyWidth + synth::ui::AllEqsTrackList::kWidth);
     const juce::Rectangle<int> left(60, 70, 900, 560);
     host().getWindow()->setBounds(left);
     host().close();

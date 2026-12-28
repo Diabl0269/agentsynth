@@ -1,45 +1,23 @@
-// AllEqsWindow.cpp -- the shell's layout, its remembered place and its close.
+// AllEqsWindow.cpp -- its remembered place and its close.
 #include "AllEqsWindow.h"
 #include "MainWindowPlacement.h"
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
 #include "UI/Layout/PopupMotion.h"
-#include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 
-AllEqsShell::AllEqsShell() { setSize(kWidth, kHeight); }
-
-AllEqsShell::~AllEqsShell() { setBody(nullptr, nullptr); }
-
-void AllEqsShell::setBody(std::unique_ptr<EQWindow> body, juce::AudioProcessorGraph::Node::Ptr node) {
-    body_.reset();
-    node_ = std::move(node);
-    body_ = std::move(body);
-    if (body_ == nullptr)
-        return;
-    addAndMakeVisible(*body_);
-    resized();
-}
-
-// The body fills the window for now. A toolbar takes its strip off the top, the EQ list its column off the left and
-// the line above the curve its row, in that order, before the body gets the rest.
-void AllEqsShell::resized() {
-    const auto area = getLocalBounds();
-    if (body_ != nullptr)
-        body_->setBounds(area);
-}
-
-AllEqsWindow::AllEqsWindow(juce::ApplicationProperties* settings, juce::Component& centreOn, bool onDesktop)
+AllEqsWindow::AllEqsWindow(EqTrackListHost& list, juce::ApplicationProperties* settings, juce::Component& centreOn,
+                           bool onDesktop)
     : juce::DialogWindow(kTitle, juce::Colours::darkgrey, /*escapeKeyTriggersCloseButton*/ false, onDesktop)
     , settings_(settings)
-    , shell_(new AllEqsShell()) {
+    , shell_(new AllEqsShell(list, settings != nullptr ? settings->getUserSettings() : nullptr)) {
     // The app's own look, never the default one: in the plugin the default belongs to the host.
     setLookAndFeel(&centreOn.getLookAndFeel());
     setContentOwned(shell_, /*resizeToFit*/ true);
     setResizable(true, false);
     setUsingNativeTitleBar(true);
-    setResizeLimits(EQWindow::kMinWidth, EQWindow::kMinHeight, 4000, 4000);
+    setResizeLimits(AllEqsShell::kMinWidth, AllEqsShell::kMinHeight, 4000, 4000);
     placeOn(centreOn);
 }
 

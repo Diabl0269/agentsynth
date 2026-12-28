@@ -18,6 +18,14 @@ juce::Point<float> tickLook(EQCompareModel::Tick tick) {
 }
 } // namespace
 
+void paintTickMark(juce::Graphics& g, juce::Rectangle<float> area) {
+    juce::Path tick;
+    tick.startNewSubPath(area.getX() + 1.0f, area.getCentreY() + 0.5f);
+    tick.lineTo(area.getX() + 4.5f, area.getBottom() - 1.0f);
+    tick.lineTo(area.getRight() - 1.0f, area.getY() + 1.0f);
+    g.strokePath(tick, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
 EQCompareRow::EQCompareRow() {
     setClickingTogglesState(true); // the arrows tick and untick it like any check box
     setWantsKeyboardFocus(true);
@@ -83,12 +91,8 @@ void EQCompareRow::paintButton(juce::Graphics& g, bool highlighted, bool) {
 
     const auto ease = tickEase_.drawnAt(0, tickLook(tick_));
     if (ease.x > 0.0f) {
-        juce::Path tick;
-        tick.startNewSubPath(tickArea.getX() + 1.0f, tickArea.getCentreY() + 0.5f);
-        tick.lineTo(tickArea.getX() + 4.5f, tickArea.getBottom() - 1.0f);
-        tick.lineTo(tickArea.getRight() - 1.0f, tickArea.getY() + 1.0f);
         g.setColour(colors.accent.withMultipliedAlpha(ease.x));
-        g.strokePath(tick, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        paintTickMark(g, tickArea);
     }
     if (ease.y > 0.0f) {
         g.setColour(colors.accent.withMultipliedAlpha(ease.y));
