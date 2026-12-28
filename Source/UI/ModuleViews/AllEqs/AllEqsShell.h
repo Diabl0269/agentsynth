@@ -2,8 +2,8 @@
 // list and one EQ's body.
 #pragma once
 
-#include "AllEqsTrackList.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/SidePane/SidePane.h"
 #include "UI/Layout/SidePane/SidePaneToggleButton.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -13,6 +13,9 @@
 class EQWindow;
 
 namespace synth::ui {
+
+class AllEqsTrackList;
+class EqTrackListHost;
 
 /** The strip along the top, with the button that shows and hides the list. */
 class AllEqsToolbar : public juce::Component {
@@ -46,7 +49,7 @@ public:
     EQWindow* getBody() const noexcept { return body_.get(); }
     juce::AudioProcessorGraph::Node* getNode() const noexcept { return node_.get(); }
 
-    AllEqsTrackList& getList() noexcept { return list_; }
+    AllEqsTrackList& getList() noexcept { return *list_; }
     SidePane& getListPane() noexcept { return pane_; }
     AllEqsToolbar& getToolbar() noexcept { return toolbar_; }
     /** What stands in the body's place; empty while there is a body. */
@@ -66,7 +69,7 @@ private:
     void makeRoomForList();
     void refreshEmptyText();
 
-    AllEqsTrackList list_;
+    std::unique_ptr<AllEqsTrackList> list_;
     SidePane pane_; // after the list it shows
     AllEqsToolbar toolbar_{pane_};
     juce::Label empty_;

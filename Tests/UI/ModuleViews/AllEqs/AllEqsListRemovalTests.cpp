@@ -10,6 +10,7 @@
 #include "UI/Mixer/MixerEqThumbnail.h"
 #include "UI/Mixer/MixerInsertList/MixerInsertList.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 
 namespace {

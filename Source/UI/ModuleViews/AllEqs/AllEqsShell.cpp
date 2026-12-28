@@ -1,5 +1,6 @@
 // AllEqsShell.cpp -- the window's layout: when the list has room, and what shows when there is no EQ.
 #include "AllEqsShell.h"
+#include "AllEqsTrackList.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -38,14 +39,14 @@ void AllEqsToolbar::paint(juce::Graphics& g) {
 }
 
 AllEqsShell::AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings)
-    : list_(host) {
+    : list_(std::make_unique<AllEqsTrackList>(host)) {
     empty_.setComponentID("allEqsEmpty");
     empty_.setJustificationType(juce::Justification::centred);
     empty_.setFont(synth::theme::AppLookAndFeel::uiFont(13.0f));
     empty_.setInterceptsMouseClicks(false, false);
     addChildComponent(empty_);
     pane_.setFixedWidth(AllEqsTrackList::kWidth);
-    pane_.setContent(&list_);
+    pane_.setContent(list_.get());
     pane_.setPersistence(settings, kSettingsKey);
     pane_.onOccupiedWidthChanged = [this] {
         refreshEmptyText();
@@ -64,7 +65,7 @@ AllEqsShell::~AllEqsShell() {
 
 void AllEqsShell::setBody(std::unique_ptr<EQWindow> body, juce::AudioProcessorGraph::Node::Ptr node) {
     const bool wasEmpty = emptyShown_.progress() > 0.0f;
-    list_.followCompare(nullptr); // the model is the body's
+    list_->followCompare(nullptr); // the model is the body's
     bodyShown_.reset();
     body_.reset();
     node_ = std::move(node);
@@ -74,7 +75,7 @@ void AllEqsShell::setBody(std::unique_ptr<EQWindow> body, juce::AudioProcessorGr
     if (body_ == nullptr)
         return;
     if (auto* compare = body_->getCompare())
-        list_.followCompare(&compare->getModel());
+        list_->followCompare(&compare->getModel());
     addAndMakeVisible(*body_);
     body_->toBack(); // the list slides over it
     resized();

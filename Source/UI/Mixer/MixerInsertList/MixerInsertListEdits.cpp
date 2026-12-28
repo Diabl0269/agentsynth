@@ -8,6 +8,7 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerSends/MixerBusHead.h"
 #include "Mixer/MixerSends/MixerSends.h"
+#include "MixerChainAdd.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/CardRemovalAnimation.h"

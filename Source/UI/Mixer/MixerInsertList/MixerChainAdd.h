@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Mixer/MixerModel/MixerModel.h"
+#include "MixerInsertList.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <optional>
@@ -12,26 +13,6 @@ class AppUndoManager;
 class GraphEditor;
 
 namespace synth::ui {
-
-/** Where an add lands: between `predecessor` and `successor` (an invalid successor means `predecessor`'s single
- *  signal successor). Next to a split the add goes across every path at once: `acrossPredecessors` and
- *  `acrossSuccessors` then list every node whose cables the new module is spliced into (`predecessor` and
- *  `successor` stay one representative pair, the anchor of the card and of the macro). */
-struct MixerAddTarget {
-    MixerAddTarget() = default;
-    MixerAddTarget(juce::AudioProcessorGraph::NodeID predecessorIn, juce::AudioProcessorGraph::NodeID successorIn)
-        : predecessor(predecessorIn)
-        , successor(successorIn) {}
-    juce::AudioProcessorGraph::NodeID predecessor;
-    juce::AudioProcessorGraph::NodeID successor;
-    std::vector<juce::AudioProcessorGraph::NodeID> acrossPredecessors;
-    std::vector<juce::AudioProcessorGraph::NodeID> acrossSuccessors;
-    /** True for the add behind a split's paths, false for the one in front of them. */
-    bool behindPaths = false;
-    /** True for the first add into a bus's empty chain: it takes over the sends landing on the strip. */
-    bool busHead = false;
-    bool isAcross() const noexcept { return !acrossPredecessors.empty() && !acrossSuccessors.empty(); }
-};
 
 /** The modules of a channel in signal order, the node ahead of the first (invalid when there is none) and the one the
  *  last feeds: the strip, or on the master what follows its chain. */

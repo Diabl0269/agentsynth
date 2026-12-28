@@ -6,7 +6,6 @@
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "MainComponent/MainComponent.h"
-#include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ModuleBase.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -51,22 +50,6 @@ struct AllEqsAppRig {
     }
     juce::Component::SafePointer<synth::ui::AllEqsWindow> window() { return host().getWindow(); }
     juce::String trackName(int i) { return app->getTimelineDoc().getTracks()[(size_t)i].name; }
-    /** Takes track `i`'s EQ out of its channel the way the Mixer does, so the chain closes up behind it. */
-    void removeEqFromMixer(int i) {
-        auto& editor = app->getGraphEditor();
-        auto& graph = app->getAudioEngine().getGraph();
-        const auto name = trackName(i);
-        const auto snapshot = synth::buildMixerSnapshot(graph, app->getTimelineDoc(), editor.getMacros());
-        for (const auto& column : snapshot.columns)
-            for (const auto& entry : column.inserts)
-                if (const auto* node = graph.getNodeForId(entry.nodeId);
-                    column.name == name && node != nullptr && isEq(*node)) {
-                    ASSERT_TRUE(synth::spliceOutInsert(graph, entry.nodeId, column.nodeId));
-                    editor.requestDeleteModule(entry.nodeId);
-                    return;
-                }
-        FAIL() << "no EQ on " << name;
-    }
     static bool isEq(const juce::AudioProcessorGraph::Node& node) {
         const auto* module = dynamic_cast<const ModuleBase*>(node.getProcessor());
         return module != nullptr && module->getModuleType() == ModuleType::ParametricEQ;

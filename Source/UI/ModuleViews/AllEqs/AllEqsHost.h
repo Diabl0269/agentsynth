@@ -2,9 +2,9 @@
 // (docs/layout/visualizers.md#the-all-eqs-window). Every way to open an EQ comes here.
 #pragma once
 
-#include "AllEqsTrackList.h"
 #include "AppUndoManager.h"
 #include "EqBodyState.h"
+#include "EqTrackListHost.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>

@@ -3,6 +3,7 @@
 #include "MixerInsertList.h"
 
 #include "AppUndoManager.h"
+#include "MixerChainAdd.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -481,6 +482,8 @@ void MixerInsertList::rebuildRowAccessibilityProxies() {
         rowProxies_.push_back(std::move(proxy));
     }
 }
+
+MixerChain MixerInsertList::chain() const { return {entries_, sourceNodeId_, stripNodeId_, isEditable()}; }
 
 // What a screen reader says for the "+ Insert" row: after a trailing split it says the add goes behind the paths.
 juce::String MixerInsertList::addRowName() const {

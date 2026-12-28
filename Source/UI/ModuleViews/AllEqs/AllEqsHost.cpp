@@ -1,5 +1,6 @@
 // AllEqsHost.cpp -- opening, switching and following the graph.
 #include "AllEqsHost.h"
+#include "AllEqsTrackList.h"
 #include "AllEqsWindow.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainWindowPlacement.h"

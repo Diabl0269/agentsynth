@@ -2,9 +2,9 @@
 // EQ to edit and which channels to see behind it.
 #pragma once
 
+#include "EqTrackListHost.h"
 #include "EqTrackListRow.h"
 #include "UI/Layout/SidePane/SidePane.h"
-#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -13,19 +13,6 @@ namespace synth::ui {
 
 class KeyedRows;
 class SearchPillField;
-
-/** What the list asks of its window, by uuid. An edit it asks for may rebuild the graph before it returns. */
-class EqTrackListHost {
-public:
-    virtual ~EqTrackListHost() = default;
-    virtual EqDirectory directory() = 0;
-    virtual juce::AudioProcessorGraph::Node::Ptr eqNode(const juce::String& eq) = 0;
-    /** Empty when no EQ is edited. */
-    virtual juce::String editedEq() = 0;
-    virtual void editEq(const juce::String& eq) = 0;
-    virtual void addEq(const juce::String& strip) = 0;
-    virtual void toggleEq(const juce::String& eq) = 0;
-};
 
 /** Message thread only. Rows live by key, so a change of the project moves and fades them and keeps the cursor. */
 class AllEqsTrackList

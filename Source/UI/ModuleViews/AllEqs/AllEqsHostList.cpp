@@ -1,7 +1,9 @@
 // AllEqsHostList.cpp -- what the EQ list shows and the edits it asks for.
 #include "AllEqsHost.h"
+#include "AllEqsTrackList.h"
 #include "AllEqsWindow.h"
 #include "AudioEngine/AudioEngine.h"
+#include "EqDirectory.h"
 #include "MacroSet.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ModuleBase.h"

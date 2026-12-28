@@ -12,6 +12,7 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include <gtest/gtest.h>

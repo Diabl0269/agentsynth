@@ -2,7 +2,6 @@
 
 #include "MacroSet.h"
 #include "Mixer/MixerModel/MixerModel.h"
-#include "MixerChainAdd.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListPlan.h"
 #include "UI/Layout/ReorderDrag/ReorderDragSession.h"
 #include "UI/Layout/UIAnimation.h"
@@ -19,7 +18,28 @@ class GraphEditor;
 
 namespace synth::ui {
 class ModMatrixPicker;
-}
+struct MixerChain;
+
+/** Where an add lands: between `predecessor` and `successor` (an invalid successor means `predecessor`'s single
+ *  signal successor). Next to a split the add goes across every path at once: `acrossPredecessors` and
+ *  `acrossSuccessors` then list every node whose cables the new module is spliced into (`predecessor` and
+ *  `successor` stay one representative pair, the anchor of the card and of the macro). */
+struct MixerAddTarget {
+    MixerAddTarget() = default;
+    MixerAddTarget(juce::AudioProcessorGraph::NodeID predecessorIn, juce::AudioProcessorGraph::NodeID successorIn)
+        : predecessor(predecessorIn)
+        , successor(successorIn) {}
+    juce::AudioProcessorGraph::NodeID predecessor;
+    juce::AudioProcessorGraph::NodeID successor;
+    std::vector<juce::AudioProcessorGraph::NodeID> acrossPredecessors;
+    std::vector<juce::AudioProcessorGraph::NodeID> acrossSuccessors;
+    /** True for the add behind a split's paths, false for the one in front of them. */
+    bool behindPaths = false;
+    /** True for the first add into a bus's empty chain: it takes over the sends landing on the strip. */
+    bool busHead = false;
+    bool isAcross() const noexcept { return !acrossPredecessors.empty() && !acrossSuccessors.empty(); }
+};
+} // namespace synth::ui
 
 // MixerInsertList.h (docs/mixer/mixer.md#inserts-in-a-free-form-graph): a column's module list.
 // The Master column owns one too -- there the "source" is Master's own node and the "strip" end is the
@@ -365,7 +385,7 @@ private:
     void pressFromButton(int rowIndex);
     std::vector<int> bypassableEntries(int rowIndex) const;
     bool canAddAtEnd() const noexcept { return endTarget_.has_value(); }
-    MixerChain chain() const { return {entries_, sourceNodeId_, stripNodeId_, isEditable()}; }
+    MixerChain chain() const;
     juce::String addRowName() const;
     /** The add in front of every path of the split at entry `splitEntry` (the fork feeds `node`, `node` feeds each
      *  path), or after them (each path's end feeds `node`, `node` feeds the merge). Empty when a cable is missing. */

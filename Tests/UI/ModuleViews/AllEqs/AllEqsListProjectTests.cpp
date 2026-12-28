@@ -2,7 +2,9 @@
 // makes, what it does when the project changes under it, and its place in the window.
 
 #include "AllEqsAppRig.h"
+#include "Mixer/MixerModel/MixerModel.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
+#include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 
 namespace {
 using synth::test::AllEqsAppRig;
@@ -22,6 +24,23 @@ synth::ui::EqTrackListRow* rowNamed(AllEqsTrackList& list, const juce::String& n
 void click(juce::Button& button) {
     button.triggerClick();
     synth::test::flushMessageQueue();
+}
+
+/** Takes track `i`'s EQ out of its channel the way the Mixer does, so the chain closes up behind it. */
+void removeEqFromMixer(AllEqsAppRig& rig, int i) {
+    auto& editor = rig.app->getGraphEditor();
+    auto& graph = rig.app->getAudioEngine().getGraph();
+    const auto name = rig.trackName(i);
+    const auto snapshot = synth::buildMixerSnapshot(graph, rig.app->getTimelineDoc(), editor.getMacros());
+    for (const auto& column : snapshot.columns)
+        for (const auto& entry : column.inserts)
+            if (const auto* node = graph.getNodeForId(entry.nodeId);
+                column.name == name && node != nullptr && AllEqsAppRig::isEq(*node)) {
+                ASSERT_TRUE(synth::spliceOutInsert(graph, entry.nodeId, column.nodeId));
+                editor.requestDeleteModule(entry.nodeId);
+                return;
+            }
+    FAIL() << "no EQ on " << name;
 }
 } // namespace
 
@@ -55,7 +74,7 @@ TEST(AllEqsListInTheApp, ThePowerOfARowIsOneUndoStep) {
 
 TEST(AllEqsListInTheApp, AddEqPutsOneOnTheTrackEditsItAndUndoesInOneStep) {
     AllEqsAppRig rig;
-    rig.removeEqFromMixer(1);
+    removeEqFromMixer(rig, 1);
     rig.open(0);
     const auto first = rig.host().getEditedEq();
     auto* row = rowNamed(listOf(rig), rig.trackName(1));
