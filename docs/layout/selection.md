@@ -4,21 +4,36 @@ Multi-select on the patch canvas: which gesture selects what, the headless `Sele
 it, and how a group of cards moves as one rigid body. What a selection can then be turned into is
 [snippets-clipboard](snippets-clipboard.md) and [macro-cards](macro-cards.md).
 
+## One rule for every editor
+
+**Where a plain drag is free, it draws the selection box. Where a plain drag already does something else (pans or
+paints), Cmd (Ctrl off the Mac) draws it.**
+
+| Editor | Draws the box | Adds to the selection |
+|---|---|---|
+| Module canvas, controller surface | **Cmd** + drag (a plain drag pans) | **Cmd + Shift** + drag |
+| Drum grid | **Cmd** + drag (a plain drag paints; Shift on a press stays the accent) | **Cmd + Shift** + drag |
+| Piano roll, timeline clips, automation lanes, curve, morph and EQ editors | plain drag on empty space | **Shift** or **Cmd** + drag |
+
+**Cmd-click** picks or drops one item in every one of them; Shift-click keeps its meaning (a module or macro toggles
+on the canvas, a control is added on the surface). A new selectable editor follows the rule and adds an adapter to
+`Tests/UI/MultiSelectGestureTests.cpp`, which runs these gestures with real mouse events on all of them.
+
 ## The gesture table
 
-Drag on empty canvas already meant **pan**, and that predates selection. Rebinding it to
-marquee-select (the Figma/Blender/VCV convention) would have retrained every existing pan habit, so
-the marquee is gated behind **Shift** instead and pan is untouched.
+Drag on empty canvas already meant **pan**, and that predates selection. Rebinding it to marquee-select (the
+Figma/Blender/VCV convention) would have retrained every pan habit, so the box takes a modifier: **Cmd**, the same
+key the drum grid uses, where Shift on a press already paints an accent.
 
 | Gesture | Result |
 |---|---|
-| Drag on empty canvas | Pan — unchanged |
-| **Shift** + drag on empty canvas | Marquee-select, *replacing* the selection |
-| **Cmd/Ctrl + Shift** + drag | Marquee-select, *adding* to the selection |
+| Drag on empty canvas (Shift held or not) | Pan |
+| **Cmd** + drag on empty canvas, inside an open macro too | Marquee-select, *replacing* the selection |
+| **Cmd + Shift** + drag | Marquee-select, *adding* to the selection |
 | Click a module body | Select just that module — also when it was one of several selected: the group is kept while the button is down so a drag moves it, and a click with no movement collapses the selection onto the clicked module on release |
 | **Shift** + click a module | Toggle that module's membership (does **not** start a drag) |
-| **Shift** + click a folded macro card, an open macro's name chip, or an open macro's empty space | Toggle the whole macro in the selection, so several macros can be selected together (each folded card draws its selected outline while all its members are selected). **Cmd** + click a card does the same. Fold and Pack Macros, Collapse / Expand, Delete and a drag then act on all of them. On the empty space the toggle happens on release, and only when no box was drawn: a **Shift** + drag from there is still a selection box |
-| **Shift** + drag a marquee across folded macro cards | Selects the macros whose cards it touches (their members are hidden, so the card stands in) |
+| **Cmd** or **Shift** + click a folded macro card, an open macro's name chip, or an open macro's empty space | Toggle the whole macro in the selection, so several macros can be selected together (each folded card draws its selected outline while all its members are selected). Fold and Pack Macros, Collapse / Expand, Delete and a drag then act on all of them. A Cmd press is held until the pointer moves 4 px or the button is released: on a card or chip a **Cmd** + drag moves the macro and never draws a box, on the empty space it draws one |
+| Marquee across folded macro cards | Selects the macros whose cards it touches (their members are hidden, so the card stands in) |
 | **Cmd** + click a module (no movement) | Toggle that module's membership, same as Shift |
 | **Cmd** + drag a module across an expanded macro's hull (or a plain drag, with the on-by-default "drag without Cmd" preference) | Joins, leaves, or moves the module between macros in one gesture — [`docs/macros/menu-and-membership.md#cmd-drag-across-a-hull-border`](../macros/menu-and-membership.md#cmd-drag-across-a-hull-border) has the full gesture and undo contract; a group drag joins or leaves as a whole on the drop ([group drag](../macros/menu-and-membership.md#dragging-a-group-into-or-out-of-a-macro)) |
 | Drag any selected module, or the card or name chip of any selected macro | Move the entire selection together: modules, open macros and folded cards (a folded card follows its hidden members, `macro_nesting::collapsedMacrosCarriedBy`). The drop resolves as one rigid body over what is visible and is one undo step; dropped on an open macro the group joins (modules) and nests in (macros) it, and dragged out of its macro's border it leaves ([group drag](../macros/menu-and-membership.md#dragging-a-group-into-or-out-of-a-macro)). A click (no movement) on a macro's card or chip selects just that macro, as a click on a module does |
@@ -31,7 +46,8 @@ Two details that are easy to get wrong:
 - **Deselect-on-click is deferred to mouse-up.** `GraphEditor::mouseDown` only *arms*
   `pendingEmptyCanvasClick`; the first `mouseDrag` clears it. If the clear happened on mouse-down,
   every pan would wipe the selection.
-- **A Shift-modifier-click never arms the dragger; Cmd and Ctrl do.**
+- **A Shift-modifier-click never arms the dragger; Cmd and Ctrl do.** A name chip and a folded card hold a Cmd
+  press the same way (`MacroGroupController::holdChipPress`, `MacroCardComponent::heldCmdPress_`).
   `ModuleComponent::bodyDragActive` still gates `mouseDrag` / `mouseUp` for Shift, because
   `juce::ComponentDragger::dragComponent` must not run when `startDraggingComponent` was never
   called. Ctrl (insert-between, see [smart-connections](smart-connections.md)) and Cmd (macro
@@ -65,7 +81,7 @@ selection rules are testable headlessly (`Tests/UI/Graph/SelectionModelTests.cpp
   funnels through, so a selection can never name a freed node.
 - `hitTestMarquee` uses **intersection, not containment** — clipping a module's edge selects it.
   Requiring full enclosure makes a 560 px `kDoubleWidth` Sequencer practically unselectable when
-  zoomed out. A degenerate, zero-area band selects nothing, so Shift-click on empty canvas
+  zoomed out. A degenerate, zero-area band selects nothing, so Cmd-click on empty canvas
   deselects rather than grabbing whatever is under the cursor.
 
 The marquee band is stored and painted in **canvas coordinates**, in
@@ -173,9 +189,9 @@ habit changes. The rest of this doc is the full contract.
 
 | Gesture | Action |
 |---------|--------|
-| Drag on empty canvas | Pan (unchanged) |
-| **Shift** + drag on empty canvas | Marquee-select, replacing the selection |
-| **Cmd/Ctrl + Shift** + drag | Marquee-select, adding to the selection |
+| Drag on empty canvas | Pan |
+| **Cmd** + drag on empty canvas | Marquee-select, replacing the selection |
+| **Cmd + Shift** + drag | Marquee-select, adding to the selection |
 | Click a module | Select just that module |
 | **Shift**/**Cmd** + click a module | Toggle that module in the selection |
 | Drag any selected module | Move the whole selection together |

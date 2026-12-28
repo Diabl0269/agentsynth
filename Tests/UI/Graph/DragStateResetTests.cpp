@@ -237,15 +237,15 @@ TEST(DragStateReset, MarqueeDragClearsAllStateOnMouseUp) {
     editor.setSize(1600, 1200);
     addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 100, 100);
 
-    const juce::ModifierKeys shiftClick(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+    const juce::ModifierKeys cmdDrag(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier);
     const juce::Point<int> pressPos(10, 10); // empty canvas, well away from the one module
     const juce::Point<int> dragPos(400, 400);
 
-    editor.mouseDown(realMouseEvent(editor, pressPos, pressPos, shiftClick));
-    ASSERT_TRUE(editor.isMarqueeActive()) << "sanity: shift-drag on empty canvas must arm the marquee";
+    editor.mouseDown(realMouseEvent(editor, pressPos, pressPos, cmdDrag));
+    ASSERT_TRUE(editor.isMarqueeActive()) << "sanity: Cmd-drag on empty canvas must arm the marquee";
 
-    editor.mouseDrag(realMouseEvent(editor, dragPos, pressPos, shiftClick, /*wasDragged=*/true));
-    editor.mouseUp(realMouseEvent(editor, dragPos, pressPos, shiftClick, /*wasDragged=*/true));
+    editor.mouseDrag(realMouseEvent(editor, dragPos, pressPos, cmdDrag, /*wasDragged=*/true));
+    editor.mouseUp(realMouseEvent(editor, dragPos, pressPos, cmdDrag, /*wasDragged=*/true));
 
     expectNoStuckDragState(editor, "marquee drag");
     EXPECT_TRUE(editor.getMarqueeRect().isEmpty()) << "marquee rectangle must be cleared, not just deactivated";
@@ -468,15 +468,15 @@ TEST(DragStateReset, MarqueeReleasedFarOutsideCanvasBoundsStillClearsState) {
     editor.setSize(1600, 1200);
     addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 100, 100);
 
-    const juce::ModifierKeys shiftClick(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+    const juce::ModifierKeys cmdDrag(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier);
     const juce::Point<int> pressPos(10, 10);
     const juce::Point<int> farOutside(-9000, 9000);
 
-    editor.mouseDown(realMouseEvent(editor, pressPos, pressPos, shiftClick));
+    editor.mouseDown(realMouseEvent(editor, pressPos, pressPos, cmdDrag));
     ASSERT_TRUE(editor.isMarqueeActive());
 
-    editor.mouseDrag(realMouseEvent(editor, farOutside, pressPos, shiftClick, /*wasDragged=*/true));
-    editor.mouseUp(realMouseEvent(editor, farOutside, pressPos, shiftClick, /*wasDragged=*/true));
+    editor.mouseDrag(realMouseEvent(editor, farOutside, pressPos, cmdDrag, /*wasDragged=*/true));
+    editor.mouseUp(realMouseEvent(editor, farOutside, pressPos, cmdDrag, /*wasDragged=*/true));
 
     expectNoStuckDragState(editor, "marquee released far outside canvas bounds");
 }

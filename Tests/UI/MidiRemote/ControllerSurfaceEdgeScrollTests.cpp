@@ -21,7 +21,7 @@ namespace {
 
 constexpr int kWidth = 400;
 constexpr int kHeight = 300;
-const juce::ModifierKeys kShift(juce::ModifierKeys::shiftModifier | juce::ModifierKeys::leftButtonModifier);
+const juce::ModifierKeys kCmd(juce::ModifierKeys::commandModifier | juce::ModifierKeys::leftButtonModifier);
 const juce::ModifierKeys kLeft(juce::ModifierKeys::leftButtonModifier);
 
 // A knob at the top-left and one far right of the view (col 10 starts at x = 626) on row 2.
@@ -47,14 +47,14 @@ struct Surface {
             surface.tickEdgeScrollForTest();
     }
 
-    // The marquee: a Shift-press on empty grid space, dragged in the surface's own space.
+    // The marquee: a Cmd-press on empty grid space, dragged in the surface's own space.
     juce::Point<float> marqueeFrom{200.0f, 130.0f}; // above the edge point, so the box has a height
-    void pressMarquee() { surface.mouseDown(surfaceMouseEvent(surface, marqueeFrom, marqueeFrom, false, kShift)); }
+    void pressMarquee() { surface.mouseDown(surfaceMouseEvent(surface, marqueeFrom, marqueeFrom, false, kCmd)); }
     void dragMarquee(juce::Point<float> to) {
-        surface.mouseDrag(surfaceMouseEvent(surface, to, marqueeFrom, true, kShift));
+        surface.mouseDrag(surfaceMouseEvent(surface, to, marqueeFrom, true, kCmd));
     }
     void releaseMarquee(juce::Point<float> at) {
-        surface.mouseUp(surfaceMouseEvent(surface, at, marqueeFrom, true, kShift));
+        surface.mouseUp(surfaceMouseEvent(surface, at, marqueeFrom, true, kCmd));
     }
 
     // The knob cell, pressed at its centre and dragged to points given in the surface's space.

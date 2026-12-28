@@ -1,18 +1,16 @@
 // Concern (docs/control/midi-remote-ui.md#surface-centre): marquee-select / pan -- a press-drag
 // over EMPTY grid space (a press that lands on a cell never reaches here: ControllerSurfaceCell
 // is a real juce::Component covering its own bounds and handles its own mouseDown, so this
-// component's own mouseDown only ever fires for a click that missed every cell). Shift picks
+// component's own mouseDown only ever fires for a click that missed every cell). Cmd picks
 // which gesture a press can become, decided once at mouseDown and latched for the whole drag
 // (marqueeArmed_) so a modifier changing mid-drag -- which a real OS mostly can't deliver
 // mid-gesture anyway -- can never flip one gesture into the other partway through:
-//  - Shift held: a marquee (Cmd+Shift additive, matching GraphEditor's own
-//    "isCommandDown() || isCtrlDown()" marquee-additive test) -- mirrors ControllerSurfaceCell's
-//    own click-vs-drag debounce (isDragging_/dragStartMouse_): a Shift-press with no movement is a
-//    no-op (there is no defined "Shift-click empty space" gesture), a real drag paints the band and
-//    selects on release.
+//  - Cmd held: a marquee (Cmd+Shift additive, as on the module canvas). A Cmd-click with no
+//    movement clears the selection; a Cmd+Shift-click leaves it.
 //  - Otherwise: pan, latched by the same click-vs-drag debounce (GraphEditor::
 //    pendingEmptyCanvasClick's own pattern) -- a press with no movement clears the selection
-//    instead, so panning never wipes it out from under an accidental micro-drag.
+//    instead, so panning never wipes it out from under an accidental micro-drag. Shift held
+//    on such a click leaves the selection alone.
 
 #include "ControllerSurfaceComponent.h"
 
@@ -33,16 +31,16 @@ void ControllerSurfaceComponent::mouseDown(const juce::MouseEvent& event) {
     marqueeActive_ = false;
     marqueeRect_ = {};
 
-    if (event.mods.isShiftDown()) {
+    if (event.mods.isCommandDown()) {
         marqueeArmed_ = true;
         pendingEmptyClick_ = false;
-        marqueeAdditive_ = event.mods.isCommandDown() || event.mods.isCtrlDown();
+        marqueeAdditive_ = event.mods.isShiftDown();
         marqueeAnchor_ = content_.getLocalPoint(this, event.position).roundToInt();
         return;
     }
 
     marqueeArmed_ = false;
-    pendingEmptyClick_ = true;
+    pendingEmptyClick_ = !event.mods.isShiftDown();
     lastPanMouse_ = event.position;
 }
 
@@ -78,8 +76,11 @@ void ControllerSurfaceComponent::mouseUp(const juce::MouseEvent&) {
     edgeScrollStoppedByEscape_ = false;
     if (marqueeArmed_) {
         marqueeArmed_ = false;
-        if (!marqueeActive_)
-            return; // a Shift-press with no drag -- no defined gesture, selection untouched
+        if (!marqueeActive_) {
+            if (!marqueeAdditive_ && !selectedIds_.empty())
+                setSelectionInternal({});
+            return;
+        }
 
         auto hits = collectMarqueeHits();
         if (marqueeAdditive_) {

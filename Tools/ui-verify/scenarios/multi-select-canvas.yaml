@@ -1,0 +1,42 @@
+# One multi-select rule on the module canvas: a plain drag pans and a Shift-drag pans too, Cmd-drag draws the selection
+# box, Cmd+Shift-drag adds to it, and Cmd-click picks or drops one module or folded macro card.
+record: true
+save_project: multi-select-canvas
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - mouseDown: {id: window, x: 700, y: 500, mods: cmd}
+  - mouseMoveHeld: {id: window, x: 800, y: 560, mods: cmd}
+  - mouseMoveHeld: {id: window, x: 900, y: 640, mods: cmd}
+  - mark: {check: 1, name: cmd-drag-box}
+  - mouseUp: {id: window, x: 900, y: 640, mods: cmd, instant: "the selection box marquee ends on release, as every box select does"}
+  - wait: {}
+  - expect: {id: "card:Oscillator 2", selected: true}
+  - expect: {id: macroCard, selected: false}
+  - mark: {check: 1, name: cmd-drag-selected}
+  - mouseDown: {id: window, x: 230, y: 520, mods: [cmd, shift]}
+  - mouseMoveHeld: {id: window, x: 270, y: 470, mods: [cmd, shift]}
+  - mouseMoveHeld: {id: window, x: 320, y: 430, mods: [cmd, shift]}
+  - mark: {check: 2, name: cmd-shift-drag-box}
+  - mouseUp: {id: window, x: 320, y: 430, mods: [cmd, shift], instant: "the selection box marquee ends on release, as every box select does"}
+  - wait: {}
+  - expect: {id: "card:Oscillator 2", selected: true}
+  - mark: {check: 2, name: cmd-shift-drag-added}
+  # A folded card reads "selected" only when it is the whole selection, so dropping the oscillator shows it was added.
+  - click: {id: "card:Oscillator 2", x: 120, y: 12, mods: cmd}
+  - wait: {}
+  - expect: {id: "card:Oscillator 2", selected: false}
+  - expect: {id: macroCard, selected: true}
+  - mark: {check: 3, name: cmd-click-dropped-one}
+  - click: {id: macroCard, x: 40, y: 45, mods: cmd}
+  - wait: {}
+  - expect: {id: macroCard, selected: false}
+  - mouseDown: {id: window, x: 700, y: 500, mods: shift}
+  - mouseMoveHeld: {id: window, x: 760, y: 470, mods: shift}
+  - mouseMoveHeld: {id: window, x: 820, y: 430, mods: shift}
+  - mark: {check: 4, name: shift-drag-pans}
+  - mouseUp: {id: window, x: 820, y: 430, mods: shift, instant: "the selection box marquee ends on release, as every box select does"}
+  - wait: {}
+  - drag: {from: window, fromX: 700, fromY: 500, to: window, toX: 640, toY: 560, steps: 6}
+  - wait: {}
+  - mark: {check: 4, name: plain-drag-pans}

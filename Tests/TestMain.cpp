@@ -99,11 +99,12 @@ private:
     }
 };
 
-// The Mixer's section hide flags are saved in the settings file every MainComponent in the process loads, and in the
-// one a shard's re-run starts from: a test that leaves one changed makes later mixers open with no insert or send rows
-// (MixerRowsMotion then sees nothing move). After each test this names a test that changed one, puts it back and fails
-// the run. The file is only parsed when its time or size changed.
-class MixerSectionSettingsLeakCheck : public ::testing::EmptyTestEventListener {
+// The Mixer's section hide flags and the bottom dock's open flag are saved in the settings file every MainComponent in
+// the process loads, and in the one a shard's re-run starts from: a test that leaves one changed makes later mixers
+// open with no insert or send rows, or later windows open with the dock showing (a serial run then fails tests the
+// shards pass). After each test this names a test that changed one, puts it back and fails the run. The file is only
+// parsed when its time or size changed.
+class SharedSettingsLeakCheck : public ::testing::EmptyTestEventListener {
 public:
     static std::vector<std::string>& leakers() {
         static std::vector<std::string> names;
@@ -112,7 +113,7 @@ public:
 
 private:
     static constexpr const char* kKeys[] = {"mixerSectionInsertsHidden", "mixerSectionSendsHidden",
-                                            "mixerSectionEqHidden"};
+                                            "mixerSectionEqHidden", "bottomDockVisible"};
 
     void OnTestStart(const ::testing::TestInfo&) override { before_ = read(); }
 
@@ -124,13 +125,18 @@ private:
         juce::ApplicationProperties props;
         props.setStorageParameters(synth::userSettingsOptions());
         if (auto* settings = props.getUserSettings()) {
+            // Every one of these defaults to off, and a stored "0" is not the same as no key (the dock migrates an old
+            // key only when the new one is absent), so off is restored by removing it.
             for (int i = 0; i < before_.size(); ++i)
-                settings->setValue(kKeys[i], before_[i]);
+                if (before_[i] == "1")
+                    settings->setValue(kKeys[i], "1");
+                else
+                    settings->removeValue(kKeys[i]);
             settings->saveIfNeeded();
         }
     }
 
-    // One "0" or "1" per key; a missing key reads as "0" (shown).
+    // One "0" or "1" per key; a missing key reads as "0".
     juce::StringArray read() {
         const auto file = synth::userSettingsOptions().getDefaultFile();
         const auto time = file.getLastModificationTime();
@@ -268,7 +274,7 @@ int main(int argc, char** argv) {
     ::testing::UnitTest::GetInstance()->listeners().Append(new MessageQueueDrainer());
     ::testing::UnitTest::GetInstance()->listeners().Append(new MotionSeamLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new RealAudioDeviceLeakCheck());
-    ::testing::UnitTest::GetInstance()->listeners().Append(new MixerSectionSettingsLeakCheck());
+    ::testing::UnitTest::GetInstance()->listeners().Append(new SharedSettingsLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new DialogLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new CallOutLeakCheck());
     ::testing::UnitTest::GetInstance()->listeners().Append(new SyntheticPointerReset());
@@ -332,9 +338,9 @@ int main(int argc, char** argv) {
                   << " left the real audio device switch on; turn it back off before the test returns" << std::endl;
         result = 1;
     }
-    for (const auto& name : MixerSectionSettingsLeakCheck::leakers()) {
+    for (const auto& name : SharedSettingsLeakCheck::leakers()) {
         std::cerr << "[  LEAKED  ] " << name
-                  << " left a Mixer section hidden or shown in the settings file; restore it with "
+                  << " left a Mixer section or the bottom dock changed in the settings file; restore it with "
                      "synth::test::PersistedKeysGuard"
                   << std::endl;
         result = 1;
