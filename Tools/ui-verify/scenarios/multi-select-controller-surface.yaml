@@ -27,10 +27,16 @@ steps:
   - mouseUp: {id: window, x: 665, y: 775, mods: [cmd, shift], instant: "the selection box marquee ends on release, as every box select does"}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: fifth-added}
+  - click: {id: window, x: 420, y: 780, mods: cmd}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: cmd-click-dropped-one}
+  - click: {id: window, x: 420, y: 780, mods: cmd}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: cmd-click-added-back}
   - mouseDown: {id: window, x: 900, y: 840}
   - mouseMoveHeld: {id: window, x: 700, y: 840}
   - mouseMoveHeld: {id: window, x: 520, y: 840}
-  - mark: {check: 3, name: plain-drag-pans}
+  - mark: {check: 4, name: plain-drag-pans}
   - mouseUp: {id: window, x: 520, y: 840, instant: "the selection box marquee ends on release, as every box select does"}
   - wait: {settleMs: 600}
-  - mark: {check: 3, name: panned-selection-kept}
+  - mark: {check: 4, name: panned-selection-kept}

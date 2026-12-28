@@ -29,6 +29,20 @@ steps:
   - hover: {id: window, x: 1100, y: 450}
   - wait: {settleMs: 900}
   - mark: {check: 1, name: drum-cmd-shift-added}
+  # Cmd-click takes one selected cell out and puts it back
+  - click: {id: timelineDrumMachine, x: 172, y: 62, mods: cmd}
+  - expect: {id: drumMachineState, selectedCount: 10, hitCount: 2, within_ms: 1500}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: drum-cmd-click-dropped-one}
+  - click: {id: timelineDrumMachine, x: 172, y: 62, mods: cmd}
+  - expect: {id: drumMachineState, selectedCount: 11, hitCount: 2, within_ms: 1500}
+  # accents still work: Shift-click accents a hit
+  - click: {id: timelineDrumMachine, x: 330, y: 62, mods: shift}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - mark: {check: 4, name: drum-shift-click-accent}
   # a taller dock, so the notes stay in view while the box is drawn
   - mouseDown: {id: dockResizeHandle, y: 2}
   - mouseMoveHeld: {id: dockResizeHandle, y: -198}
