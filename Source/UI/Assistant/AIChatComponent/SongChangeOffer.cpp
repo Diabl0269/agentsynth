@@ -12,7 +12,7 @@ namespace {
 
 constexpr int kPadX = 10;
 constexpr int kPadY = 8;
-constexpr int kRowGap = 5;
+constexpr int kRowGap = 6;
 constexpr int kRowLabelWidth = 52;
 constexpr float kOfferCorner = 8.0f;
 

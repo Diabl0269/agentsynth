@@ -6,9 +6,9 @@ and the sequencer's Randomize popover ([sequencer-design.md](../modules/sequence
 
 ## Drawing
 
-Two rows, 45 px in all (11 px overview, 34 px strip); a picker given less than 45 px shows the strip alone.
+Two rows, 46 px in all (12 px overview, 34 px strip); a picker given less than 46 px shows the strip alone.
 
-- **Overview bar** (8 px, then a 3 px gap): the whole keyboard, with a tick at each C, the range as a small accent bar and
+- **Overview bar** (8 px, then a 4 px gap): the whole keyboard, with a tick at each C, the range as a small accent bar and
   a frame around the octaves the strip shows now.
 - **Strip**: white keys at least 7 px wide, with the black keys over them at the app-wide black-key height (62% of a
   white key, `pianokeys::kBlackKeyHeightShare` in `UI/Layout/PianoKeyShape.h`, shared by every horizontal keyboard). It shows as many white keys as fit at 7 px,

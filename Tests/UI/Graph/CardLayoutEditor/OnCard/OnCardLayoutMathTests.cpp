@@ -130,9 +130,9 @@ TEST(OnCardLayoutMath, AFreeSpotGoesBelowARowThatHasNoRoomLeft) {
 
 TEST(OnCardLayoutMath, AFreeSpotTakesTheHighestOpenPlaceEvenInALowerRow) {
     const std::vector<Rectangle<int>> occupied{
-        {12, 40, 90, 76}, {104, 40, 90, 76}, {196, 40, 90, 76}, {104, 129, 90, 76}};
+        {12, 40, 90, 76}, {104, 40, 90, 76}, {196, 40, 90, 76}, {104, 116 + kRowGap, 90, 76}};
     const auto spot = findFreeSpot({90, 76}, occupied, kLimits);
-    EXPECT_EQ(spot, juce::Point<int>(202, 129)) << "beside the lower row's one control, not under the first";
+    EXPECT_EQ(spot, juce::Point<int>(202, 116 + kRowGap)) << "beside the lower row's one control, not under the first";
     EXPECT_TRUE(allClear({spot.x, spot.y, 90, 76}, occupied));
 }
 
@@ -173,7 +173,7 @@ TEST(OnCardLayoutMath, AFullRowWrapsTheNeighbourThatHasNoRoomLeft) {
 TEST(OnCardLayoutMath, APushedCellReturnsHomeOnceTheDropMovesAwayAndOtherwiseStaysPushed) {
     const Rectangle<int> first{12, 40, 80, 76};
     const std::vector<Rectangle<int>> homes{{100, 40, 80, 76}, {188, 40, 80, 76}};
-    const std::vector<Rectangle<int>> pushed{{100, 124, 80, 76}, {188, 40, 80, 76}};
+    const std::vector<Rectangle<int>> pushed{{100, 116 + kRowGap, 80, 76}, {188, 40, 80, 76}};
     EXPECT_EQ(returnHome(pushed, homes, homes, first, first), homes) << "the drop is back at its place: home is free";
     EXPECT_EQ(returnHome(pushed, homes, homes, first.translated(40, 0), first), pushed)
         << "the drop still covers the home";
@@ -182,7 +182,7 @@ TEST(OnCardLayoutMath, APushedCellReturnsHomeOnceTheDropMovesAwayAndOtherwiseSta
 TEST(OnCardLayoutMath, AHomeThatAMovedControlNowCoversIsNotReturnedTo) {
     const std::vector<Rectangle<int>> origins{{100, 40, 80, 76}, {188, 40, 80, 76}};
     const std::vector<Rectangle<int>> homes{{100, 40, 80, 76}, {120, 40, 80, 76}}; // the second chose its place
-    const std::vector<Rectangle<int>> standing{{100, 124, 80, 76}, {120, 40, 80, 76}};
+    const std::vector<Rectangle<int>> standing{{100, 116 + kRowGap, 80, 76}, {120, 40, 80, 76}};
     EXPECT_EQ(returnHome(standing, homes, origins, {12, 300, 80, 76}, {12, 300, 80, 76})[0], standing[0]);
 }
 
@@ -192,7 +192,7 @@ TEST(OnCardLayoutMath, CellsTheLayoutPlacedFlushToEachOtherMayReturnFlush) {
     const Rectangle<int> dropped{100, 40, 80, 76};
     EXPECT_EQ(returnHome(standing, homes, homes, dropped, dropped), homes);
     const Rectangle<int> flushDrop{92, 40, 80, 76}; // the dropped control back at the origin, flush to a home
-    const std::vector<Rectangle<int>> next{{100, 124, 80, 76}};
+    const std::vector<Rectangle<int>> next{{100, 116 + kRowGap, 80, 76}};
     const std::vector<Rectangle<int>> nextHomes{{172, 40, 80, 76}};
     EXPECT_EQ(returnHome(next, nextHomes, nextHomes, flushDrop, flushDrop), nextHomes)
         << "its own origin keeps the flush";
@@ -267,10 +267,10 @@ TEST(OnCardLayoutRows, DroppingBelowTheLastRowStartsANewRowThere) {
 
 TEST(OnCardLayoutRows, ADropIntoARowAlignsToItsTopAndPushesTheRowsBelowDown) {
     std::vector<Rectangle<int>> cells = kFullRow;
-    cells.emplace_back(12, 129, 90, 76);
+    cells.emplace_back(12, 116 + kRowGap, 90, 76);
     const auto drop = dropIntoRow({100, 60, 90, 76}, cells, kLimits);
     EXPECT_EQ(drop.dropped.getY(), 40);
-    EXPECT_GT(drop.others[3].getY(), 129) << "the wrapped cell took the row below's place";
+    EXPECT_GT(drop.others[3].getY(), 116 + kRowGap) << "the wrapped cell took the row below's place";
     expectTidy(withDropped(drop), kLimits);
 }
 
@@ -309,8 +309,8 @@ TEST(OnCardLayoutRows, ACellThatGrowsPushesItsRowAlongAndWrapsWhatNoLongerFits) 
 
 TEST(OnCardLayoutRows, ADropIntoAFullGroupLeavesItTidyWhereverItLands) {
     std::vector<Rectangle<int>> group = kFullRow;
-    group.emplace_back(12, 129, 90, 76);
-    group.emplace_back(110, 129, 90, 76);
+    group.emplace_back(12, 116 + kRowGap, 90, 76);
+    group.emplace_back(110, 116 + kRowGap, 90, 76);
     for (int y = 30; y <= 260; y += 20)
         for (int x = 0; x <= 300; x += 50) {
             const auto drop = dropIntoRow({x, y, 90, 76}, group, kLimits);
@@ -362,16 +362,16 @@ TEST(OnCardLayoutRows, ALoneCellDroppedOnItsOwnBandStaysThereAndNothingElseMoves
 TEST(OnCardLayoutRows, ADisplacedCellWhoseHomeIsOnTheRowComesBackToItWhenItHasTheWidth) {
     // The row holds two cells; a third (home beside them) stands on a row below. Dropping a cell on the row
     // brings the third back, and the row it left closes up.
-    const std::vector<Rectangle<int>> others{{12, 40, 64, 76}, {84, 40, 64, 76}, {12, 124, 64, 76}};
+    const std::vector<Rectangle<int>> others{{12, 40, 64, 76}, {84, 40, 64, 76}, {12, 116 + kRowGap, 64, 76}};
     DropContext context;
     context.homes = {others[0], others[1], {156, 40, 64, 76}};
-    const auto drop = dropIntoRow({92, 124, 64, 76}, {120, 60}, others, kLimits, context);
+    const auto drop = dropIntoRow({92, 116 + kRowGap, 64, 76}, {120, 60}, others, kLimits, context);
     EXPECT_EQ(rowsOf(withDropped(drop)).size(), 1u);
     expectTidy(withDropped(drop), kLimits);
 }
 
 TEST(OnCardLayoutRows, ADisplacedCellStaysWhereItIsWhenItsHomeRowHasNoWidthForIt) {
-    const std::vector<Rectangle<int>> others{{12, 40, 90, 76}, {110, 40, 90, 76}, {12, 129, 90, 76}};
+    const std::vector<Rectangle<int>> others{{12, 40, 90, 76}, {110, 40, 90, 76}, {12, 116 + kRowGap, 90, 76}};
     DropContext context;
     context.homes = {others[0], others[1], {208, 40, 90, 76}};
     const auto drop = dropIntoRow({208, 40, 90, 76}, {250, 60}, others, kLimits, context);

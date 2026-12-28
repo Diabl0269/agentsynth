@@ -61,6 +61,7 @@ class SectionLimitHint;      // UI/Timeline/SectionLimitHint.h
 class EdgeScrollTimer;       // UI/Timeline/EdgeScrollTimer.h
 class ClipLoopPreview;       // UI/Layout/ClipLoopPreview.h
 class HearNotes;             // UI/Layout/HearNotes.h
+class PianoRollFixes;        // PianoRollFixes.h
 
 class HeaderMoreButton;
 class PianoRollComponent
@@ -414,6 +415,7 @@ public:
     /** A Functions-menu verb on the selected notes, or every note when none is selected; one undo step, the notes
      *  glide. False when no note changes. */
     bool performMidiFunction(const synth::midifn::Request& request);
+    PianoRollFixes& getFixes() const noexcept { return *fixes_; } // the fixes offered for the open clip
     pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
     int yForPitch(int pitch) const noexcept;
@@ -480,6 +482,7 @@ protected:
     virtual void autoScrollTick();
 
 private:
+    friend class PianoRollFixes;
     enum class DragMode { None, Move, Resize, Marquee, VelocityScrub, DrawNew };
 
     // NoteHit/NoteOrigin are defined in PianoRollTypes.h; re-exposed as nested-type aliases so
@@ -641,7 +644,8 @@ private:
     std::vector<std::pair<synth::NoteId, double>> grooveMoves(double sw, double dr, synth::ClipId from, double a,
                                                               bool x);
     void paintGrooveGhosts(juce::Graphics& g);
-    void showFunctionsMenu(); // PianoRollMidiFunctions.cpp
+    void showFunctionsMenu();                                    // PianoRollMidiFunctions.cpp
+    void commitGlidingEdit(const std::function<void()>& mutate); // one undo step; the notes ease to their new place
     juce::String functionsTooltipText() const;
     std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
     juce::String grooveTooltipText() const;
@@ -733,11 +737,7 @@ private:
 
     // The continuous vertical scroll anchor: the FRACTIONAL index into visiblePitches_ of the row
     // whose top edge sits at y == canvasTop() — see PianoRollComponent.cpp's coordinate-system
-    // contract and setTopRowPosition (the one seam every writer goes through). Replaces the old
-    // "truncate to a whole row, carry the remainder" scheme (a separate pitchScrollRemainder_
-    // accumulator) with the position itself simply staying fractional — the accumulator is
-    // redundant once there is nothing left to round away. Default 60.0 matches
-    // firstVisiblePitch_'s old default (row index == pitch value in the unfiltered/default case).
+    // contract and setTopRowPosition (the one seam every writer goes through).
     double topRowPosition_ = 60.0;
 
     // firstVisiblePitch_ is the HIGHEST pitch drawn at the grid's top row (y == canvasTop()),
@@ -991,6 +991,7 @@ private:
     void addTestModeProbe();
     std::unique_ptr<juce::Component> testModeProbe_;    // reports the roll's zoom to test mode; no size, no input
     std::unique_ptr<synth::ui::EditorTabWalk> tabWalk_; // set up in PianoRollAccessibility.cpp
+    std::unique_ptr<PianoRollFixes> fixes_;             // last: it draws on the controls above
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoRollComponent)
 };

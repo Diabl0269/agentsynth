@@ -127,7 +127,7 @@ public:
     void clearModDropTargets();
     void disconnectPort(ModuleComponent* module, int portIndex, bool isInput, bool isMidi);
     // ---- Mod-amount drag gesture (the one path both the cable knob and a card knob's ring use) ----
-    void beginModAmountGesture();
+    void beginModAmountGesture(juce::AudioProcessorGraph::NodeID attenuverterNodeID);
     void adjustModAmount(juce::AudioProcessorGraph::NodeID attenuverterNodeID, float delta);
     void commitModAmountGesture();
     // See GraphEditorTypes.h for the PolyLink struct's full field-level doc.
@@ -867,8 +867,8 @@ private:
     // replaceModule()'s undo-recording step (graph-only, or combined with the MIDI Remote doc).
     void recordReplaceModuleUndo(juce::AudioProcessorGraph& graph, const std::function<void()>& doReplace);
     AppUndoManager* undoManager = nullptr;
-    AppUndoManager::Gesture modAmountUndo_, macroDragUndo_; // open while that drag runs
-    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_;      // never null
+    AppUndoManager::Gesture modAmountUndo_, macroDragUndo_, modAmountHand_; // open while that drag runs
+    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_;                      // never null
     synth::PluginCardLayoutStore* pluginCardLayoutStore_ = nullptr;
     synth::MidiRemoteProjectDoc* midiRemoteDocForUndo_ = nullptr; // see setMidiRemoteProjectDocForUndo
 

@@ -21,7 +21,7 @@ public:
     static constexpr float kFontSize = 12.0f;
     static constexpr int kPadX = 10;
     static constexpr int kPadY = 8;
-    static constexpr int kRowGap = 5;
+    static constexpr int kRowGap = 6;
     static constexpr int kLabelWidth = 52;
     static constexpr int kColumnGap = 6;
     static constexpr double kMoveMs = 160.0;

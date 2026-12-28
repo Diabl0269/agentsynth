@@ -7,7 +7,7 @@ of the card, before the body (`ModuleComponentFilterPicture.cpp`), and `CardBody
 estimate, so the estimate equals the real card.
 
 - **Shown by default**, `kFilterPictureHeight` (120 px) tall and the content width, under a row of icon toggles
-  (`kFilterPictureStripHeight`, 28 px), with **exactly 13 px** (`kBlockGap`) between its bottom and the mode row (Type menu on the left, Poly and Show Scope at the right end).
+  (`kFilterPictureStripHeight`, 28 px), with **exactly 16 px** (`kBlockGap`) between its bottom and the mode row (Type menu on the left, Poly and Show Scope at the right end).
 - **It widens with the card while Edit Layout previews a width** (a control held over another lane, Esc, the drop,
   undo and redo), like every block outside the body that spans the card
   ([full-width blocks](card-width-steps.md#full-width-blocks-follow-the-drawn-width)).

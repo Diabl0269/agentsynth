@@ -9,7 +9,7 @@ namespace synth::ui {
 namespace {
 constexpr int kInset = 8;
 constexpr int kSwatchWidth = 8;
-constexpr int kBadgePadding = 5;
+constexpr int kBadgePadding = 6;
 
 struct PaneColours {
     juce::Colour text;

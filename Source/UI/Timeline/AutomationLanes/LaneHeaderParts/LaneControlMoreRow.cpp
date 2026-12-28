@@ -11,7 +11,7 @@ namespace synth::ui {
 
 namespace {
 constexpr int kPadX = 4;
-constexpr int kPadY = 3;
+constexpr int kPadY = 4;
 constexpr int kGapX = 6;
 constexpr int kGapY = 4;
 constexpr int kButtonPad = 8;

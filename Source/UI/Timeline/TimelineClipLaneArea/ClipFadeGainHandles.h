@@ -20,7 +20,7 @@
 #pragma once
 
 #include "Timeline/AudioClipCrossfade.h"
-#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include <array>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -32,7 +32,9 @@ class AppUndoManager;
 
 namespace synth {
 struct ClipEdgeRamps; // Timeline/AudioClipEdgeDeclick.h
-}
+struct Track;         // Timeline/TimelineDoc/TimelineDoc.h, as is TimelineDoc
+class TimelineDoc;
+} // namespace synth
 
 namespace synth::ui {
 

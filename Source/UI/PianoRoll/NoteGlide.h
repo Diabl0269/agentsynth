@@ -3,7 +3,8 @@
 // NoteGlide: how the piano roll eases notes to a new start, length or pitch after a discrete edit (a Functions-menu
 // pick, an undo or redo). The notes' geometry is final at once; the drawn place trails it by an offset that shrinks to
 // zero (160 ms, KeyedTween). A drag commit, a nudge and every other live edit land plain, and Reduce Motion or
-// Animations Off land everything plain. Notes an undo or redo adds or removes grow or shrink (NotePresence).
+// Animations Off land everything plain. Notes such an edit, an undo or redo adds or removes grow or shrink
+// (NotePresence).
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
@@ -40,7 +41,7 @@ public:
     }
 
     /** Called at every refresh from the document: notes whose geometry changed glide when `restored` or armed, and
-     *  land at once otherwise; added and removed notes grow or shrink only when `restored`. */
+     *  land at once otherwise; added and removed notes grow or shrink in the same cases. */
     void sync(const std::vector<synth::MidiNote>& notes, bool restored);
 
     Offset offsetFor(synth::NoteId id) const;

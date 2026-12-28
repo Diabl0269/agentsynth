@@ -28,7 +28,7 @@ struct OscFilterVca {
         int x = 400;
         for (auto id : {osc, flt, vca}) {
             c.place(id, x, 400);
-            x += c.rect(id).getWidth() + 40;
+            x += synth::insert_gap::snapUp(c.rect(id).getWidth() + 40); // cards stand on the grid
         }
         macroId = c.openMacro({osc, flt, vca});
     }
@@ -55,7 +55,8 @@ TEST(InsertGapMacro, OscFilterVcaDeleteTheFilterThenDropANewModuleBetweenOscAndV
     c.libraryEnter("Filter", p);
     ASSERT_TRUE(c.gap().isOpen());
     EXPECT_EQ(c.editor.getMacroDragJoinId(), s.macroId) << "the macro is the drop target";
-    const int shift = Canvas::shiftFor("Filter");
+    const int rowGap = vcaClosed.getX() - oscAt.getRight(); // the row keeps the gap it had
+    const int shift = Canvas::shiftFor("Filter", rowGap);
     EXPECT_EQ(c.rect(s.osc), oscAt);
     EXPECT_EQ(c.rect(s.vca), vcaClosed.translated(shift, 0));
     EXPECT_EQ(c.hull(s.macroId).getWidth(), hullClosed.getWidth() + shift) << "the border grows to fit";
@@ -193,8 +194,9 @@ TEST(InsertGapMacro, DraggingAMemberWithinItsMacroInsertsAmongTheMembers) {
     c.editor.finishCardGlideForTest();
     EXPECT_TRUE(c.isMember(s.macroId, s.vca));
     EXPECT_EQ(c.rect(s.vca).getPosition(), before.at(s.flt.uid).getPosition());
+    const int rowGap = before.at(s.flt.uid).getX() - before.at(s.osc.uid).getRight(); // the row keeps the gap it had
     EXPECT_EQ(c.rect(s.flt).getX(),
-              before.at(s.flt.uid).getX() + synth::insert_gap::snapUp(before.at(s.vca.uid).getWidth() + 40));
+              before.at(s.flt.uid).getX() + synth::insert_gap::snapUp(before.at(s.vca.uid).getWidth() + rowGap));
     ASSERT_TRUE(c.undo.undo());
     c.editor.finishCardGlideForTest();
     EXPECT_EQ(c.allRects(), before);

@@ -16,6 +16,7 @@
 #include "UI/Layout/HearNotes.h"
 #include "UI/PianoRoll/NoteGlide.h"
 
+#include "PianoRollFixes.h"
 #include "PianoRollHeaderChip.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
@@ -148,6 +149,10 @@ void PianoRollComponent::initHeaderChips() {
         chip->setComponentID(spec.componentId);
         chip->setClickingTogglesState(spec.toggles);
         chip->onClick = [this, id] { activateHeaderButton(id); };
+        chip->onFocusChange = [this] {
+            if (fixes_ != nullptr) // null while the roll is torn down
+                fixes_->pointedAtChanged();
+        };
         addAndMakeVisible(*chip);
         headerChips_[chipIndex(id)] = std::move(chip);
     }
@@ -279,6 +284,9 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
 }
 
 juce::String PianoRollComponent::headerTooltipText(HeaderButtonId which) const {
+    if (fixes_ != nullptr)
+        if (const auto suggested = fixes_->tooltip(which); suggested.isNotEmpty())
+            return suggested;
     switch (which) {
     case HeaderButtonId::Back:
         return "Close the piano roll and go back to the clips (Esc)";

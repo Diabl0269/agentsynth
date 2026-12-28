@@ -151,4 +151,8 @@ void TimelinePanelComponent::finishTrackListChange() {
         foldState().holdFor(trackListMotion_.timeline().totalMs());
 }
 
+double TimelinePanelComponent::trackInsertMotionMs() const {
+    return trackListMotion_.isRunning() ? trackListMotion_.timeline().totalMs() : 0.0;
+}
+
 } // namespace synth::ui

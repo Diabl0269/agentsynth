@@ -44,7 +44,7 @@ private:
     int requestTimeoutMs = 240000;
 };
 
-constexpr int kPitch = 143; // column width 140 + gap 3
+constexpr int kPitch = 144; // column width 140 + gap 4
 
 struct ColumnDragRig {
     BottomDockActiveTabResetGuardMDT resetGuard;
@@ -92,9 +92,9 @@ int headerGrabX(synth::ui::MixerColumnComponent& column) {
 
 } // namespace
 
-TEST(MixerPanelColumnDragTests, StripsSitThreePixelsApartAndNeverOverlap) {
+TEST(MixerPanelColumnDragTests, StripsSitFourPixelsApartAndNeverOverlap) {
     ColumnDragRig r(3);
-    ASSERT_EQ(synth::ui::kMixerColumnGap, 3);
+    ASSERT_EQ(synth::ui::kMixerColumnGap, 4);
     for (const int width : {1400, 420}) { // a roomy panel and a narrow one
         r.panel->setSize(width, 300);
         r.panel->rebuild();
@@ -104,8 +104,9 @@ TEST(MixerPanelColumnDragTests, StripsSitThreePixelsApartAndNeverOverlap) {
             ASSERT_NE(a, nullptr);
             ASSERT_NE(b, nullptr);
             EXPECT_EQ(a->getWidth(), synth::ui::kMixerColumnWidth);
-            EXPECT_EQ(b->getX() - a->getX(), synth::ui::kMixerColumnWidth + 3) << "width " << width;
-            EXPECT_EQ(b->getX() - a->getRight(), 3) << "a 3 px gap, no overlap";
+            EXPECT_EQ(b->getX() - a->getX(), synth::ui::kMixerColumnWidth + synth::ui::kMixerColumnGap)
+                << "width " << width;
+            EXPECT_EQ(b->getX() - a->getRight(), 4) << "a 4 px gap, no overlap";
         }
     }
 }

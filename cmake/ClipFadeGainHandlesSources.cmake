@@ -1,4 +1,4 @@
-# The fade in and fade out handles and the volume line of a selected or hovered audio clip (docs/timeline/clips.md, "Fade handles and the volume line"). Split
+# The fade in and fade out handles and the volume line of a selected or hovered audio clip (docs/timeline/clip-fades.md). Split
 # out of AppUISources.cmake, which is at the file-size cap.
 target_sources(AppUI PRIVATE
     Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h

@@ -23,7 +23,7 @@ constexpr int kMaxRestoredBlocks = 64; // a restore swaps whole songs; the clips
 constexpr float kLiftRaisePx = 2.0f;
 constexpr float kGhostAlpha = 0.85f;
 constexpr float kDropLineWidth = 2.0f;
-constexpr float kHintPadX = 7.0f;
+constexpr float kHintPadX = 8.0f;
 using sectionstrip::kHintGap;
 using sectionstrip::kHintPillH;
 constexpr float kHintBand = kHintPillH + kHintGap + 2.0f; // the room the overlay keeps above and below the strip

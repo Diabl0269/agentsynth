@@ -40,13 +40,13 @@ TEST_F(ModuleComponentTest, SamplerHasLoadButtonWaveformAndKnownHeight) {
     EXPECT_TRUE(foundWaveform);
     EXPECT_TRUE(foundNameLabel) << "an empty Sampler should say so rather than showing a blank label";
 
-    EXPECT_EQ(moduleComponent.getWidth(), 400) << "the lane grid widens the Sampler";
+    EXPECT_EQ(moduleComponent.getWidth(), 404) << "the lane grid widens the Sampler";
     // Was 645 -- five of the Sampler's CV jacks are knob-bound and now draw no gutter row
     // (100px, 5 rows * 20px), packing the input column. estimateModuleSize("Sampler") derives this
     // adjustment itself (GraphEditor::adjustEstimateForHiddenKnobJacks), so it stays in sync
     // automatically; ModuleComponentTest.EstimatedModuleSizesMatchTheRealComponents still pins it.
-    // The folded More row (Grain Shape, Stereo Spread) is the last 39 px.
-    EXPECT_EQ(moduleComponent.getHeight(), 507)
+    // The folded More row (Grain Shape, Stereo Spread) is the last 42 px.
+    EXPECT_EQ(moduleComponent.getHeight(), 521)
         << "keep estimateModuleSize(\"Sampler\") in GraphEditor.cpp in sync with this";
 
     EXPECT_NO_THROW(moduleComponent.timerCallback());

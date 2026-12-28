@@ -9,7 +9,7 @@ namespace synth::ui {
 namespace {
 constexpr float kSidePad = 8.0f;
 constexpr float kDotSize = 8.0f;
-constexpr float kDotGap = 5.0f;
+constexpr float kDotGap = 6.0f;
 constexpr int kTipPadX = 8;
 constexpr int kTipPadY = 6;
 constexpr float kTipGap = 4.0f;

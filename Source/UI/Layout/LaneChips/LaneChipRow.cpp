@@ -13,8 +13,8 @@ namespace synth::ui {
 
 namespace {
 
-constexpr int kChipGap = 3;
-constexpr int kChipSidePadding = 7;
+constexpr int kChipGap = 4;
+constexpr int kChipSidePadding = 8;
 constexpr float kChipFontHeight = 12.0f;
 
 } // namespace
