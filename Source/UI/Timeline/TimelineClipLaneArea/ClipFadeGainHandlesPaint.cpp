@@ -251,6 +251,8 @@ void ClipFadeGainHandles::paintVolumeLine(juce::Graphics& g, juce::Rectangle<int
     const float x = (float)body.getX();
     const float width = (float)body.getWidth();
     const float lineY = (float)rects.gainLineY;
+    // A short clip has no wide grab zone, so no band; it eases in over the next 8 px so a row being resized never pops.
+    band *= juce::jlimit(0.0f, 1.0f, (float)(clipRect.getHeight() - kMinWideBandClipHeight + 1) / 8.0f);
     g.setColour(synth::theme::themeOf(host_.surface()).colors.accent.withAlpha(kGainBandAlpha * band));
     g.fillRect(x, lineY - (float)kGainBandHeight * 0.5f, width, (float)kGainBandHeight);
     g.setColour(line);

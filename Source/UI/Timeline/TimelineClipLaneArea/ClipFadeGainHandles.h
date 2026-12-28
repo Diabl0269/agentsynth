@@ -63,7 +63,9 @@ public:
     static constexpr int kHandleSize = 10;        // on the lane; the editor draws them larger
     static constexpr int kGainHitHeight = 16;     // the volume line's grab band, centred on the line
     static constexpr int kGainHoverHitHeight = 4; // the same while the clip is only hovered
-    static constexpr int kGainBandHeight = 12;    // the faint accent band drawn behind the line
+    // A selected clip shorter than this (one on a take lane) keeps the thin band: the wide one would cover its body.
+    static constexpr int kMinWideBandClipHeight = 3 * kGainHitHeight;
+    static constexpr int kGainBandHeight = 12; // the faint accent band drawn behind the line
     static constexpr int kGainLineThickness = 2;
     static constexpr double kCurvePerPixel = 0.01; // a drag of 100 px bends a fade all the way
     static constexpr double kCurveStep = 0.01;

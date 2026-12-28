@@ -186,6 +186,8 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
   clip has the full 16 px. A drag on a hovered clip's handle edits that clip and leaves the selection as it was (in the
   audio clip editor the piece becomes the current one, as any press on it does); a click that moves nothing selects the clip,
   and Shift+click adds it to the selection, as anywhere else on it.
+  A clip under 48 px tall, such as one on a take lane, keeps the thin line when selected too, with no
+  faint band, so its middle still moves it.
 
 - **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, measured from where the pointer
   grabbed the handle (a handle at fade 0 sits a few px inside the edge, so the first move shifts the fade by the move only,
