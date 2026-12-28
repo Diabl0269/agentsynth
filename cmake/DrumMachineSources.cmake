@@ -5,6 +5,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/EditorTabWalk.cpp
     Source/UI/Layout/ClipEditorHeader.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelDrumMachine.cpp
+    Source/UI/Timeline/TimelinePanelComponent/TimelinePanelVisibleEditorKeys.cpp
     Source/MainComponent/MainComponentDrumMachine.cpp
     Source/UI/Timeline/TrackDrumMachineButton.h
     Source/UI/Timeline/TrackDrumMachineButton.cpp

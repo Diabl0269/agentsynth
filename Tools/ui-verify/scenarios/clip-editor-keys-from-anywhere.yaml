@@ -1,0 +1,59 @@
+# New: the piano roll's own keys work from any focus while the roll is on screen, not only with the keyboard inside it.
+#
+# What a user does: opens a clip in the piano roll, clicks its track's header (the keyboard is on the header now) and
+# presses Shift+Q: the Groove menu opens by its chip with the first row lit, so Right and Return shuffle the notes
+# (check 1); clicks the header again and presses Q, and the notes snap back to the grid (check 2); shuffles them again,
+# closes the roll, and the same keys on the header leave the shuffled notes alone (check 3).
+record: true
+settings:
+  timelineSnap: 5 # Snap::Eighth
+save_project: "clip editor keys from anywhere"
+steps:
+  - openProject: {path: "${FIXTURES}/quantize-groove.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 3000}
+  - remember: {id: pianoRollZoomState, field: noteStarts, as: straight}
+  # Check 1: Shift+Q from the track header.
+  - click: {id: timelineTrackHeader, x: 40, y: 8, instant: "the row takes the selection and focus wash at once, like any row click"}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTrackHeader, hasFocus: true}
+  - key: {keys: "shift+q"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: groove-menu-first-row-lit}
+  - mark: {check: 1, name: groove-menu-from-the-header}
+  - key: {keys: right}
+  - wait: {settleMs: 300}
+  - screenshot: {name: swing-first-choice-lit}
+  - key: {keys: return}
+  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
+  - screenshot: {name: shuffled}
+  # Check 2: Q from the track header puts the shuffled notes on the grid.
+  - click: {id: timelineTrackHeader, x: 40, y: 8, instant: "the row takes the selection and focus wash at once, like any row click"}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTrackHeader, hasFocus: true}
+  - key: {keys: q}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
+  - mark: {check: 2, name: q-from-the-header}
+  # Check 3: shuffled again, with the roll closed the same keys change nothing.
+  - key: {keys: cmd+z}
+  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
+  - remember: {id: pianoRollZoomState, field: noteStarts, as: shuffled}
+  - key: {keys: escape, target: timelinePianoRoll}
+  - expect: {id: timelinePianoRoll, showing: false, within_ms: 2000}
+  - click: {id: timelineTrackHeader, x: 40, y: 8, instant: "the row takes the selection and focus wash at once, like any row click"}
+  - wait: {settleMs: 300}
+  - key: {keys: q}
+  - key: {keys: "shift+q"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: closed-editor-no-menu}
+  - mark: {check: 3, name: closed-editor-keys-do-nothing}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: {remembered: shuffled}, within_ms: 3000}
+  - screenshot: {name: still-shuffled}

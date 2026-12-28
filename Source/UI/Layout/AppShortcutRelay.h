@@ -10,7 +10,8 @@ class ShortcutManager;
 
 namespace synth::ui {
 
-/** True when `key` is bound to a global surface action (ShortcutScope.h) or an app command that makes sense from a
+/** True when `key` is bound to a global surface action (ShortcutScope.h), a key the clip editor on
+ *  screen would run, or an app command that makes sense from a
  *  tool window: not one that edits or navigates the canvas selection (copy, paste, cut, duplicate, select all, repeat,
  *  group, ungroup, fold, auto-arrange, save snippet, rename, replace, next/previous module or track, zoom) or moves
  *  focus between the main window's regions. The arrows, Delete and Backspace are neither. */

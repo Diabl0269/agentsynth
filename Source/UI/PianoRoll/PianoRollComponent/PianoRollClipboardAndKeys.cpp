@@ -513,8 +513,10 @@ void PianoRollComponent::timerCallback() {
 void PianoRollComponent::performQuantise() {
     if (fixes_->press(HeaderButtonId::Quantise))
         return;
-    if (!isQuantiseEnabled())
+    if (!isQuantiseEnabled()) {
+        fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Grid);
         return;
+    }
     noteGlide_->arm(); // the notes ease to their snapped place
     const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
 
@@ -558,8 +560,10 @@ void PianoRollComponent::performQuantise() {
 // checks grid>0/valid clip/non-empty notes and not the snap toggle, so Alt+Q behaves consistently
 // with Q) -- and, like performQuantise(), one undo step regardless of how many notes change.
 void PianoRollComponent::performQuantiseLength() {
-    if (!isQuantiseEnabled())
+    if (!isQuantiseEnabled()) {
+        fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Grid);
         return;
+    }
     noteGlide_->arm(); // the notes ease to their snapped place
     const double grid = viewState_.divisionBeatsRaw(currentBeatsPerBar());
 

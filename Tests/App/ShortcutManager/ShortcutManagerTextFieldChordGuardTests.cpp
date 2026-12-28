@@ -72,6 +72,10 @@ const char* const kAppWide =
     "an app-wide key (a command, or a global surface action run on its owner) the app sees only after the focused "
     "component has passed it on; a text field keeps it, as typing a space, a letter or a digit must";
 
+const char* const kVisibleEditor =
+    "an edit of the clip editor on screen, run there from any focus that passed the key on; a text field keeps it and "
+    "types it";
+
 // Proved by ShapeEditorToolKeys.DigitsTypedIntoTheRenameFieldTypeAndKeepTheTool.
 const char* const kShapeTool =
     "picks a tool of the shape window; the digits typed into its Rename field are text and leave the tool alone";
@@ -94,17 +98,17 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"mixerToggleChannelLink", {nullptr, kSurfaceLocal}},
         {"mixerToggleRowBypass", {nullptr, kSurfaceLocal}},
         {"mixerToggleEqBypass", {nullptr, kSurfaceLocal}},
-        {"pianoRollQuantise", {nullptr, kSurfaceLocal}},
-        {"pianoRollQuantiseLength", {nullptr, kSurfaceLocal}},
-        {"pianoRollQuantisePitches", {nullptr, kSurfaceLocal}},
-        {"pianoRollQuantiseGroove", {nullptr, kSurfaceLocal}},
-        {"pianoRollMidiFunctions", {nullptr, kSurfaceLocal}},
-        {"pianoRollLegato", {nullptr, kSurfaceLocal}},
-        {"pianoRollFixedLength", {nullptr, kSurfaceLocal}},
-        {"pianoRollDeleteOverlaps", {nullptr, kSurfaceLocal}},
-        {"pianoRollDeleteDuplicates", {nullptr, kSurfaceLocal}},
-        {"pianoRollVelocityUp", {nullptr, kSurfaceLocal}},
-        {"pianoRollVelocityDown", {nullptr, kSurfaceLocal}},
+        {"pianoRollQuantise", {nullptr, kVisibleEditor}},
+        {"pianoRollQuantiseLength", {nullptr, kVisibleEditor}},
+        {"pianoRollQuantisePitches", {nullptr, kVisibleEditor}},
+        {"pianoRollQuantiseGroove", {nullptr, kVisibleEditor}},
+        {"pianoRollMidiFunctions", {nullptr, kVisibleEditor}},
+        {"pianoRollLegato", {nullptr, kVisibleEditor}},
+        {"pianoRollFixedLength", {nullptr, kVisibleEditor}},
+        {"pianoRollDeleteOverlaps", {nullptr, kVisibleEditor}},
+        {"pianoRollDeleteDuplicates", {nullptr, kVisibleEditor}},
+        {"pianoRollVelocityUp", {nullptr, kVisibleEditor}},
+        {"pianoRollVelocityDown", {nullptr, kVisibleEditor}},
         {"pianoRollToggleScaleFilter", {nullptr, kAppWide}},
         {"recolourFocusedItem", {nullptr, kSurfaceLocal}},
         {"renameSelectedModuleAlt", {nullptr, kSurfaceLocal}},
@@ -118,9 +122,9 @@ const std::map<juce::String, TypingPolicy>& typingPolicy() {
         {"shapeEditorToolTriangle", {nullptr, kShapeTool}},
         {"soundPreviewToggle", {soundSearchBoxClaimsShiftSpace, nullptr}},
         {"timelineArmFocusedTrack", {nullptr, kSurfaceLocal}},
-        {"timelineClipKeepSelection", {nullptr, kSurfaceLocal}},
-        {"timelineClipNormalize", {nullptr, kSurfaceLocal}},
-        {"timelineClipReverse", {nullptr, kSurfaceLocal}},
+        {"timelineClipKeepSelection", {nullptr, kVisibleEditor}},
+        {"timelineClipNormalize", {nullptr, kVisibleEditor}},
+        {"timelineClipReverse", {nullptr, kVisibleEditor}},
         {"timelineDecreaseTrackHeight", {nullptr, kSurfaceLocal}},
         {"timelineFollowPlayheadToggle", {nullptr, kAppWide}},
         {"timelineIncreaseTrackHeight", {nullptr, kSurfaceLocal}},

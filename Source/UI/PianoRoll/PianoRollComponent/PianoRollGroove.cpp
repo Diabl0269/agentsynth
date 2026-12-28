@@ -10,10 +10,12 @@
 
 #include "AppUndoManager.h"
 #include "PianoRollComponent.h"
+#include "PianoRollFixes.h"
 #include "PianoRollGrooveState.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/GrooveMath.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/PianoRoll/NoteGlide.h"
@@ -141,9 +143,11 @@ bool PianoRollComponent::performGroove(double swingPercent, double driftPercent,
 }
 
 // Async (a mouse-down is still unwinding) and guarded by a SafePointer, since the roll can go away while it is open.
-void PianoRollComponent::showGrooveMenu() {
-    if (!isQuantiseEnabled())
+void PianoRollComponent::showGrooveMenu(bool byKey) {
+    if (!isQuantiseEnabled()) {
+        fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Grid);
         return;
+    }
     juce::PopupMenu menu;
     juce::PopupMenu swing, drift;
     // Swing and drift snap to the roll's grid first, so the menu says which grid that is (it used to hide it).
@@ -163,20 +167,24 @@ void PianoRollComponent::showGrooveMenu() {
 
     juce::Component::SafePointer<PianoRollComponent> safe(this);
     // Directly under the chip (it opens below the area it points at), as wide as the chip's group of rows needs.
-    menu.showMenuAsync(juce::PopupMenu::Options()
-                           .withTargetScreenArea(localAreaToGlobal(menuAnchor(grooveButtonBounds_)))
-                           .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
-                           .withMinimumWidth(menuAnchor(grooveButtonBounds_).getWidth() + 120),
-                       [safe](int result) {
-                           if (safe == nullptr || result <= 0)
-                               return;
-                           if (result == kFeelPanelId)
-                               safe->showFeelPanel();
-                           else if (result >= kDriftBase)
-                               safe->performGroove(0.0, result - kDriftBase);
-                           else
-                               safe->performGroove(result - kSwingBase, 0.0);
-                       });
+    const auto options = juce::PopupMenu::Options()
+                             .withTargetScreenArea(localAreaToGlobal(menuAnchor(grooveButtonBounds_)))
+                             .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
+                             .withMinimumWidth(menuAnchor(grooveButtonBounds_).getWidth() + 120);
+    const auto picked = [safe](int result) {
+        if (safe == nullptr || result <= 0)
+            return;
+        if (result == kFeelPanelId)
+            safe->showFeelPanel();
+        else if (result >= kDriftBase)
+            safe->performGroove(0.0, result - kDriftBase);
+        else
+            safe->performGroove(result - kSwingBase, 0.0);
+    };
+    if (byKey)
+        showMenuFromKey(menu, options, picked);
+    else
+        menu.showMenuAsync(options, picked);
 }
 
 bool PianoRollComponent::showFeelPanel() {
