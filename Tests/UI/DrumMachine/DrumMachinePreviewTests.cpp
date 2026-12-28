@@ -452,16 +452,11 @@ TEST(DrumMachineOpenTest, TheTrackHeaderButtonIsOnDrumKitTracksOnlyAndOpensTheGr
 
 namespace {
 
-struct EmptyGridHost : AuditionRecordingHost {
-    synth::TrackId drumTrack;
-    bool drumKitRows(synth::TrackId t, synth::ui::KitRows*) const override { return t == drumTrack; }
-};
-
 // The real panel, so the document listener and the header button's path are the app's own.
 struct EmptyGrid {
     TimelineDoc doc;
     AppUndoManager undo;
-    EmptyGridHost host;
+    AuditionRecordingHost host; // no kit: the grid shows the default drum rows
     synth::TransportService transport;
     synth::ui::TimelinePanelComponent panel;
     synth::TrackId drums;
@@ -476,7 +471,6 @@ struct EmptyGrid {
         panel.setUndoManager(&undo);
         panel.setTrackHeaderHost(&host);
         drums = doc.addTrack(TrackKind::Midi, "Drums");
-        host.drumTrack = drums;
         panel.resized();
         undo.clearUndoHistory();
     }
