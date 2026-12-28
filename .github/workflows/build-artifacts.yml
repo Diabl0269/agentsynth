@@ -421,6 +421,15 @@ jobs:
         fi
         chmod +x "artifact/Agent.Synth"
 
+        # The command line tool is its own asset: the app above is a bare binary, so there is no folder to carry it in.
+        CLI_PATH=$(find build -name "agent-synth" -type f | head -n 1)
+        if [ -z "$CLI_PATH" ]; then
+          echo "agent-synth not found!"
+          exit 1
+        fi
+        cp "$CLI_PATH" "artifact/agent-synth-Linux-x64"
+        chmod +x "artifact/agent-synth-Linux-x64"
+
         # AgentSynthPlugin_VST3's .vst3 is a directory bundle on Linux, and the release job below
         # uploads `artifacts/*` as release assets — GitHub release assets must be files, so the
         # bundle is zipped rather than copied in raw. `zip -r` from inside the bundle's parent dir
@@ -470,6 +479,10 @@ jobs:
           exit 1
         fi
         echo "Found app at: $APP_PATH"
+        if [ ! -x "$APP_PATH/Contents/MacOS/agent-synth" ]; then
+          echo "agent-synth is not in the app!"
+          exit 1
+        fi
 
         # Ad-hoc code sign the app bundle
         codesign --force --deep -s - "$APP_PATH"
