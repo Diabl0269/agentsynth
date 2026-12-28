@@ -3,6 +3,7 @@
 // sounds, and frames that leave the card's picture alone (the handles over the grains: SamplerRegionHandleTests).
 
 #include "../../../Modules/Sampler/SamplerTestWavs.h"
+#include "../../../UnderTsan.h"
 #include "../CardBody/CardCanvas.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/Sampler/SamplerGrainFeed.h"
@@ -308,7 +309,8 @@ TEST(SamplerGrainPicture, PaintingNinetySixGrainsIsCheap) {
     }
     const double each = (juce::Time::getMillisecondCounterHiRes() - started) / kPaints;
     std::cout << "[grain paint] " << each << " ms per frame, 96 lenses, 2x software" << std::endl;
-    EXPECT_LT(each, 1000.0 / 30.0) << "a frame has to fit its own interval";
+    if (!synth::test::kUnderTsan) // there it measures the sanitizer, not the paint
+        EXPECT_LT(each, 1000.0 / 30.0) << "a frame has to fit its own interval";
 }
 
 TEST(SamplerGrainPicture, TheReadingDotStaysInsideTheLensAndVanishesAtTheTips) {
