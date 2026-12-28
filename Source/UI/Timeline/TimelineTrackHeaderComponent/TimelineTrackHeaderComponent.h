@@ -47,8 +47,9 @@ struct TrackInputActivity;
 class KeyboardTip;       // UI/Layout/KeyboardTip.h
 enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
-class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
-struct KitRows;       // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
+struct LfoCurveAccess; // UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h
+class PluginOffBadge;  // UI/Mixer/MixerHeader/PluginOffBadge.h
+struct KitRows;        // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
 
 /**
  * @brief What a track header needs from the app to resolve and re-bind its track's "Track In" node.
@@ -485,6 +486,7 @@ struct TrackHeaderHost {
     virtual std::shared_ptr<void> holdTrackPolyStates() { return nullptr; }
     /** The audio Input row's view of the app's inputs, same one-accessor shape; null for a host with none. */
     virtual TrackAudioInputSurface* getAudioInputSurface() { return nullptr; }
+    virtual LfoCurveAccess* getLfoCurves() { return nullptr; } // the LFO rows' "Draw your own..."; null: no such row
 
     /** The mono / poly voice toggle (docs/timeline/tracks.md#the-monopoly-switch): whether the voice graph that starts
      * at `track`'s source is mono, poly or half and half; `none` (the default) when it has nothing poly-capable, which

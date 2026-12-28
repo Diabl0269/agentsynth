@@ -6,7 +6,6 @@
 #include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "Music/MusicalScale.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -14,6 +13,11 @@
 #include <vector>
 
 namespace synth::ui {
+
+namespace curvegrid {
+struct CurveGrid;
+struct AxisGuides;
+} // namespace curvegrid
 
 /** One shape: a name, a curve in LfoCustomWave's point model (x across, y in 0..1) and a position on the morph map. */
 struct ShapeItem {
@@ -62,7 +66,7 @@ struct ShapeGridOffer {
     juce::String title;
     juce::String tooltip;
     /** The curve editor's grid for a choice; nullopt means free (no grid, no snapping). */
-    std::function<std::optional<CurveEditorComponent::CurveGrid>(const juce::String& name)> gridFor;
+    std::function<std::optional<curvegrid::CurveGrid>(const juce::String& name)> gridFor;
 };
 
 class ShapeListAdapter {
@@ -109,7 +113,7 @@ public:
     /** Switches Morph 4 + `direction` on or off as one undo step. */
     virtual void setDirectionOn(int /*direction*/, bool /*on*/) {}
 
-    virtual std::optional<CurveEditorComponent::AxisGuides> getAxisGuides() const { return std::nullopt; }
+    virtual std::optional<curvegrid::AxisGuides> getAxisGuides() const = 0;
     /** The grid the curve can snap to; none means the window shows no grid control. */
     virtual std::optional<ShapeGridOffer> getGridOffer() const { return std::nullopt; }
     /** Names the kind of list in the settings the window remembers its choices under ("lfo", "filter"). */

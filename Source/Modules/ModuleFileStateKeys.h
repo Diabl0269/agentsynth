@@ -24,5 +24,6 @@ inline constexpr const char* kWavetableType = "Wavetable";
 inline constexpr const char* kWavetableFile = "wavetableFile";
 inline constexpr const char* kWavetableFolder = "wavetableFolder";
 inline constexpr const char* kWavetableFormula = "wavetableFormula"; // the maths, not a path
+inline constexpr const char* kWavetableDrawn = "wavetableDrawn";     // the frames of a table made by hand
 
 } // namespace synth::module_file_keys

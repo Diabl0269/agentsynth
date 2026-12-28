@@ -5,6 +5,7 @@
 // the LFO's window.
 #include "../../../TestSettingsHelpers.h"
 #include "../../Timeline/AutomationLanes/CountLane.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/LFOModule.h"

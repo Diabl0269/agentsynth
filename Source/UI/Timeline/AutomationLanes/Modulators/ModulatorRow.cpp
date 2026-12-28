@@ -13,6 +13,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/IconGlyphs.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
@@ -142,6 +143,8 @@ void ModulatorRow::initLfoControls() {
         edit(info_.sourceUuid, "shape", (float)(shape_->getSelectedId() - 1), ParameterEditPhase::Once);
     };
     wireSmoothEdits();
+    if (host_ != nullptr && host_->getLfoCurves() != nullptr)
+        shape_->onDraw = [this] { openFormulaBox(); };
     auto& note = getSyncRateCombo();
     note.onChange = [this, &note] {
         edit(info_.sourceUuid, "rateSync", (float)(note.getSelectedId() - 1), ParameterEditPhase::Once);

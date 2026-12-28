@@ -8,6 +8,7 @@
 #include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -75,7 +76,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , morphZChannel_(morphZChannel)
     , morph4Channel_(morph4Channel)
     , editButtonOwned_(std::make_unique<EditShapesButton>("Edit shapes"))
-    , editButton_(*editButtonOwned_) {
+    , editButton_(*editButtonOwned_)
+    , curveViewOwned_(std::make_unique<ShapeDropCurveEditor>())
+    , curveView_(*curveViewOwned_) {
     lastShapeCount_ = getNumShapes();
     last3D_ = adapter_->is3D(); // what is loaded is not a change to glide from
     lastDirections_ = adapter_->directionsOn();

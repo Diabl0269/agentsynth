@@ -7,6 +7,7 @@
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaField.h"
 #include "WavetableTable/WavetableTableBox.h"
 
 using namespace detail;
@@ -79,24 +80,41 @@ void ModuleComponent::createWavetableTableSelector(juce::AudioParameterChoice& t
     comboLabels.add(label);
 }
 
-// Using a formula makes it the loaded table and picks that table, as one undo step.
+// What the box starts from: the picked table on the frame the Position knob is at, or the formula that made it.
+static wavetable::TableSketch sketchOf(const WavetableOscillatorModule& module, bool loadedTablePicked) {
+    const auto frames = module.framesToDrawOn();
+    const int frame = juce::roundToInt(module.getScanPosition() * (float)((int)frames.frames.size() - 1));
+    return {frames, frame, loadedTablePicked ? module.getFormulaText() : juce::String()};
+}
+
+// Using a drawing or a formula makes it the loaded table and picks that table, as one undo step.
 void ModuleComponent::wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table) {
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
+    box.setPencil(wavetableDisplay->getPencil());
+    wavetableDisplay->getPencil().onClick = [&box] { box.openFormulaBox(); };
     box.formulaSetup = [safeThis, &table] {
         synth::ui::FormulaSetup setup;
         setup.target = synth::ui::FormulaTarget::Wavetable;
-        if (auto* wtMod = safeThis != nullptr ? dynamic_cast<WavetableOscillatorModule*>(safeThis->module) : nullptr) {
-            setup.text = wtMod->getFormulaText();
-            setup.pictureW = wtMod->getScanPosition();
-        }
-        setup.onUse = [safeThis, &table](const synth::shapes::ShapeFormula& formula) {
+        auto* playing = safeThis != nullptr ? dynamic_cast<WavetableOscillatorModule*>(safeThis->module) : nullptr;
+        if (playing == nullptr)
+            return setup;
+        setup.sketch = sketchOf(*playing, table.getIndex() == WavetableOscillatorModule::kLoadedTableChoice);
+        setup.readSound = [mode = playing->currentImportMode()](const juce::File& file) {
+            return WavetableOscillatorModule::isSupportedWavetableFile(file)
+                       ? WavetableOscillatorModule::decodeWavetableFile(file, mode)
+                       : nullptr;
+        };
+        setup.onUse = [safeThis, &table](const wavetable::TableSketch& sketch) {
             auto* wtMod = safeThis != nullptr ? dynamic_cast<WavetableOscillatorModule*>(safeThis->module) : nullptr;
             if (wtMod == nullptr)
                 return;
             const auto before = wtMod->getExtraState();
             const juce::RangedAudioParameter& choice = table; // its getValue() is public, the choice's is not
             const float oldChoice = choice.getValue();
-            wtMod->setFormula(formula);
+            if (const auto formula = sketch.wholeFormula())
+                wtMod->setFormula(*formula);
+            else
+                wtMod->setDrawnTable(sketch.table());
             table.setValueNotifyingHost(table.convertTo0to1((float)WavetableOscillatorModule::kLoadedTableChoice));
             if (auto* undo = safeThis->undoManager)
                 undo->recordNodeExtraStateAndParameterChange(safeThis->owner.getAudioEngine().getGraph(),
@@ -157,9 +175,10 @@ void ModuleComponent::refreshWavetableLabel(const juce::String& fallbackMessage)
         return;
 
     const auto formula = synth::ui::shortFormula(wtMod->getFormulaText(), 60);
+    const auto drawn = wtMod->getDrawnTable();
     for (auto* combo : comboBoxes)
         if (auto* table = dynamic_cast<synth::ui::WavetableTableBox*>(combo))
-            table->showLoadedAsFormula(formula.isNotEmpty());
+            table->setLoadedName(formula.isNotEmpty() ? "Formula" : drawn != nullptr ? "Drawn" : "Loaded File");
 
     if (fallbackMessage.isNotEmpty()) {
         wavetableNameLabel->setText(fallbackMessage, juce::dontSendNotification);
@@ -171,7 +190,10 @@ void ModuleComponent::refreshWavetableLabel(const juce::String& fallbackMessage)
     const int index = wtMod->getFolderIndex();
     const juce::File file = wtMod->getWavetableFile();
 
+    const int drawnFrames = drawn != nullptr ? (int)drawn->frames.size() : 0;
     juce::String text = formula.isNotEmpty()     ? formula
+                        : drawnFrames == 1       ? juce::String("Drawn")
+                        : drawnFrames > 1        ? "Drawn, " + juce::String(drawnFrames) + " frames"
                         : (file == juce::File()) ? juce::String("(built-in table)")
                                                  : file.getFileName();
     if (count > 0 && index >= 0)

@@ -6,6 +6,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include <cmath>
 
 namespace synth::ui {

@@ -88,13 +88,15 @@ std::vector<ShapeStartFrom> LfoShapesAdapter::getCornerFills() const {
 }
 
 /** The time axis is one cycle, so the grid is the LFO card's: the shared note lengths, triplets included. */
+std::optional<curvegrid::AxisGuides> LfoShapesAdapter::getAxisGuides() const { return std::nullopt; }
+
 std::optional<ShapeGridOffer> LfoShapesAdapter::getGridOffer() const {
     ShapeGridOffer offer;
     offer.control = ShapeGridOffer::Control::noteLengthBox;
     offer.names = curvegrid::noteLengthNames();
     offer.title = "Shape grid";
     offer.tooltip = "Grid: snap points to a note length across the cycle (Off: free)";
-    offer.gridFor = [](const juce::String& name) -> std::optional<CurveEditorComponent::CurveGrid> {
+    offer.gridFor = [](const juce::String& name) -> std::optional<curvegrid::CurveGrid> {
         const int divisions = curvegrid::noteLengthDivisions(name);
         if (divisions <= 0)
             return std::nullopt;

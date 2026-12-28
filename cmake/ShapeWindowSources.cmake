@@ -18,6 +18,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/CurveEditor/CurveDrawGesture.h
     Source/UI/ModuleViews/CurveEditor/CurveDrawGesture.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorDraw.cpp
+    Source/UI/ModuleViews/CurveEditor/CurveEditorCorners.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeWindowMap.h
     Source/UI/ModuleViews/ShapeEditor/ShapeWindowMap.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeDropCurve.h
@@ -26,10 +27,28 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaField.h
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.cpp
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h
-    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPicture.cpp
-    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPicture.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/BoxIconButton.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/BoxIconButton.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/DrawPenRow.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/DrawPenRow.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaExamples.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanelLayout.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanelTable.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPanelTable.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/FrameStack.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FrameStack.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/FrameStrip.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FrameStrip.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/FrameThumbs.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/FrameThumbs.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/HarmonicBars.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/HarmonicBars.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/SketchHistory.h
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.cpp
     Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h
+    Source/UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.cpp
+    Source/UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.h
+    Source/UI/ModuleViews/ShapeEditor/ShapeListEditorFormula.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeSaveFlow.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeSaveFlow.h
     Source/UI/ModuleViews/ShapeEditor/ShapeSavePrompts.cpp

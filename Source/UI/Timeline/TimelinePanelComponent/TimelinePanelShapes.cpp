@@ -99,16 +99,18 @@ void TimelinePanelComponent::openShapeFlyout() {
                                    .holdGestureDown = [pen] { return pen != nullptr && pen->isHoldGestureDown(); }});
 }
 
-// Use makes the formula the pen's shape and, like picking any other shape, fills a lane range that is there at once.
+// Use makes the drawn or typed shape the pen's and, like picking any other shape, fills a lane range that is there at
+// once.
 void TimelinePanelComponent::openFormulaBox() {
     juce::Component::SafePointer<TimelinePanelComponent> safe(this);
     shapePopups_->formula.open({.target = FormulaTarget::Lane,
+                                .place = "Automation lane",
                                 .onUse =
-                                    [safe](const synth::shapes::ShapeFormula& formula) {
+                                    [safe](const wavetable::TableSketch& sketch) {
                                         if (safe == nullptr)
                                             return;
                                         safe->automationLanes_.setFormula(std::make_shared<const synth::LfoCustomWave>(
-                                            synth::shapes::waveFromFormula(formula)));
+                                            sketch.shape().getWave().asStraightLines()));
                                         safe->pickDrawShape(DrawShape::Formula);
                                     }},
                                toolStrip_->getPen(), &toolStrip_->getPen());
