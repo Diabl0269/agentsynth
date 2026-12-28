@@ -5,7 +5,7 @@
 #include "DrumSequencerCardFixture.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
-#include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 
 using namespace drumcard_test;
 
@@ -33,10 +33,9 @@ struct KitScene {
         canvas.undo.getUndoManager().clearUndoHistory();
     }
     DrumKitModule& module() { return *dynamic_cast<DrumKitModule*>(canvas.processor(kit)); }
-    synth::ui::DrumKitChrome& chrome() {
-        return *dynamic_cast<synth::ui::DrumKitChrome*>(canvas.card(kit)->getInstrumentChrome());
-    }
-    void pressButton() { chrome().getDrumMachineButton().onClick(); }
+    juce::Button& button() { return *canvas.card(kit)->getInstrumentChrome()->editorButton(); }
+    void refresh() { canvas.card(kit)->timerCallback(); }
+    void pressButton() { button().onClick(); }
 };
 
 } // namespace
@@ -81,7 +80,7 @@ TEST(DrumSequencerCardKit, TheKitCanGoAwayWhileTheCardFollowsIt) {
 
 TEST(DrumSequencerCardKit, TheKitsButtonIsLiveAndSaysItWillAddASequencer) {
     KitScene scene;
-    auto& button = scene.chrome().getDrumMachineButton();
+    auto& button = scene.button();
     EXPECT_TRUE(button.isEnabled());
     EXPECT_EQ(button.getTitle(), "Drum machine");
     EXPECT_TRUE(button.getTooltip().contains("Add a Drum Sequencer")) << button.getTooltip();
@@ -95,8 +94,8 @@ TEST(DrumSequencerCardKit, TheKitsButtonAddsOneCabledSequencerAsOneUndoStepThenO
     ASSERT_NE(added, NodeID{});
     EXPECT_EQ(synth::ui::kitPlayedBy(scene.canvas.engine.getGraph(), added), scene.kit);
     EXPECT_EQ(synth::ui::drumSequencerPlaying(scene.canvas.engine.getGraph(), scene.kit), added);
-    scene.chrome().refreshDrumMachineButton();
-    EXPECT_TRUE(scene.chrome().getDrumMachineButton().getTooltip().contains("Go to"));
+    scene.refresh();
+    EXPECT_TRUE(scene.button().getTooltip().contains("Go to"));
 
     scene.pressButton();
     EXPECT_EQ(onlySequencer(scene.canvas), added) << "pressed again it adds nothing";
@@ -140,7 +139,7 @@ TEST(DrumSequencerCardKit, WithATrackPlayingTheKitTheButtonOpensTheTimelinesGrid
     int opened = 0;
     scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
     scene.canvas.editor.drumKit.openDrumMachine = [&opened](NodeID) { ++opened; };
-    scene.chrome().refreshDrumMachineButton();
+    scene.refresh();
     scene.pressButton();
     EXPECT_EQ(opened, 1);
     EXPECT_EQ(onlySequencer(scene.canvas), NodeID{});
