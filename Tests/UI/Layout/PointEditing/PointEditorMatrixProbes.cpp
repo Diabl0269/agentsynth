@@ -266,14 +266,6 @@ std::string readoutVisibility(PointDriver& d) {
     return "";
 }
 
-std::string doubleClickAdd(PointDriver& d) {
-    const int n = d.points(), steps = d.editSteps();
-    d.doubleClick(d.emptySpot());
-    if (d.points() != n + 1)
-        return said("a double-click on empty space left ", d.points(), " points, expected ", n + 1);
-    return d.editSteps() == steps + 1 ? "" : said("an add was ", d.editSteps() - steps, " undo steps");
-}
-
 // A double-click on a middle dot removes it, with the same next-point selection rule as Delete.
 std::string doubleClickDelete(PointDriver& d) {
     d.selectPoint(1);
@@ -458,6 +450,7 @@ const std::vector<Behaviour>& behaviours() {
                                                {"delete-next-renumbered", deleteNextRenumbered},
                                                {"readout-visibility", readoutVisibility},
                                                {"double-click-add", doubleClickAdd},
+                                               {"double-click-add-then-drag", doubleClickAddThenDrag},
                                                {"double-click-delete", doubleClickDelete},
                                                {"line-eases-on-add-delete", lineEasesOnAddDelete},
                                                {"right-click-menu", rightClickMenu},

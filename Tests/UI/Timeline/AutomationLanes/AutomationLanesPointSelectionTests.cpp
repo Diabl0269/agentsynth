@@ -3,6 +3,7 @@
 // cursor, copy/paste and how the selection follows the doc. Real events on the real panel's editor.
 
 #include "../../Layout/KeyGlide/KeyGlideTestHost.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "AutomationLanesTestFixture.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -118,7 +119,7 @@ TEST(AutomationLanesPointSelectionTest, APressOnEmptySpaceThatNeverDragsDeselect
     EXPECT_TRUE(f.selected().empty());
 
     const auto count = f.theLane().points.size();
-    f.editor->mouseDoubleClick(makeClickEvent(*f.editor, f.top(5.0), leftButton()));
+    synth::ui::test::sendDoubleClick(*f.editor, f.top(5.0));
     EXPECT_EQ(f.theLane().points.size(), count + 1) << "double-click on empty space still adds a point";
 }
 

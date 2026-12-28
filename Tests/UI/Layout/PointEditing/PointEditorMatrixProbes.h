@@ -11,6 +11,10 @@ struct Behaviour {
     std::string (*probe)(PointDriver&);
 };
 
+// PointEditorMatrixPressAddProbes.cpp
+std::string doubleClickAdd(PointDriver& d);
+std::string doubleClickAddThenDrag(PointDriver& d);
+
 /** The columns, in the order the grid prints them. */
 const std::vector<Behaviour>& behaviours();
 

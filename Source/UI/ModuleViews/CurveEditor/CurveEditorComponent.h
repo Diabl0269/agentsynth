@@ -19,6 +19,7 @@
 #include <vector>
 
 namespace synth::ui {
+class DoubleClickPress;
 class FadeAmount;
 class LaneToolCursors;
 class PointValueField;
@@ -195,9 +196,12 @@ public:
      *  it. Unset (the default): a right-click starts no drag and is otherwise a no-op. */
     std::function<void(const juce::MouseEvent&, CurveHitResult)> onContextMenu;
 
-    /** Free mode: a double-click on empty space (not a node or a bend handle) asks this first; returning true
-     *  means the owner handled it, and no point is added. Unset (the default): the double-click adds a point. */
+    /** Free mode: a double-click on empty space (not a node or a bend handle) that the owner acts on, once both clicks
+     *  are done; returns whether it did. Set takesEmptyDoubleClick with it. */
     std::function<bool(const juce::MouseEvent&)> onEmptyDoubleClick;
+    /** Asked at the second press, before onEmptyDoubleClick: true keeps that press from adding a point. It must only
+     *  answer, never act. Unset (the default): the second press adds a point. */
+    std::function<bool(const juce::MouseEvent&)> takesEmptyDoubleClick;
 
     // ---------- interaction primitives (public so tests can drive them directly) ----------
 
@@ -623,6 +627,8 @@ private:
 
     enum class DragKind { None, Node, Bend };
     int insertPointAt(juce::Point<float> point, bool bypassSnap);
+    bool addPointOnPress(const juce::MouseEvent& e); ///< True when this press added a point and holds it.
+    std::unique_ptr<DoubleClickPress> doubleClick_;
 
     DragKind dragKind_ = DragKind::None;
     int dragIndex_ = -1;

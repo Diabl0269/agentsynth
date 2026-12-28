@@ -58,16 +58,11 @@ inline juce::MouseEvent curveLeftDrag(juce::Component& comp, juce::Point<float> 
     return makeCurveMouseEvent(comp, pos, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier), true, anchor);
 }
 
-inline juce::MouseEvent curveDoubleClick(juce::Component& comp, juce::Point<float> pos) {
-    return makeCurveMouseEvent(comp, pos, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier), false, pos);
-}
-
 inline juce::MouseEvent curveRightClick(juce::Component& comp, juce::Point<float> pos) {
     return makeCurveMouseEvent(comp, pos, juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), false, pos);
 }
 
-/** Shift-held variant of `curveLeftDrag` -- bypasses grid snap for the drag (or, fed to
- *  mouseDoubleClick, for the add). */
+/** Shift-held variant of `curveLeftDrag` -- bypasses grid snap for the drag. */
 inline juce::MouseEvent curveLeftDragShift(juce::Component& comp, juce::Point<float> pos, juce::Point<float> anchor) {
     return makeCurveMouseEvent(
         comp, pos, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier), true,
@@ -80,12 +75,6 @@ inline juce::MouseEvent curveLeftDragPass(juce::Component& comp, juce::Point<flo
     const int mods = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier |
                      (shift ? juce::ModifierKeys::shiftModifier : 0);
     return makeCurveMouseEvent(comp, pos, juce::ModifierKeys(mods), true, anchor);
-}
-
-inline juce::MouseEvent curveDoubleClickShift(juce::Component& comp, juce::Point<float> pos) {
-    return makeCurveMouseEvent(
-        comp, pos, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier),
-        false, pos);
 }
 
 } // namespace synth::ui::test

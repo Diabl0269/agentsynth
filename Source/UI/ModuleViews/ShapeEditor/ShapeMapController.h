@@ -89,6 +89,7 @@ private:
     RestoreWatch shapesWatch_;
     RestoreWatch cursorWatch_;
     MotionFramePump followPump_;
+    bool dotEditOpen_ = false; // the map holds a dot gesture, which brackets every edit made inside it
 };
 
 } // namespace synth::ui

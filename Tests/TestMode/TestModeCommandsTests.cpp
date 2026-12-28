@@ -78,6 +78,28 @@ TEST(TestModeCommands, HeldMouseStepsLeaveTheButtonDownUntilTheRelease) {
     EXPECT_EQ(run("mouseDown", args({{"id", "nope"}})).state, StepResult::State::failed);
 }
 
+TEST(TestModeCommands, AHeldPressWithTwoClicksIsTheSecondPressOfADoubleClick) {
+    Rig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    struct Recorder : juce::MouseListener {
+        std::vector<int> pressCounts;
+        int ups = 0, doubleClicks = 0;
+        void mouseDown(const juce::MouseEvent& e) override { pressCounts.push_back(e.getNumberOfClicks()); }
+        void mouseUp(const juce::MouseEvent&) override { ++ups; }
+        void mouseDoubleClick(const juce::MouseEvent&) override { ++doubleClicks; }
+    } recorder;
+    rig.left.addMouseListener(&recorder, false);
+    const auto pressed = run("mouseDown", args({{"id", "left"}, {"x", 5}, {"y", 5}, {"clicks", 2}}));
+    EXPECT_EQ(pressed.state, StepResult::State::done) << pressed.error;
+    EXPECT_EQ(recorder.pressCounts, (std::vector<int>{1, 2}));
+    EXPECT_EQ(recorder.ups, 1) << "the second press is still held";
+    EXPECT_EQ(recorder.doubleClicks, 0);
+    EXPECT_EQ(run("mouseUp", args({{"id", "left"}, {"x", 5}, {"y", 5}})).state, StepResult::State::done);
+    EXPECT_EQ(recorder.doubleClicks, 1) << "it arrives with the second release";
+    rig.left.removeMouseListener(&recorder);
+}
+
 TEST(TestModeCommands, PingReportsThePid) {
     const auto r = run("ping", args({}));
     ASSERT_EQ(r.state, StepResult::State::done);

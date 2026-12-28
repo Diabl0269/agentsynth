@@ -18,23 +18,24 @@ struct EQDrawnResponse;
 template <typename T>
 class KeyedTween;
 class KeyHold;
+class DoubleClickPress;
 } // namespace synth::ui
 
 /** Interactive response curve for ParametricEQModule: every one of its 24 band slots, in the traditional DAW idiom.
  *
- *  Mouse: double-click empty space adds a band (slots 1-4 by frequency, then the lowest free slot as a Bell),
- *  double-click a dot removes it, drag moves it (x frequency, y gain), scroll over it changes Q, right-click opens
- *  the type menu, Option-click solos a band, a drag on empty space boxes the bands inside it (Shift/Cmd/Ctrl adds,
- *  a bare click clears), Shift/Cmd-click toggles one, and dragging a selected band moves the whole selection.
- *  Keyboard (the curve is a Tab stop; the keys in the EQ section of
- *  Settings are rebindable, shown here with their defaults): Left/Right select the previous/next band, Alt+Left/Right
- *  a band's frequency, Alt+Up/Down its gain (held, they glide, one undo step; two arrows go diagonal),
- *  Shift+Left/Right extends the selection, Cmd+A selects every band, Up/Down its width (Q), S solos it, T opens its
- * type menu, + adds a band, Backspace removes it (like Delete: the next band takes the selection), Cmd+D duplicates it;
- * Ctrl+Shift+arrows move it by a finer step (Shift also makes a width step finer). Fixed keys: 1-4 select a band and
- * switch it on, Page Up/Down Q, Return switches it on or off, Delete removes the selection like Backspace, Escape ends
- * a solo this curve started. Every gesture is one undo step through onGestureStart/onGestureEnd. A screen reader reads
- * the selected band, e.g. "Band 7, Bell, 2.4 kHz, +3.0 dB, Q 0.7".
+ *  Mouse: double-click empty space adds a band on the second press, held it drags (slots 1-4 by frequency, then
+ *  the lowest free slot as a Bell), double-click a dot removes it, drag moves it (x frequency, y gain), scroll over it
+ * changes Q, right-click opens the type menu, Option-click solos a band, a drag on empty space boxes the bands inside
+ * it (Shift/Cmd/Ctrl adds, a bare click clears), Shift/Cmd-click toggles one, and dragging a selected band moves the
+ * whole selection. Keyboard (the curve is a Tab stop; the keys in the EQ section of Settings are rebindable, shown here
+ * with their defaults): Left/Right select the previous/next band, Alt+Left/Right a band's frequency, Alt+Up/Down its
+ * gain (held, they glide, one undo step; two arrows go diagonal), Shift+Left/Right extends the selection, Cmd+A selects
+ * every band, Up/Down its width (Q), S solos it, T opens its type menu, + adds a band, Backspace removes it (like
+ * Delete: the next band takes the selection), Cmd+D duplicates it; Ctrl+Shift+arrows move it by a finer step (Shift
+ * also makes a width step finer). Fixed keys: 1-4 select a band and switch it on, Page Up/Down Q, Return switches it on
+ * or off, Delete removes the selection like Backspace, Escape ends a solo this curve started. Every gesture is one undo
+ * step through onGestureStart/onGestureEnd. A screen reader reads the selected band, e.g. "Band 7, Bell, 2.4 kHz, +3.0
+ * dB, Q 0.7".
  *
  *  The mouse handlers are thin wrappers over addPointAt / removeBand / dragBandTo / nudgeBandQ, which are public so
  *  the interaction can be unit-tested directly. The bands are read through the module's band snapshots, never through
@@ -380,6 +381,10 @@ private:
     /** Retargets every dot's solo look to the module's solo and tells the listeners when it changed. */
     void syncSolo();
     int addBandAt(float freqHz, float gainDb, bool asBell = false);
+    int slotForNewBand(float freqHz) const;
+    int writeNewBand(float freqHz, float gainDb, bool asBell);
+    bool addBandOnPress(const juce::MouseEvent& e); // true when this press added a band and holds it
+    std::unique_ptr<synth::ui::DoubleClickPress> doubleClick_;
     void refreshAccessibilityValue();
     void beginGesture() {
         if (onGestureStart)

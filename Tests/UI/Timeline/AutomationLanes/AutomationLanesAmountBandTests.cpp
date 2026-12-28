@@ -356,3 +356,24 @@ TEST_F(TimelinePanelIntegrationTest, TheAmountLaneBendCommitsTheLastDrawnFrameWh
         }
     EXPECT_GT(checked, 30);
 }
+
+// An amount row without a lane yet: the band takes the press, and the point it starts the lane with is held the same
+// way.
+TEST_F(TimelinePanelIntegrationTest, APressThatStartsAnAmountLaneHoldsItsFirstPoint) {
+    AmountScene s;
+    const juce::Point<float> from(s.x(16.0), s.yFor(-0.25)), to(s.x(24.0), s.yFor(0.5));
+    juce::Component* band = s.band();
+    ASSERT_NE(band, nullptr);
+    synth::ui::test::sendClicks(*band, from, 1);
+    band->mouseDown(synth::ui::test::clickCountEvent(*band, from, from, 2, false));
+    EXPECT_EQ(s.band()->getEditor()->getPointsForTest().size(), 1u);
+    EXPECT_EQ(s.amountLane(), nullptr) << "the lane starts on the release";
+    band->mouseDrag(synth::ui::test::clickCountEvent(*band, to, from, 1, true));
+    band->mouseUp(synth::ui::test::clickCountEvent(*band, to, from, 1, true));
+    ASSERT_NE(s.amountLane(), nullptr);
+    ASSERT_EQ(s.amountLane()->points.size(), 1u);
+    EXPECT_EQ(s.amountLane()->points[0].beat, 24.0);
+    EXPECT_NEAR(s.amountLane()->points[0].value, 0.5, 0.06);
+    ASSERT_TRUE(s.undo().undo());
+    EXPECT_EQ(s.amountLane(), nullptr) << "one undo step";
+}

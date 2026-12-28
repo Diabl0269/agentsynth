@@ -6,6 +6,7 @@
 // too, below the LFO tests.
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AppUndoManager.h"
@@ -248,7 +249,7 @@ TEST_F(ModuleComponentTest, LfoEditShapesButtonAndDoubleClicksOpenTheWindowOnWha
     ASSERT_NE(curve, nullptr);
     const auto spot = curve->getLocalBounds().toFloat().getCentre() + juce::Point<float>(10.0f, -30.0f);
     const auto points = rig.lfo->getCustomShapes().shapes[0].curve.points.size();
-    curve->mouseDoubleClick(mouseOn(*curve, spot));
+    synth::ui::test::sendDoubleClick(*curve, spot);
     ASSERT_EQ(capture.opened.size(), 4u) << "a double-click on the curve view opens the window with several shapes";
     EXPECT_EQ(capture.opened.back()->getSelected(), 0);
     EXPECT_EQ(rig.lfo->getCustomShapes().shapes[0].curve.points.size(), points) << "and adds no point";
@@ -261,7 +262,7 @@ TEST_F(ModuleComponentTest, LfoDoubleClickOnTheCurveStillAddsAPointWithOneShape)
     ASSERT_NE(curve, nullptr);
     const auto spot = curve->getLocalBounds().toFloat().getCentre() + juce::Point<float>(10.0f, -30.0f);
     const auto points = rig.lfo->getCustomWave().points.size();
-    curve->mouseDoubleClick(mouseOn(*curve, spot));
+    synth::ui::test::sendDoubleClick(*curve, spot);
     EXPECT_TRUE(capture.opened.empty());
     EXPECT_EQ(rig.lfo->getCustomWave().points.size(), points + 1);
 }

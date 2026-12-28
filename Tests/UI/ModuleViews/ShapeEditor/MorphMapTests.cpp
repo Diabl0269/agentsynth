@@ -3,6 +3,7 @@
 // the shape editor (stops that survive a refresh, the arrow-hold glide and its model).
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterPeakMorph.h"
@@ -45,13 +46,7 @@ void click(MorphMap& map, juce::Point<float> at) {
     map.mouseUp(curveLeftClick(map, at));
 }
 
-void doubleClick(MorphMap& map, juce::Point<float> at) {
-    map.mouseDown(curveLeftClick(map, at));
-    map.mouseUp(curveLeftClick(map, at));
-    map.mouseDown(curveLeftClick(map, at));
-    map.mouseDoubleClick(curveDoubleClick(map, at));
-    map.mouseUp(curveLeftClick(map, at));
-}
+void doubleClick(MorphMap& map, juce::Point<float> at) { synth::ui::test::sendDoubleClick(map, at); }
 
 /** Runs a test body with the animation mode set, and restores it. */
 struct ModeScope {
@@ -243,7 +238,7 @@ TEST(MorphMap, ReturnOnAFocusedDotOpensItsMenuWithEditFirstAndEditAsksToEditIt) 
     EXPECT_EQ(edited, 1);
 
     edited = -1;
-    rig.map.mouseDoubleClick(curveDoubleClick(rig.map, rig.map.toPixels(0.95f, 0.05f)));
+    doubleClick(rig.map, rig.map.toPixels(0.95f, 0.05f));
     EXPECT_EQ(edited, -1) << "empty space edits nothing";
 }
 

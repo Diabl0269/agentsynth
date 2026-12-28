@@ -6,6 +6,7 @@
 // press at that point (the band, or the curve editor inside it), the way JUCE routes a real click.
 // Header-only; not registered in Tests/CMakeLists.txt.
 
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "AutomationLanesModulatorFixture.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorBand.h"
@@ -69,9 +70,7 @@ struct AmountScene : Scene {
     void doubleClick(juce::Point<float> p) {
         auto [hit, local] = target(p);
         ASSERT_NE(hit, nullptr);
-        hit->mouseDown(makeClickEvent(*hit, local, leftButton()));
-        hit->mouseUp(makeClickEvent(*hit, local, leftButton()));
-        hit->mouseDoubleClick(makeClickEvent(*hit, local, leftButton()));
+        synth::ui::test::sendDoubleClick(*hit, local);
     }
     // A pen stroke with the Draw tool from (fromBeat, fromAmount) to (toBeat, toAmount).
     void penStroke(double fromBeat, double fromAmount, double toBeat, double toAmount) {

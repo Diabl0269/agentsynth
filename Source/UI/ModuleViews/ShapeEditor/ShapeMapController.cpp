@@ -65,16 +65,20 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
             adapter_.beginCursorGesture();
         else if (g == MorphMap::Gesture::Depth)
             adapter_.beginDepthGesture(map_.getGestureAxis());
-        else
+        else {
             adapter_.beginEdit();
+            dotEditOpen_ = true;
+        }
     };
     map_.onGestureEnd = [this](MorphMap::Gesture g) {
         if (g == MorphMap::Gesture::Cursor)
             adapter_.endCursorGesture();
         else if (g == MorphMap::Gesture::Depth)
             adapter_.endDepthGesture();
-        else
+        else {
             adapter_.endEdit();
+            dotEditOpen_ = false;
+        }
     };
     map_.onCursorMoved = [this](float x, float y) {
         staleReading_.reset();
@@ -326,13 +330,15 @@ int ShapeMapController::addShapeAt(float x, float y, const std::function<void(Sh
     return addShapeAtIndex(x, y, (int)adapter_.getShapes().size(), customise);
 }
 
-/** The shape lands at `listIndex` in the list (the end for a click), one undo step, selected. */
+/** The shape lands at `listIndex` in the list (the end for a click), selected: one undo step, or part of the dot
+    gesture the map has open (a press that adds a dot and drags it). */
 int ShapeMapController::addShapeAtIndex(float x, float y, int listIndex,
                                         const std::function<void(ShapeItem&)>& customise) {
     auto shapes = adapter_.getShapes();
     if ((int)shapes.size() >= adapter_.getMaxShapes())
         return -1;
-    adapter_.beginEdit();
+    if (!dotEditOpen_)
+        adapter_.beginEdit();
     ShapeItem shape = adapter_.makeShapeAt(clamp01(x), clamp01(y));
     shape.name =
         uniqueName(shapes, shape.name.isEmpty() ? "Shape " + juce::String((int)shapes.size() + 1) : shape.name);
@@ -343,7 +349,8 @@ int ShapeMapController::addShapeAtIndex(float x, float y, int listIndex,
     const int index = juce::jlimit(0, (int)shapes.size(), listIndex);
     insertWithFreshSlot(shapes, index, std::move(shape));
     adapter_.setShapes(shapes);
-    adapter_.endEdit();
+    if (!dotEditOpen_)
+        adapter_.endEdit();
     refresh();
     map_.setSelected(index); // before onChanged: a listener reads the list and the selection together
     if (onChanged)

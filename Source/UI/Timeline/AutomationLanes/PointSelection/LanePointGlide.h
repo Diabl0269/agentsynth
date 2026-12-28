@@ -35,6 +35,9 @@ public:
     // a glide of points coming or going (the owner then morphs its line from what it drew).
     bool pointsChanged(std::vector<LaneBreakpoint> now);
 
+    // The shown point at `beat` was dragged to `to` before the lane took it: a fade it is in goes on there.
+    void pointMoved(double beat, const LaneBreakpoint& to);
+
     // Arms the next change of points as a melt of [startBeat, endBeat]; `meltArea` gives the pixel rectangle to
     // repaint.
     void meltNext(double startBeat, double endBeat, std::function<juce::Rectangle<int>()> meltArea);

@@ -159,7 +159,7 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   selected curve after a restore. A segment's bend glides too: `glideBendsFrom` keys each changed bend in `bendTween_` (a
   `KeyedPointTween`, the bend in x) and the line, fill and rings are drawn from `drawnModel()`, the model with the drawn
   bends. Guards: the `Curve editor drawn stretch` entry in `UndoGlideSurfaces` and `EveryUndoableCurvePropertyGlidesOnUndoAndRedo`.
-- **Add and delete in the curve editor.** A dot added (double-click on empty space) or deleted (Delete key, double-click on
+- **Add and delete in the curve editor.** A dot added (the second press of a double-click on empty space) or deleted (Delete key, double-click on
   the dot, the right-click menu's Delete Point, a multi-select delete) eases the line into its new shape the way undo does,
   through one helper: `CurveEditorComponent::lineBeforeEdit()` captures the line as drawn before the edit and
   `glideLineFrom()` hands it to the morph (`morphFrom`, so Reduce Motion and Animations Off are the shared ones, and a

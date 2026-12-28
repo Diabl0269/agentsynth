@@ -74,7 +74,7 @@ above a dot shows while the pointer is over the dot or its chip, while it is dra
 
 | Gesture | Effect |
 |---|---|
-| Double-click empty space | Adds a point: slots 1-4 by home frequency (`findBandForNewPoint`), then the lowest free slot as a Bell parked at the click (`findFreeBand`), up to 24 |
+| Double-click empty space | Adds a point on the second press, and holding that press drags it ([one undo step](../control/point-editing.md#the-add-on-the-second-press)): slots 1-4 by home frequency (`findBandForNewPoint`), then the lowest free slot as a Bell parked at the click (`findFreeBand`), up to 24 |
 | Double-click a point | Removes it (disables that band; its settings are kept) |
 | Overlapping points | The band touched last (press, drag, key or wheel edit, selection by mouse, keys or chip) is drawn on top, with its halo and readout; bands never touched keep slot order. A press grabs the topmost dot drawn under the pointer (`getStackOrder`, `hitTestBand`). The order belongs to the view: the card and the window each keep their own, and it is not saved |
 | Drag a point | Sets frequency (x) and gain (y); dragging one of several selected bands moves them all by the same octaves and dB (each stops at its own limit) |
@@ -802,7 +802,7 @@ rule](animation.md#the-time-bounded-animation-rule).
 `addPointAt`, `removeNode`), the same pattern as `EQCurveComponent`: `mouseDown` hit-tests and
 records the target with no gesture opened yet, since a plain click that never becomes a drag would
 otherwise push an empty undo step; `mouseDrag` opens the gesture on its first call; `mouseUp` closes
-it. Double-click adds (Free mode, empty space), removes (Free mode, a node), or resets a bend handle
+it. The second press of a double-click adds (Free mode, empty space) and holds the new node; a double-click removes (Free mode, a node), or resets a bend handle
 to 0 (either mode). A press on empty space (no node, no handle) is a box select, not a gesture: no undo step
 opens (`CurveEditorBoxSelect.cpp`, [`point-editing.md`](../control/point-editing.md#mouse)).
 

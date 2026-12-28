@@ -1,4 +1,5 @@
 #include "CurveEditorComponent.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 
 #include "CurveEditorStateProbe.h"
@@ -33,6 +34,7 @@ CurveEditorComponent::CurveEditorComponent()
     setTooltip("Curve editor: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
                ": finely)");
     keyHold_.speedFactor = [this](KeyAxis) { return keyDragSpeedFactor(); };
+    doubleClick_ = std::make_unique<DoubleClickPress>();
     keyHold_.onFrame = [this] { applyKeyDrag(false); };
     keyHold_.onEnd = [this] { endKeyDrag(); };
     cursorProbe_ = makeLaneStateProbe("curveEditorCursor", [this](juce::DynamicObject& into) {
@@ -190,8 +192,11 @@ int CurveEditorComponent::moveNodeInModel(CurveModel& model, int index, juce::Po
 int CurveEditorComponent::applyNodeTarget(int index, juce::Point<double> target, bool pass) {
     const int newIndex = moveNodeInModel(model_, index, target, pass);
 
-    if (newIndex != index)
+    if (newIndex != index) {
         remapSelectionForMove(index, newIndex);
+        if (editMorph_.newNode == index)
+            editMorph_.newNode = newIndex; // a dot dragged past its neighbour while it grows in
+    }
     if (onNodeChanged)
         onNodeChanged(newIndex);
     if (newIndex != index && onPointsChanged)
@@ -313,6 +318,7 @@ void CurveEditorComponent::updateHover(juce::Point<float> point) {
 }
 
 void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
+    doubleClick_->press(e); // first: a read-only press must not leave the last press's state behind
     if (readOnly_) {
         pressReadOnly(e);
         return;
@@ -369,18 +375,22 @@ void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
     }
     if (dragKind_ != DragKind::None)
         repaint();
-    else if (hit.kind == CurveHitKind::None)
+    else if (hit.kind == CurveHitKind::None && !addPointOnPress(e))
         boxSelect_.press(e.position.roundToInt(), e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown(),
                          selection_.selected());
 }
 
 void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
+    doubleClick_->drag(e);
     if (readOnly_ || draw_.drag(e))
         return;
     if (dragKind_ == DragKind::None) {
         dragBoxTo(e.position);
         return;
     }
+
+    if (doubleClick_->waitsForDrag())
+        return; // the dot this press added keeps growing in where it is
 
     // A press that has not travelled the drag threshold is still a click (a hand wobbles a pixel or two): no gesture
     // starts, so the release can still settle a click on one of a group or toggle a point.
@@ -446,6 +456,8 @@ void CurveEditorComponent::mouseExit(const juce::MouseEvent&) {
 }
 
 void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (doubleClick_->isHandled(e))
+        return;
     if (readOnly_) {
         if (onEmptyDoubleClick)
             onEmptyDoubleClick(e); // the owner may open its editor; nothing is added here
@@ -464,8 +476,8 @@ void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
         // Same path as Delete: just this dot goes, and the selection moves to the next one.
         setSelectedIndex(hit.index);
         removeSelectedNodes();
-    } else if (!(onEmptyDoubleClick && onEmptyDoubleClick(e)))
-        addPointAt(e.position, e.mods.isShiftDown());
+    } else if (onEmptyDoubleClick)
+        onEmptyDoubleClick(e); // with no owner to take it, the second press has added a point (addPointOnPress)
 }
 
 void CurveEditorComponent::resized() { repaint(); }

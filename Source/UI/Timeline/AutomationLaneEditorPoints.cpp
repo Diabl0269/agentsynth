@@ -27,7 +27,9 @@ std::optional<std::pair<double, double>> AutomationLaneEditor::pointSelectionSpa
 
 const std::vector<LaneBreakpoint>* AutomationLaneEditor::lanePoints() const {
     const auto* lane = doc_ != nullptr && laneId_.isValid() ? doc_->getLane(laneId_) : nullptr;
-    return lane != nullptr ? &lane->points : nullptr;
+    if (lane == nullptr)
+        return nullptr;
+    return heldAdd_ ? &pointsWithAdd_ : &lane->points;
 }
 
 LanePointMapper AutomationLaneEditor::pointMapper() const {
@@ -55,6 +57,7 @@ void AutomationLaneEditor::syncToDoc() {
         return;
     const bool first = syncedRevision_ < 0;
     syncedRevision_ = revision;
+    mergeHeldAdd();
 
     const auto* points = lanePoints();
     std::vector<LaneBreakpoint> now = points != nullptr ? *points : std::vector<LaneBreakpoint>{};
@@ -286,16 +289,21 @@ void AutomationLaneEditor::commitPointDrop() {
 // The notification the edit fires prunes the selection (the old beats are gone), so the new beats are selected
 // after it returns.
 void AutomationLaneEditor::commitPointMove() {
-    if (std::abs(previewBeat_ - dragOriginalBeat_) <= 1e-9 && std::abs(previewValue_ - dragOriginalValue_) <= 1e-9)
+    const bool stayed =
+        std::abs(previewBeat_ - dragOriginalBeat_) <= 1e-9 && std::abs(previewValue_ - dragOriginalValue_) <= 1e-9;
+    if (stayed && !heldAdd_)
         return;
     const auto moved = dragMovedPoints();
+    if (!moved.empty())
+        landHeldAdd(moved.front());
     std::optional<double> cursor;
     for (std::size_t i = 0; i < dragPoints_.size(); ++i)
         if (selection_.getCursor() == dragPoints_[i].beat)
             cursor = moved[i].beat;
     {
         OwnEditScope own(*this);
-        commitPointEdit(editTarget(), beatsOf(dragPoints_), moved);
+        if (!commitPointEdit(editTarget(), beatsOf(dragPoints_), moved))
+            syncedRevision_ = -1; // a refused edit: the repaint reads the document again
         selection_.setSelection(beatsOf(moved));
         selection_.setCursor(cursor);
     }
