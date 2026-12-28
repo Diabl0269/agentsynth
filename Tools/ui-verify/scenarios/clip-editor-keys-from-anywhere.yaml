@@ -25,11 +25,11 @@ steps:
   - expect: {id: timelineTrackHeader, hasFocus: true}
   - key: {keys: "shift+q"}
   - wait: {settleMs: 400}
-  - screenshot: {name: groove-menu-first-row-lit}
+  - screenshot: {id: screen, name: groove-menu-first-row-lit}
   - mark: {check: 1, name: groove-menu-from-the-header}
   - key: {keys: right}
   - wait: {settleMs: 300}
-  - screenshot: {name: swing-first-choice-lit}
+  - screenshot: {id: screen, name: swing-first-choice-lit}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
   - screenshot: {name: shuffled}
@@ -51,7 +51,7 @@ steps:
   - key: {keys: q}
   - key: {keys: "shift+q"}
   - wait: {settleMs: 600}
-  - screenshot: {name: closed-editor-no-menu}
+  - screenshot: {id: screen, name: closed-editor-no-menu}
   - mark: {check: 3, name: closed-editor-keys-do-nothing}
   - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
   - wait: {settleMs: 600}
