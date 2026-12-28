@@ -158,10 +158,12 @@ static juce::String parametricEqParamIds() {
 // removing a parameter edits one row.
 TEST(AIStateMapperTest, ParamIdsGolden) {
     const std::map<juce::String, juce::String> golden = {
-        {"ADSR", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
-                 "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
-        {"Amp Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
-                    "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
+        {"ADSR",
+         "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
+         "holdDiv, legato, minLength, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
+        {"Amp Env",
+         "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
+         "holdDiv, legato, minLength, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Attenuverter", "amount, bypassed"},
         // Audio Input is a ModuleBase, so it has ModuleBase's bypass parameter. Audio
         // Output is still the graph's raw IO node and still has none.
@@ -208,8 +210,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"External MIDI", "bypassed, channel, deviceIndex"},
         {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morphX, morphY, "
                    "morphZ, muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
-        {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
-                       "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
+        {"Filter Env",
+         "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
+         "holdDiv, legato, minLength, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
         {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, threshold"},
         // The host module has no parameters of its own beyond bypass/mute — the hosted

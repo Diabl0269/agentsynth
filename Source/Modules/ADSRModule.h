@@ -2,9 +2,9 @@
 
 #include "Envelope/EnvelopeGenerator.h"
 #include "Envelope/EnvelopeTempoSync.h"
+#include "Envelope/MinimumLength.h"
 #include "ModuleBase.h"
 #include "ParameterText.h"
-#include "RenderShortcuts.h"
 #include "SchmittTrigger.h"
 #include "ThresholdMeterSource.h"
 #include <algorithm>
@@ -21,9 +21,9 @@ class ADSRModule
     , public ThresholdMeterSource {
 public:
     ADSRModule(const juce::String& name = "ADSR")
-        : ModuleBase(name, 15, 15) // 8 gate CV per voice + shared Threshold/Attack/Hold/Decay/Sustain/Release/
-                                   // Velocity CV (ch8-14); 8 env + silent ch8-14. Outputs match inputs so the
-                                   // highest CV channel read (14) never aliases a live graph buffer -- see
+        : ModuleBase(name, 16, 16) // 8 gate CV per voice + shared Threshold/Attack/Hold/Decay/Sustain/Release/
+                                   // Velocity/Min Length CV (ch8-15); 8 env + silent ch8-15. Outputs match inputs so
+                                   // the highest CV channel read (15) never aliases a live graph buffer -- see
                                    // docs/modules/poly-channel-layout.md.
     {
         // Times move to a LINEAR [0, 5] range; the retired minimum-time clamps (2 ms attack /
@@ -108,6 +108,10 @@ public:
         // Appended after the mute parameter so no earlier parameter moves. Legato applies to MIDI note
         // messages only; a Gate CV drives the envelope exactly as it always did.
         addParameter(legatoParam = new juce::AudioParameterBool("legato", "Legato", false));
+        // The shortest a note plays: a quicker key press or gate releases only once it has passed. 0 is off.
+        addParameter(minLengthParam = new juce::AudioParameterFloat("minLength", "Min Length",
+                                                                    juce::NormalisableRange<float>(0.0f, 5.0f), 0.0f,
+                                                                    adsrTimeAttributes()));
         enableVisualBuffer(true);
     }
 
@@ -137,7 +141,9 @@ public:
             gateTriggers[v].reset();
             previousActive[v] = false;
             riseSamplesLeft[v] = 0;
+            minLength_[v].reset();
         }
+        wasPlaying_ = false;
         heldNotes.reset();
         lastTriggeredVoice = 0;
         resetMeters();
@@ -216,147 +222,19 @@ public:
         const float decayCurve = *decayCurveParam;
         const float releaseCurve = *releaseCurveParam;
 
-        if (synth::RenderShortcuts::enabled() &&
-            renderIdleBlock(buffer, midiMessages, poly, baseThreshold, thresholdCV))
+        if (renderShortcutsEnabled() && renderIdleBlock(buffer, midiMessages, poly, baseThreshold, thresholdCV))
             return;
 
-        float meterPeak = 0.0f;
-        float lastThreshold = baseThreshold;
-        int firedThisBlock = 0;
+        const RenderSettings settings{baseThreshold, thresholdCV, attack,     hold,         decay,
+                                      release,       attackCurve, decayCurve, releaseCurve, minLengthSamples(buffer)};
+        const RenderResult result =
+            poly ? renderPoly(buffer, midiMessages, settings) : renderMono(buffer, midiMessages, settings);
 
-        if (!poly) {
-            const float* gateIn = buffer.getReadPointer(0);
-            float* envOut = buffer.getWritePointer(0);
-
-            for (int smp = 0; smp < numSamples; ++smp) {
-                const float velocityAmount = smoothedVelocity.getNextValue();
-                bool midiNoteOnThisSample = false;
-                for (const auto metadata : midiMessages) {
-                    if (metadata.samplePosition != smp)
-                        continue;
-                    const auto message = metadata.getMessage();
-                    if (message.isNoteOn()) {
-                        const auto note = static_cast<size_t>(message.getNoteNumber());
-                        // Legato: a note-on while another note is still held keeps the envelope running.
-                        const bool overlapping = heldNotes.any() && !(heldNotes.count() == 1 && heldNotes.test(note));
-                        heldNotes.set(note);
-                        midiNoteOnThisSample = true;
-                        if (legatoParam->get() && overlapping)
-                            continue;
-                        // The note-on EVENT drives the retrigger, not an edge in a held/not-held
-                        // flag -- a note-off + note-on landing on the same sample (a gapless
-                        // mono legato transition) nets out to "still held" on the flag, but must
-                        // still re-articulate.
-                        armVelocity(0, message.getFloatVelocity(), velocityAmount);
-                        envelopes[0].noteOn();
-                        lastTriggeredVoice = 0;
-                        ++firedThisBlock;
-                    } else if (message.isNoteOff()) {
-                        heldNotes.reset(static_cast<size_t>(message.getNoteNumber()));
-                    } else if (message.isAllNotesOff() || message.isAllSoundOff()) {
-                        heldNotes.reset();
-                    }
-                }
-
-                const float gateSample = gateIn[smp];
-                if (std::abs(gateSample) > std::abs(meterPeak))
-                    meterPeak = gateSample;
-
-                float threshold = baseThreshold;
-                if (thresholdCV != nullptr)
-                    threshold = juce::jlimit(0.0f, 1.0f, threshold + thresholdCV[smp]);
-                threshold = std::max(threshold, kMinGateThreshold);
-                lastThreshold = threshold;
-
-                gateTriggers[0].process(gateSample, threshold);
-                // Release only once every held note is gone AND the Gate CV is low -- the OR
-                // with the Schmitt trigger's own held state is unchanged from before.
-                const bool active = heldNotes.any() || gateTriggers[0].high;
-                if (active && !previousActive[0] && !midiNoteOnThisSample) {
-                    armVelocity(0, gateSample, velocityAmount); // no MIDI velocity: the gate level is it
-                    envelopes[0].noteOn();
-                    lastTriggeredVoice = 0;
-                    ++firedThisBlock;
-                } else if (!active && previousActive[0]) {
-                    envelopes[0].noteOff();
-                }
-                previousActive[0] = active;
-
-                envOut[smp] =
-                    envelopes[0].getNextSample(makeParameters(attack, hold, decay, smoothedSustain.getNextValue(),
-                                                              release, attackCurve, decayCurve, releaseCurve)) *
-                    velocityScaleFor(0, velocityAmount);
-            }
-
-            for (const auto metadata : midiMessages) {
-                if (metadata.samplePosition < numSamples)
-                    continue;
-                const auto message = metadata.getMessage();
-                if (message.isNoteOn())
-                    heldNotes.set(static_cast<size_t>(message.getNoteNumber()));
-                else if (message.isNoteOff())
-                    heldNotes.reset(static_cast<size_t>(message.getNoteNumber()));
-                else if (message.isAllNotesOff() || message.isAllSoundOff())
-                    heldNotes.reset();
-            }
-
-            for (int ch = 1; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
-
-            if (auto* vb = getVisualBuffer())
-                vb->pushBlock(envOut, numSamples);
-        } else {
-            float* voiceData[MAX_VOICES] = {};
-            const int voices = std::min(MAX_VOICES, numChannels);
-            for (int v = 0; v < voices; ++v)
-                voiceData[v] = buffer.getWritePointer(v);
-
-            for (int smp = 0; smp < numSamples; ++smp) {
-                float threshold = baseThreshold;
-                if (thresholdCV != nullptr)
-                    threshold = juce::jlimit(0.0f, 1.0f, threshold + thresholdCV[smp]);
-                threshold = std::max(threshold, kMinGateThreshold);
-                lastThreshold = threshold;
-
-                const float velocityAmount = smoothedVelocity.getNextValue();
-                const synth::EnvelopeParameters ep = makeParameters(attack, hold, decay, smoothedSustain.getNextValue(),
-                                                                    release, attackCurve, decayCurve, releaseCurve);
-
-                for (int v = 0; v < voices; ++v) {
-                    const float gateSample = voiceData[v][smp];
-                    if (v == 0 && std::abs(gateSample) > std::abs(meterPeak))
-                        meterPeak = gateSample;
-
-                    const auto edge = gateTriggers[v].process(gateSample, threshold);
-                    if (edge == SchmittTrigger::Edge::Rising) {
-                        armVelocity(v, gateSample, velocityAmount);
-                        riseSamplesLeft[v] = riseWindowSamples;
-                        envelopes[v].noteOn();
-                        lastTriggeredVoice = v;
-                        if (v == 0)
-                            ++firedThisBlock;
-                    } else if (edge == SchmittTrigger::Edge::Falling) {
-                        envelopes[v].noteOff();
-                        riseSamplesLeft[v] = 0;
-                    } else if (riseSamplesLeft[v] > 0) {
-                        trackGateRise(v, gateSample, velocityAmount);
-                    }
-                    voiceData[v][smp] = envelopes[v].getNextSample(ep) * velocityScaleFor(v, velocityAmount);
-                }
-            }
-
-            for (int ch = voices; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
-
-            if (auto* vb = getVisualBuffer())
-                vb->pushBlock(buffer.getReadPointer(0), numSamples);
-        }
-
-        meterLevel.store(meterPeak, std::memory_order_relaxed);
-        effectiveThreshold.store(lastThreshold, std::memory_order_relaxed);
+        meterLevel.store(result.meterPeak, std::memory_order_relaxed);
+        effectiveThreshold.store(result.lastThreshold, std::memory_order_relaxed);
         overThreshold.store(poly ? gateTriggers[0].high : previousActive[0], std::memory_order_relaxed);
-        if (firedThisBlock > 0)
-            triggerCount.fetch_add(firedThisBlock, std::memory_order_relaxed);
+        if (result.fired > 0)
+            triggerCount.fetch_add(result.fired, std::memory_order_relaxed);
 
         // Lock-free UI playhead for the most recently (re)triggered voice, written once per
         // block -- not per sample -- for a future graph-editor overlay.
@@ -397,14 +275,16 @@ public:
             return "Release";
         case 7:
             return "Velocity";
+        case 8:
+            return "Min Length";
         default:
             return ModuleBase::getInputPortLabel(i);
         }
     }
     juce::String getOutputPortLabel(int) const override { return "Env"; }
     int getVisibleInputPortCount() const override {
-        return 8;
-    } // Gate, Threshold, Attack, Hold, Decay, Sustain, Release, Velocity
+        return 9;
+    } // Gate, Threshold, Attack, Hold, Decay, Sustain, Release, Velocity, Min Length
     int getVisibleOutputPortCount() const override { return 1; }
     ModuleType getModuleType() const override { return ModuleType::ADSR; }
 
@@ -415,7 +295,8 @@ public:
                 {"Decay", kDecayChannel, "decay"},
                 {"Sustain", kSustainChannel, "sustain"},
                 {"Release", kReleaseChannel, "release"},
-                {"Velocity", kVelocityChannel, "velocity"}};
+                {"Velocity", kVelocityChannel, "velocity"},
+                {"Min Length", kMinLengthChannel, "minLength"}};
     }
 
     LogicalPort mapInputChannel(int raw) const override {
@@ -452,7 +333,7 @@ public:
         };
         static constexpr SharedCvJack kSharedCvJacks[] = {
             {kThresholdChannel, 1}, {kAttackChannel, 2},  {kHoldChannel, 3},     {kDecayChannel, 4},
-            {kSustainChannel, 5},   {kReleaseChannel, 6}, {kVelocityChannel, 7},
+            {kSustainChannel, 5},   {kReleaseChannel, 6}, {kVelocityChannel, 7}, {kMinLengthChannel, 8},
         };
         for (const auto& jack : kSharedCvJacks) {
             if (raw == jack.channel) {
@@ -523,6 +404,208 @@ public:
     bool restedLastBlock() const noexcept { return restedLastBlock_.load(std::memory_order_relaxed); }
 
 private:
+    // Everything a render loop reads that is fixed for the block.
+    struct RenderSettings {
+        float baseThreshold;
+        const float* thresholdCV;
+        float attack, hold, decay, release;
+        float attackCurve, decayCurve, releaseCurve;
+        std::int64_t minLength; // samples
+    };
+
+    // What a render loop reports back for the meters.
+    struct RenderResult {
+        float meterPeak = 0.0f;
+        float lastThreshold = 0.0f;
+        int fired = 0;
+    };
+
+    RenderResult renderMono(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,
+                            const RenderSettings& settings) {
+        const int numChannels = buffer.getNumChannels();
+        const int numSamples = buffer.getNumSamples();
+        RenderResult result;
+        result.lastThreshold = settings.baseThreshold;
+        const float* gateIn = buffer.getReadPointer(0);
+        float* envOut = buffer.getWritePointer(0);
+
+        for (int smp = 0; smp < numSamples; ++smp) {
+            const float velocityAmount = smoothedVelocity.getNextValue();
+            bool midiNoteOnThisSample = false;
+            for (const auto metadata : midiMessages) {
+                if (metadata.samplePosition != smp)
+                    continue;
+                const auto message = metadata.getMessage();
+                if (message.isNoteOn()) {
+                    const auto note = static_cast<size_t>(message.getNoteNumber());
+                    // Legato: a note-on while another note is still held keeps the envelope running.
+                    const bool overlapping = heldNotes.any() && !(heldNotes.count() == 1 && heldNotes.test(note));
+                    heldNotes.set(note);
+                    midiNoteOnThisSample = true;
+                    if (legatoParam->get() && overlapping)
+                        continue;
+                    // The note-on EVENT drives the retrigger, not an edge in a held/not-held
+                    // flag -- a note-off + note-on landing on the same sample (a gapless
+                    // mono legato transition) nets out to "still held" on the flag, but must
+                    // still re-articulate.
+                    armVelocity(0, message.getFloatVelocity(), velocityAmount);
+                    startNote(0, settings);
+                    ++result.fired;
+                } else if (message.isNoteOff()) {
+                    heldNotes.reset(static_cast<size_t>(message.getNoteNumber()));
+                } else if (message.isAllNotesOff() || message.isAllSoundOff()) {
+                    heldNotes.reset();
+                    minLength_[0].cut();
+                }
+            }
+
+            const float gateSample = gateIn[smp];
+            if (std::abs(gateSample) > std::abs(result.meterPeak))
+                result.meterPeak = gateSample;
+
+            float threshold = settings.baseThreshold;
+            if (settings.thresholdCV != nullptr)
+                threshold = juce::jlimit(0.0f, 1.0f, threshold + settings.thresholdCV[smp]);
+            threshold = std::max(threshold, kMinGateThreshold);
+            result.lastThreshold = threshold;
+
+            gateTriggers[0].process(gateSample, threshold);
+            // Release only once every held note is gone AND the Gate CV is low -- the OR
+            // with the Schmitt trigger's own held state is unchanged from before.
+            const bool active = heldNotes.any() || gateTriggers[0].high;
+            if (active && !previousActive[0] && !midiNoteOnThisSample) {
+                armVelocity(0, gateSample, velocityAmount); // no MIDI velocity: the gate level is it
+                startNote(0, settings);
+                ++result.fired;
+            } else if (!active && previousActive[0]) {
+                minLength_[0].keyUp();
+            } else if (!active && midiNoteOnThisSample && settings.minLength > 0) {
+                minLength_[0].keyUp(); // pressed and let go on one sample: still a note of the minimum length
+            }
+            previousActive[0] = active;
+            releaseIfDue(0);
+
+            envOut[smp] = envelopes[0].getNextSample(makeParameters(settings, smoothedSustain.getNextValue())) *
+                          velocityScaleFor(0, velocityAmount);
+        }
+
+        for (const auto metadata : midiMessages) {
+            if (metadata.samplePosition < numSamples)
+                continue;
+            const auto message = metadata.getMessage();
+            if (message.isNoteOn())
+                heldNotes.set(static_cast<size_t>(message.getNoteNumber()));
+            else if (message.isNoteOff())
+                heldNotes.reset(static_cast<size_t>(message.getNoteNumber()));
+            else if (message.isAllNotesOff() || message.isAllSoundOff()) {
+                heldNotes.reset();
+                minLength_[0].cut();
+            }
+        }
+
+        for (int ch = 1; ch < numChannels; ++ch)
+            buffer.clear(ch, 0, numSamples);
+
+        if (auto* vb = getVisualBuffer())
+            vb->pushBlock(envOut, numSamples);
+        return result;
+    }
+
+    RenderResult renderPoly(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,
+                            const RenderSettings& settings) {
+        const int numChannels = buffer.getNumChannels();
+        const int numSamples = buffer.getNumSamples();
+        RenderResult result;
+        result.lastThreshold = settings.baseThreshold;
+        float* voiceData[MAX_VOICES] = {};
+        const int voices = std::min(MAX_VOICES, numChannels);
+        for (int v = 0; v < voices; ++v)
+            voiceData[v] = buffer.getWritePointer(v);
+
+        for (int smp = 0; smp < numSamples; ++smp) {
+            // Poly takes its notes from the gates; only an all-notes-off is read from MIDI, to end minimum lengths.
+            if (hasAllNotesOffAt(midiMessages, smp))
+                for (auto& minimum : minLength_)
+                    minimum.cut();
+            float threshold = settings.baseThreshold;
+            if (settings.thresholdCV != nullptr)
+                threshold = juce::jlimit(0.0f, 1.0f, threshold + settings.thresholdCV[smp]);
+            threshold = std::max(threshold, kMinGateThreshold);
+            result.lastThreshold = threshold;
+
+            const float velocityAmount = smoothedVelocity.getNextValue();
+            const synth::EnvelopeParameters ep = makeParameters(settings, smoothedSustain.getNextValue());
+
+            for (int v = 0; v < voices; ++v) {
+                const float gateSample = voiceData[v][smp];
+                if (v == 0 && std::abs(gateSample) > std::abs(result.meterPeak))
+                    result.meterPeak = gateSample;
+
+                const auto edge = gateTriggers[v].process(gateSample, threshold);
+                if (edge == SchmittTrigger::Edge::Rising) {
+                    armVelocity(v, gateSample, velocityAmount);
+                    riseSamplesLeft[v] = riseWindowSamples;
+                    startNote(v, settings);
+                    if (v == 0)
+                        ++result.fired;
+                } else if (edge == SchmittTrigger::Edge::Falling) {
+                    minLength_[v].keyUp();
+                    riseSamplesLeft[v] = 0;
+                } else if (riseSamplesLeft[v] > 0) {
+                    trackGateRise(v, gateSample, velocityAmount);
+                }
+                releaseIfDue(v);
+                voiceData[v][smp] = envelopes[v].getNextSample(ep) * velocityScaleFor(v, velocityAmount);
+            }
+        }
+
+        for (int ch = voices; ch < numChannels; ++ch)
+            buffer.clear(ch, 0, numSamples);
+
+        if (auto* vb = getVisualBuffer())
+            vb->pushBlock(buffer.getReadPointer(0), numSamples);
+        return result;
+    }
+
+    void startNote(int voice, const RenderSettings& settings) noexcept {
+        envelopes[voice].noteOn();
+        minLength_[voice].trigger(settings.minLength);
+        lastTriggeredVoice = voice;
+    }
+
+    // The one place a note's release happens: once its key or gate is up and its minimum length has passed.
+    void releaseIfDue(int voice) noexcept {
+        if (minLength_[voice].advance())
+            envelopes[voice].noteOff();
+    }
+
+    static bool hasAllNotesOffAt(const juce::MidiBuffer& midiMessages, int sample) noexcept {
+        for (const auto metadata : midiMessages) {
+            if (metadata.samplePosition != sample)
+                continue;
+            const auto message = metadata.getMessage();
+            if (message.isAllNotesOff() || message.isAllSoundOff())
+                return true;
+        }
+        return false;
+    }
+
+    // Read once per block; the value a note latches when it starts.
+    std::int64_t minLengthSamples(const juce::AudioBuffer<float>& buffer) const {
+        const float seconds =
+            modulateNormalised(*minLengthParam, minLengthParam->get(), blockCV(buffer, kMinLengthChannel));
+        return std::llround((double)seconds * preparedSampleRate_);
+    }
+
+    // A stop ends every minimum length at once. Only the playing-to-stopped edge: with the transport at rest, live
+    // notes keep their minimum.
+    void followTransport(bool playing) noexcept {
+        if (wasPlaying_ && !playing)
+            for (auto& minimum : minLength_)
+                minimum.cut();
+        wasPlaying_ = playing;
+    }
+
     struct StageTimes {
         float attack, hold, decay, release;
     };
@@ -539,12 +622,15 @@ private:
         float decay = *decayParam;
         float release = *releaseParam;
         double bpm = 120.0;
+        bool playing = false;
         if (auto* ph = getPlayHead()) {
             if (auto pos = ph->getPosition()) {
                 if (pos->getBpm().hasValue())
                     bpm = *pos->getBpm();
+                playing = pos->getIsPlaying();
             }
         }
+        followTransport(playing);
         // Published for the UI (the BPM-mode graph/pickers): read via getLastSeenBpm(), never
         // getPlayHead() directly -- TransportService's block-only lifetime (Source/CLAUDE.md) makes
         // it unsafe to hold or call from the message thread.
@@ -576,6 +662,8 @@ private:
         buffer.clear();
         resetMeters();
         clearModulatedStages();
+        for (auto& minimum : minLength_)
+            minimum.cut(); // nothing plays, so nothing is owed any length; a waiting release lands on return
         if (auto* vb = getVisualBuffer())
             vb->pushConstant(0.0f, buffer.getNumSamples());
     }
@@ -629,6 +717,7 @@ private:
     static constexpr int kSustainChannel = 12;
     static constexpr int kReleaseChannel = 13;
     static constexpr int kVelocityChannel = 14;
+    static constexpr int kMinLengthChannel = 15;
 
     // Readout formatting for attack/hold/decay/release: below 1 s in milliseconds, at or above
     // 1 s in seconds. Decimal count shrinks as the magnitude grows so "0.10 ms" and "4999 ms"
@@ -678,17 +767,16 @@ private:
     // envelope graph's bend handles), but a host's generic automation UI still reads this.
     static juce::AudioParameterFloatAttributes adsrCurveAttributes() { return synth::fractionPercentAttributes(); }
 
-    static synth::EnvelopeParameters makeParameters(float attack, float hold, float decay, float sustain, float release,
-                                                    float attackCurve, float decayCurve, float releaseCurve) {
+    static synth::EnvelopeParameters makeParameters(const RenderSettings& settings, float sustain) {
         synth::EnvelopeParameters ep;
-        ep.attack = attack;
-        ep.hold = hold;
-        ep.decay = decay;
+        ep.attack = settings.attack;
+        ep.hold = settings.hold;
+        ep.decay = settings.decay;
         ep.sustain = sustain;
-        ep.release = release;
-        ep.attackCurve = attackCurve;
-        ep.decayCurve = decayCurve;
-        ep.releaseCurve = releaseCurve;
+        ep.release = settings.release;
+        ep.attackCurve = settings.attackCurve;
+        ep.decayCurve = settings.decayCurve;
+        ep.releaseCurve = settings.releaseCurve;
         return ep;
     }
 
@@ -711,8 +799,8 @@ private:
         for (int v = 0; v < voices; ++v) {
             const auto& env = envelopes[v];
             const float level = env.getLevel();
-            if (gateTriggers[v].high || riseSamplesLeft[v] != 0 || env.getStage() != synth::EnvelopeStage::Idle ||
-                !(level == 0.0f) || std::signbit(level))
+            if (gateTriggers[v].high || riseSamplesLeft[v] != 0 || minLength_[v].isPending() ||
+                env.getStage() != synth::EnvelopeStage::Idle || !(level == 0.0f) || std::signbit(level))
                 return false;
             const float scale = velocityScale[v];
             const float target = 1.0f - amount + amount * voiceVelocity[v];
@@ -788,6 +876,9 @@ private:
     SchmittTrigger gateTriggers[MAX_VOICES];
     bool previousActive[MAX_VOICES] = {};
     juce::AudioParameterBool* legatoParam = nullptr;
+    juce::AudioParameterFloat* minLengthParam = nullptr;
+    std::array<synth::MinimumLength, MAX_VOICES> minLength_{};
+    bool wasPlaying_ = false;   // audio thread only
     std::bitset<128> heldNotes; // keyed by MIDI note number only, channel-agnostic
     int lastTriggeredVoice = 0;
     juce::AudioParameterBool* polyParam = nullptr;

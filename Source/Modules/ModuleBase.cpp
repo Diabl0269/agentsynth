@@ -47,6 +47,8 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         renderThroughOutputStage(buffer, midiMessages);
 }
 
+bool ModuleBase::renderShortcutsEnabled() noexcept { return synth::RenderShortcuts::enabled(); }
+
 // One pass over getModulationTargets(): a target matches when its `paramId` equals `paramId`, or when it declares no
 // `paramId` and its `name` equals that parameter's display name (the knob-binding fallback). The ONE rule the canvas
 // modulator picker and a patch's "destParam" both use.

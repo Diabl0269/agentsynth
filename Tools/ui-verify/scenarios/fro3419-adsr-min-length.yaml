@@ -1,0 +1,52 @@
+# The ADSR's Min Length knob, in the card's More controls row: it reads 0 ms until it is turned up, says what it does
+# on hover, is reached with Tab and moves with the arrow keys.
+#
+# What a user does: adds an ADSR, opens More controls, hovers Min Length, drags it up, then tabs to it and nudges it
+# with the keyboard. The sound is covered by ADSRMinLengthTests.
+record: true
+save_project: fro3419 adsr min length
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: Hide Library}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "adsr"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > cardMoreRow", exists: true, within_ms: 3000}
+  - mark: {check: 1, name: folded}
+  - click: {id: "card:ADSR > cardMoreRow"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:ADSR > Min Length", exists: true, value: 0.0, within_ms: 3000}
+  - mark: {check: 1, name: zero-by-default}
+  - hover: {id: "card:ADSR > Min Length"}
+  - expect: {id: tooltipWindow, contains: {tipText: "quicker key press"}, within_ms: 4000}
+  - mark: {check: 1, name: tooltip}
+  - drag: {from: "card:ADSR > Min Length", to: "card:ADSR > Min Length", fromX: 4, toX: 4, fromY: 14, toY: -60, steps: 12}   # off the knob's centre (a press there is the cable pickup)
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > Min Length", above: {value: 0.0}, within_ms: 2000}
+  - mark: {check: 1, name: turned-up}
+  - remember: {id: "card:ADSR > Min Length", field: value, as: dragged}
+  - key: {keys: tab, target: "card:ADSR > Legato", instant: "the focus ring moves to the next stop"}
+  - expect: {id: "card:ADSR > Min Length", hasFocus: true}
+  - key: {keys: up}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > Min Length", value: {differsFrom: dragged}, within_ms: 2000}
+  - mark: {check: 2, name: keyboard}
+  - key: {keys: cmd+z}   # one undo step takes the key press back
+  - wait: {settleMs: 600}
+  - expect: {id: "card:ADSR > Min Length", value: {remembered: dragged}, within_ms: 2000}

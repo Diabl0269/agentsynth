@@ -73,6 +73,7 @@ add_executable(Tests
     Modules/ADSR/ADSRTempoSyncTests.cpp
     Modules/ADSR/ADSRCVTests.cpp
     Modules/ADSR/ADSRVelocityTests.cpp
+    Modules/ADSR/ADSRMinLengthTests.cpp
     Modules/ADSR/ADSRVelocityRenderTests.cpp
     Modules/Envelope/EnvelopeGeneratorTests.cpp
     Modules/Envelope/TempoDivisionTests.cpp
