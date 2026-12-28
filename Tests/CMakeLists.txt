@@ -256,6 +256,7 @@ add_executable(Tests
     App/MainComponent/MainComponentToastSurfaceTests.cpp
     App/MainComponent/MainComponentDocumentTests.cpp
     App/MainComponent/MainComponentTransportPersistTests.cpp
+    App/MainComponent/MainComponentStatusBarTransportTests.cpp
     App/MainComponent/MainComponentViewPersistTests.cpp
     App/MainComponent/MainComponentUnsavedGuardTests.cpp
     App/MainComponent/MainComponentFreshUndoTests.cpp
@@ -477,6 +478,7 @@ add_executable(Tests
     UI/Theme/AlertIconBoundsTests.cpp
     UI/Theme/IconLibraryTests.cpp
     UI/Chrome/StatusBarTests.cpp
+    UI/Chrome/StatusBarTransportTests.cpp
     UI/ModuleViews/FrequencyResponseTests.cpp
     UI/ModuleViews/EQCurveTests.cpp
     UI/ModuleViews/EQCurvePointEditingTests.cpp

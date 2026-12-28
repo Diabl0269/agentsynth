@@ -63,6 +63,7 @@ checks `wasCancelled()` right after the network call returns.
 | HTTP 402, `error.code == "TRIAL_EXHAUSTED"` | `TrialExhausted` (see [the anonymous trial](accounts.md#device-id-and-anonymous-trial)) |
 | HTTP 402, any other or no code | `Quota` |
 | HTTP 503, `error.code == "SERVICE_CAPACITY_EXCEEDED"` | `ServiceCapacityExceeded` |
+| HTTP 409, `error.code == "BUILD_IN_PROGRESS"` | `Server`, with the server's `error.message` alone |
 | HTTP 400 / 404 | `Schema` — a client or request-shape problem, not worth retrying as-is |
 | HTTP 500 / 502 / 503 (any other code) / any other unexpected non-2xx | `Server` |
 | 2xx with no parseable `data` | `Schema` |

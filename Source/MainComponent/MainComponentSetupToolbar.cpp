@@ -5,6 +5,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
@@ -467,6 +468,9 @@ void MainComponent::assembleToolbar() {
                          {&bottomDock.getMixerPanel().getSidePaneButton(), "toggleSidePane"},
                          {&timelinePanel.getSidePaneButton(), "toggleSidePane"},
                          {&statusBar.getTransportButton(), "togglePlayback"},
+                         {&statusBar.getRecordButton(), "transportRecord"},
+                         {&statusBar.getLoopButton(), "transportToggleLoop"},
+                         {&statusBar.getMetronomeButton(), "transportToggleMetronome"},
                          {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
                          {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
                          {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
@@ -492,7 +496,10 @@ void MainComponent::wireStatusBar() {
     statusBar.getMasterMuteButton().setTitle("Mute master");
     statusBar.getMasterMuteButton().onClick = [this] {
         audioEngine.setMasterMute(!audioEngine.isMasterMuted());
-        statusBar.repaint();
+        // Lit and named by what the engine says, not by counting clicks.
+        const bool muted = audioEngine.isMasterMuted();
+        statusBar.getMasterMuteButton().setToggleState(muted, juce::dontSendNotification);
+        statusBar.getMasterMuteButton().setTooltip(muted ? "Unmute master" : "Mute master");
     };
 
     // Status bar play/stop: the SAME TransportService actions TimelineTransportBar's own play/stop
@@ -509,6 +516,8 @@ void MainComponent::wireStatusBar() {
         else
             transport.play();
     };
+
+    MainComponentStatusBarTransport::wire(*this);
 
     // One unconditional icon/text pass at startup (subsequent calls only fire on narrow-mode flips).
     applyToolbarIcons();
