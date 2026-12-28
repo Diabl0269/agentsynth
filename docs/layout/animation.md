@@ -514,7 +514,7 @@ dialog's title-bar button) cannot be deferred, so they leave on a picture of the
 click-through, shadowed window at the same place that fades and slides back, then deletes itself. A
 plain window (menus, alerts, call-outs) is pictured with `createComponentSnapshot`; a window with a
 native title bar (the app's dialogs) is pictured, title bar included, from its `NSView` on macOS. A
-window deleted while still flagged visible leaves with the picture taken while it was open. A window
+window deleted while still flagged visible leaves with the picture taken while it was open. A menu (`Style::picturedAsPicked`) retakes it as it closes, so it leaves with the picked row lit: from a modal callback, which JUCE runs before the one that deletes the menu, and, for a submenu (deleted inside the pick itself), on the key or mouse press before that (`PopupMotionMenuPick`). A window
 that `dismiss` faded gets no picture (it already faded). `PopupMotion::getNumLeavingGhosts()` counts the pictures on screen, for tests (`PopupMotionLeaving`).
 The picture is always-on-top: when a menu closes, JUCE brings the app window to the front, and a picture at the
 normal window level was buried under it at once (the menu seemed to just disappear).

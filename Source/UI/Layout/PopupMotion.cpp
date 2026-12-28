@@ -347,6 +347,8 @@ private:
 // ----------------------------------------------------------------------------------------------
 class Impl final
     : public juce::ComponentListener
+    , private juce::KeyListener
+    , private juce::MouseListener
     , private juce::Timer {
 public:
     void setStyle(popup_motion::Style style) { style_ = std::move(style); }
@@ -358,6 +360,10 @@ public:
         , snapshotTask_(*this) {
         registry()[&window] = this;
         window.addComponentListener(this);
+        if (style_.picturedAsPicked) {
+            window.addKeyListener(this);
+            window.addMouseListener(this, true);
+        }
         if (window.isVisible())
             startIn();
     }
@@ -365,7 +371,7 @@ public:
     ~Impl() override {
         snapshotTask_.cancelPendingUpdate();
         if (window_ != nullptr)
-            window_->removeComponentListener(this);
+            stopListening();
     }
 
     void componentVisibilityChanged(juce::Component&) override {
@@ -441,7 +447,7 @@ public:
         registry().erase(window_);
         // Unregistered here, not in the destructor: once window_ is cleared the destructor cannot, and a listener left
         // on the dying window is called again if anything changes its children before it is gone.
-        window_->removeComponentListener(this);
+        stopListening();
         window_ = nullptr;
         delete this;
     }
@@ -450,9 +456,44 @@ private:
     struct SnapshotTask final : juce::AsyncUpdater {
         explicit SnapshotTask(Impl& o)
             : owner(o) {}
-        void handleAsyncUpdate() override { owner.capture(); }
+        void handleAsyncUpdate() override {
+            owner.capture();
+            owner.retakeWhenModalEnds();
+        }
         Impl& owner;
     };
+
+    void stopListening() {
+        window_->removeComponentListener(this);
+        window_->removeKeyListener(this);
+        window_->removeMouseListener(this);
+    }
+
+    // A submenu is deleted inside the pick itself, before any callback, so it is pictured on the key or press that may
+    // close it. JUCE asks key listeners before the window acts; a pressed row is lit by the time mouse listeners hear.
+    bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
+        if (!key.isKeyCode(juce::KeyPress::upKey) && !key.isKeyCode(juce::KeyPress::downKey))
+            retakePicture();
+        return false;
+    }
+    void mouseDown(const juce::MouseEvent&) override { retakePicture(); }
+
+    // JUCE runs modal callbacks last attached first, so this one comes before the menu's own, which deletes the window.
+    void retakeWhenModalEnds() {
+        if (window_ == nullptr || !style_.picturedAsPicked || !window_->isCurrentlyModal(false))
+            return;
+        juce::ModalComponentManager::getInstance()->attachCallback(
+            window_,
+            juce::ModalCallbackFunction::create([safe = juce::Component::SafePointer<juce::Component>(window_)](int) {
+                if (const auto it = registry().find(safe.getComponent()); it != registry().end())
+                    it->second->retakePicture();
+            }));
+    }
+
+    void retakePicture() {
+        if (!ghosted_ && canAnimate() && !hasNativeTitleBar())
+            capture();
+    }
 
     // The scale of the style's body about its pivot. Buffered while scaled: the panel's shadow is a blur, too dear to
     // redraw on every frame of the tween.

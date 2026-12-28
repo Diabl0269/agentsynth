@@ -75,6 +75,8 @@ struct Style {
      *  in the body's parent space. Reduce motion never scales. */
     std::function<juce::Component*()> body;
     std::function<juce::Point<float>()> bodyPivot;
+    /** A menu: its leaving picture is retaken as a row is picked, so it goes with that row lit. */
+    bool picturedAsPicked = false;
 };
 
 // The grow shared by everything that grows out of its opener (the mod dot panel, the pickers): the body scales from 40%

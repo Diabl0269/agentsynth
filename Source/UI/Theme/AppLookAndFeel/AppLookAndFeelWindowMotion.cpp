@@ -22,7 +22,9 @@ constexpr int kCallOutBorder = kPopoverShadowReach + 5;
 
 void AppLookAndFeel::preparePopupMenuWindow(juce::Component& window) {
     juce::LookAndFeel_V4::preparePopupMenuWindow(window);
-    synth::ui::PopupMotion::attach(window);
+    synth::ui::popup_motion::Style menuStyle;
+    menuStyle.picturedAsPicked = true;
+    synth::ui::PopupMotion::attach(window, std::move(menuStyle));
 }
 
 juce::AlertWindow* AppLookAndFeel::createAlertWindow(const juce::String& title, const juce::String& message,

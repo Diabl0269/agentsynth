@@ -546,6 +546,146 @@ TEST(PopupMotionLeaving, AWindowJuceDeletesWhileShowingLeavesAFadingPicture) {
     EXPECT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() == 0; }));
 }
 
+namespace {
+
+// Real popup menus under the app's look, driven by keys through their native window as a user's are.
+class PopupMotionMenuPick : public ::testing::Test {
+protected:
+    void SetUp() override {
+        if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+            GTEST_SKIP() << "needs a display";
+        if (nativeWindowsAbortHere())
+            GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+#if JUCE_WINDOWS
+        if (!juce::Process::isForegroundProcess())
+            GTEST_SKIP() << "menus close by themselves in a process that is not in front";
+#endif
+        juce::LookAndFeel::setDefaultLookAndFeel(&laf_);
+    }
+    void TearDown() override {
+        juce::PopupMenu::dismissAllActiveMenus();
+        pumpUntil([] {
+            return juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0 &&
+                   PopupMotion::getNumLeavingGhosts() == 0;
+        });
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    }
+
+    static juce::Component* frontMenu() { return juce::ModalComponentManager::getInstance()->getModalComponent(0); }
+    static juce::Image look(juce::Component& c) { return c.createComponentSnapshot(c.getLocalBounds(), true, 1.0f); }
+    static void press(int keyCode) { frontMenu()->getPeer()->handleKeyPress(juce::KeyPress(keyCode)); }
+
+    void open(juce::PopupMenu& menu) {
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({300, 300, 20, 20}),
+                           [this](int result) { picked_ = result; });
+        letItSettle();
+        ASSERT_NE(frontMenu(), nullptr);
+        ASSERT_NE(frontMenu()->getPeer(), nullptr);
+    }
+
+    // The leaving picture of the window that was `size`, as big as it was.
+    static juce::Image leavingPicture(juce::Rectangle<int> size) {
+        for (auto* ghost : PopupMotion::getLeavingGhostsForTest())
+            if (ghost->getLocalBounds() == size)
+                return look(*ghost);
+        return {};
+    }
+
+    static double difference(const juce::Image& a, const juce::Image& b) {
+        double sum = 0.0;
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                sum +=
+                    std::abs(a.getPixelAt(x, y).getPerceivedBrightness() - b.getPixelAt(x, y).getPerceivedBrightness());
+        return sum;
+    }
+
+    // `leaving` shows the rows as they were lit when one was picked, not as they were when the menu opened.
+    static void expectLeavesAsPicked(const juce::Image& leaving, const juce::Image& opened, const juce::Image& picked) {
+        ASSERT_TRUE(leaving.isValid()) << "no leaving picture of the menu's size";
+        const double moved = difference(opened, picked);
+        ASSERT_GT(moved, 0.0) << "the highlight never moved";
+        EXPECT_LT(difference(leaving, picked), moved * 0.25);
+        EXPECT_GT(difference(leaving, opened), moved * 0.5);
+    }
+
+    synth::theme::AppLookAndFeel laf_;
+    int picked_ = 0;
+};
+
+} // namespace
+
+// Regression test for FRO3428: a menu left on the picture taken as it opened, so the light jumped off the picked row.
+TEST_F(PopupMotionMenuPick, TheLeavingPictureShowsThePickedRowLit) {
+    juce::PopupMenu menu;
+    for (int id = 1; id <= 4; ++id)
+        menu.addItem(id, "Row " + juce::String(id));
+    open(menu);
+    press(juce::KeyPress::downKey);
+    const auto size = frontMenu()->getLocalBounds();
+    const auto firstLit = look(*frontMenu());
+    press(juce::KeyPress::downKey);
+    press(juce::KeyPress::downKey);
+    const auto thirdLit = look(*frontMenu());
+    press(juce::KeyPress::returnKey);
+    ASSERT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() > 0; }));
+    EXPECT_EQ(PopupMotion::getNumLeavingGhosts(), 1);
+    expectLeavesAsPicked(leavingPicture(size), firstLit, thirdLit);
+    EXPECT_EQ(picked_, 3);
+}
+
+// A submenu goes before its parent, inside the pick itself.
+TEST_F(PopupMotionMenuPick, ASubmenuAndItsParentBothLeaveWithTheirOwnRowsLit) {
+    juce::PopupMenu sub;
+    for (int id = 11; id <= 14; ++id)
+        sub.addItem(id, "A much longer submenu row " + juce::String(id));
+    juce::PopupMenu menu;
+    menu.addItem(1, "First");
+    menu.addSubMenu("More", sub);
+    open(menu);
+    auto* parent = frontMenu();
+    const auto parentSize = parent->getLocalBounds();
+    const auto parentOpened = look(*parent);
+    press(juce::KeyPress::downKey);
+    press(juce::KeyPress::downKey);
+    press(juce::KeyPress::rightKey);
+    letItSettle();
+    ASSERT_NE(frontMenu(), parent) << "the submenu is open";
+    const auto subSize = frontMenu()->getLocalBounds();
+    ASSERT_NE(subSize, parentSize);
+    const auto subOpened = look(*frontMenu());
+    press(juce::KeyPress::downKey);
+    press(juce::KeyPress::downKey);
+    const auto subPicked = look(*frontMenu());
+    const auto parentPicked = look(*parent);
+    press(juce::KeyPress::returnKey);
+    ASSERT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() == 2; }));
+    expectLeavesAsPicked(leavingPicture(subSize), subOpened, subPicked);
+    expectLeavesAsPicked(leavingPicture(parentSize), parentOpened, parentPicked);
+    EXPECT_EQ(picked_, 13);
+}
+
+// Picked before it has faded in: the picture is still whole, not half transparent.
+TEST_F(PopupMotionMenuPick, AMenuPickedWhileItFadesInLeavesAWholePicture) {
+    juce::PopupMenu menu;
+    for (int id = 1; id <= 4; ++id)
+        menu.addItem(id, "Row " + juce::String(id));
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea({300, 300, 20, 20}), [](int) {});
+    ASSERT_NE(frontMenu(), nullptr);
+    ASSERT_NE(frontMenu()->getPeer(), nullptr);
+    pumpUntil([] { return frontMenu()->getAlpha() > 0.0f; });
+    press(juce::KeyPress::downKey);
+    press(juce::KeyPress::downKey);
+    const auto size = frontMenu()->getLocalBounds();
+    const auto secondLit = look(*frontMenu());
+    press(juce::KeyPress::returnKey);
+    ASSERT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() > 0; }));
+    const auto leaving = leavingPicture(size);
+    ASSERT_TRUE(leaving.isValid());
+    EXPECT_NEAR(leaving.getPixelAt(size.getCentreX(), size.getCentreY()).getFloatAlpha(),
+                secondLit.getPixelAt(size.getCentreX(), size.getCentreY()).getFloatAlpha(), 0.02f);
+}
+
 // A menu's picture outlives the menu: when juce brings the app window to the front as the menu closes, a picture
 // at the normal window level would be buried before it had faded (the menu then just vanished).
 TEST(PopupMotionLeaving, TheLeavingPictureStaysAboveTheAppWindow) {
