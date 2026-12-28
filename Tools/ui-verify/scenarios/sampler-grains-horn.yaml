@@ -7,7 +7,7 @@ motion: true
 pop_check: {undo: false}
 save_project: sampler grains horn
 steps:
-  - openProject: {path: "${FIXTURES}/sampler-granular-motion.agsproj"}
+  - openProject: {path: "${FIXTURES}/sampler-grains-keys.agsproj"}
   - wait: {settleMs: 900}
   - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
   - wait: {settleMs: 900}
@@ -17,10 +17,15 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: cardMoreRow}
   - wait: {settleMs: 600}
+  - hover: {id: Patch canvas, x: 1100, y: 250}   # the More row's tooltip off the card
+  - wait: {settleMs: 600}
+  # Silent until a note: the MIDI input is cabled in, so the Sampler does not free-run.
+  - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: false, grainsDrawn: 0}
   - glide: {name: chord-appears, frames: 30, do: {audioPump: {note: 60, down: true}}}
   - audioPump: {note: 64, down: true}
   - audioPump: {note: 67, down: true}
   - wait: {settleMs: 1500}
+  - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: true, above: {grainsDrawn: 0}, within_ms: 3000}
   - expect: {id: "card:Sampler > Sample waveform", grainsListening: true, grainFramesRunning: true, above: {grainsDrawn: 0}}
   - screenshot: {name: chord}
   - mark: {check: 1, name: chord}
