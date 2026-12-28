@@ -1,6 +1,7 @@
 // TimelineClipLaneProcess.cpp -- ClipProcess: Reverse and Normalize in the clip lanes (see the header).
 
 #include "TimelineClipLaneProcess.h"
+#include "Timeline/ClipSourceTime.h"
 
 #include "AppUndoManager.h"
 #include "ClipFadeGainHandles.h"
@@ -219,7 +220,8 @@ synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<in
     if (rect == restingRect || !(ppb > 0.0) || !(trimDrag || morph_.isTrimmed(clip.id)))
         return look;
     const double beats = (double)(rect.getX() - restingRect.getX()) / ppb;
-    look.sourceStartSeconds += beats * synth::clipSecondsPerBeat(look, lane_.secondsPerBeat());
+    look.sourceStartSeconds +=
+        synth::clipSecondsBetween(look, look.startBeat, look.startBeat + beats, lane_.songTempo());
     look.startBeat += beats;
     look.lengthBeats = (double)rect.getWidth() / ppb;
     return look;

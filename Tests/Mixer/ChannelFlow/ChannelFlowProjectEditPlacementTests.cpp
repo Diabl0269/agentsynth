@@ -155,9 +155,10 @@ TEST_F(ChannelFlowTest, PlanChainWithNoPositionsLaysOutLeftToRight) {
     const auto filter = cardOfPL(mc, newNodeOfTypePL(graph, "Filter", before));
     const auto vca = cardOfPL(mc, newNodeOfTypePL(graph, "VCA", before));
     ASSERT_FALSE(osc.isEmpty() || filter.isEmpty() || vca.isEmpty());
-    EXPECT_EQ(osc.getRight() + synth::LayoutUtil::kLayerGapX, filter.getX()) << "Filter right of Osc";
-    // Columns start on the grid; the 308-wide Filter ends off it, so its column's right edge rounds up.
+    // Columns start on the grid; a card whose width ends off it has its column's right edge rounded up.
     const int gridUp = synth::LayoutUtil::kGridSize;
+    EXPECT_EQ((osc.getRight() + synth::LayoutUtil::kLayerGapX + gridUp - 1) / gridUp * gridUp, filter.getX())
+        << "Filter right of Osc";
     EXPECT_EQ((filter.getRight() + synth::LayoutUtil::kLayerGapX + gridUp - 1) / gridUp * gridUp, vca.getX())
         << "VCA right of Filter";
     EXPECT_EQ(filter.getY(), osc.getY()) << "one row";

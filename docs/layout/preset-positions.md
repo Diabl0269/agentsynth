@@ -11,34 +11,26 @@ clear gap of at least 12 px:
 |---|---|---|
 | Col 0 | 10 | IO nodes, Sequencer, MIDI Keyboard |
 | Col 1 | 350 | Oscillator |
-| Col 2 | 650 | Filter |
-| Col 3 | 950 | VCA |
-| Col 4 | 1250 | FX chain (Distortion / Delay / Reverb) |
-| Col 5 | 1560 | Audio Output |
+| Col 2 | 830 | Filter |
+| Col 3 | 1190 | VCA |
+| Col 4 | 1490 | FX chain (Distortion / Delay / Reverb) |
+| Col 5 | 1490 and up | Audio Output (right of the last column) |
 
-The stride between columns is roughly 300 px and variable — **not** the uniform 360 px that
-auto-arrange advances a single-width column by. The two are separate concepts.
+The stride between columns follows the card widths, **not** the uniform 360 px that auto-arrange advances a
+single-width column by. The two are separate concepts.
 
 | Row | y | Contents |
 |---|---|---|
-| Signal row | 10 | Osc, Filter, VCA, FX chain |
-| Sequencer row | 620 | Sequencer (482 tall: bottom edge 1102) |
-| Modulator row | 620 | AmpEnv, FilterEnv, LFO |
-| Keyboard row | 1250 | MIDI Keyboard |
+| Signal row | 10 | Osc, Filter, VCA, FX chain (Delay 445 and Reverb 820 under Distortion) |
+| Sequencer and modulator row | 626 | Sequencer, Amp Env, Filter Env, ADSR, LFO |
+| Keyboard row | 1270 | MIDI Keyboard (1210 in Poly Pad, which has no Sequencer) |
 
 ## Sequencer-adjacent envelopes
 
-Presets 0, 1 and 5 contain a Sequencer at x=10, whose right edge is 570 at
-`kDoubleWidth` = 560 (see [module-card](module-card.md#width-buckets)). The envelopes beside it are
-positioned to clear it:
-
-- **AmpEnv**: x = **584** (570 + a 12 px gap + 2 px grid ceiling)
-- **FilterEnv**: x = **880** (584 + 280 + a 12 px gap + 4 px grid ceiling)
-
-Presets 2, 3, 4 and 6 have no Sequencer-adjacent envelope and need no such offset. The
-`AllFactoryPresetsLoadWithoutOverlap` test and the `estimateModuleSize` mirror in
-`Tests/Project/PresetManagerTests.cpp` are updated atomically with any preset data change, so the
-positions above and the widths they assume can never drift apart.
+The envelopes in the modulator row stand right of the Sequencer, whose right edge is 570 at
+`kDoubleWidth` = 560 (see [module-card](module-card.md#width-buckets)): **Amp Env** at x = **614** (584 in Poly
+Pad) and **Filter Env** at x = **1050**. `E2EWorkflowTest.AllPresetsLoadWithoutOverlapAsAuthored` measures the real
+cards; `Tests/Project/PresetManagerTests.cpp` checks the same data against estimated sizes.
 
 ## Poly Pad routing
 

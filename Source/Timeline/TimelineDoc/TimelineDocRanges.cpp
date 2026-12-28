@@ -2,12 +2,13 @@
 // splitting a track span at both range edges, deleting a range with or without closing the gap,
 // and the detached clipped copy a range copy captures).
 //
-// Every entry point takes `secondsPerBeat` from the caller because this document deliberately has
-// no tempo (see the TimelineDoc class comment), yet moving an audio clip's LEFT edge has to move
+// Every entry point takes the song's tempo from the caller because this document deliberately has
+// none (see the TimelineDoc class comment), yet moving an audio clip's LEFT edge has to move
 // where it starts reading its asset — otherwise the audio slides under the clip instead of the
 // clip being cut out of it. That is the one thing splitClip deliberately does not do, and the
 // reason these edits are not simply compositions of it.
 #include "ClipEdgeSizing.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
@@ -31,10 +32,10 @@ NoteId keepOriginalId(const MidiNote& original) noexcept { return original.id; }
 
 // splitClip with a tempo: the right half of an audio clip advances its sourceStartSeconds by the
 // cut offset, so it keeps playing the audio that was under it before the cut.
-std::pair<ClipId, ClipId> TimelineDoc::splitClipAtTempo(ClipId id, double atBeat, double secondsPerBeat) {
-    if (!isFinitePositive(secondsPerBeat))
+std::pair<ClipId, ClipId> TimelineDoc::splitClipAtTempo(ClipId id, double atBeat, const SongTempo& song) {
+    if (!isFinitePositive(song.secondsPerBeat))
         return {};
-    return splitClipImpl(id, atBeat, secondsPerBeat);
+    return splitClipImpl(id, atBeat, &song);
 }
 
 // Shrinks the clip from the left. Notes before the new edge are dropped, a straddling note is
@@ -42,10 +43,10 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipAtTempo(ClipId id, double atBeat
 // timeline. The fade-in is zeroed: the new edge is a cut, exactly like the right half of a split.
 // Shrink-only on purpose — growing a clip leftwards would need a negative sourceStartSeconds for
 // an audio clip recorded from its first frame.
-bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPerBeat) {
-    if (!std::isfinite(newStartBeat) || !isFinitePositive(secondsPerBeat))
+bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, const SongTempo& song) {
+    if (!std::isfinite(newStartBeat) || !isFinitePositive(song.secondsPerBeat))
         return false;
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr)
         return false;
@@ -55,12 +56,13 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
 
     return applyMutation([&] {
         const double trimmed = newStartBeat - clip->startBeat;
+        const double cutSeconds = clipSecondsBetween(*clip, clip->startBeat, newStartBeat, song);
         std::vector<MidiNote> dropped;
         std::vector<MidiNote> kept;
         partitionNotesAt(clip->notes, trimmed, keepOriginalId, dropped, kept);
 
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
-        const auto index = clip - owner->clips.data();
+        const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.notes = std::move(kept);
         moved.ccLanes = ccAfter(moved.ccLanes, trimmed);
@@ -71,10 +73,10 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
         moved.linkGroup = 0; // a cut edge is new content: the clip leaves its link group
         moved.humTake.reset();
         if (moved.assetRef.isNotEmpty())
-            moved.sourceStartSeconds += trimmed * clipSecondsPerBeat(moved, secondsPerBeat);
-        owner->clips.erase(owner->clips.begin() + index);
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), moved, clipLess);
-        owner->clips.insert(pos, std::move(moved));
+            moved.sourceStartSeconds += cutSeconds;
+        owner->erase(owner->begin() + index);
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), moved, clipLess);
+        owner->insert(pos, std::move(moved));
         return true;
     });
 }
@@ -93,7 +95,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
                                  const TempoMapData* tempo) {
     if (!isFiniteAtOrAfterZero(edgeBeat))
         return false;
-    Track* owner = nullptr;
+    std::vector<Clip>* owner = nullptr;
     auto* clip = findClip(id, &owner);
     if (clip == nullptr ||
         (clip->assetRef.isNotEmpty() && !(edge == ClipEdge::Left && mode == ClipSizingMode::Trim && tempo != nullptr)))
@@ -109,7 +111,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
 
     return applyMutation([&] {
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
-        const auto index = clip - owner->clips.data();
+        const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.notes = std::move(result.notes);
         moved.ccLanes = std::move(result.ccLanes);
@@ -123,9 +125,9 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         // Re-based or re-timed notes no longer line up with the take.
         if (mode == ClipSizingMode::Stretch || (edge == ClipEdge::Left && mode == ClipSizingMode::Trim))
             moved.humTake.reset();
-        owner->clips.erase(owner->clips.begin() + index);
-        const auto pos = std::lower_bound(owner->clips.begin(), owner->clips.end(), moved, clipLess);
-        const auto inserted = owner->clips.insert(pos, std::move(moved));
+        owner->erase(owner->begin() + index);
+        const auto pos = std::lower_bound(owner->begin(), owner->end(), moved, clipLess);
+        const auto inserted = owner->insert(pos, std::move(moved));
         if (inserted->linkGroup != 0)
             syncLinkedClips(*inserted);
         return true;
@@ -162,23 +164,22 @@ bool TimelineDoc::trimClipEnd(ClipId id, double newEndBeat) {
 
 // A split at the left edge leaves `id` on the outside piece and hands the inside piece a new id, which may itself
 // straddle the right edge.
-ClipId TimelineDoc::splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, double secondsPerBeat) {
+ClipId TimelineDoc::splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, const SongTempo& song) {
     auto current = id;
     if (const auto* clip = getClip(current); clip != nullptr && clip->startBeat < startBeat)
-        if (const auto parts = splitClipAtTempo(current, startBeat - clip->startBeat, secondsPerBeat);
-            parts.second.isValid())
+        if (const auto parts = splitClipAtTempo(current, startBeat - clip->startBeat, song); parts.second.isValid())
             current = parts.second;
     if (const auto* clip = getClip(current); clip != nullptr && clip->startBeat < endBeat)
-        splitClipAtTempo(current, endBeat - clip->startBeat, secondsPerBeat);
+        splitClipAtTempo(current, endBeat - clip->startBeat, song);
     return current;
 }
 
 // Clip ids are snapshotted per track before anything is split — every split re-seats the track's
 // clip vector — and re-resolved afterwards, so the returned ids reflect the final layout.
 std::vector<ClipId> TimelineDoc::splitClipsAtRangeEdges(const std::vector<TrackId>& trackIds, double startBeat,
-                                                        double endBeat, double secondsPerBeat) {
+                                                        double endBeat, const SongTempo& song) {
     std::vector<ClipId> inside;
-    if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
+    if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(song.secondsPerBeat))
         return inside;
 
     for (const auto trackId : trackIds) {
@@ -191,7 +192,7 @@ std::vector<ClipId> TimelineDoc::splitClipsAtRangeEdges(const std::vector<TrackI
             ids.push_back(clip.id);
 
         for (const auto id : ids)
-            splitClipAtRangeEdges(id, startBeat, endBeat, secondsPerBeat);
+            splitClipAtRangeEdges(id, startBeat, endBeat, song);
 
         if (const auto* after = findTrack(trackId))
             for (const auto& clip : after->clips)
@@ -207,24 +208,30 @@ std::vector<ClipId> TimelineDoc::splitClipsAtRangeEdges(const std::vector<TrackI
 // then moves left by the range length — ONLY on the range's own tracks, and only clips: automation
 // breakpoints and markers are left where they are (a range covers clip lanes, not the timebase).
 bool TimelineDoc::deleteRange(const std::vector<TrackId>& trackIds, double startBeat, double endBeat, bool closeGap,
-                              double secondsPerBeat) {
-    if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
+                              const SongTempo& song) {
+    return deleteRowRange({trackIds.begin(), trackIds.end()}, startBeat, endBeat, closeGap, song);
+}
+
+bool TimelineDoc::deleteRowRange(const std::vector<ClipRow>& rows, double startBeat, double endBeat, bool closeGap,
+                                 const SongTempo& song) {
+    if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(song.secondsPerBeat))
         return false;
 
+    const NotificationBatch oneNotification(*this);
     bool changed = false;
-    for (const auto trackId : trackIds) {
-        const auto* track = findTrack(trackId);
-        if (track == nullptr)
+    for (const auto& row : rows) {
+        const auto* clips = getRowClips(row);
+        if (clips == nullptr)
             continue;
 
-        // Snapshot first: every edit below re-seats this track's clip vector.
+        // Snapshot first: every edit below re-seats this row's clip vector.
         struct Span {
             ClipId id;
             double start = 0.0;
             double end = 0.0;
         };
         std::vector<Span> overlapping;
-        for (const auto& clip : track->clips) {
+        for (const auto& clip : *clips) {
             const double end = clip.startBeat + clip.lengthBeats;
             if (clip.startBeat < endBeat && end > startBeat)
                 overlapping.push_back({clip.id, clip.startBeat, end});
@@ -234,22 +241,19 @@ bool TimelineDoc::deleteRange(const std::vector<TrackId>& trackIds, double start
             if (span.start >= startBeat && span.end <= endBeat) {
                 changed |= removeClip(span.id);
             } else if (span.start < startBeat && span.end > endBeat) {
-                changed |= splitClipAtTempo(span.id, endBeat - span.start, secondsPerBeat).second.isValid();
+                changed |= splitClipAtTempo(span.id, endBeat - span.start, song).second.isValid();
                 changed |= trimClipEnd(span.id, startBeat);
             } else if (span.start < startBeat) {
                 changed |= trimClipEnd(span.id, startBeat);
             } else {
-                changed |= trimClipStart(span.id, endBeat, secondsPerBeat);
+                changed |= trimClipStart(span.id, endBeat, song);
             }
         }
 
         if (!closeGap)
             continue;
-        const auto* after = findTrack(trackId);
-        if (after == nullptr)
-            continue;
         std::vector<std::pair<ClipId, double>> later;
-        for (const auto& clip : after->clips)
+        for (const auto& clip : *getRowClips(row))
             if (clip.startBeat >= endBeat)
                 later.emplace_back(clip.id, clip.startBeat);
         const double gap = endBeat - startBeat;
@@ -265,8 +269,8 @@ bool TimelineDoc::deleteRange(const std::vector<TrackId>& trackIds, double start
 // left, and the fade at any cut edge zeroed while a surviving original edge keeps its own. The id
 // and every other field are the source clip's — the copy is not in any doc, so nothing resolves it.
 std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat, double endBeat,
-                                             double secondsPerBeat) {
-    if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(secondsPerBeat))
+                                             const SongTempo& song) {
+    if (!isValidBeatRange(startBeat, endBeat) || !isFinitePositive(song.secondsPerBeat))
         return std::nullopt;
     const double clipEnd = clip.startBeat + clip.lengthBeats;
     if (!(clip.startBeat < endBeat && clipEnd > startBeat))
@@ -287,7 +291,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         fragment.fadeInBeats = 0.0;
         fragment.fadeInCurve = 0.0;
         if (fragment.assetRef.isNotEmpty())
-            fragment.sourceStartSeconds += cut * clipSecondsPerBeat(fragment, secondsPerBeat);
+            fragment.sourceStartSeconds += clipSecondsBetween(fragment, clip.startBeat, newStart, song);
     }
     if (newEnd < clipEnd) {
         std::vector<MidiNote> kept;

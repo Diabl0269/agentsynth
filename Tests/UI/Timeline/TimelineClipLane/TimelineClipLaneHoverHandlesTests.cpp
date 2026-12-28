@@ -239,3 +239,64 @@ TEST(ClipHoverHandles, AMidiClipAndAFrozenTracksClipShowNone) {
     bed.hover(bed.bodyOf(bed.clip));
     EXPECT_EQ(bed.handles().shownAmount(bed.clip), 0.0f);
 }
+
+// A take lane's clip is an ordinary clip: its handles show on hover, drag, and glide back on undo like a track's.
+TEST(ClipHoverHandles, ATakeLaneClipHasTheSameHandlesAndUndoGlide) {
+    HoverBed bed;
+    const FadesOnForTest motion(false);
+    const auto takeLane = bed.doc.addTakeLane(bed.track);
+    bed.lane.setTrackExtraHeights({2 * bed.lane.getRowHeight()});
+    bed.lane.setTakeLaneHeights(
+        {{synth::ui::LaneSlot(bed.lane.getRowHeight()), synth::ui::LaneSlot(bed.lane.getRowHeight())}});
+    const auto take = bed.doc.addClip(synth::ClipRow{bed.track, takeLane}, 0.0, 8.0, "Take");
+    bed.doc.setClipAsset(take, "Audio/take.wav", 0.0);
+    bed.handles().forceGlideForTest(true);
+    bed.lane.refreshFromDoc();
+
+    bed.hover(bed.bodyOf(take));
+    EXPECT_EQ(bed.handles().hoveredClip(), take);
+    const auto from = bed.lineOf(take);
+    bed.press(from);
+    ASSERT_EQ(bed.handles().getActiveHandleForTest(), HoverHandle::Gain);
+    bed.drag(from.translated(0.0f, -24.0f), from);
+    bed.release(from.translated(0.0f, -24.0f), from);
+    bed.lane.refreshFromDoc();
+    ASSERT_GT(bed.stored(take).gainDb, 0.0);
+
+    ASSERT_TRUE(bed.undo.undo());
+    bed.lane.refreshFromDoc();
+    EXPECT_EQ(bed.stored(take).gainDb, 0.0);
+    EXPECT_TRUE(bed.handles().isGliding());
+    bed.handles().stepGlideForTest(400.0);
+    EXPECT_NEAR(bed.handles().valuesFor(bed.stored(take)).gainDb, 0.0, 1e-6);
+}
+
+// Regression test: on a take lane's short clip the selected line's wide band covered the middle, so dragging a selected
+// take to another lane changed its volume instead.
+TEST(ClipHoverHandles, ASelectedShortClipStillMovesByItsMiddle) {
+    HoverBed bed;
+    const auto takeLane = bed.doc.addTakeLane(bed.track);
+    bed.lane.setTrackExtraHeights({30});
+    bed.lane.setTakeLaneHeights({{synth::ui::LaneSlot(30)}});
+    const auto take = bed.doc.addClip(synth::ClipRow{bed.track, takeLane}, 0.0, 8.0, "Take");
+    bed.doc.setClipAsset(take, "Audio/take.wav", 0.0);
+    bed.lane.refreshFromDoc();
+    bed.selection.setSelection({take});
+    ASSERT_LE(bed.lane.getClipRect(take).getHeight(), 30);
+    ASSERT_TRUE(bed.rects(take).shown);
+
+    const auto from = centreOf(bed.lane.getClipRect(take));
+    bed.hover(from);
+    bed.press(from);
+    EXPECT_FALSE(bed.handles().isDragging());
+    bed.drag(from.translated(40.0f, 0.0f), from);
+    bed.release(from.translated(40.0f, 0.0f), from);
+    EXPECT_EQ(bed.stored(take).startBeat, 1.0);
+    EXPECT_EQ(bed.stored(take).gainDb, 0.0);
+
+    const auto line = bed.lineOf(take);
+    bed.hover(line);
+    bed.press(line);
+    EXPECT_EQ(bed.handles().getActiveHandleForTest(), HoverHandle::Gain) << "the line itself still drags the volume";
+    bed.release(line, line);
+}

@@ -211,6 +211,7 @@ const std::vector<Registered> kMarkReaders = {
     {"Graph/ModDot/ModDotButton.h", {kOwnFocus}},
     {"Graph/ModMatrixPickerRowAction.h", {kOwnFocus}},
     {"Graph/ModuleComponent/ModuleComponentShapedRing.cpp", {kOwnFocus}},
+    {"Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp", {kOwnFocus}},
     {"Graph/ModuleComponent/SamplerChrome/SamplerMapBlocks.cpp",
      {"exempt: a sample's block is a component of its own and selects itself on a press"}},
     {"Layout/BottomDockComponent/BottomDockComponentTabStrip.cpp",
@@ -250,6 +251,8 @@ const std::vector<Registered> kMarkReaders = {
     {"Timeline/AutomationLanes/AddAutomation/AddAutomationRow.cpp", {kOwnFocus}},
     {"Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentActivity.cpp", {"track header"}},
     {"Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentPaint.cpp", {"track header"}},
+    {"Timeline/TimelinePanelComponent/TimelinePanelDrumMachine.cpp",
+     {"exempt: paints nothing, only asks whether the keyboard opened the clip editor"}},
 };
 
 } // namespace

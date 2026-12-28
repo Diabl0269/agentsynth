@@ -244,7 +244,10 @@ private:
     std::optional<juce::Point<float>> knobAnchorForVisibleInputJack(int index) const;
     const juce::Component* moreRowButtonForKnobOnlyJack(int index) const;
     const juce::Slider* tabbedKnobFor(const ModulationTarget& target) const; // shown or not; null when untabbed
+    const juce::Slider* handleFor(const ModulationTarget& target) const;     // a Sampler handle; null otherwise
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedPlaceFor(const ModulationTarget& target) const;
+    juce::Component* parkedHandleControl() const; // where a handle cable parks; null when not on the card
+    std::optional<juce::Point<float>> offWaveHandleJack(int index) const; // a handle's jack while it has no handle
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedTabPlaceFor(const juce::Slider& knob) const;
     // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
     bool pressParkedDot(const juce::MouseEvent& e);
@@ -269,6 +272,8 @@ public:
      *  so GraphEditor drops the cables left on it (the card gets one jack row shorter, see
      *  ModuleBase::getReservedInputPortCount). Called synchronously by GraphEditor too. Message thread only. */
     void applyDualIOLayoutChange();
+    /** Lays the card out for the jacks it shows now, gliding there; `rewire` runs once they are adopted. */
+    void glidePortLayout(const std::function<void()>& rewire = {});
 
     /** Serum-style modulation drop: the visible knob under `localPoint` as the input Port its CV jack would be (`index`
      *  is the RAW channel). Not part of getPortForPoint: a press on a knob must keep starting a value drag, so this
@@ -290,6 +295,7 @@ public:
     synth::ui::ShapedOutputRing& getShapedRing() const;
     /** The editor's tick: output jack -> its bent cables and knob curve; repaints only what changed. */
     void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
+    void syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos); // the Sampler's "No sound" warning
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
     /** The display-rate frames of the card's curve marker (null until it first moves); tests step them. */
@@ -676,8 +682,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> octaveAttachment_;
 
     AppUndoManager* undoManager = nullptr;
-    std::map<int, std::shared_ptr<void>> parameterUndoGestures_; // open ones, by parameter index
-    std::shared_ptr<void> bodyDragUndo_, modAmountUndo_;         // AppUndoManager::Gesture, while each drag runs
+    std::map<int, std::shared_ptr<void>> parameterUndoGestures_;         // open ones, by parameter index
+    std::shared_ptr<void> bodyDragUndo_, modAmountUndo_, modAmountHand_; // held while each drag runs
     juce::Point<int> dragStartPosition;
 
     // True only between a body mouseDown that armed the ComponentDragger and its mouseUp. A Shift-click toggles
@@ -926,15 +932,14 @@ private:
     // --- Parametric EQ card ---
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().
     void layoutParametricEQ();
-    int parametricEQHeight() const;
+    int parametricEQHeight();
+    int parametricEQContentTop(); // where the strip starts: under the curve and the lowest jack
     std::optional<std::pair<juce::Point<int>, int>> eqLaneStop(const juce::Component* stop) const;
     /** Tells a Parametric EQ card which band channels' cables land on a chip now; no-op on any other card. */
     void setEqChipBadges(const std::vector<int>& channels);
     // Brackets a curve's edits in one undo step. Uses a SafePointer, so a pop-out window that
     // outlives this component becomes a no-op rather than a dangling call.
     void wireEqGestureCallbacks(EQCurveComponent& curve);
-    // Auto-UI controls are looked up by their parameter display name (set as the componentID in
-    // createControls), which keeps the layout independent of parameter ordering.
 
     // --- Envelope (ADSR) card ---
     // Wires the body's Envelope view (the curve editor, fixed 5-node topology) to the parameters and builds
@@ -977,10 +982,8 @@ private:
     // No-op when the themed LnF is not installed (headless tests).
     void applyHeaderButtonIcons();
 
-    // Rebuild the root-menu items of each waveform ComboBox with fresh icon clones
-    // from the now-retinted IconLibrary, then restore the previous selection without
-    // firing the parameter attachment. Called from lookAndFeelChanged() after a theme
-    // switch so popup glyphs match the new theme tint.
+    // Rebuild the root-menu items of each waveform ComboBox with fresh icon clones from the now-retinted IconLibrary,
+    // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
     // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any).

@@ -245,7 +245,8 @@ juce::String ClipFadeGainHandles::fadeText(const char* name, double beats) {
 
 ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const {
     auto rects = rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_, host_.handleTop());
-    if (rects.shown && !host_.isSelected(clip.id))
+    // The thin band leaves the clip's body to select and move it by, so a short clip keeps it when selected too.
+    if (rects.shown && (!host_.isSelected(clip.id) || rect.getHeight() < kMinWideBandClipHeight))
         rects.gain = rects.gain.withSizeKeepingCentre(rects.gain.getWidth(), kGainHoverHitHeight);
     return rects;
 }

@@ -51,12 +51,25 @@ struct Request {
     double songBeats = 0.0;       // the song's length; 0 = read from the plan's clips
 };
 
+/** What one line under the row says happens to the person's project. */
+enum class Effect { added, removed, changed };
+
+struct Line {
+    Effect effect = Effect::changed;
+    juce::String text;
+    bool operator==(const Line& other) const { return effect == other.effect && text == other.text; }
+    bool operator!=(const Line& other) const { return !(*this == other); }
+};
+
+/** The lines as one sentence, for a screen reader, the chat's notes and test mode. No closing full stop. */
+juce::String joinedText(const std::vector<Line>& lines);
+
 /** One segment of the row. */
 struct Option {
-    juce::String label;   // "New track", "Replace", "Merge into Drums"
-    juce::String line;    // what this choice will do, naming the tracks
-    juce::String resting; // what it did, for the applied card
-    juce::String whyOff;  // empty = available
+    juce::String label;        // "New track", "Replace", "Merge into Drums"
+    std::vector<Line> lines;   // what this choice will do, one effect each, naming the tracks
+    std::vector<Line> resting; // what it did, for the applied card
+    juce::String whyOff;       // empty = available
     bool available() const { return whyOff.isEmpty(); }
 };
 

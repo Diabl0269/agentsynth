@@ -287,6 +287,10 @@ void BottomDockComponent::rebuildMixer() {
     mixerMirror_.rebuildIfOpen();
 }
 
+void BottomDockComponent::revealMixerStrip(juce::AudioProcessorGraph::NodeID node) { mixer_->revealColumn(node); }
+
+void BottomDockComponent::resetMixerView() { mixer_->getViewDoc() = synth::MixerViewDoc::forNewProject(); }
+
 void BottomDockComponent::refreshMixerTrackColours() {
     mixer_->refreshTrackColours();
     mixerMirror_.refreshTrackColoursIfOpen();

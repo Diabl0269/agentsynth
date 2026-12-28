@@ -8,6 +8,7 @@
 #include "GraphEditor.h"
 #include "GraphEditorCableDropMenu.h"
 #include "GraphEditorInternal.h"
+#include "GraphEditorKeyJacks.h"
 #include "UI/Graph/CardOrder.h"
 
 #include "Modules/MacroMidiInletModule.h"
@@ -474,6 +475,7 @@ void GraphEditor::connectPorts(juce::AudioProcessorGraph::NodeID srcId, int srcJ
             for (int v = 0; v < link.voiceCount; ++v)
                 graph.addConnection({{srcId, link.sourceChannel(v)}, {dstId, link.destChannel(v)}});
         }
+        synth::ui::syncKeyJacks(*this);
     };
 
     if (recordUndo && undoManager)

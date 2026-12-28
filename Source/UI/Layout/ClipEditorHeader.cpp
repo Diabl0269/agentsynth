@@ -1,5 +1,6 @@
 #include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/HeaderMoreButton.h"
+#include "UI/Layout/Suggested.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -68,6 +69,17 @@ juce::PopupMenu HeaderMoreButton::buildMenu() const {
     if (fill)
         fill(menu);
     return menu;
+}
+
+void HeaderMoreButton::setSuggested(float amount) {
+    if (suggested_ == amount)
+        return;
+    suggested_ = amount;
+    repaint();
+}
+
+void HeaderMoreButton::paintOverChildren(juce::Graphics& g) {
+    paintSuggestedDot(g, getLocalBounds().toFloat().reduced(4.0f), synth::theme::themeOf(*this), suggested_, false, {});
 }
 
 bool HeaderMoreButton::keyPressed(const juce::KeyPress& key) {

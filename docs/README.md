@@ -102,6 +102,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/mixer/strip-focus.md`](mixer/strip-focus.md) — a click focuses a mixer column, the outline follows the keyboard, Cmd+D duplicates the focused strip
 - [`docs/mixer/top-bar-keys.md`](mixer/top-bar-keys.md) — Cmd+Up puts a key ring on the mixer top bar (toolbar, zones filter and chips, pan law): stops, keys, screen-reader value
 - [`docs/mixer/edit-on-canvas.md`](mixer/edit-on-canvas.md) — the Edit on canvas button on every mixer column header: always shown, selects the channel and brings it into view
+- [`docs/mixer/row-selection.md`](mixer/row-selection.md) — Shift+Up/Down selects neighbouring insert or send rows; moving, removing and switching them as one
 - [`docs/mixer/row-motion.md`](mixer/row-motion.md) — how an added or removed insert or send row opens or closes, and what lands at once
 - [`docs/mixer/sends-and-buses.md`](mixer/sends-and-buses.md) — a bus is a Channel Strip, a send is an output leg, channel layout, parameter vs. state, pre/post and mute/bypass, the per-leg audible-solo mask, the send/bus UI, stems
 - [`docs/mixer/stem-export.md`](mixer/stem-export.md) — one render pass per strip, stem naming, buses are stems too, what sums back to the mix
@@ -114,7 +115,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/timeline/punch.md`](timeline/punch.md) — punch in and out: the range, its flags and commands, what a take replaces
 - [`docs/timeline/ruler.md`](timeline/ruler.md) — the ruler strip: tick density, the two gesture zones, the loop brace, markers
 - [`docs/timeline/tracks.md`](timeline/tracks.md) — track header rows: binding and channel chips, M/S/R, focus, drag-to-reorder, the row context menu
-- [`docs/timeline/take-comping.md`](timeline/take-comping.md) — loop-recording passes kept as take lanes, swipe comping into plain crossfaded clips, keys, save format
+- [`docs/timeline/take-comping.md`](timeline/take-comping.md) — take lanes under audio tracks: their clips edit like a track's, the Range tool picks what plays, recording into lanes, keys, save format
 - [`docs/timeline/track-folders.md`](timeline/track-folders.md) — folder rows that group tracks: the model, mute/solo folding, repair on reorder and load, keys
 - [`docs/timeline/add-track.md`](timeline/add-track.md) — the `"Add Track"` menu and every flow it starts (MIDI, Audio, Instrument, plugins, presets, markers), and Duplicate Track
 - [`docs/timeline/playhead.md`](timeline/playhead.md) — the playhead overlay, its two timers, latency compensation, follow-playhead
@@ -125,6 +126,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/timeline/render-to-audio.md`](timeline/render-to-audio.md) — render a range or clips to a new audio track: which tracks, what is heard, the files, the one undo step
 - [`docs/timeline/freeze.md`](timeline/freeze.md) — freeze a heavy track to audio and unfreeze it: what is rendered, which tracks can freeze, the chain switched off, the lock, the save format
 - [`docs/timeline/clips.md`](timeline/clips.md) — clip lanes: selection, drag/trim, edge auto-scroll, authoring and audio import
+- [`docs/timeline/clip-fades.md`](timeline/clip-fades.md) — an audio clip's fade handles, fade curves and volume line
 - [`docs/timeline/linked-clips.md`](timeline/linked-clips.md) — linked clips: Duplicate linked, Make unique, what a link shares and which edits end it
 - [`docs/timeline/sections.md`](timeline/sections.md) — sections in the timeline model: placements that hold the same music, the sync rule, time edits, file format, AI context line
 - [`docs/timeline/remove-last-modulator.md`](timeline/remove-last-modulator.md) — Remove LFO / Keep module / Remember my choice when a removal would delete the LFO, and its reset

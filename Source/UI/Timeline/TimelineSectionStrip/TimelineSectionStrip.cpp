@@ -87,14 +87,15 @@ void TimelineSectionStrip::refresh() {
 //==============================================================================
 double TimelineSectionStrip::beatsPerBar() const { return beatsPerBarFor(transport_); }
 
-double TimelineSectionStrip::secondsPerBeat() const {
+// Read from the transport at use time, so an edit after a tempo change measures the audio it cuts at the new tempo.
+synth::SongTempo TimelineSectionStrip::songTempo() const {
     double bpm = kFallbackBpm;
     if (transport_ != nullptr) {
         const double live = transport_->getPositionSnapshot().bpm;
         if (std::isfinite(live) && live > 0.0)
             bpm = live;
     }
-    return 60.0 / bpm;
+    return {60.0 / bpm, transport_ != nullptr ? &transport_->getTempoMap() : nullptr};
 }
 
 void TimelineSectionStrip::performEdit(const std::function<void()>& mutation) {

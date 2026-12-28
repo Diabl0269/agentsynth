@@ -4,11 +4,13 @@
 
 #include "AppUndoManager.h"
 #include "ClipFadeGainHandles.h"
+#include "Timeline/ClipSourceTime.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 
 namespace synth::ui {
 
@@ -24,13 +26,12 @@ juce::Rectangle<int> TimelineClipLaneArea::getDrawnClipRectForTest(synth::ClipId
     if (doc_ == nullptr)
         return {};
     const auto layout = getRowLayout();
-    const auto& tracks = doc_->getTracks();
-    for (int row = 0; row < (int)tracks.size(); ++row)
-        for (const auto& clip : tracks[(size_t)row].clips)
+    for (const auto& row : clipRows(layout))
+        for (const auto& clip : *row.clips)
             if (clip.id == id) {
                 const auto geometry = effectiveGeometryFor(clip);
-                return drawnClipRect(
-                    id, computeClipRect(viewState_, layout, effectiveRowFor(id, row), geometry.start, geometry.length));
+                return drawnClipRect(id, computeClipRect(viewState_, layout, effectiveRowFor(id, row.ref, layout),
+                                                         geometry.start, geometry.length));
             }
     return {};
 }
@@ -51,14 +52,13 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
     if (doc_ == nullptr)
         return 0.0;
     const auto layout = getRowLayout();
-    const auto& tracks = doc_->getTracks();
-    for (int row = 0; row < (int)tracks.size(); ++row)
-        for (const auto& clip : tracks[(size_t)row].clips) {
+    for (const auto& row : clipRows(layout))
+        for (const auto& clip : *row.clips) {
             if (clip.id != id)
                 continue;
             const auto geometry = effectiveGeometryFor(clip);
-            const auto rest =
-                computeClipRect(viewState_, layout, effectiveRowFor(id, row), geometry.start, geometry.length);
+            const auto rest = computeClipRect(viewState_, layout, effectiveRowFor(id, row.ref, layout), geometry.start,
+                                              geometry.length);
             const auto preview = resizePreviewFor(clip);
             const auto& notes = preview ? preview->notes : enterExit_->notesToDraw(clip, clipGlide_->isAnimating());
             if (index < 0 || index >= (int)notes.size())
@@ -76,13 +76,12 @@ void TimelineClipLaneArea::showArrivedClips(const std::vector<synth::ClipId>& ad
         return;
     refreshFromDoc();
     const auto layout = getRowLayout();
-    const auto& tracks = doc_->getTracks();
-    for (int row = 0; row < (int)tracks.size(); ++row)
-        for (const auto& clip : tracks[(size_t)row].clips) {
+    for (const auto& row : clipRows(layout))
+        for (const auto& clip : *row.clips) {
             if ((int)growing.size() > ClipLaneEnterExit::kMaxEnterExit ||
                 std::find(growing.begin(), growing.end(), clip.id) == growing.end())
                 continue;
-            const auto to = computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats).toFloat();
+            const auto to = computeClipRect(viewState_, layout, row.ref, clip.startBeat, clip.lengthBeats).toFloat();
             noteGlide_[clip.id.value] = synth::ClipNoteGlide::Scale;
             clipGlide_->retarget(clip.id.value, to.withWidth(0.0f), to, true, KeyedRectTween::kMs);
         }
@@ -119,7 +118,7 @@ void TimelineClipLaneArea::glideRestoredClips() {
         restored = restoreWatch_->take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     }
     if (doc_ != nullptr) { // before the section-edit bookkeeping below, which may return early
-        clipColours_->sync(*doc_, restored);
+        clipColours_->sync(*doc_, restored, {secondsPerBeat(), songTempo().map});
         handles_->syncGlide();
     }
     const auto change = doc_ != nullptr ? enterExit_->classify(*doc_, restored) : ClipLaneChange{};
@@ -129,10 +128,9 @@ void TimelineClipLaneArea::glideRestoredClips() {
     std::map<std::int64_t, ClipPlace> now;
     std::map<std::int64_t, std::vector<synth::ClipNoteStart>> noteStartsNow;
     if (doc_ != nullptr) {
-        const auto& tracks = doc_->getTracks();
-        for (int row = 0; row < (int)tracks.size(); ++row)
-            for (const auto& clip : tracks[(size_t)row].clips) {
-                now[clip.id.value] = {clip.startBeat, clip.lengthBeats, row};
+        for (const auto& row : everyClipRowOf(*doc_)) // the shut lanes' too, or a restore would drop their selection
+            for (const auto& clip : *row.clips) {
+                now[clip.id.value] = {clip.startBeat, clip.lengthBeats, row.ref};
                 noteStartsNow[clip.id.value] = synth::clipNoteStarts(clip.notes);
             }
     }
@@ -167,7 +165,7 @@ void TimelineClipLaneArea::glideRestoredClips() {
     if (change.animates)
         glideChangedClips(change, now, noteStartsNow);
     else if (doc_ != nullptr && !change.replaced)
-        enterExit_->coverSplitClips(*doc_, [&](const synth::Clip& clip, int row) {
+        enterExit_->coverSplitClips(*doc_, [&](const synth::Clip& clip, RowRef row) {
             return computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats);
         });
     std::erase_if(noteGlide_, [&](const auto& kv) { return now.find(kv.first) == now.end(); });

@@ -67,6 +67,8 @@ exactly as synchronous as it always was: nothing is deferred, hidden, blocked or
    (`SamplerModule::installSample`, the wavetable's `publishLoadedTable`), unless the module is gone (a weak reference)
    or something loaded or cleared it since (a per-module request serial). A newer open drops results still in flight.
    Paste, undo, snippets, the AI and every test decode synchronously, as before.
+   A Wavetable's long formula queues the building of its table here in the same way
+   ([wavetable](../modules/wavetable.md#a-formula-as-the-table)).
 3. **`graphBuilt(true)`**, last thing (canvas built, view restored): the pending items are the decodes still in flight
    and every hosted plugin still instantiating (`HostedPluginModule::isLoading`, polled; its own async load is
    unchanged). The canvas reveal starts ([animation.md](../layout/animation.md#project-load-reveal)). With nothing
@@ -107,7 +109,7 @@ Loading a `.json` patch (the "Open Patch..." leaf, and by extension its "Patches
 A template is an ordinary `.agsproj` bundle in `<user settings>/ProjectTemplates/<name>.agsproj` (`synth::ProjectTemplates`, `Source/Project/ProjectTemplates.h`), next to the track presets.
 
 - **Save as Template** (File menu, Cmd+K, rebindable `saveProjectAsTemplate`) asks for a name and a "Keep clips and recordings" switch (off). It writes a copy and never touches the open project: no bundle path, recents entry, clean flag or clip rewrite. A name is cut to 64 characters and made a legal folder name; a taken name asks Replace or Cancel, and the old template stays until the new one is fully written.
-- **Kept**: tracks and lane definitions, channels and buses, the graph, tempo, key, pan law, mixer view and the Knowledge notes. **Dropped**: clips, recordings, take sets, freeze, automation points, markers and sections. Solo and arm are always cleared. With "Keep clips" the clips and their audio are copied into the template; take sets are dropped either way.
+- **Kept**: tracks and lane definitions, channels and buses, the graph, tempo, key, pan law, mixer view and the Knowledge notes. **Dropped**: clips, recordings, take lanes, freeze, automation points, markers and sections. Solo and arm are always cleared. With "Keep clips" the clips and their audio are copied into the template; take lanes are dropped either way.
 - **New from Template** (File menu, Cmd+K "New from template: <name>", rebindable `newFromTemplate`) opens the searchable list (rows say "3 tracks, 128 BPM, no clips"; a greyed row explains how to make one when none exist). A pick asks about unsaved changes (`guardUnsavedChanges`), then loads the template through the normal bundle load as an **untitled, clean** project with a fresh undo history. It is never `currentBundleDir_` and never in recents, so Save asks where to put it. Kept clip audio is staged into `Recordings/` until the first save, like a take of a never-saved project.
 
 ### Dirty state, and the unsaved-changes guard

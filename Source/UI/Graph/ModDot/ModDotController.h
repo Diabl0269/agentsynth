@@ -174,6 +174,7 @@ private:
         float startAmount = 0.0f;
         bool started = false;
         std::shared_ptr<void> undo; // AppUndoManager::Gesture, open once `started`
+        std::shared_ptr<void> hand; // holdParameter on the amount, over the same stretch
         bool doubleClick = false;   // handled on the press; the rest of the press does nothing
     };
 

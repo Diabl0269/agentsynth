@@ -13,7 +13,6 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -298,6 +297,7 @@ void MainComponent::newPatch() {
     // The timeline and graph clears below are recorded as undo steps (each owns its own
     // transaction), but startFreshUndoHistory() below drops them: New starts an empty history, so
     // Cmd+Z can't bring back a half of the old project (canvas without its macros or tracks).
+    automationRecorder.onDocumentReplaced();
     clearTimelineForNewPatch();
     graphEditor.newPatch();
     // A new document is not the old bundle, so the next take goes to app data rather
@@ -316,7 +316,7 @@ void MainComponent::newPatch() {
     committedTransport_.songKey.reset();
     pendingTransport_.songKey.reset();
     // ...and starts with Master pinned right and nothing hidden; the reconcile below rebuilds the mixer.
-    bottomDock.getMixerPanel().getViewDoc() = synth::MixerViewDoc::forNewProject();
+    bottomDock.resetMixerView();
     aiChatComponent.getKnowledgeStore().loadProjectDoc(
         {}); // a new song has no notes of its own and Knowledge is on for it
     reconcileTimelineAfterGraphChange();
@@ -601,12 +601,12 @@ juce::String MainComponentAudioImport::importAudioAsset(MainComponent& mc, const
 // the SAME policy relinkClipAsset() uses (bundle Audio/, or the app-data Recordings/ convention
 // when the project has never been saved) and then adds ONE clip at `startBeat`, as long as the
 // file itself, bound to the new ref — the two doc calls batched into ONE undo step. A no-op with
-// a status-bar message when `track` is not an Audio-kind track or the import fails; a failed
+// a status-bar message when `row` is not an Audio-kind track or the import fails; a failed
 // import mutates nothing at all. A `sourceBpm` above 0 (a loop's own tempo) makes the clip follow the
 // song's tempo: it is that many beats long and keeps the tempo, in the same undo step.
-void MainComponent::importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& sourceFile,
+void MainComponent::importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& sourceFile,
                                           double sourceBpm) {
-    const auto* trackPtr = timelineDoc.getTrack(track);
+    const auto* trackPtr = timelineDoc.getTrack(row.track);
     if (trackPtr == nullptr || trackPtr->kind != synth::TrackKind::Audio)
         return;
 
@@ -623,8 +623,8 @@ void MainComponent::importAudioFileToClip(synth::TrackId track, double startBeat
     // ONE undo step for the clip AND its asset binding, exactly like commitAudioRecording().
     std::vector<synth::ClipId> added;
     undoManager.recordTimelineChange(timelineDoc, [&] {
-        const auto clip =
-            timelineDoc.addClip(track, std::max(0.0, startBeat), lengthBeats, sourceFile.getFileNameWithoutExtension());
+        const auto clip = timelineDoc.addClip(timelineDoc.settleRow(row), std::max(0.0, startBeat), lengthBeats,
+                                              sourceFile.getFileNameWithoutExtension());
         if (!clip.isValid())
             return; // the track went away, or it is at kMaxClipsPerTrack
         timelineDoc.setClipAsset(clip, newRef, 0.0);

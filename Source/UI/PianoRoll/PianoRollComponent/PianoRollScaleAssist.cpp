@@ -12,6 +12,7 @@
 #include "AppUndoManager.h"
 #include "Music/NoteNames.h"
 #include "Music/SongKey.h"
+#include "PianoRollFixes.h"
 #include "PianoRollInternal.h"
 #include "Timeline/FitToKey.h"
 #include "Timeline/ScaleNoteGenerator.h"
@@ -133,6 +134,7 @@ std::optional<synth::MusicalScale> PianoRollComponent::activeScaleForOpenClip() 
 // The transport poll's hook: only a following clip whose shown key is stale is re-shown, so a steady song key costs
 // one comparison and never closes the custom-scale editor.
 void PianoRollComponent::refreshSongKey() {
+    fixes_->songKeyMayHaveChanged();
     const auto resolved = resolvedKeyForOpenClip();
     if (!clipId_.isValid() || !resolved.following)
         return;
@@ -150,6 +152,7 @@ void PianoRollComponent::pushScaleContextFromClip() {
     } else {
         setScaleContext({}, false);
     }
+    fixes_->refresh(); // a new key changes what fits it
 }
 
 void PianoRollComponent::restoreScaleForOpenClip() {
@@ -215,6 +218,8 @@ void PianoRollComponent::quantisePitchesToScale(const synth::MusicalScale& scale
 }
 
 bool PianoRollComponent::quantisePitchesToActiveScale() {
+    if (fixes_->press(HeaderButtonId::QuantisePitches))
+        return true;
     if (!isPitchQuantiseEnabled())
         return false;
     const auto scale = activeScaleForOpenClip();

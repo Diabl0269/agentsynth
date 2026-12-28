@@ -78,6 +78,12 @@ constexpr const char* editToolName(EditTool tool) noexcept {
     return "Select";
 }
 
+/** What the tool strip's tooltip says: the name, and for Range what it does on a take lane. */
+constexpr const char* editToolHint(EditTool tool) noexcept {
+    return tool == EditTool::Range ? "Range: select a stretch, or drag across a take lane to play that take"
+                                   : editToolName(tool);
+}
+
 /** Maps a pressed digit character ('1'..'9') to a tool, or nullopt for unassigned/reserved
  *  digits — callers must leave those keys unconsumed so they keep their meaning elsewhere. */
 inline std::optional<EditTool> editToolForKeyChar(int keyChar) noexcept {

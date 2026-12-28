@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes hum-melody.agsproj/Audio/hum.wav: a synthetic hummed melody (C major scale, 0.5 s a note) as mono 16-bit
-22050 Hz, so the Convert to melody scenario has a take whose notes are known. Standard library only."""
+22050 Hz, so the Convert to MIDI scenario has a take whose notes are known. Standard library only."""
 import math
 import random
 import struct
@@ -46,14 +46,38 @@ def render():
     return [v / peak * 0.7 for v in out]
 
 
-def main():
-    target = Path(__file__).parent / "hum-melody.agsproj" / "Audio" / "hum.wav"
+def render_sung(notes, seconds):
+    """`notes` as (start, length, pitch), each on its own with silence between."""
+    rng = random.Random(1234)
+    out = []
+    phase = 0.0
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        sample = 0.0
+        for start, length, midi in notes:
+            into = t - start
+            if 0.0 <= into < length:
+                amp = min(1.0, into / 0.015, (length - into) / 0.015)
+                f0 = 440.0 * 2 ** ((midi - 69.0) / 12.0)
+                phase += 2 * math.pi * f0 / RATE
+                sample = amp * sum(math.sin(h * phase) / h ** 1.6 for h in range(1, 16) if h * f0 < RATE / 2)
+                sample += BREATH * rng.gauss(0, 1) * amp * 0.3
+        out.append(sample)
+    peak = max(abs(v) for v in out) or 1.0
+    return [v / peak * 0.7 for v in out]
+
+
+def write_wav(target, samples):
     target.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(target), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(RATE)
-        wav.writeframes(b"".join(struct.pack("<h", int(v * 32767)) for v in render()))
+        wav.writeframes(b"".join(struct.pack("<h", int(v * 32767)) for v in samples))
+
+
+def main():
+    write_wav(Path(__file__).parent / "hum-melody.agsproj" / "Audio" / "hum.wav", render())
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
+#include "UI/PianoRoll/Fixes/FittingKeysList.h"
 
 // The parts of ScaleAssistPanel that need the full KeyPicker / KeyAuditioner, so the panel's header (included by
 // many files) does not pull the picker's header in with it.
@@ -10,7 +11,9 @@
 namespace synth::ui {
 
 ScaleAssistPanel::ScaleAssistPanel()
-    : auditioner_(std::make_unique<KeyAuditioner>()) {
+    : auditioner_(std::make_unique<KeyAuditioner>())
+    , fittingKeys_(std::make_unique<FittingKeysList>())
+    , keysFade_({fittingKeys_.get()}) {
     setComponentID("scaleAssistPanel");
     // Its own focus region (Tab: timeline -> routing pane -> scale pane): the root takes focus, Up/Down step
     // through the controls and Escape comes back. A click never moves keyboard focus onto the root.
@@ -37,6 +40,7 @@ ScaleAssistPanel::ScaleAssistPanel()
     // The custom scale block is hidden here, so attachToDescendants() skipped its controls.
     for (auto& toggle : customPitchToggles_)
         paneKeys_.attach(toggle);
+    paneKeys_.attach(fittingKeys_->useForSongButton());
     paneKeys_.attach(customScaleNameEditor_);
     paneKeys_.attach(saveCustomScaleButton_);
 }
@@ -82,6 +86,43 @@ void ScaleAssistPanel::openKeyPicker() {
         pickerLauncher(std::move(picker), area);
     else
         synth::ui::launchPopover(std::move(picker), area, this);
+}
+
+int ScaleAssistPanel::keysBlockHeight() const {
+    return juce::roundToInt((float)(fittingKeys_->naturalHeight() + kKeysGap) * keysFade_.progress());
+}
+
+void ScaleAssistPanel::layoutFittingKeys(juce::Rectangle<int> area) { fittingKeys_->setBounds(area); }
+
+void ScaleAssistPanel::markPickedFittingKey() { fittingKeys_->setPicked(selectedScale_); }
+
+void ScaleAssistPanel::buildFittingKeys() {
+    scaleContent_.addChildComponent(*fittingKeys_);
+    keysFade_.onFrame = [this] { resized(); };
+    fittingKeys_->onPick = [this](const synth::MusicalScale& key) { pickOwnKey(key); };
+    fittingKeys_->onUseForSong = [this](const synth::MusicalScale& key) {
+        if (onUseKeyForSong)
+            onUseKeyForSong(key);
+    };
+}
+
+// The rows of a list on its way out stay as they are, so it fades with its text; focus in it goes to the key field.
+void ScaleAssistPanel::showFittingKeys(std::vector<FittingKey> keys, bool animate) {
+    const bool show = !keys.empty();
+    if (show) {
+        fittingKeys_->setKeys(std::move(keys));
+        for (int i = 0; i < fittingKeys_->rowCount(); ++i)
+            paneKeys_.attach(fittingKeys_->rowForTest(i));
+    } else if (fittingKeys_->hasKeyboardFocus(true)) {
+        keyField_.grabKeyboardFocus();
+    }
+    if (show == keysFade_.isShown() && fittingKeys_->getHeight() == fittingKeys_->naturalHeight())
+        return;
+    if (animate)
+        keysFade_.setShown(show);
+    else
+        keysFade_.snapTo(show);
+    resized();
 }
 
 KeyPicker* ScaleAssistPanel::getOpenKeyPicker() const noexcept {

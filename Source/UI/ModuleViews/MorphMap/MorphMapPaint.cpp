@@ -3,7 +3,7 @@
 #include "MorphMap.h"
 #include "MorphMapPalette.h"
 #include "MorphPlot.h"
-#include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardFaderModBar.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PointerState.h"

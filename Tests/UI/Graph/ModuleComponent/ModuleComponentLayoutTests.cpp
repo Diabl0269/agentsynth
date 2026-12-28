@@ -74,8 +74,8 @@ TEST_F(ModuleComponentTest, TrackInEstimatedSizeMatchesTheRealComponent) {
     EXPECT_EQ(estimate.y, comp.getHeight());
 }
 
-// The Sampler's lanes: the Pitch lane is left of the Time lane (Start over End);  Level alone in the Out
-// lane, last and at the bottom. Lanes read left to right.
+// The Sampler's lanes: Pitch, Shape, then Level alone in the Out lane, last. Lanes read left to right. Start and
+// End have no knob: they are handles on the waveform, hidden while no sample is loaded.
 TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
     AudioEngine engine;
     GraphEditor editor(engine);
@@ -88,22 +88,15 @@ TEST_F(ModuleComponentTest, KnobsAreLaidOutInTheSamplersLanes) {
         if (auto* slider = dynamic_cast<juce::Slider*>(child); slider != nullptr && slider->isVisible())
             knobs[slider->getTitle()] = slider;
 
-    ASSERT_EQ(knobs.size(), 11u) << "Stereo Spread is folded in the More row";
-    for (const char* title : {"Pitch", "Root Note", "Fine", "Start", "End", "Pitch Spread", "Scan", "Level"})
+    ASSERT_EQ(knobs.size(), 9u) << "Stereo Spread is folded in the More row";
+    for (const char* title : {"Pitch", "Root Note", "Fine", "Pitch Spread", "Scan", "Level"})
         ASSERT_NE(knobs.count(title), 0u) << title << " is shown";
+    EXPECT_EQ(knobs.count("Start") + knobs.count("End"), 0u) << "no sample, no handle and no knob";
 
-    EXPECT_LT(knobs["Pitch"]->getX(), knobs["Start"]->getX()) << "the Pitch lane is left of the Time lane";
-    EXPECT_LT(knobs["Root Note"]->getX(), knobs["Start"]->getX());
-    EXPECT_LT(knobs["Fine"]->getX(), knobs["Start"]->getX());
-    EXPECT_EQ(knobs["Pitch"]->getY(), knobs["Start"]->getY()) << "lanes start on one line";
-
-    EXPECT_EQ(knobs["Start"]->getX(), knobs["End"]->getX());
-    EXPECT_LT(knobs["Start"]->getY(), knobs["End"]->getY());
-    EXPECT_GT(knobs["Level"]->getX(), knobs["End"]->getX()) << "the Out lane is right of the Time lane";
-    EXPECT_LT(knobs["Pitch Spread"]->getX(), knobs["Start"]->getX()) << "Pitch Spread is in the Pitch lane";
-    EXPECT_LT(knobs["Scan"]->getX(), knobs["Start"]->getX()) << "Scan is in the Shape lane";
-    EXPECT_GE(knobs["Level"]->getY(), knobs["Start"]->getY()) << "the lone Out knob is centred in the band";
-    EXPECT_LE(knobs["Level"]->getBottom(), knobs["End"]->getBottom());
+    for (const char* title : {"Pitch", "Root Note", "Fine", "Pitch Spread"})
+        EXPECT_LT(knobs[title]->getX(), knobs["Scan"]->getX()) << title << " is in the Pitch lane";
+    EXPECT_GT(knobs["Level"]->getX(), knobs["Scan"]->getX()) << "the Out lane is right of the Shape lane";
+    EXPECT_GE(knobs["Level"]->getY(), knobs["Pitch"]->getY()) << "the lone Out knob is centred in the band";
 }
 
 // The ADSR has its own layout branch that used to position only its four sliders and return,

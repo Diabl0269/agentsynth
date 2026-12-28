@@ -20,7 +20,7 @@
 #pragma once
 
 #include "Timeline/AudioClipCrossfade.h"
-#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -33,7 +33,9 @@ class AppUndoManager;
 
 namespace synth {
 struct ClipEdgeRamps; // Timeline/AudioClipEdgeDeclick.h
-}
+struct Track;         // Timeline/TimelineDoc/TimelineDoc.h, as is TimelineDoc
+class TimelineDoc;
+} // namespace synth
 
 namespace synth::ui {
 
@@ -66,7 +68,9 @@ public:
     static constexpr int kNameStripHeight = 13;   // the lane's clip name strip; its fade handles sit below it
     static constexpr int kGainHitHeight = 16;     // the volume line's grab band, centred on the line
     static constexpr int kGainHoverHitHeight = 4; // the same while the clip is only hovered
-    static constexpr int kGainBandHeight = 12;    // the faint accent band drawn behind the line
+    // A selected clip shorter than this (one on a take lane) keeps the thin band: the wide one would cover its body.
+    static constexpr int kMinWideBandClipHeight = 3 * kGainHitHeight;
+    static constexpr int kGainBandHeight = 12; // the faint accent band drawn behind the line
     static constexpr int kGainLineThickness = 2;
     static constexpr double kCurvePerPixel = 0.01; // a drag of 100 px bends a fade all the way
     static constexpr double kCurveStep = 0.01;
@@ -270,7 +274,7 @@ private:
     void paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects, juce::Colour line,
                          float band) const;
     void paintReadout(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects) const;
-    const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
+    const std::vector<synth::CrossfadeFades>& crossfadeOf(const std::vector<synth::Clip>& row);
 
     std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
     Host& host_;
@@ -293,7 +297,7 @@ private:
     std::function<void(const juce::PopupMenu&)> showMenu_;
     std::unique_ptr<HoverState> hover_; // made when first asked for
     int grabDx_ = 0;                    // px from the grabbed fade's end to the pointer at the press
-    std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
+    std::map<const synth::Clip*, std::vector<synth::CrossfadeFades>> crossfades_; // per row, rebuilt each paint
 };
 
 } // namespace synth::ui

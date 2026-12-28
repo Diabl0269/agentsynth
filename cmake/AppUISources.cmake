@@ -70,6 +70,8 @@ set(APPUI_SOURCES
     Source/MidiRemote/MidiLearnControllerPick.cpp
     Source/MidiRemote/MidiLearnControllerHistory.cpp
     Source/MidiRemote/MidiLearnControllerFocusBank.cpp
+    Source/MidiRemote/OnCardParameters.cpp
+    Source/MidiRemote/OnCardParameters.h
     Source/MidiRemote/MidiLearnControllerHandshake.cpp
     Source/MidiRemote/ProfileEditHistory.h
     Source/MidiRemote/ProfileEditHistory.cpp
@@ -141,6 +143,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneEditTools.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneLinkedClips.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRange.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRows.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKeyboard.cpp
     Source/UI/Timeline/ClipAccessibilityText.h
     Source/UI/Timeline/ClipKeyboardNav.h
@@ -300,6 +303,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/HitLight.cpp
     Source/UI/Layout/FocusVisible.h
     Source/UI/Layout/FocusVisible.cpp
+    Source/UI/Layout/Suggested.h
+    Source/UI/Layout/Suggested.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -537,6 +542,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h
+    Source/UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChromeLoad.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h
@@ -756,6 +762,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/DefaultCardLayouts.h
     Source/UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h
+    Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.cpp
+    Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.h
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEffects.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMacros.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSequencers.cpp
@@ -857,6 +865,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ShapedOutputRing.cpp
     Source/UI/Graph/ModuleComponent/ShapedOutputRing.h
     Source/UI/Graph/ModuleComponent/ModuleComponentShapedRing.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorKeyJacks.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorKeyJacks.h
     Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.cpp
     Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.h
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.cpp

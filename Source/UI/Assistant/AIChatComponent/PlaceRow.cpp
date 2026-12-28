@@ -1,4 +1,5 @@
 #include "PlaceRow.h"
+#include "EffectMark.h"
 #include "SegmentLook.h"
 #include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/FocusRing.h"
@@ -12,7 +13,9 @@ namespace {
 
 using planplace::Choice;
 
-constexpr int kLineGap = 3; // the line sits close to the segments it explains
+constexpr int kLineGap = 4;   // the lines sit close to the segments they explain
+constexpr int kEffectGap = 4; // between two effects
+constexpr int kTextInset = effectmark::kSize + 6;
 constexpr int kSegmentPad = 8;
 constexpr int kNameHeight = 16;
 constexpr float kLineFont = 12.0f;
@@ -50,21 +53,21 @@ PlaceRow::PlaceRow() {
 PlaceRow::~PlaceRow() { slideDriver_.stop(updater_); }
 
 void PlaceRow::show(const PlaceState* state, bool animate) {
-    const bool resting = state != nullptr && state->resting.isNotEmpty();
+    const bool resting = state != nullptr && !state->resting.empty();
     const bool wanted = state != nullptr && (state->asks || resting);
     const bool move = animate && synth::ui::FadeVisibility::canAnimateIn(getParentComponent());
     if (wanted) {
         const auto& option = state->options[(size_t)state->choice];
-        const auto line = resting ? state->resting : option.line;
-        const bool differs = line != line_ || state->choice != choice_;
+        const auto& lines = resting ? state->resting : option.lines;
+        const bool differs = lines != lines_ || state->choice != choice_;
         if (!resting)
             options_ = state->options;
         if (differs) {
             slideDriver_.stop(updater_);
             previousChoice_ = choice_;
-            previousLine_ = line_;
+            previousLines_ = lines_;
             choice_ = state->choice;
-            line_ = line;
+            lines_ = lines;
             slide_ = 1.0f;
             if (move && fade_.isShown()) {
                 slide_ = 0.0f;
@@ -178,18 +181,39 @@ juce::Rectangle<float> PlaceRow::pillNow(const Segments& s) const {
             mid(from.getHeight(), to.getHeight())};
 }
 
-int PlaceRow::lineHeight(const juce::String& line, int width) const {
-    return line.isEmpty() ? 0 : (int)std::ceil(layoutLine(line, juce::Colours::black, width).getHeight());
+// A row is as tall as its wrapped words, and never shorter than its mark.
+int PlaceRow::linesHeight(const std::vector<planplace::Line>& lines, int width) const {
+    int height = 0;
+    for (const auto& line : lines) {
+        const auto text = layoutLine(line.text, juce::Colours::black, width - kTextInset);
+        height += (height > 0 ? kEffectGap : 0) + juce::jmax(effectmark::kSize, (int)std::ceil(text.getHeight()));
+    }
+    return height;
+}
+
+void PlaceRow::paintLines(juce::Graphics& g, const std::vector<planplace::Line>& lines, float top, float alpha) const {
+    if (alpha <= 0.0f)
+        return;
+    const auto& c = synth::theme::themeOf(*this).colors;
+    const int width = getWidth() - kTextInset;
+    float y = top;
+    for (const auto& line : lines) {
+        const auto text = layoutLine(line.text, c.textMuted.withMultipliedAlpha(alpha), width);
+        const float height = std::ceil(text.getHeight());
+        effectmark::paint(g, {0.0f, y, (float)effectmark::kSize, (float)effectmark::kSize}, line.effect, c, alpha);
+        text.draw(g, {(float)kTextInset, y, (float)width, height});
+        y += juce::jmax((float)effectmark::kSize, height) + (float)kEffectGap;
+    }
 }
 
 // The unfolded height; under Reduce Motion it is the new content's at once.
 float PlaceRow::shownHeight(int width) const {
     const bool still = synth::ui::prefersReducedMotion();
     const float controls = still ? (controls_.isShown() ? 1.0f : 0.0f) : controls_.value();
-    const float to = (float)lineHeight(line_, width);
-    const float line =
-        slide_ >= 1.0f || still ? to : (float)lineHeight(previousLine_, width) * (1.0f - slide_) + to * slide_;
-    return (float)(segments(width).height + kLineGap) * controls + line;
+    const float to = (float)linesHeight(lines_, width);
+    const float lines =
+        slide_ >= 1.0f || still ? to : (float)linesHeight(previousLines_, width) * (1.0f - slide_) + to * slide_;
+    return (float)(segments(width).height + kLineGap) * controls + lines;
 }
 
 float PlaceRow::fold() const {
@@ -236,18 +260,13 @@ void PlaceRow::paint(juce::Graphics& g) {
         synth::ui::paintFocusRing(g, whole.toFloat(), *this, segments::kCorner);
         g.endTransparencyLayer();
     }
-    const auto draw = [&](const juce::String& text, float alpha) {
-        if (text.isNotEmpty() && alpha > 0.0f)
-            layoutLine(text, c.textMuted.withMultipliedAlpha(alpha), getWidth())
-                .draw(g, {0.0f, top, (float)getWidth(), (float)lineHeight(text, getWidth())});
-    };
-    if (line_ == previousLine_) {
-        draw(line_, 1.0f);
+    if (lines_ == previousLines_) {
+        paintLines(g, lines_, top, 1.0f);
         return;
     }
     if (slide_ < 1.0f)
-        draw(previousLine_, 1.0f - slide_);
-    draw(line_, slide_);
+        paintLines(g, previousLines_, top, 1.0f - slide_);
+    paintLines(g, lines_, top, slide_);
 }
 
 int PlaceRow::segmentAt(juce::Point<int> p) const {
@@ -294,7 +313,7 @@ bool PlaceRow::keyPressed(const juce::KeyPress& key) {
         if (options_[(size_t)i].available()) {
             pick((Choice)i);
             if (hasKeyboardFocus(false))
-                juce::AccessibilityHandler::postAnnouncement(options_[(size_t)choice_].label + ". " + line_,
+                juce::AccessibilityHandler::postAnnouncement(options_[(size_t)choice_].label + ". " + lineText(),
                                                              juce::AccessibilityHandler::AnnouncementPriority::medium);
             break;
         }
@@ -310,12 +329,12 @@ juce::String PlaceRow::getTooltip() {
     if (hovered_ < 0)
         return "Where the new part goes. Left and Right change it; no request is used";
     const auto& option = options_[(size_t)hovered_];
-    return option.label + ": " + (option.available() ? option.line : option.whyOff);
+    return option.label + ": " + (option.available() ? planplace::joinedText(option.lines) : option.whyOff);
 }
 
 // The row is one stop, so its description says what each choice is and why one is off.
 void PlaceRow::describe() {
-    juce::String text = line_;
+    juce::String text = lineText();
     if (controls_.isShown()) {
         text << ". Left and Right change it.";
         for (const auto& option : options_)
@@ -329,13 +348,17 @@ std::unique_ptr<juce::AccessibilityHandler> PlaceRow::createAccessibilityHandler
     return std::make_unique<juce::AccessibilityHandler>(
         *this, juce::AccessibilityRole::group, juce::AccessibilityActions(),
         juce::AccessibilityHandler::Interfaces{std::make_unique<synth::ui::ReadOnlyTextValue>(
-            [this] { return controls_.isShown() ? options_[(size_t)choice_].label : line_; })});
+            [this] { return controls_.isShown() ? options_[(size_t)choice_].label : lineText(); })});
 }
 
 void PlaceRow::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("shown", isShown());
     into.setProperty("choice", planplace::keyOf(choice_));
-    into.setProperty("line", line_);
+    into.setProperty("line", lineText());
+    juce::StringArray marks;
+    for (const auto& line : lines_)
+        marks.add(effectmark::word(line.effect));
+    into.setProperty("marks", marks.joinIntoString(" "));
     into.setProperty("resting", !controls_.isShown());
     juce::StringArray labels, off;
     for (const auto& option : options_) {

@@ -8,6 +8,7 @@
 
 #include "AppUndoManager.h"
 #include "ClipFadeGainHandlesGlideState.h"
+#include "ClipRowView.h"
 
 namespace synth::ui {
 
@@ -30,8 +31,8 @@ void ClipFadeGainHandles::syncGlide() {
 
     std::map<std::int64_t, Values> now;
     if (const auto* doc = host_.doc(); doc != nullptr)
-        for (const auto& track : doc->getTracks())
-            for (const auto& clip : track.clips)
+        for (const auto& row : everyClipRowOf(*doc)) // a take lane's clips too
+            for (const auto& clip : *row.clips)
                 if (!clip.assetRef.isEmpty())
                     now[clip.id.value] = Values::of(clip);
     for (const auto& [id, values] : now) {

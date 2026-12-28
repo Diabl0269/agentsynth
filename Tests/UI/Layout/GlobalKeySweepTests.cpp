@@ -189,20 +189,13 @@ protected:
                     const double ppq = transport().getPositionSnapshot().ppq;
                     return forward ? ppq > 8.0 + 1.0e-6 : ppq < 8.0 - 1.0e-6;
                 },
-                4000, 10); // a cold first glide on a loaded Windows runner needs more than a second
+                20000, 10);
         };
-        // A tap glides a step and then settles; the next press waits for the settle, or it starts from where it got to.
+        // A tap glides a step and then settles, on frames a busy machine delivers late. A press before that is over is
+        // taken as a repeat of the running one, so ask the glide itself, never whether the cursor looks still.
         const auto settled = [this] {
-            auto last = std::make_shared<double>(-1.0);
-            synth::test::waitUntil(
-                [this, last] {
-                    settleTransport();
-                    const double ppq = transport().getPositionSnapshot().ppq;
-                    const bool still = std::abs(ppq - *last) < 1.0e-9;
-                    *last = ppq;
-                    return still;
-                },
-                2000, 50);
+            synth::test::waitUntil([this] { return !panel().getCursorGlide().isAnimating(); }, 20000, 10);
+            settleTransport();
         };
         p["timelineGlideBack"] = {timelineShows, [locate] { locate(8.0); }, [glided] { return glided(false); },
                                   settled};

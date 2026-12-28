@@ -15,7 +15,11 @@ together, a section scrolled off its top, or an off-screen panel lands at once. 
 
 A not-connected row ([mixer](mixer.md#not-connected-modules)) has the key `dangling:<module uuid>`, so a cable that newly lists a module grows its row in as the space opens, and undoing that cable shrinks it as the space closes (cutting it by hand shrinks it, then closes up); the motion reads `dangling:<uuid>` and `<uuid>` as one row. A module that only changes between the two (nothing else comes or goes) is not a picture motion: its row slides to its new place while its look dims or brightens (`MixerInsertList::startKindFlip`). A module that joins a split as a path (its row goes under the fold, the split row comes in) grows the split row in where it stood; the undo shrinks the split's rows away and the module's row shows where they were. The tooltip over a not-connected row says it is not in the sound.
 
-A drag-reorder or Alt+Up/Down move of an insert is the same shape as a send's: `MixerInsertList` runs the shared
+A one-step move (Alt+Up/Down, or the menu's Move Up/Down) glides the rows that moved and the row they passed from where
+they were drawn, through the look glide below: the list announces it (`onStepMove`), and the rebuild it causes starts
+the glide in full. A second press mid-way carries on from the drawn places, and the focus ring rides on its row.
+
+A drag-reorder of an insert is the same shape as a send's: `MixerInsertList` runs the shared
 `Layout/ReorderDrag/` session over its feasible run, the commit holds the panel's rebuild, and the dropped row settles
 from where it was let go (`pendingInsertSettle_`, played on the rebuilt column's list). A dry row has the key
 `dry:<fork uuid>:<path>`, so adding a module to that path animates as an ordinary row add. See
@@ -53,8 +57,8 @@ module that joins or leaves the chain keeps its kind flip; the glide skips a lis
 `easeOutCubic`. Under Reduce Motion rows are at their places on the first frame and fade in there (the name cross-fade
 and the dim are already fades, so they just run shorter); Animations Off and a panel that is not showing land at once.
 The forward bypass of an insert or send row (a click, Space or Enter) glides its dim the same way (`dimOnly`: only a row
-that kept its name eases, and only its dim; Reduce Motion fades, Animations Off is instant). The other forward edits
-are not animated by this (a drop settles through `startSettleFrom`). Guards: `Mixer insert row`, `Mixer send row` and `Mixer insert bypass dim` in `UndoGlideSurfaces`,
+that kept its name eases, and only its dim; Reduce Motion fades, Animations Off is instant). A one-step row move glides in full. The other forward
+edits are not animated by this (a drop settles through `startSettleFrom`). Guards: `Mixer insert row`, `Mixer insert row by key`, `Mixer send row` and `Mixer insert bypass dim` in `UndoGlideSurfaces`,
 and the look-glide cases of `Tests/UI/Mixer/MixerRowsMotionTests.cpp`.
 
 ## Column motion

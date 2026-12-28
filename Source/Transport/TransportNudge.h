@@ -35,6 +35,11 @@ inline double beatsPerBarOf(const TransportService::PositionSnapshot& snap) noex
     return v > 0.0 ? v : 4.0;
 }
 
+/** How far a knob over the whole arrangement reaches: its end rounded up to a whole bar, 8 bars at least. */
+inline double arrangementWindowBeats(double arrangementEndBeat, double beatsPerBar) noexcept {
+    return std::max(8.0, std::ceil(arrangementEndBeat / beatsPerBar)) * beatsPerBar;
+}
+
 /** Whether `state` still holds an unapplied request computed from exactly this snapshot, inside
  *  the accumulate window -- shared by every accumulate-on-last-request action (cursor nudges here,
  *  and MarkerJump.h's next/previous-marker jumps) so a burst of presses inside one audio block all

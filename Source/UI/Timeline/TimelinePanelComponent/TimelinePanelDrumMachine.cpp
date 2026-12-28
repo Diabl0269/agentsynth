@@ -9,8 +9,11 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/FocusVisible.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <cmath>
 #include <limits>
@@ -216,6 +219,17 @@ void TimelinePanelComponent::openClipEditor(synth::ClipId id) {
         openDrumMachine(id);
     else
         openPianoRoll(id);
+    // A converted melody opened later than it was made still gets its lights.
+    if (const auto functionsOnly = clipLaneArea_.clipFixes().takeWaiting(id))
+        offerFixes(*this, id, *functionsOnly, false);
+}
+
+// After the editor of clip `id` opened: lights the fixes that would help it, the keys on the first of them when the
+// user got here with the keyboard.
+void offerFixes(TimelinePanelComponent& panel, synth::ClipId id, bool functionsOnly, bool sayIfNothing) {
+    auto& roll = panel.getPianoRoll();
+    if (roll.isOpen() && roll.getClipId() == id)
+        roll.getFixes().offer({functionsOnly, sayIfNothing, focusMarksShown()});
 }
 
 void TimelinePanelComponent::closeClipEditor() {

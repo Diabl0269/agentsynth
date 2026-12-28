@@ -2,8 +2,11 @@
 
 #include "DrumHitBlocks.h"
 
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace synth::ui::drumblocks {
 
@@ -31,6 +34,30 @@ bool isHidden(const drumgrid::CellHits& hits, const std::vector<float>& lefts, s
     return false;
 }
 
+// The bar line the hit drawn from `left` starts on, or none.
+const BarCut* barStartingAt(const drumgrid::CellHits& hits, const std::vector<float>& lefts, float left,
+                            const std::vector<BarCut>& bars) {
+    for (size_t i = 0; i < lefts.size(); ++i)
+        if (lefts[i] == left && !isHidden(hits, lefts, i))
+            for (const auto& bar : bars)
+                if (std::abs(hits.blocks[i].start - bar.start) < drumgrid::kBeatEpsilon)
+                    return &bar;
+    return nullptr;
+}
+
+// Pulls a block's edges back from a bar line it shares with a neighbour, leaving each at least kMinGappedPx wide.
+void partAtBarLines(juce::Rectangle<float>& shape, const BarCut* before, const BarCut* after) {
+    const float half = kBarGapPx * 0.5f;
+    if (after != nullptr && shape.getWidth() > 0.0f)
+        shape.setWidth(std::min(shape.getWidth(),
+                                std::max(after->x - half - shape.getX(), std::min(shape.getWidth(), kMinGappedPx))));
+    if (before != nullptr && shape.getWidth() > 0.0f) {
+        const float shift =
+            juce::jlimit(0.0f, std::max(0.0f, shape.getWidth() - kMinGappedPx), before->x + half - shape.getX());
+        shape = {shape.getX() + shift, shape.getY(), shape.getWidth() - shift, shape.getHeight()};
+    }
+}
+
 std::vector<float> cutsOf(const drumgrid::HitBlock& hit, float cellX, float stepWidth, juce::Rectangle<float> shape) {
     std::vector<float> cuts;
     const double strike = hit.repeatCells / std::max(1, hit.repeat);
@@ -48,10 +75,15 @@ std::vector<float> cutsOf(const drumgrid::HitBlock& hit, float cellX, float step
 
 } // namespace
 
-std::vector<Block> layOut(const drumgrid::CellHits& hits, float x, float width, float cellRadius, double shownShare) {
+std::vector<Block> layOut(const drumgrid::CellHits& hits, float x, float width, float cellRadius, double shownShare,
+                          const std::vector<BarCut>& bars) {
     std::vector<Block> blocks;
     if (hits.blocks.empty() || width <= 0.0f)
         return blocks;
+    // A hit drawn in a cell that is not its own (one leaving an old grid) takes no line from outside it.
+    std::vector<BarCut> inside;
+    std::copy_if(bars.begin(), bars.end(), std::back_inserter(inside),
+                 [x, width](const BarCut& bar) { return bar.x > x && bar.x < x + width; });
     shownShare = std::max(shownShare, 0.01);
     const auto lefts = leftEdges(hits, x, width, shownShare);
     const auto next = [&](float left) { // the next edge to the right of `left`, or the cell's end
@@ -74,6 +106,9 @@ std::vector<Block> layOut(const drumgrid::CellHits& hits, float x, float width, 
         block.velocity = hit.velocity;
         block.shape = {lefts[i], whole ? cellRadius : std::min(cellRadius, kBlockRadius),
                        isHidden(hits, lefts, i) ? 0.0f : room - (gap ? kGapPx : 0.0f), lone ? 0.0f : 1.0f};
+        // The first block of a cell keeps the cell's edge; the rest step off a bar line they start on.
+        partAtBarLines(block.shape, lefts[i] > x ? barStartingAt(hits, lefts, lefts[i], inside) : nullptr,
+                       last ? nullptr : barStartingAt(hits, lefts, right, inside));
         if (block.shape.getWidth() > 0.0f)
             block.cuts = cutsOf(hit, x, width / static_cast<float>(shownShare), block.shape);
         blocks.push_back(std::move(block));
@@ -123,6 +158,13 @@ juce::Path outline(const Block& block, juce::Rectangle<float> shape, float top, 
 juce::Rectangle<float> moved(juce::Rectangle<float> shape, juce::Rectangle<float> offset) {
     return {shape.getX() + offset.getX(), shape.getY() + offset.getY(), shape.getWidth() + offset.getWidth(),
             shape.getHeight() + offset.getHeight()};
+}
+
+void paintBarLines(juce::Graphics& g, const synth::theme::Theme& theme, const std::vector<float>& xs, float top,
+                   float bottom) {
+    g.setColour(synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, theme.colors.border, theme.colors.bg1));
+    for (const float x : xs)
+        g.fillRect(x - 1.0f, top, 2.0f, bottom - top);
 }
 
 juce::String loudnessList(const drumgrid::CellHits& hits) {

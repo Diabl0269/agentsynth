@@ -527,7 +527,7 @@ struct PlacedRig : WatchRig {
     }
 };
 
-const juce::String kReplaces = "Clears bars 5-8 on Drums, then puts the new part there";
+const juce::String kReplaces = "Clears bars 5-8 on Drums. Puts the new part there";
 const juce::String kMerges = "New notes play together with yours on Drums, with your sound";
 const juce::String kSecondTrack = "A second track Drums 2 will be added";
 

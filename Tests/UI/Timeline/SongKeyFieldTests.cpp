@@ -1,6 +1,7 @@
 // Concern: the transport bar's song key field: what it shows, the picker it opens, picking a key, and the scale
 // audition's note-ons and note-offs.
 #include "Music/SongKey.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"

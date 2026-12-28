@@ -35,6 +35,8 @@
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ParameterHand.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -60,9 +62,12 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
-    if (morphCard_ != nullptr) // the cursor's display-rate frames that moved it in the last second
+    if (morphCard_ != nullptr) {
+        // the cursor's display-rate frames that moved it in the last second
         into.setProperty("morphCursorFramesPerSecond",
                          morphCard_->getController().getFollowPump().movedFramesPerSecond());
+        morphCard_->addTestState(into);
+    }
     // The loudest sample of the card's scope feed: 0 means it draws nothing.
     if (auto* base = dynamic_cast<ModuleBase*>(module); base != nullptr && base->getVisualBuffer() != nullptr)
         into.setProperty("visualBufferPeak", (double)base->getVisualBuffer()->peakMagnitude());
@@ -796,6 +801,9 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         modAmountGestureLastPos_ = e.getPosition();
         if (undoManager != nullptr && modAmountGestureAttenuverterId_.uid != 0)
             modAmountUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
+        modAmountHand_.reset();
+        modAmountHand_ =
+            synth::ui::holdParameter(owner.getAudioEngine().getGraph(), modAmountGestureAttenuverterId_, "amount");
         return;
     }
     if (modAmountGestureAttenuverterId_.uid == 0)
@@ -807,38 +815,10 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         owner.adjustModAmount(modAmountGestureAttenuverterId_, delta);
         return;
     }
-    if (undoManager != nullptr) // phase 2
+    modAmountHand_.reset(); // phase 2, before the undo step closes: a recorded take lands on top of it
+    if (undoManager != nullptr)
         undoManager->endGesture(owner.getAudioEngine().getGraph(), modAmountUndo_);
     modAmountGestureAttenuverterId_ = {};
-}
-
-// True when a click on `param`'s knob lands within a few px of the landing dot GraphEditorCables.cpp
-// paints there -- never inside the ring's own annulus, which wantsModAmountGestureFor above already
-// claimed first. `knob`'s LOCAL bounds are used (same as wantsModAmountGestureFor) -- `e.position`
-// arrives in that same local frame, so the landing point must be computed from them too, NOT from
-// getModTargetKnobAnchor (which is CARD-local). The mod dot (wantsModDotGestureFor) and the cable
-// pickup share this hit zone; which one a press starts is decided by the order they are asked in.
-bool ModuleComponent::pressIsOnLandingDot(juce::RangedAudioParameter* param, const juce::Slider& knob,
-                                          const juce::MouseEvent& e) const {
-    if (destChannelForKnob(param, knob) < 0)
-        return false;
-    // The dot is only 7px across; a pixel-perfect target is unfriendly, more so on a zoomed-out canvas.
-    const float scale = hitToleranceScale();
-    const float kPickupHitPad = 4.0f * scale;
-    const float dotReach = kKnobLandingDotDiameter * 0.5f * scale + kPickupHitPad;
-    if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
-        return fader->landingPoint(kKnobLandingDotDiameter).getDistanceFrom(e.position) <= dotReach;
-    const auto bounds = knob.getLocalBounds().toFloat();
-    const float ringRadius = modRingRadiusFor(bounds);
-    if (ringRadius <= 0.0f)
-        return false;
-    const auto centre = modRingCentreFor(knob, bounds);
-    const float landingRadius = ringRadius + knobLandingRadiusOffset();
-    const auto anchor = modRingPointForNorm(centre, landingRadius, 0.0f);
-
-    // The pad stays comfortably clear of the ring annulus (see knobLandingRadiusOffset's push-out
-    // math): the dot sits well beyond the ring, so it never reaches back into the ring's +-5px zone.
-    return anchor.getDistanceFrom(e.position) <= dotReach;
 }
 
 // Claims a click on the dot when this knob's CV jack is knob-bound (hidden -- getPortForPoint can no

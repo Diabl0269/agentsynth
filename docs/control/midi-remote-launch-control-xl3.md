@@ -23,10 +23,36 @@ is its sibling and shares the drain, the router and the strip actions.
 - **Record arm** acts on the one track that feeds the channel. With none, or several, the button is dark and does
   nothing: it would have to guess which one was meant.
 - Page and Track light only when they can move.
-- **Control mode** keeps the faders, the buttons and the transport. Its knobs rest.
+- **Control mode** keeps the faders, the buttons and the transport; its knobs are [below](#control-mode).
 - **The device's Custom modes** (and any mode that is not Mixer or Control) pause every automatic job. Only the
   user's own assignments act there, and nothing is drawn on the device.
 - The mode, the page of sends and the channel offset last for the session. Nothing is written to the project.
+
+## Control mode
+
+Knob rows 1 and 2 run the selected module; row 3 runs the timeline. Code: `LaunchControlUnitControl.cpp`.
+
+- **Rows 1 and 2** are the module's on-card parameters, sixteen a page, in the order the focus bank uses
+  (`eligibleOnCardParameters`, `Source/MidiRemote/OnCardParameters.h`). With no module or several selected the
+  knobs are dark and the screen says "Select a module".
+- **Page** moves sixteen settings. **Shift + Page** selects the previous (Page up) or next (Page down) module in the
+  channel's signal path: the track's source, its inserts, then the channel, read from the mixer's own columns. A module
+  in no channel's chain has no neighbours.
+- **A change of selection** shows the new module from its first page and ends any move still open on rows 1 and 2.
+
+| Row 3 knob | What it does |
+|---|---|
+| 1 Playhead | across the loop when looping, else the arrangement (whole bars, 8 at least) |
+| 2 Zoom | the timeline's horizontal zoom, logarithmic between its limits |
+| 3 Track height | the one height of every track |
+| 4, 5 Loop start, Loop end | 0 to the arrangement's end, in whole beats; the start stays before the end, and only the edge turned moves |
+| 6 Loop | upper half of the travel on, lower half off |
+| 7 Marker | the markers spread over the travel; with none, dark, and the screen says "No markers" |
+| 8 Tempo | 60 to 187 BPM, one BPM a step |
+
+- A loop or tempo turn is one undo step, as the same edit in the transport bar.
+- Every knob stays in absolute mode and is told where its value stands, so a change made in the app (or the song
+  playing) moves it. Values that move on their own are rounded to the knob's 128 steps.
 
 ## The device
 
@@ -94,7 +120,9 @@ comes from the same mapping snapshot the MIDI thread routes by.
 
 - A knob wears its channel's colour. A button is dim in the channel's colour and bright in its own when on. A dark
   control has nothing to do. The user's own controls are violet.
-- A knob being turned is not echoed until it rests. An own control's position is echoed by `RemoteEngine`, which for
+- In Control mode the module's settings wear the module's colour, and the screen at rest names the module.
+- A knob being turned is not echoed until it rests. A dark knob turned by hand is told its place when it rests or
+  gets a job. An own control's position is echoed by `RemoteEngine`, which for
   this device sends positions only (`setSurfaceEchoes`), never button values.
 - When a control changes hands, its light, position and text are sent again. Coming back from a Custom mode sends
   everything again, because the device drew its own.
@@ -122,5 +150,5 @@ Code: `MidiRemotePanelModes.cpp`, `ControllerSurfaceJobs.cpp`, `ControllerSurfac
 ## Tests
 
 `LaunchControlProtocolTests` (bytes, decode, renderer), `LaunchControlUnitTests` (jobs, paging, own assignments, arm,
-modes, beside a Mackie Control), `LaunchControlPanelTests` (panel), and the test-mode scenario
-`Tools/ui-verify/scenarios/lcxl3-runs-the-mixer.yaml`.
+modes, beside a Mackie Control), `LaunchControlControlModeTests` (module settings, signal path, row 3),
+`LaunchControlPanelTests` (panel), and the test-mode scenarios `Tools/ui-verify/scenarios/lcxl3-*.yaml`.

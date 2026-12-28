@@ -11,7 +11,7 @@ namespace synth::ui {
 
 namespace {
 constexpr float kGlyphSize = 8.0f;
-constexpr float kGlyphGap = 5.0f;
+constexpr float kGlyphGap = 6.0f;
 constexpr int kPadX = 10;
 constexpr float kCorner = 4.0f;
 

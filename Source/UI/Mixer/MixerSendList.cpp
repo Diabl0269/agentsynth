@@ -10,6 +10,7 @@
 #include "MixerPanAccessibilityText.h"
 #include "MixerRowRemoveButton.h"
 #include "MixerRowReveal.h"
+#include "MixerRowWash.h"
 #include "MixerStripText.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/ModuleBase.h"
@@ -37,6 +38,7 @@ void MixerSendList::setUpChildren() {
     setMouseClickGrabsKeyboardFocus(false);
     reveal_ = std::make_unique<MixerRowReveal>(
         *this, [this](juce::Point<int> p) { return rowIndexAt(p); }, [this] { placeRows(); });
+    wash_ = std::make_unique<MixerRowWash>(*this);
     addSendProxy_.setInterceptsMouseClicks(false, false);
     addSendProxy_.setTitle("Add send");
     addChildComponent(addSendProxy_); // shown (faded in) by resized() while a send can be added
@@ -55,6 +57,7 @@ void MixerSendList::setEntries(const std::vector<synth::MixerSendEntry>& entries
     pressedRow_ = -1;
     rowDrag_.discard(); // a lifted row cannot outlive the rows it was lifted from
     finishLookGlide();  // its rows are keyed by index, and the index space is about to change
+    wash_->reset();
     entries_ = entries;
     stripNodeId_ = stripNodeId;
     rebuildKnobs();
@@ -286,12 +289,13 @@ float MixerSendList::rowTop(int rowIndex) const {
 // sits over the rows gliding past it.
 void MixerSendList::paintRow(juce::Graphics& g, int rowIndex, float lift) {
     const auto text = synth::theme::themeOf(*this).colors.textPrimary;
-    const auto muted = readableOnStrip(*this, synth::theme::themeOf(*this).colors.textMuted);
+    const auto muted = wash_->readable(synth::theme::themeOf(*this).colors.textMuted, rowIndex);
     const auto accent = synth::theme::themeOf(*this).colors.accent;
     const auto surface = synth::theme::themeOf(*this).colors.surfaceHi;
 
     const auto& entry = entries_[(size_t)rowIndex];
     auto row = getLocalBounds().withY((int)std::lround(rowTop(rowIndex))).withHeight(kRowHeight);
+    wash_->paint(g, rowIndex, row);
     paintReorderLift(g, row.toFloat(), lift, surface, accent);
 
     const float rowAlpha = rowGlideAlpha(rowIndex);
@@ -436,8 +440,8 @@ void MixerSendList::mouseDown(const juce::MouseEvent& event) {
     rowDrag_.discard();
 
     const int row = rowIndexAt(event.getPosition());
-    if (onRowPressed)
-        onRowPressed(row);
+    if (onRowPressed) // a left press on a name starts over with that row; its menu and Pre/Post act on the selection
+        onRowPressed(row, event.mods.isPopupMenu() || !isNameArea(event.getPosition()));
     if (row < 0) {
         if (canAddSend() && event.y >= (int)entries_.size() * kRowHeight)
             showAddMenu();
@@ -530,7 +534,7 @@ std::vector<NodeID> MixerSendList::availableTargets() const {
     return synth::enumerateSendTargets(*graph_, stripNodeId_);
 }
 
-std::vector<NodeID> MixerSendList::availableKeyTargets() const {
+std::vector<synth::SendTarget> MixerSendList::availableKeyTargets() const {
     if (graph_ == nullptr)
         return {};
     return synth::enumerateKeySendTargets(*graph_, stripNodeId_);
@@ -546,10 +550,8 @@ void MixerSendList::appendKeyTargetItems(juce::PopupMenu& menu,
     if (keyTargets.empty())
         return;
     menu.addSeparator();
-    for (const auto module : keyTargets) {
-        const synth::SendTarget target{module, true};
+    for (const auto& target : keyTargets)
         menu.addItem(targetNameFor(target), true, false, [choose, target] { choose(target); });
-    }
 }
 
 void MixerSendList::showTargetMenu(int rowIndex) {
@@ -620,6 +622,25 @@ void MixerSendList::mutateAndNotify(const std::function<bool()>& mutation) {
         onMutated();
 }
 
+// The slots an edit of the row reaches: its own, or every one of the selection it is in.
+std::vector<int> MixerSendList::slotsActedOn(int rowIndex) const {
+    std::vector<int> slots;
+    const auto [first, last] = wash_->rowsActedOn(rowIndex);
+    for (int row = first; row <= last; ++row)
+        slots.push_back(entries_[(size_t)row].slot);
+    return slots;
+}
+
+// `edit` on each of those slots, all in one undo step.
+void MixerSendList::editSlots(int rowIndex, const std::function<bool(int slot)>& edit) {
+    mutateAndNotify([&edit, slots = slotsActedOn(rowIndex)] {
+        bool changed = false;
+        for (const int slot : slots)
+            changed = edit(slot) || changed;
+        return changed;
+    });
+}
+
 int MixerSendList::rowOfSlot(int slot) const {
     for (int row = 0; row < (int)entries_.size(); ++row)
         if (entries_[(size_t)row].slot == slot)
@@ -651,8 +672,7 @@ void MixerSendList::addSendTo(const synth::SendTarget& target) {
 void MixerSendList::removeRow(int rowIndex) {
     if (rowIndex < 0 || rowIndex >= (int)entries_.size())
         return;
-    const int slot = entries_[(size_t)rowIndex].slot;
-    mutateAndNotify([&] { return synth::removeSend(*graph_, stripNodeId_, slot); });
+    editSlots(rowIndex, [this](int slot) { return synth::removeSend(*graph_, stripNodeId_, slot); });
 }
 
 void MixerSendList::retargetRow(int rowIndex, NodeID target) {
@@ -669,12 +689,12 @@ void MixerSendList::retargetRow(int rowIndex, const synth::SendTarget& target) {
 void MixerSendList::togglePreFaderForRow(int rowIndex) {
     if (rowIndex < 0 || rowIndex >= (int)entries_.size())
         return;
-    const int slot = entries_[(size_t)rowIndex].slot;
-    mutateAndNotify([&] {
+    const bool newPreFader = !entries_[(size_t)rowIndex].preFader;
+    editSlots(rowIndex, [this, newPreFader](int slot) {
         auto* strip = stripAt(*graph_, stripNodeId_);
         if (strip == nullptr)
             return false;
-        strip->setSendPreFader(slot, !strip->isSendPreFader(slot));
+        strip->setSendPreFader(slot, newPreFader);
         return true;
     });
 }
@@ -682,10 +702,9 @@ void MixerSendList::togglePreFaderForRow(int rowIndex) {
 void MixerSendList::toggleMuteForRow(int rowIndex) {
     if (rowIndex < 0 || rowIndex >= (int)entries_.size())
         return;
-    const auto& entry = entries_[(size_t)rowIndex];
-    const int slot = entry.slot;
-    const bool newMuted = !entry.muted;
-    mutateAndNotify([&] { return graph_ != nullptr && synth::setSendMuted(*graph_, stripNodeId_, slot, newMuted); });
+    const bool newMuted = !entries_[(size_t)rowIndex].muted;
+    editSlots(rowIndex,
+              [this, newMuted](int slot) { return synth::setSendMuted(*graph_, stripNodeId_, slot, newMuted); });
 }
 
 // The send's bypass is its own persisted bit, never its level, so the row comes back at the level it left at.
@@ -753,10 +772,8 @@ bool MixerSendList::moveRow(int fromRow, int toRow) {
 void MixerSendList::toggleMonoForRow(int rowIndex) {
     if (rowIndex < 0 || rowIndex >= (int)entries_.size())
         return;
-    const auto& entry = entries_[(size_t)rowIndex];
-    const int slot = entry.slot;
-    const bool newMono = !entry.mono;
-    mutateAndNotify([&] { return graph_ != nullptr && synth::setSendMono(*graph_, stripNodeId_, slot, newMono); });
+    const bool newMono = !entries_[(size_t)rowIndex].mono;
+    editSlots(rowIndex, [this, newMono](int slot) { return synth::setSendMono(*graph_, stripNodeId_, slot, newMono); });
 }
 
 juce::Button* MixerSendList::getRemoveButtonForTest(int rowIndex) const {

@@ -194,3 +194,27 @@ TEST(GraphSnapshotCache, SizesOfTheLatestCaptureAreKnown) {
     EXPECT_EQ(counted, synth::estimateJsonSize(s)) << "a known size is the size counting would find";
     EXPECT_GT(synth::estimateJsonSize(g.capture()), 0);
 }
+
+// The Parametric EQ has the most parameters of any module: an undo step of a project with several must stay cheap.
+TEST(GraphSnapshotCache, RecordsTheCostOfEightParametricEqs) {
+    juce::AudioProcessorGraph graph;
+    std::vector<juce::AudioProcessorGraph::Node::Ptr> eqs;
+    for (int i = 0; i < 8; ++i)
+        eqs.push_back(graph.addNode(synth::AIStateMapper::createModule("Parametric EQ")));
+    synth::GraphSnapshotCache cache;
+    const auto timed = [](auto&& work) {
+        const auto start = juce::Time::getMillisecondCounterHiRes();
+        work();
+        return juce::Time::getMillisecondCounterHiRes() - start;
+    };
+    const double first = timed([&] { cache.capture(graph); });
+    auto* gain = eqs.front()->getProcessor()->getParameters()[1];
+    gain->setValueNotifyingHost(gain->getValue() > 0.5f ? 0.2f : 0.8f);
+    juce::var after;
+    const double edit = timed([&] { after = cache.capture(graph); });
+    EXPECT_EQ(cache.lastRebuiltNodes(), 1) << "only the edited EQ is written again";
+    const double restore = timed([&] { synth::AIStateMapper::applyJSONToGraph(after, graph, true, true); });
+    std::cout << "[  RECORD  ] 8 Parametric EQs: first capture " << first << " ms, capture after one edit " << edit
+              << " ms, full reload " << restore << " ms, " << juce::JSON::toString(after).length() / 8
+              << " characters saved per EQ\n";
+}

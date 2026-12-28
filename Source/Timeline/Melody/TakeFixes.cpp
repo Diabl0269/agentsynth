@@ -22,6 +22,11 @@ int velocityFor(float rmsDb) {
     return (int)std::lround(60.0 + t * 60.0);
 }
 
+// How near in pitch two pieces must be to be one note. A sung semitone step is often a little under a semitone.
+double joinLimit(const CutNote& a, const CutNote& b) {
+    return std::min(lengthOf(a), lengthOf(b)) < kStrayNoteSec ? kJoinSemitones : kJoinNotesSemitones;
+}
+
 // Joins fragments of one note (length-weighted pitch and level), then drops what is still too short to be one.
 std::vector<Fragment> cleanedUp(const std::vector<Fragment>& notes) {
     std::vector<Fragment> joined;
@@ -29,7 +34,7 @@ std::vector<Fragment> cleanedUp(const std::vector<Fragment>& notes) {
         if (!joined.empty()) {
             auto& last = joined.back();
             if (next.cut.startSec - last.cut.endSec < kJoinGapSec &&
-                std::abs((double)next.cut.midi - (double)last.cut.midi) < kJoinSemitones) {
+                std::abs((double)next.cut.midi - (double)last.cut.midi) < joinLimit(last.cut, next.cut)) {
                 const double a = lengthOf(last.cut), b = lengthOf(next.cut);
                 if (a + b > 0.0) {
                     last.cut.midi = (float)((a * last.cut.midi + b * next.cut.midi) / (a + b));
@@ -181,6 +186,14 @@ HumTake makeHumTake(std::vector<CutNote> notes, const MelodyOptions& options) {
         take.settings.key = options.key.has_value() ? *options.key : detectHumKey(notes);
         take.settings.gridAmount = 1.0;
     }
+    // Where the tempo changes under the audio, the note times are stretched so that seconds / secondsPerBeat is the
+    // beat each was heard on, and every later fix places them there too. After the key, which weighs real durations.
+    if (options.beatAtSeconds)
+        for (auto& note : notes) {
+            // A tempo map's round trip can land a hair before 0, which the saved form refuses.
+            note.startSec = std::max(0.0, options.beatAtSeconds(note.startSec) * options.secondsPerBeat);
+            note.endSec = options.beatAtSeconds(note.endSec) * options.secondsPerBeat;
+        }
     take.notes = std::move(notes);
     return take;
 }

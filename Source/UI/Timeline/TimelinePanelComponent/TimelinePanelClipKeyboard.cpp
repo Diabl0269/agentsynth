@@ -6,11 +6,14 @@
 // in this directory hold the rest of the class. The key handling itself lives in
 // TimelineClipLaneArea (TimelineClipLaneKeyboard.cpp).
 
+#include "ClipEditorReach.h"
 #include "TimelinePanelComponent.h"
 #include "UI/Layout/KeyRing.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Timeline/ClipKeyboardNav.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 
 namespace synth::ui {
@@ -19,8 +22,18 @@ namespace synth::ui {
 // track rows and focused-track index following the clip the arrow keys are on.
 void TimelinePanelComponent::wireClipLaneCallbacks() {
     clipLaneArea_.onClipDoubleClicked = [this](synth::ClipId id) { openClipEditor(id); };
+    auto& fixes = clipLaneArea_.clipFixes();
+    fixes.isDrumClip = [this](synth::ClipId id) { return isDrumKitClip(id); };
+    fixes.onFixClip = [this](synth::ClipId id) {
+        openClipEditor(id);
+        offerFixes(*this, id, false, true);
+    };
+    fixes.onMessage = [this](const juce::String& message) {
+        if (onShowMessage)
+            onShowMessage(message);
+    };
     clipLaneArea_.onKeyboardClipChanged = [this](synth::ClipId id) { followKeyboardClip(id); };
-    clipLaneArea_.onReturnToTrackHeaderRequested = [this](synth::TrackId id) { returnToTrackHeader(id); };
+    clipLaneArea_.onReturnToTrackHeaderRequested = [this](synth::ClipRow row) { returnToTrackHeader(row); };
 }
 
 // Keys for the panel root holding focus. Tab walks the root, the Sections strip, the track column's width handle and
@@ -57,6 +70,10 @@ bool TimelinePanelComponent::handleRootFocusKey(const juce::KeyPress& key) {
         moveFocusedTrack(0);
         return true;
     }
+    // A press on the ruler leaves the keys on the root while the clips stay selected: Delete still removes them (or the
+    // Range tool's stretch), as Copy and Paste still act on them there.
+    if (!clipEditorOpen() && (key.isKeyCode(juce::KeyPress::deleteKey) || key.isKeyCode(juce::KeyPress::backspaceKey)))
+        return clipLaneArea_.keyPressed(key);
     // Up from the panel root climbs to the top bar (tools, snap, follow, transport); Down from the bar comes back.
     if (key == juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::noModifiers, 0))
         return topBarKeys_->enter();
@@ -90,18 +107,18 @@ bool TimelinePanelComponent::handleRootFocusKey(const juce::KeyPress& key) {
     return false;
 }
 
-// Right on a track header. False, doing nothing, for a track with no clips.
+// Right on a track or take lane header. False, doing nothing, for a row with no clips.
 // The playhead is the anchor, so entering a track lands where the user is listening; with no
 // transport it is beat 0 and the track's first clip is chosen.
-bool TimelinePanelComponent::enterTrackClips(synth::TrackId trackId) {
+bool TimelinePanelComponent::enterTrackClips(synth::ClipRow row) {
     if (doc_ == nullptr || clipEditorOpen())
         return false;
-    const auto* track = doc_->getTrack(trackId);
-    if (track == nullptr)
+    const auto* clips = doc_->getRowClips(row);
+    if (clips == nullptr)
         return false;
 
     const double playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
-    const auto clipId = clipnav::firstClipFrom(*track, playheadBeat);
+    const auto clipId = clipnav::firstClipFrom(*clips, playheadBeat);
     if (!clipId.isValid())
         return false;
 
@@ -116,6 +133,8 @@ bool TimelinePanelComponent::enterTrackClips(synth::TrackId trackId) {
 bool TimelinePanelComponent::revealClip(synth::ClipId id) {
     if (doc_ == nullptr || doc_->getClip(id) == nullptr)
         return false;
+    if (const auto row = doc_->getRowForClip(id); row.isLane())
+        takeLanes().setExpanded(row.track, true);
     clipLaneArea_.setKeyboardClip(id);
     return true;
 }
@@ -140,7 +159,10 @@ void TimelinePanelComponent::followKeyboardClip(synth::ClipId id) {
     }
 }
 
-void TimelinePanelComponent::returnToTrackHeader(synth::TrackId trackId) {
+void TimelinePanelComponent::returnToTrackHeader(synth::ClipRow row) {
+    if (row.isLane() && takeLanes().focusLane(row))
+        return;
+    const auto trackId = row.track;
     for (int i = 0; i < trackHeaderList_.headers.size(); ++i) {
         auto* header = trackHeaderList_.headers.getUnchecked(i);
         if (header->getTrackId() != trackId)
