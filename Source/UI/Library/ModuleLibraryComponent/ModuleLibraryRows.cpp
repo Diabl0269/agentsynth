@@ -314,7 +314,7 @@ bool ModuleLibraryComponent::isDraggableEntry(int index) const {
     if (index < 0 || index >= (int)entries.size())
         return false;
     const auto kind = entries[(size_t)index].kind;
-    return kind == RowKind::Module || kind == RowKind::Snippet || kind == RowKind::Plugin;
+    return kind == RowKind::Module || kind == RowKind::Snippet || kind == RowKind::ReadyMade || kind == RowKind::Plugin;
 }
 
 bool ModuleLibraryComponent::isActionEntry(int index) const {
@@ -343,6 +343,8 @@ juce::String ModuleLibraryComponent::tooltipForEntry(int index) const {
     case RowKind::Snippet:
         return entry.customModule ? customModuleDescription(entry.text, entry.memberTypes)
                                   : snippetDescription(entry.text, entry.moduleCount);
+    case RowKind::ReadyMade:
+        return customModuleDescription(entry.text, entry.memberTypes);
     case RowKind::Plugin:
         return pluginDescription(entry.text, entry.detail);
     case RowKind::Action:
@@ -408,6 +410,21 @@ void ModuleLibraryComponent::rebuildEntries() {
                                0,
                                snippet.customModule,
                                snippet.memberTypes});
+    }
+
+    // Read only, and not there at all with nothing to offer (unlike Snippets, nothing the user does fills it).
+    if (!readyMadeCards.isEmpty()) {
+        addHeader(kReadyMadeHeader);
+        for (const auto& card : readyMadeCards)
+            entries.push_back({card.name,
+                               false,
+                               RowKind::ReadyMade,
+                               kReadyMadeHeader,
+                               card.moduleCount,
+                               {},
+                               0,
+                               card.customModule,
+                               card.memberTypes});
     }
 
     struct Category {

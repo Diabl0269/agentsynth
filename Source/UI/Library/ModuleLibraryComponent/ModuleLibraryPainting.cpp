@@ -7,12 +7,13 @@
 #include <cmath>
 
 namespace synth::ui {
-SnippetRowRects snippetRowRects(int contentWidth, int rowY, int rowHeight, int countTextWidth, bool customModule) {
+SnippetRowRects snippetRowRects(int contentWidth, int rowY, int rowHeight, int countTextWidth, bool customModule,
+                                bool factory) {
     constexpr int kLabelLeft = 20;
     constexpr int kGap = 6;
     constexpr int kCardW = 14;
     constexpr int kCardH = 11;
-    const int badgeW = badgeWidth(BadgeKind::Yours);
+    const int badgeW = badgeWidth(factory ? BadgeKind::Factory : BadgeKind::Yours);
     const int badgeLeft = contentWidth - kSnippetRowRightMargin - badgeW;
     const int countLeft = badgeLeft - kGap - countTextWidth;
     SnippetRowRects r;
@@ -57,14 +58,15 @@ struct RowSpan {
 
 // The name, the "(n)" count left of the Yours badge, and the badge at the row's right margin.
 void paintSnippetRow(juce::Graphics& g, const synth::theme::Theme& theme, const juce::String& name, int moduleCount,
-                     bool customModule, const juce::String& query, RowSpan span, const RowLook& look) {
+                     bool customModule, bool factory, const juce::String& query, RowSpan span, const RowLook& look) {
     const auto countText = "(" + juce::String(moduleCount) + ")";
     const auto r = synth::ui::snippetRowRects(
         span.contentWidth, span.y, span.height,
-        (int)std::ceil(juce::GlyphArrangement::getStringWidth(snippetCountFont(), countText)), customModule);
+        (int)std::ceil(juce::GlyphArrangement::getStringWidth(snippetCountFont(), countText)), customModule, factory);
     synth::ui::drawSearchHighlightedText(g, name, query, r.label, look.font, look.label, look.accent.withAlpha(0.28f),
                                          look.accent);
-    synth::ui::paintBadge(g, theme, synth::ui::BadgeKind::Yours, r.badge.toFloat());
+    const auto badge = factory ? synth::ui::BadgeKind::Factory : synth::ui::BadgeKind::Yours;
+    synth::ui::paintBadge(g, theme, badge, r.badge.toFloat());
     if (customModule)
         synth::ui::paintCustomModuleGlyph(g, r.card.toFloat(), look.accent);
     g.setColour(look.muted);
@@ -220,9 +222,9 @@ void ModuleLibraryComponent::paint(juce::Graphics& g) {
             // Greyed out = already in the patch and not addable again.
             const juce::Colour labelColour = enabled ? itemColour : mutedColour.withAlpha(0.5f);
             const juce::Font itemFont(juce::FontOptions(16.0f));
-            if (entry.kind == RowKind::Snippet) {
+            if (entry.kind == RowKind::Snippet || entry.kind == RowKind::ReadyMade) {
                 paintSnippetRow(g, synth::theme::themeOf(*this), entry.text, entry.moduleCount, entry.customModule,
-                                query, {contentWidth, row.y, kItemHeight - 4},
+                                entry.kind == RowKind::ReadyMade, query, {contentWidth, row.y, kItemHeight - 4},
                                 {itemFont, labelColour, mutedColour, accentColour});
             } else {
                 synth::ui::drawSearchHighlightedText(g, entry.text, query,

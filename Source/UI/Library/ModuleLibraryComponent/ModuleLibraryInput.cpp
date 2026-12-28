@@ -3,6 +3,7 @@
 // drag-and-drop session for a row.
 #include "ModuleLibraryComponent.h"
 #include "ModuleLibrarySnippetRow.h"
+#include "SnippetManager/ReadyMadeCards.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/SearchPillField.h"
@@ -375,6 +376,8 @@ void ModuleLibraryComponent::startDragForEntry(int index) {
     juce::String payload = entry.text;
     if (entry.kind == RowKind::Snippet)
         payload = synth::SnippetManager::payloadForName(entry.text);
+    else if (entry.kind == RowKind::ReadyMade)
+        payload = synth::SnippetManager::payloadForName(synth::ReadyMadeCards::keyForName(entry.text));
     else if (entry.kind == RowKind::Plugin)
         payload = identityForEntry(entry).toDragPayload();
 

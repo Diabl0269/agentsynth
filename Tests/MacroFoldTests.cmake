@@ -15,6 +15,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Project/SnippetManager/SnippetSoundsBundleTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/SnippetSoundCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/ModuleLibraryCustomModuleTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/ReadyMadeCardsTests.cpp
 )
 
 # Macro-related AI tests (routing through macro ports, collapsed request context), chained here to keep

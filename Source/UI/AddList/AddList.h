@@ -16,7 +16,7 @@ enum class AddListOrigin { Timeline, Canvas };
 /** Library rows get ids from here up, far above every id the Timeline's add menu uses (those stay under 10000). */
 constexpr int kAddListLibraryIdBase = 1 << 24;
 
-enum class AddListLibraryKind { Module, Plugin, Snippet };
+enum class AddListLibraryKind { Module, Plugin, Snippet, ReadyMade };
 
 /** One module-library entry as the list needs it. `section` is the sidebar header it sits under ("Sources"). A plugin
  *  card carries its `format` ("VST3") and `pluginUid`, which with `text` identify it. A disabled row says why in
@@ -29,7 +29,7 @@ struct AddListLibraryRow {
     juce::String disabledReason;
     juce::String format;
     int pluginUid = 0;
-    bool customModule = false; ///< a Snippet that is a custom module
+    bool customModule = false; ///< a Snippet or ReadyMade card that is a custom module
 };
 
 /** The picker rows. `trackRows` are the Timeline's flattened add menu (ids and headers kept, kind tags added); library

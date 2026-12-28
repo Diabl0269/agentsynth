@@ -911,6 +911,18 @@ juce::var SnippetManager::loadSnippet(const juce::File& file) {
     return json;
 }
 
+SnippetInfo SnippetManager::describeSnippet(const juce::var& snippet, const juce::String& fallbackName) {
+    SnippetInfo info;
+    info.name = getSnippetName(snippet);
+    if (info.name.isEmpty())
+        info.name = fallbackName;
+    info.moduleCount = getModuleCount(snippet);
+    info.customModule = isCustomModuleSnippet(snippet);
+    if (info.customModule)
+        info.memberTypes = customModuleMemberTypes(snippet);
+    return info;
+}
+
 juce::Array<SnippetInfo> SnippetManager::listSnippets(const juce::File& dir) {
     juce::Array<SnippetInfo> result;
     if (!dir.isDirectory())
@@ -924,15 +936,8 @@ juce::Array<SnippetInfo> SnippetManager::listSnippets(const juce::File& dir) {
         if (!json.isObject())
             continue; // unreadable/corrupt file: skip it rather than surface a broken row
 
-        SnippetInfo info;
+        auto info = describeSnippet(json, file.getFileNameWithoutExtension());
         info.file = file;
-        info.name = getSnippetName(json);
-        if (info.name.isEmpty())
-            info.name = file.getFileNameWithoutExtension();
-        info.moduleCount = getModuleCount(json);
-        info.customModule = isCustomModuleSnippet(json);
-        if (info.customModule)
-            info.memberTypes = customModuleMemberTypes(json);
         result.add(info);
     }
 

@@ -42,8 +42,9 @@ ModMatrixPicker::Item itemForLibraryRow(const AddListLibraryRow& row, int index)
         item.detail = row.disabledReason;
     switch (row.kind) {
     case AddListLibraryKind::Snippet:
+    case AddListLibraryKind::ReadyMade:
         item.text = row.text;
-        item.category = "Snippets";
+        item.category = row.kind == AddListLibraryKind::Snippet ? "Snippets" : "Ready-made cards";
         item.tag = row.customModule ? "Custom module" : "Snippet";
         item.searchText = row.customModule ? "snippet custom module" : "snippet group";
         break;
@@ -85,8 +86,9 @@ std::vector<ModMatrixPicker::Item> buildAddListItems(std::vector<ModMatrixPicker
         ranked.push_back({rankOf(group, origin), std::move(row)});
     }
     for (int i = 0; i < (int)libraryRows.size(); ++i) {
-        const auto group =
-            libraryRows[(size_t)i].kind == AddListLibraryKind::Snippet ? Group::Snippets : Group::Modules;
+        const auto kind = libraryRows[(size_t)i].kind;
+        const bool card = kind == AddListLibraryKind::Snippet || kind == AddListLibraryKind::ReadyMade;
+        const auto group = card ? Group::Snippets : Group::Modules;
         ranked.push_back({rankOf(group, origin), itemForLibraryRow(libraryRows[(size_t)i], i)});
     }
     std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });

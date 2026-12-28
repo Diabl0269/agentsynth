@@ -231,6 +231,11 @@ when it is not the default. An unknown word reads as the default and never costs
   [sounds in a snippet](../layout/snippets-clipboard.md#sounds-in-a-snippet). Drawn state travels too (a filter's and
   an LFO's shapes, a Macros bank's curves and names, a macro jack's shape, a cable's curve); which module types keep
   their other state in a file is [a short allow-list](../layout/snippets-clipboard.md#non-parameter-state).
+- **Ready-made cards.** The app ships a few custom modules of its own (`assets/ready-made-cards/*.agsnip`, embedded
+  by `cmake/Assets.cmake`; `ReadyMadeCards`), listed under their own library section
+  ([module library](../layout/module-library.md#ready-made-cards)). They are read only and insert through the same
+  untrusted path as a saved one. A new card is made in the app (group, design the face, Save as Snippet), its file
+  copied into that folder and added to the asset list; `ReadyMadeCardsTests` loads every one.
 - **Sharing.** (Q8 A, decided, built.) Export... on a snippet row (every snippet row, since a snippet file is the same
   thing) and Import... on the Snippets header (also its right-click and menu-key menu) copy a `.agsnip` out of and into the snippets folder.
   Import runs the full untrusted insert path (`validatePatch` strict, then `validateMacroFace`, as an insert into a

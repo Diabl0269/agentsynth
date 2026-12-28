@@ -117,6 +117,15 @@ Drag it in folded, with its face."). The Snippets header paints an "Import..." c
 header (Shift+F10 or the menu key) all ask for a snippet file. A snippet row's menu is Export... and Delete Snippet. The
 Add list tags a custom module "Custom module" instead of "Snippet".
 
+## Ready-made cards
+
+A "Ready-made cards" section under Snippets lists the [custom modules that ship in the app](../macros/custom-module-design.md#library-saving-and-sharing).
+A row looks, searches, drags, drops and reads like a saved custom module's, with a Factory badge instead of Yours.
+It is read only: no right-click or menu-key menu, so no Export or Delete. The section is not there at all when there
+is no card. Its drag payload and `onSnippetActivated` carry `ReadyMadeCards::keyForName`, which holds a "/" that no
+file name can, so a user's snippet with the same name stays a separate card. The Add list groups them under
+"Ready-made cards".
+
 ## Screen reader
 
 The rows are painted, not components, so the library is one accessibility element: a **list** titled

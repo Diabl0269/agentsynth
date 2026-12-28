@@ -165,6 +165,9 @@ public:
     /** Every readable snippet in `dir`, sorted by name (case-insensitive). */
     static juce::Array<SnippetInfo> listSnippets(const juce::File& dir);
 
+    /** The library's description of a snippet's JSON; `fallbackName` when it names itself nothing. No `file`. */
+    static SnippetInfo describeSnippet(const juce::var& snippet, const juce::String& fallbackName);
+
     static bool deleteSnippet(const juce::File& dir, const juce::String& name);
 
     // ---- Custom modules ---------------------------------------------------------------

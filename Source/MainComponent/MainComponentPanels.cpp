@@ -8,6 +8,7 @@
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
 #include "ShortcutManager/AppCommands.h"
+#include "SnippetManager/ReadyMadeCards.h"
 #include "ToastHost.h"
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -157,6 +158,7 @@ void MainComponent::pluginScanCompleted(const synth::PluginScanService::Result& 
 void MainComponent::refreshSnippetLibrary() {
     moduleLibrary.setSnippets(
         synth::SnippetManager::listSnippets(synth::SnippetManager::getDefaultSnippetsDirectory()));
+    moduleLibrary.setReadyMadeCards(synth::ReadyMadeCards::list());
 }
 
 // ---- Repeat ----
