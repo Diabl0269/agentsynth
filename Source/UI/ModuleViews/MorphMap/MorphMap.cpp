@@ -160,6 +160,7 @@ void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved, bool keepSelectio
     startDotMotion(before);
     selected_ = dots_.empty() ? -1 : juce::jmin(selected_, (int)dots_.size() - 1);
     // An undo that brings a dot back stands on it, as Delete leaves its neighbour selected; names are unique.
+    bool returned = false;
     if (glideMoved && !keepSelection && !before.empty() && dots_.size() > before.size())
         for (int i = 0; i < (int)dots_.size(); ++i)
             if (std::none_of(before.begin(), before.end(),
@@ -168,12 +169,18 @@ void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved, bool keepSelectio
                 raise(i);
                 if (cursorSelected_)
                     setCursorSelected(false);
+                returned = true;
                 break;
             }
     if (renameEditor_ != nullptr)
         endRename(false);
     startModFade();
+    // A keyboard user on a dot follows the selection to the returned one; focus outside the dots stays put.
+    const bool onADot =
+        std::any_of(dotStops_.begin(), dotStops_.end(), [](const auto& stop) { return stop->hasKeyboardFocus(false); });
     rebuildStops();
+    if (returned && onADot)
+        takeFocus(*dotStops_[(size_t)selected_]);
     repaint();
 }
 

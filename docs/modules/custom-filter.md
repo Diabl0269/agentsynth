@@ -599,7 +599,8 @@ whatever depths are stored; a cable on Morph Z stays routed and works again when
   pans the canvas. Spoken names include the depth.
 - **Card.** A **Morph Z** knob joins Morph X and Y while 3D is on, so the card is one knob column wider.
 - **Motion.** The slider and margin slide in 160 ms (`MorphMap::set3D`; Reduce Motion fades, Animations: Off lands).
-  The card's new width lands at once, as for any control a condition adds.
+  A width the card gains or loses (a knob column, as Morph 6 adds) glides ([Card width](../layout/animation.md#what-moves-and-how)).
+  Turning 3D off eases the card's curve to what the cursor now hears.
 
 ### Morph 4, 5 and 6
 
@@ -619,7 +620,7 @@ one until the count is back.
 - **Data.** A shape's `position` grows to six values; missing ones are 0.5 and nothing is truncated. A new shape takes
   the cursor's place on every switched-on direction, one inserted between two takes the value halfway, and Four corners
   changes x and y only.
-- **Removing.** Right-click a bar, or Shift+F10 on it, and pick **Remove this direction** (one undo step). The dots keep
+- **Removing.** Right-click a bar, or Shift+F10 on it, and pick **Remove this direction** (one undo step). The card's curve eases to its new shape, as on an undo. The dots keep
   their values, so adding it back restores them.
 - **Card.** A knob per direction joins the Morph lane (the filter and LFO revisions of the default layout include them);
   dot size and brightness follow the distance over depth and every counting direction together.

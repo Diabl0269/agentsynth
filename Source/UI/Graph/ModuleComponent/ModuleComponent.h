@@ -873,8 +873,9 @@ private:
     void updateDualIOTooltip();
 
     void applyMacroCountChange(); // Macro bank only: re-lays out for the new "Controllers" count, the height gliding
-    /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
+    /** updateLayout() with a height (Macros) or width change gliding; true when one began or runs (room is made). */
     bool updateLayoutGliding();
+    void makeRoomAtFinalSize(); // neighbours move for the size a running glide ends at
 
     // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
@@ -970,11 +971,11 @@ private:
     bool showCurveMenuFor(juce::Component& focused); // Shift+F10 on the LFO or envelope curve
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
-    void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
-    void wireLfoGestureCallbacks();        // undo bracket, mirrors wireEnvelopeGestureCallbacks
-    void writeLfoWaveFromCurve();          // forward sync: graph -> module
-    void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
-    void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
+    void createLfoCardControls();                    // toolbar + Free-mode curve editor; LFO only
+    void wireLfoGestureCallbacks();                  // undo bracket, mirrors wireEnvelopeGestureCallbacks
+    void writeLfoWaveFromCurve();                    // forward sync: graph -> module
+    void syncLfoCurveFromModule(bool glide = false); // reverse sync: module -> graph (no-op mid-gesture)
+    void syncLfoCustomSectionVisibility();           // show/hide + fill baseline + relayout; message thread only
     void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
     void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
@@ -987,9 +988,8 @@ private:
     // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any).
-    // MidiKeyboard ColourIds live in juce_audio_utils, which Core does not link, so they
-    // cannot be set from AppLookAndFeel::applyTheme — this is the only theming seam.
+    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any): its ColourIds live in
+    // juce_audio_utils, which Core does not link, so AppLookAndFeel::applyTheme cannot set them.
     // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
     void applyKeyboardThemeColours();
 

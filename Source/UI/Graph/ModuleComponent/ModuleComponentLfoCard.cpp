@@ -177,7 +177,7 @@ void ModuleComponent::writeLfoWaveFromCurve() {
     lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
 }
 
-void ModuleComponent::syncLfoCurveFromModule() {
+void ModuleComponent::syncLfoCurveFromModule(bool glide) {
     // Message-thread only -- callers (parameterValueChanged, the 15 Hz tick) are responsible for
     // marshalling, exactly like syncEnvelopeCurveFromParams.
     auto* lfo = asLfo(module);
@@ -186,9 +186,10 @@ void ModuleComponent::syncLfoCurveFromModule() {
     const int shownShape = lfoEditedShape_;
     lfoEditedShape_ = nearestLfoShape(*lfo);
     describeEditedShape(*lfoCurveEditor, *lfo, lfoEditedShape_);
-    // An undo or redo that moved the wave's points glides them; any other change lands at once.
-    const bool restored =
-        undoManager != nullptr && lfoRestoreWatch_.take(undoManager->isRestoring(), undoManager->getRestoreSerial());
+    // An undo or redo, or a switched direction, glides the wave's points; any other change lands at once.
+    const bool restored = (undoManager != nullptr &&
+                           lfoRestoreWatch_.take(undoManager->isRestoring(), undoManager->getRestoreSerial())) ||
+                          glide;
     lfoCurveEditor->setModel(
         synth::ui::curveModelFromWave(lfo->getCustomShapes().shapes[(size_t)lfoEditedShape_].curve), restored);
     // A restore selects the points it brought back; another shape's points are not that.

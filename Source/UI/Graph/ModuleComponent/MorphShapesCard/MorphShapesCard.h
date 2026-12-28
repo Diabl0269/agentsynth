@@ -34,6 +34,8 @@ public:
         std::function<void()> makeRoom;
         /** The shape list may have changed: the card's knobs re-read whether they count. */
         std::function<void()> shapesChanged;
+        /** 3D or a direction was switched: the card's own curve eases to what the cursor now hears. */
+        std::function<void()> directionsChanged;
         bool* settling = nullptr;
         std::function<void(juce::PopupMenu&)> showMenu;
         /** Shows a menu beside `screenArea` (the Pick shape button); unset falls back to showMenu. */
@@ -177,7 +179,7 @@ private:
     // MorphShapesCardCurve.cpp
     void setUpCurveView();
     bool curveWanted() const;
-    void syncCurveView(bool force);
+    void syncCurveView(bool force, bool glide = false);
     int selectedDotForCurve() const;
     void writeCurveView();
     void describeCurveView(int shape, int count);

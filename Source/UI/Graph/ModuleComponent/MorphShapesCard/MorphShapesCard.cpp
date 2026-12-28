@@ -77,6 +77,8 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , editButtonOwned_(std::make_unique<EditShapesButton>("Edit shapes"))
     , editButton_(*editButtonOwned_) {
     lastShapeCount_ = getNumShapes();
+    last3D_ = adapter_->is3D(); // what is loaded is not a change to glide from
+    lastDirections_ = adapter_->directionsOn();
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     controller_->onEdit = [this](int index) { openEditor(index); };
     controller_->onChanged = [this] {
@@ -249,6 +251,8 @@ void MorphShapesCard::sync() {
     const bool custom = host_.customActive();
     lastCustom_ = custom;
     const bool wanted = mapWanted();
+    // Removing a direction or turning 3D off moves the curve: it eases there, as it does on an undo.
+    const bool directionsChanged = adapter_->is3D() != last3D_ || adapter_->directionsOn() != lastDirections_;
     last3D_ = adapter_->is3D();
     syncDepthToggle();
     lastDirections_ = adapter_->directionsOn();
@@ -272,8 +276,10 @@ void MorphShapesCard::sync() {
         const bool curveWantedNow = curveWanted();
         curveToggle_.setToggleState(curveWantedNow, juce::dontSendNotification);
         curveFade_.setShown(custom && curveWantedNow, *host_.settling, host_.relayout, askLater);
-        syncCurveView(true);
+        syncCurveView(true, directionsChanged);
     }
+    if (directionsChanged && host_.directionsChanged)
+        host_.directionsChanged();
     if (!wasGliding && isGliding())
         startGlideStats(startedAt);
     requestRoomForFinalSize();

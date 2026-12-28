@@ -120,7 +120,7 @@ int MorphShapesCard::selectedDotForCurve() const {
 /** Loads the selected dot's curve into the view (while the cursor is the selection: the dot under the cursor, else the
     blend between dots); does nothing while a drag is open or when neither the shapes, the cursor nor the selection
     moved. */
-void MorphShapesCard::syncCurveView(bool force) {
+void MorphShapesCard::syncCurveView(bool force, bool glide) {
     if (!host_.curveView || curveGestureOpen_)
         return;
     if (!curveView_.isVisible()) {
@@ -150,8 +150,9 @@ void MorphShapesCard::syncCurveView(bool force) {
     const int shownShape = curveShape_;
     curveShape_ = onDot ? nearest : -1;
     const auto& curve = onDot ? shapes[(size_t)nearest].curve : adapter_->makeShapeAt(cursor.x, cursor.y).curve;
-    // What an undo (or Four corners) changes glides, the blend included; so does a newly selected dot's curve.
-    curveView_.setModel(curveModelFromWave(curve), restored || (selectionChanged && onDot));
+    // What an undo, Four corners or a direction change moves glides, the blend included; so does a newly selected
+    // dot's curve.
+    curveView_.setModel(curveModelFromWave(curve), glide || restored || (selectionChanged && onDot));
     if (restored && curveShape_ != shownShape)
         curveView_.clearSelection(); // a restore selects the points it brought back, not another shape's
     curveView_.setInterceptsMouseClicks(onDot, onDot);

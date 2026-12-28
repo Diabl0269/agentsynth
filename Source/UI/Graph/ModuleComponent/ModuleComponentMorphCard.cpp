@@ -98,8 +98,9 @@ void ModuleComponent::createMorphShapesCard() {
     synth::ui::MorphShapesCard::Host host;
     host.card = this;
     host.relayout = [this] { updateLayout(); };
-    host.makeRoom = [this] { owner.handleModuleResized(this); };
+    host.makeRoom = [this] { makeRoomAtFinalSize(); };
     host.shapesChanged = [this] { refreshCardConditions(); };
+    host.directionsChanged = [this] { syncLfoCurveFromModule(true); };
     host.settling = &settlingFootprint_;
     host.showMenu = [this](juce::PopupMenu& menu) { showContextMenuHook_(menu); };
     host.showMenuAt = [this](juce::PopupMenu& menu, juce::Rectangle<int> screenArea) {

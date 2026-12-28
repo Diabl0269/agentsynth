@@ -1,142 +1,25 @@
 // ModuleComponentMorphDirectionsTests.cpp -- Morph 4, 5 and 6 on the Filter and LFO cards: the + pill, its knob and
 // bar, what the bars set (the selected shape, else the position), removing a direction, and greying without enough
 // shapes.
+#include "../../../Macros/MacroContainer/MacroContainerTestHelpers.h"
+#include "../../../TestWait.h"
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "MorphDirectionsTestRig.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 
 using namespace synth::ui;
-
-namespace {
-
-// The card's parts are found through its component tree: including the card section's own header would pull the
-// curve editor into this file for nothing.
-template <typename T>
-T* findChild(juce::Component& parent, const std::function<bool(T&)>& wanted) {
-    for (auto* child : parent.getChildren())
-        if (auto* typed = dynamic_cast<T*>(child); typed != nullptr && wanted(*typed))
-            return typed;
-    return nullptr;
-}
-
-juce::MouseEvent press(juce::Component& c, juce::Point<float> at, int button) {
-    const auto now = juce::Time::getCurrentTime();
-    return {juce::Desktop::getInstance().getMainMouseSource(),
-            at,
-            juce::ModifierKeys(button),
-            juce::MouseInputSource::defaultPressure,
-            juce::MouseInputSource::defaultOrientation,
-            juce::MouseInputSource::defaultRotation,
-            juce::MouseInputSource::defaultTiltX,
-            juce::MouseInputSource::defaultTiltY,
-            &c,
-            &c,
-            now,
-            at,
-            now,
-            1,
-            false};
-}
-
-void click(MorphMap& map, juce::Point<float> at) {
-    map.mouseDown(press(map, at, juce::ModifierKeys::leftButtonModifier));
-    map.mouseUp(press(map, at, juce::ModifierKeys::leftButtonModifier));
-}
-
-/** Runs the menu item called `text`; false when the menu has none. */
-bool runItem(const juce::PopupMenu& menu, const juce::String& text) {
-    for (juce::PopupMenu::MenuItemIterator it(menu, false); it.next();)
-        if (it.getItem().text == text && it.getItem().action) {
-            it.getItem().action();
-            return true;
-        }
-    return false;
-}
-
-/** Every dot on its own spot, away from the ring, so a click on a dot picks that dot. */
-template <typename Shapes>
-void spread(Shapes& shapes) {
-    for (size_t i = 0; i < shapes.size(); ++i) {
-        shapes[i].name = "Shape " + juce::String((int)i + 1);
-        shapes[i].position = {0.1f + 0.2f * (float)(i % 4), i < 4 ? 0.15f : 0.85f};
-    }
-}
-
-struct DirectionRig {
-    AudioEngine engine;
-    juce::AudioProcessor* module = nullptr;
-    juce::AudioProcessorGraph::Node::Ptr node;
-    GraphEditor editor{engine};
-    AppUndoManager undo;
-    std::unique_ptr<ModuleComponent> card;
-
-    explicit DirectionRig(int shapeCount, bool lfo = true) {
-        if (lfo) {
-            auto* m = new LFOModule();
-            auto shapes = m->getCustomShapes();
-            while ((int)shapes.shapes.size() < shapeCount)
-                shapes.shapes.push_back(shapes.shapes.front());
-            shapes.shapes.resize((size_t)shapeCount);
-            spread(shapes.shapes);
-            m->setCustomShapes(shapes);
-            module = m;
-        } else {
-            auto* m = new FilterModule();
-            auto shapes = synth::CustomFilterShapes::defaultShapes();
-            while ((int)shapes.shapes.size() < shapeCount)
-                shapes.shapes.push_back(shapes.shapes.front());
-            spread(shapes.shapes);
-            m->setCustomShapes(shapes);
-            module = m;
-        }
-        node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(module));
-        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, lfo ? "shape" : "filterType")) =
-            lfo ? LFOModule::kCustomShapeIndex : FilterModule::kCustomTypeIndex;
-        *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "morph3d")) = true;
-        card = std::make_unique<ModuleComponent>(module, node->nodeID, editor, &undo);
-    }
-
-    MorphMap& map() {
-        return *findChild<MorphMap>(*card, [](MorphMap&) { return true; });
-    }
-    juce::Button* addButton() {
-        return findChild<juce::Button>(*card, [](juce::Button& b) { return b.getButtonText() == "+"; });
-    }
-    bool on(const juce::String& id) { return findParameterByID(module, id)->getValue() > 0.5f; }
-    juce::Slider* knob(const juce::String& name) {
-        for (auto* child : card->getChildren())
-            if (auto* s = dynamic_cast<juce::Slider*>(child))
-                if (s->getComponentID() == name)
-                    return s;
-        return nullptr;
-    }
-    bool knobShown(const juce::String& name) {
-        auto* s = knob(name);
-        return s != nullptr && s->isVisible();
-    }
-    void settle() {
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
-        card->timerCallback();
-    }
-    void pressAdd() {
-        addButton()->triggerClick();
-        settle();
-    }
-    juce::Component* stop(const juce::String& id) {
-        for (auto* child : map().getChildren())
-            if (child->getComponentID() == id)
-                return child;
-        return nullptr;
-    }
-};
-
-} // namespace
+using namespace morph_directions_test;
 
 TEST_F(ModuleComponentTest, TheAddDirectionPillIsGreyedWithAReasonUntilTheMapHasFiveShapes) {
     DirectionRig rig(4);
@@ -275,4 +158,91 @@ TEST_F(ModuleComponentTest, InThreeDTheSelectionHaloSitsOnWhatTheBarsSet) {
     const auto flatHalo = haloPixel(map.getDotCentre(1));
     click(map, map.getCursorCentre());
     EXPECT_EQ(haloPixel(map.getDotCentre(1)), flatHalo);
+}
+
+// The Filter card gains a knob column with Morph 6. Its edge travels with the neighbour it pushes, never over it.
+TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItPushes) {
+    FadeAnimateGuard animate;
+    AudioEngine engine;
+    AppUndoManager undo;
+    GraphEditor editor{engine, &undo};
+    undo.setGraphEditor(&editor);
+    editor.setSize(3200, 2400);
+    editor.getCardGlideForTest().setForceAnimateForTest(true);
+
+    auto owned = std::make_unique<FilterModule>();
+    auto* filter = owned.get();
+    auto shapes = synth::CustomFilterShapes::defaultShapes();
+    while (shapes.shapes.size() < 7)
+        shapes.shapes.push_back(shapes.shapes.front());
+    spread(shapes.shapes);
+    filter->setCustomShapes(shapes);
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) =
+        FilterModule::kCustomTypeIndex;
+    auto set = [&](const char* id, bool on) {
+        auto* param = findParameterByID(filter, id);
+        param->beginChangeGesture();
+        param->setValueNotifyingHost(on ? 1.0f : 0.0f);
+        param->endChangeGesture();
+        synth::test::flushMessageQueue();
+    };
+    for (const char* id : {"morph3d", "morph4d", "morph5d"})
+        *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(filter, id)) = true;
+    const auto filterId = addModuleAt(editor, engine, std::move(owned), 200, 200);
+    auto* card = findComponent(editor, filterId);
+    const int narrow = card->getWidth();
+    const auto nextId = addModuleAt(editor, engine, std::make_unique<LFOModule>(), card->getRight() + 16, card->getY());
+    card = findComponent(editor, filterId);
+    auto* next = findComponent(editor, nextId);
+    card->timerCallback();
+    synth::test::flushMessageQueue();
+    card->heightGlideForTest().finish();
+    editor.finishCardGlideForTest();
+    ASSERT_GE(next->getX(), card->getRight());
+
+    for (const bool on : {true, false}) {
+        SCOPED_TRACE(on ? "Morph 6 added" : "Morph 6 removed");
+        const int from = card->getWidth();
+        set("morph6d", on);
+        const double ms = synth::CardHeightGlide::durationMs();
+        for (const double at : {0.0, 0.2, 0.5, 0.8}) {
+            card->heightGlideForTest().stepForTest(at * ms);
+            editor.getCardGlide().applyTweenAt(synth::ui::easeOutCubic(static_cast<float>(at)));
+            auto drawn = editor.getCardGlide().currentRectFor(next);
+            if (drawn.isEmpty())
+                drawn = next->getBounds();
+            EXPECT_LE(card->getRight(), drawn.getX()) << "at " << at << " of the glide";
+            if (at == 0.0)
+                EXPECT_EQ(card->getWidth(), from) << "the first frame is still the old width";
+        }
+        card->heightGlideForTest().stepForTest(1000.0);
+        editor.finishCardGlideForTest();
+        EXPECT_NE(card->getWidth(), from);
+        EXPECT_EQ(card->getWidth() > narrow, on);
+        EXPECT_LE(card->getRight(), next->getX());
+    }
+}
+
+// Keyboard focus and the selection halo stay on one dot when an undo brings a deleted one back.
+TEST_F(ModuleComponentTest, FocusOnADotFollowsTheSelectionToADotAnUndoBringsBack) {
+    MorphMap map;
+    map.setSize(240, 200);
+    map.addToDesktop(juce::ComponentPeer::windowHasTitleBar);
+    map.setVisible(true);
+    const std::vector<MorphMap::Dot> all{{"A", 0.2f, 0.2f}, {"B", 0.8f, 0.2f}, {"C", 0.5f, 0.8f}};
+    map.setDots({all[0], all[1]});
+    map.getDotStop(1)->grabKeyboardFocus();
+    if (!map.getDotStop(1)->hasKeyboardFocus(false))
+        GTEST_SKIP() << "no keyboard focus on this machine";
+
+    map.setDots(all, true);
+    EXPECT_EQ(map.getSelected(), 2);
+    EXPECT_TRUE(map.getDotStop(2)->hasKeyboardFocus(false)) << "the ring is on the dot that has the halo";
+
+    // Focus that is not on a dot is not taken.
+    map.setDots({all[0], all[1]});
+    map.grabKeyboardFocus();
+    map.setDots(all, true);
+    EXPECT_TRUE(map.hasKeyboardFocus(false));
+    map.removeFromDesktop();
 }
