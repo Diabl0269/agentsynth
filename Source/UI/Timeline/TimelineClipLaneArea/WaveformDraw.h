@@ -9,8 +9,6 @@
 
 namespace synth::ui {
 
-struct WaveformTime; // WaveformTime.h
-
 // Three inks: the peak shape, the denser RMS core inside it, and the single shape of data without RMS.
 struct WaveformInk {
     juce::Colour outline, body, flat;

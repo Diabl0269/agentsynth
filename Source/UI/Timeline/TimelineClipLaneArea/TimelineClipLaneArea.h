@@ -10,7 +10,6 @@
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/RangeSelectionModel.h"
 #include "UI/Timeline/RenderSpan.h"
-#include "UI/Timeline/TimelineClipLaneArea/WaveformDraw.h"
 #include "UI/Timeline/TimelineRowLayout.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
@@ -86,9 +85,10 @@ class ClipProcess;
 class ClipFixMenu;
 struct TrackChannelLinkSurface;
 struct ClipLaneChange;
+struct WaveformInk;
+struct WaveformTime;
 class WaveformSampleCache;
 enum class WaveformSource : int;
-
 //==============================================================================
 // ---- The vertical time grid's THREE-LEVEL colour policy (shared, pure) ----
 //
