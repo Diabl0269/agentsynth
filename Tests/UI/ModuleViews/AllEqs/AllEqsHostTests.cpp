@@ -374,10 +374,22 @@ TEST_F(AllEqs, TheWindowOpensWhereItWasLeft) {
     host().setApp(nullptr, &settings);
 
     openFromCard(a);
-    EXPECT_EQ(host().getWindow()->getShell().getWidth(),
-              synth::ui::AllEqsShell::kBodyWidth + synth::ui::AllEqsTrackList::kWidth);
-    EXPECT_EQ(host().getWindow()->getShell().getHeight(),
-              synth::ui::AllEqsShell::kBodyHeight + synth::ui::AllEqsToolbar::kHeight);
+    // Its own size, or as much of it as fits on this machine's display (12 px clear of the display's edges).
+    auto& window = *host().getWindow();
+    auto& shell = window.getShell();
+    const int frameWidth = window.getWidth() - shell.getWidth(), frameHeight = window.getHeight() - shell.getHeight();
+    juce::Rectangle<int> intended(synth::ui::AllEqsShell::kBodyWidth + synth::ui::AllEqsTrackList::kWidth + frameWidth,
+                                  synth::ui::AllEqsShell::kBodyHeight + synth::ui::AllEqsToolbar::kHeight +
+                                      frameHeight);
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr)
+        intended = intended.constrainedWithin(canvas->editor.getParentMonitorArea().reduced(12));
+    EXPECT_EQ(shell.getWidth(), intended.getWidth() - frameWidth);
+    EXPECT_EQ(shell.getHeight(), intended.getHeight() - frameHeight);
+
+    window.setBounds(0, 0, 1000, 526); // what a 1024 px wide display leaves it
+    EXPECT_TRUE(shell.getListPane().isShown());
+    EXPECT_EQ(host().getBody()->getWidth(), shell.getWidth() - synth::ui::AllEqsTrackList::kWidth);
+    EXPECT_GE(host().getBody()->getWidth(), EQWindow::kMinWidth);
     const juce::Rectangle<int> left(60, 70, 900, 560);
     host().getWindow()->setBounds(left);
     host().close();

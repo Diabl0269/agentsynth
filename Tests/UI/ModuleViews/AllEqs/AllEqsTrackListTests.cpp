@@ -92,6 +92,19 @@ TEST_F(EqTrackList, TheButtonsAskForTheirEdit) {
     EXPECT_EQ(project.calls, (Keys{"edit kick-eq", "power kick-eq", "add Vocal"}));
 }
 
+TEST_F(EqTrackList, ThePowerButtonNamesItsEqOnceAndStandsClearOfTheName) {
+    const auto powerName = [&](const char* name, Kind kind) {
+        project.add(name, kind, {juce::String(name) + "-id"});
+        list->refresh();
+        return row(name).getPowerButton().getTitle();
+    };
+    EXPECT_EQ(row("Kick").getPowerButton().getTitle(), "Switch off Kick EQ for the whole song");
+    EXPECT_EQ(powerName("Parametric EQ", Kind::Unlisted), "Switch off Parametric EQ for the whole song");
+    EXPECT_EQ(powerName("My filter", Kind::Unlisted), "Switch off My filter for the whole song");
+    EXPECT_EQ(powerName("Lead EQ", Kind::Track), "Switch off Lead EQ for the whole song");
+    EXPECT_GE(row("Kick").getPowerButton().getX() - row("Kick").getNameButton().getRight(), 4);
+}
+
 TEST_F(EqTrackList, TheBoxesShowAndChangeTheTicks) {
     EXPECT_EQ(row("Bass").getLook().cell, Cell::Editing);
     EXPECT_EQ(row("Spare").getLook().cell, Cell::Empty);

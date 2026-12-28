@@ -17,6 +17,7 @@ using Columns = EqTrackListColumns;
 constexpr int kIndent = 15;
 constexpr int kDot = 8;
 constexpr int kGap = 8;
+constexpr int kPartGap = 4; // between the name's press area and the power button's
 constexpr int kCurveWidth = 52;
 constexpr int kCurveHeight = 18;
 constexpr int kPowerIcon = 12;
@@ -30,9 +31,13 @@ juce::Point<float> tickLook(EQCompareModel::Tick tick) {
     return {tick == EQCompareModel::Tick::On ? 1.0f : 0.0f, tick == EQCompareModel::Tick::Mixed ? 1.0f : 0.0f};
 }
 
-/** "Kick EQ", but "Guitar . EQ 2" as it is: the word is in that name already. */
+/** "Kick EQ"; a name that is an EQ's own ("Guitar . EQ 2", "Parametric EQ") or ends in the word stays as it is. */
 juce::String eqName(const EqDirectoryRow& row) {
-    return row.kind == EqDirectoryRow::Kind::EqChild ? row.fullName() : row.fullName() + " EQ";
+    using Kind = EqDirectoryRow::Kind;
+    const auto full = row.fullName();
+    const bool named =
+        row.kind == Kind::EqChild || row.kind == Kind::Unlisted || (" " + full.trimEnd()).endsWithIgnoreCase(" EQ");
+    return named ? full : full + " EQ";
 }
 
 void fadeTo(FadeAmount& fade, bool shown, bool animate) {
@@ -225,7 +230,7 @@ juce::Rectangle<int> EqTrackListRow::nameCell() const {
 
 void EqTrackListRow::resized() {
     const auto cell = nameCell();
-    name_.setBounds(cell);
+    name_.setBounds(cell.withTrimmedRight(kPartGap));
     power_.setBounds(cell.getRight(), 0, Columns::kPower, getHeight());
     curve_->setBounds(cell.getRight() - 3 - kCurveWidth, (getHeight() - kCurveHeight) / 2, kCurveWidth, kCurveHeight);
     const int addWidth = add_.getIdealWidth();

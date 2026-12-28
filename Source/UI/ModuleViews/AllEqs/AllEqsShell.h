@@ -32,7 +32,11 @@ public:
     static constexpr int kCaptionFrom = 500;
 
 private:
-    SidePaneToggleButton listButton_;
+    /** Return presses it; Space goes on to the app, as from every control of a tool window. */
+    struct ListButton : SidePaneToggleButton {
+        bool keyPressed(const juce::KeyPress& key) override { return ToolbarButton::keyPressed(key); }
+    };
+    ListButton listButton_;
 };
 
 /** The body is rebuilt for every EQ; the list beside it stays. It keeps the EQ's node alive for as long as the body, so

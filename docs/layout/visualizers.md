@@ -261,7 +261,7 @@ behind it: the rows, and which EQ comes next when one goes. A channel with sever
   (`CompareChannels::playsInto`).
 - **Filter**: by name; Escape clears it first, then does what it does in the body.
 - **Keys**: the rows are one Tab stop. Up, Down, Home and End move the cursor, Return edits (or adds an EQ), Right ticks,
-  Left unticks, P switches the EQ off or on. Space stays play/stop.
+  Left unticks, P switches the EQ off or on. Space stays play/stop, on the button that shows the list too.
 - **Room**: the list hides itself in a window too narrow for it and the smallest body (785 px) and comes back with the
   room; that never changes the stored choice. Pressing its button while there is no room widens the window.
 
