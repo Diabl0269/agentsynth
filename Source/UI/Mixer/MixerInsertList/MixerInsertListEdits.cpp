@@ -1,6 +1,7 @@
 // Concern: MixerInsertList's mouse, menus and edits: the effect picker and add flow, and move/remove, each ONE
 // recordGraphAndMacroChange around MixerModel's Core splice primitives (docs/mixer/mixer.md#adding-an-insert).
 #include "MixerInsertList.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Layout/PopupHost.h"
 
 #include "AppUndoManager.h"
@@ -19,6 +20,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerRowWash.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include <utility>
 
 namespace synth::ui {
@@ -431,6 +433,7 @@ void MixerInsertList::removeRow(int rowIndex) {
         // it points at -- see onBeforeNodeRemoved's own comment.
         if (onBeforeNodeRemoved)
             onBeforeNodeRemoved(nodeId);
+        graphEditor_->getCardKeyboard().getAllEqs().beforeNodesRemoved({nodeId});
         graphEditor_->getMacroController().dropFacesBoundTo(
             {nodeId}); // a folded macro's face may hold this node's parameters
         graph_->removeNode(nodeId);

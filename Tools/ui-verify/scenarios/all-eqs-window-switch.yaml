@@ -1,0 +1,48 @@
+# FRO3241: one All EQs window. A second EQ opened from its card or from the Mixer switches the window that is open, the
+# window never blocks the canvas, and undoing an edit from the main window leaves the window on its EQ.
+#
+# What a user does: opens the second channel's EQ from its card and adds a band, double-clicks the first channel's EQ
+# card behind the window (the window now shows that EQ, with no band), clicks the second channel's EQ curve in the Mixer
+# (back, its band is there), undoes from the main window (the band goes, the window stays), deletes that EQ's card (the
+# window moves to the other EQ) and closes the window with one Escape.
+record: true
+save_project: all-eqs-window-switch
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: eqWindowCurve, x: 230, y: 120, clicks: 2}
+  - wait: {settleMs: 500}
+  - expect: {id: "eqWindowStrip > eqChip1", exists: true}
+  - mark: {check: 1, name: second-eq-with-a-band}
+  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true}
+  - expect: {id: "eqWindowStrip > eqChip1", exists: false}
+  - mark: {check: 2, name: same-window-first-eq}
+  - click: {id: "Oscillator 2 EQ curve, bypassed"}
+  - wait: {settleMs: 800}
+  - expect: {id: "eqWindowStrip > eqChip1", exists: true, within_ms: 3000}
+  - mark: {check: 3, name: mixer-switches-it-back}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true}
+  - expect: {id: "eqWindowStrip > eqChip1", exists: false, within_ms: 3000}
+  - mark: {check: 4, name: undo-leaves-the-window}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100}
+  - key: {keys: delete}
+  - wait: {settleMs: 1000}
+  - expect: {id: "card:Parametric EQ 2", exists: false, within_ms: 3000}
+  - expect: {id: eqWindowCurve, exists: true}
+  - mark: {check: 5, name: deleted-eq-moves-on}
+  - key: {keys: escape, target: eqWindowCurve}
+  - wait: {settleMs: 1000}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}   # one close: there never was a second window
+  - mark: {check: 6, name: escape-closes-the-one-window}

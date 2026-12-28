@@ -21,6 +21,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
 #include "UI/Theme/ControlStyleOverride.h"
 #include <cmath>
@@ -192,6 +193,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
                 top->sendLookAndFeelChange();
             bottomDock.getMixerPanel().sendLookAndFeelChange();
             bottomDock.getMidiRemotePanel().sendLookAndFeelChange();
+            graphEditor.getCardKeyboard().getAllEqs().refreshTheme();
         }
         // Per-module-type control styles: cards repaint only when the stored text really changed.
         const auto byType = appProperties.getUserSettings()->getValue(synth::theme::controlStyleByTypeKey());
@@ -230,6 +232,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
     bottomDock.refreshMixerMirrorWindowTheme(); // The "both places" mirror window, if open
     if (canvasWindow_ != nullptr)
         canvasWindow_->refreshTheme();
+    graphEditor.getCardKeyboard().getAllEqs().refreshTheme();
     // Re-tint the toolbar / status-bar icons from the already-retinted IconLibrary cache.
     applyToolbarIcons();
     repaint();

@@ -5,7 +5,7 @@
 #include "EqCompareSource.h"
 #include <memory>
 #include <optional>
-#include <set>
+#include <vector>
 
 namespace synth::ui {
 
@@ -38,7 +38,9 @@ public:
     void refresh();
 
     Tick tickOf(const std::vector<juce::String>& strips) const;
-    bool isTicked(const juce::String& strip) const { return ticked_.count(strip) != 0; }
+    bool isTicked(const juce::String& strip) const;
+    /** Uses `ticks` (the order they were made in) from now on, so they outlive this. Also after `ticks` changed. */
+    void shareTicks(std::shared_ptr<std::vector<juce::String>> ticks);
     /** Ticks every channel of `strips`, or unticks them all when they were all ticked. */
     void toggle(const std::vector<juce::String>& strips);
     void untick(const std::vector<juce::String>& strips);
@@ -66,7 +68,7 @@ private:
     juce::WeakReference<EqCompareSource> source_;
     const juce::String eq_;
     synth::CompareChannels channels_;
-    std::set<juce::String> ticked_;
+    std::shared_ptr<std::vector<juce::String>> ticked_ = std::make_shared<std::vector<juce::String>>();
     bool active_ = false;
     synth::ChannelListener listener_;
     std::vector<std::pair<juce::String, std::shared_ptr<synth::ListenTap>>> listening_; // the edited one first

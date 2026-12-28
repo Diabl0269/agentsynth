@@ -21,15 +21,14 @@ inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
 }
 } // namespace synth::ui::test_hooks
 
-/** Dialog content for the pop-out Parametric EQ editor.
+/** The body of the "All EQs" window (AllEqs/AllEqsHost.h) for one Parametric EQ; another EQ gets another body.
  *
  *  The module card's inline curve is necessarily small; this hosts a second EQCurveComponent on
  *  the same module so the same points can be edited at a comfortable size. Both views read the
  *  module's parameters and write through the same setters, so they stay in sync automatically —
  *  each one's 30 Hz timer picks the other's edits up on the next tick.
  *
- *  Follows the SettingsWindow pattern: this is just the content Component; the caller wraps it in
- *  a juce::DialogWindow via PopupMotion::launchDialog().
+ *  It holds the module by reference: whoever shows it destroys it before the module goes.
  *
  *  Layout: the curve, the hint line (EQHintLine), the band strip (EQBandStrip, whose selected chip holds the band's
  *  power and headphones buttons and opens its type menu), then the toolbar: the spectrum toggle, the Compare button
@@ -71,17 +70,6 @@ public:
 
     ~EQWindow() override = default;
 
-    /** Keeps the hosting window no smaller than the footer needs: the toggle and the reserved slot. The
-     *  limits go on after the window has been sized to this content: set while the window is being built, they clamped
-     *  it to the smallest size and the window opened at 480 x 320 instead of its own size. */
-    void parentHierarchyChanged() override {
-        if (auto* window = findParentComponentOfClass<juce::ResizableWindow>())
-            juce::MessageManager::callAsync([safe = juce::Component::SafePointer<juce::ResizableWindow>(window)] {
-                if (safe != nullptr)
-                    safe->setResizeLimits(kMinWidth, kMinHeight, 4000, 4000);
-            });
-    }
-
     void resized() override {
         auto area = getLocalBounds().reduced(10);
         const int barRoom = suggest != nullptr ? suggest->barRoom() : 0;
@@ -110,9 +98,12 @@ public:
     }
 
     /** Adds the Compare and Suggest buttons: they listen to the tracks of `source`'s project and to the EQ whose node
-     *  uuid is `eqUuid`. */
-    void compareWith(synth::ui::EqCompareSource& source, const juce::String& eqUuid) {
+     *  uuid is `eqUuid`. `ticks`, when given, holds the ticked tracks, so they outlive this. */
+    void compareWith(synth::ui::EqCompareSource& source, const juce::String& eqUuid,
+                     std::shared_ptr<std::vector<juce::String>> ticks = nullptr) {
         compare = std::make_unique<synth::ui::EQCompare>(*this, *curve, *hint, source, eqUuid);
+        if (ticks != nullptr)
+            compare->getModel().shareTicks(std::move(ticks));
         suggest = std::make_unique<synth::ui::EQSuggest>(*this, *curve, *hint, source, eqUuid, *compare);
         suggest->setUndoManager(undoManager);
         suggest->onBarRoomChanged = [this] { resized(); };

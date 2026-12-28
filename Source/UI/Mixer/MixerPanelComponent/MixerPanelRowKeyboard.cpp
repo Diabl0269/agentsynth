@@ -2,14 +2,18 @@
 // them, stepping, nudging a send level, removing a row, opening it, leaving -- plus the focused row's
 // ring and its screen-reader text. Row focus is state of the panel (like focusedColumnIndex_), never
 // real focus on a child, so the panel stays the mixer's single focusable leaf.
+#include "AI/AIStateMapper/AIStateMapper.h"
+#include "AudioEngine/AudioEngine.h"
 #include "MixerPanelComponent.h"
 
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerLoudnessReadouts.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include <algorithm>
 #include <utility>
 
@@ -330,11 +334,8 @@ bool MixerPanelComponent::openFocusedEq() {
 void MixerPanelComponent::openEqWindowOnCanvas(juce::AudioProcessorGraph::NodeID nodeId) {
     if (graphEditor_ == nullptr)
         return;
-    for (auto* card : graphEditor_->getModuleComponents())
-        if (card != nullptr && card->getNodeId() == nodeId) {
-            card->openEqWindow();
-            return;
-        }
+    if (auto* node = graphEditor_->getAudioEngine().getGraph().getNodeForId(nodeId))
+        graphEditor_->getCardKeyboard().getAllEqs().showEq(synth::AIStateMapper::ensureNodeUuid(node));
 }
 
 void MixerPanelComponent::setRowFocus(std::optional<MixerRowRef> row) {

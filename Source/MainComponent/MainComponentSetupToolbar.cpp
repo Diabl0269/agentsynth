@@ -21,6 +21,7 @@
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
 #include "UI/Settings/SettingsWindow.h"
 // Generated at CMake CONFIGURE time from local git history -- see the root CMakeLists.txt's
@@ -88,6 +89,7 @@ void MainComponent::addCanvasAndPanels() {
     };
     graphEditor.getCardKeyboard().setEqCompareSource(
         synth::ui::makeEqCompareProjectSource(audioEngine, timelineDoc, graphEditor.getMacros()));
+    graphEditor.getCardKeyboard().getAllEqs().setApp(this, &appProperties);
     graphEditor.onGraphStructureChanged = [this] {
         moduleLibrary.repaint();
         // An open EQ window looks its compared channels up again, also when a full reconcile follows: an undo that

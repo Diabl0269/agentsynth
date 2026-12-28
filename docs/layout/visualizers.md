@@ -211,9 +211,8 @@ never shown on hover; the title and description still reach a screen reader.
 
 ## EQWindow
 
-`Source/UI/ModuleViews/EQWindow.h`. The pop-out editor for a Parametric EQ, opened from the card's
-"Open EQ Window" button. It is a content-only `juce::Component`, the same pattern as
-`SettingsWindow`; the caller wraps it in a `juce::DialogWindow` via `LaunchOptions::launchAsync()`.
+`Source/UI/ModuleViews/EQWindow.h`. The editor for one Parametric EQ: a content-only `juce::Component`, the body of
+[the All EQs window](#the-all-eqs-window).
 It hosts a second `EQCurveComponent` over the same module at 820x494 (resizable), the band strip under it, and a
 toolbar of the spectrum toggle, the Compare button and the Suggest button (`kReservedToolbarSlotWidth` is their room),
 and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else stops a
@@ -222,10 +221,26 @@ card's curve (see the EQ curve's Keyboard table above); Tab visits the curve, th
 and headphones), the spectrum toggle, Compare, Suggest and a suggestion's row, with the clash labels of a comparison and the hint line's link
 between the curve and the chips.
 
-`ModuleComponent` holds the dialog as a `Component::SafePointer` and **deletes it in
-`detachFromProcessor()`** — the window references the module, so leaving it open across a graph
-rebuild would dangle. Re-clicking the button brings the existing window to front rather than opening
-a second one.
+### The All EQs window
+
+`Source/UI/ModuleViews/AllEqs/`. One window edits every EQ in the project. A card's button, the Mixer's EQ curve and
+the Mixer's E key all call `AllEqsHost::showEq(uuid)`; a second EQ switches the open window, the same one only brings it
+to front. It is not modal, so the canvas and the Mixer stay usable behind it, and its bounds are saved
+(`allEqsWindowBounds`).
+
+- `AllEqsHost` lives as long as the canvas (`CanvasCardKeyboard::getAllEqs()`). It remembers the edited EQ by uuid and
+  holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
+- `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
+  makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
+- `EqBodyState` is what a rebuilt body gets back: spectrum, selection and the control that had the keyboard.
+
+A switch the user asks for happens on the next message, because the control that asked may be inside the old body.
+
+**Lifetime.** The shell holds the edited `Node::Ptr`, so a removed node's module outlives the curve drawn over it. Every
+route that removes nodes calls `beforeNodesRemoved(ids)` (or `beforeAnyNodeRemoved()` when it cannot name them), which
+drops an open drag's undo step. `GraphEditor::updateComponents()` then calls `graphSettled()`: the same module changes
+nothing; a new module under the same uuid (an undo that rebuilt the graph) gets a new body with its state back; an EQ
+that is gone gives way to `pickNeighbour`'s choice, or closes the window. Loading another project closes it at once.
 
 ### EQ window sizes and hints
 

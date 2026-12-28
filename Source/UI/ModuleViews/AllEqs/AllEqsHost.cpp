@@ -1,0 +1,244 @@
+// AllEqsHost.cpp -- opening, switching and following the graph.
+#include "AllEqsHost.h"
+#include "AllEqsWindow.h"
+#include "AudioEngine/AudioEngine.h"
+#include "MainWindowPlacement.h"
+#include "Modules/FX/ParametricEQModule.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
+#include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/EQWindow.h"
+
+namespace synth::ui {
+
+namespace {
+bool& createsNativeWindows() {
+    static bool native = true;
+    return native;
+}
+
+bool isEq(const juce::AudioProcessorGraph::Node& node) {
+    return dynamic_cast<const ParametricEQModule*>(node.getProcessor()) != nullptr;
+}
+
+juce::String uuidOf(const juce::AudioProcessorGraph::Node& node) { return node.properties["uuid"].toString(); }
+
+/** It only fades: it saves its place when it closes, and a slide would be saved with it. */
+popup_motion::Style fadeOnly(juce::DialogWindow&) {
+    popup_motion::Style style;
+    style.inSlidePx = 0.0f;
+    style.outSlidePx = 0.0f;
+    return style;
+}
+} // namespace
+
+void AllEqsHost::setCreatesNativeWindowsForTest(bool native) { createsNativeWindows() = native; }
+
+AllEqsHost::AllEqsHost(GraphEditor& editor, CanvasCardKeyboard& keys, AppUndoManager* undo)
+    : editor_(editor)
+    , keys_(keys)
+    , undo_(undo) {}
+
+AllEqsHost::~AllEqsHost() { close(); }
+
+void AllEqsHost::setApp(juce::Component* mainWindow, juce::ApplicationProperties* settings) {
+    mainWindow_ = mainWindow;
+    settings_ = settings;
+}
+
+AllEqsWindow* AllEqsHost::getWindow() const {
+    return window_ != nullptr && !window_->isClosing() ? window_.getComponent() : nullptr;
+}
+
+EQWindow* AllEqsHost::getBody() const {
+    auto* window = getWindow();
+    return window != nullptr ? window->getShell().getBody() : nullptr;
+}
+
+juce::String AllEqsHost::getEditedEq() const {
+    auto* window = getWindow();
+    const auto* node = window != nullptr ? window->getShell().getNode() : nullptr;
+    return node != nullptr ? uuidOf(*node) : juce::String();
+}
+
+AllEqsHost::Node* AllEqsHost::findEq(const juce::String& uuid) const {
+    if (uuid.isNotEmpty())
+        for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+            if (isEq(*node) && uuidOf(*node) == uuid)
+                return node;
+    return nullptr;
+}
+
+juce::String AllEqsHost::neighbourOf(const juce::String& uuid) const {
+    if (pickNeighbour)
+        return pickNeighbour(uuid);
+    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+        if (isEq(*node) && uuidOf(*node).isNotEmpty())
+            return uuidOf(*node);
+    return {};
+}
+
+void AllEqsHost::showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks) {
+    auto* node = findEq(eqUuid);
+    if (node == nullptr)
+        return;
+    if (ticks.has_value()) {
+        *ticks_ = std::move(*ticks);
+        if (auto* body = getBody(); body != nullptr && body->getCompare() != nullptr)
+            body->getCompare()->getModel().shareTicks(ticks_);
+    }
+    auto* window = getWindow();
+    if (window == nullptr) {
+        close(); // one still fading out
+        open(*node);
+        return;
+    }
+    if (getEditedEq() == eqUuid) {
+        cancelPendingUpdate();
+        window->toFront(true);
+        if (!window->hasKeyboardFocus(true))
+            EqBodyState().focusIn(*getBody());
+        return;
+    }
+    pending_ = eqUuid;
+    triggerAsyncUpdate();
+}
+
+void AllEqsHost::handleAsyncUpdate() {
+    auto* window = getWindow();
+    auto* node = findEq(pending_);
+    if (window == nullptr || node == nullptr || getEditedEq() == pending_)
+        return;
+    gesture(false); // a drag on the old curve is a step of its own
+    const auto state = EqBodyState::of(*getBody()).forAnotherEq();
+    window->toFront(true);
+    replaceBody(*node, state);
+    state.focusIn(*getBody());
+}
+
+void AllEqsHost::close() {
+    cancelPendingUpdate();
+    delete window_.getComponent();
+    gesture_.reset();
+}
+
+void AllEqsHost::beforeNodesRemoved(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+    const auto* window = window_.getComponent();
+    const auto* edited = window != nullptr ? window_->getShell().getNode() : nullptr;
+    if (edited != nullptr && std::find(nodes.begin(), nodes.end(), edited->nodeID) != nodes.end())
+        beforeAnyNodeRemoved();
+}
+
+// A drag still held must not record a step that would swallow the removal now under way: letting go of its token ends
+// it without one.
+void AllEqsHost::beforeAnyNodeRemoved() { gesture_.reset(); }
+
+void AllEqsHost::graphSettled() {
+    auto* window = getWindow();
+    if (window == nullptr)
+        return;
+    const auto edited = getEditedEq();
+    if (auto* node = findEq(edited)) {
+        if (node->getProcessor() == window->getShell().getNode()->getProcessor())
+            linkToCard(*getBody(), *node); // its card may be a new one
+        else
+            replaceBody(*node, EqBodyState::of(*getBody()));
+        return;
+    }
+    if (auto* next = findEq(neighbourOf(edited)))
+        replaceBody(*next, EqBodyState::of(*getBody()).forAnotherEq());
+    else
+        window->closeButtonPressed();
+}
+
+void AllEqsHost::refreshTheme() {
+    if (window_ != nullptr)
+        window_->sendLookAndFeelChange();
+}
+
+// The keyboard stays where it was: an undo made from the main window must not pull it over here.
+void AllEqsHost::replaceBody(Node& node, const EqBodyState& state) {
+    auto& shell = window_->getShell();
+    const bool hadFocus = state.focus != EqBodyState::Focus::none;
+    shell.setBody(nullptr, nullptr); // the old one goes first: it ends its solo and lets go of its listeners
+    gesture_.reset();
+    auto body = makeBody(node);
+    state.applyTo(*body);
+    shell.setBody(std::move(body), &node);
+    if (hadFocus)
+        state.focusIn(*shell.getBody());
+}
+
+std::unique_ptr<EQWindow> AllEqsHost::makeBody(Node& node) {
+    auto body = std::make_unique<EQWindow>(*dynamic_cast<ParametricEQModule*>(node.getProcessor()));
+    juce::WeakReference<AllEqsHost> weak(this);
+    const auto bracket = [weak](bool begins) {
+        return [weak, begins] {
+            if (weak != nullptr)
+                weak->gesture(begins);
+        };
+    };
+    body->setGestureCallbacks(bracket(true), bracket(false));
+    body->onAppShortcut = [weak](const juce::KeyPress& key) { return weak != nullptr && weak->relayKey(key); };
+    linkToCard(*body, node);
+    body->setUndoManager(undo_);
+    body->setShortcutManager(keys_.getShortcutManager());
+    if (auto* source = keys_.getEqCompareSource())
+        body->compareWith(*source, uuidOf(node), ticks_);
+    return body;
+}
+
+void AllEqsHost::open(Node& node) {
+    if (auto& hook = test_hooks::eqWindowHookForTest()) {
+        hook(makeBody(node));
+        return;
+    }
+    // A host with no display (a headless runner) cannot open a native window: JUCE's X11 code ends the process there.
+    if (createsNativeWindows() && !synth::hasMainDisplay())
+        return;
+    auto* owner = mainWindow_ != nullptr ? mainWindow_.getComponent() : &editor_;
+    window_ = new AllEqsWindow(settings_, *owner, createsNativeWindows());
+    window_->onAppShortcut = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {
+        return weak != nullptr && weak->relayKey(key);
+    };
+    window_->getShell().setBody(makeBody(node), &node);
+    PopupMotion::launchNonModalDialog(*window_, owner, fadeOnly);
+}
+
+// The menu of a control in the window names the EQ's card.
+void AllEqsHost::linkToCard(EQWindow& body, const Node& node) const {
+    for (auto* card : editor_.getModuleComponents())
+        if (card != nullptr && card->getNodeId() == node.nodeID)
+            setOpenedFrom(body, card);
+}
+
+// Through the canvas, wherever it is; a canvas in its own window has no command target above it, so the main window
+// gets the key itself.
+bool AllEqsHost::relayKey(const juce::KeyPress& key) const {
+    if (makeAppShortcutRelay(&editor_)(key))
+        return true;
+    const auto* shortcuts = keys_.getShortcutManager();
+    if (editor_.findParentComponentOfClass<juce::ApplicationCommandTarget>() != nullptr || mainWindow_ == nullptr ||
+        shortcuts == nullptr || !isWindowForwardableShortcut(*shortcuts, key))
+        return false;
+    juce::MessageManager::callAsync([target = mainWindow_, key] {
+        if (target != nullptr)
+            target->keyPressed(key);
+    });
+    return true;
+}
+
+void AllEqsHost::gesture(bool begins) {
+    if (undo_ == nullptr)
+        return;
+    auto& graph = editor_.getAudioEngine().getGraph();
+    if (begins)
+        gesture_ = undo_->beginGesture(graph);
+    else if (gesture_ != nullptr)
+        undo_->endGesture(graph, gesture_);
+}
+
+} // namespace synth::ui

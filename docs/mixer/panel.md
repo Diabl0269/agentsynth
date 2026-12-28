@@ -806,7 +806,7 @@ bypass button and delete cross on every insert and send row, hidden at rest ([ic
 - **Cmd+Up** (`mixerFocusTopBar`, rebindable) puts a key ring on the top bar: [top bar keys](top-bar-keys.md).
 - **E** (`mixerOpenEq`, rebindable) opens the focused strip's EQ window while the EQ section is shown. It
   is E rather than Return because Return already selects the focused column on the canvas. The window is the
-  card's own pop-out editor (`ModuleComponent::openEqWindow()`), reached through
+  [All EQs window](../layout/visualizers.md#the-all-eqs-window) the card opens too, reached through
   `MixerPanelComponent::onOpenEqWindow`, which tests replace.
 
 ### Keyboard walk through the send and insert rows

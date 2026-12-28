@@ -22,6 +22,16 @@ const synth::CompareRow* EQCompareModel::track(const juce::String& strip) const 
     return found == channels_.tracks.end() ? nullptr : &*found;
 }
 
+bool EQCompareModel::isTicked(const juce::String& strip) const {
+    return std::find(ticked_->begin(), ticked_->end(), strip) != ticked_->end();
+}
+
+void EQCompareModel::shareTicks(std::shared_ptr<std::vector<juce::String>> ticks) {
+    ticked_ = std::move(ticks);
+    listen();
+    listeners_.call([](Listener& l) { l.compareChanged(); });
+}
+
 void EQCompareModel::refresh() {
     auto now = source_ != nullptr ? source_->channelsFor(eq_) : synth::CompareChannels();
     const bool changed = !(now == channels_);
@@ -45,10 +55,10 @@ void EQCompareModel::untick(const std::vector<juce::String>& strips) { setTicks(
 
 void EQCompareModel::setTicks(const std::vector<juce::String>& strips, bool on) {
     for (const auto& id : strips)
-        if (on)
-            ticked_.insert(id);
-        else
-            ticked_.erase(id);
+        if (!on)
+            std::erase(*ticked_, id);
+        else if (!isTicked(id))
+            ticked_->push_back(id);
     listen();
     listeners_.call([](Listener& l) { l.compareChanged(); });
 }
