@@ -2,6 +2,7 @@
 // the app going away; and, where a real window can open, where the keyboard is.
 
 #include "AllEqsAppRig.h"
+#include "TestPaths.h"
 #include "UI/ModuleViews/EQWindow.h"
 
 using AppRig = synth::test::AllEqsAppRig;
