@@ -5,6 +5,7 @@
 // for a restore (KeyedTween), and under Reduce Motion the new curve fades in instead. The target may keep moving under
 // the blend. Animations Off and a view off screen land at once. docs/layout/filter-picture.md.
 
+#include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
