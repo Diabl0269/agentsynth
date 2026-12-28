@@ -135,7 +135,7 @@ TEST_F(AIChatComponentTest, MergePlaysTogetherAndGoingBackAndForthNeverStacksVar
 TEST_F(AIChatComponentTest, TheRequestsWordsPickTheStartingChoice) {
     DrumsRig r;
     r.send("replace my drums", drumPlan(0, 16, 50));
-    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums, then puts the new part there");
+    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums. Puts the new part there");
     r.send("layer something on top of my drums", drumPlan(0, 16, 50));
     EXPECT_EQ(r.row().lineText(), "New notes play together with yours on Drums, with your sound");
 }
@@ -183,6 +183,39 @@ TEST_F(AIChatComponentTest, AReopenedChatKeepsTheChoiceWaitingAndApplied) {
         EXPECT_TRUE(row->lineText().contains(applied ? "Merged into Drums" : "together with yours on Drums"))
             << row->lineText();
     }
+}
+
+TEST_F(AIChatComponentTest, AReopenedChatKeepsOneLinePerEffect) {
+    DrumsRig r;
+    r.send("write a drum part", drumPlan(16, 16, 50));
+    pickByKeys(r.row(), 1);
+    r.click("Apply edit plan");
+    const auto applied = r.row().lines();
+    ASSERT_EQ(applied.size(), 2u);
+    Reopened opened(r);
+    auto* row = lastRow(opened.chat);
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->lines() == applied) << row->lineText();
+}
+
+TEST_F(AIChatComponentTest, AChatSavedWithOneSentenceReadsBackAsOneChangedLine) {
+    DrumsRig r;
+    r.send("write a drum part", drumPlan(16, 16, 50));
+    r.click("Apply edit plan");
+    const auto saved = synth::LocalHistoryStore::list(r.rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    synth::LocalConversation conversation;
+    ASSERT_TRUE(synth::LocalHistoryStore::get(r.rig.historyDir, saved[0].id, conversation));
+    auto& content = conversation.messages[1].content;
+    const auto marker = juce::Base64::toBase64(juce::String(R"({"choice":"new","did":"Added as before"})"));
+    content = content.upToFirstOccurrenceOf("<!-- place:", true, false) + marker + " -->";
+    ASSERT_TRUE(
+        synth::LocalHistoryStore::save(r.rig.historyDir, conversation, synth::LocalHistoryStore::kRetainForever));
+    Reopened opened(r);
+    auto* row = lastRow(opened.chat);
+    ASSERT_NE(row, nullptr);
+    const std::vector<synth::planplace::Line> expected{{synth::planplace::Effect::changed, "Added as before"}};
+    EXPECT_TRUE(row->lines() == expected) << row->lineText();
 }
 
 TEST_F(AIChatComponentTest, TheExportSaysWhichWayThePlanWent) {
@@ -305,14 +338,14 @@ TEST_F(AIChatComponentTest, ASongOverMusicAsksAndTheChoiceSurvivesANewLength) {
     EXPECT_EQ(musicOf(s.rig.doc, "Kit"), "0:36") << "a plan never builds itself";
     pickByKeys(s.row(), 1);
     synth::test::flushMessageQueue();
-    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks. Puts the song there");
     s.rig.provider->planAnswers = {song_chat_rig::kRePlanData};
     s.rig.planCard()->chooseForTesting(2, s.rig.chat->getLastSongSessionForTesting()->detailIndex);
     synth::test::waitUntil([&] { return s.rig.provider->planBodies.size() >= 2; });
     synth::test::flushMessageQueue();
     ASSERT_NE(s.rig.planCard(), nullptr);
     EXPECT_EQ(s.rig.chat->getLastSongSessionForTesting()->place->choice, Choice::replace);
-    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks. Puts the song there");
 }
 
 TEST_F(AIChatComponentTest, TheSongsChoiceIsAppliedWhenTheBuildLands) {

@@ -25,14 +25,14 @@ struct HandOnLane;      // Forward declaration (Source/Timeline/HandOnLane.h)
 // block: a claimed parameter is one the applier must NOT write, so the knob the user is turning
 // doesn't fight the playhead. The message thread (AutomationRecorder) is the only writer, and it
 // only ever stores a parameter pointer or a null — there is no ABA problem to solve, so the loads
-// are relaxed and the scan is branch-free enough to be free at eight slots.
+// are relaxed and the scan is branch-free enough to be free at this many slots.
 //
-// Eight simultaneous gestures is well past what a mouse, a trackpad and a hardware controller can
-// produce together; a ninth simply doesn't get a slot, and the applier keeps playing that lane
-// back. Failing that way round is deliberate — the alternative (an unbounded structure) would mean
-// allocating on the message thread and reading a container the audio thread can see resize.
+// A Latch take keeps its claim until stop, so the count covers every lane latched in one pass, not only the hands on
+// controls right now. A parameter with no free slot simply keeps playing back. Failing that way round is deliberate:
+// the alternative (an unbounded structure) would mean allocating on the message thread and reading a container the
+// audio thread can see resize.
 struct GestureClaims {
-    static constexpr int kMaxSimultaneous = 8;
+    static constexpr int kMaxSimultaneous = 32;
 
     std::array<std::atomic<const juce::AudioProcessorParameter*>, kMaxSimultaneous> params{};
 
@@ -210,6 +210,11 @@ public:
     bool isGlobalRecordEnabled() const noexcept {
         return audioState.globalRecordEnable.load(std::memory_order_relaxed);
     }
+    // True when any lane is Touch, Latch or Write: the app's one rule for whether the switch is on.
+    static bool anyLaneRecords(const TimelineDoc& doc);
+    // The song was opened or started afresh: drops any take and hold of the old one without committing it, and makes a
+    // saved Write lane Touch, so that only playing a project cannot overwrite it.
+    void onDocumentReplaced();
 
     // -- Driving ---------------------------------------------------------------
     // MESSAGE THREAD. Polls the transport and drains the ring; a UI timer owns the call in the real
@@ -302,6 +307,7 @@ private:
         std::int64_t laneId = 0;
         int mode = static_cast<int>(LaneRecordMode::Read); // the mode the span was opened in
         bool gestureActive = false;
+        double releasedBeat = -1.0; // a Touch span let go while an undo capture was open: commits on the next update()
         double startBeat = 0.0;
         double entryValue = 0.0; // the parameter's denormalised value when the span opened
         int claimSlot = -1;
@@ -348,7 +354,7 @@ private:
 
     // Slots a value event refuses to eat into, so a gesture edge always fits. A dropped value only
     // thins the take; a dropped gesture END would lose it entirely, because nothing else closes a
-    // Touch span. Far more than the eight simultaneous gestures GestureClaims allows for.
+    // Touch span. Far more than the simultaneous gestures GestureClaims allows for.
     static constexpr int kGestureHeadroom = 64;
 
     // Fixed-capacity ring: one producer at a time plus one consumer, which is exactly what
@@ -381,6 +387,7 @@ private:
     void applyCommits(std::vector<PendingCommit>& commits);
     void applyOneCommit(const PendingCommit& commit);
     void commitAll(double endBeat);
+    void commitReleasedSpans();
     void autoDropWriteLanes();
 
     // ANY THREAD. Routes to the ring owned by the calling thread's class.

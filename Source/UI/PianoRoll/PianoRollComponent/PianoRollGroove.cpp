@@ -251,13 +251,8 @@ void PianoRollComponent::paintGrooveGhosts(juce::Graphics& g) {
         const auto rect = computeNoteRect(clip->startBeat + start, note->lengthBeats, note->pitch);
         if (rect.getRight() < 0 || rect.getX() > getWidth())
             continue;
-        juce::Path outline;
-        outline.addRoundedRectangle(rect.toFloat().reduced(0.5f, 1.0f), 2.0f);
-        juce::Path dashed;
-        const float dashes[] = {3.0f, 2.0f};
-        juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
         g.setColour(colour);
-        g.fillPath(dashed);
+        paintDashedNote(g, rect.toFloat());
     }
 }
 

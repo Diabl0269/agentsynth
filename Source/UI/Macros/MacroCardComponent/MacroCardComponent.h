@@ -318,7 +318,7 @@ private:
     // Shared by getToggleBadgeBounds() and getTitleRowBounds() so the badge size/spacing can
     // never drift between where a badge is drawn and how much of the title row is reserved for it.
     static constexpr float kToggleBadgeSize = 8.0f;
-    static constexpr float kToggleBadgeGap = 5.0f;
+    static constexpr float kToggleBadgeGap = 6.0f;
 
     /** The title row's hit zone, in this card's local bounds — the SAME rectangle paint() draws
      *  the name into, so a double-click's rename zone can never

@@ -13,8 +13,8 @@ namespace synth::ui::oncard {
 /** The clear space controls keep side by side, and how close a line must come to pull a drag in. */
 inline constexpr int kControlGap = 8;
 /** The clear space between a control and one placed above or below it. Edit Layout draws each outline past its cell, so
- *  anything under 13 px lets two outlines touch; the card keeps the same between its own rows. */
-inline constexpr int kRowGap = 13;
+ * a smaller gap lets two outlines touch; the same as the card's own row gap (cardbody::kBlockGap). */
+inline constexpr int kRowGap = 16;
 inline constexpr int kSnapDistance = 4;
 /** The arrow-key step, and the Shift step. */
 inline constexpr int kNudgeStep = 1;

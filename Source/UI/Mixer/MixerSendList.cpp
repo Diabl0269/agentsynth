@@ -534,7 +534,7 @@ std::vector<NodeID> MixerSendList::availableTargets() const {
     return synth::enumerateSendTargets(*graph_, stripNodeId_);
 }
 
-std::vector<NodeID> MixerSendList::availableKeyTargets() const {
+std::vector<synth::SendTarget> MixerSendList::availableKeyTargets() const {
     if (graph_ == nullptr)
         return {};
     return synth::enumerateKeySendTargets(*graph_, stripNodeId_);
@@ -550,10 +550,8 @@ void MixerSendList::appendKeyTargetItems(juce::PopupMenu& menu,
     if (keyTargets.empty())
         return;
     menu.addSeparator();
-    for (const auto module : keyTargets) {
-        const synth::SendTarget target{module, true};
+    for (const auto& target : keyTargets)
         menu.addItem(targetNameFor(target), true, false, [choose, target] { choose(target); });
-    }
 }
 
 void MixerSendList::showTargetMenu(int rowIndex) {

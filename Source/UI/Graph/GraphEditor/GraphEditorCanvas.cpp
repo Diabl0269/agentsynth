@@ -10,6 +10,7 @@
 #include "GraphEditorCableCurveChips.h"
 #include "GraphEditorCableMenu.h"
 #include "GraphEditorInternal.h"
+#include "GraphEditorKeyJacks.h"
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CableScope/CableScopeController.h"
@@ -159,6 +160,7 @@ void GraphEditor::updateComponents() {
     // Every structural edit (undo and redo included) passes here: a plugin parameter whose last cable went frees its
     // modulation slot.
     audioEngine.releaseUnconnectedHostedModSlots();
+    audioEngine.refreshSidechainKeys(); // a card built below shows a jack for every wired key
     const juce::ScopedValueSetter<bool> reentrancyGuard(updatingComponents, true);
     ++graph_editor_paint::workCounters().componentUpdates;
 
@@ -256,6 +258,7 @@ void GraphEditor::updateComponents() {
 
         moduleIndex++;
     }
+    synth::ui::syncKeyJacks(*this); // an undo, a send or a delete can plug or unplug a key
 
     // Reconcile macro membership against whatever nodes actually survived — the MacroSet
     // analogue of pruneSelection() above, and the ONE seam that keeps `macros` from ever
@@ -864,7 +867,7 @@ void GraphEditor::mouseDown(const juce::MouseEvent& e) {
         auto attenId = getAttenuverterNodeAt(localPos.toFloat());
         if (attenId.uid != 0) {
             draggingAttenuverterNodeId = attenId;
-            beginModAmountGesture(); // shared with the card-knob ring-drag gesture
+            beginModAmountGesture(attenId); // shared with the card-knob ring-drag gesture
             return;
         }
 

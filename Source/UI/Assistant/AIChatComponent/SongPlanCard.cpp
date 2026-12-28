@@ -25,7 +25,7 @@ constexpr int kDotSize = 8; // the busy dot beside a status line
 constexpr int kDotGap = 6;
 // The melody line: a note glyph then the text, inside a quiet accent wash.
 constexpr int kGlyphSide = 14;
-constexpr int kTopPad = 5;
+constexpr int kTopPad = 6;
 constexpr int kGlyphInset = 8;
 constexpr int kMelodyTextLeft = kGlyphInset + kGlyphSide + 6;
 constexpr int kMelodyRightPad = 8;

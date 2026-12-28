@@ -172,6 +172,19 @@ moves the others by the same amount, and all stop when the first reaches 1 or 12
 preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a screen reader hears "Kick, step 5, 2 hits, loudness
 100 and 60". Guard: `DrumMachineStackedHitsTest`; scenario `drum-stacked-hits.yaml`.
 
+### Bar lines
+
+A bar line inside the clip reads as more than the gap between two hits, wherever it falls (`DrumMachineGeometry.cpp`;
+the lines come from the song's meter map and the clip's place, whether or not the cells start again at them):
+
+- Between two cells the gap is 8 px instead of 4.
+- Two hits of one cell on either side of it stand 4 px apart instead of 1, in the grid and in the Loudness lane.
+- A 2 px line in the colour of the timeline's bar lines runs down the rows and the lanes, over a hit or an empty cell
+  that crosses it, and over a copy's preview.
+
+It is drawing only: cells, notes and clicks stay where they are, and a narrow cell or block keeps a minimum width.
+Guard: `DrumMachineBarLineTest` in `DrumMachineBarCellsTests.cpp`; scenario `drum-bar-line-split.yaml`.
+
 | Gesture | Result |
 |---|---|
 | Click an empty cell | Adds one note at the cell start, one step long, velocity 100; plays it once |
@@ -490,9 +503,16 @@ selection, then closes the grid). Removing a drum's row drops its steps from it.
 |---|---|
 | Cmd+A | Selects every step |
 | Cmd+C / Cmd+X | Copies / cuts the selection, else the focused step |
-| Cmd+V | Pastes at the focused step's column, each hit on the drum it came from |
+| Cmd+V | Pastes at the focused step, moved as many drums up or down as the focus has moved since copying |
 | Cmd+D | Copies the selection right after itself (the box's whole width, empty steps included) and selects the copy, so pressing again carries on |
 | Delete | Removes the selection's hits, else the focused step's |
+
+**Where a paste lands.** The clipboard remembers the drum the focus stood on. A paste moves every hit by the rows between
+that drum and the focused one, so moving only sideways keeps the hits on their own drums, and a box copied downward
+keeps its place. A hit pushed above the first drum or below the last is left out, and the announcement (also in the
+status bar) says how many, or that nothing was pasted. The move is none when the copied drum has no row any more.
+Another clip opens with the focus on the copied drum, when it has a row there. Paste and Cmd+D leave the focus on its
+row, so pressing again never drifts. Guard: `DrumMachinePasteFocusTests.cpp`; scenario `drum-paste-follows-focus.yaml`.
 
 Option-drag, paste and Cmd+D place copies the same way (`DrumMachineClipboard.cpp`):
 

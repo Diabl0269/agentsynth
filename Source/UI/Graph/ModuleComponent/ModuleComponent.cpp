@@ -36,6 +36,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ParameterHand.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -808,6 +809,9 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         modAmountGestureLastPos_ = e.getPosition();
         if (undoManager != nullptr && modAmountGestureAttenuverterId_.uid != 0)
             modAmountUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
+        modAmountHand_.reset();
+        modAmountHand_ =
+            synth::ui::holdParameter(owner.getAudioEngine().getGraph(), modAmountGestureAttenuverterId_, "amount");
         return;
     }
     if (modAmountGestureAttenuverterId_.uid == 0)
@@ -819,7 +823,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         owner.adjustModAmount(modAmountGestureAttenuverterId_, delta);
         return;
     }
-    if (undoManager != nullptr) // phase 2
+    modAmountHand_.reset(); // phase 2, before the undo step closes: a recorded take lands on top of it
+    if (undoManager != nullptr)
         undoManager->endGesture(owner.getAudioEngine().getGraph(), modAmountUndo_);
     modAmountGestureAttenuverterId_ = {};
 }

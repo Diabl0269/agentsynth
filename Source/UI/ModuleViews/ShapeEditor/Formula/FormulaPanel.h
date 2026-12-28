@@ -31,7 +31,7 @@ const std::vector<FormulaExample>& formulaExamples(FormulaTarget target);
 class FormulaPanel : public juce::Component {
 public:
     static constexpr int kWidth = 290;
-    static constexpr int kHeight = 203; ///< with a formula of one line; the field and the box grow with it
+    static constexpr int kHeight = 207; ///< with a formula of one line; the field and the box grow with it
     static constexpr double kGrowMs = 160.0;
 
     explicit FormulaPanel(FormulaSetup setup);

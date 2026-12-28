@@ -18,7 +18,7 @@ constexpr int jackCentreX(int width, bool isInput) noexcept { return isInput ? k
 
 /** The gap between a jack dot's edge (radius 5) and its label, the same on both sides. It leaves room for the keyboard
  *  focus ring (radius 10, stroke 1.6: 10.8 from the dot's centre) round the jack between the dot and the name. */
-inline constexpr int kJackLabelGap = 7;
+inline constexpr int kJackLabelGap = 8;
 
 /** A label's width and height beside a jack (audio jacks; text is vertically centred on the dot's row). The width
  *  holds the longest port name whole and stops short of a second input column's dot. */

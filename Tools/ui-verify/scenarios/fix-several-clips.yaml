@@ -1,0 +1,34 @@
+# Feature: Fix clip on several clips at once. With two melodies and a drum clip selected, the clip menu's Fix 3 clips >
+# All fixes, and fit to key fixes both melodies in one undo step, leaves the drums alone and says so.
+record: true
+save_project: fix several clips
+steps:
+  - look: {motion: full}
+  - copyFixture: {name: fix-several-clips.agsproj}
+  - openProject: {path: "${SCRATCH}/fix-several-clips.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - remember: {id: timelineClipPitches, field: clipPitches, as: sung}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28}
+  - key: {keys: cmd+a, target: timelineClipLaneArea}
+  - expect: {id: timelineClipPitches, selectedClips: "Beat 1;Verse;Chorus", within_ms: 2000}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Fix 3 clips"}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: fix-3-clips-menu}
+  - screenshot: {id: screen, name: 1-fix-3-clips}
+  - hover: {id: "All fixes, and fit to key"}
+  - key: {keys: return}
+  - expect: {id: toastState, message: "Fixed 2 clips. Skipped 1 drum clip.", within_ms: 3000}
+  - expect: {id: timelineClipPitches, clipPitches: {differsFrom: sung}, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: two-fixed}
+  - screenshot: {name: 2-two-fixed}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineClipPitches, clipPitches: {remembered: sung}, within_ms: 3000}
+  - mark: {check: 1, name: undone}

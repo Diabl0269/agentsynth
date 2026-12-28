@@ -1,0 +1,40 @@
+# An EQ band can follow another channel's level: the EQ card shows Key 1 and, once a channel feeds it, Key 2.
+#
+# What a user does: opens a kick and bass project whose bass EQ holds a dynamic band set to listen to Key 1, clicks the
+# drum strip's "+ Send" row in the Mixer and picks the bass EQ's Key 1. The cable lands on Key 1 and a Key 2 jack fades in
+# under it; Cmd+Z takes both away and Cmd+Shift+Z brings them back. Playing it raises the bass strip's meter.
+# The ducking itself is proven by EqKeySourceTests (a rendered graph).
+motion: true
+record: true
+save_project: bass listens to the kick
+steps:
+  - openProject: {path: "${FIXTURES}/dynamic-eq-kick-and-bass.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 2 > jack:in:Key 1", exists: true, within_ms: 3000}
+  - expect: {id: "card:Parametric EQ 2 > jack:in:Key 2", exists: false}
+  - click: {id: mixerSendList, x: 20, y: 10}
+  - wait: {}
+  - mark: {check: 1, name: send-menu-offers-the-eqs-key}
+  - key: {keys: down}                                         # "New bus..."
+  - key: {keys: down}                                         # the bass strip
+  - key: {keys: down}                                         # the bass Gate's key
+  - key: {keys: down}                                         # the bass EQ's Key 1
+  - glide: {name: key-2-jack-fades-in, frames: 16, do: {key: {keys: return}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 2 > jack:in:Key 2", exists: true, within_ms: 3000}
+  - expect: {id: "card:Parametric EQ 2 > jack:in:Key 3", exists: false}
+  - mark: {check: 1, name: kick-plugged-into-key-1}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 2 > jack:in:Key 2", exists: false, within_ms: 3000}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 2 > jack:in:Key 2", exists: true, within_ms: 3000}
+  - key: {keys: escape}
+  - key: {keys: space}
+  - wait: {settleMs: 3000}
+  - mark: {check: 1, name: bass-ducks-per-kick}

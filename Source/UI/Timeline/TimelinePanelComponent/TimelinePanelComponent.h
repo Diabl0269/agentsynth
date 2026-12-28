@@ -558,6 +558,8 @@ public:
     /** "Make a sound" from a track header's menu or its key; `header` is what the panel grows out of. */
     std::function<void(synth::TrackId, juce::Component& header)> onMakeSoundRequested;
     synth::ui::ExitEnterListMotion& getTrackListMotionForTest() noexcept { return trackListMotion_; }
+    /** How long the track rows still take to settle after an add; 0 when none moves. */
+    double trackInsertMotionMs() const;
     void focusTrackRow(synth::TrackId id);
     bool handleRootFocusKey(const juce::KeyPress& key);
 

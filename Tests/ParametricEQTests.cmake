@@ -10,6 +10,11 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQSuggestTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQPreviewTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQAuditionExportTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQDynamicsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/FX/ParametricEQ/ParametricEQKeyTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/EqKeySource/EqKeySourceTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/EqKeySource/EqKeySourceProjectTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/GraphEditor/GraphEditorKeyJacksTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIStateMapper/AIStateMapperEqBandsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqBandRowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqChipOpenTests.cpp

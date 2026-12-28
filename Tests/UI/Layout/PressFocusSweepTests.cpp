@@ -251,6 +251,8 @@ const std::vector<Registered> kMarkReaders = {
     {"Timeline/AutomationLanes/AddAutomation/AddAutomationRow.cpp", {kOwnFocus}},
     {"Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentActivity.cpp", {"track header"}},
     {"Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentPaint.cpp", {"track header"}},
+    {"Timeline/TimelinePanelComponent/TimelinePanelDrumMachine.cpp",
+     {"exempt: paints nothing, only asks whether the keyboard opened the clip editor"}},
 };
 
 } // namespace

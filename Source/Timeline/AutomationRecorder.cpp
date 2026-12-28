@@ -200,7 +200,8 @@ void AutomationRecorder::bindLane(LaneId laneId, juce::AudioProcessorParameter* 
     // A span that survived a rebind with a hand still on the knob has to re-claim, against the NEW
     // parameter pointer — unbindAll() dropped the old claim because that pointer was about to
     // become unverifiable, and the applier matches claims by pointer identity.
-    if (auto* span = findSpan(laneId.value); span != nullptr && span->gestureActive && span->claimSlot < 0)
+    if (auto* span = findSpan(laneId.value);
+        span != nullptr && (span->gestureActive || span->mode == kLatch) && span->claimSlot < 0)
         span->claimSlot = claimSlotFor(param);
     for (auto& hold : holds)
         if (hold.laneId == laneId.value && hold.claimSlot < 0)
@@ -241,6 +242,26 @@ void AutomationRecorder::purgeGraveyard() {
 
 // ---------------------------------------------------------------------- arming --
 
+bool AutomationRecorder::anyLaneRecords(const TimelineDoc& docIn) {
+    for (const auto& track : docIn.getTracks())
+        for (const auto& lane : track.lanes)
+            if (capturesGestures(lane.recordMode))
+                return true;
+    return false;
+}
+
+void AutomationRecorder::onDocumentReplaced() {
+    messageEvents.reset();
+    foreignEvents.reset();
+    for (auto& span : spans)
+        releaseSlot(span.claimSlot);
+    spans.clear();
+    for (auto& hold : holds)
+        releaseSlot(hold.claimSlot);
+    holds.clear();
+    autoDropWriteLanes();
+}
+
 void AutomationRecorder::setGlobalRecordEnable(bool enabled) {
     if (isGlobalRecordEnabled() == enabled)
         return;
@@ -253,12 +274,12 @@ void AutomationRecorder::setGlobalRecordEnable(bool enabled) {
         return;
     }
 
-    // Fresh arm: drop anything stale so a take can never inherit the previous one's tail.
+    // Fresh arm: drop anything stale so a take can never inherit the previous one's tail. The rings are drained, not
+    // reset: a queued gesture end still has a hand's hold to let go.
+    drainEvents();
     for (auto& span : spans)
         releaseSlot(span.claimSlot);
     spans.clear();
-    messageEvents.reset();
-    foreignEvents.reset();
     overrunFlag.store(false, std::memory_order_relaxed);
     audioState.globalRecordEnable.store(true, std::memory_order_relaxed);
 
@@ -273,6 +294,7 @@ void AutomationRecorder::update() {
     ownerThreadId.store(juce::Thread::getCurrentThreadId(), std::memory_order_relaxed);
     purgeGraveyard();
     drainEvents();
+    commitReleasedSpans();
     expireHolds();
     pollTransport();
 }
@@ -432,6 +454,9 @@ void AutomationRecorder::openGestureSpan(const Event& event) {
     if (!event.capture || !capturesGestures(mode))
         return;
 
+    // A Touch take still waiting for its commit is its own take: it must not stretch into this one.
+    commitReleasedSpans();
+
     auto* span = findSpan(event.laneId);
     if (span == nullptr) {
         Span fresh;
@@ -444,6 +469,7 @@ void AutomationRecorder::openGestureSpan(const Event& event) {
     }
 
     span->gestureActive = true;
+    span->releasedBeat = -1.0;
     if (span->claimSlot < 0)
         span->claimSlot = claimSlotFor(param);
 }
@@ -457,17 +483,26 @@ void AutomationRecorder::closeGestureSpan(const Event& event) {
     }
 
     span->gestureActive = false;
-    releaseSlot(span->claimSlot);
-    span->claimSlot = -1;
 
-    // Touch commits the moment the hand leaves the knob; Latch and Write hold the span open until
-    // the transport stops (or the global arm goes down).
+    // Latch and Write hold the span open until the transport stops (or the global arm goes down), and keep the claim
+    // with it: the value the hand left is what is being recorded, so the old lane must not play over it.
     if (span->mode != kTouch)
         return;
 
-    const std::int64_t laneId = event.laneId;
+    releaseSlot(span->claimSlot);
+    span->claimSlot = -1;
+    span->releasedBeat = event.beat;
+    // Touch commits as the hand leaves. While the control's own undo capture is still open, the take waits for the next
+    // update(): its undo step must land on top of the knob's, so that one undo removes the take.
+    if (undo == nullptr || !undo->isUndoCaptureOpen())
+        commitReleasedSpans();
+}
+
+void AutomationRecorder::commitReleasedSpans() {
+    if (undo == nullptr || undo->isUndoCaptureOpen())
+        return;
     std::vector<PendingCommit> commits;
-    takeSpans(event.beat, [laneId](const Span& s) { return s.laneId == laneId; }, commits);
+    takeSpans(currentPpq(), [](const Span& s) { return s.releasedBeat >= 0.0 && !s.gestureActive; }, commits);
     applyCommits(commits);
 }
 
@@ -532,7 +567,8 @@ void AutomationRecorder::takeSpans(double endBeat, Predicate shouldCommit, std::
         commit.startBeat = span.startBeat;
         commit.entryValue = span.entryValue;
         commit.captured = std::move(span.captured);
-        commit.endBeat = std::max(endBeat, commit.startBeat);
+        // A released Touch span ends where the hand left, however late it is committed.
+        commit.endBeat = std::max(span.releasedBeat >= 0.0 ? span.releasedBeat : endBeat, commit.startBeat);
         if (!commit.captured.empty())
             commit.endBeat = std::max(commit.endBeat, commit.captured.back().beat);
 

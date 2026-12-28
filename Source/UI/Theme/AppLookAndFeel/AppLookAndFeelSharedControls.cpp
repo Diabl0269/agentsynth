@@ -37,6 +37,8 @@ constexpr float kKeyPressWashAlpha = 0.20f;
 constexpr float kSwatchHoverBrighten = 0.2f;
 constexpr float kSwatchPressDarken = 0.15f;
 constexpr float kSwatchHoverRingAlpha = 0.6f;
+constexpr float kChipSuggestedShare = 0.24f;
+constexpr float kChipSuggestedHoverShare = 0.38f;
 constexpr float kSwatchHoverRingWidth = 1.5f;
 constexpr float kTextLinkHoverBrighten = 0.3f;
 constexpr float kTextLinkDisabledAlpha = 0.35f;
@@ -51,9 +53,15 @@ juce::Colour paintChip(juce::Graphics& g, juce::Rectangle<float> bounds, const T
     const bool light = fill.getPerceivedBrightness() > kChipLightFill;
     const float amount = state.down ? kChipPressShift : (state.hovered ? kChipHoverShift : 0.0f);
     fill = light ? fill.darker(amount) : fill.brighter(amount);
+    const float suggested = state.active ? 0.0f : juce::jlimit(0.0f, 1.0f, state.suggested);
+    if (suggested > 0.0f) {
+        const float share = state.hovered || state.down ? kChipSuggestedHoverShare : kChipSuggestedShare;
+        fill = fill.interpolatedWith(c.surface.interpolatedWith(c.accent, share), suggested);
+    }
     g.setColour(fill);
     g.fillRoundedRectangle(bounds, radius);
-    g.setColour(state.warning ? c.warning.withAlpha(kChipWarningBorderAlpha) : c.border);
+    g.setColour((state.warning ? c.warning.withAlpha(kChipWarningBorderAlpha) : c.border)
+                    .withMultipliedAlpha(1.0f - suggested));
     g.drawRoundedRectangle(bounds.reduced(0.5f), radius, theme.metrics.borderWidth);
     return fill;
 }

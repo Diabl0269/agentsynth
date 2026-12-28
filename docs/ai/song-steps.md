@@ -48,6 +48,8 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 - `PLAN_EXPIRED` (the token lasts 30 minutes): the chat plans again from the same plan, nothing was charged, the card
   says so and the user presses Build again.
 - `QUOTA_EXCEEDED` (429): the existing quota bubble with the Upgrade button.
+- `BUILD_IN_PROGRESS` (409, this plan is already being built): the card shows the server's sentence, nothing was
+  charged, and `Build again` asks once more.
 - An `error` line: the card shows what failed, and that the uses came back when the line says `refunded`. A stream that
   ends without a last line (the connection dropped) returns no uses: to the server that is the app leaving, the same as
   a cancel, so the card says what failed and nothing about uses coming back.
@@ -128,7 +130,7 @@ computer: [history.md](history.md#pro-songs).
 
 ### A given melody
 
-With exactly one MIDI clip selected on the timeline (for example the one "Convert to melody" made from a hum), a NEW
+With exactly one MIDI clip selected on the timeline (for example the one "Convert to MIDI" made from a hum), a NEW
 song plan request carries `melody`: `{name, bars, notes, bpm}`. `name` is the clip's name (cut at 60 characters), `bars`
 is the clip's length in 4/4 bars rounded up and held to 1 to 8, `notes` is space-separated `start:length:pitch:velocity`
 tokens in beats from the clip's start (at most 3 decimals, trailing zeros trimmed, sorted by start then pitch), and

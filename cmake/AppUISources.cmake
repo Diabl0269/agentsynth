@@ -302,6 +302,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/HitLight.cpp
     Source/UI/Layout/FocusVisible.h
     Source/UI/Layout/FocusVisible.cpp
+    Source/UI/Layout/Suggested.h
+    Source/UI/Layout/Suggested.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -862,6 +864,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ShapedOutputRing.cpp
     Source/UI/Graph/ModuleComponent/ShapedOutputRing.h
     Source/UI/Graph/ModuleComponent/ModuleComponentShapedRing.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorKeyJacks.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorKeyJacks.h
     Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.cpp
     Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.h
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.cpp

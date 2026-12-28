@@ -182,14 +182,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every shard 0-7 exactly once (scripts/tests/ci-sanitizer-run-tests.test.sh checks it).
+        # Every shard 0-23 exactly once (scripts/tests/ci-sanitizer-run-tests.test.sh checks it).
         include:
         - part: 1
-          shards: "0 3 6"
+          shards: "0 3 6 9 12 15 18 21"
         - part: 2
-          shards: "1 4 7"
+          shards: "1 4 7 10 13 16 19 22"
         - part: 3
-          shards: "2 5"
+          shards: "2 5 8 11 14 17 20 23"
 
     steps:
     # The tests read fixtures from the checkout by absolute path, so it must be the same path as the build's.
@@ -219,5 +219,7 @@ jobs:
     - name: Run Tests
       env:
         SANITIZER_LABEL: TSAN
+        # A sanitized process never gives memory back: at 8 shards each grew to the runner's whole 16 GB.
+        SANITIZER_TEST_SHARDS: 24
         SANITIZER_SHARDS: ${{ matrix.shards }}
       run: bash scripts/ci-asan-run-tests.sh # no xvfb

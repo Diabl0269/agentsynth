@@ -8,6 +8,7 @@
 #include "UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h"
 
 namespace synth::ui {
@@ -66,10 +67,10 @@ const char* waveformSourceName(WaveformSource source) {
 // checking Fit to key needs to see that notes moved, and which way. `clipDrawn`, "Clip 1:80,10,160,50;...": every
 // clip's rectangle as drawn right now (x,y,width,height; it trails the clip's place while a snapped drag step or a
 // restore glides), and `clipGliding`: whether a clip glide runs. `selectedClips`, "Clip 1;Clip 2": the selected clips
-// by name in track order, and `keyboardClip`: the name of the keyboard-mode clip, empty when none. `copyDrag`: a
-// held clip drag is a copy now, `limitHint` the section-limit text beside the pointer (empty
-// when hidden), and `copyGhostFade` how far the copy ghosts are faded in (0 to 1), so a scenario can see Option flip a
-// held drag. `renderDrop`: "render" while a release would render onto the audio row, "blocked" when it cannot.
+// by name in track order, `keyboardClip`: the name of the keyboard-mode clip, empty when none, and `clipTip`: the tip
+// shown at a clip. `copyDrag`: a held clip drag is a copy now, `limitHint` the section-limit text beside the pointer
+// (empty when hidden), and `copyGhostFade` how far the copy ghosts are faded in (0 to 1), so a scenario can see Option
+// flip a held drag. `renderDrop`: "render" while a release would render onto the audio row, "blocked" when it cannot.
 void TimelineClipLaneArea::addTestModeProbe() {
     testModeProbe_ = std::make_unique<ClipPitchesProbe>([this](juce::DynamicObject& into) {
         juce::StringArray clips;
@@ -164,6 +165,7 @@ void TimelineClipLaneArea::addTestModeProbe() {
                         selected.add(clip.name);
         into.setProperty("selectedClips", selected.joinIntoString(";"));
         const auto* keyboard = doc_ != nullptr ? doc_->getClip(getKeyboardClip()) : nullptr;
+        into.setProperty("clipTip", fixes_->tipText());
         into.setProperty("keyboardClip", keyboard != nullptr ? keyboard->name : juce::String());
     });
     testModeProbe_->setBounds(0, 0, 1, 1);
