@@ -17,7 +17,7 @@ a filled accent dot; unselected points keep the curve's colour.
 | Shift, Cmd or Ctrl + click a point | Toggle it in the selection (never starts a drag) |
 | Drag a selected point | Move every selected point by the same beat delta (snapped like one point, the block stops with its first point at beat 0) and the same value delta (each value clamped on its own); one undo step |
 | Plain drag on empty space | Box select, replacing the selection; Shift/Cmd/Ctrl + drag adds to it |
-| Click empty space (no drag) | Clear the selection; double-click still adds a point |
+| Click empty space (no drag) | Clear the selection; the second press of a double-click adds a point, and holding it drags the point ([the add on the press](../control/point-editing.md#the-add-on-the-second-press)) |
 | Double-click a point | Remove just that point (the same path as Delete: one undo step, the next point takes the selection); never adds one |
 | Return | Open the value field on the cursor point to type its exact value ([the other ways in](automation.md#typing-a-points-value)) |
 | Escape | Clear the selection (the key is consumed only when something was selected) |

@@ -157,6 +157,14 @@ void LanePointGlide::startFades(std::vector<LaneBreakpoint> gone, std::vector<La
     enteringFrom_ = std::move(arrivedFrom);
 }
 
+void LanePointGlide::pointMoved(double beat, const LaneBreakpoint& to) {
+    for (auto* points : {&shown_, &entering_})
+        for (auto& p : *points)
+            if (p.beat == beat)
+                p = to;
+    std::sort(shown_.begin(), shown_.end(), [](const auto& a, const auto& b) { return a.beat < b.beat; });
+}
+
 float LanePointGlide::presence(double beat) const {
     if (!running_)
         return 1.0f;

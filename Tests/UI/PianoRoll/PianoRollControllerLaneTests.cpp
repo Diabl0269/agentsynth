@@ -1,6 +1,7 @@
 // The piano roll's controller lanes: picking a lane, drawing a curve in the strip with the real mouse handlers, one
 // undo step per gesture, the keys, and switching back to velocity.
 
+#include "../Layout/PointEditing/DoubleClickSequence.h"
 #include "PianoRollVelocityTestHelpers.h"
 #include "Timeline/ControllerLanes.h"
 
@@ -92,7 +93,7 @@ TEST(PianoRollControllerLaneTest, DrawingARampIsOneUndoStepAndUndoTakesItBack) {
 TEST(PianoRollControllerLaneTest, ADoubleClickAddsAPointAndTheEraserRemovesIt) {
     ControllerLaneFixture f;
     f.controller().showController(11);
-    f.curve().mouseDoubleClick(leftClick(f.curve(), f.at(2.0, 64)));
+    synth::ui::test::sendDoubleClick(f.curve(), f.at(2.0, 64));
     const auto* lane = f.clipLane(11);
     ASSERT_NE(lane, nullptr);
     ASSERT_EQ(lane->points.size(), 1u);
@@ -119,7 +120,7 @@ TEST(PianoRollControllerLaneTest, AnotherClipShowsItsOwnCurve) {
     const auto second = f.doc.addClip(trackId, 8.0, 8.0, "Second");
     f.controller().showController(1);
     f.open(second);
-    f.curve().mouseDoubleClick(leftClick(f.curve(), f.at(10.0, 30)));
+    synth::ui::test::sendDoubleClick(f.curve(), f.at(10.0, 30));
     ASSERT_NE(synth::findCcLane(f.doc.getClip(second)->ccLanes, 1), nullptr);
     EXPECT_NEAR(synth::findCcLane(f.doc.getClip(second)->ccLanes, 1)->points.front().beat, 2.0, 1e-6)
         << "stored from the clip's start";

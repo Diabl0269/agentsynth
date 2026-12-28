@@ -4,6 +4,7 @@
 // A driver never asserts: a probe reports what it saw and the matrix compares that with its expectations.
 #pragma once
 
+#include "DoubleClickSequence.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -124,22 +125,24 @@ public:
     virtual std::string dragToEdge() { return "the view cannot scroll"; }
 
     // ---- the mouse, the same for every editor ----
-    void press(juce::Point<float> p, int mods = 0) {
-        surface().mouseDown(event(p, juce::ModifierKeys::leftButtonModifier | mods, false, p));
+    /** `clicks` is JUCE's count: 2 for the second press of a double-click. */
+    void press(juce::Point<float> p, int mods = 0, int clicks = 1) {
+        surface().mouseDown(event(p, juce::ModifierKeys::leftButtonModifier | mods, false, p, clicks));
         anchor_ = p;
     }
     void dragTo(juce::Point<float> p, int mods = 0) {
         surface().mouseDrag(event(p, juce::ModifierKeys::leftButtonModifier | mods, true, anchor_));
     }
-    void release(juce::Point<float> p, int mods = 0) {
-        surface().mouseUp(event(p, juce::ModifierKeys::leftButtonModifier | mods, true, anchor_));
+    void release(juce::Point<float> p, int mods = 0, int clicks = 1, bool dragged = true) {
+        surface().mouseUp(event(p, juce::ModifierKeys::leftButtonModifier | mods, dragged, anchor_, clicks));
     }
     void click(juce::Point<float> p, int mods = 0) {
         press(p, mods);
         surface().mouseUp(event(p, juce::ModifierKeys::leftButtonModifier | mods, false, p));
     }
-    void doubleClick(juce::Point<float> p) {
-        surface().mouseDoubleClick(event(p, juce::ModifierKeys::leftButtonModifier, false, p));
+    void doubleClick(juce::Point<float> p) { synth::ui::test::sendDoubleClick(surface(), p); }
+    juce::MouseEvent clickEvent(juce::Point<float> p, int clicks) {
+        return event(p, juce::ModifierKeys::leftButtonModifier, false, p, clicks);
     }
     void rightPress(juce::Point<float> p) {
         surface().mouseDown(event(p, juce::ModifierKeys::rightButtonModifier, false, p));
@@ -174,11 +177,11 @@ public:
     }
 
 protected:
-    juce::MouseEvent event(juce::Point<float> p, int mods, bool dragged, juce::Point<float> anchor) {
+    juce::MouseEvent event(juce::Point<float> p, int mods, bool dragged, juce::Point<float> anchor, int clicks = 1) {
         auto& comp = surface();
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys(mods), 0.0f,
                                 0.0f, 0.0f, 0.0f, 0.0f, &comp, &comp, juce::Time::getCurrentTime(), anchor,
-                                juce::Time::getCurrentTime(), 1, dragged);
+                                juce::Time::getCurrentTime(), clicks, dragged);
     }
 
 private:

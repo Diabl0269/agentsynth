@@ -3,6 +3,7 @@
 // dragBendBy, addPointAt, removeNode, resetBend) AND the real mouse path (mouseDown/mouseDrag/
 // mouseUp/mouseDoubleClick) synthesised via juce::MouseEvent.
 
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "CurveEditorTestHelpers.h"
 #include <gtest/gtest.h>
 
@@ -260,7 +261,7 @@ TEST(CurveEditorInteractionTest, RealDoubleClickAddsAPointInFreeMode) {
     comp.setModel(buildFreeModel());
 
     // Empty space, far from every node and handle.
-    comp.mouseDoubleClick(curveDoubleClick(comp, {(float)kWidth * 0.75f, (float)kHeight * 0.1f}));
+    synth::ui::test::sendDoubleClick(comp, {(float)kWidth * 0.75f, (float)kHeight * 0.1f});
     EXPECT_EQ(comp.getModel().getNumNodes(), 4);
 }
 
@@ -276,7 +277,7 @@ TEST(CurveEditorInteractionTest, RealDoubleClickAddsNothingOnceTheCurveIsFull) {
     int gestures = 0;
     comp.onGestureStart = [&] { ++gestures; };
 
-    comp.mouseDoubleClick(curveDoubleClick(comp, {(float)kWidth * 0.5f, (float)kHeight * 0.1f})); // flat: no handles
+    synth::ui::test::sendDoubleClick(comp, {(float)kWidth * 0.5f, (float)kHeight * 0.1f}); // flat: no handles
 
     EXPECT_EQ(comp.getModel().getNumNodes(), CurveModel::kMaxNodes);
     EXPECT_EQ(gestures, 0) << "a refused add opens no undo gesture";
@@ -290,7 +291,7 @@ TEST(CurveEditorInteractionTest, RealDoubleClickOnANodeRemovesItInFreeMode) {
     const CurveEditorGeometry geometry(comp.getModel(), comp.plotBounds());
     const auto pos = geometry.nodePosition(1);
 
-    comp.mouseDoubleClick(curveDoubleClick(comp, pos));
+    synth::ui::test::sendDoubleClick(comp, pos);
     EXPECT_EQ(comp.getModel().getNumNodes(), 2);
 }
 
@@ -305,7 +306,7 @@ TEST(CurveEditorInteractionTest, RealDoubleClickOnABendHandleResetsIt) {
     const auto handle = geometry.bendHandlePosition(kDecaySeg);
     ASSERT_TRUE(handle.has_value());
 
-    comp.mouseDoubleClick(curveDoubleClick(comp, *handle));
+    synth::ui::test::sendDoubleClick(comp, *handle);
     EXPECT_FLOAT_EQ(comp.getModel().getBend(kDecaySeg), 0.0f);
 }
 

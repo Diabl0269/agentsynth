@@ -3,6 +3,7 @@
 // declared in EQCurveComponent.h.
 
 #include "EQCurveComponent.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
 
 #include "AppUndoManager.h"
 #include "EQBandKinds.h"
@@ -45,6 +46,7 @@ EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
     : eqModule(eq)
     , hold_(std::make_unique<HoldState>(*this))
     , glide_(std::make_unique<GlideState>(*this)) {
+    doubleClick_ = std::make_unique<synth::ui::DoubleClickPress>();
     hold_->hold.onFrame = [this] { applyKeyHold(); };
     hold_->hold.onEnd = [this] { endKeyHold(); };
     hold_->hold.speedFactor = [this](synth::ui::KeyAxis) {

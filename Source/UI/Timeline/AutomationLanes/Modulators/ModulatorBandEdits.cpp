@@ -120,11 +120,6 @@ void ModulatorBand::commitProxy() {
     reportSelection();
 }
 
-void ModulatorBand::createLaneWithPoint(double beat, double value) {
-    writeToRealDoc({{beat, value, 0.0f, static_cast<int>(synth::BreakpointCurve::Linear)}});
-    syncProxy();
-}
-
 // Everything the mutation touches is copied in: the doc notification it fires re-syncs the panel, and the
 // band must not be read from inside it. committing_ keeps refreshFromDoc() off the proxy while the doc is
 // between its mutations (the lane added but not yet filled).

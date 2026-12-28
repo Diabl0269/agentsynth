@@ -294,7 +294,7 @@ With a lane, every curve tool works as on any lane row. With no lane:
   the step opening on the first move). From that first move the cursor is the grabbing hand and a value bubble
   (the amount, "+50%") floats at the pointer, as when dragging an empty lane's flat line; both go on release, and **Esc** puts
   the value back and ends the drag; **Up/Down** nudge it by 1%, with **Shift** by 0.1% (fine steps), each its own step;
-  **double-click** creates the lane with one point at the snapped beat.
+  a **double-click** creates the lane with one point at the snapped beat (held on the second press, it drags first).
 - **Draw**: the editor takes the press, and the stroke creates the lane.
 
 **Hidden as a lane**: an amount lane whose attenuverter is in a routing into a lane in the doc is not drawn as

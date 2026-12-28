@@ -21,6 +21,7 @@ struct MorphNoteDot;
 
 namespace synth::ui {
 
+class DoubleClickPress;
 class MorphMapNotes;
 struct TweenColour;
 class PointerChip;
@@ -30,13 +31,13 @@ class ReorderFramePump;
  *  coordinates run 0..1 (x to the right, y downwards). It edits nothing itself; every change is reported
  *  through the callbacks, so the module card and the shape editor window drive it the same way.
  *
- *  Pointer: drag a dot to move it, drag the cursor to blend, double-click empty space to add a shape there,
- *  double-click a dot to delete it (one always stays), right-click a dot for Edit / Duplicate / Rename / Delete
- *  (a window that has no separate edit step hides Edit: `setEditItemShown`), right-click a slider to ask its owner
- *  for the slider's control menu (`onStripMenu`).
- *  A dot added or restored grows in and a removed one shrinks out, keyed by its name.
- *  Depth (3D, `set3D`): a third slider, Morph Z, fills from the bottom on the right edge; the plot gives up
- *  `kDepthInset` px of width for it. It sets the ring's depth, or the selected dot's while a dot is the selection
+ *  Pointer: drag a dot to move it, drag the cursor to blend, double-click empty space to add a shape there (on the
+ *  second press, held it drags), double-click a dot to delete it (one always stays), right-click a dot for Edit /
+ * Duplicate / Rename / Delete (a window that has no separate edit step hides Edit: `setEditItemShown`), right-click a
+ * slider to ask its owner for the slider's control menu (`onStripMenu`). A dot added or restored grows in and a removed
+ * one shrinks out, keyed by its name. Depth (3D, `set3D`): a third slider, Morph Z, fills from the bottom on the right
+ * edge; the plot gives up `kDepthInset` px of width for it. It sets the ring's depth, or the selected dot's while a dot
+ * is the selection
  *  (`depthTarget`). A dot's size and brightness follow its distance in depth from the ring. Page Up / Page Down step
  * the depth of a focused dot or the ring; the wheel does over the map in a window, and on a card only while one is
  * held.
@@ -213,7 +214,8 @@ public:
     std::function<void(Gesture)> onGestureEnd;
     std::function<void(float, float)> onCursorMoved;
     std::function<void(int, float, float)> onDotMoved;
-    /** A double-click on empty space, in map coordinates. The new dot's stop takes keyboard focus. */
+    /** The second press of a double-click on empty space, in map coordinates, between onGestureStart and onGestureEnd
+     *  of a Dot gesture that the press goes on with as a drag. The owner selects the new dot. */
     std::function<void(float, float)> onAddAt;
     /** The user chose this dot (click, focus). */
     std::function<void(int)> onSelect;
@@ -513,6 +515,8 @@ private:
     Gesture dragGesture_ = Gesture::Cursor;
     void endWheelGesture();
 
+    bool addDotOnPress(const juce::MouseEvent& e); // true when this press added a dot and holds it
+    std::unique_ptr<DoubleClickPress> doubleClick_;
     Drag drag_ = Drag::None;
     int dragIndex_ = -1;
     Axis dragAxis_ = Axis::None;

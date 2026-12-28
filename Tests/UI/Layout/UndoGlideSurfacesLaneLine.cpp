@@ -3,6 +3,7 @@
 // at the changed dot's x, so a cross-fade of two curves (the line never between them) fails the registry's glide
 // checks; the test below also checks every x of every frame and the dots that stay.
 #include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
+#include "PointEditing/DoubleClickSequence.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UndoGlideSurfaces.h"
@@ -39,7 +40,7 @@ public:
     void move() override {
         const juce::Point<float> at{probeX_, (float)editor_->valueToY(90.0)};
         if (add_) {
-            editor_->mouseDoubleClick(makeClickEvent(*editor_, at, automation_lanes_test::leftButton()));
+            synth::ui::test::sendDoubleClick(*editor_, at);
         } else {
             editor_->mouseDown(makeClickEvent(*editor_, at, automation_lanes_test::leftButton()));
             editor_->mouseUp(makeClickEvent(*editor_, at, automation_lanes_test::leftButton()));
@@ -184,7 +185,7 @@ TEST(LaneLineGlide, AJumpIsAVerticalStepAtItsLeftPointThroughAGlide) {
         << "flat at the end value";
 
     const juce::Point<float> at{midX, (float)editor->valueToY(40.0)};
-    editor->mouseDoubleClick(makeClickEvent(*editor, at, automation_lanes_test::leftButton()));
+    synth::ui::test::sendDoubleClick(*editor, at);
     editor->laneDocChanged();
     auto& glide = editor->getPointGlideForTest();
     ASSERT_TRUE(glide.isRunning());

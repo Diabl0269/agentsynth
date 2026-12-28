@@ -3,6 +3,7 @@
 // the verbs that act on it. Real events on the real panel's children.
 
 #include "../../../ShortcutDisplayText.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "AutomationLanesTestFixture.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
@@ -712,7 +713,7 @@ TEST(AutomationLanesShapeTest, StampedPointsAreOrdinaryPoints) {
 
     // A double-click adds one.
     const juce::Point<float> empty{f.xAt(3.0), f.yAt(50.0)};
-    f.editor->mouseDoubleClick(makeClickEvent(*f.editor, empty, leftButton()));
+    synth::ui::test::sendDoubleClick(*f.editor, empty);
     EXPECT_EQ(f.theLane().points.size(), 6u);
 
     // The eraser removes one.
