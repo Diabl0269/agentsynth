@@ -171,7 +171,7 @@ TEST_F(EqTrackList, SpaceEscapeAndShortcutsAreLeftToTheWindow) {
 
 TEST_F(EqTrackList, APressOnARowWithEitherButtonMovesTheCursorThere) {
     const auto pressOn = [](juce::Component& target, juce::ModifierKeys mods) {
-        target.mouseDown(makeTimelineMouseEvent(target, {4.0f, 4.0f}, mods));
+        target.mouseDown(makeClickEvent(target, {4.0f, 4.0f}, mods));
     };
     pressOn(row("Kick").getNameButton(), juce::ModifierKeys::leftButtonModifier);
     EXPECT_EQ(list->getCursor(), "Kick");
