@@ -8,6 +8,7 @@
 #include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
+#include "UI/Theme/IconGlyphs.h"
 #include "UI/Timeline/SongKeyField.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
@@ -105,7 +106,7 @@ public:
     // and an engaged record button drawn in a theme's accent (cyan, green, magenta…) stops reading
     // as "armed" at all. Themes may not override it: this is the one colour on the bar that is not
     // a theme token. Every other lit glyph still uses theme.colors.accent.
-    static constexpr juce::uint32 kRecordRedArgb = 0xFFE53935;
+    static constexpr juce::uint32 kRecordRedArgb = synth::theme::kRecordRedArgb;
 
     // Metronome + count-in. Non-owning; may be null (tests, or before MainComponent finishes
     // wiring) — the button click is then inert, matching setTransport's null contract. Whichever of
@@ -125,7 +126,7 @@ public:
     // either-order way. openMetronomeOptions() grows the options popover out of the metronome button (a second call
     // closes it); the metronome button's corner press and hold, the right-click menu and the Metronome Options action
     // all call it.
-    void openMetronomeOptions();
+    void openMetronomeOptions(juce::Component* otherAnchor = nullptr);
     void setMetronomeOptions(const MetronomeOptions& options);
     const MetronomeOptions& getMetronomeOptions() const noexcept;
     /** The open popover's content (a MetronomeOptionsPanel), or null. */
@@ -285,6 +286,20 @@ public:
 
     void mouseDown(const juce::MouseEvent& event) override;
 
+    /** The right-click menu of the button bound to `actionId`, for that button or for `anchor`, another surface's
+     *  button for the same action (the metronome options then grow from it). Nothing for an unknown id. */
+    void showActionMenu(const juce::String& actionId, juce::Component& anchor);
+
+    /** What another surface draws over its own button for `actionId`. refreshMidiLearnBadges() is what
+     *  updateFromTransport() runs; a surface that shows while the timeline is closed calls it itself. */
+    struct MidiLearnState {
+        juce::String label; // empty when unmapped
+        bool armed = false;
+        double armedSinceMs = 0.0;
+    };
+    MidiLearnState getMidiLearnState(const juce::String& actionId) const;
+    void refreshMidiLearnBadges();
+
 private:
     // One of the five transport buttons: a neutral ToolbarButton that draws its own Path glyph, picked by the action it
     // triggers and by getToggleState() (play or stop, an outlined or a filled record dot). Lit it is the accent, the
@@ -326,7 +341,6 @@ private:
     };
 
     // ---- MIDI Learn private helpers -- see the public section above for the wiring -------------
-    void refreshMidiLearnBadges();
     /** Mirrors MixerColumnComponent::repaintArmedMidiLearnOutline -- called from
      *  updateFromTransport()'s existing 10 Hz poll so the breathing outline actually animates. */
     void repaintArmedMidiLearnOutline();

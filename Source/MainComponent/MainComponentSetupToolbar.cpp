@@ -5,6 +5,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
@@ -467,6 +468,9 @@ void MainComponent::assembleToolbar() {
                          {&bottomDock.getMixerPanel().getSidePaneButton(), "toggleSidePane"},
                          {&timelinePanel.getSidePaneButton(), "toggleSidePane"},
                          {&statusBar.getTransportButton(), "togglePlayback"},
+                         {&statusBar.getRecordButton(), "transportRecord"},
+                         {&statusBar.getLoopButton(), "transportToggleLoop"},
+                         {&statusBar.getMetronomeButton(), "transportToggleMetronome"},
                          {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
                          {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
                          {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
@@ -509,6 +513,8 @@ void MainComponent::wireStatusBar() {
         else
             transport.play();
     };
+
+    MainComponentStatusBarTransport::wire(*this);
 
     // One unconditional icon/text pass at startup (subsequent calls only fire on narrow-mode flips).
     applyToolbarIcons();

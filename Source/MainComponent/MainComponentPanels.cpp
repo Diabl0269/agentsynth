@@ -5,6 +5,7 @@
 // sibling MainComponent*.cpp units next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
 #include "ShortcutManager/AppCommands.h"
@@ -546,6 +547,7 @@ void MainComponent::applyToolbarIcons() {
     bottomDock.refreshShortcutTexts();
 
     refreshLibraryToggleTooltip();
+    MainComponentStatusBarTransport::refreshTooltips(*this);
 }
 
 // ---- Timeline panel height (user-resizable, persisted) ----

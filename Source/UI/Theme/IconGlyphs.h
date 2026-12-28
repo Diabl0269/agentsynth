@@ -4,6 +4,10 @@
 
 namespace synth::theme {
 
+// Record red, and deliberately theme-independent: a hardware record LED is red on every desk, and an engaged record
+// button drawn in a theme's accent stops reading as "armed". Shared by the timeline and the status bar.
+inline constexpr juce::uint32 kRecordRedArgb = 0xFFE53935;
+
 // The glyphs drawn as plain paths instead of IconLibrary SVGs, so they render the same in the
 // headless test build (where the embedded SVGs are null). They are the glyph set of
 // synth::ui::IconButton; IconLibrary stays the home of every other icon.

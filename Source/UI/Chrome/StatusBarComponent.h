@@ -1,8 +1,12 @@
 #pragma once
 
 #include "UI/Layout/IconButton.h"
+#include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/Layout/UIAnimation.h"
+#include <array>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 // StatusBarComponent  (docs/layout/chrome.md#status-bar)
 // Bottom chrome strip: patch name, CPU %, voice count, transport cluster, master-mute button.
@@ -18,27 +22,69 @@
 // fades in over 160 ms and out over 110 ms (80 ms plain fade under Reduce Motion), cross-fading with
 // the normal text; with the bar off screen, or Animations Off, the final state lands at once.
 //
-// Transport cluster: a play/stop glyph button + a "bar.beat.ticks   BPM" readout, ALWAYS visible
-// regardless of the timeline panel's visibility — before this, play/stop/position only existed
-// inside TimelineTransportBar, a child of the (often-hidden) timeline panel. Fed by
-// updateTransport() from MainComponent::timerCallback's existing unconditional transport poll; see
-// that method's comment. This class lives in Core, which cannot depend on AppUI (where
-// TimelineTransportBar and its formatBarBeat() helper live), so updateTransport() takes an
-// already-formatted position string rather than formatting one itself.
+// Transport cluster: Play, Record, Loop and Metronome buttons (the timeline bar's order) and a
+// "bar.beat.ticks   BPM" readout, ALWAYS visible regardless of the timeline panel's visibility. Fed by
+// updateTransport() and updateTransportSwitches() from MainComponent's unconditional transport poll; the buttons
+// never set their own state. This class lives in Core, which cannot depend on AppUI, so the position arrives already
+// formatted and menus, MIDI badges and the Tab key binding arrive through the hooks below.
+// When the window narrows the round-trip reading leaves first, then the position readout; the buttons stay.
 // Tooltips: the patch/CPU/round-trip/transport segments are PAINTED TEXT, not child components, so
 // there is nothing for juce::TooltipWindow to hit-test individually. StatusBarComponent is instead
 // itself a juce::TooltipClient — MainComponent already owns the app's one shared
 // juce::TooltipWindow (docs/layout/theming.md's "TooltipWindow" entry), which finds any TooltipClient
 // is the exact component under the mouse (juce::TooltipWindow::getTipFor() does not walk up
 // parents — see juce_TooltipWindow.cpp), which is true here for the painted segments since no
-// child covers that area. Hovering the masterMuteButton_/transportButton_ children instead reaches
+// child covers that area. Hovering a child button instead reaches
 // their own tooltip text (both are juce::Buttons) — getTooltip() is never even called there.
 class StatusBarComponent
     : public juce::Component
     , public juce::TooltipClient
     , private juce::Timer {
 public:
+    static constexpr int kTransportButtonCount = 4;
+    static constexpr int kTransportButtonSize = 20;
+    static constexpr int kTransportButtonPitch = 22;
+
+    /** Where the right-hand readings and the transport cluster rest at a given width. */
+    struct Geometry {
+        bool roundTrip = true;
+        bool readout = true;
+        int buttonsX = 0;
+        juce::Rectangle<int> roundTripBounds, readoutBounds;
+        std::array<juce::Rectangle<int>, kTransportButtonCount> buttons;
+    };
+    static Geometry geometryFor(int width, int height);
+
+    /** The MIDI action id of each cluster button, left to right. */
+    static const std::array<const char*, kTransportButtonCount>& transportActionIds();
+
     StatusBarComponent();
+
+    /** Lights Record (red), Loop and Metronome; gated, so an unchanged call repaints nothing. */
+    void updateTransportSwitches(bool recording, bool looping, bool metronomeOn);
+
+    /** A right-click on one of the four transport buttons. */
+    std::function<void(const juce::String& actionId, juce::Component& button)> onTransportContextMenu;
+    /** Drawn over each transport button (MIDI mapped dot, armed outline). */
+    std::function<void(juce::Graphics&, const juce::String& actionId, juce::Rectangle<int> bounds)>
+        paintTransportOverlay;
+    /** Reads the app's bound Tab / Shift+Tab (true forward, false back); unset means no walk. */
+    std::function<std::optional<bool>(const juce::KeyPress&)> readTabKey;
+
+    /** The button for a transport action id, or null. */
+    juce::Button* getTransportButtonFor(const juce::String& actionId);
+    /** The button's MIDI state as of the last poll: repaints it on a change and on every call while armed (the
+     *  outline breathes). Returns whether the mapping label changed. */
+    bool updateTransportMark(const juce::String& actionId, const juce::String& midiLabel, bool armed);
+
+    /** The keyboard stops, left to right: the four transport buttons, then master mute. */
+    std::array<juce::Button*, kTransportButtonCount + 1> getKeyboardStops();
+    /** Where a step along the stops from `current` lands, or null past either end. */
+    juce::Button* stepTarget(const juce::Component* current, bool forward);
+
+    bool keyPressed(const juce::KeyPress& key) override;
+    void focusGained(juce::Component::FocusChangeType cause) override;
+    void paintOverChildren(juce::Graphics& g) override;
 
     // Called at ~5 Hz from MainComponent::timerCallback (via every-other tick guard).
     // Gated: only repaints if any value changed by a visible amount.
@@ -101,6 +147,9 @@ public:
     // wires onClick to the same TransportService play()/stop() calls the timeline transport bar
     // uses.
     juce::Button& getTransportButton() noexcept { return transportButton_; }
+    juce::Button& getRecordButton() noexcept { return recordButton_; }
+    juce::Button& getLoopButton() noexcept { return loopButton_; }
+    juce::Button& getMetronomeButton() noexcept { return metronomeButton_; }
 
     // Test-only: the currently-displayed transient message ("" when none is active). Production
     // code never reads this back — showMessage() is fire-and-forget.
@@ -128,11 +177,16 @@ public:
     const juce::String& getTransportDisplayTextForTest() const noexcept { return transportDisplayText_; }
     int getTransportRepaintCountForTest() const noexcept { return transportRepaintCount_; }
 
-    // Test-only: whether the transport cluster currently fits before the voice-count slot (the
-    // cramped-width drop, computed in resized() — see its comment). Unlike the round-trip TEXT, the
-    // play/stop button is a live child component, so resized() has to actually hide it, not just
-    // skip drawing over it.
-    bool isTransportClusterVisibleForTest() const noexcept { return transportClusterFits_; }
+    // Test-only: whether the position readout has room at this width, where the cluster is drawn now (mid-slide
+    // differs from its resting place), how far the two readings have faded in, and a hand step of a running fold.
+    bool isReadoutShownForTest() const noexcept { return geometry_.readout; }
+    int getClusterXForTest() const noexcept { return transportButton_.getX(); }
+    float getRoundTripAlphaForTest() const noexcept { return roundTripAlpha_; }
+    float getReadoutAlphaForTest() const noexcept { return readoutAlpha_; }
+    void stepFoldForTest(float t);
+    bool isFoldingForTest() const noexcept { return foldMotion_.isRunning(); }
+    /** Where the current message is painted from. */
+    int getMessageXForTest() const { return messageBounds(displayedMessage_).getX(); }
 
     // --- Static format helpers (headless-testable, no JUCE GUI deps) ---
     // formatCpu: 0.756f -> "75.6%"
@@ -195,7 +249,43 @@ private:
     juce::String roundTripText_;
     int roundTripRepaintCount_{0};
 
-    synth::ui::IconButton transportButton_{"statusBarTransportPlayStop", synth::theme::Glyph::Play}; // Stop while on
+    // An IconButton that reports a right-click instead of pressing on it (the Core twin of MidiLearnMenu.h's
+    // RightClickSafeButton, which lives in AppUI).
+    class TransportButton : public synth::ui::IconButton {
+    public:
+        using synth::ui::IconButton::IconButton;
+        std::function<void()> onPopupClick;
+        void mouseDown(const juce::MouseEvent& e) override;
+        void mouseUp(const juce::MouseEvent& e) override;
+    };
+
+    TransportButton transportButton_{"statusBarTransportPlayStop", synth::theme::Glyph::Play}; // Stop while on
+    TransportButton recordButton_{"statusBarTransportRecord", synth::theme::Glyph::RecordIdle};
+    TransportButton loopButton_{"statusBarTransportLoop", synth::theme::Glyph::Loop};
+    TransportButton metronomeButton_{"statusBarTransportMetronome", synth::theme::Glyph::Metronome};
+    void setUpTransportButton(TransportButton& button, int index, const juce::String& title);
+
+    struct Mark {
+        juce::String label;
+        bool armed = false;
+    };
+    std::array<Mark, kTransportButtonCount> marks_;
+
+    // The fold: where the cluster is drawn and how far each reading has faded in. geometry_ is where they are
+    // going; the drawn values follow it on foldMotion_.
+    Geometry geometry_;
+    float clusterX_ = 0.0f;
+    float roundTripAlpha_ = 1.0f;
+    float readoutAlpha_ = 1.0f;
+    float foldFromX_ = 0.0f, foldFromRoundTrip_ = 1.0f, foldFromReadout_ = 1.0f;
+    bool slides_ = true;
+    bool laidOut_ = false;
+    synth::ui::AnimationDriver foldMotion_;
+    void startFold();
+    void applyFold(float t);
+    void landFold();
+    void placeTransportButtons();
+    juce::Rectangle<int> messageBounds(const juce::String& message) const;
 
     // Transport cluster state, written by updateTransport(), read by paint()/resized().
     bool transportPlaying_{false};
@@ -203,9 +293,9 @@ private:
     juce::String transportPositionText_;
     double transportBpm_{0.0};
     int transportRepaintCount_{0};
-    bool transportClusterFits_{true};
 
-    juce::DrawableButton masterMuteButton_{"MasterMute", juce::DrawableButton::ImageFitted};
+    synth::ui::SpaceClaimingButton<juce::DrawableButton> masterMuteButton_{"MasterMute",
+                                                                           juce::DrawableButton::ImageFitted};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(StatusBarComponent)
 };
