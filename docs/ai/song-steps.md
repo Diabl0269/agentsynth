@@ -51,8 +51,8 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 - `BUILD_IN_PROGRESS` (409, this plan is already being built): the card shows the server's sentence, nothing was
   charged, and `Build again` asks once more.
 - An `error` line: the card shows what failed, and that the uses came back when the line says `refunded`. A stream that
-  ends without a last line (the connection dropped) returns no uses: to the server that is the app leaving, the same as
-  a cancel, so the card says what failed and nothing about uses coming back.
+  ends without a last line (the connection dropped) is the app leaving to the server, the same as a cancel, so it is
+  charged by the steps begun; the card says what failed and names no uses coming back.
 - Cancel (the card's button, the input row's Cancel, Escape) closes the stream; the server aborts the remaining calls.
   A cancelled build is charged by how far it got (BAC335): the `steps` line and each `running` step line carry `spent`,
   the uses a Cancel costs from then on, and the card names the last one received (the plan's price when none was sent).

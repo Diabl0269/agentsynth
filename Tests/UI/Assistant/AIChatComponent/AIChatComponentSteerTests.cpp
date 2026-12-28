@@ -279,7 +279,7 @@ TEST_F(AIChatComponentTest, SteerAFailedChangeGivesTheFirstSongAndSaysWhatHappen
         rig.settle();
         EXPECT_EQ(rig.session()->phase, Phase::building) << "the first song goes on";
         EXPECT_EQ(rig.offer().message, juce::String("The change could not be made. ") +
-                                           (refunded ? "Its uses were returned. " : "Its uses are not returned. ") +
+                                           (refunded ? "Its uses were returned. " : "It used 2 uses. ") +
                                            "The song goes on as planned.");
         rig.provider->line(R"({"type":"step","id":"track:Kit","status":"running"})");
         rig.settle();
