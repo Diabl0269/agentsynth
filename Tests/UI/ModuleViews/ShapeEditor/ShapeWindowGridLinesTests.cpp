@@ -3,6 +3,7 @@
 // pointer lighting up with its name.
 #include "../../../TestSettingsHelpers.h"
 #include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGridRows.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"

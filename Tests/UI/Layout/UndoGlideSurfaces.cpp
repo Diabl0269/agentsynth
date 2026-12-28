@@ -1,5 +1,6 @@
 // UndoGlideSurfaces.cpp -- the registry of undoable move surfaces and the fixtures of the ones that need little setup.
 #include "UndoGlideSurfaces.h"
+#include "../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "../Timeline/TimelineClipLane/TimelineClipLaneTestFixture.h"

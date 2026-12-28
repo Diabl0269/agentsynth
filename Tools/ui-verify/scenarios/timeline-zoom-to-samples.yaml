@@ -1,6 +1,6 @@
 # Zooming the timeline into an audio clip stopped far short of single samples.
 # What a user does: opens a project with an audio clip, keeps Cmd+scrolling over it until the wave is a line with a dot
-# on every sample and the ruler counts samples inside the beat, then scrolls back out. The probe `waveformSource` says
+# on every sample and the ruler counts single ticks inside the beat, then scrolls back out. The probe `waveformSource` says
 # what the wave was drawn from: `peaks`, `samples` (exact columns) or `line` (the sample line).
 record: true
 motion: true

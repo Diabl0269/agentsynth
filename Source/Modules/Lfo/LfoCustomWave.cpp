@@ -1,5 +1,7 @@
 #include "LfoCustomWave.h"
 #include "Modules/Envelope/EnvelopeGenerator.h"
+#include "Modules/Shapes/CurveSimplify.h"
+#include "SmoothCurve.h"
 #include <algorithm>
 #include <cmath>
 
@@ -53,6 +55,7 @@ void LfoCustomWave::apply(Tool tool) {
             const Point& src = points[(size_t)(n - 1 - i)];
             reversed[(size_t)i].x = 1.0f - src.x;
             reversed[(size_t)i].y = src.y;
+            reversed[(size_t)i].smooth = src.smooth;
         }
         // Bend belongs to the OUTGOING segment. After reversal, new segment k (between new points
         // k and k+1) is the mirror of old segment (n-2-k) (between old points (n-2-k) and
@@ -68,8 +71,10 @@ void LfoCustomWave::apply(Tool tool) {
     }
 
     case Tool::Straighten:
-        for (auto& p : points)
+        for (auto& p : points) {
             p.bend = 0.0f;
+            p.smooth = false;
+        }
         break;
 
     case Tool::Clear:
@@ -85,7 +90,7 @@ bool LfoCustomWave::operator==(const LfoCustomWave& other) const {
     for (size_t i = 0; i < points.size(); ++i) {
         const auto& a = points[i];
         const auto& b = other.points[i];
-        if (a.x != b.x || a.y != b.y || a.bend != b.bend)
+        if (a.x != b.x || a.y != b.y || a.bend != b.bend || a.smooth != b.smooth)
             return false;
     }
     return true;
@@ -103,6 +108,8 @@ juce::var LfoCustomWave::toVar() const {
         po->setProperty("x", (double)p.x);
         po->setProperty("y", (double)p.y);
         po->setProperty("bend", (double)p.bend);
+        if (p.smooth)
+            po->setProperty("smooth", true);
         pts.add(juce::var(po));
     }
     obj->setProperty("points", juce::var(pts));
@@ -152,6 +159,7 @@ LfoCustomWave LfoCustomWave::fromVar(const juce::var& v, int maxPoints) {
         p.y = (float)(double)yv;
         const juce::var bv = po->getProperty("bend");
         p.bend = isFiniteNumericVar(bv) ? (float)(double)bv : 0.0f; // rule 5: missing/non-finite -> 0
+        p.smooth = po->getProperty("smooth").isBool() && (bool)po->getProperty("smooth");
         wave.points.push_back(p);
     }
 
@@ -185,6 +193,50 @@ void LfoCustomWave::sanitise(int maxPoints) {
     points.front().x = 0.0f;
     points.back().x = 1.0f;
     points.back().bend = 0.0f;
+    points.front().smooth = points.back().smooth = false;
+    for (size_t i = 0; i + 1 < points.size(); ++i)
+        if (points[i].smooth || points[i + 1].smooth)
+            points[i].bend = 0.0f;
+}
+
+bool LfoCustomWave::hasSmoothPoints() const {
+    return std::any_of(points.begin(), points.end(), [](const Point& p) { return p.smooth; });
+}
+
+// The more curved stretches there are, the fewer points each gets, so the result always fits.
+LfoCustomWave LfoCustomWave::asStraightLines() const {
+    constexpr int kSteps = 32;
+    const int count = (int)points.size();
+    const auto at = [this](int i) -> const Point& { return points[(size_t)i]; };
+    LfoCustomWave out;
+    for (float tolerance = 0.004f;; tolerance *= 1.5f) {
+        out.points.clear();
+        for (int i = 0; i < count; ++i) {
+            const auto& a = at(i);
+            out.points.push_back({a.x, a.y});
+            if (i + 1 == count || at(i + 1).x <= a.x || !(a.bend != 0.0f || a.smooth || at(i + 1).smooth))
+                continue;
+            const auto& b = at(i + 1);
+            const bool smooth = a.smooth || b.smooth;
+            const auto slopes = smooth ? stretchSlopes(i, count, at) : StretchSlopes{};
+            std::vector<float> values;
+            for (int k = 0; k <= kSteps; ++k) {
+                const double along = (double)k / kSteps;
+                const float rise =
+                    smooth ? (float)slopes.riseAt(along) : EnvelopeGenerator::shape((float)along, a.bend);
+                values.push_back(a.y + (b.y - a.y) * rise);
+            }
+            std::set<int> chosen{0, kSteps};
+            shapes::addPointsWhereLinesMiss(chosen, values, kSteps, tolerance);
+            for (const int k : chosen)
+                if (k > 0 && k < kSteps)
+                    out.points.push_back({a.x + (b.x - a.x) * (float)k / (float)kSteps, values[(size_t)k]});
+        }
+        if ((int)out.points.size() <= kMaxPoints || tolerance > 1.0f)
+            break;
+    }
+    out.sanitise();
+    return out;
 }
 
 float LfoCustomWave::evaluate(float phase) const {
@@ -200,7 +252,11 @@ float LfoCustomWave::evaluate(float phase) const {
                       // (right-continuity at a step)
         if (phase >= x0 && phase < x1) {
             const float t = (phase - x0) / (x1 - x0);
-            const float shaped = EnvelopeGenerator::shape(t, points[(size_t)i].bend);
+            const bool smooth = points[(size_t)i].smooth || points[(size_t)i + 1].smooth;
+            const float shaped =
+                smooth ? (float)stretchSlopes(i, n, [this](int k) -> const Point& { return points[(size_t)k]; })
+                             .riseAt((double)t)
+                       : EnvelopeGenerator::shape(t, points[(size_t)i].bend);
             return points[(size_t)i].y + (points[(size_t)i + 1].y - points[(size_t)i].y) * shaped;
         }
     }

@@ -8,6 +8,7 @@
 #include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -74,7 +75,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , morphYChannel_(morphYChannel)
     , morphZChannel_(morphZChannel)
     , editButtonOwned_(std::make_unique<EditShapesButton>("Edit shapes"))
-    , editButton_(*editButtonOwned_) {
+    , editButton_(*editButtonOwned_)
+    , curveViewOwned_(std::make_unique<ShapeDropCurveEditor>())
+    , curveView_(*curveViewOwned_) {
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     controller_->onEdit = [this](int index) { openEditor(index); };
     controller_->onChanged = [this] {

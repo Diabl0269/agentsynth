@@ -5,6 +5,7 @@
 // reaches the main window.
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 class ShortcutManager;
 
@@ -28,6 +29,15 @@ std::function<bool(const juce::KeyPress&)> makeAppShortcutRelay(juce::Component*
 /** The app's shortcut table as `anchor` (the canvas, a card on it or a main-window panel) sees it; null when none is
  *  reachable. */
 const ShortcutManager* shortcutsReachableFrom(juce::Component* anchor);
+
+/** Undo or redo, for a window with a history of its own; nothing for any other key. With no table (`shortcuts` null)
+ *  the defaults Cmd+Z and Cmd+Shift+Z stand. */
+enum class HistoryKey { undo, redo };
+std::optional<HistoryKey> historyKeyFor(const ShortcutManager* shortcuts, const juce::KeyPress& key);
+
+/** True when `key` opens the focused item's right-click menu, for a window that has its own; Shift+F10 with no table.
+ */
+bool isMenuKeyFrom(juce::Component* anchor, const juce::KeyPress& key);
 
 /** The Snap key of a tool window with a Snap button: the app's "timelineSnapToggle" binding (J by default, and a
  *  rebind follows), looked up through the anchor the window was opened from. With no table reachable (a window in a

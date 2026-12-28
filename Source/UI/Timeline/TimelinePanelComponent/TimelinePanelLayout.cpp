@@ -697,21 +697,27 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
                                           synth::ui::gridLevelIsReadable(division, viewState_.pixelsPerBeat);
 
         // Past the default ceiling the view holds less than a beat or two, so the grid follows the ruler's fine ticks.
-        std::vector<synth::ui::FineTick> fineTicks;
-        if (transport != nullptr) {
-            const auto snap = transport->getPositionSnapshot();
-            synth::ui::forEachFineTick(transport->getTempoMap(), viewState_.pixelsPerBeat, snap.sampleRate, startBeat,
-                                       endBeat, [&](const auto& tick, const auto&) { fineTicks.push_back(tick); });
-        }
+        const auto paintFineLines = [&](synth::ui::TimeDisplayMode mode, juce::Colour colour) {
+            if (transport == nullptr || colour.isTransparent())
+                return;
+            g.setColour(colour);
+            synth::ui::forEachFineTick(
+                transport->getTempoMap(), mode, viewState_.pixelsPerBeat, beatsPerBar, startBeat, endBeat,
+                [&](const auto& tick, const auto&) {
+                    if (!tick.onLine)
+                        g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)),
+                                           (float)top, (float)bottom);
+                });
+        };
 
         const auto barColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, border, bg);
         const auto beatColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Beat, border, bg);
         const auto subColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Subdivision, border, bg);
 
-        g.setColour(subColour.withMultipliedAlpha(kFineGridLineAlpha));
-        for (const auto& tick : fineTicks)
-            g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)), (float)top,
-                               (float)bottom);
+        const auto units = ruler_.getUnitMix();
+        const auto fineColour = subColour.withMultipliedAlpha(kFineGridLineAlpha);
+        paintFineLines(synth::ui::TimeDisplayMode::Bars, fineColour.withMultipliedAlpha(units.musical));
+        paintFineLines(synth::ui::TimeDisplayMode::Time, fineColour.withMultipliedAlpha(units.time()));
 
         synth::forEachBar(
             viewState_.meter, beatsPerBar, startBeat, endBeat, [&](std::int64_t, double barBeat, double barLength) {

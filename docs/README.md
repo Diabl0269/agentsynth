@@ -74,7 +74,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/insert-motion.md`](layout/insert-motion.md) — the dragged module's ghost sliding to a gap, a cable splitting around an inserted module and joining over a deleted one, and outlines that follow the card's corners
 - [`docs/layout/duplicate-motion.md`](layout/duplicate-motion.md) — a duplicated track's row, mixer strip and canvas macro coming out of the original (and back on undo): the from-source plan variant, timings, Reduce Motion
 - [`docs/layout/draw-count-glide.md`](layout/draw-count-glide.md) — a Draw preview easing between cycle counts (shape window pen, timeline lane Draw box): `DrawCountGlide`, gating, guard
-- [`docs/layout/shape-formula.md`](layout/shape-formula.md) — shape formulas: the maths a formula may use, the formula box, and what it does on a lane, an LFO and a Wavetable
+- [`docs/layout/shape-formula.md`](layout/shape-formula.md) — shapes you draw or type: the maths a formula may use, how a drawing gets its formula, the "Draw or type" box and its big editor, and where it opens
 - [`docs/layout/visualizers.md`](layout/visualizers.md) — in-card signal displays and editors (frequency response, EQ curve, scope, threshold meter, wavetable, curve editor)
 - [`docs/layout/theming.md`](layout/theming.md) — the token reference (colours, metrics, typography, treatment), the font limitation, reload, themed widgets
 - [`docs/layout/theme-authoring.md`](layout/theme-authoring.md) — the `*.gtheme.json` schema, a worked example, and what each treatment parameter does
@@ -190,6 +190,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/knowledge.md`](ai/knowledge.md) — Knowledge: the short notes sent with each request (`tasteProfile`), reach and source, the card, the per-song switch, storage and undo
 - [`docs/ai/history.md`](ai/history.md) — server-side and local conversation history, retention, the history panel
 - [`docs/ai/mcp-server.md`](ai/mcp-server.md) — the opt-in local agent server (MCP): connecting Claude Code, the four patch tools, the loopback/Origin/token gate
+- [`docs/ai/command-line.md`](ai/command-line.md) — `agent-synth`, the command line client of that server: commands, exit codes, getting it on PATH on each system
 - [`docs/ai/feedback.md`](ai/feedback.md) — patch thumbs and their sync, general feedback, opt-in prompt collection
 
 ## Development: testing, CI & distribution

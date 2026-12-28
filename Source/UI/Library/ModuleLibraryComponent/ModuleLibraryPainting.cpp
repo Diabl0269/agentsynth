@@ -245,7 +245,7 @@ void ModuleLibraryComponent::paint(juce::Graphics& g) {
         // `rows` rather than folding into the switch above, so it applies uniformly to every row
         // kind (including Header/SubHeader, which `continue` out of that switch early) without
         // threading an extra branch through each one.
-        if (keyboardFocusedIndex >= 0 && synth::ui::focusMarksShown()) {
+        if (keyboardFocusedIndex >= 0 && hasKeyboardFocus(true) && synth::ui::focusMarksShown()) {
             for (const auto& row : rows) {
                 if (row.entryIndex != keyboardFocusedIndex)
                     continue;

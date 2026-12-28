@@ -93,9 +93,7 @@ public:
     /** Raw channel carrying jack `jack`'s CV, for the current voice mode. */
     static constexpr int modCVChannelFor(int jack, bool poly) { return poly ? (kPolyModCVBase + jack - 1) : jack; }
 
-    // -------------------------------------------------------------------------
     // Warp / voicing / import modes
-    // -------------------------------------------------------------------------
     /** Table-read warps, applied between mip selection and output.
         `Off` must stay index 0 so an old preset without the parameter defaults to no warp. */
     enum class Warp { Off = 0, Sync, BendPlus, BendMinus, PWM, Asym, Flip, Mirror, Quantize, Remap, Formant, Count };
@@ -138,9 +136,7 @@ public:
         }
     }
 
-    // -------------------------------------------------------------------------
     // Table geometry
-    // -------------------------------------------------------------------------
     // Forwards to WavetableTableBuilder.h, so WavetableOscillatorModule::X call sites keep compiling.
     static constexpr int kFrameSize = wavetable::kFrameSize;
     static constexpr int kMaxFrames = 64;             // frames retained from a loaded file
@@ -160,6 +156,9 @@ public:
     using TablePtr = wavetable::TablePtr;
     using TableBuilder = wavetable::TableBuilder;
 
+    /** The tables of the Table choice, made on first use. */
+    static const std::array<TablePtr, kNumBuiltIns>& builtInTables();
+
     WavetableOscillatorModule();
     ~WavetableOscillatorModule() override;
 
@@ -174,9 +173,7 @@ public:
     /** MIDI notes this module received itself and holds, shown ~200 ms so a short note counts. */
     int displayVoiceCount() const noexcept override { return voiceCountLatch.value(); }
 
-    // -------------------------------------------------------------------------
     // Ports / modulation
-    // -------------------------------------------------------------------------
     /** Jack labels, indexed by the Jack enum. */
     static const juce::String* jackLabels();
     static const juce::String* jackParamIds();
@@ -210,9 +207,7 @@ public:
 
     bool isAutoPromotableModTarget(int dstChannel) const override;
 
-    // -------------------------------------------------------------------------
     // State (adds the loaded wavetable path on top of the base parameter dump)
-    // -------------------------------------------------------------------------
     void getStateInformation(juce::MemoryBlock& destData) override;
 
     // Non-parameter state that must survive a graph rebuild (undo/redo, preset save/load).
@@ -227,9 +222,7 @@ public:
     /** A stored node without Detune, Blend, Width or Rand keeps the values it had before those defaults changed. */
     void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override;
 
-    // -------------------------------------------------------------------------
     // Wavetable loading (message thread)
-    // -------------------------------------------------------------------------
     /** Reads `file` as a wavetable and hands it to the audio thread; false (table untouched) when it cannot. Selects
         nothing: a caller that wants it heard also picks "Loaded File". Message thread only. */
     bool loadWavetableFile(const juce::File& file);
@@ -243,15 +236,18 @@ public:
     void finishBackgroundWork() override;
     /** The formula the loaded table was made from; empty when it came from a file or there is none. */
     juce::String getFormulaText() const { return formulaText_; }
+    /** Plays a table drawn by hand as the loaded one, as setFormula does. Message thread. */
+    void setDrawnTable(const wavetable::DrawnTable& drawn);
+    std::shared_ptr<const wavetable::DrawnTable> getDrawnTable() const { return drawnTable_; } ///< null: none loaded
+    int getDrawnSerial() const { return drawnSerial_; } ///< changes with every drawn table
+    wavetable::DrawnTable framesToDrawOn() const;       ///< the table picked now, whatever it came from
 
     /** True for any extension the wavetable loader can read. */
     static bool isSupportedWavetableFile(const juce::File& file) {
         return file.hasFileExtension("wav;aiff;aif;flac;ogg");
     }
 
-    // -------------------------------------------------------------------------
     // Wavetable folder browser (message thread)
-    // -------------------------------------------------------------------------
     /** Points the browser at a directory and rescans it. Selecting a folder does NOT load
         anything — call selectWavetableAt / nextWavetable to actually swap the table. */
     void setWavetableFolder(const juce::File& folder);
@@ -427,7 +423,6 @@ private:
     // -------------------------------------------------------------------------
     static float classicShapeHarmonic(int shape, int h);
     static void builtInSpectrum(int tableIndex, int frame, int numFrames, float* cosAmp, float* sinAmp);
-    static const std::array<TablePtr, kNumBuiltIns>& builtInTables();
     static std::array<TablePtr, kNumBuiltIns> buildBuiltInTables();
 
     /** Splits mono sample data into single-cycle frames, cut as `mode` says, and builds their mip pyramids. */
@@ -439,13 +434,13 @@ private:
     /** The waveform period in samples (normalised autocorrelation), or kFrameSize when nothing correlates. */
     static int detectPeriod(const float* samples, int numSamples);
 
-    // -------------------------------------------------------------------------
     // Table handoff, message thread <-> audio thread
-    // -------------------------------------------------------------------------
     /** Publishes a freshly built table. Reclaims the slot the audio thread retired first,
         so the audio thread never has to free anything. */
     void publishLoadedTable(TablePtr table);
-    void restoreFormula(const juce::String& text);   // from a saved state; empty takes the formula away
+    void restoreFormula(const juce::String& text);  // from a saved state; empty takes the formula away
+    void restoreDrawnTable(const juce::var& state); // the same for a table drawn by hand
+    void forgetDrawnTable();
     void installFormulaTable(TablePtr table);        // the finished one, or what plays until it is
     bool deferWavetableLoad(const juce::File& file); // inside a project open on screen; false: load now
 
@@ -471,9 +466,7 @@ private:
         return builtInTables()[(size_t)juce::jlimit(0, kNumBuiltIns - 1, choice)].get();
     }
 
-    // -------------------------------------------------------------------------
     // Render helpers
-    // -------------------------------------------------------------------------
     static float frequencyForMidiNote(float midiNote) { return 440.0f * std::pow(2.0f, (midiNote - 69.0f) / 12.0f); }
 
     /** Applies the Octave / Coarse / Fine tuning parameters to a base frequency. */
@@ -766,9 +759,7 @@ private:
         return warpSample(mode, raw, amount, master);
     }
 
-    // -------------------------------------------------------------------------
     // Unison stacking
-    // -------------------------------------------------------------------------
     /** Semitone offset of unison voice `u` for the selected stack mode. Voice 0 always stays
         at the root so Blend can fade the stack against an unshifted centre. */
     static float stackSemitones(Stack mode, int u, int unisonCount);
@@ -872,14 +863,10 @@ private:
     /** Fills freqRamp with a voice's smoothed per-sample frequency in Hz. */
     void fillFrequencyRamp(VoiceState& voice, float targetHz, int numSamples);
 
-    // -------------------------------------------------------------------------
     // Mono mode (voice 0, MIDI driven)
-    // -------------------------------------------------------------------------
     void processMonoMode(juce::AudioBuffer<float>& buffer);
 
-    // -------------------------------------------------------------------------
     // Poly mode (voices 0-7, pitch CV in Hz on channels 0-7)
-    // -------------------------------------------------------------------------
     void processPolyMode(juce::AudioBuffer<float>& buffer);
 
     /** Snapshots every shared mod-CV channel for this block. Doing it in one pass keeps the
@@ -904,9 +891,7 @@ private:
     bool displayFollowsSound() const;
     void countHeldMidiNotes(const juce::MidiMessage& msg);
 
-    // -------------------------------------------------------------------------
     // State
-    // -------------------------------------------------------------------------
     VoiceState voices[MAX_VOICES];
     double currentSampleRate = 44100.0;
     float lowBandK = 0.07f;     ///< `synth::lowBandCoefficient` at the current rate
@@ -926,7 +911,10 @@ private:
     TablePtr messageLoadedTable;         // message thread only (UI queries, state save)
     juce::File pendingFile, missingFile; // message thread only: a decode in flight; a restored file that would not load
     juce::String formulaText_;           // message thread only: empty unless messageLoadedTable was made from it
-    int fileLoadSerial = 0;              // message thread only: bumped by every load request
+    std::shared_ptr<const wavetable::DrawnTable> drawnTable_; // message thread only, as formulaText_
+    juce::var drawnState_;                                    // drawnTable_ as it is saved
+    int drawnSerial_ = 0;
+    int fileLoadSerial = 0;                                         // message thread only: bumped by every load request
     std::unique_ptr<wavetable::PendingFormulaTable> pendingFormula; // never null; makes formulaText_'s table
 
     // Wavetable folder browser (message thread only)

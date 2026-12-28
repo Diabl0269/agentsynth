@@ -1,6 +1,7 @@
 // AllocationCounter.cpp -- replaced global operator new/delete (malloc/free) with a per-thread
 // counter that only an open AllocationScope arms.
 #include "AllocationCounter.h"
+#include "../../UnderTsan.h"
 #include <cstdlib>
 #include <new>
 
@@ -8,13 +9,6 @@
 // link ("multiple definition of operator new"). Under TSan the replacement is
 // compiled out and count() stays 0: the "no allocation" checks pass without proving anything there,
 // and the ordinary jobs keep proving them.
-#if defined(__SANITIZE_THREAD__)
-#define SYNTH_TEST_UNDER_TSAN 1
-#elif defined(__has_feature)
-#if __has_feature(thread_sanitizer)
-#define SYNTH_TEST_UNDER_TSAN 1
-#endif
-#endif
 
 namespace {
 thread_local int tlArmed = 0;

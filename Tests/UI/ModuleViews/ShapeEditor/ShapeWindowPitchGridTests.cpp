@@ -7,6 +7,7 @@
 #include "../../Accessibility/TabOrderHelpers.h"
 #include "../../Layout/ChipSweepLitChip.h"
 #include "../../Layout/SnapButtonExpect.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "Modules/LFOModule.h"

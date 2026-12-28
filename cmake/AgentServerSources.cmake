@@ -28,3 +28,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerKey.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentAi.cpp
 )
+include(${CMAKE_CURRENT_LIST_DIR}/CliSources.cmake) # the command line client of this server

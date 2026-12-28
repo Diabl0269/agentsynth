@@ -1,4 +1,4 @@
-# The formula box in the daylight theme, on a mistake after a good formula: the picture keeps the good curve, the field's
+# The "Draw or type" box in the daylight theme, on a mistake after a good formula: the picture keeps the good curve, the field's
 # border and the line below turn the error colour, and Escape gives the keys back without changing the lane.
 settings:
   themeId: daylight

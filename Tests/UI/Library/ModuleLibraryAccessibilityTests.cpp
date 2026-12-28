@@ -2,6 +2,9 @@
 // wording builders (Source/UI/Library/ModuleLibraryAccessibilityText.h) and the list handler whose
 // value follows the keyboard-focused row. The native peer does not exist headlessly, so the handler
 // is built directly with createAccessibilityHandler().
+#include "../Layout/NativeWindowTestGuard.h"
+#include "../Layout/RealKeyDelivery.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Library/ModuleLibraryAccessibilityText.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
 #include <gtest/gtest.h>
@@ -115,4 +118,38 @@ TEST(ModuleLibraryAccessibilityTest, SearchFieldIsNamed) {
             EXPECT_EQ(editor->getTitle(), "Search library");
         }
     EXPECT_TRUE(found);
+}
+
+// Regression test for FRO3240: the row kept its outline while the keys were in another window.
+TEST(ModuleLibraryAccessibilityTest, TheRowsOutlineShowsOnlyWhileTheLibraryHasTheKeys) {
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere())
+        GTEST_SKIP() << "needs a window";
+    synth::ui::resetFocusVisibleForTest();
+    juce::Component window;
+    window.setSize(300, 620);
+    ModuleLibraryComponent library;
+    library.setBounds(0, 0, 240, 600);
+    juce::TextButton elsewhere;
+    elsewhere.setBounds(250, 0, 40, 20);
+    window.addAndMakeVisible(library);
+    window.addAndMakeVisible(elsewhere);
+    window.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    window.setVisible(true);
+    if (!synth::test::real_keys::takeFocus(library))
+        GTEST_SKIP() << "no window to hold focus";
+    const auto outlinePixels = [&](int row) {
+        library.setKeyboardFocusedIndexForTest(row);
+        const auto with = library.createComponentSnapshot(library.getLocalBounds());
+        library.setKeyboardFocusedIndexForTest(-1);
+        const auto without = library.createComponentSnapshot(library.getLocalBounds());
+        int different = 0;
+        for (int y = 0; y < with.getHeight(); ++y)
+            for (int x = 0; x < with.getWidth(); ++x)
+                different += with.getPixelAt(x, y) != without.getPixelAt(x, y) ? 1 : 0;
+        return different;
+    };
+    const int row = indexOfText(library, "Oscillator");
+    EXPECT_GT(outlinePixels(row), 50);
+    ASSERT_TRUE(synth::test::real_keys::takeFocus(elsewhere));
+    EXPECT_EQ(outlinePixels(row), 0);
 }

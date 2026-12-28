@@ -4,6 +4,7 @@
 // and types.
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
 #include "Modules/SamplerModule.h"
 
 static_assert(SamplerModule::kMaxGrains == synth::sampler::GrainCloud::kMaxGrains);
@@ -54,12 +55,14 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
         instrumentPlayer.release();
         playingFlag.store(false);
         voiceCountLatch.reset();
+        grainFeed->idleBlock(numSamples);
         return;
     }
     if (isInstrumentMode()) {
         chordVoices->reset();
         chordActive = chordTail = false;
         processInstrumentMode(buffer, midiMessages);
+        grainFeed->idleBlock(numSamples);
         voiceCountLatch.publish(instrumentPlayer.heldNoteCount(), numSamples, currentSampleRate, 1);
         return;
     }
@@ -79,11 +82,13 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
         playingFlag.store(false);
         voiceCountLatch.publish(0, numSamples, currentSampleRate, 2); // silent; a new mode drops the old peak
         pushSilenceToVisualBuffer(numSamples);
+        grainFeed->idleBlock(numSamples);
         return;
     }
 
     // Render (MIDI note-on/off is consumed sample-accurately inside renderSampleFrame).
     SampleBlock block = beginSampleBlock(*sample, ns);
+    grainFeed->beginBlock(currentSampleRate, block.rateRatio);
     float* outL = buffer.getWritePointer(0);
     float* outR = (numCh > 1) ? buffer.getWritePointer(1) : nullptr;
     for (int i = 0; i < numSamples; ++i)
@@ -170,6 +175,7 @@ SamplerModule::SampleBlock SamplerModule::beginSampleBlock(const SampleData& sam
 void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuffer& midiMessages, float* outL,
                                       float* outR) {
     const int idx = juce::jmin(i, b.ns - 1);
+    grainFeed->setFrame(i);
 
     bool midiNoteOnThisSample = false, midiEventThisSample = false;
     for (const auto metadata : midiMessages) {
@@ -393,8 +399,23 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
         voiceCountLatch.publish(held ? 1 : 0, numSamples, currentSampleRate, 2); // one cloud or one read head
     }
 
+    publishGrainPicture(b, numSamples);
+
     if (auto* vb = getVisualBuffer())
         vb->pushBlock(buffer.getReadPointer(0), numSamples);
+}
+
+// Once per block: each voice's level and read line, and the region and Spray after their CV.
+void SamplerModule::publishGrainPicture(const SampleBlock& b, int numSamples) {
+    const double length = (double)(b.sampleFrames - 1);
+    const double position = (double)b.modulatedStart * length;
+    grainFeed->publishVoice(
+        0, synth::sampler::grainReadCentre(position, scanOffset, b.lastRegionEnd, b.lastRegionLength, length),
+        b.granular ? envelope : 0.0f);
+    chordVoices->publish(*grainFeed, position, b.lastRegionEnd, b.lastRegionLength, length);
+    const float spray = b.baseSpray + (patched.spray ? sprayCache[(size_t)(b.ns - 1)] : 0.0f);
+    grainFeed->publishRegion((float)(b.lastRegionEnd / length), juce::jlimit(0.0f, 1.0f, spray));
+    grainFeed->endBlock(numSamples);
 }
 
 void SamplerModule::processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages) {

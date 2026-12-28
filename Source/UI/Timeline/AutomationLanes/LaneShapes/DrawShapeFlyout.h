@@ -15,11 +15,11 @@ class SmoothRow;
 
 // The pen's shape flyout: a vertical list of Draw shapes (icon, name, shortcut hint; optionally a Select row above
 // them, see setSelectRow, and a Smooth row below them while Noise is current, see setSmoothControl; Formula, where a
-// host lists it last, sits under a rule and reads "Formula...", since picking it opens a box) in a juce::CallOutBox
-// under the Draw button, on an opaque themed panel (the window colour and the theme's border). The current shape's row
-// is lit. Click, Enter or Space picks a row; Up/Down (wrapping), Home/End move; Escape closes (the box that hosts it,
-// see launchPopover). A shape's own chord (Shift+<n>, or its rebinding) picks it; any other Shift+digit closes the
-// menu. Message thread only.
+// host lists it last, sits under a rule and reads "Draw your own...", since picking it opens a box) in a
+// juce::CallOutBox under the Draw button, on an opaque themed panel (the window colour and the theme's border). The
+// current shape's row is lit. Click, Enter or Space picks a row; Up/Down (wrapping), Home/End move; Escape closes (the
+// box that hosts it, see launchPopover). A shape's own chord (Shift+<n>, or its rebinding) picks it; any other
+// Shift+digit closes the menu. Message thread only.
 class DrawShapeFlyout : public juce::Component {
 public:
     static constexpr int kRowHeight = 30;

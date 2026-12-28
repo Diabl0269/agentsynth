@@ -2,6 +2,7 @@
 // file drop are in SamplerChromeLoad.cpp; the picker, its choosers and the undo step in InstrumentPickerRow.cpp.
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/GrainPicture.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h"
@@ -52,6 +53,7 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
          {(juce::Component*)&waveform_, (juce::Component*)&loadButton_, (juce::Component*)&nameLabel_})
         card.addChildComponent(*part);
     createHandles();
+    createGrainPicture();
     row_.addPickerToCard();
     card.addChildComponent(editMapButton_);
     row_.addCaptionToCard();
@@ -87,6 +89,34 @@ void SamplerChrome::createHandles() {
     startHandle_->setPartner(endHandle_.get());
     endHandle_->setPartner(startHandle_.get());
     handleFade_ = std::make_unique<FadeVisibility>(std::vector<juce::Component*>{startHandle_.get(), endHandle_.get()});
+}
+
+void SamplerChrome::createGrainPicture() {
+    GrainPicture::Host picture;
+    picture.card = host_.card;
+    picture.repaint = [card = host_.card, live = host_.repaintLive](juce::Rectangle<int> area) {
+        if (live)
+            live(area);
+        else
+            card->repaint(area);
+    };
+    picture.overWave = [this] {
+        return std::vector<juce::Component*>{startHandle_.get(), endHandle_.get(), pastEnd_.get(), notice_.get()};
+    };
+    picture.covered = [this] { return dragFileCount_ > 0; };
+    grains_ = std::make_unique<GrainPicture>(std::move(picture), sampler_, waveform_);
+}
+
+bool SamplerChrome::hasLivePicture() const { return grains_->isShowingGrains(); }
+
+void SamplerChrome::paintLivePicture(juce::Graphics& g) {
+    if (hasLivePicture())
+        grains_->paint(g);
+}
+
+void SamplerChrome::paintOverLivePicture(juce::Graphics& g) {
+    if (hasLivePicture())
+        grains_->paintOverlays(g);
 }
 
 void SamplerChrome::syncHandles(bool animate) {
@@ -126,6 +156,7 @@ void SamplerChrome::releaseBindings() {
 }
 
 SamplerChrome::~SamplerChrome() {
+    grains_.reset();
     handleFade_.reset();
     modeAttachment_.reset();
     closeMap();
@@ -192,6 +223,7 @@ void SamplerChrome::poll() {
         refreshSampleLabel(); // an undo or redo swaps the sample in place, without a rebuild of the card
     startHandle_->syncPosition();
     endHandle_->syncPosition();
+    grains_->poll();
     if (strip_.isVisible())
         strip_.poll();
     if (mapView_ != nullptr)
