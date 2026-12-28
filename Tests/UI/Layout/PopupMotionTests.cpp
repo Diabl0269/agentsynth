@@ -511,6 +511,11 @@ TEST(PopupMotionLeaving, AWindowJuceHidesLeavesAFadingPicture) {
 // Regression test for FRO3193: a slowed close (a film run) was cut off by the watchdog after its first frames, so a
 // menu filmed in test mode vanished at almost full opacity instead of fading.
 TEST(PopupMotionLeaving, ASlowedFadeOutlivesTheWatchdogWhileItsFramesCome) {
+#if defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+    GTEST_SKIP() << "the thread sanitizer spaces display frames further apart than the watchdog allows";
+#endif
+#endif
     if (nativeWindowsAbortHere())
         GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
     auto window = showNativeWindow();
