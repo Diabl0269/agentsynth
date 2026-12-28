@@ -306,8 +306,11 @@ TEST(FormulaPanel, LettersTypedInOneRunAreOneStepBack) {
 
 TEST(FormulaPanel, TheBoxOpensWithItsFormulaChosenSoTypingReplacesIt) {
     FormulaPanel panel({.sketch = typedSketch("sin(pi*x)")});
-    panel.setVisible(true);
-    panel.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    juce::Component window; // as the call-out is
+    window.setSize(400, 400);
+    window.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    window.setVisible(true);
+    window.addAndMakeVisible(panel);
     if (!panel.isShowing())
         GTEST_SKIP() << "no window";
     EXPECT_TRUE(synth::test::waitUntil([&] { return panel.getField().getHighlightedRegion().getLength() == 9; }));

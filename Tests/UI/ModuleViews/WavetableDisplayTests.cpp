@@ -178,6 +178,9 @@ TableChange changeTable(bool reducedMotion) {
     display.tick(1000.0);
     const auto formula = synth::shapes::ShapeFormula::parse("-x", synth::shapes::ShapeFormula::Variables::xAndW);
     module.setFormula(*formula.formula);
+    for (auto* param : module.getParameters())
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param); choice && choice->paramID == "table")
+            *choice = WavetableOscillatorModule::kLoadedTableChoice;
     TableChange change;
     auto before = display.getDrawnTrace();
     for (double ms = 1016.0; ms < 1400.0; ms += 16.0) {
