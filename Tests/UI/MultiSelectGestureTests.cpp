@@ -1,18 +1,16 @@
 // MultiSelectGestureTests.cpp -- MultiSelectGestureRule.h run with real mouse events on the editors you can
-// box-select in. The curve editor's run is in PointEditorSharedMouseTests.cpp.
+// box-select in. The curve editor's run is in PointEditorSharedMouseTests.cpp, the drum grid's in
+// DrumMachine/DrumMachineSelectionTests.cpp.
 
 #include "../TestWait.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
-#include "DrumMachine/DrumDocFollower.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/OscillatorModule.h"
 #include "MultiSelectGestureRule.h"
 #include "Timeline/AutomationLanes/AutomationLanesTestFixture.h"
-#include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Layout/FadeVisibility.h"
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h"
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
@@ -24,7 +22,6 @@ namespace multi_select_gesture_tests {
 
 using synth::ui::AutomationLaneEditor;
 using synth::ui::ControllerSurfaceComponent;
-using synth::ui::DrumMachineComponent;
 
 // Each adapter shows three items in a row: boxFrom(i) and boxTo(j) are empty points around items i..j.
 struct CanvasAdapter {
@@ -86,41 +83,6 @@ struct SurfaceAdapter {
         const auto ids = controllers.getSelectedControlIds();
         return std::find(ids.begin(), ids.end(), "pad" + juce::String(i)) != ids.end();
     }
-};
-
-// Kick hits on steps 1, 5 and 9. A plain click on a hit removes it, so picking one is a Cmd-click.
-struct DrumAdapter {
-    static constexpr bool kPlainDragIsTaken = true;
-    static constexpr int kKick = 36;
-    synth::TimelineDoc doc;
-    AppUndoManager undo;
-    DrumMachineComponent grid;
-    std::unique_ptr<drum_test::DocFollower> follower;
-
-    DrumAdapter() {
-        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
-        const auto track = doc.addTrack(synth::TrackKind::Midi, "Drums");
-        const auto clip = doc.addClip(track, 0.0, 4.0, "Beat");
-        grid.setTimelineDoc(&doc);
-        grid.setUndoManager(&undo);
-        grid.setSize(1000, 320);
-        for (const int step : {1, 5, 9}) {
-            synth::MidiNote note;
-            note.startBeat = step * 0.25;
-            note.pitch = kKick;
-            note.lengthBeats = 0.25;
-            doc.addNote(clip, note);
-        }
-        grid.openClip(clip);
-        follower = std::make_unique<drum_test::DocFollower>(doc, grid);
-        grid.refreshFromDoc();
-    }
-    juce::Point<float> centre(int step) { return grid.cellBounds(grid.rowOfPitch(kKick), step).getCentre().toFloat(); }
-    juce::Component& surface() { return grid; }
-    juce::Point<float> boxFrom(int i) { return centre(i * 4); }
-    juce::Point<float> boxTo(int j) { return centre(j * 4 + 2); }
-    void click(int i, int mods) { clickAt(grid, centre(i * 4 + 1), mods == 0 ? kCmd : mods); }
-    bool selected(int i) { return grid.isCellSelected(grid.rowOfPitch(kKick), i * 4 + 1); }
 };
 
 struct ClipLaneAdapter {
@@ -236,8 +198,8 @@ struct EqAdapter {
     bool selected(int i) { return curve->isBandSelected(i); }
 };
 
-using EditorTypes = ::testing::Types<CanvasAdapter, SurfaceAdapter, DrumAdapter, ClipLaneAdapter, PianoRollAdapter,
-                                     LaneAdapter, EqAdapter>;
+using EditorTypes =
+    ::testing::Types<CanvasAdapter, SurfaceAdapter, ClipLaneAdapter, PianoRollAdapter, LaneAdapter, EqAdapter>;
 INSTANTIATE_TYPED_TEST_SUITE_P(Editors, MultiSelectGesture, EditorTypes);
 
 } // namespace multi_select_gesture_tests

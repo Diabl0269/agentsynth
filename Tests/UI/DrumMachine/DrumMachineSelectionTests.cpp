@@ -3,6 +3,7 @@
 // the grid. Everything is driven with real mouse and key events.
 
 #include "../../App/FocusArbitration/FocusArbitrationTestFixture.h"
+#include "../MultiSelectGestureRule.h"
 #include "../PianoRoll/PianoRollTestHelpers.h"
 #include "DrumDocFollower.h"
 #include "ShortcutManager/AppCommands.h"
@@ -506,3 +507,46 @@ TEST_F(FocusArbitrationTest, TheClipboardCommandsReachTheDrumGridAndNotThePianoR
     ASSERT_TRUE(cm.invokeDirectly(AppCommands::selectAllModules, false));
     EXPECT_GT(drum.getSelectedCellCount(), 16);
 }
+
+// The one multi-select rule on the drum grid (../MultiSelectGestureRule.h); the other editors run it in
+// ../MultiSelectGestureTests.cpp, which does not include this widely reached header.
+namespace multi_select_gesture_tests {
+
+// Kick hits on steps 1, 5 and 9. A plain click on a hit removes it, so picking one is a Cmd-click.
+struct DrumAdapter {
+    static constexpr bool kPlainDragIsTaken = true;
+    static constexpr int kKick = 36;
+    synth::TimelineDoc doc;
+    AppUndoManager undo;
+    synth::ui::DrumMachineComponent grid;
+    std::unique_ptr<drum_test::DocFollower> follower;
+
+    DrumAdapter() {
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        const auto track = doc.addTrack(synth::TrackKind::Midi, "Drums");
+        const auto clip = doc.addClip(track, 0.0, 4.0, "Beat");
+        grid.setTimelineDoc(&doc);
+        grid.setUndoManager(&undo);
+        grid.setSize(1000, 320);
+        for (const int step : {1, 5, 9}) {
+            synth::MidiNote note;
+            note.startBeat = step * 0.25;
+            note.pitch = kKick;
+            note.lengthBeats = 0.25;
+            doc.addNote(clip, note);
+        }
+        grid.openClip(clip);
+        follower = std::make_unique<drum_test::DocFollower>(doc, grid);
+        grid.refreshFromDoc();
+    }
+    juce::Point<float> centre(int step) { return grid.cellBounds(grid.rowOfPitch(kKick), step).getCentre().toFloat(); }
+    juce::Component& surface() { return grid; }
+    juce::Point<float> boxFrom(int i) { return centre(i * 4); }
+    juce::Point<float> boxTo(int j) { return centre(j * 4 + 2); }
+    void click(int i, int mods) { clickAt(grid, centre(i * 4 + 1), mods == 0 ? kCmd : mods); }
+    bool selected(int i) { return grid.isCellSelected(grid.rowOfPitch(kKick), i * 4 + 1); }
+};
+
+INSTANTIATE_TYPED_TEST_SUITE_P(DrumGrid, MultiSelectGesture, ::testing::Types<DrumAdapter>);
+
+} // namespace multi_select_gesture_tests
