@@ -10,13 +10,15 @@
 #include "Cli/CliRun.h"
 #include <atomic>
 #include <gtest/gtest.h>
+#include <map>
 #include <thread>
 
 namespace synth {
 namespace {
 
+// No Audio Output here: in a graph that was never prepared it has no channels, so a cable to it is dropped.
 constexpr const char* kSimpleSynth =
-    R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],
+    R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Filter"}],
         "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
 
 class CliServerTest : public ::testing::Test {
@@ -71,7 +73,7 @@ TEST_F(CliServerTest, AppliesAPatchFromStandardInputAsOneUndoStepAndReadsItBack)
 
 TEST_F(CliServerTest, ReadsAPatchFileAndTheReadCommandsAnswer) {
     const auto file = juce::File::createTempFile(".json");
-    file.replaceWithText(kSimpleSynth, true); // UTF-16 with a mark, as PowerShell's > writes
+    file.replaceWithText(kSimpleSynth, true, true); // UTF-16 with a mark, as PowerShell's > writes
     const auto applied = run({"apply", file.getFullPathName()});
     file.deleteFile();
     EXPECT_EQ(applied.exitCode, cli::kExitDone) << applied.err;

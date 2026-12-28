@@ -8,8 +8,15 @@
 #if JUCE_WINDOWS
 #include <fcntl.h>
 #include <io.h>
-#include <shellapi.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
+
+#include <shellapi.h> // needs windows.h before it
 #endif
 
 namespace {
