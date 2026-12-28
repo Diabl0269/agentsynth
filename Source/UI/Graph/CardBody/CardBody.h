@@ -283,7 +283,13 @@ private:
             double drawn = 0.0;
         };
         std::vector<Part> shown;
+        // The body's width and ride at the snapshot: what rides the right edge has not moved if only those changed.
+        int width = 0, ride = 0;
     };
+    /** Whether a swap-governed control left its cell, a ride along the card's right edge not counted. */
+    bool movedSince(const SwapSnapshot& snapshot, const SwapSnapshot::Part& part) const;
+    /** Whether an arriving control stands where the Out lane still is as the card starts to widen. */
+    bool underRidingLane(const SwapSnapshot& snapshot, juce::Rectangle<int> cell) const;
     SwapSnapshot snapshotForSwap() const;
     void pictureLeavingControls(SwapSnapshot& snapshot) const;
     /** `containerMs` > 0: the card glides with this change for that long, and the controls ride it. */
@@ -326,7 +332,13 @@ private:
     juce::WeakReference<ModuleCardLayoutStore> store_;
     int builtFromRevision_ = 0;
     bool moreUnfolded_ = false;
-    mutable int rideDx_ = 0;           ///< How far rideRightEdge has moved its parts; a layout pass puts them home.
+    mutable int rideDx_ = 0;       ///< How far rideRightEdge has moved its parts; a layout pass puts them home.
+    mutable int laidOutWidth_ = 0; ///< The card width of the last applied layout pass.
+    /** Controls faded because the riding lane still covers their cell, each with the alpha to give back. */
+    mutable std::vector<std::pair<juce::Component::SafePointer<juce::Component>, float>> covered_;
+    void uncoverRidden() const;
+    /** Fades whatever the riding Out lane still stands on, so a new column never shows through it. */
+    void coverUnderLane() const;
     bool moreOpenedByDrag_ = false;    ///< Set while a cable drag, not the person, holds the row open.
     bool peekHoldsNeighbours_ = false; ///< A cable opened the row: it grows over its neighbours without making room.
     /** The pause between a cable leaving the card and the row folding, so crossing the edge does not flicker. */

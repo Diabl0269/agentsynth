@@ -34,6 +34,47 @@ void CardBody::rideRightEdge(int dx) const {
             move(item.label);
         }
     }
+    coverUnderLane();
+}
+
+void CardBody::uncoverRidden() const {
+    for (auto& [part, alpha] : covered_)
+        if (part != nullptr)
+            part->setAlpha(alpha);
+    covered_.clear();
+}
+
+void CardBody::coverUnderLane() const {
+    uncoverRidden();
+    if (rideDx_ == 0)
+        return;
+    std::vector<juce::Rectangle<int>> lane;
+    for (const auto& section : plan_.sections)
+        if (section.outLane)
+            for (int index : section.items)
+                for (auto* part : {plan_.items[(size_t)index].widget, plan_.items[(size_t)index].label})
+                    if (part != nullptr && part->isVisible())
+                        lane.push_back(part->getBounds());
+    for (const auto& section : plan_.sections) {
+        if (section.outLane || section.mode)
+            continue;
+        for (int index : section.items) {
+            const auto& item = plan_.items[(size_t)index];
+            for (auto* part : {item.widget, item.label}) {
+                if (part == nullptr || !part->isVisible() || part->getWidth() <= 0)
+                    continue;
+                int covered = 0;
+                for (const auto& box : lane)
+                    if (box.getY() < part->getBottom() && box.getBottom() > part->getY())
+                        covered = juce::jmax(covered, part->getRight() - box.getX());
+                if (covered <= 0)
+                    continue;
+                covered_.emplace_back(part, part->getAlpha());
+                const float clear = 1.0f - 2.0f * (float)covered / (float)part->getWidth();
+                part->setAlpha(part->getAlpha() * juce::jlimit(0.0f, 1.0f, clear));
+            }
+        }
+    }
 }
 
 } // namespace synth

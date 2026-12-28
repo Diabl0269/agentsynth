@@ -164,6 +164,9 @@ TEST_F(ModuleComponentTest, InThreeDTheSelectionHaloSitsOnWhatTheBarsSet) {
 // The Filter card gains a knob column with Morph 6. Its edge travels with the neighbour it pushes, never over it.
 TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItPushes) {
     FadeAnimateGuard animate;
+    // The knob swap motion runs too, as on screen: it must not fight the ride.
+    synth::CardBody::setAnimateSwapOffScreenForTest(true);
+    const juce::ScopeGuard swapOff{[] { synth::CardBody::setAnimateSwapOffScreenForTest(false); }};
     AudioEngine engine;
     AppUndoManager undo;
     GraphEditor editor{engine, &undo};
@@ -224,6 +227,12 @@ TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItP
         SCOPED_TRACE(juce::String(id) + (on ? " on" : " off"));
         const int from = card->getWidth();
         set(id, on);
+        for (auto* part : anchored) // it only rides the edge: the swap motion must not hide it and grow it back in
+            EXPECT_FALSE(card->getCardBody()->isHeldBySwap(*part)) << part->getComponentID();
+        for (const auto& ghost : card->getCardBody()->swapGhostRectsForTest())
+            for (auto* part : anchored)
+                EXPECT_FALSE(ghost.toNearestInt().intersects(part->getBounds()))
+                    << "a swap picture over " << part->getComponentID();
         const double ms = synth::CardHeightGlide::durationMs();
         for (const double at : {0.0, 0.2, 0.5, 0.8}) {
             card->heightGlideForTest().stepForTest(at * ms);
@@ -233,6 +242,19 @@ TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItP
                 drawn = next->getBounds();
             EXPECT_LE(card->getRight(), drawn.getX()) << "at " << at << " of the glide";
             EXPECT_EQ(fromRight(), resting) << "the right end rides the edge, at " << at << " of the glide";
+            for (auto* part : card->getChildren()) { // a knob the lane still stands on is not seen through it
+                auto* knob = dynamic_cast<juce::Slider*>(part);
+                if (knob == nullptr || !knob->isVisible() || knob->getAlpha() <= 0.0f)
+                    continue;
+                for (auto* lane : anchored)
+                    if (lane->getComponentID() == "Mix" || lane->getComponentID() == "Level") {
+                        if (knob != lane) {
+                            EXPECT_LT(knob->getBounds().getIntersection(lane->getBounds()).getWidth(),
+                                      knob->getWidth() / 2)
+                                << knob->getComponentID() << " shows under " << lane->getComponentID();
+                        }
+                    }
+            }
             if (at == 0.0)
                 EXPECT_EQ(card->getWidth(), from) << "the first frame is still the old width";
         }
@@ -241,7 +263,11 @@ TEST_F(ModuleComponentTest, ACardWidenedByADirectionNeverOverlapsTheNeighbourItP
         EXPECT_NE(card->getWidth(), from);
         if (juce::String(id) == "morph6d")
             EXPECT_EQ(card->getWidth() > narrow, on);
+        card->getCardBody()->stepSwapMotionForTest(1.0e6); // so the next change's pictures are its own
         EXPECT_EQ(fromRight(), resting) << "landed";
+        for (auto* part : card->getChildren())
+            if (auto* knob = dynamic_cast<juce::Slider*>(part); knob != nullptr && knob->isVisible())
+                EXPECT_EQ(knob->getAlpha(), 1.0f) << knob->getComponentID();
         EXPECT_LE(card->getRight(), next->getX());
     }
 }
