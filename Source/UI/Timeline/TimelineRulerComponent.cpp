@@ -787,12 +787,12 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
         // below culls per tick.
         if (x >= -1.0 && x <= widthPx + 1.0) {
             g.setColour(border);
-            g.drawVerticalLine((int)std::llround(x), 0.0f, (float)bounds.getHeight());
+            g.drawVerticalLine((int)TimelineViewState::pixelOf(x), 0.0f, (float)bounds.getHeight());
 
             const int numberWidth = (int)std::llround((double)juce::String(bar + 1).length() * 6.5);
-            if (bar >= 0 && !underChip((int)std::llround(x) + 3, numberWidth, labelRowHeight))
-                paintBarLabel(g, bar, barBeat, (int)std::llround(x) + 3, labelRowHeight, labelStride, textMuted,
-                              [&](int clockX, int width) {
+            if (bar >= 0 && !underChip((int)TimelineViewState::pixelOf(x) + 3, numberWidth, labelRowHeight))
+                paintBarLabel(g, bar, barBeat, (int)TimelineViewState::pixelOf(x) + 3, labelRowHeight, labelStride,
+                              textMuted, [&](int clockX, int width) {
                                   return underChip(clockX, width, labelRowHeight) ||
                                          (tickPlan.drawBeatLabels && clockX + width > x + 3 + mapPixelsPerBeat());
                               });
@@ -806,18 +806,19 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
                 // Half-height and faded: a beat tick must read as subordinate to the full-height
                 // bar line it sits between, at a glance and without reading the labels.
                 g.setColour(border.withAlpha(0.4f));
-                g.drawVerticalLine((int)std::llround(beatX), (float)bounds.getHeight() * 0.5f,
+                g.drawVerticalLine((int)TimelineViewState::pixelOf(beatX), (float)bounds.getHeight() * 0.5f,
                                    (float)bounds.getHeight());
 
                 // "bar.beat" (Cubase's "80.2"), 1-based on both halves so it matches the bar
                 // numbers above and the transport bar's own readout. Only once there is real room
                 // — see rulerTickPlanFor.
                 if (tickPlan.drawBeatLabels && bar >= 0 && musical > 0.0f &&
-                    !underChip((int)std::llround(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight)) {
+                    !underChip((int)TimelineViewState::pixelOf(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight)) {
                     g.setFont(beatFont);
                     g.setColour(beatLabelColour.withMultipliedAlpha(musical));
-                    g.drawText(juce::String(bar + 1) + "." + juce::String(beatInBar + 1), (int)std::llround(beatX) + 3,
-                               0, kBeatLabelWidth, labelRowHeight, juce::Justification::centredLeft, false);
+                    g.drawText(juce::String(bar + 1) + "." + juce::String(beatInBar + 1),
+                               (int)TimelineViewState::pixelOf(beatX) + 3, 0, kBeatLabelWidth, labelRowHeight,
+                               juce::Justification::centredLeft, false);
                     g.setFont(barFont);
                 }
             }

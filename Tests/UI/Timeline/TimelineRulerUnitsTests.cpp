@@ -124,7 +124,8 @@ TEST(TimelineRulerUnits, NoClockTimeRepeatsAtAnyZoom) {
                     right = label.x + label.width;
                     EXPECT_NEAR(label.x, (label.beat - left) * ppb + 3.0, 0.1) << where;
                 }
-                EXPECT_FALSE(seen.empty()) << where;
+                if (ppb < 512.0) // closer in, no line may be on screen: the fine labels take over
+                    EXPECT_FALSE(seen.empty()) << where;
                 seen.clear();
                 for (const auto& label : synth::ui::layoutFineRulerLabels(map, Mode::Time, ppb, 4.0, left, kWidth))
                     EXPECT_TRUE(seen.insert(label.text).second) << label.text << " twice, " << where;
@@ -203,7 +204,8 @@ TEST(TimelineRulerUnits, TheLaneGridDrawsTheRulersTicksInEveryMode) {
         std::set<int> expected;
         synth::ui::forEachFineTick(rig.transport.getTempoMap(), mode, view.pixelsPerBeat, 4.0, view.firstVisibleBeat,
                                    view.xToBeat((double)ruler.getWidth()), [&](const auto& tick, const auto&) {
-                                       const int x = (int)std::llround(view.beatToX(tick.beat));
+                                       const int x =
+                                           (int)synth::ui::TimelineViewState::pixelOf(view.beatToX(tick.beat));
                                        if (x > 2 && x < ruler.getWidth() - 3)
                                            expected.insert(x);
                                    });
@@ -253,7 +255,7 @@ TEST(TimelineRulerUnits, AModeChangeCrossFadesAndTurnsRoundWithoutAJump) {
 TEST(TimelineRulerUnits, ATempoFlagLeavesRoomForItsBarsTime) {
     PanelRig rig;
     synth::TempoChangeList changes;
-    changes.put({2, 60.0, 0, 0});
+    changes.put({1, 60.0, 0, 0});
     ASSERT_TRUE(rig.transport.setTempoChanges(changes));
     auto& ruler = rig.panel.getRuler();
     ruler.syncTempoChips();
@@ -266,7 +268,7 @@ TEST(TimelineRulerUnits, ATempoFlagLeavesRoomForItsBarsTime) {
         for (const auto& label :
              synth::ui::layoutClockLabels(rig.transport.getTempoMap(), ppb, 4.0, 0.0, (double)ruler.getWidth(),
                                           {chips.front().bounds.getHorizontalRange()}))
-            shown = shown || label.beat == 8.0;
+            shown = shown || label.beat == 4.0;
         EXPECT_TRUE(shown) << ppb;
     }
 }

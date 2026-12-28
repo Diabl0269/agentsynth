@@ -8,8 +8,8 @@ namespace synth::ui {
 
 namespace {
 constexpr float kBeatCharWidth = 5.4f;
-constexpr float kClockLabelPadPx = 3.0f; // from the line to its text
-constexpr float kClockLabelGapPx = 5.0f; // least air between two labels
+constexpr float kClockLabelPadPx = 3.0f; // from the line to its text, where a bar number starts
+constexpr float kClockLabelGapPx = 6.0f; // least air between two labels
 constexpr double kMinBarLabelSpacingPx = 40.0;
 
 double beatOfBar(const synth::TempoMapData& map, double beatsPerBar, std::int64_t bar) {

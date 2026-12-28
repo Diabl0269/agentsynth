@@ -14,7 +14,7 @@ namespace synth::ui {
 namespace {
 constexpr double kUnitFadeMs = 160.0;
 constexpr double kMinLabelSpacingPx = 40.0; // never draw two bar labels closer than this
-constexpr float kClockGapPx = 5.0f;         // from a bar's number to the time beside it
+constexpr float kClockGapPx = 6.0f;         // from a bar's number to the time beside it
 constexpr float kClockCharWidth = 5.6f;     // of the time beside a number
 constexpr int kBarNumberWidth = 40;
 constexpr float kClockFontHeight = 9.0f;
@@ -150,8 +150,8 @@ void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBa
         forEachFineTick(transport_->getTempoMap(), mode, mapPixelsPerBeat(), beatsPerBar, mapFirstVisibleBeat(),
                         mapXToBeat((double)getWidth()), [&](const FineTick& tick, const FineTickPlan&) {
                             if (!tick.onLine)
-                                g.drawVerticalLine((int)std::llround(mapBeatToX(tick.beat)), (float)getHeight() * 0.5f,
-                                                   (float)getHeight());
+                                g.drawVerticalLine((int)TimelineViewState::pixelOf(mapBeatToX(tick.beat)),
+                                                   (float)getHeight() * 0.5f, (float)getHeight());
                         });
     };
     paintTicks(TimeDisplayMode::Bars, unitMix_.musical);
