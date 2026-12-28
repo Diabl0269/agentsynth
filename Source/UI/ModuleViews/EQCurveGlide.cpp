@@ -247,21 +247,28 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
     if (restored) { // undo brings a deleted band back selected (keys have it); redo hands the selection on as Delete
                     // did
         int turnedOn = -1;
-        bool selectedTurnedOff = false;
-        int offBand = -1;
+        int offBand = -1; // the highest selected band that went
         for (size_t b = 0; b < bands.size(); ++b) {
             if (bands[b].shown && !lastBands[b].shown)
                 turnedOn = (int)b;
-            if (!bands[b].shown && lastBands[b].shown && hold_->selection.contains((int)b)) {
-                selectedTurnedOff = true;
+            if (!bands[b].shown && lastBands[b].shown && hold_->selection.contains((int)b))
                 offBand = std::max(offBand, (int)b);
-            }
         }
         lastBands = bands;
         if (turnedOn >= 0)
             setSelection({turnedOn}, turnedOn, turnedOn);
-        else if (selectedTurnedOff)
-            selectNextAfterRemoval(offBand);
+        else if (offBand >= 0) {
+            auto rest = hold_->selection.selected(); // the others of a group stay picked, and so stay soloed
+            rest.erase(std::remove_if(rest.begin(), rest.end(), [&](int b) { return !bands[(size_t)b].shown; }),
+                       rest.end());
+            if (rest.empty()) {
+                selectNextAfterRemoval(offBand);
+            } else {
+                const bool kept = std::find(rest.begin(), rest.end(), selectedBand) != rest.end();
+                const int cursor = kept ? selectedBand : rest.back();
+                setSelection(std::move(rest), cursor, -1);
+            }
+        }
     }
     lastBands = bands;
     lastOutputGainDb = outputGainDb;

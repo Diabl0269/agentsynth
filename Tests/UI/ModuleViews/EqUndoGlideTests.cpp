@@ -82,6 +82,23 @@ TEST_F(EqUndoGlide, UndoingAnAddFadesTheBandOutWhereItStoodAndRedoBringsItBackIn
     EXPECT_FLOAT_EQ(curve().getDrawnBandAlpha(band), 1.0f);
 }
 
+TEST_F(EqUndoGlide, UndoingTheLastAddOfASoloedGroupKeepsTheOthersPickedAndSoloed) {
+    const int first = curve().addPointAt({100.0f, 120.0f});
+    const int second = curve().addPointAt({200.0f, 60.0f});
+    const int third = curve().addPointAt({300.0f, 120.0f});
+    ASSERT_GE(third, 0);
+    ASSERT_TRUE(curve().selectAllBands());
+    ASSERT_TRUE(curve().toggleSoloSelection());
+
+    restore(false); // the third band goes
+    EXPECT_EQ(curve().getSelectedBands(), (std::vector<int>{first, second}));
+    EXPECT_EQ(module_->getSoloBands(), ParametricEQModule::bandBit(first) | ParametricEQModule::bandBit(second));
+
+    restore(true); // it comes back picked alone, as a separate pick: the solo ends
+    EXPECT_EQ(curve().getSelectedBands(), (std::vector<int>{third}));
+    EXPECT_EQ(module_->getSoloBands(), 0u);
+}
+
 TEST_F(EqUndoGlide, FrequencyGainAndQMoveTogetherInOneGlide) {
     const int band = curve().addPointAt({300.0f, 120.0f});
     step(1000.0);

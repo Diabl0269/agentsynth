@@ -1,0 +1,32 @@
+# The solo and the selection agree after undo and redo: undoing the band added last takes it out of what is heard and
+# keeps the other soloed bands; redo brings the band back
+# picked alone, which ends the solo like any separate pick.
+#
+# What a user does: opens the Parametric EQ window, double-clicks three bands in, selects all, presses S, then Cmd+Z
+# (the third band goes, the first two stay soloed) and Cmd+Shift+Z.
+motion: true
+pop_check: {off: "the solo look is filmed in eq-solo-several; this one checks the state"}
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 300, y: 120, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 500, y: 240, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 700, y: 120, clicks: 2}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+a, target: eqWindowCurve}
+  - key: {keys: s, target: eqWindowCurve}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, bandCount: 3, selectedCount: 3, soloBands: [2, 3, 4], within_ms: 2000}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, bandCount: 2, soloBands: [2, 3], selectedCount: 2, within_ms: 2000}
+  - screenshot: {id: eqWindowCurve, name: 1-after-undo}
+  - key: {keys: cmd+shift+z, target: eqWindowCurve}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, bandCount: 3, selectedCount: 1, soloBands: [], within_ms: 2000}
+  - screenshot: {id: eqWindowCurve, name: 2-after-redo}
