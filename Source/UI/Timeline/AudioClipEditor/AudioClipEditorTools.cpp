@@ -2,6 +2,7 @@
 // cut plays. The edits are the lane's own, so each is one undo step and a frozen track refuses them.
 
 #include "AudioClipEditorComponent.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 
 #include "AudioClipEditorCutFade.h"
 #include "AudioClipEditorSelection.h"
@@ -75,6 +76,11 @@ void AudioClipEditorComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
     const auto id = pieceAt(e.getPosition());
     if (e.mods.isPopupMenu()) {
+        if (const auto fade = handles_->fadeAt(e.getPosition())) {
+            selectPiece(fade->clip);
+            handles_->showShapeMenu(fade->clip, fade->fadeIn);
+            return;
+        }
         if (e.y >= canvasTop() && selection_->contains(view_.xToBeat((double)(e.x - kGutter))))
             buildSelectionMenu().showMenuAsync(contextMenuOptionsAtPointer());
         else if (id.isValid()) {
@@ -201,6 +207,7 @@ juce::PopupMenu AudioClipEditorComponent::buildPieceMenu(synth::ClipId id, doubl
     menu.addItem(c->muted ? "Unmute" : "Mute",
                  [this, id] { lane_.applyClipContextChoice(id, Choice::ToggleMute, 0.0); });
     menu.addItem("Delete", [this, id] { lane_.applyClipContextChoice(id, Choice::Delete, 0.0); });
+    handles_->addShapeMenus(menu, id);
     return menu;
 }
 

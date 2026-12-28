@@ -2,8 +2,9 @@
 //
 // The undo and redo glide of a clip's fades, fade curves and gain: every audio clip's stored values are read at each
 // sync, and a change that a restore made eases from the values drawn at that moment to the new ones (KeyedLevelsTween,
-// the shared 160 ms easeOutCubic; Reduce Motion, Animations Off and a hidden surface land it at once). Any other change
-// lands at once. The tween runs only while it has something to ease, so nothing repaints between edits.
+// the shared 160 ms easeOutCubic; Reduce Motion, Animations Off and a hidden surface land it at once). A preset shape
+// chosen from a fade's menu eases the same way. Any other change lands at once. The tween runs only while it has
+// something to ease, so nothing repaints between edits.
 
 #include "AppUndoManager.h"
 #include "ClipFadeGainHandlesGlideState.h"
@@ -37,7 +38,10 @@ void ClipFadeGainHandles::syncGlide() {
         const auto was = state.seen.find(id);
         if (was == state.seen.end() || was->second == values)
             continue;
-        if (restored)
+        const bool eased = restored || id == easeClip_.value;
+        if (id == easeClip_.value)
+            easeClip_ = {};
+        if (eased)
             state.tween.retarget(id, state.tween.drawnAt(id, toTween(was->second)), toTween(values));
         else
             state.tween.erase(id);

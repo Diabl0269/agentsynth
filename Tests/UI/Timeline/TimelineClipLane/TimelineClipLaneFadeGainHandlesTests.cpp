@@ -119,19 +119,21 @@ TEST(ClipFadeGainHandles, AFadeHandleFollowsThePointerFromWhereItWasGrabbedWithN
     bed.lane.cancelDrag();
 }
 
-TEST(ClipFadeGainHandles, FadesStayInsideTheClipAndNeverCrossEachOther) {
+TEST(ClipFadeGainHandles, FadesStayInsideTheClip) {
     HandleBed bed;
     bed.doc.setClipFades(bed.clip, 0.0, 6.0);
     auto from = bed.centreOfHandle(Handle::FadeIn);
     juce::Point<float> far{(float)bed.state.beatToX(20.0), from.y};
     bed.pressAndDrag(Handle::FadeIn, far);
-    EXPECT_EQ(bed.handles().getPreviewForTest().fadeInBeats, 2.0) << "clip length 8 minus the fade out 6";
+    EXPECT_EQ(bed.handles().getPreviewForTest().fadeInBeats, 8.0);
+    EXPECT_EQ(bed.handles().getPreviewForTest().fadeOutBeats, 0.0);
     bed.release(far, from);
 
     from = bed.centreOfHandle(Handle::FadeOut);
     juce::Point<float> before{(float)bed.state.beatToX(-5.0), from.y};
     bed.pressAndDrag(Handle::FadeOut, before);
-    EXPECT_EQ(bed.handles().getPreviewForTest().fadeOutBeats, 6.0) << "8 minus the fade in 2";
+    EXPECT_EQ(bed.handles().getPreviewForTest().fadeOutBeats, 8.0);
+    EXPECT_EQ(bed.handles().getPreviewForTest().fadeInBeats, 0.0);
     bed.release(before, from);
 }
 

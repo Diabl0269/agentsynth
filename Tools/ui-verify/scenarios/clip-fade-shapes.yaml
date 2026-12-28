@@ -1,0 +1,45 @@
+# The preset fade shapes: a right-click on a fade, or Shift+F10 on the clip.
+#
+# What a user does: gives the clip a 2 beat fade in, right-clicks its handle and picks "Fast start" (the curve glides up,
+# one Cmd+Z puts it back), opens the menu again to see the tick, and reaches the same list from Shift+F10.
+record: true
+save_project: clip-fade-shapes
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40}
+  - wait: {}
+  - expect: {id: clipHandleFadeIn, visible: true, within_ms: 2000}
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 56, toY: 20}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - click: {id: clipHandleFadeIn, button: right}
+  - wait: {settleMs: 400}
+  - hover: {id: "menu > Fast start"}
+  - mark: {check: 1, name: preset-menu}
+  - glide: {name: preset-glide, do: {key: {keys: return}}}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0,fadeInCurve=0.60", within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: fast-start}
+  - click: {id: clipHandleFadeIn, button: right}
+  - wait: {settleMs: 400}
+  - hover: {id: "menu > Slow start"}
+  - mark: {check: 3, name: tick-on-current}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 400}
+  - hover: {id: "menu > Fade in shape"}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: keyboard-menu}
+  - key: {keys: escape}
+  - key: {keys: escape}

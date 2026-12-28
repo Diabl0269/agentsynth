@@ -59,6 +59,8 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
             showRangeContextMenu(e.getPosition());
             return;
         }
+        if (handles_->openShapeMenu(e.getPosition()))
+            return; // a fade: its preset shapes, not the clip's menu
         auto hit = hitTestClip(e.getPosition());
         if (!hit)
             return; // empty-space right-click: no menu, selection untouched (GraphEditor's rule)

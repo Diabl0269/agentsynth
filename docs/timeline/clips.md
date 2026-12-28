@@ -169,12 +169,17 @@ clip resizes instead.
 
 ## Fade handles and the clip volume line
 
-An **audio** clip (a MIDI clip has none) that is selected or under the pointer shows two 10 px fade handles on its top edge (fade in top left, fade out top right), a round **curve dot** half way along each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
+An **audio** clip (a MIDI clip has none) that is selected or under the pointer shows two 10 px fade handles under its name strip (fade in left, fade out right), a round **curve dot** half way along each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
 not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
 asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
 keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
 audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
 
+- **The name stays put.** A clip's name is pinned at its top left (`ClipFadeGainHandles::nameBounds`, short of the link
+  mark): no fade, selection or hover moves it. The lane's fade handles start 13 px down, under that name strip
+  (`kNameStripHeight`), so they never cover it; the audio clip editor names its clip in its header, so its handles stay at the
+  top. A row too short for the strip and a handle (under 24 px of clip) shows the name and no handles. A strongly up-bent
+  curve dot rides its curve and can pass over the strip.
 - **Selected or hovered.** One list, `ClipFadeGainHandles::shownClips()` (the selected clips, the clip under the pointer and
   the one being dragged), is what the painter, the press, the cursor, the tooltip, the double-click and the anchors all ask,
   so a handle that is drawn works and one that is not drawn never takes a press. Hover needs the Select tool and a track that
@@ -189,9 +194,21 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
 
 - **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, measured from where the pointer
   grabbed the handle (a handle at fade 0 sits a few px inside the edge, so the first move shifts the fade by the move only,
-  never by that gap), on the snap grid, clamped to the clip's
-  length and so the two fades never cross. Holding Shift drags finely (a tenth of the movement) and off the grid, landing between
+  never by that gap), on the snap grid, up to the clip's whole
+  length. Holding Shift drags finely (a tenth of the movement) and off the grid, landing between
   grid lines; pressing or releasing Shift mid-drag never jumps. The silenced part is shaded with the ramp line over the waveform.
+- **One fade pushes the other.** A fade dragged or keyed past the other shortens it (`ClipFadeGainHandles::withFade`), so the
+  two never exceed the clip together and one may take all of it. It is worked out from the values the drag began with, so
+  dragging back in the same gesture gives the other fade its length again; the release is one undo step for both, the held
+  drag plays both and Esc drops both. While both change the readout reads "Fade in 3.25 · out 0.75". Shortening never touches
+  the other fade. Where the two fade ends meet, the handles sit side by side about that point (fade in left), so each stays
+  grabbable at every split, on the narrowest clip too; a curve dot a pushed handle would cover is hidden.
+- **Preset shapes.** Right-clicking a fade (its handle, its curve dot or the shaded part above its slope) opens its shapes:
+  Straight, Fast start, Slow start, Gentle fast and Gentle slow, with a tick on the current one; below the slope the clip
+  keeps its own menu. Shift+F10 reaches them as "Fade in shape" and "Fade out shape" in the clip's menu (the lane's, the
+  editor's piece menu and its selection menu). A shape is only a value of the fade's one curve (0, +/-0.6, +/-0.25), one undo
+  step, and the drawn curve glides to it. The names are true in time: a fade out measures its curve from the clip's end,
+  so its values carry the opposite sign ("Gentle fast (-25%)"). (`ClipFadeGainHandlesShapes.cpp`.)
 - **Fade curves.** Each fade bends by its curve, `Clip::fadeInCurve` / `fadeOutCurve`, -1 to 1 (0 = straight, the linear ramp
   every older project has). The shape is the power curve g(t) = t^k with k = 4^-curve, t running from the silent end (0) to full
   level (1), so +1 bows the slope up (fast out of silence, k = 1/4) and -1 sags it (k = 4); a fade out measures t from the clip's
@@ -227,7 +244,7 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
 - **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
   (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
   (Shift+Up / Down; 0.5 dB), `timelineClipFadeInCurveUp` / `Down` (Shift+Alt+Up / Down) and `timelineClipFadeOutCurveUp` / `Down`
-  (Ctrl+Alt+Up / Down; Ctrl+Alt+Shift off the Mac), 10% a press. Fades step one grid division. The clip's screen-reader text adds
+  (Ctrl+Alt+Up / Down; Ctrl+Alt+Shift off the Mac), 10% a press. Fades step one grid division and push the other fade as a drag does. The clip's screen-reader text adds
   ", gain -3.0 dB, fade in 1 beat" and, for a bent fade, " curved +40%".
 - **Crossfades.** Where two audio clips on one track overlap partway (e.start < l.start < e.end < l.end), the later clip fades in and
   the earlier one fades out over the overlap, linearly, so the two gains sum to one (`synth::crossfadedFades`,

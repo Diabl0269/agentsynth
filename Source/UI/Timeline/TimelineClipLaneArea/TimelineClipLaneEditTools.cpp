@@ -5,6 +5,7 @@
 // TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files in this directory hold the
 // rest of the class.
 
+#include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
 #include "Timeline/ClipSourceTime.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
@@ -539,6 +540,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     // async FileChooser and then calling its own relinkClipAsset(); the headless path is
     // MainComponent::relinkClipAssetForTest(), which never goes through this callback (or a menu)
     // at all.
+    if (clip->assetRef.isNotEmpty())
+        handles_->addShapeMenus(menu, id);
     if (clip->assetRef.isNotEmpty() && onRelinkAudioRequested) {
         menu.addSeparator();
         menu.addItem("Relink audio...", [this, id] { onRelinkAudioRequested(id); });

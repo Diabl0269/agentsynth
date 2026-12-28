@@ -22,6 +22,7 @@
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <array>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
@@ -145,7 +146,10 @@ public:
     // The pointer movement a gain drag counts: `dyPx` scaled by kFineDragFactor when `fine` (Shift is held).
     static double gainDragStepPx(double dyPx, bool fine) noexcept;
     // The values a drag of `handle` reaches: `snappedBeat` is the pointer's beat (already snapped), `dy` the pointer's
-    // pixels moved down since the press. Fades are clamped to the clip and cannot cross each other.
+    // pixels moved down since the press. A fade reaches the clip's length and shortens the other past it (withFade).
+    // `start` with one fade set to `beats` (0 to the clip's length); the other keeps its start length while both fit
+    // and gives way when they do not.
+    static Values withFade(const Values& start, bool fadeIn, double beats, double clipLength);
     static Values dragged(Handle handle, const Values& start, double clipStart, double clipLength, double snappedBeat,
                           double dy);
     static double clampGainDb(double db);
@@ -216,6 +220,25 @@ public:
     void forceGlideForTest(bool on);
     void stepGlideForTest(double ms);
 
+    // ---- Fade shapes ----
+    // A fade under `pos` on a clip with handles: its handle, its curve dot or the shaded area above its slope.
+    struct FadeRef {
+        synth::ClipId clip;
+        bool fadeIn = true;
+    };
+    std::optional<FadeRef> fadeAt(juce::Point<int> pos) const;
+    // The preset shapes of one fade, ticked on the current one, greyed when the fade has no length.
+    juce::PopupMenu buildShapeMenu(synth::ClipId id, bool fadeIn);
+    // Adds "Fade in shape" and "Fade out shape" submenus to a clip's menu, so Shift+F10 reaches the presets.
+    void addShapeMenus(juce::PopupMenu& menu, synth::ClipId id);
+    // Opens one fade's presets at the pointer.
+    void showShapeMenu(synth::ClipId id, bool fadeIn);
+    // A right-click on a fade: selects its clip and opens its presets. False when no fade is under the pointer.
+    bool openShapeMenu(juce::Point<int> pos);
+    // Sets one fade's curve as one undo step; the drawn curve glides to it. False when nothing changed.
+    bool setShape(synth::ClipId id, bool fadeIn, double curve);
+    void setShowMenuHookForTest(std::function<void(const juce::PopupMenu&)> hook) { showMenu_ = std::move(hook); }
+
     // ---- Test hooks ----
     void forceHoverFadeForTest(bool on);
     void stepHoverFadeForTest(double ms);
@@ -264,6 +287,8 @@ private:
     std::unique_ptr<PreviewTimer> previewTimer_; // the trailing publish of a throttled preview
     juce::Point<int> pointer_;                   // the press or last drag position, where the gain readout sits
     std::unique_ptr<GlideState> glide_;
+    synth::ClipId easeClip_; // a preset's clip: the next sync glides its change as it would an undo's
+    std::function<void(const juce::PopupMenu&)> showMenu_;
     std::unique_ptr<HoverState> hover_; // made when first asked for
     int grabDx_ = 0;                    // px from the grabbed fade's end to the pointer at the press
     std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint

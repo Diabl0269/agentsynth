@@ -6,6 +6,7 @@
 // decides what a handle covers. In the Range tool every press selects.
 
 #include "AudioClipEditorComponent.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 
 #include "AppUndoManager.h"
 #include "AudioClipEditorSelection.h"
@@ -237,6 +238,7 @@ juce::PopupMenu AudioClipEditorComponent::buildSelectionMenu() {
         shortcutHintFor(lane_.getShortcutManager(), kReverseActionId, kReverseFallback));
     add("Normalize", SelectionEdit::Normalize,
         shortcutHintFor(lane_.getShortcutManager(), kNormalizeActionId, kNormalizeFallback));
+    handles_->addShapeMenus(menu, clipId_); // Shift+F10 opens this menu while a part is selected
     return menu;
 }
 

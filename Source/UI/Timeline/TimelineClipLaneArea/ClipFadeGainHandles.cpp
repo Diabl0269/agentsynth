@@ -20,9 +20,12 @@ namespace synth::ui {
 namespace {
 constexpr int kMinClipHeightOverHandle = 14;
 
+juce::String beatsNumber(double beats) {
+    return juce::String(beats, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+}
+
 juce::String beatsText(double beats) {
-    return juce::String(beats, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".") +
-           (std::abs(beats - 1.0) < 1e-9 ? " beat" : " beats");
+    return beatsNumber(beats) + (std::abs(beats - 1.0) < 1e-9 ? " beat" : " beats");
 }
 } // namespace
 
@@ -104,8 +107,16 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     const auto at = [&](int centreX) { return juce::Rectangle<int>(centreX - half, top, handleSize, handleSize); };
     const int fadeInX = clipRect.getX() + (int)std::lround(values.fadeInBeats * pixelsPerBeat);
     const int fadeOutX = clipRect.getRight() - (int)std::lround(values.fadeOutBeats * pixelsPerBeat);
-    rects.fadeIn = at(juce::jlimit(lo, hi, fadeInX));
-    rects.fadeOut = at(juce::jlimit(lo, hi, fadeOutX));
+    int inX = juce::jlimit(lo, hi, fadeInX);
+    int outX = juce::jlimit(lo, hi, fadeOutX);
+    // Where the two fade ends meet, the squares sit side by side about that point, never on top of each other, fade in
+    // on the left: each stays grabbable at every split of the clip.
+    if (std::abs(outX - inX) < handleSize) {
+        inX = juce::jlimit(lo, hi - handleSize, (inX + outX - handleSize) / 2);
+        outX = inX + handleSize;
+    }
+    rects.fadeIn = at(inX);
+    rects.fadeOut = at(outX);
     // The volume line runs the clip's whole width, so its band can be grabbed anywhere along it.
     rects.gainLineY = gainLineY(clipRect, values.gainDb);
     rects.gain = juce::Rectangle<int>(clipRect.getX() + 1, rects.gainLineY - kGainHitHeight / 2,
@@ -124,6 +135,9 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     if (outWidth >= minFade)
         rects.curveOut =
             dot(curveDotCentre(body, (double)body.getRight(), (double)body.getRight() - outWidth, values.fadeOutCurve));
+    for (auto* dot : {&rects.curveIn, &rects.curveOut}) // a handle pushed aside on a narrow clip takes the space
+        if (dot->intersects(rects.fadeIn) || dot->intersects(rects.fadeOut))
+            *dot = {};
     return rects;
 }
 
@@ -160,8 +174,8 @@ juce::Rectangle<int> ClipFadeGainHandles::pitchTagBounds(juce::Rectangle<int> cl
 ClipFadeGainHandles::Handle ClipFadeGainHandles::handleAt(const Rects& rects, juce::Point<int> pos) {
     if (!rects.shown)
         return Handle::None;
-    // Where the two fade handles share a point (a fade dragged over the other), the one whose centre is nearest the
-    // pointer wins. Both sit on top of the volume line's band.
+    // rectsFor keeps the two fade squares apart; should a caller's overlap, the nearest centre wins. Both sit on top of
+    // the volume line's band.
     const bool inIn = rects.fadeIn.contains(pos);
     const bool inOut = rects.fadeOut.contains(pos);
     if (inIn && inOut)
@@ -185,17 +199,25 @@ double ClipFadeGainHandles::clampGainDb(double db) {
     return juce::jlimit(kMinGainDb, kMaxGainDb, std::round(db / kGainStepDb) * kGainStepDb);
 }
 
+// Always from the values the gesture started with, so dragging a fade back gives the other one its length again.
+ClipFadeGainHandles::Values ClipFadeGainHandles::withFade(const Values& start, bool fadeIn, double beats,
+                                                          double clipLength) {
+    Values out = start;
+    auto& set = fadeIn ? out.fadeInBeats : out.fadeOutBeats;
+    auto& other = fadeIn ? out.fadeOutBeats : out.fadeInBeats;
+    set = juce::jlimit(0.0, std::max(0.0, clipLength), beats);
+    other = std::min(other, std::max(0.0, clipLength - set));
+    return out;
+}
+
 ClipFadeGainHandles::Values ClipFadeGainHandles::dragged(Handle handle, const Values& start, double clipStart,
                                                          double clipLength, double snappedBeat, double dy) {
     Values out = start;
     switch (handle) {
     case Handle::FadeIn:
-        out.fadeInBeats = juce::jlimit(0.0, std::max(0.0, clipLength - start.fadeOutBeats), snappedBeat - clipStart);
-        break;
+        return withFade(start, true, snappedBeat - clipStart, clipLength);
     case Handle::FadeOut:
-        out.fadeOutBeats =
-            juce::jlimit(0.0, std::max(0.0, clipLength - start.fadeInBeats), clipStart + clipLength - snappedBeat);
-        break;
+        return withFade(start, false, clipStart + clipLength - snappedBeat, clipLength);
     case Handle::Gain:
         out.gainDb = clampGainDb(start.gainDb - dy * kGainDbPerPixel);
         break;
@@ -340,6 +362,10 @@ void ClipFadeGainHandles::cancel() {
 }
 
 juce::String ClipFadeGainHandles::readout() const {
+    if ((active_ == Handle::FadeIn || active_ == Handle::FadeOut) && preview_.fadeInBeats != start_.fadeInBeats &&
+        preview_.fadeOutBeats != start_.fadeOutBeats) // one fade is pushing the other: both are changing
+        return "Fade in " + beatsNumber(preview_.fadeInBeats) + juce::String::fromUTF8(" \xc2\xb7 out ") +
+               beatsNumber(preview_.fadeOutBeats);
     switch (active_) {
     case Handle::FadeIn:
         return fadeText("Fade in", preview_.fadeInBeats);
@@ -365,27 +391,33 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
         switch (handleAt(rectsFor(*clip, host_.clipRect(id)), pos)) {
         case Handle::FadeIn:
             return "Fade in, " + beatsText(clip->fadeInBeats) +
-                   ": drag to set its length, hold Shift to fine tune off the grid (Shift+Alt+Left / Right)";
+                   ": drag to set its length, hold Shift to fine tune off the grid, right-click for shapes "
+                   "(Shift+Alt+Left / Right)";
         case Handle::FadeOut:
 #if JUCE_MAC
             return "Fade out, " + beatsText(clip->fadeOutBeats) +
-                   ": drag to set its length, hold Shift to fine tune off the grid (Ctrl+Alt+Left / Right)";
+                   ": drag to set its length, hold Shift to fine tune off the grid, right-click for shapes "
+                   "(Ctrl+Alt+Left / Right)";
 #else
             return "Fade out, " + beatsText(clip->fadeOutBeats) +
-                   ": drag to set its length, hold Shift to fine tune off the grid (Ctrl+Alt+Shift+Left / Right)";
+                   ": drag to set its length, hold Shift to fine tune off the grid, right-click for shapes "
+                   "(Ctrl+Alt+Shift+Left / Right)";
 #endif
         case Handle::CurveIn:
             return "Fade in curve, " + curveText(clip->fadeInCurve) +
-                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten "
+                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten, right-click for "
+                   "shapes "
                    "(Shift+Alt+Up / Down)";
         case Handle::CurveOut:
 #if JUCE_MAC
             return "Fade out curve, " + curveText(clip->fadeOutCurve) +
-                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten "
+                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten, right-click for "
+                   "shapes "
                    "(Ctrl+Alt+Up / Down)";
 #else
             return "Fade out curve, " + curveText(clip->fadeOutCurve) +
-                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten "
+                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten, right-click for "
+                   "shapes "
                    "(Ctrl+Alt+Shift+Up / Down)";
 #endif
         case Handle::Gain:
@@ -446,9 +478,9 @@ bool ClipFadeGainHandles::handleKey(const juce::KeyPress& key) {
         if (is("timelineClipFadeInShorter", juce::KeyPress::leftKey, kShiftAlt))
             v.fadeInBeats = std::max(0.0, v.fadeInBeats - step);
         else if (is("timelineClipFadeInLonger", juce::KeyPress::rightKey, kShiftAlt))
-            v.fadeInBeats = std::min(std::max(0.0, clip->lengthBeats - v.fadeOutBeats), v.fadeInBeats + step);
+            v = withFade(v, true, v.fadeInBeats + step, clip->lengthBeats);
         else if (is("timelineClipFadeOutLonger", juce::KeyPress::leftKey, kCtrlAlt))
-            v.fadeOutBeats = std::min(std::max(0.0, clip->lengthBeats - v.fadeInBeats), v.fadeOutBeats + step);
+            v = withFade(v, false, v.fadeOutBeats + step, clip->lengthBeats);
         else if (is("timelineClipFadeOutShorter", juce::KeyPress::rightKey, kCtrlAlt))
             v.fadeOutBeats = std::max(0.0, v.fadeOutBeats - step);
         else if (is("timelineClipGainUp", juce::KeyPress::upKey, kShift))

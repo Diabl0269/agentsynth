@@ -173,6 +173,20 @@ TEST(DragPreviewIsHeard, AVolumeLineHeldInTheAudioClipEditorIsHeardAndEscPutsThe
     EXPECT_TRUE(sameAfterFirstBlock(bed.renderFromStart(), before));
 }
 
+TEST(DragPreviewIsHeard, AFadePushingTheOtherIsHeardAsBothWhileHeld) {
+    HeardBed bed;
+    bed.f.doc.setClipFades(bed.f.clipId, 1.0, 7.0);
+    bed.f.publishAndPump();
+    auto& handles = bed.lane().getHandlesForTest();
+
+    holdDrag(bed.lane(), handles, bed.f.clipId, Handle::FadeIn, {240.0f, 0.0f}); // to beat 7: out gives way
+    ASSERT_LT(handles.getPreviewForTest().fadeOutBeats, 7.0);
+    const auto held = bed.renderFromStart();
+    EXPECT_EQ(bed.f.doc.getClip(bed.f.clipId)->fadeOutBeats, 7.0) << "the document waits for the release";
+    releaseDrag(bed.lane(), {0, 0});
+    EXPECT_TRUE(sameAfterFirstBlock(bed.renderFromStart(), held));
+}
+
 // A level change while the clip plays glides across one block instead of stepping, so a live drag never clicks.
 TEST(DragPreviewIsHeard, ALiveGainChangeGlidesAcrossABlockInsteadOfStepping) {
     HeardBed bed;
