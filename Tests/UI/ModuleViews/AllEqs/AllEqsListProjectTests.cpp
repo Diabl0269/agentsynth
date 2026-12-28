@@ -5,6 +5,8 @@
 #include "Mixer/MixerModel/MixerModel.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
 #include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
+#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 
 namespace {
 using synth::test::AllEqsAppRig;
@@ -23,6 +25,19 @@ synth::ui::EqTrackListRow* rowNamed(AllEqsTrackList& list, const juce::String& n
 
 void click(juce::Button& button) {
     button.triggerClick();
+    synth::test::flushMessageQueue();
+}
+
+/** Types a new name into track `i`'s header in the timeline, and commits it. */
+void renameInTrackHeader(AllEqsAppRig& rig, int i, const juce::String& name) {
+    auto* header = rig.app->getTimelinePanel().getTrackHeaderAt(i);
+    ASSERT_NE(header, nullptr);
+    auto* label = dynamic_cast<juce::Label*>(header->findChildWithID("trackNameLabel"));
+    ASSERT_NE(label, nullptr);
+    label->showEditor();
+    ASSERT_NE(label->getCurrentTextEditor(), nullptr);
+    label->getCurrentTextEditor()->setText(name);
+    label->hideEditor(false);
     synth::test::flushMessageQueue();
 }
 
@@ -63,12 +78,12 @@ TEST(AllEqsListInTheApp, ThePowerOfARowIsOneUndoStep) {
     const auto other = rig.uuid(1);
     auto* row = rowNamed(listOf(rig), rig.trackName(1));
     ASSERT_NE(row, nullptr);
-    ASSERT_FALSE(row->isEqOff());
+    ASSERT_TRUE(row->isEqOff()) << "a new channel's EQ starts switched off";
     click(row->getPowerButton());
-    EXPECT_TRUE(rowNamed(listOf(rig), rig.trackName(1))->isEqOff());
+    EXPECT_FALSE(rowNamed(listOf(rig), rig.trackName(1))->isEqOff());
     rig.app->simulateUndoClick();
     synth::test::flushMessageQueue();
-    EXPECT_FALSE(rowNamed(listOf(rig), rig.trackName(1))->isEqOff());
+    EXPECT_TRUE(rowNamed(listOf(rig), rig.trackName(1))->isEqOff());
     EXPECT_EQ(rig.uuid(1), other);
 }
 
@@ -113,9 +128,14 @@ TEST(AllEqsListInTheApp, WithTheLastEqGoneTheWindowStaysAndOffersToAddOne) {
 TEST(AllEqsListInTheApp, ARenamedTrackIsRenamedInTheList) {
     AllEqsAppRig rig;
     rig.open(0);
-    rig.app->getTimelineDoc().setTrackName(rig.app->getTimelineDoc().getTracks()[1].id, "Lead");
-    synth::test::flushMessageQueue();
+    const auto before = rig.trackName(1);
+    renameInTrackHeader(rig, 1, "Lead");
     EXPECT_NE(rowNamed(listOf(rig), "Lead"), nullptr);
+    EXPECT_EQ(rowNamed(listOf(rig), before), nullptr);
+    rig.app->simulateUndoClick();
+    synth::test::flushMessageQueue();
+    EXPECT_NE(rowNamed(listOf(rig), before), nullptr);
+    EXPECT_EQ(rowNamed(listOf(rig), "Lead"), nullptr);
 }
 
 TEST(AllEqsListInTheApp, AnotherProjectLetsEveryRowGoWhileItsEqIsStillThere) {
