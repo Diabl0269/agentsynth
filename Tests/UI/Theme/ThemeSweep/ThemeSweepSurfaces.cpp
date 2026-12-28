@@ -24,7 +24,8 @@
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
-#include "UI/ModuleViews/EQWindow.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/Settings/SettingsWindow.h"
@@ -80,6 +81,11 @@ juce::Component& SweepEnvironment::appAnchor() {
 std::vector<juce::KeyPress>& SweepEnvironment::appKeys() {
     appAnchor();
     return appHost_->received;
+}
+
+GraphEditor& SweepEnvironment::appCanvas() {
+    appAnchor();
+    return appHost_->canvas;
 }
 
 SweepEnvironment::~SweepEnvironment() {
@@ -203,13 +209,21 @@ void populateEqBands(ParametricEQModule& eq) {
     }
 }
 
+// The real opener, with a second EQ so the list has a row that is not the edited one.
 juce::DialogWindow* openEq(SweepEnvironment& env) {
-    auto eq = std::make_shared<ParametricEQModule>();
-    populateEqBands(*eq);
-    env.keepAlive(eq);
-    auto* content = new EQWindow(*eq);
-    content->onAppShortcut = synth::ui::makeAppShortcutRelay(&env.appAnchor());
-    return launch(env, content, "EQ", true);
+    auto& canvas = env.appCanvas();
+    auto& graph = canvas.getAudioEngine().getGraph();
+    juce::String edited;
+    for (int i = 0; i < 2; ++i) {
+        auto eq = std::make_unique<ParametricEQModule>();
+        populateEqBands(*eq);
+        const auto node = graph.addNode(std::move(eq));
+        edited = synth::AIStateMapper::ensureNodeUuid(node.get());
+    }
+    canvas.updateComponents();
+    auto& allEqs = canvas.getCardKeyboard().getAllEqs();
+    allEqs.showEq(edited);
+    return allEqs.getWindow();
 }
 
 juce::DialogWindow* openRenderProgress(SweepEnvironment& env) {
@@ -276,7 +290,7 @@ const std::vector<DialogSurface>& dialogSurfaces() {
     static const std::vector<DialogSurface> surfaces = {
         {"Shape editor", "Source/UI/ModuleViews/ShapeEditor/ShapeEditorWindow.cpp", true, openShape, ""},
         {"Sampler map", "Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.cpp", true, openSamplerMap, ""},
-        {"EQ window", "Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp", true, openEq, ""},
+        {"EQ window", "Source/UI/ModuleViews/AllEqs/AllEqsHost.cpp", true, openEq, ""},
         {"Modulation curve", "Source/UI/ModuleViews/ModCurve/ModCurveWindow.cpp", true, openModCurve, ""},
         {"Sign in", "Source/UI/Assistant/SignInDialog.cpp", false, openSignIn, ""},
         {"Macro ports prompt", "Source/UI/Graph/GraphEditor/GraphEditorMacroPrompts.cpp", false, openMacroPorts, ""},

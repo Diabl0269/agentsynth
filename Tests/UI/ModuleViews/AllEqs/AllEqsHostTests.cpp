@@ -376,6 +376,8 @@ TEST_F(AllEqs, TheWindowOpensWhereItWasLeft) {
     openFromCard(a);
     EXPECT_EQ(host().getWindow()->getShell().getWidth(),
               synth::ui::AllEqsShell::kBodyWidth + synth::ui::AllEqsTrackList::kWidth);
+    EXPECT_EQ(host().getWindow()->getShell().getHeight(),
+              synth::ui::AllEqsShell::kBodyHeight + synth::ui::AllEqsToolbar::kHeight);
     const juce::Rectangle<int> left(60, 70, 900, 560);
     host().getWindow()->setBounds(left);
     host().close();

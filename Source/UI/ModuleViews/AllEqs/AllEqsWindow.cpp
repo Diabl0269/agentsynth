@@ -14,9 +14,9 @@ AllEqsWindow::AllEqsWindow(EqTrackListHost& list, juce::ApplicationProperties* s
     , shell_(new AllEqsShell(list, settings != nullptr ? settings->getUserSettings() : nullptr)) {
     // The app's own look, never the default one: in the plugin the default belongs to the host.
     setLookAndFeel(&centreOn.getLookAndFeel());
-    setContentOwned(shell_, /*resizeToFit*/ true);
-    setResizable(true, false);
     setUsingNativeTitleBar(true);
+    setResizable(true, false);
+    setContentOwned(shell_, /*resizeToFit*/ true); // last: the drawn frame would be added to its size
     setResizeLimits(AllEqsShell::kMinWidth, AllEqsShell::kMinHeight, 4000, 4000);
     placeOn(centreOn);
 }

@@ -577,8 +577,9 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsid
 TEST_F(ModuleComponentTest, TheEqCardsWindowIconOpensTheEqWindowAndOnAHeadlessHostDoesNothing) {
     AudioEngine engine;
     GraphEditor editor(engine);
-    ParametricEQModule eq;
-    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    // On the canvas: the window finds the EQ by its node.
+    const auto node = engine.getGraph().addNode(std::make_unique<ParametricEQModule>());
+    ModuleComponent card(node->getProcessor(), node->nodeID, editor);
     auto* window = dynamic_cast<synth::ui::CardIconToggle*>(childById(card, "eqPopOut"));
     ASSERT_NE(window, nullptr);
     if (nativeWindowsAbortHere())

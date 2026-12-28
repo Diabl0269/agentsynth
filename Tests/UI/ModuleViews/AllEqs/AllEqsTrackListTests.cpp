@@ -184,12 +184,17 @@ TEST_F(EqTrackList, APressOnARowWithEitherButtonMovesTheCursorThere) {
 }
 
 TEST_F(EqTrackList, TheFilterNarrowsTheListAndEscapeClearsItFirst) {
-    list->getFilter().setText("sna", juce::sendNotificationSync);
+    const auto type = [this](const juce::String& text) {
+        list->getFilter().setText(text);
+        synth::test::flushMessageQueue(); // the field tells the list a message later
+    };
+    type("sna");
     EXPECT_EQ(list->listedKeys(), Keys{"Snare"});
     list->getFilter().onEscapeKey();
+    synth::test::flushMessageQueue();
     EXPECT_TRUE(list->getFilter().isEmpty());
     EXPECT_EQ(list->listedKeys().size(), 8u);
-    list->getFilter().setText("zzz", juce::sendNotificationSync);
+    type("zzz");
     EXPECT_TRUE(list->listedKeys().empty());
     list->focusRows();
     EXPECT_EQ(list->getCursor(), AllEqsTrackList::kPlayingKey) << "the one line left";

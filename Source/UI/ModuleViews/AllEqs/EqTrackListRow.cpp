@@ -16,7 +16,7 @@ namespace {
 using Columns = EqTrackListColumns;
 constexpr int kIndent = 15;
 constexpr int kDot = 8;
-constexpr int kGap = 7;
+constexpr int kGap = 8;
 constexpr int kCurveWidth = 52;
 constexpr int kCurveHeight = 18;
 constexpr int kPowerIcon = 12;

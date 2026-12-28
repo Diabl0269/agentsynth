@@ -24,6 +24,7 @@
 #include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerValueField.h"
+#include "UI/ModuleViews/AllEqs/AllEqsShell.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
@@ -775,6 +776,33 @@ TEST(MixerChipSweepTest, TheDockStripChipsHaveRingRoomInTheRowBelowTheResizeHand
     EXPECT_GT(measured, 40);
 }
 
+TEST(MixerChipSweepTest, TheEqWindowsTrackListButtonIsWholeWithAndWithoutItsCaption) {
+    struct Content : synth::ui::SidePaneContent {
+        juce::Component& getPaneComponent() override { return component; }
+        juce::String getPaneTitle() const override { return "Track list"; }
+        juce::Component component;
+    } content;
+    const AnimationsOff animationsOff;
+    int measured = 0;
+    forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            for (const int width : {synth::ui::AllEqsToolbar::kCaptionFrom - 1, 900}) {
+                SCOPED_TRACE(label + " " + std::to_string(width));
+                synth::ui::SidePane pane;
+                pane.setContent(&content);
+                synth::ui::AllEqsToolbar bar(pane);
+                bar.setLookAndFeel(&lf);
+                bar.setSize(width, synth::ui::AllEqsToolbar::kHeight);
+                Window window(bar);
+                ASSERT_TRUE(bar.getListButton().isVisible());
+                measured += expectLitChipWhole(bar, bar.getListButton(), theme, window, false);
+                bar.setLookAndFeel(nullptr);
+                pane.setContent(nullptr);
+            }
+        });
+    EXPECT_GT(measured, 40);
+}
+
 // Every file that sets an inline layout is one swept above (or the mixer bar's test). A new one fails by name.
 TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
     const std::regex inlineLayout(R"(setLayout\(\s*(synth::ui::)?ToolbarButtonLayout::Inline)");
@@ -788,6 +816,7 @@ TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
         // Neutral chips and cells draw their ring inside themselves: PaintedBounds.h measures them on their bars
         // (TimelineBarPaintTest, EditToolStripPaintTest, MixerTopBarRingTest).
         {"Source/UI/Layout/DetachablePanelHost/DockBackButton.h", "a detached window's Dock back (neutral)"},
+        {"Source/UI/ModuleViews/AllEqs/AllEqsShell.cpp", "the EQ window's Track list button (neutral, swept above)"},
         {"Source/UI/Layout/SidePane/SidePaneToggleButton.cpp", "the side pane button (neutral)"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "the Draw tool's cell (neutral)"},
         {"Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.cpp",
