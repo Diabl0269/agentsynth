@@ -18,6 +18,36 @@ using planplace::Choice;
 const juce::String kMarkerStart = "\n<!-- place:";
 const juce::String kMarkerEnd = " -->";
 
+constexpr const char* kEffectKeys[] = {"add", "remove", "change"}; // by planplace::Effect
+
+juce::var savedLines(const std::vector<planplace::Line>& lines) {
+    juce::Array<juce::var> saved;
+    for (const auto& line : lines) {
+        juce::Array<juce::var> one;
+        one.add(juce::var(kEffectKeys[(int)line.effect]));
+        one.add(juce::var(line.text));
+        saved.add(juce::var(one));
+    }
+    return saved;
+}
+
+// A chat saved with one sentence here reads back as one "changed" line.
+std::vector<planplace::Line> linesFrom(const juce::var& saved) {
+    std::vector<planplace::Line> lines;
+    if (const auto* all = saved.getArray()) {
+        for (const auto& one : *all) {
+            auto effect = planplace::Effect::changed;
+            for (int i = 0; i < 3; ++i)
+                if (one[0].toString() == kEffectKeys[i])
+                    effect = (planplace::Effect)i;
+            lines.push_back({effect, one[1].toString()});
+        }
+    } else if (saved.toString().isNotEmpty()) {
+        lines.push_back({planplace::Effect::changed, saved.toString()});
+    }
+    return lines;
+}
+
 void take(PlaceState& state, const planplace::Placement& placed) {
     state.asks = placed.asks;
     state.choice = placed.choice;
@@ -186,9 +216,9 @@ ProjectEditResult AIChatComponent::Placing::apply(MessageData& data) const {
     if (!result.ok || result.placement == nullptr)
         return result;
     take(state, *result.placement);
-    state.resting = state.asks ? result.placement->current().resting : juce::String();
-    if (state.resting.isNotEmpty())
-        result.notes.insert(0, state.resting); // the exported chat says which way it went
+    state.resting = state.asks ? result.placement->current().resting : std::vector<planplace::Line>();
+    if (!state.resting.empty())
+        result.notes.insert(0, planplace::joinedText(state.resting)); // the exported chat says which way it went
     return result;
 }
 
@@ -210,12 +240,12 @@ std::pair<ProjectEditResult, juce::String> AIChatComponent::Placing::applyAgain(
         return {std::move(result), {}};
     const auto& placed = *result.placement;
     take(*state, placed);
-    state->resting = placed.asks ? placed.current().resting : juce::String();
+    state->resting = placed.asks ? placed.current().resting : std::vector<planplace::Line>();
     juce::String notice;
     if (placed.choice == Choice::newTrack)
         notice = planrevert::addedOnTopNotice(planrevert::renameClashingTracks(plan, existing));
     else if (placed.asks && data.song != nullptr)
-        notice = withStop(state->resting) + " One Undo takes it back.";
+        notice = withStop(planplace::joinedText(state->resting)) + " One Undo takes it back.";
     return {std::move(result), notice};
 }
 
@@ -247,11 +277,11 @@ std::shared_ptr<const planplace::Request> AIChatComponent::Placing::songRequest(
 
 juce::String AIChatComponent::Placing::markerFor(const MessageData& data) {
     const auto& state = data.song != nullptr ? data.song->place : data.place;
-    if (state == nullptr || (!state->asks && state->resting.isEmpty()))
+    if (state == nullptr || (!state->asks && state->resting.empty()))
         return {};
     auto* saved = new juce::DynamicObject();
     saved->setProperty("choice", planplace::keyOf(state->choice));
-    saved->setProperty("did", state->resting);
+    saved->setProperty("did", savedLines(state->resting));
     // Base64, so nothing in a track's name can close the comment.
     return kMarkerStart + juce::Base64::toBase64(juce::JSON::toString(juce::var(saved), true)) + kMarkerEnd;
 }
@@ -273,7 +303,7 @@ std::shared_ptr<PlaceState> AIChatComponent::Placing::takeMarker(juce::String& c
     auto state = std::make_shared<PlaceState>();
     state->choice = *choice;
     state->settled = true;
-    state->resting = saved.getProperty("did", {}).toString();
+    state->resting = linesFrom(saved.getProperty("did", {}));
     return state;
 }
 

@@ -397,10 +397,12 @@ Variant finished(Writer& writer, Option option) {
     return {std::move(option), writer.plan, std::move(writer.copies)};
 }
 
-juce::String becomesText(const std::vector<juce::String>& fresh) {
-    if (fresh.empty())
-        return {};
-    return "; " + nameList(fresh) + (fresh.size() == 1 ? " becomes a new track" : " become new tracks");
+// A part with no track of the person's to go to says so on a line of its own.
+void addFreshTracks(Option& option, const std::vector<juce::String>& fresh) {
+    for (const auto& name : fresh) {
+        option.lines.push_back({Effect::added, name + " becomes a new track"});
+        option.resting.push_back({Effect::added, name + " became a new track"});
+    }
 }
 
 Variant onNewTracks(const Reader& in) {
@@ -435,9 +437,9 @@ Variant onNewTracks(const Reader& in) {
         option.whyOff = "There is no room for another track";
     const auto list = nameList(names);
     const bool one = names.size() == 1;
-    option.line = (one ? "A second track " : "New tracks ") + list + " will be added" +
-                  (copied && one ? ", with the same sound" : "");
-    option.resting = (one ? "Added as a second track, " : "Added as new tracks: ") + list;
+    option.lines = {{Effect::added, (one ? "A second track " : "New tracks ") + list + " will be added" +
+                                        (copied && one ? ", with the same sound" : "")}};
+    option.resting = {{Effect::added, (one ? "Added as a second track, " : "Added as new tracks: ") + list}};
     return finished(out, std::move(option));
 }
 
@@ -475,8 +477,9 @@ Variant inPlaceOfOldSong(const Reader& in) {
         if (const auto& track = in.project.tracks[t]; track.midi && track.frozen && overlaps(track.notes, {song}))
             option.whyOff = whyLocked(in, (int)t, false);
     out.addClear({}, song);
-    option.line = "Clears " + barsText({song}, &in.project.meter) + " on your MIDI tracks, then puts the song there";
-    option.resting = "Replaced " + barsText({song}, &in.project.meter) + " on your MIDI tracks";
+    const auto where = barsText({song}, &in.project.meter) + " on your MIDI tracks";
+    option.lines = {{Effect::removed, "Clears " + where}, {Effect::added, "Puts the song there"}};
+    option.resting = {{Effect::removed, "Cleared " + where}, {Effect::added, "Put the song there"}};
     return finished(out, std::move(option));
 }
 
@@ -516,8 +519,9 @@ Variant inPlace(const Reader& in) {
     for (const auto& [run, tracks] : together)
         out.addClear(tracks, {run.first, run.second});
     const auto text = clearedText(in, cleared);
-    option.line = "Clears " + text + ", then puts the new part there" + becomesText(fresh);
-    option.resting = "Replaced " + text;
+    option.lines = {{Effect::removed, "Clears " + text}, {Effect::added, "Puts the new part there"}};
+    option.resting = {{Effect::removed, "Cleared " + text}, {Effect::added, "Put the new part there"}};
+    addFreshTracks(option, fresh);
     return finished(out, std::move(option));
 }
 
@@ -570,9 +574,10 @@ Variant onTopOfYours(const Reader& in) {
     if (onto.empty())
         option.whyOff = "None of your tracks plays the same kind of part";
     option.label = onto.size() == 1 ? "Merge into " + names[0] : juce::String("Merge into yours");
-    option.line = "New notes play together with yours on " + nameList(names) +
-                  (onto.size() == 1 ? ", with your sound" : ", with your sounds") + becomesText(fresh);
-    option.resting = "Merged into " + nameList(names);
+    option.lines = {{Effect::changed, "New notes play together with yours on " + nameList(names) +
+                                          (onto.size() == 1 ? ", with your sound" : ", with your sounds")}};
+    option.resting = {{Effect::changed, "Merged into " + nameList(names)}};
+    addFreshTracks(option, fresh);
     return finished(out, std::move(option));
 }
 
@@ -591,6 +596,13 @@ Choice startingChoice(const Reader& in) {
 }
 
 } // namespace
+
+juce::String joinedText(const std::vector<Line>& lines) {
+    juce::StringArray said;
+    for (const auto& line : lines)
+        said.add(line.text);
+    return said.joinIntoString(". ");
+}
 
 Placement placePlan(const juce::var& plan, const Project& project, const Request& request) {
     Placement result;
