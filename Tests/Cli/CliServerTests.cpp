@@ -18,7 +18,8 @@ namespace {
 
 constexpr const char* kSimpleSynth =
     R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Filter"},{"id":3,"type":"Audio Output"}],
-        "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
+        "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0},
+                        {"src":2,"srcPort":0,"dst":3,"dstPort":0}]})";
 
 class CliServerTest : public ::testing::Test {
 protected:
