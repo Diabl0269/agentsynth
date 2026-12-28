@@ -278,6 +278,27 @@ TEST(SamplerGrainPicture, SideIsColourAndPitchIsHeight) {
 }
 
 // The cost of one painted frame with the cap's 96 lenses, at the 2x scale of a Retina screen.
+TEST(SamplerGrainPicture, AUnisonSetIsOneLensThatKnowsItsCopies) {
+    Scene scene;
+    const auto set = [&](const char* id, float value) {
+        auto* p = findParameterByID(&scene.sampler(), id);
+        p->setValueNotifyingHost(p->convertTo0to1(value));
+    };
+    set("unison", 3.0f);
+    set("detune", 40.0f);
+    set("width", 1.0f);
+    scene.granular();
+    scene.sound();
+    const auto& lenses = scene.grains().getModel().lenses();
+    ASSERT_FALSE(lenses.empty());
+    for (const auto& lens : lenses) {
+        EXPECT_EQ(lens.copies, 3);
+        EXPECT_GT(lens.detune, 0.0f);
+        EXPECT_GT(lens.spread, 0.0f);
+    }
+    EXPECT_TRUE(scene.paintCache().isValid());
+}
+
 TEST(SamplerGrainPicture, PaintingNinetySixGrainsIsCheap) {
     Scene scene;
     scene.sampler().setMidiInputWired(true);
