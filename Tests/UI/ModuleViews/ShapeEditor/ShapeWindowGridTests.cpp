@@ -1,6 +1,7 @@
 // ShapeWindowGridTests.cpp -- the shape window's grid choice: what each adapter offers, what the curve snaps to under
 // real mouse events and Alt+arrow moves, that Off and Shift stay free, and that the choice is remembered per kind.
 #include "../../../TestSettingsHelpers.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/Filter/CustomFilterShapes.h"

@@ -37,17 +37,18 @@ class WavetableDisplayComponent
     , public juce::Timer
     , public synth::testmode::StateSource {
 public:
-    static constexpr int kNumPoints = 256;   // samples drawn per frame trace
-    static constexpr int kGhostFrames = 3;   // traces drawn behind the active frame
-    static constexpr int kRestHz = 15;       // timer rate (the frames follow a moving position)
-    static constexpr double kGlideMs = 60.0; // time constant of the glide toward the live value
+    static constexpr int kNumPoints = 256;    // samples drawn per frame trace
+    static constexpr int kGhostFrames = 3;    // traces drawn behind the active frame
+    static constexpr int kRestHz = 15;        // timer rate (the frames follow a moving position)
+    static constexpr double kGlideMs = 60.0;  // time constant of the glide toward the live value
+    static constexpr double kMorphMs = 160.0; // another table's traces ease in
 
     explicit WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay);
 
-    void resized() override {
-        if (missingNotice != nullptr)
-            missingNotice->setBounds(getLocalBounds());
-    }
+    void resized() override;
+
+    /** The button at the top right that opens the "Draw or type" box; its owner sets onClick. */
+    juce::Button& getPencil() noexcept { return *pencil; }
 
     /** Null until the oscillator has had its table file missing. */
     juce::Component* getMissingNotice() noexcept { return missingNotice.get(); }
@@ -109,13 +110,19 @@ public:
         const int frames = module.getNumFrames();
         // The drawn trace is warped, so the warp mode and the live amount are part of what makes it change.
         const int warp = module.getWarpSignature(shownWarpAmount);
+        const int drawn = module.getDrawnSerial(); // two drawn tables can have the same name
+        const bool newTable = name != lastName || drawn != lastDrawn;
+        if (newTable)
+            startMorph(nowMs);
+        const bool morphing = advanceMorph(nowMs);
 
-        if (tablePos == lastPosition && name == lastName && frames == lastFrames && warp == lastWarp)
+        if (!morphing && tablePos == lastPosition && name == lastName && drawn == lastDrawn && frames == lastFrames &&
+            warp == lastWarp)
             return moving;
 
         lastPosition = tablePos;
-        const bool newTable = name != lastName;
         lastName = name;
+        lastDrawn = drawn;
         lastFrames = frames;
         lastWarp = warp;
         refreshWaveform();
@@ -127,6 +134,9 @@ public:
 
     /** The position drawn now, 0..1 (the live value, glided). */
     float getShownPosition() const { return shownPosition; }
+
+    /** The front trace as drawn now, kNumPoints samples. */
+    const std::vector<float>& getDrawnTrace() const noexcept { return waveform; }
 
     /** The frame the caption names, 1-based; 0 before the first tick or without a table. */
     int getShownFrame() const {
@@ -180,11 +190,15 @@ public:
         if (lastFrames > 0) {
             g.setColour(mutedText);
             g.setFont(11.0f);
-            g.drawText(getCaption(), getLocalBounds().reduced(6, 3), juce::Justification::topLeft, true);
+            g.drawText(getCaption(), getLocalBounds().reduced(6, 3).withTrimmedRight(kPencilRoom),
+                       juce::Justification::topLeft, true);
         }
     }
 
 private:
+    static constexpr int kPencilRoom = 30; // the caption stops before it
+
+    std::unique_ptr<juce::Button> pencil;
     std::unique_ptr<juce::Component> missingNotice;
     /** Builds a polyline for one trace. `depth` pushes the trace up and inwards so the
         ghost frames sit "behind" the active one. */
@@ -222,11 +236,22 @@ private:
             const float pos = juce::jlimit(0.0f, 1.0f, shownPosition + step * (float)(ghost + 1));
             module.getDisplayWaveformAt(ghostWaveforms[(size_t)ghost], kNumPoints, pos, shownWarpAmount);
         }
+        blendFromOldTable();
     }
+
+    /** Another table took over: the traces ease from what is drawn now into its own. */
+    void startMorph(double nowMs);
+    /** True while they ease, and on the frame that lands. */
+    bool advanceMorph(double nowMs);
+    void blendFromOldTable();
 
     WavetableOscillatorModule& module;
     std::vector<float> waveform;
     std::array<std::vector<float>, kGhostFrames> ghostWaveforms;
+    std::vector<float> oldWaveform;
+    std::array<std::vector<float>, kGhostFrames> oldGhosts;
+    double morphStartMs = -1.0; // negative at rest
+    float morph = 1.0f;         // 0 the old table's traces, 1 the new one's
 
     float shownPosition = 0.0f;
     float shownWarpAmount = module.getModulatedWarpAmount();
@@ -235,6 +260,7 @@ private:
     int lastPosition = -1;
     int lastFrames = -1;
     int lastWarp = -1;
+    int lastDrawn = -1;
     juce::String lastName;
     std::unique_ptr<synth::ui::MotionFramePump> framePump;
     void createFramePump();

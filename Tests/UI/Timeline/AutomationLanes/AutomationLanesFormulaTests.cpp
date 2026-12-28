@@ -1,5 +1,5 @@
-// AutomationLanesFormulaTests.cpp -- the Draw pen's Formula shape on an automation lane: the list's last row opens the
-// formula box, using it fills a lane range or arms the pen, and a mistake changes nothing.
+// AutomationLanesFormulaTests.cpp -- the Draw pen's "Draw your own..." on an automation lane: the list's last row opens
+// the "Draw or type" box, using it fills a lane range or arms the pen, and a mistake changes nothing.
 
 #include "AutomationLanesTestFixture.h"
 #include "Modules/Lfo/LfoCustomWave.h"
