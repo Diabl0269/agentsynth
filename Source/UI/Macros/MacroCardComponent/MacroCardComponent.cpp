@@ -162,6 +162,9 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     owner.commitAnyOpenTitleRename();
     finishRename(true);
     heldCmdPress_ = false;
+    // The canvas takes the keyboard, as on a module card. JUCE would offer it to the header chips, which refuse it on a
+    // click, and Alt+C or Delete would go to whatever held it before.
+    owner.grabKeyboardFocus();
 
     if (e.mods.isRightButtonDown()) {
         // Captured BEFORE the reselect below, which otherwise destroys any external batch
