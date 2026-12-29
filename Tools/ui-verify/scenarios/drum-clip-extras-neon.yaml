@@ -1,0 +1,66 @@
+# The drum clip's Density, Chance, Variation and Move, and the Drum Kit card's two knobs, in the neon theme: the
+# captions, a dashed added hit and a faint skipped one stay readable. The full walk is drum-clip-extras.yaml.
+settings:
+  themeId: neon
+  themeMode: Dark
+record: true
+save_project: drum-clip-extras-neon
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 700}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - key: {keys: home}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: down}
+  - key: {keys: home}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - click: {id: drumDensity, x: 59, y: 9}
+  - type: {text: "90"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 90, addedHits: {atLeast: 1}}
+  - mark: {check: 1, name: neon-added-hits}
+  - screenshot: {name: neon-1-added-hits}
+  - screenshot: {id: "card:Drum Kit", name: neon-1-card}
+  - type: {text: "20"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 20, skippedHits: {atLeast: 1}}
+  - screenshot: {id: timelineDrumMachine, name: neon-2-skipped-hits}

@@ -117,6 +117,9 @@ public:
     // MESSAGE THREAD. Fires when reconcileMidiInputs() changes what's open; never in Hosted mode.
     std::function<void()> onMidiDevicesChanged;
 
+    // MESSAGE THREAD. A cable changed which tracks play a Drum Kit: the owner calls publishTimeline().
+    std::function<void()> onDrumKitTracksChanged;
+
     // MESSAGE THREAD, installed by the OWNER before initialise(). Fires as the very first thing
     // shutdown() does, before mainProcessorGraph.clear() frees every node and its
     // AudioProcessorParameters. This is the seam the UI owner uses to detach live parameter
@@ -703,6 +706,8 @@ private:
     // Soloed ChannelStrip count. Message-thread writes (refreshSoloGate / setChannelStripSoloed),
     // audio-thread reads (renderPass). See refreshSoloGate().
     std::atomic<int> soloedStripCount_{0};
+    std::set<juce::String> drumKitTracks_; // message thread: as of the last publishTimeline()
+    void askForTimelineWhenDrumKitTracksChange();
 
     void timerCallback() override;
     std::unique_ptr<synth::DirectOutBus> directOuts_; // made in the constructor, never null

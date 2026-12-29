@@ -35,6 +35,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumHitBlocks.cpp
     Source/UI/DrumMachine/DrumHitLane.h
     Source/UI/DrumMachine/DrumHitLane.cpp
+    Source/UI/DrumMachine/DrumClipExtras.h
+    Source/UI/DrumMachine/DrumMachineClipExtras.cpp
     Source/UI/DrumMachine/DrumMachineComponent.h
     Source/UI/DrumMachine/DrumMachineHost.h
     Source/UI/DrumMachine/DrumMachineComponent.cpp

@@ -249,12 +249,12 @@ int eqBandOf(const juce::String& paramId);
 juce::uint32 untouchedEqBands(const juce::AudioProcessor& processor);
 
 // The parameter as the model may see it, or null for one it never sees: the Drum Kit's per-pad parameters, which
-// its group ids (kickLevel, closedDecay ...) write.
+// its group ids (kickLevel, closedDecay ...) write, and its clip knobs.
 inline juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor,
                                                      juce::AudioProcessorParameter* param) {
     auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
     if (ranged != nullptr && dynamic_cast<DrumKitModule*>(&processor) != nullptr &&
-        DrumKitModule::isPadParamId(ranged->paramID))
+        DrumKitModule::isHiddenFromModel(ranged->paramID))
         return nullptr;
     if (ranged != nullptr && isUnexposedParam(processor, ranged->paramID))
         return nullptr;

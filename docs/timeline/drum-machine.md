@@ -7,8 +7,8 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
 ## What it shows
 
 - A header strip: a "◀ Clips" back button and the clip name (the same left end as the piano roll, `UI/Layout/ClipEditorHeader.h`; in a header too narrow for every group the chip keeps only its triangle, and the piano roll of the same clip takes that chip too, so a view switch moves neither it nor the name), a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll, with focus staying on the switch; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
-  Grid box (a [note-length menu](../layout/note-length-menu.md#the-drum-machine-grid): 1/8 to 1/64, straight, triplet or dotted; in a header short of room it turns compact, with smaller text and no chevron, so no field is dropped for it), the Swing field, the Humanise field and the Ideas button.
-  A header too narrow for the switch's words shows two small pictures instead (a drum grid, piano roll notes): the segments keep their names for screen readers, the tooltip leads with the hovered one, and both views take the same form at the same left edge, from the editor's width and the kit alone. A view change slides the lit part across. A header still too narrow keeps a More (dots) button at its end, whose menu holds every control that is off the header (Grid, Swing, Humanise, Ideas; in the piano roll the chips, velocity controls and a "Set velocity" list), each greyed or ticked as on the header; it is a Tab stop and Return opens it.
+  Grid box (a [note-length menu](../layout/note-length-menu.md#the-drum-machine-grid): 1/8 to 1/64, straight, triplet or dotted; in a header short of room it turns compact, with smaller text and no chevron, so no field is dropped for it), the Swing field, the Humanise field, [Variation and Move](#density-chance-and-variation) and the Ideas button.
+  A header too narrow for the switch's words shows two small pictures instead (a drum grid, piano roll notes): the segments keep their names for screen readers, the tooltip leads with the hovered one, and both views take the same form at the same left edge, from the editor's width and the kit alone. A view change slides the lit part across. A header still too narrow keeps a More (dots) button at its end, whose menu holds every control that is off the header (Grid, Swing, Humanise, Variation, Move, Ideas, and the picked drum's Density and Chance when the row under the grid has no room; in the piano roll the chips, velocity controls and a "Set velocity" list), each greyed or ticked as on the header; it is a Tab stop and Return opens it.
   Each caption ("Grid", "Swing", "Humanise") is sized from its text at the current type size and ends 6 px
   (`kCaptionGap`) before the control it names; touching counts as a collision (`DrumMachineHeaderTest`).
 - One row per drum: a coloured dot, the name (a button: click it to pick the row the lanes under the grid edit, drawn
@@ -72,7 +72,7 @@ empty grid leaves no trace: no clip, no undo step, the project not marked as cha
 stays a clip.
 
 On the empty grid, Mute, Solo, Grid and a drum's own length and swing work: they are kept with the grid and written
-into the clip when it is made. Swing, Humanise, Play clip and the Piano roll half of the view switch need a clip; they
+into the clip when it is made. Swing, Humanise, Density, Chance, Variation, Move, Play clip and the Piano roll half of the view switch need a clip; they
 are greyed with the tooltip "Add a hit first", and Play clip's shortcut announces the same. The grid follows clips and
 time signatures added around it, and closes when no room is left in the bar, when its track is removed or frozen, and
 when another project is loaded.
@@ -285,6 +285,41 @@ and timing, applied only in `TimelineSnapshot::buildFrom`, never written into th
 number; a click, hold, drag, key press, typed value or Cmd-click reset commits once when the gesture ends, as ONE undo
 step (and nothing, no undo step, when the value is unchanged). It is a Tab stop named "Humanise" (Up and Down step it)
 with the tooltip "Humanise: small random changes to each hit's loudness and timing (0% is exact)" plus the stepper keys.
+
+## Density, chance and variation
+
+The [Drum Sequencer](../modules/drum-sequencer.md)'s controls, on a drum clip:
+
+- **Density** and **Chance** belong to the picked drum (`DrumRow::density`, `DrumRow::chance`) and sit in the row under
+  the grid after "for <drum>". Density 50% plays the drum as drawn; below it the weakest hits drop out first, above it
+  hits are added on the empty steps. Chance is how often each of the drum's hits plays.
+- **Variation** belongs to the clip (`Clip::variation`) and sits in the header after Humanise. At 0% every pass is the
+  same; above it each pass drops and adds other hits.
+- **Move**, after Variation, turns the whole beat one step left or right (`shiftPattern`). A hit leaving one end comes
+  back at the other, and a drum with a length of its own turns inside that length. One press is one undo step.
+
+They are the header's own number fields, one undo step per gesture, and the drawn notes never change: only what plays
+does. A clip saved without them plays exactly as drawn (Density 50%, Chance 100%, Variation 0%). Without a hit in the
+clip Move is greyed with "Add a hit first"; on [the empty grid](#the-empty-grid) all of them are.
+
+**The kit adds its own.** The [Drum Kit card](../modules/drum-kit.md#the-card)'s Density and Variation knobs, and cables
+on them, act on every clip that plays the kit. A drum's density is clip density + (knob - 50%) + cable and its variation
+clip variation + knob + cable; only the sum is held to 0..100%.
+
+**How it plays.** `TimelineSnapshot` carries every hit that could sound (`TimelineSnapshot::DrumHit`, built by
+`DrumCandidates.cpp`) and Track In chooses at play time (`DrumHitChooser`, on the shared rule `DrumDensity.h`), so a
+moving knob is heard without a new snapshot. The candidates are added only while the kit can ask for them, or the clip
+has an amount of its own. The kit's values reach Track In through atomics (`DrumClipControls`, linked by
+`DrumKitClipLinks`), one block late, the same live and in a bounce. A roll or flam drops or stays whole. Live notes,
+auditions and notes from a cabled sequencer are never thinned.
+
+**What the grid shows.** While a pass differs from the drawn beat, a drawn hit it skips is faint and a hit it adds shows
+under a dashed border (`DrumPassMarks`, as on the Drum Sequencer card), both cross-fading. They are only heard: a click
+on one writes a hit as on any empty step.
+
+In test mode `drumMachineState` reports `density`, `chance`, `variation`, `addedHits` and `skippedHits`. Source:
+`DrumMachineClipExtras.cpp`; tests: `DrumMachineClipExtrasTests.cpp`, `TimelineMidiSourceDrumClipTests.cpp`,
+`DrumKitClipLinkTests.cpp`; scenario `drum-clip-extras.yaml`.
 
 ## Per-hit settings and per-drum length in playback
 
@@ -565,10 +600,10 @@ focus ring), and a cell out of view flies in over 160 ms (at once under Reduce M
 by 10, Cmd+Left and Cmd+Right carry the hit, Shift+arrows extend the [selection](#selecting-and-copying), Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape clears the selection, else closes. Return, Shift+Space (Play clip), Shift+Return, Shift+arrows, Cmd+arrows and Alt(+Shift)+Left/Right (a drum's
 [length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent",
 "Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
-clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise and Ideas, each with a name and a
+clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise, Variation, the two Move arrows (Return moves the beat and the focus stays) and Ideas, each with a name and a
 tooltip; then each drum's name, M and S, top to bottom; then the open lanes; then the lane chips (Left/Right pick a
-chip, Return shows or hides its lane), then back to the grid. The next Tab leaves for the next region, and Shift+Tab
-walks backwards ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)), so Shift+Tab from the grid lands on the chips.
+chip, Return shows or hides its lane) and the picked drum's Density and Chance, then back to the grid. The next Tab leaves for the next region, and Shift+Tab
+walks backwards ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)), so Shift+Tab from the grid lands on Chance.
 On a name, M or S, Up and Down go to the same control of the drum above or below, and a row out of view scrolls in.
 On a lane, Left/Right move between hits (the grid scrolls to the hit) and Up/Down change the value; Alt+Left/Right
 leave it for the neighbouring stop. A lane with no hits wears the focus ring round its bars.
@@ -581,7 +616,8 @@ replaced grow back. When the step changes, or a time signature moves the cells, 
 new one in 160 ms with its bar in the lanes, so only the gaps close and open, while the new empty cells fade in over the
 old ones; undo plays it back, and Reduce Motion fades the blocks in at their new places. Only cells whose notes are all
 new grow in, and only cells whose notes are all gone shrink out at their old places (`leavingHits_`), as when an idea
-also changed the grid and Cmd+Z puts it back. Everything is
+also changed the grid and Cmd+Z puts it back. Move slides the hits one step, undo slides them back, and a hit that goes
+round fades out at one end and in at the other. Everything is
 time-bounded, lands in its final state at once when off screen or with Animations off, and becomes a plain 80 ms
 fade under Reduce Motion.
 

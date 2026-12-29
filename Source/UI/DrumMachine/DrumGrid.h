@@ -164,4 +164,21 @@ inline bool holdsAny(const CellHits& hits, const std::unordered_set<std::int64_t
     return std::any_of(hits.ids.begin(), hits.ids.end(), [&](synth::NoteId id) { return ids.count(id.value) > 0; });
 }
 
+/** The same notes in both, at least one of them starting elsewhere: an undo or redo of a move. */
+inline bool onlyMoved(const std::vector<synth::MidiNote>& before, const std::vector<synth::MidiNote>& after) {
+    if (before.size() != after.size())
+        return false;
+    std::unordered_map<std::int64_t, double> starts;
+    for (const auto& note : before)
+        starts[note.id.value] = note.startBeat;
+    bool moved = false;
+    for (const auto& note : after) {
+        const auto was = starts.find(note.id.value);
+        if (was == starts.end())
+            return false;
+        moved = moved || was->second != note.startBeat;
+    }
+    return moved;
+}
+
 } // namespace synth::ui::drumgrid

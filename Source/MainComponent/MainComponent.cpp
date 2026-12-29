@@ -451,6 +451,7 @@ MainComponent::~MainComponent() {
     // behaviour is unchanged: detachAllModuleComponents() has already run once (immediately above)
     // by the time shutdown() could otherwise re-fire it via the hook.
     audioEngine.onBeforeShutdown = nullptr;
+    audioEngine.onDrumKitTracksChanged = nullptr;
     // Only tear down an engine we own. On the plugin path the processor's engine must survive
     // the editor being closed and reopened.
     if (ownedAudioEngine != nullptr) {

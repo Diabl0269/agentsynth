@@ -2,6 +2,7 @@
 
 #include "../Timeline/TimelineSnapshot.h"
 #include "../Transport/TransportService.h"
+#include "DrumHitChooser.h"
 #include "ModuleBase.h"
 #include "TimelineControllerSender.h"
 #include "Transport/TempoMap.h"
@@ -242,8 +243,12 @@ public:
         if ((!info.playing && wasPlaying_) || (info.playing && discontinuous))
             flushTimelineNotes(midiMessages);
         // The pass counter (chance and conditions) counts loop wraps since play started or was located.
-        if (!info.playing || !wasPlaying_ || discontinuous)
+        if (!info.playing || !wasPlaying_ || discontinuous) {
             transportPass_ = 0;
+            if (!previewRunning_)
+                drumHits_.forgetHits();
+        }
+        drumHits_.beginBlock(previewRunning_ ? previewPass_ : transportPass_);
 
         // A fold that landed exactly at the end of the previous block, read before the bookkeeping
         // below moves on: this block opens a pass and must not still hold anything the old one left.
@@ -324,6 +329,13 @@ public:
 
     ModuleType getModuleType() const override { return ModuleType::TimelineMidiSource; }
     ModulationCategory getModulationCategory() const override { return ModulationCategory::Sequencer; }
+
+    /** Message thread. The Drum Kits this track plays: their Density and Variation knobs move its clips
+     *  (synth::linkDrumKitsToTracks). */
+    void linkDrumKits(const std::vector<synth::DrumClipControls::Ptr>& kits) { drumHits_.link(kits); }
+    int linkedDrumKitCount() const noexcept { return drumHits_.linkedKitCount(); }
+    /** The pass the track is on and what its kits' knobs do to it, as of the last block. */
+    synth::DrumBeatNow drumBeatNow() const noexcept { return drumHits_.now(); }
 
     /** Held notes right now. Diagnostics and tests — not part of the audio contract. */
     int getActiveNoteCount() const noexcept { return numActive_; }
@@ -440,6 +452,9 @@ private:
 
             // Chance and condition: a skipped hit pushes no active note, so it owes no note-off.
             if (!synth::TimelineSnapshot::notePlays(note, pass))
+                continue;
+            // Density and Variation: the clip's own and the knobs of the kit it plays.
+            if (note.drumHit >= 0 && !drumHits_.sounds(snapshot.drumHits[static_cast<std::size_t>(note.drumHit)], pass))
                 continue;
 
             const int offset = beatToOffset(note.startBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
@@ -689,6 +704,7 @@ private:
     bool restartPending_ = false; // prepared since the last real block: see Restart in the class comment
     int numActive_ = 0;
     TimelineControllerSender controllers_;
+    synth::DrumHitChooser drumHits_;
 
     // Message thread -> audio thread, single producer / single consumer. Same shape as
     // TransportService's command FIFO: a fixed POD slot array plus a juce::AbstractFifo, so a push
@@ -780,6 +796,7 @@ inline bool TimelineMidiSourceModule::syncPreviewRequest(juce::MidiBuffer& midiM
             previewHi_ = hi;
             previewPos_ = lo;
             previewPass_ = 0;
+            drumHits_.forgetHits();
             if (!previewRunning_)
                 previewBeat_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         }

@@ -235,6 +235,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
         refreshExternalMidiNodes();
         refreshAudioInputGate();
         refreshOutputRouting();
+        askForTimelineWhenDrumKitTracksChange();
         return;
     }
 

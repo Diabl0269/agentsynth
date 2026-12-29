@@ -540,6 +540,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentSequencerCard.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.cpp
+    Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.h
+    Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp

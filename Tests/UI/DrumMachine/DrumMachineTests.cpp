@@ -3,6 +3,7 @@
 
 #include "../PianoRoll/PianoRollTestHelpers.h"
 #include "Timeline/TimelineSnapshot.h"
+#include "UI/DrumMachine/DrumClipExtras.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -442,13 +443,15 @@ TEST(DrumMachinePanelTest, ANarrowHeaderKeepsTheSwitchInPlaceAndPutsWhatDoesNotF
         const std::pair<juce::Component*, juce::String> groups[] = {{&grid.getStepsCombo(), "Grid"},
                                                                     {&grid.getSwingField(), "Swing"},
                                                                     {&grid.getHumaniseField(), "Humanise"},
+                                                                    {&grid.getClipExtras().variation, "Variation"},
+                                                                    {grid.getClipExtras().moveLeft.get(), "Move"},
                                                                     {&grid.getIdeasButton(), "Ideas"}};
         for (const auto& [control, name] : groups) {
             if (control->getBounds().isEmpty())
                 EXPECT_TRUE(grid.getMoreButton().isVisible() && drumMore.contains(name)) << what << ": " << name;
             else
                 drumParts.push_back(control->getBounds());
-            if (width >= 660)
+            if (width >= 660 && name != "Variation" && name != "Move")
                 EXPECT_FALSE(control->getBounds().isEmpty()) << what << ": " << name << " stays on the header";
         }
         if (grid.getMoreButton().isVisible())
@@ -659,14 +662,15 @@ TEST(DrumMachineHeaderTest, EveryCaptionKeepsTheTokenGapBeforeItsControlAndGroup
             synth::theme::AppLookAndFeel laf;
             laf.applyTheme(theme);
             const int gap = theme.metrics.captionGap;
-            for (const int width : {640, 900, 1400}) {
+            for (const int width : {640, 900, 1600}) {
                 DrumFixture f;
                 f.grid.setLookAndFeel(&laf);
                 f.grid.setSize(width, 320);
                 const auto captions = f.grid.headerCaptionsForTest();
-                const juce::Rectangle<int> controls[] = {f.grid.getStepsCombo().getBounds(),
-                                                         f.grid.getSwingField().getBounds(),
-                                                         f.grid.getHumaniseField().getBounds()};
+                const juce::Rectangle<int> controls[] = {
+                    f.grid.getStepsCombo().getBounds(), f.grid.getSwingField().getBounds(),
+                    f.grid.getHumaniseField().getBounds(), f.grid.getClipExtras().variation.getBounds(),
+                    f.grid.getClipExtras().moveLeft->getBounds()};
                 int shown = 0;
                 for (size_t i = 0; i < captions.size(); ++i) {
                     if (captions[i].rect.isEmpty())
@@ -682,8 +686,8 @@ TEST(DrumMachineHeaderTest, EveryCaptionKeepsTheTokenGapBeforeItsControlAndGroup
                         EXPECT_EQ(captions[i].textLeft - controls[i - 1].getRight(), 2 * theme.metrics.spacingUnit)
                             << what << ": group gap";
                 }
-                if (width == 1400 && scale == 1.0f)
-                    EXPECT_EQ(shown, 3) << "all three captions show at a wide window";
+                if (width == 1600 && scale == 1.0f)
+                    EXPECT_EQ(shown, 5) << "all captions show at a wide window";
                 f.grid.setLookAndFeel(nullptr);
             }
         }
@@ -701,13 +705,14 @@ TEST(DrumMachineHeaderTest, ASwitchToAnyOtherThemeLaysTheCaptionsOutAgain) {
             laf.applyTheme(from);
             DrumFixture f;
             f.grid.setLookAndFeel(&laf);
-            f.grid.setSize(1400, 320);
+            f.grid.setSize(1600, 320);
             laf.applyTheme(to);
             f.grid.sendLookAndFeelChange();
             const auto captions = f.grid.headerCaptionsForTest();
-            const juce::Rectangle<int> controls[] = {f.grid.getStepsCombo().getBounds(),
-                                                     f.grid.getSwingField().getBounds(),
-                                                     f.grid.getHumaniseField().getBounds()};
+            const juce::Rectangle<int> controls[] = {
+                f.grid.getStepsCombo().getBounds(), f.grid.getSwingField().getBounds(),
+                f.grid.getHumaniseField().getBounds(), f.grid.getClipExtras().variation.getBounds(),
+                f.grid.getClipExtras().moveLeft->getBounds()};
             for (size_t i = 0; i < captions.size(); ++i) {
                 const auto what = captions[i].text.toStdString() + " after " + from.name.toStdString() + " to " +
                                   to.name.toStdString();
@@ -761,9 +766,10 @@ TEST(DrumMachineHeaderTest, NarrowHeaderShrinksItsGroupGapsBeforeAnyFieldIsDropp
         for (int width = 560; width <= 1100; ++width) {
             f.grid.setSize(width, 320);
             const auto captions = f.grid.headerCaptionsForTest();
-            const juce::Rectangle<int> controls[] = {f.grid.getStepsCombo().getBounds(),
-                                                     f.grid.getSwingField().getBounds(),
-                                                     f.grid.getHumaniseField().getBounds()};
+            const juce::Rectangle<int> controls[] = {
+                f.grid.getStepsCombo().getBounds(), f.grid.getSwingField().getBounds(),
+                f.grid.getHumaniseField().getBounds(), f.grid.getClipExtras().variation.getBounds(),
+                f.grid.getClipExtras().moveLeft->getBounds()};
             const auto what = "width " + std::to_string(width) + " scale " + std::to_string(scale);
             for (size_t i = 1; i < captions.size(); ++i) {
                 if (captions[i].rect.isEmpty())

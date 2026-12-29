@@ -270,9 +270,8 @@ void DrumSequencerCardView::refreshTools() {
         if (!canMove && button->hasKeyboardFocus(true))
             grid_->grabKeyboardFocus();
         button->setEnabled(canMove);
-        button->setTooltip(canMove ? (button == left_.get() ? "Move the whole pattern one step left"
-                                                            : "Move the whole pattern one step right")
-                                   : kNothingToMove);
+        const auto tool = button == left_.get() ? StepGridTools::Tool::ShiftLeft : StepGridTools::Tool::ShiftRight;
+        button->setTooltip(canMove ? StepGridTools::tooltipFor(tool) : juce::String(kNothingToMove));
     }
     canMove_ = canMove;
     const auto playback = module_.getPlayback();

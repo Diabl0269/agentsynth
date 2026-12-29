@@ -20,7 +20,7 @@ constexpr double kAddedLengthShare = 0.5;   // of a step, so an added hit ends b
 constexpr double kAddedStepShare = 0.5;     // of a drum's empty steps can fill up at 100% Density
 
 struct Drum {
-    std::vector<double> starts; // where it was drawn, muted hits included
+    std::vector<double> starts; // where it was drawn, in order, muted hits included
     double velocitySum = 0.0;
     int audible = 0;
     int channel = 1;
@@ -43,8 +43,8 @@ std::map<int, Drum> drumsOf(const Clip& clip) {
 }
 
 bool hasHitAt(const Drum& drum, double beat) noexcept {
-    return std::any_of(drum.starts.begin(), drum.starts.end(),
-                       [beat](double start) { return std::abs(start - beat) < kBeatEps; });
+    const auto near = std::lower_bound(drum.starts.begin(), drum.starts.end(), beat - kBeatEps);
+    return near != drum.starts.end() && std::abs(*near - beat) < kBeatEps;
 }
 
 double addedScore(const Drum& drum, int pitch, double beat, double bar, double step) noexcept {
@@ -65,9 +65,10 @@ double patternEnd(const Clip& clip, int pitch, double bar) {
 
 // The likeliest empty steps of every drum as notes, so the clip's own swing, humanise, mute, solo and per-drum length
 // reach them through the same expansion as the drawn hits.
-std::vector<MidiNote> addedNotes(const Clip& clip, const std::map<int, Drum>& drums, double bar, double step) {
+std::vector<MidiNote> addedNotes(const Clip& clip, const std::map<int, Drum>& drums, double bar, double step,
+                                 const TempoMapData* meter) {
     std::vector<MidiNote> notes;
-    const DrumCellGrid cells(clip.lengthBeats, step);
+    const DrumCellGrid cells(clip.startBeat, clip.lengthBeats, step, meter);
     for (const auto& [pitch, drum] : drums) {
         if (drum.audible == 0)
             continue;
@@ -99,10 +100,14 @@ std::vector<MidiNote> addedNotes(const Clip& clip, const std::map<int, Drum>& dr
     return notes;
 }
 
-// Adds the clip's hits to `out`, one per note and repetition, unranked.
-void appendHits(DrumCandidates& out, const Clip& clip, double bar, bool drawn) {
-    std::map<std::pair<std::int64_t, int>, std::vector<ClipNoteEvent>> grouped;
-    for (const auto& event : clipNoteEvents(clip, bar, 0, nullptr))
+using HitId = std::pair<std::int64_t, int>; // the note and its repetition
+using HitIndex = std::map<HitId, int>;      // into DrumCandidates::hits
+
+// Adds the hits behind `clipEvents` to `out`, one per note and repetition, unranked.
+HitIndex appendHits(DrumCandidates& out, const std::vector<ClipNoteEvent>& clipEvents, bool drawn) {
+    HitIndex index;
+    std::map<HitId, std::vector<ClipNoteEvent>> grouped;
+    for (const auto& event : clipEvents)
         grouped[{event.noteId, event.repetition}].push_back(event);
     for (const auto& [id, events] : grouped) {
         const auto& first = events.front();
@@ -118,8 +123,18 @@ void appendHits(DrumCandidates& out, const Clip& clip, double bar, bool drawn) {
         hit.offBeatCell = first.offBeatCell;
         for (const auto& event : events)
             out.events.push_back(event.event);
+        index[id] = static_cast<int>(out.hits.size());
         out.hits.push_back(hit);
     }
+    return index;
+}
+
+// A straight pattern stores no swing grid, and the grid on screen must not become one.
+void swingByFillStep(Clip& clip, double step) {
+    if (clip.swingStep.isSet() || clip.swing > Clip::kStraightSwing)
+        return;
+    const bool triplet = std::abs(step - 1.0 / 6.0) < kBeatEps;
+    clip.swingStep.step = {triplet ? NoteKind::triplet : NoteKind::straight, step < 0.15 ? 32 : 16};
 }
 
 // Orders each drum's drawn and added hits by how much they matter and spreads the thresholds evenly over them.
@@ -142,6 +157,29 @@ void rankHits(DrumCandidates& out, const std::map<int, Drum>& drums, double bar,
     }
 }
 
+struct RankedClip {
+    std::vector<ClipNoteEvent> drawn, added;
+    HitIndex drawnIndex, addedIndex;
+    DrumCandidates ranked;
+};
+
+// The drawn hits go through exactly what a plain clip does; only the added ones need a swing grid of their own.
+RankedClip rankClip(const Clip& clip, double bar, double beatsPerBar, int linkIndex, const TempoMapData* meter) {
+    const double step = drumFillStep(clip);
+    const auto drums = drumsOf(clip);
+    Clip fill = clip;
+    swingByFillStep(fill, step);
+    fill.notes = addedNotes(clip, drums, bar, step, meter);
+    RankedClip out;
+    out.drawn = clipNoteEvents(clip, beatsPerBar, linkIndex, meter);
+    out.added = clipNoteEvents(fill, beatsPerBar, linkIndex, meter);
+    out.drawnIndex = appendHits(out.ranked, out.drawn, true);
+    out.addedIndex = appendHits(out.ranked, out.added, false);
+    rankHits(out.ranked, drums, bar, step);
+    out.ranked.lengthBeats = clip.lengthBeats;
+    return out;
+}
+
 } // namespace
 
 double drumFillStep(const Clip& clip) {
@@ -157,23 +195,67 @@ DrumCandidates buildDrumCandidates(const Clip& source, double beatsPerBar) {
     const double step = drumFillStep(source);
     Clip clip = source;
     clip.startBeat = 0.0;
-    // A straight pattern stores no swing grid, and the grid on screen must not become one.
-    if (!clip.swingStep.isSet() && clip.swing <= Clip::kStraightSwing) {
-        const bool triplet = std::abs(step - 1.0 / 6.0) < kBeatEps;
-        clip.swingStep.step = {triplet ? NoteKind::triplet : NoteKind::straight, step < 0.15 ? 32 : 16};
-    }
+    swingByFillStep(clip, step);
 
     DrumCandidates out;
     out.lengthBeats = clip.lengthBeats;
-    appendHits(out, clip, bar, true);
+    appendHits(out, clipNoteEvents(clip, bar, 0, nullptr), true);
     const auto drums = drumsOf(clip);
-    clip.notes = addedNotes(source, drums, bar, step);
-    appendHits(out, clip, bar, false);
+    clip.notes = addedNotes(clip, drums, bar, step, nullptr);
+    appendHits(out, clipNoteEvents(clip, bar, 0, nullptr), false);
     rankHits(out, drums, bar, step);
     std::stable_sort(out.hits.begin(), out.hits.end(), [](const DrumCandidateHit& a, const DrumCandidateHit& b) {
         return a.startBeat != b.startBeat ? a.startBeat < b.startBeat : a.pitch < b.pitch;
     });
     return out;
+}
+
+DrumCandidates drumClipHits(const Clip& clip, double beatsPerBar, const TempoMapData* meter) {
+    return rankClip(clip, beatsPerBar > 0.0 ? beatsPerBar : 4.0, beatsPerBar, 0, meter).ranked;
+}
+
+bool hasOwnDrumAmounts(const Clip& clip) noexcept {
+    return clip.variation > 0.0 || std::any_of(clip.drumRows.begin(), clip.drumRows.end(), [](const auto& row) {
+               return row.density != kDrumDensityAsDrawn || row.chance != 1.0;
+           });
+}
+
+std::uint32_t drumClipSeed(ClipId id) noexcept {
+    return static_cast<std::uint32_t>(TimelineSnapshot::mixHash(static_cast<std::uint64_t>(id.value), 0x6472756dull));
+}
+
+void appendDrumClipNotes(TimelineSnapshot& snapshot, const Clip& clip, double beatsPerBar, int linkIndex,
+                         const TempoMapData* meter) {
+    const auto [drawn, added, drawnIndex, addedIndex, ranked] =
+        rankClip(clip, beatsPerBar > 0.0 ? beatsPerBar : 4.0, beatsPerBar, linkIndex, meter);
+
+    std::map<int, Clip::DrumRow> rows;
+    for (const auto& row : clip.drumRows)
+        rows[row.pitch] = row;
+    const auto rowOf = [&rows](int pitch) {
+        const auto found = rows.find(pitch);
+        return found != rows.end() ? found->second : Clip::DrumRow{};
+    };
+    const int firstHit = static_cast<int>(snapshot.drumHits.size());
+    for (const auto& hit : ranked.hits)
+        snapshot.drumHits.push_back(
+            {hit.rule, rowOf(hit.pitch).density, clip.variation, drumClipSeed(clip.id), hit.numEvents > 1});
+
+    const auto firstNote = static_cast<std::ptrdiff_t>(snapshot.notes.size());
+    const auto append = [&](const std::vector<ClipNoteEvent>& events, const HitIndex& index) {
+        for (const auto& hit : events) {
+            auto event = hit.event;
+            event.drumHit = firstHit + index.at({hit.noteId, hit.repetition});
+            event.chance = static_cast<std::uint8_t>(combinedDrumChance(event.chance, rowOf(event.pitch).chance, 1.0));
+            snapshot.notes.push_back(event);
+        }
+    };
+    append(drawn, drawnIndex);
+    const auto firstAdded = static_cast<std::ptrdiff_t>(snapshot.notes.size());
+    append(added, addedIndex);
+    // Stable: hits that tie keep the drawn ones first, in the order a plain clip has them.
+    std::inplace_merge(snapshot.notes.begin() + firstNote, snapshot.notes.begin() + firstAdded, snapshot.notes.end(),
+                       noteEventLess);
 }
 
 double addedSwingDelay(const DrumCandidateHit& hit, double extraSwing, double lengthBeats) noexcept {

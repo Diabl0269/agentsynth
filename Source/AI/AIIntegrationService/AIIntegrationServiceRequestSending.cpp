@@ -198,12 +198,13 @@ std::vector<AIIntegrationService::AutomationTargetInfo> AIIntegrationService::en
 
         for (auto* p : node->getProcessor()->getParameters()) {
             auto* f = dynamic_cast<juce::AudioParameterFloat*>(p);
-            // A Drum Kit's per-pad parameters stay out: the model drives its group ids, which write the pads. So does a
+            // A Drum Kit's per-pad parameters stay out: the model drives its group ids, which write the pads. So do its
+            // clip knobs and a
             // parameter a module keeps off every surface (ModuleBase::isParameterExposed).
             const auto* module = dynamic_cast<const ModuleBase*>(node->getProcessor());
             if (f == nullptr ||
                 (dynamic_cast<DrumKitModule*>(node->getProcessor()) != nullptr &&
-                 DrumKitModule::isPadParamId(f->paramID)) ||
+                 DrumKitModule::isHiddenFromModel(f->paramID)) ||
                 (module != nullptr && !module->isParameterExposed(f->paramID)))
                 continue;
             const auto& range = f->getNormalisableRange();

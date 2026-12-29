@@ -4,15 +4,18 @@
 // MainComponent is declared in MainComponent.h; the rest of its implementation lives in the sibling
 // MainComponent*.cpp units next to this one.
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/DrumKitClipLinks.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h" // findMidiNodesReachedFrom
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/TimelineMidiSourceModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/DrumMachine/DrumLanes.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
+#include <algorithm>
 
 namespace {
 
@@ -60,6 +63,19 @@ bool MainComponent::anyDrumKit() const {
 
 // A track's clips open in the drum machine when its instrument is a Drum Kit; `rows` gets the kit's shown pads.
 void MainComponent::wireDrumKitCardHooks() {
+    audioEngine.onDrumKitTracksChanged = [this] { publishTimelineAndRebindRecorder(); };
+    graphEditor.drumKit.clipsPlay = [this](juce::AudioProcessorGraph::NodeID id) {
+        auto& graph = audioEngine.getGraph();
+        const auto* node = graph.getNodeForId(id);
+        const auto* kit = node != nullptr ? node->getProcessor() : nullptr;
+        const auto& tracks = timelineDoc.getTracks();
+        return kit != nullptr && std::any_of(tracks.begin(), tracks.end(), [&](const synth::Track& track) {
+                   auto* bound = track.orphaned ? nullptr : findNodeByUuid(track.bindingUuid);
+                   const auto kits =
+                       bound != nullptr ? synth::drumKitsPlayedBy(graph, bound->nodeID) : std::vector<DrumKitModule*>{};
+                   return std::find(kits.begin(), kits.end(), kit) != kits.end();
+               });
+    };
     // A Drum Kit card's "Drum machine" button while a track plays the kit: the press shows the Timeline.
     graphEditor.drumKit.openSoundPacks = [this] { launchSettingsWindow("Sound packs"); };
     graphEditor.drumKit.findInSounds = [this](const juce::String& query) { showSoundsSearching(query); };
@@ -86,6 +102,14 @@ bool MainComponent::drumKitRows(synth::TrackId trackId, synth::ui::KitRows* rows
         *rows = synth::ui::kitRowsFor(*kit);
         auto lookup = [weak = juce::WeakReference<DrumKitModule>(kit)] { return weak.get(); };
         auto* self = const_cast<MainComponent*>(this);
+        rows->beatNow = [self, trackId]() -> synth::DrumBeatNow {
+            const auto* track = self->timelineDoc.getTrack(trackId);
+            const auto* node =
+                track != nullptr && !track->orphaned ? self->findNodeByUuid(track->bindingUuid) : nullptr;
+            const auto* trackIn =
+                node != nullptr ? dynamic_cast<const TimelineMidiSourceModule*>(node->getProcessor()) : nullptr;
+            return trackIn != nullptr ? trackIn->drumBeatNow() : synth::DrumBeatNow{};
+        };
         synth::ui::addColourEdits(*rows, lookup, &self->undoManager, &self->audioEngine.getGraph(),
                                   self->appProperties.getUserSettings());
     }

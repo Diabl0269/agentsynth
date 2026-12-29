@@ -150,6 +150,8 @@ struct DrumKitCardHooks {
     // opens a Drum Sequencer itself).
     std::function<bool(juce::AudioProcessorGraph::NodeID)> hasTrack;
     std::function<void(juce::AudioProcessorGraph::NodeID)> openDrumMachine;
+    // Does the MIDI of any track reach the kit, so the card's clip knobs have clips to move.
+    std::function<bool(juce::AudioProcessorGraph::NodeID)> clipsPlay;
     // Hiding the pad on `note`: runs `proceed` at once, or after the person confirms when its drum has hits in a clip.
     std::function<void(juce::AudioProcessorGraph::NodeID, int note, const juce::String& padName,
                        std::function<void()> proceed)>

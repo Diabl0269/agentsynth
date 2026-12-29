@@ -43,7 +43,7 @@ juce::AudioParameterFloat* DrumKitModule::addFloat(const char* id, const char* n
 }
 
 DrumKitModule::DrumKitModule()
-    : ModuleBase("Drum Kit", kPadModSlotBase + kMaxPadModSlots, kNumChannels, StereoAudio::Declared) {
+    : ModuleBase("Drum Kit", kClipModBase + (int)kClipModTargets.size(), kNumChannels, StereoAudio::Declared) {
     // Tune is in semitones around the drum's own pitch; decay is the time the drum takes to fall 60 dB. These are the
     // group parameters: each one writes its value to its group's pads (see addGroupLink).
     using P = PadParam;
@@ -80,8 +80,13 @@ DrumKitModule::DrumKitModule()
     addMuteParameter();
     addRecordedParameters(); // after the mute switch, so every older parameter keeps its index
     addPadParameters();      // after the group parameters, so a restore sets a group before its saved pads
-    addParameter(followParam_ = new juce::AudioParameterBool(kFollowSongKeyId, "Follow Song Key", true)); // last
+    addParameter(followParam_ = new juce::AudioParameterBool(kFollowSongKeyId, "Follow Song Key", true));
+    clipDensityParam_ = addFloat(kClipDensityId, "Clip Density", 0.0f, 1.0f, (float)synth::kDrumDensityAsDrawn,
+                                 synth::fractionPercentAttributes());
+    clipVariationParam_ =
+        addFloat(kClipVariationId, "Clip Variation", 0.0f, 1.0f, 0.0f, synth::fractionPercentAttributes()); // last
     mods_.bind(*this);
+    clipMods_.bind(*this);
     modSlotKeys_.fill(-1);
     for (auto& key : modSlotKeysAudio_)
         key.store(-1);
@@ -103,6 +108,16 @@ void DrumKitModule::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
     smoothedLevel_.setCurrentAndTargetValue(levelParam->get());
     recordedPool_.prepare(sampleRate_);
     stopAll();
+    publishClipControls({}); // a render's first block hears the knobs, not what a cable last said
+}
+
+// Read once per block: the tracks that play the kit take it up at the start of their next one. Not clamped, because a
+// clip adds its own setting before the sum is.
+void DrumKitModule::publishClipControls(const juce::AudioBuffer<float>& cables) noexcept {
+    clipControls_->density.store(clipDensityParam_->get() + clipMods_.cvAt(cables, *clipDensityParam_, 0),
+                                 std::memory_order_relaxed);
+    clipControls_->variation.store(clipVariationParam_->get() + clipMods_.cvAt(cables, *clipVariationParam_, 0),
+                                   std::memory_order_relaxed);
 }
 
 void DrumKitModule::stopAll() noexcept {
@@ -141,6 +156,7 @@ void DrumKitModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
     // The Level cable arrives on channel 0, which the render overwrites: read it before anything writes the buffer. A
     // group cable is read on the sample a pad is struck, which the render has not reached yet.
     const float levelCv = blockCV(buffer, kLevelCvChannel);
+    publishClipControls(buffer);
 
     // A pure source has no dry signal to pass through, so bypass and mute both clear. They stay two
     // branches, and either one cuts every drum that is still ringing.

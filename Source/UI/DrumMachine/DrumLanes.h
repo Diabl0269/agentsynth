@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <functional>
 #include <juce_graphics/juce_graphics.h>
@@ -63,6 +64,9 @@ struct KitRows {
     /** Pad `index`'s hit word (DrumPadHits.h) while the kit lives, else 0; not part of equality. */
     std::function<std::uint32_t(int index)> padHits;
     const void* hitSource = nullptr; ///< which kit `padHits` reads
+    /** What the clips on this track hear from the kit's Density and Variation knobs, and on which pass (empty: as
+     *  drawn); not part of equality. */
+    std::function<synth::DrumBeatNow()> beatNow;
     bool operator==(const KitRows& other) const;
     bool operator!=(const KitRows& other) const { return !(*this == other); }
     /** The shown pads on `note` (what hiding its row hides), and the hidden pads (what the row menu can show). */

@@ -2,9 +2,11 @@
 // adds; this unit holds what the grid does differently there: two rows of tools instead of the timeline header, pages
 // of steps instead of zoom and scroll, a height that follows its rows and lanes, the hits a playing pass adds or skips,
 // and the whole-pattern edits (Move, Randomize, Steps). Every branch elsewhere is behind `host_`, so the timeline's
-// grid is untouched. docs/modules/drum-sequencer.md#the-card.
+// grid is untouched. Move and the marks of a playing pass serve a clip on the timeline too.
+// docs/modules/drum-sequencer.md#the-card.
 
 #include "DrumCellBorder.h"
+#include "DrumClipExtras.h"
 #include "DrumIdeasPanel.h"
 #include "DrumMachineComponent.h"
 #include "DrumMachineDraft.h"
@@ -51,6 +53,10 @@ void DrumMachineComponent::setPatternHost(DrumPatternHost* host) {
          {static_cast<juce::Component*>(&backButton_), static_cast<juce::Component*>(&viewSwitch_),
           static_cast<juce::Component*>(&getPlayClipButton()), static_cast<juce::Component*>(&swingField_)})
         part->setVisible(false);
+    for (auto* field : extras_->fields()) // the card has its own, for its pattern
+        field->setVisible(false);
+    for (auto* arrow : extras_->arrows())
+        arrow->setVisible(false);
     stepsCombo_.setTitle(kRateCaption);
     stepsCombo_.setTooltip("Rate: the length of one step, straight, triplet or dotted. Hits keep their place in time.");
     setTitle("Drum pattern");
@@ -118,18 +124,21 @@ void DrumMachineComponent::paintPatternToolbar(juce::Graphics& g) {
 
 //==============================================================================
 float DrumMachineComponent::patternHitShare(drumgrid::CellKey key) const {
-    return host_ != nullptr && host_->hitShare && key >= 0
-               ? host_->hitShare(static_cast<int>(key / 1000000), static_cast<int>(key % 1000000))
-               : 1.0f;
+    if (key < 0)
+        return 1.0f;
+    const int pitch = static_cast<int>(key / 1000000), step = static_cast<int>(key % 1000000);
+    if (host_ == nullptr)
+        return extras_->marks.hitShare(pitch, step);
+    return host_->hitShare ? host_->hitShare(pitch, step) : 1.0f;
 }
 
 // A hit the pass adds: the row's colour, faint, in a dashed border, so it never reads as one that is stored.
 void DrumMachineComponent::paintAddedHits(juce::Graphics& g, const LaneSlot& slot, int row,
                                           const std::vector<CellPaint>& cells) {
     juce::ignoreUnused(row);
-    if (host_ == nullptr || !host_->addedHits)
+    if (host_ != nullptr && !host_->addedHits)
         return;
-    for (const auto& added : host_->addedHits()) {
+    for (const auto& added : host_ != nullptr ? host_->addedHits() : extras_->marks.addedHits()) {
         if (added.pitch != slot.lane.pitch || added.alpha <= 0.0f)
             continue;
         for (const auto& cell : cells) {
@@ -286,7 +295,7 @@ bool DrumMachineComponent::shiftPattern(int direction) {
 
 // A hit that went round an end does not fly back across the grid: it shrinks out at one end and grows in at the other.
 void DrumMachineComponent::splitWrappedGlides() {
-    if (host_ == nullptr || !followsNotes_)
+    if (!followsNotes_)
         return;
     const float half = static_cast<float>(gridRegion().getWidth()) * 0.5f;
     const double now = juce::Time::getMillisecondCounterHiRes();

@@ -37,6 +37,7 @@ namespace synth::ui {
 class CardStepper; // UI/Graph/CardWidgets/CardStepper.h
 class DrumIdeasPanel;
 class DrumMachineDraft;
+struct DrumClipExtras; // DrumClipExtras.h
 struct DrumDraftLook;
 struct DrumIdeasContext;
 struct DrumPatternHost; // DrumPatternHost.h
@@ -250,6 +251,9 @@ public:
     /** The knob positions (percent) of a clip's swing and back: 0.5 is 0%, 0.75 is 100%. */
     static double swingToPercent(double swing) noexcept { return synth::groove::swingToPercent(swing); }
     static double percentToSwing(double percent) noexcept { return synth::groove::percentToSwing(percent); }
+
+    /** Variation and Move in the header, the picked drum's Density and Chance (DrumMachineClipExtras.cpp). */
+    DrumClipExtras& getClipExtras() noexcept { return *extras_; }
 
     // ---- Lanes under the grid: Loudness, Chance, Repeat, Nudge, Condition (DrumMachineLanes.cpp) ----
     /** The row the lanes under the grid edit, by pitch; Kick until a row name is chosen. */
@@ -654,6 +658,20 @@ private:
     void flushSwungFlashes(double relativeBeat);
     void flashStepHits(int step);
 
+    // DrumMachineClipExtras.cpp
+    void setupClipExtras();
+    void commitClipAmount(const CardStepper& field);
+    synth::Clip::DrumRow rowSettings(int pitch) const; ///< the defaults when the drum has none of its own
+    void showClipAmounts();
+    void syncClipExtras();
+    void refreshClipExtras();
+    int headerExtrasWidth(int shown, int gap) const;
+    void placeHeaderExtras(juce::Rectangle<int>& row, int shown, int gap);
+    void layoutLaneFields(juce::Rectangle<int> area);
+    void paintClipCaptions(juce::Graphics& g, bool header);
+    void addMoveToMenu(juce::PopupMenu& menu);
+    void refreshPassMarks(bool snap);
+
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
@@ -918,6 +936,7 @@ private:
     std::unique_ptr<ClipLoopPreview> clipLoop_;
     std::unique_ptr<HearNotes> hearNotes_;
     std::unique_ptr<CardStepper> swingOwner_, humaniseOwner_; // held by pointer: keeps the header narrow
+    std::unique_ptr<DrumClipExtras> extras_;
     CardStepper& swingField_;
     CardStepper& humaniseField_;
     LaneChipRow chips_;

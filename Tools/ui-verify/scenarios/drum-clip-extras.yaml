@@ -1,0 +1,143 @@
+# Density, Chance, Variation and Move on a drum clip, and what a narrow header puts in More.
+#
+# What a user does:
+#   1. Opens a Drum Kit track's clip and draws a kick on 1, 5, 9, 13 and the last step, and a snare on 5 and 13. Under the
+#      grid, after "for Snare", are Density and Chance; the header has Variation and Move after Humanise.
+#   2. Types 90 in Density: the hits it adds show dashed. Types 20: the ones it skips go faint. Cmd+Z takes one back.
+#   3. Presses Move right: every hit slides one step, and the kick on the last step fades out there and in on the first.
+#      Cmd+Z slides them back.
+#   4. Types 60 in Variation and plays the clip: another pass plays other hits.
+#   5. Narrows the window: Move, then Variation, go into More.
+# The kit card's two knobs are in drum-kit-clip-knobs.yaml.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+motion: true
+record: true
+save_project: drum-clip-extras
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 700}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - key: {keys: home}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: down}
+  - key: {keys: home}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12,15;38:4,12", density: 50, chance: 100, variation: 0, addedHits: 0, skippedHits: 0}
+  - expect: {id: drumDensity, showing: true}
+  - expect: {id: drumChance, showing: true}
+  - expect: {id: drumVariation, showing: true}
+  - expect: {id: drumMoveLeft, showing: true}
+  - mark: {check: 1, name: lane-row-and-header}
+  - screenshot: {name: 1-controls}
+  - screenshot: {id: timelineDrumMachine, name: 1-controls-grid}
+  # 2. The picked drum's Density.
+  - click: {id: drumDensity, x: 59, y: 9}
+  - wait: {}
+  - expect: {id: drumMachineState, density: 51}
+  - type: {text: "90"}
+  - glide: {name: density-adds, frames: 16, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 90, addedHits: {atLeast: 1}, skippedHits: 0}
+  - mark: {check: 2, name: density-adds-dashed-hits}
+  - screenshot: {id: timelineDrumMachine, name: 2-density-90}
+  - type: {text: "20"}
+  - glide: {name: density-skips, frames: 16, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 20, addedHits: 0, skippedHits: {atLeast: 1}}
+  - mark: {check: 2, name: density-skips-hits}
+  - screenshot: {id: timelineDrumMachine, name: 3-density-20}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 90}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 51}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, density: 50, addedHits: 0, skippedHits: 0}
+  # 3. Move.
+  - glide: {name: move-right-wraps, frames: 20, do: {click: {id: drumMoveRight}}}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, hits: "36:0,1,5,9,13;38:5,13"}
+  - mark: {check: 3, name: moved-one-step}
+  - screenshot: {id: timelineDrumMachine, name: 4-moved}
+  - glide: {name: move-undo, frames: 20, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12,15;38:4,12"}
+  - mark: {check: 3, name: move-undone}
+  # 4. Variation while the clip plays.
+  - click: {id: drumVariation, x: 59, y: 9}
+  - type: {text: "60"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, variation: 60}
+  - mark: {check: 4, name: variation-60}
+  - key: {keys: shift+space}
+  - wait: {settleMs: 200}
+  - glide: {name: variation-while-playing, frames: 32, do: {hover: {id: drumIdeas}}}
+  - key: {keys: shift+space}
+  - wait: {settleMs: 400}
+  - screenshot: {id: timelineDrumMachine, name: 5-variation-60}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 400}
+  - expect: {id: drumMachineState, variation: 0}
+  # 5. Narrow windows.
+  - resizeWindow: {id: toggleAiPanel, width: 1200, height: 800}
+  - wait: {settleMs: 700}
+  - screenshot: {id: timelineDrumMachine, name: 6-width-1200}
+  - resizeWindow: {id: toggleAiPanel, width: 860, height: 800}
+  - wait: {settleMs: 700}
+  - screenshot: {id: timelineDrumMachine, name: 7-width-860}
+  - expect: {id: drumHeaderMore, showing: true}
+  - click: {id: drumHeaderMore}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: more-holds-variation-and-move}
+  - screenshot: {name: 8-more-menu-860}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - resizeWindow: {id: toggleAiPanel, width: 520, height: 800}
+  - wait: {settleMs: 700}
+  - screenshot: {id: timelineDrumMachine, name: 9-width-520}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 700}
