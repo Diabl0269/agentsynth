@@ -1,5 +1,5 @@
 # An edit plan lists its changes in an Added, a Removed and an Updated block with their counts. Past six rows the blocks
-# show their first two (removals all); "Show all 8 changes" is the Tab stop before Show details, opens with a glide on Return and
+# show their first two (removals all); "Show all 8 changes" is the arrow-key stop before Show details, opens with a glide on Return and
 # reads "Show less". A dropped automation curve is the one "Not done" line under the blocks.
 record: true
 motion: true
@@ -28,14 +28,14 @@ steps:
   - wait: {settleMs: 800}
   - mark: {check: 1, name: three-blocks-folded}
   - mark: {check: 3, name: not-done-line}
-  # The keys go to Show details and Up steps back to the fold; Tab from the fold lands on Details again, so the fold is
-  # the Tab stop before it. Return opens it.
+  # The keys go to Show details and Up steps back to the fold; Down from the fold lands on Details again, so the fold is
+  # the stop before it (Tab leaves the panel). Return opens it.
   - click: {id: "Show details"}
   - wait: {settleMs: 700}
   - key: {keys: up, instant: "the focus ring moves at once"}
   - expect: {id: planFold, hasFocus: true, within_ms: 2000}
   - mark: {check: 2, name: fold-focused}
-  - key: {keys: tab, instant: "the focus ring moves at once"}
+  - key: {keys: down, instant: "the focus ring moves at once"}
   - expect: {id: "Hide details", hasFocus: true, within_ms: 2000}
   - key: {keys: up, instant: "the focus ring moves at once"}
   - expect: {id: planFold, hasFocus: true, within_ms: 2000}
