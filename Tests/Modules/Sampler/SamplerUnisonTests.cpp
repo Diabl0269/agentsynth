@@ -261,6 +261,36 @@ TEST(SamplerUnisonGrains, ASetFitsThePoolWholeOrNotAtAll) {
     EXPECT_EQ(spray.getSeed(), seed) << "and draws nothing";
 }
 
+// A rich recording's partials drift apart faster than its fundamental, so a cloud must not be turned down as if the
+// whole sound were still in phase.
+TEST(SamplerUnisonGrains, ARichRecordingKeepsItsLevelAtAnyDetune) {
+    const auto rich = [](int, int i) {
+        float sum = 0.0f;
+        for (int k = 1; k <= 8; ++k)
+            sum += std::sin((float)(juce::MathConstants<double>::twoPi * 261.63 * k * i / kRate) + 1.7f * (float)k) /
+                   (float)k;
+        return 0.2f * sum;
+    };
+    const auto level = [&](float copies, float cents, float width) {
+        Rig rig(kGranular);
+        rig.module.installSample(sampler_test::makeSample(88200, 1, kRate, rich), false);
+        setParam(rig.module, "spray", 0.5f); // grains read all over the file, so single grains do not beat
+        setParam(rig.module, "unison", copies);
+        setParam(rig.module, "detune", cents);
+        setParam(rig.module, "width", width);
+        const auto out = rig.render(400, {60});
+        return std::sqrt(0.5 * (std::pow(rms(out.left, 20000), 2.0) + std::pow(rms(out.right, 20000), 2.0)));
+    };
+    for (const float width : {1.0f, 0.0f}) {
+        const double one = level(1.0f, 0.0f, width);
+        for (const float copies : {3.0f, 5.0f, 8.0f})
+            for (const float cents : {10.0f, 25.0f, 50.0f, 100.0f}) {
+                const double db = 20.0 * std::log10(level(copies, cents, width) / one);
+                EXPECT_NEAR(db, 0.0, 2.0) << copies << " copies at " << cents << " cents, width " << width;
+            }
+    }
+}
+
 TEST(SamplerNoteGlide, SlidesBetweenNotesAndIsNotHeardAtZero) {
     Rig still(kSample), glided(kSample), zero(kSample);
     setParam(glided.module, "sampleGlide", 1000.0f);

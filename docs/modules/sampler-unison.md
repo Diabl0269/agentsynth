@@ -30,7 +30,9 @@ does not show this one there. In Granular it dims while Chords is on.
 ## Level
 
 Copies of one recording start in step, so they add up like one louder copy, then drift apart. The module divides by
-the in-step sum at first and moves towards the power sum as they drift: turning Unison up is not a volume knob.
+the in-step sum at first and moves towards the power sum as they drift: turning Unison up is not a volume knob. A
+grain keeps the level it was born with: how much its copies add or cancel is averaged over its whole length and its
+first four partials. It is an estimate, so some recordings and settings still come out a few dB off.
 
 ## CV inputs
 

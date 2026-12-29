@@ -18,7 +18,8 @@ constexpr float kMinLensWidth = 3.0f;
 constexpr float kLensHeight = 4.4f;
 constexpr float kRowStep = 3.2f;
 constexpr float kEdge = 10.0f;      // where a grain an octave or more away sits, from the top or bottom
-constexpr float kCopyOffset = 2.0f; // the least a unison shadow sits above or below its grain
+constexpr float kCopyOffset = 2.0f; // how far a unison shadow sits above or below its grain at no detune
+constexpr float kCopyDetune = 2.0f; // and how much further per semitone between the lowest and highest copy
 
 // A lens one wide and one tall around the origin's left middle, its thickest point where the shape's window peaks
 // early (Sharp) or in the middle (Hann, Smooth, which is narrower at the tips).
@@ -343,8 +344,7 @@ void GrainPicture::paintLens(juce::Graphics& g, const GrainLens& lens, juce::Rec
     const auto shape = [&](float y) { return juce::AffineTransform::scale(length, height).translated(left, y); };
 
     if (lens.copies > 1) { // unison: a shadow above and below, apart by the detune, tinted by how wide they sit
-        const float reach = area.getHeight() * 0.5f - kEdge;
-        const float apart = juce::jmax(kCopyOffset, 0.5f * lens.detune / 12.0f * reach) + height * 0.25f;
+        const float apart = kCopyOffset + kCopyDetune * juce::jlimit(0.0f, 2.0f, lens.detune) + height * 0.25f;
         g.setColour(sideColour(colours, lens.pan - lens.spread).withAlpha(alpha * 0.35f));
         g.fillPath(unitLens(lens.shape), shape(middle - apart));
         g.setColour(sideColour(colours, lens.pan + lens.spread).withAlpha(alpha * 0.35f));

@@ -323,6 +323,14 @@ TEST(SamplerGrainPicture, AUnisonSetIsOneLensThatKnowsItsCopies) {
     EXPECT_NE(three.getPixelAt(x, above), one.getPixelAt(x, above)) << "a shadow above the grain";
     EXPECT_NE(three.getPixelAt(x, below), one.getPixelAt(x, below)) << "and one below";
     EXPECT_NE(three.getPixelAt(x, above), three.getPixelAt(x, below)) << "each in its side's colour";
+
+    lens.detune = 0.0f;
+    const auto together = paint(3);
+    lens.detune = 2.0f;
+    const auto apart = paint(3);
+    const int far = juce::roundToInt((box.getCentreY() - 7.5f) * 2.0f);
+    EXPECT_EQ(together.getPixelAt(x, far), one.getPixelAt(x, far));
+    EXPECT_NE(apart.getPixelAt(x, far), one.getPixelAt(x, far)) << "more detune puts the shadows further apart";
 }
 
 // The cost of one painted frame with the cap's 96 lenses, at the 2x scale of a Retina screen.

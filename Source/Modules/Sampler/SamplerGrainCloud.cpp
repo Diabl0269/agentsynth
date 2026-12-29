@@ -122,12 +122,12 @@ void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& 
 
     float divisor = 1.0f;
     if (copies > 1) {
-        // Copies start on the same frame and drift apart over the grain: judge how much they still add in phase at
-        // its middle, where the window is at its loudest.
+        // Copies start on the same frame and drift apart over the grain: judge how much they still add in phase over
+        // the whole of it.
         const auto& u = *next.unison;
         const float theta = unisonDriftTheta(u.hzPerIncrement * (float)std::abs(increment), 0.5 * length / sampleRate,
                                              u.ratioSpan, copies);
-        divisor = std::sqrt(u.power + synth::unisonDriftCoherence(theta, copies) * juce::jmax(0.0f, u.pair));
+        divisor = unisonGrainDivisor(u.power, u.pair, unisonGrainCoherence(theta, copies));
     }
 
     for (int c = 0; c < copies; ++c) {

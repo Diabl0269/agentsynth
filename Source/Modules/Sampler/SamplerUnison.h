@@ -40,6 +40,39 @@ inline float unisonDriftTheta(float hz, double seconds, float ratioSpan, int cou
     return count < 2 ? 0.0f : juce::MathConstants<float>::twoPi * hz * (float)seconds * ratioSpan / (float)(count - 1);
 }
 
+/** How much of the in-phase sum is left in one grain's copies, `theta` radians into the fundamental's drift at the
+    grain's middle: the signed correlation averaged over the whole grain (16 points under its squared window) and over
+    the first four partials, weighted 1/k^2 since partial k drifts k times as fast. 1 for copies that have not drifted;
+    negative where they cancel, which a held note's zero-floored `unisonDriftCoherence` cannot say. */
+inline float unisonGrainCoherence(float theta, int count) noexcept {
+    if (count < 2)
+        return 1.0f;
+    constexpr int kPoints = 16, kPartials = 4;
+    float sum = 0.0f, total = 0.0f;
+    for (int p = 0; p < kPoints; ++p) {
+        const float at = ((float)p + 0.5f) / (float)kPoints; // 0 to 1 along the grain; theta is at 0.5
+        const float shape = std::sin(juce::MathConstants<float>::pi * at);
+        const float window = shape * shape * shape * shape;
+        for (int k = 1; k <= kPartials; ++k) {
+            const float drift = (float)k * theta * 2.0f * at;
+            const float half = std::sin(0.5f * drift);
+            const float beat = std::abs(half) < 1e-4f ? 1.0f : std::sin(0.5f * (float)count * drift) / half;
+            const float kernel =
+                std::abs(half) < 1e-4f ? 1.0f : (beat * beat - (float)count) / ((float)count * (float)(count - 1));
+            const float weight = window / (float)(k * k);
+            sum += weight * kernel;
+            total += weight;
+        }
+    }
+    return sum / total;
+}
+
+/** What a grain's copies are divided by: `power` alone once they have drifted, plus their in-phase part while they
+    have not. Never under a quarter of the power, so copies that cancel are not boosted past 6 dB. */
+inline float unisonGrainDivisor(float power, float pair, float coherence) noexcept {
+    return std::sqrt(juce::jmax(0.25f * power, power + coherence * juce::jmax(0.0f, pair)));
+}
+
 /** `previous` moved towards `target` by no more than 1.0 per 20 ms, so a Detune or Unison change never steps the
     level. */
 inline float unisonSlew(float previous, float target, int numSamples, double sampleRate) noexcept {
