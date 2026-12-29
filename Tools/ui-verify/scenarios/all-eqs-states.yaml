@@ -1,0 +1,87 @@
+# FRO3241: what the All EQs window shows at its edges. First a new empty project, with no EQ at all; then a song with a folder, a
+# track with two EQs, a track with none, a track whose EQ is switched off, a very long name, a bus and twenty more tracks.
+#
+# What a user does: in a new empty project, presses Cmd+K, picks All EQs and sees how to add an EQ, then
+# adds one. In the big song opens All EQs the same way, scrolls the list, filters it (a long name, no match), adds an EQ
+# to the track without one, switches the off EQ on, presses one of the two EQs of a track, resizes the window down to its
+# smallest and back.
+motion: true
+record: true
+save_project: all-eqs-states
+pop_check: {undo: false}   # the auto undo/redo after an edit would move the window off a just-added EQ; all-eqs-undo walks undo itself
+steps:
+  - click: {id: New empty project}                           # the welcome screen
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+k, instant: "the command palette, not what this checks"}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: All EQs}
+  - wait: {}
+  - glide: {name: opens-empty, frames: 12, do: {key: {keys: return}}}
+  - expect: {id: "allEqsEmpty", contains: {text: "Press Add EQ"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: no-eq-yet}
+  - click: {id: allEqsListButton}
+  - expect: {id: "allEqsEmpty", contains: {text: "Show the track list"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: no-eq-list-hidden}
+  - click: {id: allEqsListButton}
+  - expect: {id: allEqsTrackList, showing: true, within_ms: 3000}
+  - copyFixture: {name: all-eqs-states.agsproj}
+  - openProject: {path: "${SCRATCH}/all-eqs-states.agsproj"}
+  - wait: {settleMs: 1200}
+  - expect: {id: allEqsTrackList, exists: false, within_ms: 3000}
+  - key: {keys: cmd+k, instant: "the command palette, not what this checks"}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: All EQs}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: "allEqsRow:Kick > Editing Kick", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Guitar · EQ 1", exists: true}
+  - expect: {id: "allEqsRow:Strings > Add EQ to Strings", exists: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: folder-two-eqs-off-and-no-eq}
+  - click: {id: "allEqsRow:Guitar · EQ 2 > Edit Guitar · EQ 2"}
+  - expect: {id: "allEqsRow:Guitar · EQ 2 > Editing Guitar · EQ 2", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: second-eq-of-a-track}
+  - glide: {name: add-eq, frames: 14, do: {click: {id: "allEqsRow:Strings > Add EQ to Strings"}}}
+  - expect: {id: "allEqsRow:Strings > Editing Strings", exists: true, within_ms: 4000}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: eq-added}
+  - click: {id: "allEqsRow:Bass > Switch on Bass EQ for the whole song"}
+  - expect: {id: "allEqsRow:Bass > Switch off Bass EQ for the whole song", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: off-eq-switched-on}
+  - wheel: {id: allEqsRows, x: 100, y: 200, dy: -2.0}
+  - wait: {settleMs: 800}
+  - mark: {check: 7, name: scrolled-to-the-end}
+  - wheel: {id: allEqsRows, x: 100, y: 200, dy: 2.0}
+  - wait: {settleMs: 800}
+  - click: {id: allEqsFilter}
+  - type: {text: backing, target: allEqsFilter}
+  - expect: {id: "allEqsRow:Backing Vocals Harmony Stack Left And Right Doubled", exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 8, name: long-name}
+  - click: {id: "allEqsRow:Backing Vocals Harmony Stack Left And Right Doubled > Edit Backing Vocals Harmony Stack Left And Right Doubled"}
+  - wait: {settleMs: 800}
+  - mark: {check: 9, name: long-name-edited}
+  - type: {text: zz, target: allEqsFilter}
+  - expect: {id: "allEqsRow:Kick", exists: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 10, name: no-match}
+  - key: {keys: escape, target: allEqsFilter}
+  - expect: {id: "allEqsRow:Kick", showing: true, within_ms: 2000}
+  - resizeWindow: {id: eqWindowCurve, width: 1127, height: 420}
+  - wait: {settleMs: 800}
+  - mark: {check: 11, name: short-window}
+  - resizeWindow: {id: eqWindowCurve, width: 640, height: 526}
+  - expect: {id: allEqsTrackList, showing: false, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 12, name: no-room-for-the-list}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 420}
+  - wait: {settleMs: 800}
+  - mark: {check: 13, name: smallest-window}
+  - resizeWindow: {id: eqWindowCurve, width: 1127, height: 560}
+  - expect: {id: allEqsTrackList, showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 14, name: room-again}
