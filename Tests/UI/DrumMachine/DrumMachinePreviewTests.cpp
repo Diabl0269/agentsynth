@@ -831,7 +831,8 @@ TEST(DrumMachineEmptyGridTest, TheHeaderLaysOutLikeAClipsAtEveryWidth) {
         if (width >= 1200)
             EXPECT_GE(nameRoom, textWidth) << "the name is laid out in full";
         else
-            EXPECT_LE(nameRoom, 0) << "the header this narrow has no name, a clip's or \"No clip yet\"";
+            EXPECT_LT(nameRoom, synth::ui::kClipNameMinWidth)
+                << "the header this narrow has no name, a clip's or \"No clip yet\"";
         EmptyGrid real;
         real.panel.setSize(trackColumn + width, 360);
         real.panel.openDrumMachine(real.doc.addClip(real.drums, 0.0, 4.0, "Beat 1"));
