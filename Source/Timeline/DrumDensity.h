@@ -6,9 +6,6 @@
 
 namespace synth {
 
-/** A hit this loud is an accent: the grid marks it, and thinning drops it last. */
-inline constexpr int kDrumAccentVelocity = 120;
-
 /** The Density at which a pattern plays exactly as drawn. */
 inline constexpr double kDrumDensityAsDrawn = 0.5;
 

@@ -3,6 +3,7 @@
 // right, and outlines the cells that changed.
 
 #include "DrumMachineComponent.h"
+#include "DrumPatternHost.h"
 #include "UI/Layout/HeaderMoreButton.h"
 
 #include "DrumIdeasPanel.h"
@@ -78,8 +79,11 @@ void DrumMachineComponent::openIdeasPanel() {
             safe->pickTake(notes, takeIndex);
     };
     panel->onUndo = [safe] {
-        if (safe != nullptr && safe->undoManager_ != nullptr && safe->undoManager_->undo())
+        if (safe != nullptr && safe->undoManager_ != nullptr && safe->undoManager_->undo()) {
+            if (safe->host_ != nullptr)
+                safe->host_->reload(); // the restored pattern reaches the scratch document first
             safe->refreshFromDoc();
+        }
     };
     panel->onAudition = [safe](int pitch, int velocity) {
         if (safe != nullptr)
@@ -93,6 +97,8 @@ void DrumMachineComponent::openIdeasPanel() {
     // The document's own refresh runs mid-restore, while the step being undone is still the newest one in the history.
     if (undoManager_ != nullptr)
         ideasRestoreHook_ = undoManager_->addRestoreSettledHook([this] {
+            if (host_ != nullptr)
+                host_->reload();
             if (ideasPanel_ != nullptr)
                 ideasPanel_->refresh();
         });
@@ -137,6 +143,8 @@ void DrumMachineComponent::applyIdeaNotes(std::vector<synth::MidiNote> notes,
                 doc_->setClipDrumStyle(id, drumStyle);
         },
         true);
+    if (host_ != nullptr && !shownCells_.sameCells(cellGrid()))
+        fitViewToClip(); // the idea changed the grid
     staggerNext_ = true;
     refreshFromDoc();
     staggerNext_ = false;
@@ -175,7 +183,9 @@ void DrumMachineComponent::addFill(drumideas::Fill fill, bool everyFourthBar) {
 // A take always replaces this clip's pattern, through the path starters and fills use: the clip stays open (so a
 // playing loop is not stopped by a reopen), the grid and the drums' own length and swing stay, one undo step.
 void DrumMachineComponent::pickTake(const std::vector<synth::MidiNote>& notes, int takeIndex) {
-    applyIdeaNotes(notes, nullptr, "Take " + juce::String(takeIndex + 1) + " is in your clip");
+    applyIdeaNotes(notes, nullptr,
+                   "Take " + juce::String(takeIndex + 1) +
+                       (host_ != nullptr ? " is in your pattern" : " is in your clip"));
 }
 
 //==============================================================================

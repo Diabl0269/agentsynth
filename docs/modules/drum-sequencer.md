@@ -1,8 +1,8 @@
 # Drum Sequencer
 
 `DrumSequencerModule` (`Source/Modules/DrumSequencer/`) plays eight drum patterns as notes into a kit's Midi In, on its
-own BPM or with the transport. It is an engine without a card of its own: it loads, saves, cables and plays with the
-default card, but no menu, search or AI suggestion offers it yet ([Hidden](#hidden-for-now)).
+own BPM or with the transport. [The card](#the-card) draws them on the drum machine's grid. The library, the Replace
+menu and the cable-drop menu offer it beside the Sequencers; the AI does not ([Not for the AI](#not-for-the-ai)).
 
 ## Parameters
 
@@ -80,8 +80,69 @@ The node's `state`: `{"seed": n, "patterns": [{"clip": {...}, "drums": [{"pitch"
 the timeline's own clip format (`Source/Timeline/TimelineDoc/ClipVar.h`) and goes through the same checks. A missing or
 damaged pattern loads empty and leaves the others alone.
 
-## Hidden for now
+## The card
 
-The module is in the factory, so projects load it. The library, replace and cable-drop menus are explicit lists that do
-not name it, and `kNonAuthorableModuleTypes` keeps it out of the AI's schema and catalog and refuses it in a model's
-answer.
+Double width (560 px). From the top: Hear notes, Randomize, the Move arrows, Ideas, Humanise and Show all; the eight
+patterns, Rate and Steps; the pages of a pattern longer than one page, or a line that says what is missing; the grid; the
+lane chips; the picked drum's Density and Chance; then Run, Follow transport, and the knobs with their jacks: Density,
+Chance, Variation, Swing, BPM and Pattern.
+
+### One grid
+
+The grid is `DrumMachineComponent` itself, the [drum machine](../timeline/drum-machine.md)'s, so every gesture, key,
+lane and popover is the same. `DrumSequencerCardView` (`Source/UI/ModuleViews/DrumSequencer/`) keeps the picked pattern
+as the one clip of a scratch `TimelineDoc` and gives the grid a `DrumPatternHost`
+(`Source/UI/DrumMachine/DrumPatternHost.h`). With a host the grid shows no ruler, zoom, back button, view switch, Play
+clip or per-clip Swing; it shows one page of 16 steps (12 of a triplet grid) and is as tall as its rows and lanes.
+
+- **An edit** changes the scratch clip through the host's `record`. The view stores it with `setPatternClip` and records
+  the node's state before and after as one undo step, as the Sequencer's step grid does. The scratch document has no
+  undo of its own.
+- **A change from elsewhere** (undo, redo, a load, a modulated or learned Pattern) is seen on the card's 15 Hz tick by
+  the module's pattern generation and the undo manager's restore serial. Hits glide to where they are now and the
+  keyboard focus stays; a new pick cross-fades.
+- **Two cards** never share a document, a selection or a page.
+
+### Patterns and tools
+
+- A slot is filled in the accent while the grid shows it; a pattern that is still playing after another was picked keeps
+  a light, because the new one starts at the playing one's end. The Pattern knob is the same parameter, with a jack.
+- **Randomize** writes a new pattern through the [Ideas](../timeline/drum-machine.md) generator at half density.
+- **Move** turns the whole pattern one step left or right. A hit leaving one end comes back at the other; a drum with a
+  length of its own turns inside that length. The arrows are dimmed while the pattern is empty.
+- **Steps** is 1 to 256. A shorter pattern keeps the hits past its end. Follow, beside the pages, turns the page with the
+  playback; looking at another page turns it off.
+- **Drum density** and **Drum chance** are the picked drum's `DrumAmounts`; one drag is one undo step.
+
+### What a pass plays
+
+While Density or Variation changes a pass, a drawn hit it skips is faint and a hit it adds shows in the drum's colour
+under a dashed border, both cross-fading. The card asks `getCandidates` and `drumHitSounds`, the rule the sound uses.
+Stopped, it shows the first pass at the knobs' values.
+
+### The kit
+
+The rows are the pads of the first Drum Kit the module's Midi Out reaches, through macro ports: names, colours, trigger
+keys and hidden pads. Row edits (colour, Show all, hiding a pad) write to the kit. With no kit the rows are the General
+MIDI ones and Hear notes is silent. A cable that brings a kit with more pads makes room round the card inside the
+cable's own undo step.
+
+The Drum Kit card's **Drum machine** button, when no track plays the kit, adds a Drum Sequencer cabled to the kit's Midi
+In as one undo step and moves to it with the keyboard on the first step; pressed again it only moves there
+(`Source/UI/Graph/DrumSequencerLink.h`). The card grows out of the button, then its cable draws in.
+
+### Keyboard
+
+Tab walks the tools, the patterns, Rate, Steps, the pages, the grid (one stop: arrows move, Return adds or removes a
+hit), the row names, the lanes and chips, the picked drum's fields, then Run, Follow transport and the knobs. Left and
+Right move along the patterns. Shift+Space is Run from anywhere in the card.
+
+### Cost
+
+Nothing repaints while the module is stopped and nothing changes. While it plays, display frames repaint the steps the
+playhead enters and leaves and the cells whose pass mark changed; a card scrolled out of view does neither.
+
+## Not for the AI
+
+`kNonAuthorableModuleTypes` keeps the module out of the AI's schema and catalog and refuses it in a model's answer: its
+patterns live in the node's `state`, which a model cannot write for this type, so it could only add an empty one.

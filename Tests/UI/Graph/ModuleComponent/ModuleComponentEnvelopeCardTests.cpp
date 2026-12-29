@@ -12,7 +12,6 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/Envelope/EnvelopeGenerator.h"
 #include "UI/Graph/CardBody/CardBody.h"
-#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

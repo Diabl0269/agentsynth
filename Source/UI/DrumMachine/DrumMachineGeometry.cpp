@@ -3,6 +3,7 @@
 
 #include "DrumMachineComponent.h"
 
+#include "DrumPatternHost.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/ScrollPolicy.h"
@@ -181,6 +182,14 @@ void DrumMachineComponent::ensureCellVisible(Cell cell, bool horizontal, bool ve
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(cell.row) < 0)
         return;
+    if (host_ != nullptr) { // every row is in view, and the steps come in pages
+        if (const int page = cell.step / getStepsPerPage(); horizontal && page != page_) {
+            if (host_->pageTurnedByKeys)
+                host_->pageTurnedByKeys();
+            showPage(page);
+        }
+        return;
+    }
     const auto grid = gridRegion();
     const bool flying = flyGoal_.has_value() && wheel_.isActive();
     const juce::Point<double> from = flying ? *flyGoal_ : juce::Point<double>(scrollPosition(0), scrollPosition(1));
@@ -232,6 +241,10 @@ void DrumMachineComponent::zoomHorizontal(double factor) {
 void DrumMachineComponent::zoomVertical(double factor) { juce::ignoreUnused(factor); }
 
 void DrumMachineComponent::mouseMagnify(const juce::MouseEvent& e, float scaleFactor) {
+    if (host_ != nullptr) {
+        juce::Component::mouseMagnify(e, scaleFactor); // the canvas zooms
+        return;
+    }
     if (!std::isfinite(scaleFactor) || scaleFactor <= 0.0f)
         return;
     zoomHorizontalAroundX(static_cast<double>(scaleFactor),
@@ -241,6 +254,10 @@ void DrumMachineComponent::mouseMagnify(const juce::MouseEvent& e, float scaleFa
 // Cmd+wheel zooms around the pointer; Shift+wheel (or a sideways trackpad swipe) scrolls the beats; a plain wheel
 // scrolls the rows. A mouse-wheel notch eases; a trackpad is paced once per display frame (WheelScrollRouter).
 void DrumMachineComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    if (host_ != nullptr) {
+        juce::Component::mouseWheelMove(e, wheel); // the canvas pans
+        return;
+    }
     if (e.mods.isCommandDown()) {
         wheel_.settle();
         const bool zoomIn = wheelGestureIsUpward(wheel) != zoomScrollInverted_;

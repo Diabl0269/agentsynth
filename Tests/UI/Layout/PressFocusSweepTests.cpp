@@ -16,6 +16,7 @@
 #include "UI/DrumMachine/DrumRowLabels.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
+#include "UI/ModuleViews/DrumSequencer/DrumPatternRow.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FrameStrip.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/HarmonicBars.h"
 #include "UI/ModuleViews/ShapeEditor/NoteKeyStrip.h"
@@ -57,6 +58,14 @@ TEST_F(PressFocusSweep, TheStepGridPage) {
     show(strip);
     sweep({"step grid page", [&](int i) { return Spot{&strip, strip.pageBounds(1 + i).getCentre()}; },
            [&] { return itemOf(strip.getFocusedPage(), 1, 2); }});
+}
+
+TEST_F(PressFocusSweep, TheDrumSequencersPatternRow) {
+    synth::ui::DrumPatternRow row;
+    row.setSize(400, 26);
+    show(row);
+    sweep({"drum pattern slot", [&](int i) { return Spot{&row, row.slotBounds(1 + i).getCentre()}; },
+           [&] { return itemOf(row.getFocusedSlot(), 1, 2); }});
 }
 
 TEST_F(PressFocusSweep, TheShapeEditorKeyStrip) {
@@ -268,6 +277,7 @@ const std::vector<Registered> kMarkReaders = {
     {"Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp",
      {"mixer insert row", "mixer send row", "mixer EQ row", "mixer output row"}},
     {"Mixer/MixerZonesPane/MixerZonesRow.cpp", {"mixer channel row", "mixer channel eye"}},
+    {"ModuleViews/DrumSequencer/DrumPatternRow.cpp", {"drum pattern slot"}},
     {"ModuleViews/EQCompare/EQCompareRow.cpp", {kOwnFocus}},
     {"ModuleViews/ShapeEditor/Formula/HarmonicBars.cpp", {"harmonic bar"}},
     {"ModuleViews/ShapeEditor/NoteKeyStrip.cpp", {"shape key strip"}},
