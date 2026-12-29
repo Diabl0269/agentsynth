@@ -146,7 +146,7 @@ void DrumMachineComponent::layoutToolbar() {
     }
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
-    const int stepsCaptionW = captionWidth(theme, kGridCaption);
+    int stepsCaptionW = captionWidth(theme, kGridCaption);
     const int swingCaptionW = captionWidth(theme, "Swing");
     const int humaniseCaptionW = captionWidth(theme, "Humanise");
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
@@ -184,16 +184,21 @@ void DrumMachineComponent::layoutToolbar() {
     if (header.getWidth() - backSlot - fixedWidth + kPlayClipSlotWidth - playWidth < comfortNeeded())
         stepsBoxW = gridBoxWidth(true);
     const int beforeGroups = backSlot + switchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
-    // Variation, then Move, come in whole while every group before them and Ideas keep their full size and spacing; the
-    // More button holds what is left out.
+    // Variation, then Move, come in whole while every group before them and Ideas keep their full size and spacing and
+    // a short clip name still reads in full; the More button holds what is left out.
     const int groupsRoom = header.getWidth() - beforeGroups;
     const auto rowNeeded = [&](int extras, int g) {
         const bool more = extras < 2 || extras_->density.getWidth() == 0;
         return stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
                2 * g + kToolbarPad + headerExtrasWidth(extras, g) + (more ? kMoreSlot : 0);
     };
+    // The last thing to give before a control goes to the menu: the word "Grid", since the box beside it reads as one.
+    if (groupsRoom < rowNeeded(0, kToolbarPad) + kLastButtonMinWidth)
+        stepsCaptionW = 0;
+    const int nameRoom =
+        juce::GlyphArrangement::getStringWidthInt(captionFont(theme), DrumMachineDraft::kName) + 3 * kToolbarPad;
     int extras = 2;
-    while (extras > 0 && groupsRoom < rowNeeded(extras, 2 * theme.metrics.spacingUnit) + kIdeasWidth)
+    while (extras > 0 && groupsRoom < rowNeeded(extras, 2 * theme.metrics.spacingUnit) + kIdeasWidth + nameRoom)
         --extras;
     const int lastButton = extras > 0 ? kIdeasWidth : kLastButtonMinWidth;
     const int gap = groupGap(theme, [&](int g) { return groupsRoom >= rowNeeded(extras, g) + lastButton; });

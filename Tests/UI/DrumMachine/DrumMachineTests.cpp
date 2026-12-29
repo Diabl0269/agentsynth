@@ -8,6 +8,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/HeaderMoreButton.h"
@@ -781,11 +782,41 @@ TEST(DrumMachineHeaderTest, NarrowHeaderShrinksItsGroupGapsBeforeAnyFieldIsDropp
                     EXPECT_EQ(gap, kFloorGap) << what << ": a field was dropped while a gap could still shrink";
                     EXPECT_TRUE(f.grid.getStepsCombo().isCompact())
                         << what << ": a field was dropped while the Grid box could still shrink";
+                    EXPECT_TRUE(captions[0].rect.isEmpty())
+                        << what << ": a field was dropped while the word Grid still took room";
                     ++squeezed;
                 }
             }
         }
         EXPECT_GT(squeezed, 0) << "scale " << scale << ": the sweep reaches a header too narrow for its groups";
+        f.grid.setLookAndFeel(nullptr);
+    }
+}
+
+// Variation and Move never cost what the header showed without them, at any system font's width: a short clip name
+// reads in full before either comes in.
+TEST(DrumMachineHeaderTest, VariationAndMoveComeInOnlyWhileAShortNameReadsInFull) {
+    juce::MessageManager::getInstance();
+    for (const float scale : {1.0f, 1.1f, 1.2f, 1.5f}) {
+        auto theme = synth::theme::builtInThemes().front();
+        theme.type.value *= scale;
+        synth::theme::AppLookAndFeel laf;
+        laf.applyTheme(theme);
+        DrumFixture f;
+        f.grid.setLookAndFeel(&laf);
+        const int text = juce::GlyphArrangement::getStringWidthInt(
+            juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain),
+            "No clip yet");
+        int shown = 0;
+        for (int width = 800; width <= 2000; width += 5) {
+            f.grid.setSize(width, 320);
+            if (f.grid.getClipExtras().variation.getWidth() == 0)
+                continue;
+            ++shown;
+            EXPECT_GE(f.grid.getViewSwitch().getX() - synth::ui::clipEditorNameLeft(f.grid.getBackButtonBounds()), text)
+                << "width " << width << " scale " << scale;
+        }
+        EXPECT_GT(shown, 0) << "scale " << scale;
         f.grid.setLookAndFeel(nullptr);
     }
 }
