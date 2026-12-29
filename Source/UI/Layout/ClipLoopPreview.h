@@ -41,6 +41,10 @@ public:
     /** Stops the loop; every way an editor stops showing its clip ends it too. */
     void stop();
     void toggle();
+    /** A non-empty `reason` greys the button (the reason its tooltip) and stops the loop; empty makes it live. */
+    void setUnavailable(const juce::String& reason);
+    /** The chord was pressed while unavailable. */
+    std::function<void()> onRefused;
     /** Toggles when `key` is the Play clip chord. */
     bool handleKey(const juce::KeyPress& key);
     /** The clip moved or was resized under a running loop: loop its new range. */
@@ -70,6 +74,7 @@ private:
     FadeAmount fade_;
     bool playing_ = false;
     bool startAfterSongStops_ = false;
+    juce::String unavailable_;
     double start_ = 0.0;
     double end_ = 0.0;
     double songBeat_ = 0.0;

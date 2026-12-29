@@ -7,6 +7,8 @@
 // clip-relative in the document, so every cell maps through clip->startBeat.
 
 #include "DrumMachineComponent.h"
+#include "DrumMachineDraft.h"
+#include "DrumPatternHost.h"
 #include "DrumSelectionState.h"
 #include "UI/Layout/HeaderMoreButton.h"
 
@@ -22,6 +24,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "Transport/TransportService.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <algorithm>
@@ -29,6 +32,12 @@
 #include <map>
 
 namespace synth::ui {
+
+namespace {
+synth::TempoMapData meterOf(const synth::TransportService* transport) {
+    return transport != nullptr ? transport->getTempoMap() : synth::TempoMapData();
+}
+} // namespace
 
 namespace {
 
@@ -56,19 +65,22 @@ int rankOfPitch(int pitch) {
 } // namespace
 
 DrumMachineComponent::DrumMachineComponent()
-    : viewSwitch_("View", juce::StringArray{"Drum machine", "Piano roll"}) {
+    : viewSwitch_("View", juce::StringArray{"Drum machine", "Piano roll"})
+    , swingOwner_(std::make_unique<CardStepper>("Swing"))
+    , humaniseOwner_(std::make_unique<CardStepper>("Humanise"))
+    , swingField_(*swingOwner_)
+    , humaniseField_(*humaniseOwner_) {
     tabWalk_ = std::make_unique<EditorTabWalk>(*this); // first: setupTabWalk and focusLost use it
     setComponentID("drumMachineComponent");
     setTitle("Drum machine grid");
     attachStateProbe();
     edgeScroll_ = std::make_unique<EdgeScrollTimer>(*this);
     selection_ = std::make_unique<DrumSelection>();
+    look_ = std::make_unique<DrumDraftLook>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
-    setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
-               "Click a hit to remove it, drag a hit sideways to remove several\n"
-               "or up or down to change how loud it is.\n"
-               "Shift-click for an accent\n"
-               "Cmd-drag a box, or Cmd-click hits, to select; Option-drag copies them");
+    setTooltip("Click a step to add or remove a hit, drag to draw. Shift-click: accent. Cmd-drag: select");
+    setDescription("Press and drag across steps to add several hits, or from a hit sideways to remove several. Drag a "
+                   "hit up or down to change how loud it is. Cmd-click hits to select them; Option-drag copies them");
     setWantsKeyboardFocus(true);
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) { recolourRows(); });
@@ -123,7 +135,7 @@ DrumMachineComponent::DrumMachineComponent()
     };
     clipLoop_->clipRange = [this](double& start, double& end) {
         const auto* c = clip();
-        if (c == nullptr)
+        if (c == nullptr || isDraft())
             return false;
         start = c->startBeat;
         end = c->startBeat + c->lengthBeats;
@@ -148,6 +160,7 @@ DrumMachineComponent::DrumMachineComponent()
     setupGroove();
     setupIdeas();
     setupTabWalk();
+    setupDraftLook();
 }
 
 void DrumMachineComponent::setUndoManager(AppUndoManager* undoManager) {
@@ -178,6 +191,8 @@ DrumMachineComponent::~DrumMachineComponent() {
 
 //==============================================================================
 const synth::Clip* DrumMachineComponent::clip() const {
+    if (isDraft())
+        return &draft_->clip();
     return doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr;
 }
 
@@ -237,6 +252,24 @@ int DrumMachineComponent::getStepCount() const { return clip() != nullptr ? cell
 
 //==============================================================================
 void DrumMachineComponent::openClip(synth::ClipId id) {
+    if (draft_ != nullptr && !(draft_->born() == id))
+        draft_.reset(); // reopening the clip it made keeps the way back to the empty grid
+    resetForOpen();
+
+    if (doc_ == nullptr || doc_->getClip(id) == nullptr) {
+        draft_.reset();
+        slots_.clear();
+        rowTops_.clear();
+        cells_.clear();
+        pushRowsToLabels();
+        repaint();
+        return;
+    }
+    clipId_ = id;
+    showOpened();
+}
+
+void DrumMachineComponent::resetForOpen() {
     stopClipPreview();
     wheel_.stop();
     gesture_ = {};
@@ -253,17 +286,11 @@ void DrumMachineComponent::openClip(synth::ClipId id) {
     playStep_ = -1;
     pendingSwung_.clear();
     clipId_ = {};
+}
 
-    const auto* c = doc_ != nullptr ? doc_->getClip(id) : nullptr;
-    if (c == nullptr) {
-        slots_.clear();
-        rowTops_.clear();
-        cells_.clear();
-        pushRowsToLabels();
-        repaint();
-        return;
-    }
-    clipId_ = id;
+// The grid comes up on the clip (or the empty grid) just chosen.
+void DrumMachineComponent::showOpened() {
+    const auto* c = clip();
     scrollY_ = 0.0;
     slots_.clear();
     syncLanes(false);
@@ -280,6 +307,7 @@ void DrumMachineComponent::openClip(synth::ClipId id) {
     layoutRows();
     focusCopiedDrum();
     refreshGroove();
+    presentDraft(false);
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
@@ -301,6 +329,7 @@ void DrumMachineComponent::closeGrid() {
     changed_.clear();
     changeAnim_.stop(vblank_);
     clearRowLengthState();
+    draft_.reset();
     clipId_ = {};
     hasPlayheadX_ = false;
     playStep_ = -1;
@@ -317,11 +346,17 @@ void DrumMachineComponent::requestClose() {
 }
 
 // Frames the clip: its start at the label column's right edge, zoomed so the whole clip fits the grid width.
+// A pattern on a card shows one page of cells, each as wide as on a full page.
 void DrumMachineComponent::fitViewToClip() {
     const auto* c = clip();
     if (c == nullptr)
         return;
     const double gridWidth = std::max(1.0, static_cast<double>(getWidth() - kLabelColumnWidth));
+    if (host_ != nullptr) {
+        const double pageBeats = getStepsPerPage() * getStepBeats();
+        setHorizontalView(gridWidth / pageBeats, c->startBeat + page_ * pageBeats);
+        return;
+    }
     const double fitted = c->lengthBeats > 0.0 ? gridWidth / c->lengthBeats : view_.pixelsPerBeat;
     setHorizontalView(fitted, c->startBeat);
 }
@@ -334,17 +369,23 @@ void DrumMachineComponent::followTimeSignature() {
 }
 
 void DrumMachineComponent::refreshFromDoc() {
-    if (!clipId_.isValid())
+    if (!isOpen())
         return;
-    const auto* c = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
+    if (doc_ == nullptr) {
+        requestClose();
+        return;
+    }
+    const bool restored =
+        undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
+    if (!followDraft(restored))
+        return;
+    const auto* c = clip();
     if (c == nullptr) {
         requestClose();
         return;
     }
     clipLoop_->clipMayHaveMoved();
     syncLanes(true);
-    const bool restored =
-        undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     const auto returned =
         restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
     const bool sameGrid = shownCells_.sameCells(cellGrid());
@@ -353,16 +394,20 @@ void DrumMachineComponent::refreshFromDoc() {
         resetSelection(); // its steps were cells of the old grid
     else if (restored)
         clearSelection();
-    rebuildCells();
+    followsNotes_ = host_ != nullptr && (followsNotes_ || restored);
+    rebuildCells(host_ == nullptr || sameGrid);
+    splitWrappedGlides();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);
     showGridChoice();
     const int steps = getStepCount();
     focus_.step = juce::jlimit(0, std::max(0, steps - 1), focus_.step);
     layoutRows();
+    followPattern(sameGrid);
     if (returned) // an undo put a hit back: the keys stand on it, as the lane's cursor stands on a returned dot
         setFocusCell(*returned);
     refreshGroove();
+    presentDraft(true);
     glideRestore_ = false;
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
@@ -447,6 +492,8 @@ void DrumMachineComponent::syncLanes(bool animate) {
     pruneSelection();
     if (changed)
         startRowMotion();
+    else
+        tellHost(host_, DrumHeightStage::landed);
 }
 
 void DrumMachineComponent::layoutRows() {
@@ -491,7 +538,7 @@ void DrumMachineComponent::setShowAllDrums(bool showAll) {
         return;
     showAll_ = showAll;
     showAllButton_.setToggleState(showAll, juce::dontSendNotification);
-    if (!clipId_.isValid())
+    if (!isOpen())
         return;
     syncLanes(true);
     layoutRows();
@@ -531,6 +578,38 @@ void DrumMachineComponent::visibilityChanged() {
         endGesture(false);
         wheel_.stop();
     }
+}
+
+void DrumMachineComponent::setTimelineDoc(synth::TimelineDoc* doc) {
+    if (doc != doc_ && isDraft())
+        requestClose(); // the empty grid belongs to the old project
+    doc_ = doc;
+}
+
+synth::TrackId DrumMachineComponent::getTrackId() const {
+    if (isDraft())
+        return draft_->track();
+    const auto* track = doc_ != nullptr && clipId_.isValid() ? doc_->getTrackForClip(clipId_) : nullptr;
+    return track != nullptr ? track->id : synth::TrackId{};
+}
+
+const synth::Clip* DrumMachineComponent::draftClip() const { return isDraft() ? &draft_->clip() : nullptr; }
+
+float DrumMachineComponent::draftOutlineAmount() const noexcept { return look_->outline.value(); }
+
+bool DrumMachineComponent::openDraft(synth::TrackId trackId, double playheadBeat) {
+    if (doc_ == nullptr)
+        return false;
+    auto draft = std::make_unique<DrumMachineDraft>(trackId, playheadBeat);
+    if (!draft->fit(*doc_, meterOf(transport_)))
+        return false;
+    if (isDraft() && draft_->track() == trackId && draft_->clip().startBeat == draft->clip().startBeat)
+        return true; // already open on this bar: what was set on it stays
+    resetForOpen();
+    draft->seenReplaceCount = doc_->getReplaceCount();
+    draft_ = std::move(draft);
+    showOpened();
+    return true;
 }
 
 } // namespace synth::ui

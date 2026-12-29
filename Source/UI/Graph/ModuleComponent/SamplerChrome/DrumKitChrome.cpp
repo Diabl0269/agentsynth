@@ -94,14 +94,15 @@ void DrumKitChrome::poll() {
     }
 }
 
-// Enabled only while a track plays this kit; the tooltip says why it is not, so the control never just goes dead.
+// Always live: with no track the press makes or finds a Drum Sequencer on the canvas. The tooltip says which it will
+// be.
 void DrumKitChrome::refreshDrumMachineButton() {
     pollsSinceRefresh_ = 0;
-    const bool available = host_.drumMachineAvailable && host_.drumMachineAvailable();
-    if (drumMachineButton_.isEnabled() != available)
-        drumMachineButton_.setEnabled(available);
-    drumMachineButton_.setTooltip(available ? "Open the drum machine on the clip under the playhead"
-                                            : "No track plays this Drum Kit: connect one to use the drum machine");
+    const bool track = host_.drumMachineAvailable && host_.drumMachineAvailable();
+    const bool cabled = !track && host_.drumSequencerCabled && host_.drumSequencerCabled();
+    drumMachineButton_.setTooltip(track    ? "Open the drum machine on the clip under the playhead"
+                                  : cabled ? "Go to the Drum Sequencer that plays this kit"
+                                           : "Add a Drum Sequencer that plays this kit, and go to it");
 }
 
 // What the kit does: how many of the shown pads play recordings now.

@@ -48,6 +48,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineBlocks.cpp
     Source/UI/DrumMachine/DrumMachineIdeas.cpp
     Source/UI/DrumMachine/DrumMachineEdit.cpp
+    Source/UI/DrumMachine/DrumMachineDraft.h
+    Source/UI/DrumMachine/DrumMachineDraft.cpp
     Source/UI/DrumMachine/DrumMachineMotion.cpp
     Source/UI/DrumMachine/DrumMachinePainting.cpp
     Source/UI/DrumMachine/DrumMachineMouse.cpp
@@ -63,5 +65,18 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineRowLength.cpp
     Source/UI/DrumMachine/DrumMachineEdges.cpp
     Source/UI/DrumMachine/DrumMachineRowMenu.cpp
+    Source/UI/DrumMachine/DrumToolbarCaption.h
+    Source/UI/DrumMachine/DrumPatternHost.h
+    Source/UI/DrumMachine/DrumMachinePatternHost.cpp
+    Source/UI/Graph/DrumSequencerLink.h
+    Source/UI/Graph/DrumSequencerLink.cpp
+    Source/UI/Graph/ModuleComponent/ModuleComponentDrumSequencerCard.cpp
+    Source/UI/ModuleViews/DrumSequencer/DrumPassMarks.h
+    Source/UI/ModuleViews/DrumSequencer/DrumPassMarks.cpp
+    Source/UI/ModuleViews/DrumSequencer/DrumPatternRow.h
+    Source/UI/ModuleViews/DrumSequencer/DrumPatternRow.cpp
+    Source/UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h
+    Source/UI/ModuleViews/DrumSequencer/DrumSequencerCardView.cpp
+    Source/UI/ModuleViews/DrumSequencer/DrumSequencerCardPattern.cpp
 )
 include(cmake/NoteEditingSources.cmake)

@@ -6,6 +6,7 @@
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/HeaderMoreButton.h"

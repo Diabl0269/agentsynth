@@ -74,8 +74,11 @@ Rows destinationsFor(const CableDropSource& source) {
 // Sources for a cable dragged out of an input.
 Rows sourcesFor(const CableDropSource& source) {
     if (source.isMidi)
-        return {
-            {"MIDI Keyboard", "MIDI"}, {"Sequencer", "MIDI"}, {"Poly Sequencer", "MIDI"}, {"External MIDI", "MIDI"}};
+        return {{"MIDI Keyboard", "MIDI"},
+                {"Sequencer", "MIDI"},
+                {"Poly Sequencer", "MIDI"},
+                {"Drum Sequencer", "MIDI"},
+                {"External MIDI", "MIDI"}};
     if (hasRole(source, PortRole::Pitch))
         return {{"Poly MIDI", "Poly Out"}, {"LFO", "CV"}, {"Sample & Hold", "CV"}};
     if (hasRole(source, PortRole::Gate))

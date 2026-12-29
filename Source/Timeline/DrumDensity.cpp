@@ -1,4 +1,5 @@
 #include "DrumDensity.h"
+#include "Timeline/DrumCellGrid.h"
 #include "Timeline/TimelineSnapshot.h"
 #include <algorithm>
 #include <cmath>

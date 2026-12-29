@@ -10,6 +10,7 @@
 #include "UI/Layout/HearNotes.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include <algorithm>
 #include <map>
@@ -33,7 +34,9 @@ juce::String DrumMachineComponent::describeHitSettings(int pitch, int step) cons
 
 // The focused cell, then what is selected.
 juce::String DrumMachineComponent::getAccessibilityValueText() const {
-    const auto text = describeFocusCell();
+    auto text = describeFocusCell();
+    if (isDraft())
+        text += ", No clip yet, add a hit to make one";
     const int selected = getSelectedCellCount();
     if (selected == 0)
         return text;
@@ -43,7 +46,7 @@ juce::String DrumMachineComponent::getAccessibilityValueText() const {
 
 juce::String DrumMachineComponent::describeFocusCell() const {
     const int pitch = getLanePitch(focus_.row);
-    if (!clipId_.isValid() || pitch < 0)
+    if (!isOpen() || pitch < 0)
         return "No drum rows";
     auto text = slots_[(size_t)focus_.row].lane.name + ", step " + juce::String(focus_.step + 1);
     // A cell past the drum's end repeats an earlier one: it reads that cell's hit, after saying so.
@@ -158,6 +161,10 @@ public:
         setAccessible(false);
     }
     void addTestModeState(juce::DynamicObject& into) const override {
+        const auto* draft = owner_.draftClip();
+        into.setProperty("draft", draft != nullptr);
+        into.setProperty("draftStart", draft != nullptr ? draft->startBeat : -1.0);
+        into.setProperty("draftLength", draft != nullptr ? draft->lengthBeats : 0.0);
         std::map<int, std::vector<int>> byPitch;
         for (const auto& [key, hits] : owner_.cells_)
             byPitch[static_cast<int>(key / 1000000)].push_back(static_cast<int>(key % 1000000));

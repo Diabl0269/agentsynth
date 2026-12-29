@@ -60,7 +60,7 @@ bool MainComponent::anyDrumKit() const {
 
 // A track's clips open in the drum machine when its instrument is a Drum Kit; `rows` gets the kit's shown pads.
 void MainComponent::wireDrumKitCardHooks() {
-    // A Drum Kit card's "Drum machine" button: enabled while a track plays the kit; the press shows the Timeline.
+    // A Drum Kit card's "Drum machine" button while a track plays the kit: the press shows the Timeline.
     graphEditor.drumKit.openSoundPacks = [this] { launchSettingsWindow("Sound packs"); };
     graphEditor.drumKit.findInSounds = [this](const juce::String& query) { showSoundsSearching(query); };
     graphEditor.drumKit.hasTrack = [this](juce::AudioProcessorGraph::NodeID id) {

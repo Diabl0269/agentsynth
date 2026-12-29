@@ -54,10 +54,12 @@ public:
 
     /** A new module of factory type `typeName`, cabled to `jack`, as ONE undo step: beside `jack`'s card on its first
      *  jack that can take the cable, or with `drop` at that point on that named jack. A `drop` inside an expanded
-     *  macro's border joins that macro. The new node, or an invalid id when it could not be made. */
+     *  macro's border joins that macro. With `growFrom` (canvas coordinates) the card grows out of that rect. The new
+     *  node, or an invalid id when it could not be made. */
     static juce::AudioProcessorGraph::NodeID addModuleAndConnect(GraphEditor& editor, const PortRef& jack,
                                                                  const juce::String& typeName,
-                                                                 std::optional<DropTarget> drop = std::nullopt);
+                                                                 std::optional<DropTarget> drop = std::nullopt,
+                                                                 juce::Rectangle<int> growFrom = {});
 
     /** The visible jack of `module` named `port` on its `wantInput` side: a jack label, a modulation target's name (a
      *  knob) or "Audio" for its first audio jack. MIDI answers the MIDI channel index; -1 when it has none. */

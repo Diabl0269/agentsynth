@@ -268,18 +268,17 @@ TEST(DrumKitCard, TheCardSizeMatchesItsEstimate) {
     EXPECT_EQ(estimate.y, scene.card().getHeight());
 }
 
-TEST(DrumKitCard, TheDrumMachineButtonIsDisabledWithAReasonWhenNoTrackPlaysTheKit) {
+TEST(DrumKitCard, TheDrumMachineButtonIsLiveWithNoTrackAndSaysWhatAPressDoes) {
     Scene scene;
     auto& button = scene.chrome().getDrumMachineButton();
-    scene.chrome().refreshDrumMachineButton();
     EXPECT_TRUE(button.isVisible());
     EXPECT_EQ(button.getTitle(), "Drum machine");
-    EXPECT_FALSE(button.isEnabled());
-    EXPECT_TRUE(button.getTooltip().contains("No track plays this Drum Kit")) << button.getTooltip();
+    EXPECT_TRUE(button.isEnabled());
+    EXPECT_TRUE(button.getTooltip().contains("Add a Drum Sequencer")) << button.getTooltip();
 
-    scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return false; };
+    scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
     scene.chrome().refreshDrumMachineButton();
-    EXPECT_FALSE(button.isEnabled());
+    EXPECT_TRUE(button.getTooltip().contains("clip under the playhead")) << button.getTooltip();
 }
 
 TEST(DrumKitCard, TheDrumMachineButtonOpensTheGridForThisKitWhenATrackPlaysIt) {
