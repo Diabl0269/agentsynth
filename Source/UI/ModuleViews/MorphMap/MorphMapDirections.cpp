@@ -188,7 +188,7 @@ void MorphMap::paintCaption(juce::Graphics& g) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const float alpha = revealAlpha_ * reveal_;
     const juce::Font font{juce::FontOptions(11.0f)};
-    const auto text = getBarsCaption();
+    const auto text = "Bars: " + targetName(); // not getBarsCaption(): it is empty while the flat map fades this out
     const float width = juce::GlyphArrangement::getStringWidth(font, text);
     const float right = (float)getWidth() - 4.0f;
     const auto area = juce::Rectangle<float>(width + 2.0f, (float)kCaptionHeight).withRightX(right).withY(2.0f);

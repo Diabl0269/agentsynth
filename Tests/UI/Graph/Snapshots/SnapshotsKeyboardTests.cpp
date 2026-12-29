@@ -75,6 +75,21 @@ TEST_P(SnapshotsKeys, TheButtonIsAStopOfTheCardAndReturnOpensOntoTheMapAndEscCom
     EXPECT_EQ(focusedNow(), &button);
 }
 
+TEST_P(SnapshotsKeys, OpeningKeepsTheKnobsOnTheSnapshotThatSounds) {
+    CardRig rig;
+    show(rig);
+    const auto second = rig.snapshots().list()[1].position;
+    rig.param("snapX").setValueNotifyingHost(second[0]);
+    rig.param("snapY").setValueNotifyingHost(second[1]);
+    rig.tick();
+    ASSERT_EQ(rig.snapshots().editTarget(), 1);
+    NEEDS_FOCUS(rig.feature().button());
+    press(rig, kReturnKey);
+    ASSERT_TRUE(rig.feature().isOpen());
+    EXPECT_EQ(focusedNow(), rig.panel().map().getDotStop(1));
+    EXPECT_EQ(rig.snapshots().editTarget(), 1) << "a knob turn would now change a snapshot nobody hears";
+}
+
 TEST_P(SnapshotsKeys, TabGoesRoundThePanelBothWays) {
     CardRig rig;
     show(rig);

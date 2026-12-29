@@ -19,6 +19,15 @@ void MorphMap::paint(juce::Graphics& g) {
     g.setFont(juce::Font(10.0f));
     // The halo marks the selection, which is what the curve shows and, in 3D, what the bars edit: a dot or the ring.
     const bool ringIsTarget = cursorSelected_;
+    const auto paintName = [&](const juce::String& name, juce::Point<float> c, float alpha) {
+        if (!showLabels_ || name.isEmpty())
+            return;
+        g.setColour(colors.textMuted.withMultipliedAlpha(alpha));
+        const bool leftSide = c.x > getWidth() * 0.65f;
+        const auto textArea = juce::Rectangle<float>(72.0f, 14.0f).withCentre({c.x, c.y - 14.0f});
+        g.drawText(name, textArea.withX(leftSide ? c.x - 76.0f : c.x + 4.0f).toNearestInt(),
+                   leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
+    };
     for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);
@@ -32,13 +41,7 @@ void MorphMap::paint(juce::Graphics& g) {
         }
         g.setColour(colour.withMultipliedAlpha(alpha));
         g.fillEllipse(c.x - r, c.y - r, r * 2.0f, r * 2.0f);
-        if (showLabels_ && dots_[(size_t)i].name.isNotEmpty()) {
-            g.setColour(colors.textMuted.withMultipliedAlpha(alpha * juce::jlimit(0.0f, 1.0f, scale)));
-            const bool leftSide = c.x > getWidth() * 0.65f;
-            const auto textArea = juce::Rectangle<float>(72.0f, 14.0f).withCentre({c.x, c.y - 14.0f});
-            g.drawText(dots_[(size_t)i].name, textArea.withX(leftSide ? c.x - 76.0f : c.x + 4.0f).toNearestInt(),
-                       leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
-        }
+        paintName(dots_[(size_t)i].name, c, alpha * juce::jlimit(0.0f, 1.0f, scale));
     }
 
     for (const auto& m : motions_) {
@@ -50,6 +53,7 @@ void MorphMap::paint(juce::Graphics& g) {
         const float r = kDotRadius * scale;
         g.setColour(morphShapeColour(colors, m.colourIndex, m.dot.colour).withMultipliedAlpha(alpha));
         g.fillEllipse(c.x - r, c.y - r, r * 2.0f, r * 2.0f);
+        paintName(m.dot.name, c, alpha * juce::jlimit(0.0f, 1.0f, scale)); // goes with its dot
     }
 
     if (cursorVisible_) {

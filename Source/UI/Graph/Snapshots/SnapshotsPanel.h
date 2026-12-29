@@ -73,7 +73,7 @@ public:
     juce::TextButton& addButton() noexcept { return add_; }
     juce::Button& closeButton() noexcept { return close_; }
     juce::ToggleButton& depthToggle() noexcept { return depth_; }
-    juce::String statusText() const { return status_.getText(); }
+    juce::String statusText() const { return statusFade_.isShown() ? status_.getText() : juce::String(); }
     bool isHintShown() const { return hintFade_.isShown(); }
     /** The controls Tab walks now, in order. */
     std::vector<juce::Component*> tabStops();
@@ -125,6 +125,7 @@ private:
     double flashUntilMs_ = 0.0;
     FadeVisibility mapFade_{&map_};
     FadeVisibility hintFade_{&hint_};
+    FadeVisibility statusFade_{&status_};
     std::unique_ptr<FadeVisibility> knobFade_, depthFade_;
     int seenGeneration_ = -1;
     bool seen3D_ = false;

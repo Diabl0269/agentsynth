@@ -1,5 +1,6 @@
 # Snap Z and Reduce Motion: 3D brings a third knob, a cable dropped on the button may go there, and with 3D off that cable
 # has no knob to end on, so it parks on the lit button's corner with its dot. Reduce Motion only fades the panel.
+# Last, the module is deleted with its panel open.
 motion: true
 record: true
 pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
@@ -53,3 +54,14 @@ steps:
   - glide: {name: reduced-open, frames: 10, do: {click: {id: "card:Noise > snapshotsButton"}}}
   - wait: {ms: 500}
   - mark: {check: 3, name: reduced-open}
+  # The module goes with its panel open: the panel shrinks away with the card, and undo brings the card back.
+  - look: {theme: obsidian, motion: full, instant: "back to full motion"}
+  - glide: {name: module-deleted, frames: 24, do: {click: {id: "card:Noise > Delete"}}}
+  - wait: {ms: 600}
+  - mark: {check: 4, name: module-deleted}
+  - expect: {id: "card:Noise", exists: false}
+  - key: {keys: cmd+z}
+  - wait: {ms: 900}
+  - expect: {id: "card:Noise", exists: true}
+  - expect: {id: "card:Noise", contains: {cabledTargets: Snap Z}, within_ms: 3000}
+  - screenshot: {id: screen, name: module-back}

@@ -3,7 +3,6 @@
 // SnapshotPanels.h -- what a canvas knows about its cards' snapshot panels: which one is open (one at a time), what it
 // covers, and the dot a cable leaves on a card's Snapshots button. The panels themselves belong to their cards
 // (SnapshotsCard.h). Message thread only. See docs/modules/snapshots.md.
-#include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -17,6 +16,8 @@ namespace graph_editor_types {
 struct VisibleCable;
 }
 
+class CableRetractAnimator;
+
 namespace synth {
 class TimelineDoc;
 }
@@ -24,6 +25,22 @@ class TimelineDoc;
 namespace synth::ui {
 
 class SnapshotsCard;
+
+/** The picture of a panel whose module was removed: it goes back into the button as a closing panel does. */
+class LeavingSnapshotsPanel final : public juce::Component {
+public:
+    /** `picture` at `bounds`, shrinking into `button`; both in the parent's coordinates. */
+    LeavingSnapshotsPanel(juce::Image picture, juce::Rectangle<int> bounds, juce::Point<int> button);
+
+    static double durationMs();
+    /** 0 is the panel as it stood, 1 is gone. */
+    void setProgress(float t);
+    void paint(juce::Graphics& g) override;
+
+private:
+    juce::Image picture_;
+    juce::Point<int> button_;
+};
 
 class SnapshotPanels {
 public:
@@ -55,8 +72,12 @@ public:
     bool covers(juce::Point<int> screenPos, const ModuleComponent* except = nullptr) const;
     /** Keeps what the canvas draws over its cards (cables in front, end dots, names) off the open panel. */
     void excludeFromClip(juce::Graphics& g) const;
-    /** Draws the end of a cable parked on a Snapshots button; false for any other cable. */
-    bool paintButtonDot(juce::Graphics& g, const graph_editor_types::VisibleCable& cable) const;
+    /** Draws the end of a cable parked on a Snapshots button, on its way there while the cable grows back; false for
+     * any other cable. */
+    bool paintButtonDot(juce::Graphics& g, const graph_editor_types::VisibleCable& cable,
+                        const CableRetractAnimator& motion) const;
+    /** The same dots of cables just removed, riding their wires' ends back to the source. */
+    void paintLeavingButtonDots(juce::Graphics& g, const CableRetractAnimator& motion) const;
     /** A cable was let go at `screenPos`; `drives` when it comes from an audio or CV output. True when a Snapshots
      *  button or the open panel was there and dealt with it, refusal included, so no other drop rule runs. */
     bool offerDrop(ModuleComponent& source, int sourceJack, bool drives, juce::Point<int> screenPos);
@@ -68,8 +89,9 @@ public:
 private:
     std::function<void(NodeID)> removeAll_; // removeLanesToo()
 
-    void showGhost();
+    void showLeaving();
 
+    bool endsOnButton(const graph_editor_types::VisibleCable& cable) const;
     static juce::String uuidOf(const SnapshotsCard& card);
 
     GraphEditor& editor_;
@@ -80,9 +102,9 @@ private:
     juce::Image picture_;
     juce::Rectangle<int> pictureBounds_;
     juce::Point<int> pictureAnchor_; // where the button was: the picture shrinks into it
-    std::unique_ptr<control_motion::ShrinkGhost> ghost_;
-    std::unique_ptr<juce::VBlankAnimatorUpdater> ghostUpdater_;
-    AnimationDriver ghostDriver_;
+    std::unique_ptr<LeavingSnapshotsPanel> leaving_;
+    std::unique_ptr<juce::VBlankAnimatorUpdater> leavingUpdater_;
+    AnimationDriver leavingDriver_;
 };
 
 } // namespace synth::ui

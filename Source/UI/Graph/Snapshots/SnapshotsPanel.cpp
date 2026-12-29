@@ -264,6 +264,10 @@ void SnapshotsPanel::focusMap() {
         return;
     if (!mapFade_.isShown())
         add_.grabKeyboardFocus();
+    // The dot the knobs edit already: focus selects a dot, and another one would take the next knob turn from the
+    // sound.
+    else if (auto* edited = map_.getDotStop(owner_.snapshots().editTarget()); edited != nullptr)
+        edited->grabKeyboardFocus();
     else if (const auto stops = map_.getWalkStops(); !stops.empty())
         stops.front()->grabKeyboardFocus();
     else

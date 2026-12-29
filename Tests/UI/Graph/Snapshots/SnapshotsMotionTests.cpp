@@ -1,7 +1,8 @@
 // How the snapshots panel moves: it grows out of the button and shrinks back into it, and the ring and its knobs travel
 // rather than jump. Frames are stepped by hand, since no VBlank reaches an off-screen canvas.
 #include "SnapshotsCardRig.h"
-#include "UI/Layout/ControlMotion.h"
+#include "UI/Graph/CableRetractAnimator/CableRetractAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
@@ -42,6 +43,18 @@ protected:
     static juce::Point<float> buttonOnCanvas(CardRig& rig) {
         auto& button = rig.feature().button();
         return rig.card().getPosition().toFloat() + button.getBounds().toFloat().getCentre();
+    }
+
+    /** `area` of the map as drawn now. */
+    static juce::Image look(MorphMap& map, juce::Rectangle<int> area) { return map.createComponentSnapshot(area); }
+    /** How much two pictures of one place differ, summed over their pixels. */
+    static double difference(const juce::Image& a, const juce::Image& b) {
+        double sum = 0.0;
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                sum +=
+                    std::abs(a.getPixelAt(x, y).getPerceivedBrightness() - b.getPixelAt(x, y).getPerceivedBrightness());
+        return sum;
     }
 
 private:
@@ -191,14 +204,115 @@ TEST_F(SnapshotsMotion, ADeletedModulesPanelShrinksAwayAsAPicture) {
     rig.feature().open(false, false);
     const auto bounds = rig.panel().getBounds();
     auto& canvas = rig.canvas();
+    const auto button =
+        canvas.getLocalArea(&rig.feature().button(), rig.feature().button().getLocalBounds()).getCentre();
     rig.editor->deleteModule(&rig.card());
     rig.editor->updateComponents();
-    const synth::ui::control_motion::ShrinkGhost* picture = nullptr;
+    synth::ui::LeavingSnapshotsPanel* picture = nullptr;
     for (auto* child : canvas.getChildren())
         EXPECT_EQ(dynamic_cast<synth::ui::SnapshotsPanel*>(child), nullptr) << "the live panel outlived its module";
     for (auto* child : canvas.getChildren())
-        if (auto* ghost = dynamic_cast<synth::ui::control_motion::ShrinkGhost*>(child);
-            ghost != nullptr && ghost->getBounds() == bounds)
-            picture = ghost;
-    EXPECT_NE(picture, nullptr) << "the panel vanished in one frame";
+        if (auto* leaving = dynamic_cast<synth::ui::LeavingSnapshotsPanel*>(child);
+            leaving != nullptr && leaving->getBounds() == bounds)
+            picture = leaving;
+    ASSERT_NE(picture, nullptr) << "the panel vanished in one frame";
+    // It shrinks straight into the button: it never leaves the space between where it stood and the button.
+    const auto room = bounds.getUnion(juce::Rectangle<int>(1, 1).withCentre(button)).expanded(1);
+    int width = bounds.getWidth();
+    for (const float t : {0.25f, 0.5f, 0.75f, 1.0f}) {
+        picture->setProgress(t);
+        const auto drawn = canvas.getLocalArea(picture, picture->getLocalBounds());
+        EXPECT_TRUE(room.contains(drawn)) << "it strayed at " << t << ": " << drawn.toString();
+        EXPECT_LT(drawn.getWidth(), width) << "at " << t;
+        width = drawn.getWidth();
+    }
+    EXPECT_LT(width, bounds.getWidth() / 10);
+    EXPECT_LT(picture->getAlpha(), 0.05f);
+}
+
+TEST_F(SnapshotsMotion, TurningDepthOffFadesTheBarsCaptionOut) {
+    CardRig rig;
+    rig.feature().open(false, false);
+    auto& map = rig.panel().map();
+    rig.param("snap3D").setValueNotifyingHost(1.0f);
+    rig.tick();
+    map.stepDepthMotionForTest(0.0);
+    map.stepDepthMotionForTest(kLongMs);
+    ASSERT_TRUE(map.getBarsCaption().isNotEmpty());
+    const juce::Rectangle<int> caption(map.getWidth() - 100, 2, 98, 12);
+    const auto shown = look(map, caption);
+    rig.param("snap3D").setValueNotifyingHost(0.0f);
+    rig.tick();
+    map.stepDepthMotionForTest(0.0);
+    const auto first = look(map, caption);
+    map.stepDepthMotionForTest(kLongMs);
+    const auto gone = look(map, caption);
+    ASSERT_GT(difference(shown, gone), 1.0);
+    EXPECT_LT(difference(shown, first), 0.2 * difference(shown, gone)) << "the words went in one frame";
+}
+
+TEST_F(SnapshotsMotion, ADeletedDotTakesItsNameWithIt) {
+    CardRig rig;
+    rig.feature().open(false, false);
+    auto& map = rig.panel().map();
+    const auto dot = map.getDotStop(0)->getBounds().getCentre();
+    ASSERT_LT((float)dot.x, (float)map.getWidth() * 0.65f) << "its name is on the right";
+    const juce::Rectangle<int> name(dot.x + 12, dot.y - 21, 40, 13);
+    const auto shown = look(map, name);
+    map.onDeleteDot(0);
+    rig.tick();
+    map.stepMotionForTest(0.0);
+    const auto first = look(map, name);
+    map.stepMotionForTest(kLongMs);
+    const auto gone = look(map, name);
+    ASSERT_GT(difference(shown, gone), 1.0);
+    EXPECT_LT(difference(shown, first), 0.2 * difference(shown, gone)) << "the name went before its dot";
+}
+
+TEST_F(SnapshotsMotion, TheLineBesideAddFadesInWithTheFirstSnapshot) {
+    CardRig rig(/*bare=*/true);
+    rig.feature().open(false, false);
+    auto& panel = rig.panel();
+    FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_TRUE(panel.statusText().isEmpty());
+    ASSERT_GE(panel.addSnapshot(), 0);
+    rig.tick();
+    ASSERT_TRUE(panel.statusText().isNotEmpty());
+    const juce::Label* line = nullptr;
+    for (auto* child : panel.getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText() == panel.statusText())
+            line = label;
+    ASSERT_NE(line, nullptr);
+    EXPECT_LT(line->getAlpha(), 0.2f) << "it was there in one frame";
+    FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(line->getAlpha(), 1.0f);
+}
+
+TEST_F(SnapshotsMotion, TheDotOnTheButtonRidesACableThatGoesOrComesBack) {
+    CardRig rig(false, /*withLfo=*/true);
+    const auto cable = rig.snapCable();
+    ASSERT_TRUE(cable.has_value());
+    ASSERT_TRUE(cable->parkedEnd);
+    const auto inkAtButton = [&](const CableRetractAnimator& motion, bool leaving) {
+        juce::Image image(juce::Image::ARGB, rig.canvas().getWidth(), rig.canvas().getHeight(), true);
+        juce::Graphics g(image);
+        if (leaving)
+            rig.panels().paintLeavingButtonDots(g, motion);
+        else
+            EXPECT_TRUE(rig.panels().paintButtonDot(g, *cable, motion));
+        return image.getPixelAt(juce::roundToInt(cable->p2.x), juce::roundToInt(cable->p2.y)).getAlpha();
+    };
+    CableRetractAnimator motion;
+    ASSERT_TRUE(motion.arm({*cable}, {}));
+    motion.applyTweenAt(0.0f);
+    EXPECT_GT(inkAtButton(motion, true), 200) << "the dot went before its cable";
+    motion.applyTweenAt(0.9f);
+    EXPECT_EQ(inkAtButton(motion, true), 0) << "it rides the wire's end";
+    CableRetractAnimator::Options undo;
+    undo.growAdded = true;
+    ASSERT_TRUE(motion.arm({}, {*cable}, undo));
+    motion.applyTweenAt(0.0f);
+    EXPECT_EQ(inkAtButton(motion, false), 0) << "the dot came before its cable";
+    motion.finish();
+    EXPECT_GT(inkAtButton(motion, false), 200);
 }

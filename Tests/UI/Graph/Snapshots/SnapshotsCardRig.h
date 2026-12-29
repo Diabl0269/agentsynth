@@ -3,6 +3,7 @@
 // SnapshotsCardRig.h -- a playing Noise -> Delay -> Audio Output patch on a real canvas, the Delay's card open to its
 // Snapshots button and panel, and helpers that send mouse events to whatever the canvas finds under a point.
 #include "../../../Modules/Snapshots/SnapshotTestRig.h"
+#include "../../../TestWait.h"
 #include "../CardBody/CardCanvas.h"
 #include "AppUndoManager.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -92,8 +93,18 @@ struct CardRig : Rig {
         }
     }
     void click(juce::Button& button) {
+        // The click is a posted message: on a loaded machine a window's first paint can hold it back.
+        struct Heard : juce::Button::Listener {
+            bool yes = false;
+            void buttonClicked(juce::Button*) override { yes = true; }
+        } heard;
+        const juce::Component::SafePointer<juce::Button> alive(&button); // a click may take its own button away
+        button.addListener(&heard);
         button.triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        const bool arrived = synth::test::waitUntil([&heard] { return heard.yes; }, 10000, 20);
+        if (alive != nullptr)
+            alive->removeListener(&heard);
+        ASSERT_TRUE(arrived) << "the click never arrived";
         tick();
     }
     void openPanel() { click(feature().button()); }

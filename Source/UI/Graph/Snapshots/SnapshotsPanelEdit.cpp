@@ -227,7 +227,9 @@ void SnapshotsPanel::syncStatus() {
         text = "Turn a knob, add another";
     else if (const int target = snapshots.editTarget(); target >= 0 && target < (int)snapshots.list().size())
         text = "Knobs edit " + snapshots.list()[(size_t)target].name;
-    if (status_.getText() == text)
+    // The line fades in and out with what it is about; on its way out it keeps its words.
+    statusFade_.setShown(text.isNotEmpty());
+    if (text.isEmpty() || status_.getText() == text)
         return;
     status_.setText(text, juce::dontSendNotification);
     status_.setTooltip(text);

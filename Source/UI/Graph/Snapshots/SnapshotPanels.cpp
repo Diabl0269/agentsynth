@@ -6,15 +6,38 @@
 #include "Modules/Snapshots/SnapshotRemoval.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
+#include "UI/Graph/CableRetractAnimator/CableRetractAnimator.h"
 #include "UI/Graph/CardOrder.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+
+LeavingSnapshotsPanel::LeavingSnapshotsPanel(juce::Image picture, juce::Rectangle<int> bounds, juce::Point<int> button)
+    : picture_(std::move(picture))
+    , button_(button) {
+    setInterceptsMouseClicks(false, false);
+    setBounds(bounds);
+}
+
+double LeavingSnapshotsPanel::durationMs() {
+    return popup_motion::durationMs(popup_motion::Phase::Out, prefersReducedMotion(), popup_motion::growStyle());
+}
+
+void LeavingSnapshotsPanel::setProgress(float t) {
+    using namespace popup_motion;
+    const auto style = growStyle();
+    const auto frame = frameAt(Phase::Out, ease(Phase::Out, t, style), {}, prefersReducedMotion(), style, t);
+    setAlpha(frame.alpha);
+    setTransform(juce::AffineTransform::scale(frame.scale, frame.scale, (float)button_.x, (float)button_.y));
+}
+
+void LeavingSnapshotsPanel::paint(juce::Graphics& g) { g.drawImage(picture_, getLocalBounds().toFloat()); }
 
 SnapshotPanels::SnapshotPanels(GraphEditor& editor, juce::Component& canvas)
     : editor_(editor)
@@ -80,7 +103,7 @@ void SnapshotPanels::opened(SnapshotsCard& card) {
     if (auto* other = std::exchange(open_, &card); other != nullptr && other != &card)
         other->close();
     openUuid_ = uuidOf(card);
-    ghost_.reset();
+    leaving_.reset();
 }
 
 void SnapshotPanels::closed(SnapshotsCard& card) {
@@ -115,27 +138,25 @@ void SnapshotPanels::cardsRebuilt() {
                 snapshots->open(false, openHadFocus_);
             return;
         }
-    showGhost();
+    showLeaving();
 }
 
-void SnapshotPanels::showGhost() {
+void SnapshotPanels::showLeaving() {
     const auto picture = std::exchange(picture_, {});
-    if (!picture.isValid() || !FadeVisibility::canAnimateIn(&canvas_))
+    const double ms = LeavingSnapshotsPanel::durationMs();
+    if (!picture.isValid() || ms <= 0.0 || !FadeVisibility::canAnimateIn(&canvas_))
         return;
-    ghost_ = std::make_unique<control_motion::ShrinkGhost>(picture, pictureBounds_, control_motion::Axis::both,
-                                                           prefersReducedMotion());
-    ghost_->setAlwaysOnTop(true);
-    if (!prefersReducedMotion())
-        ghost_->travelTo(pictureAnchor_);
-    canvas_.addAndMakeVisible(*ghost_);
-    ghostUpdater_ = std::make_unique<juce::VBlankAnimatorUpdater>(&canvas_);
-    ghostDriver_.start(
-        *ghostUpdater_, ghost_->durationMs(), [](float t) { return t; },
+    leaving_ = std::make_unique<LeavingSnapshotsPanel>(picture, pictureBounds_, pictureAnchor_);
+    leaving_->setAlwaysOnTop(true);
+    canvas_.addAndMakeVisible(*leaving_);
+    leavingUpdater_ = std::make_unique<juce::VBlankAnimatorUpdater>(&canvas_);
+    leavingDriver_.start(
+        *leavingUpdater_, ms, [](float t) { return t; },
         [this](float t) {
-            if (ghost_ != nullptr)
-                ghost_->setProgress(t);
+            if (leaving_ != nullptr)
+                leaving_->setProgress(t);
         },
-        [this] { ghost_.reset(); });
+        [this] { leaving_.reset(); });
 }
 
 bool SnapshotPanels::covers(juce::Point<int> screenPos, const ModuleComponent* except) const {
@@ -158,20 +179,41 @@ void SnapshotPanels::excludeFromClip(juce::Graphics& g) const {
 
 // The ring of surface round the dot keeps it a mark of its own on the lit button as at rest (opaque: Neon's surface is
 // translucent, and the lit button would show through it).
-bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types::VisibleCable& cable) const {
+bool SnapshotPanels::endsOnButton(const graph_editor_types::VisibleCable& cable) const {
     if (!cable.parkedEnd)
         return false;
     const auto* snapshots = cardFor(NodeID{cable.destNodeId});
-    if (snapshots == nullptr || !snapshots->isSnapChannel(cable.destChannel))
+    return snapshots != nullptr && snapshots->isSnapChannel(cable.destChannel);
+}
+
+namespace {
+void paintDisc(juce::Graphics& g, juce::Point<float> centre, float radius, juce::Colour colour) {
+    g.setColour(colour);
+    g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre));
+}
+} // namespace
+
+bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types::VisibleCable& cable,
+                                    const CableRetractAnimator& motion) const {
+    if (!endsOnButton(cable))
         return false;
-    const auto disc = [&](float radius, juce::Colour colour) {
-        g.setColour(colour);
-        g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(cable.p2));
-    };
-    disc(SnapshotsButton::kDotRadius + SnapshotsButton::kDotGap,
-         synth::theme::windowBackgroundFor(synth::theme::themeOf(editor_)));
-    disc(SnapshotsButton::kDotRadius, SnapshotsCard::cableEndColour(editor_, cable));
+    const auto colour = SnapshotsCard::cableEndColour(editor_, cable);
+    if (motion.isGrowing(cable.id)) {
+        paintDisc(g, motion.grown(cable).p2, SnapshotsButton::kDotRadius,
+                  colour.withMultipliedAlpha(motion.growOpacity()));
+        return true;
+    }
+    paintDisc(g, cable.p2, SnapshotsButton::kDotRadius + SnapshotsButton::kDotGap,
+              synth::theme::windowBackgroundFor(synth::theme::themeOf(editor_)));
+    paintDisc(g, cable.p2, SnapshotsButton::kDotRadius, colour);
     return true;
+}
+
+void SnapshotPanels::paintLeavingButtonDots(juce::Graphics& g, const CableRetractAnimator& motion) const {
+    for (const auto& ghost : motion.ghosts())
+        if (endsOnButton(ghost))
+            paintDisc(g, ghost.p2, SnapshotsButton::kDotRadius,
+                      SnapshotsCard::cableEndColour(editor_, ghost).withMultipliedAlpha(motion.opacity()));
 }
 
 // The panel is a surface of its own: a cable let go on it, but on none of its knobs, is offered the ring's inputs as on

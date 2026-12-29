@@ -32,6 +32,7 @@ steps:
   - glide: {name: first-dot, frames: 12, do: {click: {id: "snapshotsPanel > snapshotsAdd"}}}
   - wait: {settleMs: 500}
   - expect: {id: "snapshotsPanel > snapshotMap", showing: true}
+  - mark: {check: 2, name: one-saved}
   - screenshot: {id: screen, name: one-saved}
   - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
   - wait: {settleMs: 500}
@@ -39,13 +40,13 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: "snapshotsPanel > Snap X", showing: true}
   - screenshot: {id: screen, name: two-saved}
-  - mark: {check: 2, name: two-saved}
+  - mark: {check: 3, name: two-saved}
   - remember: {id: "card:Noise > Color", as: bright}
   # 3. The ring to the first dot, by hand, then half way with one click on the slider under the map.
   - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
   - wait: {settleMs: 500}
   - expect: {id: "card:Noise > Color", value: {differsFrom: bright}}
-  - mark: {check: 3, name: ring-blends, before_s: 3}
+  - mark: {check: 4, name: ring-blends, before_s: 3}
   - screenshot: {id: screen, name: ring-on-first}
   - glide: {name: ring-half-way, frames: 14, do: {click: {id: "snapshotsPanel > morphStripX"}}}
   - wait: {settleMs: 500}
@@ -58,18 +59,18 @@ steps:
   - wait: {ms: 900}
   - expect: {id: "card:Noise", contains: {cabledTargets: Snap X}, within_ms: 3000}
   - glide: {name: ring-follows-lfo, frames: 20, do: {hover: {id: "snapshotsPanel > snapshotsAdd"}}}
-  - mark: {check: 4, name: ring-follows-lfo}
+  - mark: {check: 5, name: ring-follows-lfo}
   - screenshot: {id: screen, name: lfo-on-ring}
   # 5. Close: the cable's end goes to the button.
   - glide: {name: panel-closes, frames: 16, do: {click: {id: "snapshotsPanel > snapshotsClose"}}}
   - wait: {ms: 600}
-  - mark: {check: 5, name: panel-closes}
+  - mark: {check: 6, name: panel-closes}
   - screenshot: {id: screen, name: parked}
   - screenshot: {id: "card:Noise", name: button-parked}
-  - glide: {name: undo-cable, frames: 12, do: {key: {keys: cmd+z}}}
+  - glide: {name: undo-cable, frames: 30, do: {key: {keys: cmd+z}}}
   - wait: {ms: 600}
   - expect: {id: "card:Noise", cabledTargets: ""}
-  - mark: {check: 6, name: undo-cable}
+  - mark: {check: 7, name: undo-cable}
   - key: {keys: cmd+shift+z}
   - wait: {ms: 600}
   - expect: {id: "card:Noise", contains: {cabledTargets: Snap X}, within_ms: 3000}

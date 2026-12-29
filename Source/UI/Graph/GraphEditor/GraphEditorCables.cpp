@@ -821,15 +821,15 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
         paintCables(g);
 
     // ---- Knob-landing dots -------------
-    // Cables are by default drawn in paint(), which runs BEFORE children -- an AttenuverterChain cable
-    // re-anchored onto a knob (reanchorCablesToKnobTargets) therefore has its final stretch drawn
-    // UNDER the opaque module card (unless the cables-on-top preference moved them here). Painting a small dot here, on
-    // top of every child, is what actually shows the cable landing on the ring: docs/layout/cables.md#knob-landing.
+    // paint() runs BEFORE children, so the final stretch of a cable re-anchored onto a knob is drawn UNDER the opaque
+    // card. A small dot on top of every child shows the cable landing on the ring: docs/layout/cables.md#knob-landing.
+    if (panels != nullptr)
+        panels->paintLeavingButtonDots(g, editor.cableRetract_);
     for (const auto& cable : editor.buildVisibleCables()) {
         if (!(cable.landsOnKnob || cable.parkedEnd) ||
             editor.getLoadReveal().cableProgress(cable.id.srcUid, cable.id.dstUid) < 1.0f)
             continue;
-        if (panels != nullptr && panels->paintButtonDot(g, cable))
+        if (panels != nullptr && panels->paintButtonDot(g, cable, editor.cableRetract_))
             continue;
         const auto& focusedCable = editor.getPortPanel().highlightedCable();
         const bool dimmed = focusedCable.has_value() && *focusedCable != cable.id; // as the wire itself is
