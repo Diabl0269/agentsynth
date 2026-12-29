@@ -7,10 +7,7 @@
 #include "SnapshotsPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
-#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModRingPaint.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -30,20 +27,14 @@ void SnapshotsPanel::setDropAxis(int axis) {
 
 /** Where a cable on the knob ends, in the panel: the card answers it, so the wire and its dot cannot disagree. */
 juce::Point<float> SnapshotsPanel::landingPoint(int axis) const {
-    const auto& card = owner_.card();
-    const auto onCard = card.getModTargetKnobAnchor(owner_.snapshots().channelFor(axis)).value_or(juce::Point<float>());
-    return onCard + (card.getPosition() - getPosition()).toFloat();
+    return owner_.landingOnCanvas(axis) - getPosition().toFloat();
 }
 
 void SnapshotsPanel::syncModDots() {
-    auto& editor = owner_.editor();
-    const auto node = owner_.card().getNodeId();
     juce::String signature;
     for (int axis = 0; axis < kAxes; ++axis) {
         auto& dot = dots_[(size_t)axis];
-        const int channel = owner_.snapshots().channelFor(axis);
-        const int count =
-            alive_ && owner_.isOpen() && isKnobShown(axis) ? editor.getModDot().knobSourceCount(node, channel) : 0;
+        const int count = alive_ && owner_.isOpen() && isKnobShown(axis) ? owner_.sourcesOn(axis) : 0;
         signature << count << ' ';
         if (count == 0) {
             if (dot != nullptr && dot->isVisible())
@@ -51,20 +42,15 @@ void SnapshotsPanel::syncModDots() {
             continue;
         }
         if (dot == nullptr) {
-            dot = std::make_unique<ModDotButton>(channel, *knobs_[(size_t)axis]);
-            dot->onStep = [this, axis, channel](float delta) {
-                owner_.editor().getModDot().step(owner_.card().getNodeId(), channel, *knobs_[(size_t)axis], delta);
-            };
-            dot->onActivate = [this, axis, channel] {
-                if (auto& click = owner_.editor().getModDot().onModDotClicked)
-                    click(owner_.card().getNodeId(), channel, *dots_[(size_t)axis]);
-            };
+            dot = std::make_unique<ModDotButton>(owner_.snapshots().channelFor(axis), *knobs_[(size_t)axis]);
+            dot->onStep = [this, axis](float delta) { owner_.stepSources(axis, *knobs_[(size_t)axis], delta); };
+            dot->onActivate = [this, axis] { owner_.openSources(axis, *dots_[(size_t)axis]); };
             addChildComponent(*dot);
         }
         const auto name = params_[(size_t)axis]->getName(100);
         dot->setTitle(name + " modulation, " + juce::String(count) + (count == 1 ? " source" : " sources"));
         auto tip = "Modulation sources for " + name;
-        if (editor.getDoubleClickPortDisconnectEnabled())
+        if (owner_.editor().getDoubleClickPortDisconnectEnabled())
             tip += ". Double-click to remove";
         dot->setTooltip(tip);
         const auto at = landingPoint(axis);
@@ -81,7 +67,7 @@ bool SnapshotsPanel::tickRings() {
     if (!alive_)
         return false;
     auto& editor = owner_.editor();
-    const auto node = owner_.card().getNodeId();
+    const auto node = owner_.nodeId();
     const auto& infos = editor.getCachedModDisplayInfo();
     const auto& hovered = editor.getHoveredModTarget();
     const auto& theme = synth::theme::themeOf(*this);
@@ -109,7 +95,7 @@ void SnapshotsPanel::paintRings(juce::Graphics& g) {
     if (lf == nullptr)
         return;
     auto& editor = owner_.editor();
-    const auto node = owner_.card().getNodeId();
+    const auto node = owner_.nodeId();
     if (dropAxis_ >= 0) {
         const auto& knob = *knobs_[(size_t)dropAxis_];
         const auto bounds = knob.getBounds().toFloat();
@@ -134,25 +120,19 @@ void SnapshotsPanel::paintRings(juce::Graphics& g) {
         }
 }
 
-juce::Colour SnapshotsPanel::cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable) {
-    const auto focused = editor.getPortPanel().highlightedCable();
-    const bool dimmed = focused.has_value() && *focused != cable.id;
-    return editor.colourForCable(cable).withMultipliedAlpha(dimmed ? kPortPanelDimAlpha : 1.0f);
-}
-
 // The canvas draws no dot over the panel, so the panel draws the ones that belong to it.
 void SnapshotsPanel::paintLandingDots(juce::Graphics& g) {
     if (!owner_.isOpen())
         return;
     auto& editor = owner_.editor();
     for (const auto& cable : editor.buildVisibleCables()) {
-        if (cable.destNodeId != owner_.card().getNodeId().uid || !cable.landsOnKnob)
+        if (cable.destNodeId != owner_.nodeId().uid || !cable.landsOnKnob)
             continue;
         for (int axis = 0; axis < kAxes; ++axis) {
             if (owner_.snapshots().channelFor(axis) != cable.destChannel || !isKnobShown(axis))
                 continue;
-            const float d = ModuleComponent::kKnobLandingDotDiameter;
-            g.setColour(cableEndColour(editor, cable));
+            const float d = SnapshotsCard::landingDotDiameter();
+            g.setColour(SnapshotsCard::cableEndColour(editor, cable));
             g.fillEllipse(juce::Rectangle<float>(d, d).withCentre(landingPoint(axis)));
         }
     }
@@ -160,7 +140,7 @@ void SnapshotsPanel::paintLandingDots(juce::Graphics& g) {
 
 void SnapshotsPanel::refreshMarks() {
     auto& editor = owner_.editor();
-    const auto node = owner_.card().getNodeId();
+    const auto node = owner_.nodeId();
     if (editor.onQueryMidiMappingsForNode) {
         const auto mappings = editor.onQueryMidiMappingsForNode(node);
         if (registry_.refreshBadges([&mappings](const juce::String& paramId) {

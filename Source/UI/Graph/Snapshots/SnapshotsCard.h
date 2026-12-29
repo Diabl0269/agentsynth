@@ -26,6 +26,10 @@ namespace synth {
 class ModuleSnapshots;
 }
 
+namespace graph_editor_types {
+struct VisibleCable;
+}
+
 namespace synth::ui {
 
 class CardControlGestures;
@@ -130,7 +134,18 @@ public:
     /** The channel of the panel knob `control` is (or, for a mod dot, belongs to), or -1. */
     int channelOfControl(const juce::Component* control) const;
 
+    /** The dot at a cable's end: the wire's colour, dimmed while the port panel points at another cable. */
+    static juce::Colour cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable);
+
     // ---- for the panel ----
+    juce::AudioProcessorGraph::NodeID nodeId() const;
+    juce::String title() const;
+    /** Where a cable on the panel's knob ends, on the canvas. */
+    juce::Point<float> landingOnCanvas(int axis) const;
+    static float landingDotDiameter();
+    /** A turn of, and a press on, the panel's modulation dot. */
+    void stepSources(int axis, juce::Slider& knob, float delta);
+    void openSources(int axis, ModDotButton& dot);
     void wireKnob(juce::Slider& knob, CardControlGestures& gestures, juce::RangedAudioParameter* param);
     void showParamMenu(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> screenArea);
     void showMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenArea);

@@ -15,6 +15,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
 #include "UI/Graph/PortPanel/PortConnector.h"
+#include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -103,6 +104,32 @@ juce::ApplicationProperties* SnapshotsCard::appProperties() const { return edito
 
 int SnapshotsCard::sourcesOn(int axis) const {
     return editor().getModDot().knobSourceCount(card_.getNodeId(), snapshots_.channelFor(axis));
+}
+
+juce::AudioProcessorGraph::NodeID SnapshotsCard::nodeId() const { return card_.getNodeId(); }
+
+juce::String SnapshotsCard::title() const { return card_.cardTitle(); }
+
+juce::Point<float> SnapshotsCard::landingOnCanvas(int axis) const {
+    const auto onCard = card_.getModTargetKnobAnchor(snapshots_.channelFor(axis)).value_or(juce::Point<float>());
+    return onCard + card_.getPosition().toFloat();
+}
+
+float SnapshotsCard::landingDotDiameter() { return ModuleComponent::kKnobLandingDotDiameter; }
+
+juce::Colour SnapshotsCard::cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable) {
+    const auto focused = editor.getPortPanel().highlightedCable();
+    const bool dimmed = focused.has_value() && *focused != cable.id;
+    return editor.colourForCable(cable).withMultipliedAlpha(dimmed ? kPortPanelDimAlpha : 1.0f);
+}
+
+void SnapshotsCard::stepSources(int axis, juce::Slider& knob, float delta) {
+    editor().getModDot().step(card_.getNodeId(), snapshots_.channelFor(axis), knob, delta);
+}
+
+void SnapshotsCard::openSources(int axis, ModDotButton& dot) {
+    if (auto& click = editor().getModDot().onModDotClicked)
+        click(card_.getNodeId(), snapshots_.channelFor(axis), dot);
 }
 
 ModDotButton* SnapshotsCard::modDotButton(int channel) const {

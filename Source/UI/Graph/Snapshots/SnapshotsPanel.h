@@ -17,9 +17,6 @@
 #include <optional>
 
 class GraphEditor;
-namespace graph_editor_types {
-struct VisibleCable;
-}
 
 namespace synth::ui {
 
@@ -55,8 +52,6 @@ public:
     /** Automation or the ring's modulation moved snapX, snapY or snapZ. */
     bool reflect(const juce::AudioProcessorParameter& param, float normalized);
     void focusMap();
-    /** The dot at a cable's end: the wire's colour, dimmed while the port panel points at another cable. */
-    static juce::Colour cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable);
     /** Lights the dot a knob edit went to for a moment. */
     void flash(int index);
 

@@ -7,7 +7,7 @@
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
@@ -46,10 +46,10 @@ void SnapshotsPanel::wireMap() {
     adapter_ = std::make_unique<SnapshotListAdapter>(owner_.module(), owner_.snapshots(), owner_.undo(),
                                                      owner_.editor().getAudioEngine().getGraph());
     adapter_->setApplicationProperties(owner_.appProperties());
-    adapter_->cardName = [this] { return owner_.card().cardTitle(); };
+    adapter_->cardName = [this] { return owner_.title(); };
     adapter_->removeAll = [this] {
         if (auto* panels = SnapshotPanels::of(owner_.editor()))
-            panels->removeSnapshots(owner_.card().getNodeId());
+            panels->removeSnapshots(owner_.nodeId());
     };
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     auto& snapshots = owner_.snapshots();
@@ -183,7 +183,7 @@ void SnapshotsPanel::sync(bool animate) {
     const auto count = snapshots.list().size();
     const bool blending = snapshots.isBlending();
     const bool depthShown = blending && seen3D_;
-    title_.setText(owner_.card().cardTitle() + " snapshots", juce::dontSendNotification);
+    title_.setText(owner_.title() + " snapshots", juce::dontSendNotification);
     title_.setTooltip(title_.getText());
     if (knobFade_->isShown() != blending || depthFade_->isShown() != depthShown)
         owner_.cableEndsWillMove(); // a cable on a knob that goes heads for the button, and back
@@ -258,7 +258,7 @@ void SnapshotsPanel::pushStripModulation() {
     if (!alive_)
         return;
     auto& editor = owner_.editor();
-    const auto node = owner_.card().getNodeId();
+    const auto node = owner_.nodeId();
     static constexpr MorphMap::Axis axes[] = {MorphMap::Axis::X, MorphMap::Axis::Y, MorphMap::Axis::Z};
     for (int axis = 0; axis < kAxes; ++axis)
         map_.setStripModulation(axes[axis], isKnobShown(axis)

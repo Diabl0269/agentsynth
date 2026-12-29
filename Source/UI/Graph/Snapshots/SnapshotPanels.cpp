@@ -170,7 +170,7 @@ bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types:
     };
     disc(SnapshotsButton::kDotRadius + SnapshotsButton::kDotGap,
          synth::theme::windowBackgroundFor(synth::theme::themeOf(editor_)));
-    disc(SnapshotsButton::kDotRadius, SnapshotsPanel::cableEndColour(editor_, cable));
+    disc(SnapshotsButton::kDotRadius, SnapshotsCard::cableEndColour(editor_, cable));
     return true;
 }
 
