@@ -6,6 +6,8 @@
 # same time" for all eight at once. Rests on a clash name (a tip says what clashes), double-clicks it (a band is added
 # there), undoes it, and unticks everything.
 motion: true
+# The automatic undo check presses the toolbar buttons, which takes the keys out of the EQ window mid-walk.
+pop_check: {undo: false}
 record: true
 save_project: eq-compare-mouse
 steps:
@@ -30,7 +32,7 @@ steps:
   - click: {id: "eqCompareRow:Vocal"}
   - click: {id: "eqCompareRow:Keys"}
   - expect: {id: eqCompareLayer, compared: 2, listening: true, within_ms: 1500}
-  - expect: {id: eqLinePick, count: 2, within_ms: 1500}
+  - expect: {id: eqLinePick, text: "+ Track", within_ms: 1500}
   - wait: {settleMs: 1500}
   - click: {id: eqLinePick}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}

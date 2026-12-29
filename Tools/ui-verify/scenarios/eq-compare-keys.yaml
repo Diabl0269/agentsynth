@@ -4,6 +4,8 @@
 # with Return, goes through the rows with the arrow keys and ticks with Return, closes it with Escape (the window stays),
 # steps onto the clash names, moves between them and adds a band there with Return. Escape then closes the window.
 motion: true
+# The automatic undo check presses the toolbar buttons, which takes the keys out of the EQ window mid-walk.
+pop_check: {undo: false}
 record: true
 save_project: eq-compare-keys
 steps:
